@@ -49,8 +49,14 @@ export type UpFrontTab = 'decide' | 'today' | 'finished';
 
 const DECIDE_EVENT = 'bytequay:upfront-decide';
 
-/** Brings Home's Up front window to Decide, as a line elsewhere that counts what waits there does. */
-export const showDecide = (): void => { window.dispatchEvent(new Event(DECIDE_EVENT)); };
+/** The card an alert asked Decide to show first; it outlives the event, since the window mounts only once Home shows. */
+let asked: string | null = null;
+
+/** Brings Home's Up front window to Decide, as a line elsewhere that counts what waits there does; an alert's card comes first. */
+export const showDecide = (card?: string): void => {
+  asked = card ?? null;
+  window.dispatchEvent(new Event(DECIDE_EVENT));
+};
 
 // The window's own light or dark style survives restarts; until the user picks one it follows the app's.
 const SCHEME_KEY = 'bytequay.upfront.scheme';
@@ -309,10 +315,10 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   const count = natural.filter(card => !isFyi(card) && heldOf(card.key) === null).length;
   const fyi = natural.filter(isFyi).length;
   const tab = shownTab(state, count);
-  // The card on screen stays first while Decide shows; whatever arrives queues behind it.
+  // The card on screen stays first while Decide shows; whatever arrives queues behind it. An alert's card takes its place once it is in
+  // the queue, and is let go once shown or once the reads say it waits no more.
   const onScreen = useRef<string | null>(null);
-  const queue = tab === 'decide' ? pinnedHead(natural, onScreen.current) : natural;
-  useEffect(() => { onScreen.current = tab === 'decide' ? queue[0]?.key ?? null : null; });
+  const queue = tab === 'decide' ? pinnedHead(natural, asked ?? onScreen.current) : natural;
   const clock = Date.now();
   const now = useNow(holds.some(each => holdState(each, clock) !== 'gone') || state.back !== null);
   const decisionHolds = holds.filter(each => !each.key.startsWith('pick:'));
@@ -323,6 +329,10 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   // agenda, which answers after the notices, so the window waits for it too or the app's first open counts them down from Today.
   const previous = useRef<number | null>(null);
   const loaded = ready && today.agenda !== null;
+  useEffect(() => {
+    onScreen.current = tab === 'decide' ? queue[0]?.key ?? null : null;
+    if (asked !== null && (queue[0]?.key === asked || loaded && !natural.some(card => card.key === asked))) asked = null;
+  });
 
   // The countdown, the seen count and Decide's moment after the last answer all follow the decision count and the clock.
   useEffect(() => {
@@ -397,6 +407,7 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   const pick = (next: UpFrontTab) => setState(current => ({ ...current, tab: next, back: null, settling: false }));
   useEffect(() => {
     const decide = () => setState(current => ({ ...current, tab: 'decide', back: null, settling: false }));
+    if (asked !== null) decide();
     window.addEventListener(DECIDE_EVENT, decide);
     return () => window.removeEventListener(DECIDE_EVENT, decide);
   }, []);
@@ -572,8 +583,8 @@ function DecisionCard({ card, today, onHold, holding }: {
   return (
     <HoldContext.Provider value={scope}>
       {card.lane !== undefined ? <ResultCard notice={notice} lane={card.lane} digest={card.digest} host={HOST} />
-        : notice.id.startsWith(APPROVAL_NOTICE) ? <ApprovalCard notice={notice} focused={false} conversation={null} onAnswered={() => {}} onOpen={open} />
-          : <NoticeCard notice={notice} focused={false} digest={card.digest} onOpen={open} onClear={() => void window.bridge.removeAppNotice(notice.id)} />}
+        : notice.id.startsWith(APPROVAL_NOTICE) ? <ApprovalCard notice={notice} conversation={null} onAnswered={() => {}} onOpen={open} />
+          : <NoticeCard notice={notice} digest={card.digest} onOpen={open} onClear={() => void window.bridge.removeAppNotice(notice.id)} />}
     </HoldContext.Provider>
   );
 }

@@ -13,7 +13,7 @@
  */
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
-import UpFront from '../../home/UpFront';
+import UpFront, { showDecide } from '../../home/UpFront';
 import { AssistantWeek } from '../AssistantWeek';
 import { AskContext, type Ask } from '../../home/askInCard';
 import { HOLD_MS, LINGER_MS } from '../../home/hold';
@@ -1075,39 +1075,6 @@ async function editsAFindingBeforePostingIt(): Promise<void> {
   finally { view.dispose(); }
 }
 
-async function opensAtACardFromItsAlert(): Promise<void> {
-  const rows = Array.from({ length: 4 }, (_, index) => ({ ...notice(`finished:turn-${index + 3}`, 'TURN_FINISHED', `task-${index + 3}`, `Results task ${index + 3}`),
-    occurredAt: '2026-10-16T07:30:00Z' }));
-  const timers = controlTimers(2400);
-  const view = mount(VIEW, 0, [NOTICES[0], ...rows]);
-  try {
-    await settle();
-    view.render(false);
-    view.render(true, { view: 'decision', card: 'approval:a1' });
-    await settle();
-    const card = top(view.host);
-    assert(selected(view.host) === 'Decision1' && card?.dataset.card === 'approval:a1' && document.activeElement === card,
-      `Decision opens with the asked-for card focused, not one of its buttons: ${document.activeElement?.outerHTML.slice(0, 80)}`);
-    const accent = document.createElement('span');
-    accent.style.color = 'var(--accent)';
-    view.host.append(accent);
-    const style = getComputedStyle(card);
-    assert(card.classList.contains('is-opened') && style.outlineStyle === 'solid' && style.outlineWidth === '2px' && style.outlineColor === getComputedStyle(accent).color,
-      `The card gets a 2px accent outline: ${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`);
-    assert(style.animationName === 'assistant-opened' && style.animationDelay === '2s' && style.animationDuration === '0.4s', 'The outline holds for 2 s, then fades');
-    assert(card.querySelector('button[aria-label="Allow once: Run the focused Maven test"]') !== null, 'The card shows the task’s own buttons');
-    assert(timers.tick() === 1, 'The outline clears after its 2400ms display and fade');
-    await settle();
-    assert(!card.classList.contains('is-opened') && document.activeElement === card, 'The outline is gone after it fades, and focus stays on the card');
-    view.render(false);
-    view.render(true);
-    await settle();
-    assert(selected(view.host) === undefined && headers(view.host)[0] === 'Decision · 1 waiting' && top(view.host)?.classList.contains('is-opened') === false,
-      'Opening again with ⌘J goes back to the landing, with no card picked out');
-  }
-  finally { view.dispose(); timers.restore(); }
-}
-
 async function waitsInLineWhileItAnswers(): Promise<void> {
   let replying = true;
   const sent = () => view.calls.sent.length;
@@ -2012,6 +1979,27 @@ function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up',
     queue: next => { today = { ...today, agenda: { ...AGENDA, waiting: next, reads } }; draw(); } };
 }
 
+/** An alert's card opens Decide with that card first, over the person who came first, and it stays there as Decide's card on screen. */
+async function opensDecideAtAnAlertsCard(): Promise<void> {
+  const view = upFrontFixture({ waiting: [QUEUE_REVIEW] });
+  try {
+    await settle();
+    await settle();
+    const next = () => element<HTMLElement>('.upfront-next', view.host, 'Decide names what comes next').textContent ?? '';
+    assert(next().includes('Keep max_retries working'), `riley's review comes first on its own, the question next: ${next()}`);
+    element<HTMLButtonElement>('.upfront__tab.is-today', view.host, 'The window has a Today tab').click();
+    await settle();
+    showDecide(view.asked.id);
+    await settle();
+    const tab = element<HTMLElement>('.upfront__tab.is-decide', view.host, 'The window has a Decide tab');
+    assert(tab.getAttribute('aria-selected') === 'true' && next().includes('Add metadata cache'), `The alert's question shows first, riley's review next: ${next()}`);
+    showDecide();
+    await settle();
+    assert(next().includes('Add metadata cache'), `Shown, it stays first as the card on screen: ${next()}`);
+  }
+  finally { view.dispose(); }
+}
+
 /**
  * Decide puts a person's ask before the agents' cards and the user's own pull request, keeps the card on screen while new items arrive,
  * and Today no longer lists what Decide holds; Hold offers when the item comes back, and waits five seconds with Undo like any action.
@@ -2868,14 +2856,16 @@ async function docksOnHome(): Promise<void> {
     await settle();
     assert(edge.getAttribute('aria-valuenow') === '730', 'The arrow keys size it too');
     window.localStorage.removeItem('bytequay.assistant.dock-width');
-    // Only its close button folds it: Esc and opening a notice's task leave it open for the way back to Home.
+    // Only its close button folds it: Esc leaves it open for the way back to Home. Decisions wait in Up front's Decide, so asking the dock
+    // for them, or for All, which leads with them, keeps its tab.
     press(element<HTMLElement>('.assistant-float', panel, 'The dock has its body'), 'Escape');
-    view.render(true, { view: 'decision' });
-    await settle();
-    buttonIn(cards(view.host)[1], 'Open task')?.click();
-    await settle();
-    assert(JSON.stringify(view.calls.opened) === '["finished:turn-2"]' && view.calls.closed === 0 && view.host.querySelector('.assistant-panel.is-docked') !== null,
-      `Esc and opening a task leave the dock open: ${JSON.stringify(view.calls.opened)} ${view.calls.closed}`);
+    for (const asked of ['decision', 'all'] as const) {
+      view.render(true, { view: asked, card: 'approval:a1' });
+      await settle();
+      assert(selected(view.host) === 'Lately' && cards(view.host).length === 0 && headers(view.host).length === 0 && view.calls.closed === 0
+        && view.host.querySelector('.assistant-panel.is-docked') !== null,
+        `Asked for ${asked}, the dock stays open on its tab with no decision: ${selected(view.host)} ${cards(view.host).length} ${JSON.stringify(headers(view.host))}`);
+    }
     element<HTMLButtonElement>('button[aria-label="Close the Assistant (⌘J)"]', panel, 'The dock closes from beside its pills').click();
     assert(Number(view.calls.closed) === 1, 'Its close button closes it');
     view.render(false);
@@ -3063,7 +3053,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['opens one view at a time', opensOneViewAtATime], ['answers with the task’s buttons', answersWithTheTasksButtons], ['sends with what is shown', sendsWithWhatIsShown],
     ['sends words to a repository', sendsWordsToARepository], ['picks stored items', picksStoredItems], ['shows running tasks and All', showsRunningTasksAndAll], ['draws results with their evidence', drawsResultsWithTheirEvidence],
     ['asks only where the result can answer', asksOnlyWhereTheResultCanAnswer], ['edits a finding before posting it', editsAFindingBeforePostingIt],
-    ['opens at a card from its alert', opensAtACardFromItsAlert], ['waits in line while it answers', waitsInLineWhileItAnswers], ['opens My work', opensMyWork], ['takes the list Home shows', takesTheListHomeShows],
+    ['waits in line while it answers', waitsInLineWhileItAnswers], ['opens My work', opensMyWork], ['takes the list Home shows', takesTheListHomeShows],
     ['stops a running reply', stopsARunningReply], ['shows a list as rows, cards or a timeline', showsAListAsRowsCardsOrATimeline],
     ['follows an open once when it arrives', followsAnOpenOnceWhenItArrives], ['completes a task from its card', completesATaskFromItsCard],
     ['creates a drafted issue as an Epic', createsADraftedIssueAsAnEpic], ['reads the marks the assistant made', readsTheMarksTheAssistantMade],
@@ -3079,7 +3069,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
     ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard], ['keeps Up front’s chosen style', keepsUpFrontsChosenStyle], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer],
     ['sends straight to a card’s agent', sendsStraightToACardsAgent],
-    ['counts down sent rows independently', countsDownSentRowsIndependently], ['puts people first in Decide', putsPeopleFirstInDecide], ['holds agent cards in Decide', holdsAgentCardsInDecide],
+    ['counts down sent rows independently', countsDownSentRowsIndependently], ['puts people first in Decide', putsPeopleFirstInDecide], ['opens Decide at an alert’s card', opensDecideAtAnAlertsCard], ['holds agent cards in Decide', holdsAgentCardsInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
     ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished],
     ['shows the Assistant’s week', showsTheAssistantsWeek]]);

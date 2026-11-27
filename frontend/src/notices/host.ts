@@ -146,8 +146,8 @@ export class NoticeHost {
     const notice = this.snapshot().notices.find(item => item.id === id);
     if (!notice) return;
     const window = this.window();
-    // An alert's Answer, Reply or Review opens the panel at the card, whose own buttons answer it; the panel's Open still opens the
-    // task. A rule's move-up card has no task to open, so it always opens at its card.
+    // An alert's Answer, Reply or Review opens Home's Decide at the card, whose own buttons answer it. A rule's move-up card has no
+    // task to open, so it always opens at its card.
     const answered = [APPROVAL_NOTICE, REPLIES_NOTICE, QUESTION_NOTICE].some(prefix => notice.id.startsWith(prefix));
     if ((fromAlert && answered || notice.id.startsWith(RULE_NOTICE) || notice.id.startsWith(DECIDE_NOTICE))
       && window && !window.isDestroyed()) {

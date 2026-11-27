@@ -105,7 +105,7 @@ const isPanelTab = (view: AssistantView): view is PanelTab => (PANEL_TABS as rea
 export default function AssistantPanel({ open, covered = false, docked = false, raised = false, beneath = false, chatEnabled = true, notices, request, onRequestDone, onScreen,
   onClose, onPage = setHash, onOpenDetail, onOpened }: {
   open: boolean;
-  /** On Home it is the right column, opening on All, without its own composer: Home's composer answers into it. */
+  /** On Home it is the right column, showing only its tabs and no decisions, without its own composer: Home's composer answers into it. */
   docked?: boolean;
   /** The dock asked for over an item opened on Home, drawn above the items. */
   raised?: boolean;
@@ -198,9 +198,9 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // Moving to or from Home swaps the floating box and the dock, each on its own first view.
+  // Moving to or from Home swaps the floating box and the dock, each on its own first view: the dock's is its tab, set above.
   useLayoutEffect(() => {
-    setView(docked ? 'all' : 'conversation');
+    if (!docked) setView('conversation');
     setZoomed(false);
   }, [docked]);
 
@@ -220,10 +220,10 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     setHistory(request.history === true);
     if (!docked) setView(request.view ?? 'conversation');
     else {
-      // The dock keeps its view; a message, a conversation or the history opens the conversation window, unless sent with Async. A tab
-      // asked for is the user's pick, as on Home's row; any other view shows until the next pick.
-      if (request.view !== undefined) {
-        if (isPanelTab(request.view)) pickPanelTab(request.view);
+      // The dock shows only its tabs: a tab asked for is the user's pick, as on Home's row, and decisions wait in Up front's Decide. A
+      // message, a conversation or the history opens the conversation window, unless sent with Async.
+      if (request.view !== undefined && isPanelTab(request.view)) {
+        pickPanelTab(request.view);
         setView(request.view);
       }
       if ((request.message !== undefined || request.conversation !== undefined || request.history === true) && request.quiet !== true) setZoomed(true);
@@ -677,13 +677,13 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
   onCardShown, onLeave, onPage, onShow, onAnswered, onOpenNotice, onClearNotice, onDockClose, docked }: {
   notices: AppNotice[];
   view: AssistantView;
-  /** Where a view that empties hands back to: All in the dock, the conversation in the floating box. */
+  /** Where a view that empties hands back to: its tab in the dock, the conversation in the floating box. */
   home: AssistantView;
   lane: WorkLane | null;
   /** The medal Growth opens on, from Home or the pop-up. */
   medal: MedalKind | null;
   onMedal: (medal: MedalKind | null) => void;
-  /** The card an alert's Answer asked for, until it has been shown. */
+  /** The card a request asked for, such as a running task's from its pill, until it has been shown. */
   card: string | null;
   talk: ReactNode;
   /** A new conversation, which opens on what needs the user. */
@@ -753,9 +753,7 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
     const node = scroller.current?.querySelector<HTMLElement>(`[data-card="${CSS.escape(opened)}"]`);
     node?.focus();
     node?.scrollIntoView({ block: 'nearest' });
-    // The outline holds for 2 s, then fades for 0.4 s (assistant.css).
-    const timer = window.setTimeout(() => setOpened(null), 2400);
-    return () => window.clearTimeout(timer);
+    setOpened(null);
   }, [opened, scroller]);
 
   const decisionCard = (each: WaitingCard) => {
@@ -763,9 +761,9 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
     const { notice } = each;
     if (each.lane !== undefined) return <ResultCard key={each.key} notice={notice} lane={each.lane} digest={each.digest} host={host} />;
     return notice.id.startsWith(APPROVAL_NOTICE)
-      ? <ApprovalCard key={each.key} notice={notice} focused={opened === notice.id} conversation={conversation} onAnswered={() => onAnswered(notice.id)}
+      ? <ApprovalCard key={each.key} notice={notice} conversation={conversation} onAnswered={() => onAnswered(notice.id)}
         onOpen={() => onOpenNotice(notice.id)} />
-      : <NoticeCard key={each.key} notice={notice} focused={opened === notice.id} digest={digests.get(notice.id)} onOpen={() => onOpenNotice(notice.id)}
+      : <NoticeCard key={each.key} notice={notice} digest={digests.get(notice.id)} onOpen={() => onOpenNotice(notice.id)}
         onClear={() => onClearNotice(notice.id)} />;
   };
   const runningCard = (each: WaitingCard) => 'task' in each && <RunningCard key={each.key} task={each.task} onOpen={() => onLeave(() => onPage(runningTaskRoute(each.task)))} />;
@@ -816,7 +814,7 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
         {lately !== null && <LatelyBlock lately={lately} onGrowth={() => pickPanelTab('growth')} threads={[
           { kind: 'reviews', count: reviewsWaiting(waiting.today.agenda), onOpen: showDecide },
           { kind: 'running', count: running.length, onOpen: () => pickPanelTab('running') },
-          { kind: 'decisions', count: decisions.length, onOpen: () => onView('decision') },
+          { kind: 'decisions', count: decisions.length, onOpen: () => showDecide() },
         ]} />}
         {lately?.cold === true && <FirstSteps />}
       </>;
@@ -1051,8 +1049,8 @@ function Report({ item, notice, conversation, onAnswered, onOpenNotice, onClearN
     const open = () => onOpenNotice(notice.id);
     const digest = shared?.digests.get(notice.id);
     const entry = notice.id.startsWith(APPROVAL_NOTICE)
-      ? <ApprovalCard notice={notice} focused={false} conversation={conversation} onAnswered={() => onAnswered(notice.id)} onOpen={open} />
-      : inDecision(notice) ? <NoticeCard notice={notice} focused={false} digest={digest} onOpen={open} onClear={() => onClearNotice(notice.id)} />
+      ? <ApprovalCard notice={notice} conversation={conversation} onAnswered={() => onAnswered(notice.id)} onOpen={open} />
+      : inDecision(notice) ? <NoticeCard notice={notice} digest={digest} onOpen={open} onClear={() => onClearNotice(notice.id)} />
         : shared !== null ? <ResultCard notice={notice} lane={laneOf(notice, digest)} digest={digest} host={shared.host}>
           {report.assessment !== null && <div className="assistant-card__assessment">{report.assessment}</div>}
         </ResultCard>

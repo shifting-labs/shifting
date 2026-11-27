@@ -25,7 +25,7 @@ const notice = (fields: Partial<AppNotice> = {}): AppNotice => ({
   occurredAt: '2026-11-22T09:00:00Z', ...fields,
 });
 
-const render = (decide: AppNotice) => renderToStaticMarkup(<NoticeCard notice={decide} focused={false} onOpen={() => {}} onClear={() => {}} />);
+const render = (decide: AppNotice) => renderToStaticMarkup(<NoticeCard notice={decide} onOpen={() => {}} onClear={() => {}} />);
 
 it('asks to move a kind of decision up one level, with its record as the evidence', () => {
   const html = render(notice());

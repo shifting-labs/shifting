@@ -25,6 +25,7 @@ import { listenForLabTasks } from './lab';
 import { JIRA_CHANGED, anyJiraConnected, type JiraConnection } from './jira/contracts';
 import HomePage from './home/HomePage';
 import { openTarget } from './home/TodayList';
+import { showDecide } from './home/UpFront';
 import TeamsPage from './teams/TeamsPage';
 import { GITHUB_ACCOUNT_CHANGED } from './teams/useTeams';
 import { reloadHandled } from './home/attention';
@@ -338,12 +339,13 @@ function AppContent() {
     return () => { current = false; };
   }, [assistantEnabled, availability.development]);
 
+  // An alert's card is answered in Home's Decide, never in the Assistant: Home shows with nothing over it, that card first.
   useEffect(() => window.bridge.onAssistantOpenCard?.(id => {
-    setAssistantDetails(new Set());
-    if (onHome) { setDockOpen(true); setDockAsked(true); setDockRaised(layers.length > 0); }
-    else setAssistantOpen(true);
-    setAssistantRequest({ view: 'decision', card: id });
-  }), [layers.length, onHome, setDockOpen]);
+    backToApp();
+    setPaletteOpen(false);
+    openPage('#/home');
+    showDecide(id);
+  }), [backToApp, openPage]);
 
   // Home's doors and composer, and a card's decision mark, open the Assistant where they point. On Home a view opens the dock, and a
   // conversation its own window over the page, whether the dock is open or not.

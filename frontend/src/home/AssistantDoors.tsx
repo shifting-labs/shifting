@@ -13,7 +13,7 @@
  */
 import { useEffect, type ReactNode } from 'react';
 import { GitPullRequestArrow, Inbox, LoaderCircle, PanelRightClose, PanelRightOpen, Pin, Sprout } from 'lucide-react';
-import { openAssistant, type AssistantView } from '../assistant/model';
+import { openAssistant } from '../assistant/model';
 import { defaultPanelTab, pickPanelTab, publishPanelDefault, togglePanelPin, usePanelTabs, type PanelTab } from '../assistant/panelTabs';
 import type { AgendaDto, AgendaItemDto, LatelyDto } from '../types';
 import { WORK_LANES, type WorkItem } from './work';
@@ -35,13 +35,10 @@ export function reviewsWaiting(agenda: AgendaDto | null): number {
   return (agenda?.items.filter(review).length ?? 0) + (agenda?.waiting ?? []).filter(entry => review(entry.item)).length;
 }
 
-/** The view each panel tab opens in the Assistant. */
-const VIEWS: Record<PanelTab, AssistantView> = { mywork: 'mywork', running: 'running', lately: 'all', assistant: 'assistant', growth: 'growth' };
-
 /** Shows a tab in the Assistant's panel, as the user's pick. */
 export function openPanelTab(tab: PanelTab): void {
   pickPanelTab(tab);
-  openAssistant({ view: VIEWS[tab] });
+  openAssistant({ view: tab });
 }
 
 const PIN_TIPS = {

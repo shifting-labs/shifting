@@ -105,7 +105,7 @@ export type Tone = 'accent' | 'warn' | 'danger' | 'success' | 'muted' | 'purple'
  * One card of the Assistant, its content the full width: a line led by its kind as a tinted badge and what it is about, its age or
  * deadline at the end; then the verdict, its evidence as chips, anything the card adds, and its footer of actions.
  */
-export function CardRow({ strip, state, tip, verdict, source, rule, subject, side, expiresAt, evidence, children, actions, urgent = false, focused = false, id }: {
+export function CardRow({ strip, state, tip, verdict, source, rule, subject, side, expiresAt, evidence, children, actions, urgent = false, id }: {
   strip?: Strip;
   /** The card's kind, such as Question or Result, as a StatePill. */
   state?: ReactNode;
@@ -124,8 +124,6 @@ export function CardRow({ strip, state, tip, verdict, source, rule, subject, sid
   /** The card's footer: an ActionBar or ActionRow. */
   actions?: ReactNode;
   urgent?: boolean;
-  /** Opened from its alert: outlined for a moment so the eye finds it. */
-  focused?: boolean;
   id?: string;
 }) {
   // In Home's Up front window the card also shows the items it links to, under its verdict, and a thread when asked about; while the
@@ -136,7 +134,7 @@ export function CardRow({ strip, state, tip, verdict, source, rule, subject, sid
   const holding = scope?.holding;
   const footer = actions ?? (scope?.holdButton === undefined ? undefined : <ActionRow />);
   return (
-    <div className={`assistant-card${urgent ? ' is-urgent' : ''}${focused ? ' is-opened' : ''}${ask?.active === true ? ' is-asking' : ''}`}
+    <div className={`assistant-card${urgent ? ' is-urgent' : ''}${ask?.active === true ? ' is-asking' : ''}`}
       data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
       <div className="assistant-card__main">
         <div className="assistant-card__line">
@@ -606,9 +604,8 @@ function approvalVerdict(agent: string, approval: AgentPendingApprovalDto, lines
  * A decision, answered in place: an approval says what runs, why and what it needs; a question offers the agent's own options, one click
  * each, or its form when one click cannot answer it. Read fresh, never from the notice's text.
  */
-export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen }: {
+export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
   notice: AppNotice;
-  focused: boolean;
   /** The Assistant conversation that keeps the answer's receipt; Home's Up front window keeps none. */
   conversation: string | null;
   onAnswered: () => void;
@@ -679,7 +676,7 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
       answer(sentWords(label), approval.approvalId, allow, { [single.question]: label }, { options, chosen: options.indexOf(label), recommended: Math.max(suggested, 0) });
     };
     return (
-      <CardRow strip="decide" id={notice.id} focused={focused} urgent={urgent}
+      <CardRow strip="decide" id={notice.id} urgent={urgent}
         verdict={single === null ? `${agent} has ${plural(questions.length, 'question')} before it goes on.` : single.question} source={source}
         subject={<NoticeSubject notice={notice} />} state={<StatePill text="Question" />} expiresAt={expiresAt}
         actions={<ActionRow start={<ViewConversation onOpen={onOpen} />}
@@ -703,7 +700,7 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
   const why = lines?.why ?? null;
   const allowLast = [...decisions.filter(choice => choice.decision !== 'ALLOW'), ...decisions.filter(choice => choice.decision === 'ALLOW')];
   return (
-    <CardRow strip="decide" id={notice.id} focused={focused} urgent={urgent} tip={outside ? approval?.title : why ?? undefined}
+    <CardRow strip="decide" id={notice.id} urgent={urgent} tip={outside ? approval?.title : why ?? undefined}
       verdict={approval === undefined || lines === null ? heading(notice) : approvalVerdict(agent, approval, lines)} source={source} subject={<NoticeSubject notice={notice} />}
       state={<StatePill text={outside ? 'Outside sandbox' : 'Approval'} />} expiresAt={expiresAt}
       evidence={lines !== null && (lines.runs !== null || lines.needs.length > 0) ? <>
@@ -728,7 +725,7 @@ export function ApprovalCard({ notice, focused, conversation, onAnswered, onOpen
   );
 }
 
-type NoticeCardProps = { notice: AppNotice; focused: boolean; digest?: ResultDigest; onOpen: () => void; onClear: () => void };
+type NoticeCardProps = { notice: AppNotice; digest?: ResultDigest; onOpen: () => void; onClear: () => void };
 
 /** A decision waiting on the user that is not an approval: a rule ready to move up, or a notice that needs the task's page. */
 export function NoticeCard(props: NoticeCardProps) {
@@ -739,7 +736,7 @@ export function NoticeCard(props: NoticeCardProps) {
 }
 
 /** Replies Auto-Review fix holds before they post: each under the comment it answers, then post them now or keep them back. */
-function RepliesCard({ notice, focused, onOpen, onClear }: NoticeCardProps) {
+function RepliesCard({ notice, onOpen, onClear }: NoticeCardProps) {
   const [replies, setReplies] = useState<HeldReviewReplyDto[] | null>(null);
   const left = useTimeLeft(notice.expiresAt);
   const { taskId, workspaceId } = notice;
@@ -758,7 +755,7 @@ function RepliesCard({ notice, focused, onOpen, onClear }: NoticeCardProps) {
   const answer = (act: (taskId: string, workspaceId: string) => Promise<unknown>) => async () => { await act(taskId, workspaceId); onClear(); };
   const postAt = replies?.[0]?.postAt;
   return (
-    <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} verdict={notice.message}
+    <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={notice.message}
       source={decisionSource(notice)} subject={<NoticeSubject notice={notice} />} state={<StatePill text={noticeLabel(notice)} />} expiresAt={notice.expiresAt}
       actions={replies === null ? undefined : <ActionBar primary={{ id: 'post', label: 'Post now', icon: MessageSquareReply, run: answer(window.bridge.postHeldReviewReplies) }}
         secondary={[{ id: 'keep', label: 'Don’t post', run: answer(window.bridge.keepHeldReviewReplies) }, { id: 'open', label: 'Open task', run: async () => onOpen() }]} />}>
@@ -783,7 +780,7 @@ function RepliesCard({ notice, focused, onOpen, onClear }: NoticeCardProps) {
  * A rule whose record lets it do more: from Watch, move it up to Suggest or keep it watching for now; from Suggest, review and activate
  * it in Settings, where the click that authorizes it stays, or not now.
  */
-function RuleCard({ notice, focused, onClear }: NoticeCardProps) {
+function RuleCard({ notice, onClear }: NoticeCardProps) {
   // `rule:<id>` asks to move up to Suggest, and `rule:<id>:activate` to activate.
   const [rule, step] = notice.taskId.slice(RULE_NOTICE.length).split(':');
   const answer = (choose: (id: string) => Promise<unknown>) => async () => { await choose(rule); onClear(); };
@@ -792,7 +789,7 @@ function RuleCard({ notice, focused, onClear }: NoticeCardProps) {
     const used = notice.message.replace(/\s*Activate it\?\s*$/, '');
     const review = async () => { window.location.hash = `${settingsRoute('rules')}?activate=${encodeURIComponent(rule)}`; };
     return (
-      <CardRow strip="decide" id={notice.id} focused={focused} verdict={`${notice.title} is ready to activate.`} source="Rule · Suggesting"
+      <CardRow strip="decide" id={notice.id} verdict={`${notice.title} is ready to activate.`} source="Rule · Suggesting"
         state={<StatePill text={noticeLabel(notice)} tone="accent" />}
         actions={<ActionBar primary={{ id: 'activate', label: 'Review and activate', icon: CircleArrowUp, run: review }}
           secondary={[{ id: 'keep', label: 'Not now', run: answer(id => window.bridge.keepAgentRuleObserving(id)) }]} />}>
@@ -803,7 +800,7 @@ function RuleCard({ notice, focused, onClear }: NoticeCardProps) {
   // The notice asks, "Agreed 12 of 12 times. Move it to Suggest?"; the record is the evidence, the question is the card.
   const record = notice.message.replace(/\s*Move it to Suggest\?\s*$/, '');
   return (
-    <CardRow strip="decide" id={notice.id} focused={focused} verdict={`${notice.title} is ready to move up to Suggest.`} source="Rule · Watching"
+    <CardRow strip="decide" id={notice.id} verdict={`${notice.title} is ready to move up to Suggest.`} source="Rule · Watching"
       state={<StatePill text={noticeLabel(notice)} tone="accent" />}
       actions={<ActionBar primary={{ id: 'move-up', label: 'Move to Suggest', icon: CircleArrowUp, run: answer(id => window.bridge.moveAgentRuleUp(id)) }}
         secondary={[{ id: 'keep', label: 'Keep watching', run: answer(id => window.bridge.keepAgentRuleObserving(id)) }]} />}>
@@ -816,7 +813,7 @@ const DECISION_LEVELS: readonly AssistantDecisionLevel[] = ['WATCH', 'SUGGEST', 
 const LEVEL_NAMES: Record<AssistantDecisionLevel, string> = { WATCH: 'Watch', SUGGEST: 'Suggest', ACT: 'Act' };
 
 /** A kind of decision whose record lets the Assistant do more for the user: move it up, or keep it where it is for now. */
-function DecideCard({ notice, focused, onClear }: NoticeCardProps) {
+function DecideCard({ notice, onClear }: NoticeCardProps) {
   // The notice names the kind and the level it would move to: `decide:REVIEW_REPLIES:ACT`.
   const [kind, next] = notice.taskId.slice(DECIDE_NOTICE.length).split(':');
   const to = DECISION_LEVELS.find(level => level === next);
@@ -826,7 +823,7 @@ function DecideCard({ notice, focused, onClear }: NoticeCardProps) {
   // The notice asks, "Agreed with you 5 times in a row. Let it decide these for you?"; the record is the evidence, the question is the card.
   const record = notice.message.replace(/\s*(?:Let it decide these for you|Show its pick on these cards)\?\s*$/, '');
   return (
-    <CardRow strip="decide" id={notice.id} focused={focused} verdict={`${notice.title} is ready to move up to ${LEVEL_NAMES[to]}.`} source="Decide for me"
+    <CardRow strip="decide" id={notice.id} verdict={`${notice.title} is ready to move up to ${LEVEL_NAMES[to]}.`} source="Decide for me"
       state={<StatePill text={noticeLabel(notice)} tone="accent" />}
       actions={<ActionBar primary={{ id: 'move-up', label: `Move to ${LEVEL_NAMES[to]}`, icon: CircleArrowUp, run: answer(to) }}
         secondary={[{ id: 'keep', label: 'Not now', run: answer(from) }]} />}>
@@ -839,7 +836,7 @@ function DecideCard({ notice, focused, onClear }: NoticeCardProps) {
  * A decision the task's own page answers: a question asked at the end of a turn, which takes the agent's offered answers or a reply here,
  * a turn that looks stuck, a recovery, a paused queue, or CI Autofix waiting on the user. The line is the notice's own, verbatim.
  */
-function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCardProps) {
+function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
   const answering = useAsyncAction();
   const [answerKey] = useState(() => crypto.randomUUID());
   const left = useTimeLeft(notice.expiresAt);
@@ -874,7 +871,7 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
       else void act(sentWords(options[index]), run, { options, chosen: index, recommended: Math.max(suggested, 0) });
     };
     return (
-      <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} verdict={verdict} source={decisionSource(notice)}
+      <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={verdict} source={decisionSource(notice)}
         subject={<NoticeSubject notice={notice} />} state={<StatePill text="Question" />} expiresAt={notice.expiresAt}
         actions={<ActionRow error={answering.error} start={<ViewConversation onOpen={onOpen} />} end={<>
           <button type="button" className="assistant-text-button is-dismiss" title="Hide it without acting"
@@ -897,7 +894,7 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
     : firstSentence(notice.message, 200);
   const line = stuck || held ? notice.message : notice.message.slice(verdict.length).trim();
   return (
-    <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} verdict={verdict}
+    <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={verdict}
       source={decisionSource(notice)} subject={<NoticeSubject notice={notice} />}
       state={<StatePill text={noticeLabel(notice)} urgent={stuck || notice.kind === 'RECOVERY'} />} expiresAt={notice.expiresAt}
       actions={<ActionBar primary={held ? null : open} secondary={held ? [open] : []} onClear={onClear}

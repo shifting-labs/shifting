@@ -86,7 +86,7 @@ function render(notice: AppNotice, result = false) {
   };
   flushSync(() => root.render(result
     ? <ResultCard notice={notice} lane={laneOf(notice, undefined)} host={links} />
-    : <NoticeCard notice={notice} focused={false} onOpen={() => { opened++; }} onClear={() => { cleared++; }} />));
+    : <NoticeCard notice={notice} onOpen={() => { opened++; }} onClear={() => { cleared++; }} />));
   // Read through functions: an assertion on a plain field would narrow it to the count it checked.
   return { host, opened: () => opened, reviewed: () => reviewed, cleared: () => cleared, dispose };
 }
@@ -416,9 +416,9 @@ export async function showRepliesPreview(): Promise<void> {
   fixture.host.style.cssText = 'padding:32px;max-width:640px;margin:auto';
   flushSync(() => fixture.root.render(<div className="assistant-work-report">
     <p style={{ color: 'var(--fg-muted)' }}>Assistant · Decision</p>
-    <NoticeCard notice={REPLIES} focused={false} onOpen={() => {}} onClear={() => {}} />
+    <NoticeCard notice={REPLIES} onOpen={() => {}} onClear={() => {}} />
     <NoticeCard notice={{ ...REPLIES, id: `${REPLIES.id}:last`, expiresAt: new Date(Date.now() + 240_000).toISOString(), message: '2 review replies post when the timer ends.' }}
-      focused={false} onOpen={() => {}} onClear={() => {}} />
+      onOpen={() => {}} onClear={() => {}} />
   </div>));
   await settle();
 }
