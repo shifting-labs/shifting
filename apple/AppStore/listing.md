@@ -3,9 +3,10 @@
 Text and answers for Shifting for iPhone in App Store Connect. Keep them in
 step with the app.
 
-The screenshots in `screenshots/` are 1320 × 2868 (6.9-inch iPhone), taken from
-the sample data with the status bar set to 9:41. App Store Connect scales them
-for smaller iPhones. Upload them in file order.
+The screenshots in `screenshots/` are 1206 × 2622 (6.3-inch iPhone 17 Pro), the
+size App Store Connect's iPhone slot asks for, taken from the sample data with
+the status bar set to 9:41 and saved without an alpha channel. Upload them in
+file order.
 
 ## App information
 
