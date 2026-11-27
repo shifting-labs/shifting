@@ -158,8 +158,21 @@ final class RemoteOutbox {
       .appending(path: "CompanionOutbox", directoryHint: .isDirectory).appending(path: "requests.json")
   }
 
-  private var entries: [OutboxEntry] = []
-  private var activeScope: String?
+  private var entries: [OutboxEntry] = [] {
+    didSet { showVisible() }
+  }
+
+  private var activeScope: String? {
+    didSet {
+      if activeScope != oldValue {
+        showVisible()
+      }
+    }
+  }
+
+  /// Newest first; a withdrawn request shows again only if its Mac answered it after all. Worked out once per change, since every
+  /// Home card and pull request finding looks its answer up here.
+  private(set) var visibleEntries: [OutboxEntry] = []
   private var generation = UUID()
   private var busy: Set<UUID> = []
   private var storageReadable = true
@@ -196,9 +209,8 @@ final class RemoteOutbox {
     }
   }
 
-  /// Newest first; a withdrawn request shows again only if its Mac answered it after all.
-  var visibleEntries: [OutboxEntry] {
-    entries.filter { $0.request.accountScope == activeScope && ($0.withdrawnAt == nil || $0.receipt != nil) }
+  private func showVisible() {
+    visibleEntries = entries.filter { $0.request.accountScope == activeScope && ($0.withdrawnAt == nil || $0.receipt != nil) }
       .sorted { $0.request.createdAt > $1.request.createdAt }
   }
 

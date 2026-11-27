@@ -320,6 +320,19 @@ struct RemoteOutboxTests {
     #expect(Feed.latestAnswer(in: outbox.visibleEntries, mac: mac, card: card)?.id == again)
   }
 
+  /// Every Home card and pull request finding looks its answer up in the visible requests, about 40 times in each Home update;
+  /// they are worked out once per change, not filtered and sorted again for each look.
+  @Test func theVisibleRequestsAreWorkedOutOncePerChange() throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    _ = try outbox.enqueue(.homeAction(card: "pick:pr:owner/repo#41", option: "tomorrow"), grant: f.grant, phone: f.phone, now: f.now)
+    let first = outbox.visibleEntries.withUnsafeBufferPointer(\.baseAddress)
+    #expect(first != nil && outbox.visibleEntries.withUnsafeBufferPointer(\.baseAddress) == first)
+    let newer = try outbox.enqueue(.homeAction(card: "pick:pr:owner/repo#42", option: "tomorrow"), grant: f.grant, phone: f.phone, now: f.now + 2)
+    #expect(outbox.visibleEntries.first?.id == newer && outbox.visibleEntries.count == 2)
+  }
+
   @Test func persistsBeforeDeliveryAndRetainsUnknownOutcomeAfterLostReply() async throws {
     let f = try OutboxFixture()
     defer { f.clean() }
