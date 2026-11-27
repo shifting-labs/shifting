@@ -20,6 +20,31 @@ enum Area: String, CaseIterable, Hashable {
 extension EnvironmentValues {
   /// False inside a tab kept alive behind the one showing: it polls nothing and claims nothing until shown again.
   @Entry var isShownTab = true
+  /// How many times the tab came back from behind another one, which `onOpen` tells apart from opening a view.
+  @Entry var tabReturns = 0
+}
+
+extension View {
+  /// `onAppear`, except when the view's tab shows again after another tab: a field that takes focus as it opens doesn't take it,
+  /// and the keyboard, again on that return. Coming back from a page above it still counts, as it always has.
+  func onOpen(_ action: @escaping () -> Void) -> some View {
+    modifier(OnOpen(action: action))
+  }
+}
+
+private struct OnOpen: ViewModifier {
+  @Environment(\.tabReturns) private var returns
+  @State private var seen: Int?
+  let action: () -> Void
+
+  func body(content: Content) -> some View {
+    content.onAppear {
+      if seen == nil || seen == returns {
+        action()
+      }
+      seen = returns
+    }
+  }
 }
 
 extension View {
@@ -41,7 +66,16 @@ private struct InTab: ViewModifier {
 /// Which area is showing, the drawer, and what each area's stack has open.
 @MainActor @Observable
 final class Shell {
-  var area = Area.assistant
+  var area = Area.assistant {
+    didSet {
+      if area != oldValue {
+        returns[area, default: 0] += 1
+      }
+    }
+  }
+
+  /// How many times each area has shown again after another one.
+  private(set) var returns: [Area: Int] = [:]
   var drawerOpen = false
   var keyboardVisible = false
   /// The id of the inline field being typed in, which its screen scrolls fully above the keyboard.

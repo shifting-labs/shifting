@@ -720,7 +720,7 @@ struct OwnWordsField: View {
           SendButton(text: text, label: "Answer", action: submit)
         }
       }
-      .onAppear { focused = true }
+      .onOpen { focused = true }
     } else {
       Button { open = true } label: {
         HStack(spacing: 5) {

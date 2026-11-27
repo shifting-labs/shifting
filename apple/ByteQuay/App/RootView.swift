@@ -19,7 +19,7 @@ struct RootView: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(\.scenePhase) private var scenePhase
-  @State private var shell = Shell()
+  @State private var shell: Shell
   @State private var overlays = Overlays()
   @State private var talk = Talk()
   @State private var memory = HomeMemory()
@@ -28,11 +28,17 @@ struct RootView: View {
   var background: CompanionBackgroundRefresh?
   var asksForAlerts = false
 
+  init(shell: Shell = Shell(), background: CompanionBackgroundRefresh? = nil, asksForAlerts: Bool = false) {
+    _shell = State(initialValue: shell)
+    self.background = background
+    self.asksForAlerts = asksForAlerts
+  }
+
   var body: some View {
     @Bindable var shell = shell
     OverlayHost {
       ZStack(alignment: .bottom) {
-        // Each tab stays alive once visited, so coming back is instant; a hidden one pauses its polling (see `isShownTab`).
+        // Each tab stays alive once visited, so coming back is instant; a hidden one is out of the window (see `TabKeptAside`).
         ZStack {
           tab(.assistant) {
             NavigationStack(path: $shell.assistantPath) {
@@ -104,6 +110,13 @@ struct RootView: View {
       WiFiLinkFixture.apply(store: store)
     }
     #endif
+    // Leaving the app while an action holds sends it at once: the user meant it. Here rather than on Home, which doesn't see the
+    // app leave while another tab shows.
+    .onChange(of: scenePhase) { _, phase in
+      if phase != .active {
+        HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory).releaseAll()
+      }
+    }
     .task(id: scenePhase == .active && !store.isPreview) {
       guard scenePhase == .active, !store.isPreview else { return }
       sync.link.opening()
@@ -159,16 +172,67 @@ struct RootView: View {
     return nil
   }
 
-  /// A tab, built on its first visit and kept, hidden and paused while another one shows.
+  /// A tab, built on its first visit and kept, out of the window while another one shows.
   @ViewBuilder private func tab(_ area: Area, @ViewBuilder content: () -> some View) -> some View {
     let shown = shell.area == area
     if shown || visited.contains(area) {
-      content()
-        .opacity(shown ? 1 : 0)
+      TabKeptAside(shown: shown, content: content())
+        .ignoresSafeArea()
         .allowsHitTesting(shown)
-        .accessibilityHidden(!shown)
         .environment(\.isShownTab, shown)
+        .environment(\.tabReturns, shell.returns[area] ?? 0)
         .onAppear { visited.insert(area) }
+    }
+  }
+}
+
+/// A tab in its own hosting controller, taken out of the window while another tab shows. In the window, a hidden tab ran its views
+/// and laid them out again with every change it draws, such as each page of a pull request list arriving on Work redrawing the
+/// hidden Assistant home; out of it, nothing runs until the tab shows again, when it catches up once. Its views see it disappear
+/// and appear again, as tabs do in UIKit; `onOpen` tells that return apart from an opening.
+private struct TabKeptAside<Content: View>: UIViewControllerRepresentable {
+  let shown: Bool
+  let content: Content
+
+  func makeUIViewController(context: Context) -> TabHolder {
+    TabHolder(host: UIHostingController(rootView: AnyView(content.environment(\.self, context.environment))))
+  }
+
+  func updateUIViewController(_ holder: TabHolder, context: Context) {
+    // A hidden tab takes the environment (scene phase, colors, ...) when it shows again.
+    if shown {
+      holder.host.rootView = AnyView(content.environment(\.self, context.environment))
+    }
+    holder.show(shown)
+  }
+}
+
+private final class TabHolder: UIViewController {
+  let host: UIHostingController<AnyView>
+
+  init(host: UIHostingController<AnyView>) {
+    self.host = host
+    super.init(nibName: nil, bundle: nil)
+    host.view.backgroundColor = .clear
+  }
+
+  @available(*, unavailable)
+  required init?(coder _: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  func show(_ shown: Bool) {
+    view.isHidden = !shown
+    if shown, host.parent == nil {
+      addChild(host)
+      host.view.frame = view.bounds
+      host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      view.addSubview(host.view)
+      host.didMove(toParent: self)
+    } else if !shown, host.parent != nil {
+      host.willMove(toParent: nil)
+      host.view.removeFromSuperview()
+      host.removeFromParent()
     }
   }
 }

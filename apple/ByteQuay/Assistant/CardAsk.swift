@@ -312,7 +312,7 @@ struct InCardComposer: View {
     .background(BQ.raised, in: RoundedRectangle(cornerRadius: 16))
     .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(BQ.brandText, lineWidth: 1) }
     .id(field)
-    .onAppear {
+    .onOpen {
       if let typed, text.isEmpty {
         text = typed
       }

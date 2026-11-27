@@ -23,7 +23,6 @@ struct AssistantHome: View {
   @Environment(Shell.self) private var shell
   @Environment(Overlays.self) private var overlays
   @Environment(HomeMemory.self) private var memory
-  @Environment(\.scenePhase) private var scenePhase
   @State private var destination: UUID?
   @State private var notificationsOff = false
   /// When a jump to a notification's card started waiting for its Mac to show it.
@@ -90,14 +89,9 @@ struct AssistantHome: View {
     .modifier(ReadPolling(addresses: feed.macs.map { ReadAddress(macID: $0.id, query: .assistantHome) }, interval: .seconds(20)))
     .modifier(ReadPolling(addresses: feed.macs.flatMap { [ReadAddress(macID: $0.id, query: .conversations), ReadAddress(macID: $0.id, query: .catalog)] },
                           background: true))
-    // Leaving the app while an action holds sends it at once: the user meant it.
-    .onChange(of: scenePhase) { _, phase in
-      if phase != .active {
-        actions.releaseAll()
-      }
-    }
-    // The tab the user picked sticks until they leave Home.
+    // The tab the user picked sticks until they leave Home; another area showing isn't leaving it.
     .onDisappear {
+      guard shell.area == .assistant else { return }
       memory.tab = nil
       memory.headPick = nil
     }

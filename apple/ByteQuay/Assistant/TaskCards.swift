@@ -396,7 +396,7 @@ struct InlineField: View {
     .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.brand, lineWidth: 1.5) }
     .id(fieldID)
     // With suggestions, the keyboard waits for a tap in the field, so it doesn't cover them.
-    .onAppear { focused = suggestions.isEmpty }
+    .onOpen { focused = suggestions.isEmpty }
     // Left empty, it closes back to its button; with words in it, it stays open without the keyboard.
     .onChange(of: focused) { _, now in
       if now {

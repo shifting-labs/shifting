@@ -95,11 +95,13 @@ struct ConversationView: View {
       }
     }
     .onDisappear {
-      shell.shortcutsOpen = false
-      playback.stop()
       if shell.openChat == route {
         shell.openChat = nil
       }
+      // Another area showing isn't leaving the conversation.
+      guard shell.area == .assistant else { return }
+      shell.shortcutsOpen = false
+      playback.stop()
     }
   }
 

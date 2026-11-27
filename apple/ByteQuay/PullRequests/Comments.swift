@@ -149,7 +149,7 @@ struct MentionField: View {
         writing
       }
     }
-    .onAppear { focused = autofocus }
+    .onOpen { focused = autofocus }
   }
 
   private var writing: some View {
