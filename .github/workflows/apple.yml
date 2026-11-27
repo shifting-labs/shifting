@@ -45,10 +45,20 @@ jobs:
       - name: Test shared contracts
         run: swift test --package-path apple/Packages/ShiftingSync
   iphone:
-    name: iPhone app
+    name: iPhone app · ${{ matrix.name }}
     runs-on: macos-26
-    # The simulator tests alone have taken 23 minutes on a busy Mac, and hosted runners are slower.
-    timeout-minutes: 45
+    # One job ran past 45 minutes with every test: about 14 to build and boot, then 34 of UI tests.
+    # Two halves of about 17 minutes each leave room for a slow runner.
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Home and pull requests
+            tests: -only-testing:ShiftingUITests/HomeDesignTests -only-testing:ShiftingUITests/PullRequestUITests
+          # Everything else, so a new test class needs no CI change.
+          - name: Unit tests and other screens
+            tests: -skip-testing:ShiftingUITests/HomeDesignTests -skip-testing:ShiftingUITests/PullRequestUITests
     steps:
       - uses: actions/checkout@v6
       - name: Build app and tests for the simulator
@@ -80,11 +90,12 @@ jobs:
           -derivedDataPath /tmp/shifting-iphone-build
           -resultBundlePath /tmp/shifting-iphone-tests.xcresult
           CODE_SIGNING_ALLOWED=NO SHIFTING_CLOUDKIT_ENABLED=NO
+          ${{ matrix.tests }}
       - name: Retain test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: iphone-test-results
+          name: iphone-test-results-${{ strategy.job-index }}
           path: /tmp/shifting-iphone-tests.xcresult
           if-no-files-found: ignore
           retention-days: 7
