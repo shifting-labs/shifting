@@ -54,6 +54,8 @@ jobs:
           [ "$(/usr/libexec/PlistBuddy -c 'Print :ByteQuayCloudKitEnvironment' "$app/Info.plist")" = Production ]
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = "$VERSION" ]
           test -f "$app/PrivacyInfo.xcprivacy"
+          test -f "$app/PlugIns/ByteQuayNotificationService.appex/PrivacyInfo.xcprivacy"
+          test -f "$app/PlugIns/ByteQuayNotificationContent.appex/PrivacyInfo.xcprivacy"
           codesign --display --entitlements - --xml "$app" > "$RUNNER_TEMP/iphone-entitlements.plist"
           [ "$(plutil -extract aps-environment raw -o - "$RUNNER_TEMP/iphone-entitlements.plist")" = production ]
           [ "$(plutil -extract com.apple.developer.icloud-container-environment raw -o - "$RUNNER_TEMP/iphone-entitlements.plist")" = Production ]
