@@ -11,9 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import CryptoKit
 import Foundation
+import ShiftingSync
 import Testing
 
 private let requestID = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!

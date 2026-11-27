@@ -12,8 +12,8 @@
  * limitations under the License.
  */
 #if DEBUG
-  import ShiftingSync
   import Foundation
+  import ShiftingSync
   import SwiftUI
 
   /// `--ui-task <state>` opens the task page in one of the Task Conversation design's states, drawn from the design's sample text:

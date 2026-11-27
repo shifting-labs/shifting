@@ -11,9 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import Foundation
 @testable import Shifting
 import ShiftingSync
-import Foundation
 import Testing
 
 /// A Home read as the desktop's relay passes it, from its own tests, decoded here as the phone does.

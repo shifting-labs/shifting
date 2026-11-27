@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import Foundation
+import ShiftingSync
 
 /// Cached display values never grant action authority. Their signed outer projection supplies Mac and account identity.
 enum ReadData: Equatable, Sendable {

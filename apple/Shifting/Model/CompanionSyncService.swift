@@ -11,11 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import CryptoKit
 import Foundation
 import Observation
 import os
+import ShiftingSync
 
 protocol CompanionCloud: Sendable {
   func accountScope() async throws -> String

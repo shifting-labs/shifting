@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import Foundation
+import ShiftingSync
 
 /// Capture the named item and its independently changing source before the first asynchronous send.
 /// A `prompt` is the user's own first message; nil lets the Mac write the item's usual one.

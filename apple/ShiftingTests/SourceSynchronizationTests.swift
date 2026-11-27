@@ -11,10 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-@testable import Shifting
-import ShiftingSync
 import CryptoKit
 import Foundation
+@testable import Shifting
+import ShiftingSync
 import Testing
 
 @MainActor

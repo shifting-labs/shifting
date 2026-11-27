@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import Foundation
+import ShiftingSync
 
 /// A draft belongs to the observed execution, even when another turn starts in the same task.
 struct TaskGuidance {

@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import Foundation
+import ShiftingSync
 
 /// The draft keeps the state the person began composing against until explicitly replaced.
 struct TaskFollowUp {

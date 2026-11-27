@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import Foundation
+import ShiftingSync
 
 /// One displayed code, with fresh single-use PAKE contexts and one fixed expiry.
 final class HelperPairingSession {

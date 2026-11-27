@@ -11,9 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import Foundation
 import OSLog
+import ShiftingSync
 
 actor CompanionTransport {
   private let identities = DeviceIdentityStore(role: .mac)

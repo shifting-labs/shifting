@@ -11,10 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-@testable import ShiftingSync
 import CryptoKit
 import Foundation
 import Security
+@testable import ShiftingSync
 import Testing
 
 private let now: Int64 = 2_000_000_000_000

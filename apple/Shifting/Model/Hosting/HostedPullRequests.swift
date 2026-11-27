@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import Foundation
+import ShiftingSync
 
 /// Pull requests the iPhone reads itself from GitHub or GitLab with its own sign-in, in the display types the screens
 /// already use. The Mac's catalog supplies only the repository's binding; pull requests are keyed by Mac, workspace,

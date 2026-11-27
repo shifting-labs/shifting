@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-@testable import Shifting
 import Foundation
+@testable import Shifting
 import Testing
 
 struct TaskTalkTests {
@@ -72,7 +72,7 @@ struct TaskTalkTests {
   @Test func aShortenedAnswerSaysTheMacHasItAll() throws {
     var value = turn(first, state: "completed", steps: [], seconds: 100)
     value["truncated"] = true
-    let pieces = TalkPiece.of(try decode([value]).turns, result: nil)
+    let pieces = try TalkPiece.of(decode([value]).turns, result: nil)
     #expect(pieces.last == .quiet(icon: "scissors", text: "Shortened · full result on the Mac"))
   }
 

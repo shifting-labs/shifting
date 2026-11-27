@@ -11,9 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import Foundation
 import Security
+import ShiftingSync
 
 /// The link's TLS identity: a P-256 key and a self-signed certificate in this Mac's data protection keychain, made the first
 /// time the link serves and removed when iPhone access is turned off. Nothing outside the link trusts it.

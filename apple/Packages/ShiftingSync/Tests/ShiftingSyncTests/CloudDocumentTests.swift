@@ -11,9 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-@testable import ShiftingSync
 import CloudKit
 import Foundation
+@testable import ShiftingSync
 import Testing
 
 @Test(arguments: [CloudDocument.Kind.pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .macSnapshot, .remoteRequest, .remoteReceipt, .readInterest, .readProjection])

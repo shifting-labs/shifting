@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import Foundation
+import ShiftingSync
 
 /// An Open button is still bound to its original request and current device grant before the UI can follow it.
 struct ReadMessageNavigation: Decodable, Equatable, Sendable {

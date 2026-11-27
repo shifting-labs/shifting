@@ -12,8 +12,8 @@
  * limitations under the License.
  */
 #if DEBUG
-  import ShiftingSync
   import Foundation
+  import ShiftingSync
   import SwiftUI
 
   /// Exercises connected decoding and views with signed in-memory records; no real cloud or execution is reachable.

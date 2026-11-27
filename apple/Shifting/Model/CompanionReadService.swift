@@ -11,10 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import CryptoKit
 import Foundation
 import Observation
+import ShiftingSync
 
 struct ReadAddress: Hashable {
   let macID: UUID
@@ -323,7 +323,7 @@ final class CompanionReadService {
   /// The Mac's answer to `interest`, from the link or iCloud, checked as it always was and in the same order: decoded, matched to
   /// this attempt, its signature, grant and expiry verified, its source and iCloud record checked, then its data decoded. Runs off
   /// the main thread and stops when its task is cancelled. Nil when there is no answer yet, or it answers an earlier attempt.
-  @concurrent nonisolated private static func check(linked: SignedPayload?, document: CloudDocument?, interest: ReadInterest, mac: DevicePublicIdentity,
+  @concurrent private nonisolated static func check(linked: SignedPayload?, document: CloudDocument?, interest: ReadInterest, mac: DevicePublicIdentity,
                                                     accountScope: String, source: SourceRevision, query: ReadQuery, now: Int64,
                                                     clock: @Sendable () -> Date) async throws -> Checked?
   {

@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-@testable import Shifting
 import ObjectiveC
+@testable import Shifting
 import SwiftUI
 import Testing
 import UIKit

@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import Foundation
+import ShiftingSync
 
 /// Minimal local navigation cards. They never carry a description, patch, or head used to authorize a write.
 struct RecentCardsCache {

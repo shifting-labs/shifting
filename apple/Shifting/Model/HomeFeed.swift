@@ -11,9 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import Foundation
 import Observation
+import ShiftingSync
 
 /// What happened to the option tapped on a card, worked out from this phone's request for it.
 enum CardPhase: Equatable {

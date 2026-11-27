@@ -11,9 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import CryptoKit
 import Foundation
+import ShiftingSync
 import Testing
 
 /// The Mac's Java code sealed this fixture; its own test opens the same file.

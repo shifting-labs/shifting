@@ -11,9 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import Foundation
 @testable import Shifting
 import ShiftingSync
-import Foundation
 
 extension CompanionCloud {
   func documentHints(of _: CloudDocument.Kind, limit _: Int, accountScope _: String) async throws -> [CloudDocumentChange] {

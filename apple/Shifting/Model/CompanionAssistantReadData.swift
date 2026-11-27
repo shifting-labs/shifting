@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import Foundation
+import ShiftingSync
 
 /// The Mac's Assistant Home: the Decide queue, today's picks and how the day went, the tasks at work, and what was finished.
 /// Display data only; every action names a card and option the Mac offered, and the Mac checks both again before acting.

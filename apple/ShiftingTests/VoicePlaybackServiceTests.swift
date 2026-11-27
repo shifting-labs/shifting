@@ -12,8 +12,8 @@
  * limitations under the License.
  */
 import AVFoundation
-@testable import Shifting
 import Foundation
+@testable import Shifting
 import Testing
 import UIKit
 

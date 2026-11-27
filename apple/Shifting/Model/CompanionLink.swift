@@ -11,11 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import Foundation
 import Network
 import Observation
 import os
+import ShiftingSync
 
 /// One way to a Mac's link: TLS through Network in the app, a stand-in in tests.
 @MainActor

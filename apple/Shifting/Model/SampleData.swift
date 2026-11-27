@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import Foundation
+import ShiftingSync
 
 /// "Explore with sample data": two Macs with the design's tasks, decisions, results, plan and chats. It goes through the same
 /// snapshot and read paths as real data, so every screen shows it as it would show a Mac's.

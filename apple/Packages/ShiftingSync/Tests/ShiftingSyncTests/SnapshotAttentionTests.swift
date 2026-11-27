@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-@testable import ShiftingSync
 import Foundation
+@testable import ShiftingSync
 import Testing
 
 private let taskID = "11111111-1111-4111-8111-111111111111"

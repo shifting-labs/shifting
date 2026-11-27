@@ -11,10 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import Foundation
 import Network
 import OSLog
+import ShiftingSync
 
 /// Who may use the link, from the Mac's latest turn: this Mac's pairing key and its active grants.
 struct LinkAuthority: Sendable {

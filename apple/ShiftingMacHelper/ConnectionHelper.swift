@@ -12,10 +12,10 @@
  * limitations under the License.
  */
 import AppKit
-import ShiftingSync
 import Darwin
 import Foundation
 import OSLog
+import ShiftingSync
 
 @main
 @MainActor

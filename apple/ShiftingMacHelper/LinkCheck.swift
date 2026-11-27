@@ -11,9 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import Foundation
 import Network
+import ShiftingSync
 
 /// `--check-link`: loads or makes this Mac's link identity and completes one TLS 1.3 round trip with it over loopback, seeing
 /// the certificate the hello and welcome sign, so a signed build is checked without a phone. An identity it made is removed.

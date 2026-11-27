@@ -11,11 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-@testable import Shifting
-import ShiftingSync
 import Foundation
 import Observation
 import os
+@testable import Shifting
+import ShiftingSync
 import Testing
 
 @MainActor

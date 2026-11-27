@@ -11,9 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingSync
 import Foundation
 import Observation
+import ShiftingSync
 
 struct OutboxEntry: Codable, Identifiable, Sendable {
   /// Where the request went: `link` is the same-Wi-Fi link, whose answer came with it.

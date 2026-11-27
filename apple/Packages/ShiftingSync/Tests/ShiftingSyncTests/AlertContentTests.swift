@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-@testable import ShiftingSync
 import Foundation
+@testable import ShiftingSync
 import Testing
 
 private let decisionID = "0b7e9a52-6d4c-4b8e-9a51-2f0c6e1d3a77"
