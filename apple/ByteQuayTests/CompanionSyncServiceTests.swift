@@ -402,7 +402,7 @@ struct CompanionSyncServiceTests {
     let cloud = fixture.cloud
     let phone = fixture.phone
     let scope = fixture.scope
-    let service = CompanionSyncService(isEnabled: true, defaults: fixture.defaults, cacheDirectory: fixture.cache, outboxFile: fixture.outboxFile,
+    let service = CompanionSyncService(isEnabled: true, defaults: fixture.defaults, cacheDirectory: fixture.cache, viewsDirectory: fixture.views, outboxFile: fixture.outboxFile,
                                        makeCloud: { cloud }, identity: {
                                          _ = try await cloud.document(for: "identity-barrier", accountScope: scope)
                                          return phone
@@ -825,7 +825,7 @@ struct CompanionSyncServiceTests {
     #expect(service.paired.count == 1)
     let restoredPhone = DeviceIdentity()
     let cloud = fixture.cloud
-    let restored = CompanionSyncService(isEnabled: true, defaults: fixture.defaults, cacheDirectory: fixture.cache, outboxFile: fixture.outboxFile,
+    let restored = CompanionSyncService(isEnabled: true, defaults: fixture.defaults, cacheDirectory: fixture.cache, viewsDirectory: fixture.views, outboxFile: fixture.outboxFile,
                                         makeCloud: { cloud }, identity: { restoredPhone }, publicIdentity: { try restoredPhone.publicIdentity })
     #expect(restored.paired.count == 1)
     await restored.refresh(store: fixture.store())
@@ -913,7 +913,7 @@ struct CompanionSyncServiceTests {
     let phone = try fixture.phone.publicIdentity
     let writes = await cloud.writeCount
     let subscriptions = await cloud.subscriptionCount
-    let background = CompanionSyncService(isEnabled: true, defaults: fixture.defaults, cacheDirectory: fixture.cache,
+    let background = CompanionSyncService(isEnabled: true, defaults: fixture.defaults, cacheDirectory: fixture.cache, viewsDirectory: fixture.views,
                                           makeCloud: { cloud }, identity: { preconditionFailure("Background must not load a signing key") },
                                           publicIdentity: { phone })
     let coldStore = fixture.store()
@@ -930,7 +930,7 @@ struct CompanionSyncServiceTests {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
     _ = try await fixture.pair(fixture.service(), store: fixture.store())
-    let background = CompanionSyncService(isEnabled: true, defaults: fixture.defaults, cacheDirectory: fixture.cache,
+    let background = CompanionSyncService(isEnabled: true, defaults: fixture.defaults, cacheDirectory: fixture.cache, viewsDirectory: fixture.views,
                                           makeCloud: { preconditionFailure("No background cloud before device identity") },
                                           identity: { preconditionFailure("No background signing key") }, publicIdentity: { nil })
     #expect(await background.refresh(store: fixture.store(), receiveOnly: true) == .deferred)
@@ -946,7 +946,7 @@ struct CompanionSyncServiceTests {
     try await fixture.publish(claim: claim)
     let cloud = fixture.cloud
     let phone = try fixture.phone.publicIdentity
-    let background = CompanionSyncService(isEnabled: true, defaults: fixture.defaults, cacheDirectory: fixture.cache,
+    let background = CompanionSyncService(isEnabled: true, defaults: fixture.defaults, cacheDirectory: fixture.cache, viewsDirectory: fixture.views,
                                           makeCloud: { cloud }, identity: { preconditionFailure("No background signing key") }, publicIdentity: { phone })
     await cloud.pauseNextRead()
     let task = Task { await background.refresh(store: store, receiveOnly: true) }
@@ -1152,6 +1152,11 @@ private struct SyncFixture {
     cache.appendingPathExtension("failures")
   }
 
+  /// Each fixture's own saved reads, so tests running side by side never share them.
+  var views: URL {
+    cache.appendingPathExtension("views")
+  }
+
   let cloud: TestCompanionCloud
   let invitation: PairingInvitation
 
@@ -1164,7 +1169,7 @@ private struct SyncFixture {
   func service() -> CompanionSyncService {
     let cloud = cloud
     let phone = phone
-    return CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: cache, outboxFile: outboxFile, failureLog: failureLog,
+    return CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: cache, viewsDirectory: views, outboxFile: outboxFile, failureLog: failureLog,
                                 makeCloud: { cloud }, identity: { phone }, publicIdentity: { try phone.publicIdentity })
   }
 
@@ -1177,6 +1182,8 @@ private struct SyncFixture {
     try? FileManager.default.removeItem(at: cache)
     try? FileManager.default.removeItem(at: outboxFile)
     try? FileManager.default.removeItem(at: failureLog)
+    try? FileManager.default.removeItem(at: views)
+    try? FileManager.default.removeItem(at: views.appendingPathExtension("lists"))
   }
 
   func pair(_ service: CompanionSyncService, store: AppStore, via cloud: TestCompanionCloud? = nil) async throws -> PairingClaimPayload {

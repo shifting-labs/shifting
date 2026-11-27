@@ -197,8 +197,9 @@ final class CompanionSyncService {
   @ObservationIgnored private var lastSweepAt = Date.distantPast
   @ObservationIgnored private var cloud: (any CompanionCloud)?
 
+  /// `viewsDirectory` holds the Mac's saved reads, used only when `cacheDirectory` is given.
   init(isEnabled: Bool = CloudConnectionService.buildEnablesCloudKit, defaults: UserDefaults = .standard, cacheDirectory: URL? = CompanionSnapshotCache.defaultDirectory,
-       outboxFile: URL? = RemoteOutbox.defaultFile, failureLog: URL? = SyncFailures.defaultFile,
+       viewsDirectory: URL? = CompanionReadService.defaultDirectory, outboxFile: URL? = RemoteOutbox.defaultFile, failureLog: URL? = SyncFailures.defaultFile,
        makeCloud: @escaping @Sendable () -> any CompanionCloud = { CloudKitConnection(retryDefaults: .standard) },
        identity: @escaping @Sendable () async throws -> DeviceIdentity = { try DeviceIdentityStore(role: .phone).loadOrCreate() },
        publicIdentity: @escaping @Sendable () async throws -> DevicePublicIdentity? = { try DeviceIdentityStore(role: .phone).loadPublicIdentity() },
@@ -207,7 +208,7 @@ final class CompanionSyncService {
     self.isEnabled = isEnabled
     self.hosting = hosting ?? HostingAccounts(defaults: defaults)
     self.askForSignIn = askForSignIn
-    reads = CompanionReadService(cacheDirectory: cacheDirectory == nil ? nil : CompanionReadService.defaultDirectory)
+    reads = CompanionReadService(cacheDirectory: cacheDirectory == nil ? nil : viewsDirectory)
     outbox = RemoteOutbox(isEnabled: isEnabled, file: outboxFile)
     failures = SyncFailures(file: failureLog)
     self.defaults = defaults
