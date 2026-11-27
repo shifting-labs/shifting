@@ -312,6 +312,14 @@ public actor CloudKitConnection {
     return Self.sanitizedError(error)
   }
 
+  /// The CloudKit code behind the latest failure, nil when it wasn't CloudKit's, for a device's own failure log: a number only,
+  /// never records or payloads.
+  public static var lastFailureCode: Int? {
+    failureCode.withLock { $0 }
+  }
+
+  private static let failureCode = OSAllocatedUnfairLock<Int?>(initialState: nil)
+
   static func sanitizedError(_ error: any Error) -> any Error {
     if error is CancellationError || error is CloudKitConnectionError {
       return error
@@ -319,11 +327,15 @@ public actor CloudKitConnection {
     if let batch = error as? BatchFailure, let first = batch.errors.first {
       return sanitizedError(first)
     }
-    guard let cloud = error as? CKError else { return CloudKitConnectionError.connectionFailed }
+    guard let cloud = error as? CKError else {
+      failureCode.withLock { $0 = nil }
+      return CloudKitConnectionError.connectionFailed
+    }
     if cloud.code == .partialFailure, let first = cloud.partialErrorsByItemID?.values.first {
       return sanitizedError(first)
     }
     // Record only the public error code, never cloud record names or server payloads.
+    failureCode.withLock { $0 = cloud.code.rawValue }
     Logger(subsystem: "io.github.shifting-labs.bytequay.companion", category: "CloudKitConnection")
       .error("Connection check failed with CloudKit code \(cloud.code.rawValue, privacy: .public)")
     switch cloud.code {

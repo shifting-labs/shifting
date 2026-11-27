@@ -181,6 +181,7 @@ final class CompanionSyncService {
   @ObservationIgnored private let identity: @Sendable () async throws -> DeviceIdentity
   @ObservationIgnored private let publicIdentity: @Sendable () async throws -> DevicePublicIdentity?
   @ObservationIgnored private let cache: CompanionSnapshotCache
+  @ObservationIgnored private let failures: SyncFailures
   @ObservationIgnored private var cacheRestored = false
   // Page cursors and loaded file diffs for pull requests read from GitHub or GitLab; memory only.
   @ObservationIgnored private var hostedCursors: [String: String] = [:]
@@ -189,7 +190,7 @@ final class CompanionSyncService {
   @ObservationIgnored private var cloud: (any CompanionCloud)?
 
   init(isEnabled: Bool = CloudConnectionService.buildEnablesCloudKit, defaults: UserDefaults = .standard, cacheDirectory: URL? = CompanionSnapshotCache.defaultDirectory,
-       outboxFile: URL? = RemoteOutbox.defaultFile,
+       outboxFile: URL? = RemoteOutbox.defaultFile, failureLog: URL? = SyncFailures.defaultFile,
        makeCloud: @escaping @Sendable () -> any CompanionCloud = { CloudKitConnection(retryDefaults: .standard) },
        identity: @escaping @Sendable () async throws -> DeviceIdentity = { try DeviceIdentityStore(role: .phone).loadOrCreate() },
        publicIdentity: @escaping @Sendable () async throws -> DevicePublicIdentity? = { try DeviceIdentityStore(role: .phone).loadPublicIdentity() },
@@ -200,6 +201,7 @@ final class CompanionSyncService {
     self.askForSignIn = askForSignIn
     reads = CompanionReadService(cacheDirectory: cacheDirectory == nil ? nil : CompanionReadService.defaultDirectory)
     outbox = RemoteOutbox(isEnabled: isEnabled, file: outboxFile)
+    failures = SyncFailures(file: failureLog)
     self.defaults = defaults
     cache = CompanionSnapshotCache(directory: cacheDirectory)
     self.makeCloud = makeCloud
@@ -413,7 +415,7 @@ final class CompanionSyncService {
           try await refresh(entry, documents: documents.get(), phone: phone, scope: scope, generation: current, store: store)
         } catch {
           try checkGeneration(current)
-          Self.logFailure(error, mac: true)
+          let linked = link.linkedMacs.contains(entry.id)
           if error as? PairingError == .revoked {
             store.attention.remove(macID: entry.id)
           }
@@ -424,10 +426,14 @@ final class CompanionSyncService {
           }
           if paired.first(where: { $0.id == entry.id })?.unconfirmedSince != nil {
             message = "\(entry.grant.macName) isn't confirming this iPhone. If its iPhone access settings don't list this iPhone, forget that Mac here and pair again."
+            noteFailure(error, during: "refresh", linked: linked, shown: true)
           } else if asked || snapshots[entry.id] == nil {
             // A record that didn't check out is iCloud trailing or racing the link, not a pairing problem.
             message = error as? PairingError == .invalidData
               ? "What iCloud has for \(entry.grant.macName) didn't check out. ByteQuay reads it again on the next refresh." : Self.safeMessage(error)
+            noteFailure(error, during: "refresh", linked: linked, shown: true)
+          } else {
+            noteFailure(error, during: "refresh", linked: linked, shown: false)
           }
         }
         // Per Mac, so a revoked Mac leaves before another Mac's read finishes; the store assigns only what changed.
@@ -479,10 +485,10 @@ final class CompanionSyncService {
         return .deferred
       }
       if generation == current {
-        Self.logFailure(error)
         if let error = error as? CloudKitConnectionError, [.accountChanged, .notSignedIn, .restricted].contains(error) {
           dropConnectedData(store: store)
           message = Self.safeMessage(error)
+          noteFailure(error, during: "refresh", linked: false, shown: true)
           return .failed
         }
         expireSnapshots()
@@ -491,9 +497,11 @@ final class CompanionSyncService {
           store.activateRecent(scope: savedScope)
         }
         // An expired sign-in renews only in Settings, so retrying never clears it.
-        if asked || snapshots.isEmpty || error as? CloudKitConnectionError == .signInNeeded {
+        let shown = asked || snapshots.isEmpty || error as? CloudKitConnectionError == .signInNeeded
+        if shown {
           message = Self.safeMessage(error)
         }
+        noteFailure(error, during: "refresh", linked: allMacsLinked, shown: shown)
       }
       return .failed
     }
@@ -529,10 +537,12 @@ final class CompanionSyncService {
 
   private static let log = Logger(subsystem: "io.github.shifting-labs.bytequay.companion", category: "CompanionSync")
 
-  /// Only the error's domain and code, never scopes, IDs, names or record keys.
-  private static func logFailure(_ error: any Error, mac: Bool = false) {
-    let error = error as NSError
-    log.error("\(mac ? "A Mac's read" : "Refresh", privacy: .public) failed: \(error.domain, privacy: .public) \(error.code, privacy: .public)")
+  /// Logs a failure, and keeps it in `SyncFailures` for a developer to copy off the phone: only the error's kind and codes, never
+  /// scopes, IDs, names or record keys.
+  private func noteFailure(_ error: any Error, during: String, linked: Bool, shown: Bool) {
+    let ns = error as NSError
+    Self.log.error("\(during, privacy: .public) failed: \(ns.domain, privacy: .public) \(ns.code, privacy: .public)")
+    failures.note(error, during: during, linked: linked, shown: shown)
   }
 
   /// The link's lane to a Mac while it has one: a frame and the request ID its answer carries, answered within two seconds.
@@ -998,9 +1008,11 @@ final class CompanionSyncService {
       Task { await outbox.deliver(id, via: connection(), grant: grant, viaLink: lane(macID)) }
       return id
     } catch {
-      if generation == current, !quiet {
+      let shown = generation == current && !quiet
+      if shown {
         message = error is OutboxError ? Self.notSent(grant.macName, choice: choice) : Self.safeMessage(error)
       }
+      noteFailure(error, during: "send", linked: lane(macID) != nil, shown: shown)
       return nil
     }
   }
@@ -1092,7 +1104,10 @@ final class CompanionSyncService {
     do {
       try await synchronizeSources(grant: grant, store: store, generation: generation)
       await outbox.deliver(id, via: connection(), grant: grant, viaLink: lane(entry.request.destinationMacID))
-    } catch { message = Self.safeMessage(error) }
+    } catch {
+      message = Self.safeMessage(error)
+      noteFailure(error, during: "retry", linked: lane(grant.macID) != nil, shown: true)
+    }
   }
 
   private func submit(_ entry: PendingPairing, scope: String, generation current: UUID) async {
@@ -1428,5 +1443,23 @@ final class CompanionSyncService {
       return error.localizedDescription
     }
     return "The connection could not be refreshed. Try again when your Mac and iCloud are available."
+  }
+}
+
+/// The last 100 sync failures, kept in Caches for a developer to copy off the phone, since a phone's own log needs root to collect:
+/// when, during what, the error's kind and iCloud's own code, whether the Mac was on the Wi-Fi link and whether a notice showed.
+/// Never IDs, names, scopes or record keys.
+struct SyncFailures {
+  static let defaultFile = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appending(path: "sync-failures.log")
+  let file: URL?
+
+  func note(_ error: any Error, during: String, linked: Bool, shown: Bool, now: Date = .now) {
+    guard let file else { return }
+    // Only this app's own errors print their case; anything else, its domain and code, since its description may hold names.
+    let kind = error is CloudKitConnectionError || error is PairingError || error is OutboxError ? "\(error)" : "\((error as NSError).domain) \((error as NSError).code)"
+    let code = error is CloudKitConnectionError ? CloudKitConnection.lastFailureCode.map { "\($0)" } ?? "-" : "-"
+    let line = "\(now.ISO8601Format()) \(during) \(kind) cloudkit=\(code) linked=\(linked) shown=\(shown)"
+    let kept = ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n").suffix(99).map(String.init)
+    try? (kept + [line]).joined(separator: "\n").appending("\n").write(to: file, atomically: true, encoding: .utf8)
   }
 }

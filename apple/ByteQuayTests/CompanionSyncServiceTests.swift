@@ -72,6 +72,9 @@ struct CompanionSyncServiceTests {
     await fixture.cloud.failAccountScope()
     #expect(await service.refresh(store: store) == .failed)
     #expect(service.message == nil && store.tasks.map(\.title) == ["Sample task"])
+    // Kept for a developer to copy off the phone, with no IDs or names.
+    let line = try String(contentsOf: fixture.failureLog, encoding: .utf8).split(separator: "\n").last.map(String.init)
+    #expect(line?.hasSuffix(" refresh connectionFailed cloudkit=- linked=false shown=false") == true, "\(line ?? "no line")")
     #expect(await service.refresh(store: store, asked: true) == .failed)
     #expect(service.message != nil)
   }
@@ -1064,6 +1067,10 @@ private struct SyncFixture {
     cache.appendingPathExtension("outbox")
   }
 
+  var failureLog: URL {
+    cache.appendingPathExtension("failures")
+  }
+
   let cloud: TestCompanionCloud
   let invitation: PairingInvitation
 
@@ -1076,7 +1083,7 @@ private struct SyncFixture {
   func service() -> CompanionSyncService {
     let cloud = cloud
     let phone = phone
-    return CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: cache, outboxFile: outboxFile,
+    return CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: cache, outboxFile: outboxFile, failureLog: failureLog,
                                 makeCloud: { cloud }, identity: { phone }, publicIdentity: { try phone.publicIdentity })
   }
 
@@ -1088,6 +1095,7 @@ private struct SyncFixture {
     defaults.removePersistentDomain(forName: suite)
     try? FileManager.default.removeItem(at: cache)
     try? FileManager.default.removeItem(at: outboxFile)
+    try? FileManager.default.removeItem(at: failureLog)
   }
 
   func pair(_ service: CompanionSyncService, store: AppStore, via cloud: TestCompanionCloud? = nil) async throws -> PairingClaimPayload {
