@@ -904,31 +904,31 @@
   border-color: light-dark(#c5e4df, var(--dark-teal-border)); background: light-dark(#fbfdfd, var(--dark-subtle)); box-shadow: 0 1px 0 light-dark(rgba(31, 35, 40, 0.04), rgb(0 0 0 / 7.2%));
 }
 .lrc:has(.pr-card-actions.is-open), .lrc:has(.pr-reaction-picker.is-open) { overflow: visible; }
-.lrc__head { display: flex; min-height: 40px; align-items: center; flex-wrap: wrap; gap: 6px 10px; background: var(--lrc-bar); color: var(--lrc-ink); padding: 9px 14px; cursor: pointer; list-style: none; }
+.lrc__head { display: flex; min-height: 32px; align-items: center; flex-wrap: wrap; gap: 6px 10px; background: var(--lrc-bar); color: var(--lrc-ink); padding: 5px 14px; cursor: pointer; list-style: none; }
 .lrc__head::-webkit-details-marker { display: none; }
 .lrc__chevron { flex: none; color: var(--lrc-icon); transition: transform 120ms ease; }
 .lrc[open] > .lrc__head .lrc__chevron { transform: rotate(90deg); }
 .lrc__icon { flex: none; color: var(--lrc-icon); }
-.lrc__title { flex: 1 1 130px; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.lrc__title { flex: 1 1 130px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lrc__title.is-path { direction: rtl; text-align: left; }
-.lrc:is(.is-github, .is-local) .lrc__title { font-size: 13px; font-weight: 400; }
-.lrc:is(.is-github, .is-local) .lrc__title strong { font-weight: inherit; }
+.lrc:is(.is-github, .is-local) .lrc__title { font-size: 13px; }
+.lrc__title strong { font-weight: inherit; }
 .lrc__title code, code.lrc__title { font-family: var(--font-mono); font-size: 13px; font-weight: 400; }
 .lrc__title code { margin-left: 4px; color: var(--fg-subtle); }
 .lrc__range { color: var(--fg-dim); }
 .lrc__chip, .lrc__badge, .lrc__resolved { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
-.lrc__chip { border: 1px solid var(--lrc-chip-border); border-radius: 12px; background: var(--surface-canvas); color: var(--lrc-chip); padding: 1px 8px; font-weight: 500; }
-.lrc.is-local .lrc__chip { font-weight: 600; }
+.lrc__chip { border: 1px solid var(--lrc-chip-border); border-radius: 12px; background: var(--surface-canvas); color: var(--lrc-chip); padding: 1px 8px; }
 /* Agent findings and your private threads on code share one compact frame: a quiet header row and small actions. */
 .lrc.is-compact { --lrc-bar: light-dark(#f6f8fa, var(--dark-subtle)); --lrc-icon: var(--fg-muted); --lrc-rule: light-dark(#eef0f2, var(--dark-border-muted)); --lrc-hover: light-dark(#eef1f4, var(--dark-subtle)); --lrc-chip: var(--fg-muted); --lrc-chip-border: var(--line-default); }
 /* Resolved threads, on every surface, keep their tone but take the compact header, so a folded one is a single slim row. */
 .lrc:is(.is-compact, [data-review-closed]) { border-radius: 8px; }
 .lrc:is(.is-compact, [data-review-closed]) > .lrc__head { min-height: 32px; gap: 8px; padding: 5px 8px 5px 6px; }
-.lrc.is-compact .lrc__chip { font-weight: 400; }
 .lrc.is-compact > .lrc__foot { min-height: 0; gap: 2px; padding: 5px 8px; }
-.lrc.is-compact > .lrc__foot > :is(.lrc__ask, .lrc__action) { padding: 4px 8px; font-size: 12px; font-weight: 400; }
-.lrc__resolved { color: var(--fg-purple); font-weight: 600; }
-.lrc__badge { border: 1px solid var(--line-default); border-radius: 12px; color: var(--fg-subtle); padding: 1px 8px; font-weight: 600; }
+.lrc.is-compact > .lrc__foot > :is(.lrc__ask, .lrc__action) { padding: 4px 8px; font-size: 12px; }
+.lrc__resolved { color: var(--fg-purple); }
+.lrc__badge { border: 1px solid var(--line-default); border-radius: 12px; color: var(--fg-subtle); padding: 1px 8px; }
+/* Tags shared with other surfaces stay regular inside a thread header. */
+.lrc__head :is(.agr-severity, .pull-diff-pending__badge) { font-weight: 400; }
 .lrc__badge.is-warn { border-color: light-dark(#d4a72c, var(--dark-amber)); background: var(--bg-warning); color: var(--fg-warning); }
 .lrc__badge.is-ready { border-color: light-dark(#4ac26b, var(--dark-green)); color: var(--fg-success); }
 .lrc__badge.is-danger { border-color: light-dark(#ff8182, var(--dark-red-border)); color: var(--fg-danger); }
@@ -943,14 +943,14 @@
 .lrc-message__body { margin-top: 8px; overflow-wrap: anywhere; }
 .lrc-message__body > .markdown-body { padding: 0; }
 .lrc-message > .pr-reactions { padding: 8px 0 0; }
-.lrc__foot { display: flex; min-height: 50px; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 12px 8px 16px; }
+.lrc__foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 12px 4px 16px; }
 .lrc__foot.is-composing { display: block; padding: 12px 16px; }
 .lrc__ask { margin-right: auto; }
-.lrc__ask, .lrc__action { flex: none; border: 0; border-radius: 6px; background: transparent; color: var(--text-1); padding: 6px 10px; font: inherit; font-weight: 500; white-space: nowrap; }
+.lrc__ask, .lrc__action { flex: none; border: 0; border-radius: 6px; background: transparent; color: var(--text-1); padding: 4px 10px; font: inherit; white-space: nowrap; }
 .lrc__ask:hover:not(:disabled), .lrc__action:hover:not(:disabled) { background: var(--lrc-hover); }
 .lrc__ask:disabled, .lrc__action:disabled { color: var(--fg-dim); cursor: default; }
 /* Only the action that posts to GitHub is filled. */
-.lrc__action.is-primary { border: 1px solid light-dark(rgba(31, 35, 40, 0.15), rgb(210 220 235 / 15%)); background: light-dark(#1f883d, #287a43); color: var(--on-solid); font-weight: 600; }
+.lrc__action.is-primary { border: 1px solid light-dark(rgba(31, 35, 40, 0.15), rgb(210 220 235 / 15%)); background: light-dark(#1f883d, #287a43); color: var(--on-solid); }
 .lrc__action.is-primary:hover:not(:disabled) { background: light-dark(#1a7f37, #32894f); }
 .lrc__action.is-primary:disabled { background: var(--lrc-hover); color: var(--fg-dim); }
 .lrc__error { color: var(--fg-danger); font-size: 12px; }

@@ -328,7 +328,7 @@
 .agr-finding__head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 4px; }
 .agr-finding__by { color: var(--fg-dim); font-size: 12px; white-space: nowrap; }
 .agr-finding.is-draft .agr-finding__message { background: light-dark(#fffdf5, var(--dark-amber-soft)); }
-.agr-finding .lrc__foot > .lrc__action:is(.is-add, .is-added, .is-primary) { padding: 4px 10px; font-weight: 500; }
+.agr-finding .lrc__foot > .lrc__action:is(.is-add, .is-added, .is-primary) { padding: 4px 10px; }
 .agr-finding .lrc__ask { margin-right: 0; }
 .agr-finding .lrc__action.is-add { border: 1px solid var(--line-default); background: var(--surface-canvas); }
 .agr-finding .lrc__action.is-primary { margin-left: 4px; }
