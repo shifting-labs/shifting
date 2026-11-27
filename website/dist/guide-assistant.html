@@ -337,6 +337,18 @@
               message, so it needs none of the switches above.
             </p>
             <p>
+              To talk to an agent yourself, start the message with
+              <strong>@dev</strong> or <strong>@reviewer</strong> in the composer of
+              a pull request's or a task's card on Home, where <strong>@</strong>
+              lists them, or in ⌘J while that pull request or task is open. The
+              Assistant's model doesn't read the message:
+            </p>
+            <ul>
+              <li>On your own pull request, <strong>@dev</strong> goes to its development task and <strong>@reviewer</strong> to its agent review. On someone else's, only <strong>@reviewer</strong>.</li>
+              <li>On a task with no pull request, only <strong>@dev</strong>, to that task.</li>
+              <li>A busy agent takes your words after its current turn. With no open review, <strong>@reviewer</strong> starts one with your words as its focus; once the task has ended, <strong>@dev</strong> starts the next one. The card's thread says where they went.</li>
+            </ul>
+            <p>
               Every action leaves a receipt with <strong>Open</strong>.
               <strong>Stop work…</strong> asks, then cancels the current turn it
               identifies. The Assistant delegates file edits and commands to

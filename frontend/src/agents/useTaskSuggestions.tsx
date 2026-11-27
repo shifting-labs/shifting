@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react';
-import { BookMarked, BookOpen, Bug, CircleDot, Eraser, FileText, FlaskConical, Gauge, GitBranch, GitPullRequest, NotebookPen, Plug } from 'lucide-react';
+import { BookMarked, BookOpen, Bug, CircleDot, Eraser, FileText, FlaskConical, Gauge, GitBranch, GitPullRequest, NotebookPen, Plug, type LucideIcon } from 'lucide-react';
 import { SourceIcon } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
 import type { ComposerItemDto, ComposerItemKind, ComposerSuggestionDto } from '../types';
@@ -94,7 +94,7 @@ function focusSearch(cursor: Cursor, scoped: boolean): Search | null {
  * workspace id) leads the list.
  */
 export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef, disabled, backport, artifacts, referenceSelected = false, onChooseReference, repository,
-  onOpenMcp, onPick }: {
+  onOpenMcp, onPick, agents }: {
   draft: string;
   onDraftChange: (draft: string) => void;
   workspaceId?: string;
@@ -109,6 +109,8 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
   onOpenMcp?: () => void;
   /** Offers pr:, issue:, jira: and work: lists; puts the chosen item in place of `[start, end)` and gives the caret after it. */
   onPick?: (start: number, end: number, item: ComposerItemDto) => number;
+  /** A card's own agents, which @ offers in place of every command, / ones included: the words go straight to the one named first. */
+  agents?: { name: string; detail: string; icon: LucideIcon }[];
 }) {
   const listId = useId();
   const scoped = repository !== undefined;
@@ -123,7 +125,7 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
   const [loaded, setLoaded] = useState<{ key: string; items: ComposerSuggestionDto[]; error: string | null; page: number; more: boolean } | null>(null);
   const [loadingMore, setLoadingMore] = useState<string | null>(null);
   const [picked, setPicked] = useState<{ key: string; items: ComposerItemDto[]; error: string | null } | null>(null);
-  const offered = scoped ? [REPOSITORY] : COMMANDS.filter(entry => entry.name === 'artifacts' ? artifacts : backport);
+  const offered = agents ?? (scoped ? [REPOSITORY] : COMMANDS.filter(entry => entry.name === 'artifacts' ? artifacts : backport));
   const current = !disabled && cursor?.value === draft && cursor.caret === cursor.end ? cursor : null;
   const typed = current === null || referenceSelected || !backport ? null : itemSearch(current);
   const search = typed === null || !workspaceId ? null : typed;
@@ -144,7 +146,7 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
   const found = repositoryWord === null ? null : (repositories ?? [])
     .filter(each => each.name.toLowerCase().includes(repositoryWord.query.toLowerCase()))
     .sort((a, b) => Number(leads(b)) - Number(leads(a)));
-  const focusWord = current === null || search !== null || found !== null || pickWord !== null ? null : focusSearch(current, scoped);
+  const focusWord = current === null || agents !== undefined || search !== null || found !== null || pickWord !== null ? null : focusSearch(current, scoped);
   // A word that names no focus closes the list, so Enter sends it as the user's own instructions.
   const focuses = focusWord === null ? null : FOCUSES.filter(each => each.name.startsWith(focusWord.query.toLowerCase()));
   const focusing = focuses !== null && focuses.length > 0 ? focuses : null;
@@ -152,7 +154,7 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
   const before = current === null || listing ? null : draft.slice(0, current.caret);
   const mention = before === null ? null : /^\s*@([^\s@]*)$/.exec(before);
   // A slash command leads the draft, or in a composer in no repository follows its @repo-.
-  const slash = before === null ? null : (scoped ? /^(\s*(?:@repo-\S+[ \t]+)?)\/(\S*)$/ : /^(\s*)\/(\S*)$/).exec(before);
+  const slash = before === null || agents !== undefined ? null : (scoped ? /^(\s*(?:@repo-\S+[ \t]+)?)\/(\S*)$/ : /^(\s*)\/(\S*)$/).exec(before);
   const slashWord = slash === null || current === null ? null : word(current, '/' + slash[2]);
   const commands = slash !== null && slashWord !== null
     ? [CONTRIBUTE, ...(onOpenMcp !== undefined && slash[1].trim() === '' ? [MCP_COMMAND] : [])].filter(entry => `/${entry.name}`.startsWith(slashWord.query.toLowerCase()))

@@ -17,6 +17,7 @@ import { relativeTime } from '@bytequay/ui/relativeTime';
 import Avatar from '../Avatar';
 import Composer from '../Composer';
 import { renderMarkdown } from '../agents/markdown';
+import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { plainLine } from '../assistant/Cards';
 import { errorMessage } from '../errorMessage';
 import { pollVisible } from '../ide/pollVisible';
@@ -56,11 +57,14 @@ export function askAfter(current: string | null, event: AskEvent): string | null
 
 export const useAsk = (): Ask => useContext(AskContext);
 
-/** Who answers in a card: the Assistant for decisions and picks, the reviewer for a finding. */
-export type Answerer = { name: string; icon: LucideIcon; tone: 'assistant' | 'reviewer' };
+/** Who answers in a card: the Assistant for decisions and picks, the reviewer for a finding, or an agent the user's words name first. */
+export type Answerer = { name: string; icon: LucideIcon; tone: 'assistant' | 'reviewer' | 'dev' };
 
 export const ASSISTANT: Answerer = { name: 'Assistant', icon: Sparkles, tone: 'assistant' };
 export const REVIEWER: Answerer = { name: 'Reviewer', icon: Asterisk, tone: 'reviewer' };
+
+/** An agent of the card that its Assistant composer offers as "@dev" or "@reviewer": words that name it first go to it, with no model between. */
+export type CardAgent = { mention: 'dev' | 'reviewer'; who: Answerer; detail: string };
 
 /** The questions a pick offers before anything is typed. */
 export const PICK_QUESTIONS = ['What’s this item?', 'Why does it need me?', 'Why do you recommend it?'];
@@ -71,9 +75,17 @@ export type ThreadMessage = { id: string; mine: boolean; text: string; at: strin
 export const pickQuestions = (thread: { messages: ThreadMessage[]; running: boolean }): string[] =>
   thread.messages.length === 0 && !thread.running ? PICK_QUESTIONS : [];
 
-/** The messages a card's thread shows: the user's words and the answers, in order. */
-export function threadMessages(items: AssistantItemDto[]): ThreadMessage[] {
-  return items.filter(item => item.kind === 'USER' || item.kind === 'REPLY' || item.kind === 'FAILURE')
+/**
+ * The messages a card's thread shows: the user's words and the answers, in order. A receipt answers only words no reply answered, such
+ * as those the app sent to an agent itself; while the Assistant is still answering, its reply may yet come.
+ */
+export function threadMessages(items: AssistantItemDto[], running = false): ThreadMessage[] {
+  const said = items.filter(item => item.kind === 'USER' || item.kind === 'REPLY' || item.kind === 'FAILURE' || item.kind === 'RECEIPT');
+  return said.filter((item, index) => {
+    if (item.kind !== 'RECEIPT') return true;
+    const next = said.slice(index + 1).find(each => each.kind !== 'RECEIPT');
+    return next === undefined ? !running : next.kind === 'USER';
+  })
     .map(item => ({ id: item.id, mine: item.kind === 'USER', text: item.text, at: item.at, failed: item.kind === 'FAILURE' }));
 }
 
@@ -117,7 +129,7 @@ export function useCardThread(key: string, active: boolean) {
     }
     finally { setSending(false); }
   }, [id, key]);
-  return { messages: view === null ? [] : threadMessages(view.items), running: running || sending, error, send };
+  return { messages: view === null ? [] : threadMessages(view.items, running), running: running || sending, error, send };
 }
 
 /** The Ask pill a card's footer starts with; a click moves the composer into the card. */
@@ -172,9 +184,11 @@ export function CardThread({ messages, active, running, answerer }: { messages: 
  * The composer inside a card: who answers and what about, Leave to send it back to Home, the quick questions a pick offers, then the
  * draft. Enter sends; Esc leaves.
  */
-export function CardComposer({ id, answerer, about, placeholder, quick = [], error, busy, onSend }: {
+export function CardComposer({ id, answerer: card, agents = [], about, placeholder, quick = [], error, busy, onSend }: {
   id: string;
   answerer: Answerer;
+  /** The card's own agents, which "@" offers. */
+  agents?: CardAgent[];
   about: string;
   placeholder: string;
   quick?: string[];
@@ -186,6 +200,11 @@ export function CardComposer({ id, answerer, about, placeholder, quick = [], err
   const [draft, setDraft] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { input.current?.focus(); }, [id]);
+  const suggestions = useTaskSuggestions({ draft, onDraftChange: setDraft, inputRef: input, disabled: busy, backport: false, artifacts: false,
+    agents: agents.map(agent => ({ name: agent.mention, detail: agent.detail, icon: agent.who.icon })) });
+  // Words that name an agent first go to it, so the head and the send button name it in place of the card's own answerer.
+  const named = /^\s*@(\S+)/.exec(draft)?.[1].toLowerCase();
+  const answerer = agents.find(agent => agent.mention === named)?.who ?? card;
   const send = (text: string) => {
     const words = text.trim();
     if (words === '' || busy) return;
@@ -208,16 +227,19 @@ export function CardComposer({ id, answerer, about, placeholder, quick = [], err
           {quick.map(question => <button key={question} type="button" disabled={busy} onMouseDown={event => event.preventDefault()} onClick={() => send(question)}>{question}</button>)}
         </div>
       )}
-      <Composer className="card-composer__box" inputRef={input} aria-label={placeholder} placeholder={placeholder} rows={2} value={draft} maxLength={16 * 1024}
-        busy={busy} onChange={event => setDraft(event.target.value)} onSubmit={() => send(draft)} submitEnabled={draft.trim() !== '' && !busy}
+      <Composer {...suggestions.inputProps} className="card-composer__box" inputRef={input} aria-label={placeholder} placeholder={placeholder} rows={2}
+        value={draft} maxLength={16 * 1024} busy={busy} header={suggestions.list} onSubmit={() => send(draft)} submitEnabled={draft.trim() !== '' && !busy}
         submitLabel={`Send to the ${answerer.name}`} submitTitle="Send (Enter)" submitContent={<ArrowUp size={15} aria-hidden="true" />}
         onKeyDown={event => {
+          // An open "@" list takes Esc first, to close.
+          suggestions.inputProps.onKeyDown?.(event);
           if (event.key !== 'Escape' || event.defaultPrevented) return;
           event.preventDefault();
           event.stopPropagation();
           ask.leave();
         }}>
-        <span className="card-composer__hint">Enter to send · Shift+Enter for a new line</span>
+        <span className="card-composer__hint">{agents.length === 0 ? 'Enter to send · Shift+Enter for a new line'
+          : `Type ${agents.map(agent => `@${agent.mention}`).join(' or ')} to send straight to it · Enter to send`}</span>
         <span className="upfront__spacer" />
       </Composer>
       {error !== null && <p className="card-composer__error" role="alert">{error}</p>}

@@ -15,6 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AssistantItemDto } from '../types';
 import { ASSISTANT, AskContext, CardComposer, CardThread, PICK_QUESTIONS, askAfter, pickQuestions, threadMessages, type Ask, type ThreadMessage } from './askInCard';
+import { cardAgents } from './cardAgents';
 
 describe('Where the composer goes', () => {
   it('moves into the card asked about and back on Esc, Leave or the dashed bar', () => {
@@ -49,6 +50,12 @@ const messages: ThreadMessage[] = threadMessages([
 describe('A card’s thread', () => {
   it('keeps the user’s words and the answers, in order', () => {
     expect(messages.map(message => [message.mine, message.text])).toEqual([[true, 'Which tables does it touch?'], [false, 'The **four** in [#7](pr:owner/repo#7) written this month.']]);
+  });
+
+  it('answers with the receipt where no reply came, as for words sent straight to an agent, once the Assistant is done', () => {
+    const sent = [item('1', 'USER', '@dev Rerun the flaky test'), item('2', 'RECEIPT', 'Sent to the dev agent: “Cache block reads”')];
+    expect(threadMessages(sent).map(message => [message.mine, message.text])).toEqual([[true, '@dev Rerun the flaky test'], [false, 'Sent to the dev agent: “Cache block reads”']]);
+    expect(threadMessages([...sent, item('3', 'USER', 'And the docs?'), item('4', 'RECEIPT', 'Opened the task')], true).map(message => message.id)).toEqual(['1', '2', '3']);
   });
 
   it('folds to one line with the count and the last message once the composer leaves', () => {
@@ -92,5 +99,26 @@ describe('The composer in a card', () => {
     expect(PICK_QUESTIONS.every(question => html.includes(question.replace('’', '&#x27;')) || html.includes(question))).toBe(true);
     expect(html).toContain('Leave<kbd>Esc</kbd>');
     expect(html).toContain('Enter to send · Shift+Enter for a new line');
+  });
+
+  it('offers the card’s own agents by name', () => {
+    const html = renderToStaticMarkup(
+      <AskContext.Provider value={ask}>
+        <CardComposer id={ask.id ?? ''} answerer={ASSISTANT} agents={cardAgents('pr:owner/repo#12', true)} about="repo#12" placeholder="Ask about this pick…" error={null}
+          busy={false} onSend={async () => true} />
+      </AskContext.Provider>);
+    expect(html).toContain('Type @dev or @reviewer to send straight to it · Enter to send');
+  });
+});
+
+describe('A card’s own agents', () => {
+  const offered = (ref: string | null, mine: boolean) => cardAgents(ref, mine).map(agent => agent.mention);
+
+  it('are the dev agent and the reviewer on the user’s own pull request, the reviewer on another’s, and the dev agent on a task', () => {
+    expect(offered('pr:owner/repo#12', true)).toEqual(['dev', 'reviewer']);
+    expect(offered('pr:owner/repo#12', false)).toEqual(['reviewer']);
+    expect(offered('task:7f1c', true)).toEqual(['dev']);
+    expect(offered('issue:owner/repo#3', true)).toEqual([]);
+    expect(offered(null, true)).toEqual([]);
   });
 });

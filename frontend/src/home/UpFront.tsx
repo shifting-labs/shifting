@@ -33,6 +33,7 @@ import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
 import type { WorkItem } from './work';
 import { ASSISTANT, AskPill, CardComposer, CardThread, pickQuestions, useAsk, useCardThread } from './askInCard';
+import { cardAgents } from './cardAgents';
 import { BACK_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding } from './hold';
 import { REASONS, pickHistory } from './PickParts';
 import PicksSheet from './PicksSheet';
@@ -542,6 +543,8 @@ function DecisionCard({ card, today, onHold, holding }: {
   const pull = refs.find(ref => ref.kind === 'pr');
   const pullKey = pull?.target.repo != null && pull.target.number !== null ? `${pull.target.repo}#${pull.target.number}` : undefined;
   const onScreen = pullKey === undefined ? `task:${notice.taskId}` : `pr:${pullKey.toLowerCase()}`;
+  // A task's pull request is the user's own; a review's may be anyone's.
+  const agents = cardAgents(onScreen, notice.reviewId === null);
   const pullRef = pullKey === undefined ? undefined : `pr:${notice.workspaceId ? `${notice.workspaceId}:` : ''}${pullKey}`;
   const about = [pull?.key ?? notice.repository.slice(notice.repository.lastIndexOf('/') + 1), notice.pullRequestTitle ?? notice.title].join(' · ');
   const hold = onHold(card, refs);
@@ -553,8 +556,8 @@ function DecisionCard({ card, today, onHold, holding }: {
       active,
       pill: <AskPill id={card.key} placeholder={placeholder} />,
       thread: <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />,
-      composer: active ? <CardComposer id={card.key} answerer={ASSISTANT} about={about} placeholder={placeholder} error={thread.error} busy={thread.running}
-        onSend={text => thread.send(text, [notice.id], onScreen)} /> : null,
+      composer: active ? <CardComposer id={card.key} answerer={ASSISTANT} agents={agents} about={about} placeholder={placeholder} error={thread.error}
+        busy={thread.running} onSend={text => thread.send(text, [notice.id], onScreen)} /> : null,
     } : undefined,
   };
   const open = () => HOST.openNotice(notice.id);
@@ -747,6 +750,7 @@ function PickHead({ item, today, now, hold, holding }: {
   const ask = useAsk();
   const askId = `pick:${item.ref}`;
   const active = ask.id === askId;
+  const agents = cardAgents(item.ref, item.author != null && item.author.toLowerCase() === ask.viewer?.login.toLowerCase());
   const thread = useCardThread(askId, active);
   const primary = () => {
     if (step.opens) { step.run(); return; }
@@ -771,7 +775,7 @@ function PickHead({ item, today, now, hold, holding }: {
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
         <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />
       </div>
-      {active ? <CardComposer id={askId} answerer={ASSISTANT} about={pickShort(item, key)} placeholder="Ask about this pick…" quick={pickQuestions(thread)}
+      {active ? <CardComposer id={askId} answerer={ASSISTANT} agents={agents} about={pickShort(item, key)} placeholder="Ask about this pick…" quick={pickQuestions(thread)}
         error={thread.error} busy={thread.running} onSend={text => thread.send(text, [askId], item.ref)} /> : holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
         <AskPill id={askId} placeholder="Ask about this pick…" tip="Ask the Assistant about this pick. The composer moves here." />
         <button type="button" className="upfront-button" title="Set aside until tomorrow" onClick={() => held(PICK_WORDS.tomorrow, async () => today.mark(item.ref, 'TOMORROW'))}>
@@ -916,6 +920,7 @@ function QueueItemCard({ card, today, now, hold, holding }: {
   const held = (words: HoldWords, run: () => Promise<void>) => hold(card.key, words, subject, run);
   const ask = useAsk();
   const active = ask.id === card.key;
+  const agents = cardAgents(item.ref, card.group === 'work');
   const thread = useCardThread(card.key, active);
   const primary = () => {
     if (step.opens) { step.run(); return; }
@@ -975,7 +980,7 @@ function QueueItemCard({ card, today, now, hold, holding }: {
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
         <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />
       </div>
-      {active ? <CardComposer id={card.key} answerer={ASSISTANT} about={pickShort(item, key)} placeholder="Ask about this…" quick={pickQuestions(thread)}
+      {active ? <CardComposer id={card.key} answerer={ASSISTANT} agents={agents} about={pickShort(item, key)} placeholder="Ask about this…" quick={pickQuestions(thread)}
         error={thread.error} busy={thread.running} onSend={text => thread.send(text, [card.key], item.ref)} /> : holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
         <AskPill id={card.key} placeholder="Ask about this…" tip="Ask the Assistant about this. The composer moves here." />
         <QueueHold itemRef={item.ref} canPush={item.target.kind === 'PULL'} checks={checks} today={today} hold={held} />

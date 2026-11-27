@@ -517,6 +517,18 @@ contribution, type **/contribute** before or after the repository, as in
 at once with that repository's agent; the Assistant's model doesn't read the
 message, so it needs none of the switches above.
 
+To talk to an agent yourself, start the message with **@dev** or **@reviewer**
+in the composer of a pull request's or a task's card on Home, where **@** lists
+them, or in ⌘J while that pull request or task is open. The Assistant's model
+doesn't read the message:
+
+- On your own pull request, **@dev** goes to its development task and
+  **@reviewer** to its agent review. On someone else's, only **@reviewer**.
+- On a task with no pull request, only **@dev**, to that task.
+- A busy agent takes your words after its current turn. With no open review,
+  **@reviewer** starts one with your words as its focus; once the task has
+  ended, **@dev** starts the next one. The card's thread says where they went.
+
 To point at a pull request, issue, Jira ticket or work item, type **pr:**,
 **issue:**, **jira:** or **work:** anywhere in the message. The list shows what
 ByteQuay has stored in every watched repository; words after the colon keep

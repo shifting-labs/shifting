@@ -33,7 +33,11 @@ import com.bytequay.app.agent.PullRequestTaskService;
 import com.bytequay.app.agent.runtime.TaskInput;
 import com.bytequay.app.notices.AppNotice;
 import com.bytequay.app.notices.AppNoticeService;
+import com.bytequay.app.review.AgentReviewProjection;
+import com.bytequay.app.review.AgentReviewService;
+import com.bytequay.app.review.ReviewFindingService;
 import com.bytequay.app.service.attention.AttentionMarkService;
+import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.domain.AssistantAction;
 import com.bytequay.core.domain.AssistantItem;
@@ -41,6 +45,7 @@ import com.bytequay.core.domain.AssistantReceipt;
 import com.bytequay.core.domain.AssistantReceipt.Fix;
 import com.bytequay.core.domain.AssistantReceipt.Operation;
 import com.bytequay.core.domain.AssistantReceipt.Outcome;
+import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.ServedRef;
 import com.bytequay.core.domain.UserWords;
 import com.bytequay.core.domain.Workspace;
@@ -157,6 +162,8 @@ class AssistantActions
     // The words that go to a repository the panel's @repo- list put in, before or after the command.
     private static final Pattern REPOSITORY = Pattern.compile("^\\s*@repo-(\\S+)(?:\\s+|$)", Pattern.CASE_INSENSITIVE);
     private static final Pattern CONTRIBUTE = Pattern.compile("^\\s*/contribute(?:\\s+|$)", Pattern.CASE_INSENSITIVE);
+    // A card's own agents, named first: "@dev words" go to its development task, and "@reviewer words" to its agent review.
+    private static final Pattern AGENT = Pattern.compile("^\\s*@(dev|reviewer)(?:\\s+|$)", Pattern.CASE_INSENSITIVE);
 
     private final AssistantStore store;
     private final AssistantSettings permissions;
@@ -176,6 +183,9 @@ class AssistantActions
     private final ObjectMapper mapper;
     private final Clock clock;
     private final AssistantActionGuard guard;
+    private final AgentReviewService reviewer;
+    private final ReviewFindingService reviewMessages;
+    private final WorkspaceHostingService hosting;
 
     AssistantActions(
             AssistantStore store,
@@ -195,7 +205,10 @@ class AssistantActions
             AssistantFindings findings,
             ObjectMapper mapper,
             Clock clock,
-            AssistantActionGuard guard)
+            AssistantActionGuard guard,
+            AgentReviewService reviewer,
+            ReviewFindingService reviewMessages,
+            WorkspaceHostingService hosting)
     {
         this.store = requireNonNull(store, "store is null");
         this.permissions = requireNonNull(permissions, "permissions is null");
@@ -215,6 +228,9 @@ class AssistantActions
         this.approvalAnswers = new AssistantApprovals(approvals, approvalService);
         this.clock = requireNonNull(clock, "clock is null");
         this.guard = requireNonNull(guard, "guard is null");
+        this.reviewer = requireNonNull(reviewer, "reviewer is null");
+        this.reviewMessages = requireNonNull(reviewMessages, "reviewMessages is null");
+        this.hosting = requireNonNull(hosting, "hosting is null");
     }
 
     /**
@@ -378,6 +394,120 @@ class AssistantActions
         guard.after(key, "command", true);
         guard.finished(key);
         return AssistantItem.receipt(conversationId, clock.instant(), contributes ? "Started /contribute" : "Started a task", started(started, input).withWords(text));
+    }
+
+    /** Whether the message names an agent of its card first, which the app sends itself instead of a model reading it. */
+    static boolean isAgentMessage(String text)
+    {
+        return AGENT.matcher(text).find();
+    }
+
+    /**
+     * The user's words for an agent of the card they were sent from, with no model between. On a pull request, {@code @reviewer} goes to
+     * its open agent review, or starts one with the words as its focus, and {@code @dev} goes to the development task of the user's own
+     * pull request, which its page's button would open or make; on a task's own card, {@code @dev} goes to that task, or to a new one in
+     * its repository once it ended. Sent again under the same key, it is the same input.
+     *
+     * @return the receipt, without the key, which the user's message keeps
+     * @throws IllegalArgumentException when the card has no such agent, or nothing is said to it
+     */
+    AssistantItem sendToAgent(String conversationId, String text, Optional<String> onScreen, String key)
+    {
+        Matcher mention = AGENT.matcher(text);
+        checkArgument(mention.find(), "Name @dev or @reviewer first");
+        boolean dev = mention.group(1).equalsIgnoreCase("dev");
+        String words = text.substring(mention.end()).strip();
+        checkArgument(!words.isEmpty(), "Say what to send after @%s", dev ? "dev" : "reviewer");
+        String ref = onScreen.orElse("");
+        String input = "assistant-agent:" + conversationId + ":" + key;
+        Sent sent = switch (AgendaRefs.kind(ref)) {
+            case PR -> {
+                AgendaRefs.Numbered pr = AgendaRefs.numbered(ref).orElseThrow(() -> new IllegalArgumentException("That pull request ref is not valid"));
+                yield dev ? toDevelopment(pr, words, input) : toReviewer(pr, words, input);
+            }
+            case TASK -> {
+                checkArgument(dev, "A task without a pull request has no reviewer; use @dev");
+                yield toTask(AgendaRefs.id(ref), words, input);
+            }
+            default -> throw new IllegalArgumentException("@dev and @reviewer work from a pull request's or a task's card or page");
+        };
+        return AssistantItem.receipt(conversationId, clock.instant(), sent.line(), sent.receipt().withWords(text));
+    }
+
+    private record Sent(String line, AssistantReceipt receipt) {}
+
+    private Sent toDevelopment(AgendaRefs.Numbered pr, String words, String input)
+    {
+        Workspace workspace = watchedWorkspace(pr);
+        PullRequest row = pullRequests.findIdByRepoAndNumber(pr.repo(), pr.number()).flatMap(pullRequests::findById)
+                .orElseThrow(() -> new IllegalArgumentException("That pull request isn't stored yet; open it first"));
+        checkArgument(row.mine(hosting.viewerLogin(workspace.id())), "@dev works on your own pull requests; on someone else's, use @reviewer");
+        // An ended task takes no new turn, so the page's button makes the next one, as it would here.
+        boolean had = pullRequestTasks.find(workspace.id(), pr.repo(), pr.number()).filter(found -> found.state() != TaskState.COMPLETED).isPresent();
+        AgentTask task = pullRequestTasks.assign(workspace.id(), pr.repo(), pr.number(), false);
+        TaskInput.Accepted accepted = TaskInput.accepted(turns, task.id(), input)
+                .orElseGet(() -> TaskInput.send(turns, task.id(), task.version(), words, input, task.worktreeMutationClaim().isPresent(), Optional.empty()));
+        boolean queued = accepted.queuedInputId().isPresent();
+        String line = !had ? "Started the dev agent: “%s”" : queued ? "Queued for the dev agent: “%s”" : "Sent to the dev agent: “%s”";
+        return new Sent(line.formatted(clip(task.title(), 80)), new AssistantReceipt(had ? Operation.REPLY_TO_TASK : Operation.START_TASK, Outcome.DONE,
+                had ? queued ? Optional.of("After its current turn") : Optional.empty() : Optional.of(pr.repo() + "#" + pr.number()), target(task.id()),
+                Optional.empty(), accepted.turnId().map(TurnId::toString), Optional.empty(), Optional.empty()));
+    }
+
+    private Sent toReviewer(AgendaRefs.Numbered pr, String words, String input)
+    {
+        Workspace workspace = watchedWorkspace(pr);
+        Optional<AgentReviewProjection> open = reviewer.find(workspace.id(), pr.repo(), pr.number());
+        if (open.isEmpty()) {
+            Optional<AgentReviewProjection> started = reviewer.startIfAbsent(workspace.id(), pr.repo(), pr.number(), words, () -> true);
+            if (started.isPresent()) {
+                return new Sent("Started a review of " + pr.repo() + "#" + pr.number() + " with your words as its focus", new AssistantReceipt(Operation.START_TASK,
+                        Outcome.DONE, Optional.of(pr.repo() + "#" + pr.number()), reviewTarget(workspace, started.orElseThrow()), Optional.empty(), Optional.empty(),
+                        Optional.empty(), Optional.empty()));
+            }
+            // Someone started one meanwhile: the words go to it.
+            open = reviewer.find(workspace.id(), pr.repo(), pr.number());
+        }
+        AgentReviewProjection review = open.orElseThrow(() -> new IllegalStateException("That pull request's review ended meanwhile; try again"));
+        // A busy reviewer takes the words after its current turn, as its own composer would.
+        boolean busy = review.activeTurn().isPresent();
+        reviewMessages.sendMessage(review.review().id(), reviewer.task(review.review().id()).version(), words, input,
+                busy ? ReviewFindingService.Delivery.QUEUE : ReviewFindingService.Delivery.TURN);
+        return new Sent(busy ? "Queued for the reviewer" : "Sent to the reviewer", new AssistantReceipt(Operation.REPLY_TO_TASK, Outcome.DONE,
+                busy ? Optional.of("After its current turn") : Optional.empty(), reviewTarget(workspace, review), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty()));
+    }
+
+    private Sent toTask(String taskId, String words, String input)
+    {
+        AgentTask task = AssistantRows.taskId(taskId).flatMap(tasks::find).orElseThrow(() -> new IllegalArgumentException("That task is gone"));
+        if (task.state() != TaskState.OPEN || task.archivedAt().isPresent()) {
+            // An ended task takes no new turn, so the words start the next one in its repository.
+            String workspace = task.workspaceId().orElseThrow(() -> new IllegalArgumentException("That task has no repository to start the next one in"));
+            TaskId next = new TaskId(UUID.nameUUIDFromBytes(input.getBytes(StandardCharsets.UTF_8)));
+            ItemTaskStarter.Started started = starts.start(starts.freeText(workspace, words), Optional.empty(), next, input)
+                    .orElseThrow(() -> new AgentConflictException("The agent for that repository isn't ready"));
+            return new Sent("Started a new task: “" + clip(started.task().title(), 80) + "”", started(started, input));
+        }
+        TaskInput.Accepted accepted = TaskInput.accepted(turns, task.id(), input)
+                .orElseGet(() -> TaskInput.send(turns, task.id(), task.version(), words, input, task.worktreeMutationClaim().isPresent(), Optional.empty()));
+        boolean queued = accepted.queuedInputId().isPresent();
+        return new Sent((queued ? "Queued for the dev agent: “%s”" : "Sent to the dev agent: “%s”").formatted(clip(task.title(), 80)),
+                new AssistantReceipt(Operation.REPLY_TO_TASK, Outcome.DONE, queued ? Optional.of("After its current turn") : Optional.empty(), target(task.id()),
+                        Optional.empty(), accepted.turnId().map(TurnId::toString), Optional.empty(), Optional.empty()));
+    }
+
+    /** The watched workspace of a pull request, by its hosting repository, as its page finds it. */
+    private Workspace watchedWorkspace(AgendaRefs.Numbered pr)
+    {
+        return pullRequests.findIdByRepoAndNumber(pr.repo(), pr.number()).flatMap(pullRequests::findHostingIdentity)
+                .flatMap(identity -> workspaces.findByHostingRepositoryId(identity.repositoryId())).filter(found -> workspaces.isWatched(found.id()))
+                .orElseThrow(() -> new IllegalArgumentException("That pull request's repository is not watched"));
+    }
+
+    private static Optional<AgendaTarget> reviewTarget(Workspace workspace, AgentReviewProjection review)
+    {
+        return Optional.of(AgendaTarget.of(AgendaTarget.Kind.REVIEW, workspace.id(), review.review().id()));
     }
 
     void retry(AssistantItem message)
@@ -862,9 +992,7 @@ class AssistantActions
         private Result startOnPullRequest(Request request)
         {
             AgendaRefs.Numbered pr = AgendaRefs.numbered(request.text("from")).orElseThrow(() -> new IllegalArgumentException("That pull request ref is not valid"));
-            Workspace workspace = pullRequests.findIdByRepoAndNumber(pr.repo(), pr.number()).flatMap(pullRequests::findHostingIdentity)
-                    .flatMap(identity -> workspaces.findByHostingRepositoryId(identity.repositoryId())).filter(found -> workspaces.isWatched(found.id()))
-                    .orElseThrow(() -> new IllegalArgumentException("That pull request's repository is not watched"));
+            Workspace workspace = watchedWorkspace(pr);
             boolean had = pullRequestTasks.find(workspace.id(), pr.repo(), pr.number()).filter(found -> found.state() != TaskState.COMPLETED).isPresent();
             AgentTask task = pullRequestTasks.assign(workspace.id(), pr.repo(), pr.number(), false);
             String key = key(request);

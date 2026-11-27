@@ -247,7 +247,9 @@ public class AssistantService
         requireNonNull(text, "text is null");
         requireNonNull(key, "key is null");
         requireNonNull(authorize, "authorize is null");
-        if (AssistantActions.isTaskCommand(text)) {
+        // A repository's command, or words for an agent of the card it was sent from, goes where it says with no model between.
+        boolean agent = AssistantActions.isAgentMessage(text);
+        if (agent || AssistantActions.isTaskCommand(text)) {
             Optional<AssistantItem> sent = store.items(conversationId).stream().filter(item -> item.key().filter(key::equals).isPresent()).findFirst();
             if (sent.isPresent()) {
                 return sent.orElseThrow().id();
@@ -256,7 +258,7 @@ public class AssistantService
             admit(conversationId, authorize);
             // Outside append and slot locks: preparing the task's worktree must not block another conversation.
             AssistantItem message = AssistantItem.user(conversationId, clock.instant(), text, visible, onScreen, key);
-            return kept(message, actions.startCommand(conversationId, text, key));
+            return kept(message, agent ? actions.sendToAgent(conversationId, text, onScreen, key) : actions.startCommand(conversationId, text, key));
         }
         synchronized (slot) {
             resumeQueued();

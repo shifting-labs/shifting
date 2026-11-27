@@ -2393,6 +2393,44 @@ async function centersTheSendArrowInACardsComposer(): Promise<void> {
   finally { view.dispose(); }
 }
 
+/** "@" in a card's composer offers the card's own agents; the one named first is who the head and the send button name, and its receipt answers. */
+async function sendsStraightToACardsAgent(): Promise<void> {
+  const view = upFrontFixture({ asking: true });
+  const sent: unknown[][] = [];
+  const items: AssistantItemDto[] = [];
+  const said = (id: string, kind: AssistantItemDto['kind'], text: string): AssistantItemDto => ({
+    id, conversationId: 'card-talk', at: '2026-11-27T09:00:00Z', kind, text, targets: {}, notReady: false, receipt: null, list: null, draft: null, report: null });
+  window.bridge = { ...window.bridge, cardThread: async (_key: string, create: boolean) => create ? 'card-talk' : null,
+    sendAssistantMessage: async (...args: unknown[]) => {
+      sent.push(args);
+      items.push(said('m1', 'USER', String(args[1])), said('m2', 'RECEIPT', 'Sent to the dev agent: “Rename the retry setting”'));
+      return 'm1';
+    },
+    getAssistantConversation: async (id: string) => ({ id, assessing: 0, model: null, running: false, waiting: [], items: [...items], rows: {} }) } as unknown as Bridge;
+  try {
+    await settle();
+    const input = element<HTMLTextAreaElement>('.card-composer .agt-compose__input', view.host, 'The question’s card holds the composer');
+    changeInput(input, '@');
+    await settle();
+    const options = [...view.host.querySelectorAll('.card-composer .agt-mentions [role="option"]')].map(option => option.textContent ?? '');
+    assert(options.length === 2 && options[0].startsWith('@dev') && options[1].startsWith('@reviewer'), `"@" offers the pull request's agents: ${options.join(' | ')}`);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    await settle();
+    assert(input.value === '@dev ' && view.host.querySelector('.card-composer .agt-mentions') === null, `Tab names the dev agent: "${input.value}"`);
+    changeInput(input, '@dev Rerun the flaky test');
+    await settle();
+    const who = element<HTMLElement>('.card-composer__who', view.host, 'The head says who the words go to');
+    const send = element<HTMLButtonElement>('.card-composer .agt-send', view.host, 'The card’s composer can send');
+    assert(who.textContent === 'Dev agent' && who.classList.contains('is-dev') && send.getAttribute('aria-label') === 'Send to the Dev agent',
+      `The head and the send button name the dev agent: ${who.textContent}, ${send.getAttribute('aria-label')}`);
+    send.click();
+    await until(() => view.host.querySelector('.card-thread__log')?.textContent?.includes('Sent to the dev agent') === true, 'The receipt answers in the thread');
+    assert(JSON.stringify(sent[0]?.slice(0, 4)) === JSON.stringify(['card-talk', '@dev Rerun the flaky test', [view.asked.id], 'pr:owner/repository#58']),
+      `The words go to the Assistant with the card's pull request: ${JSON.stringify(sent[0])}`);
+  }
+  finally { view.dispose(); }
+}
+
 /** Up front's day/night button turns only that window to the other style, and the next launch opens it the same way. */
 async function keepsUpFrontsChosenStyle(): Promise<void> {
   localStorage.removeItem('bytequay.upfront.scheme');
@@ -3006,6 +3044,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
     ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
     ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard], ['keeps Up front’s chosen style', keepsUpFrontsChosenStyle], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer],
+    ['sends straight to a card’s agent', sendsStraightToACardsAgent],
     ['counts down sent rows independently', countsDownSentRowsIndependently], ['puts people first in Decide', putsPeopleFirstInDecide], ['holds agent cards in Decide', holdsAgentCardsInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
     ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished],

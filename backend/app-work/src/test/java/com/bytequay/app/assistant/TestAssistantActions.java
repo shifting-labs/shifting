@@ -35,6 +35,7 @@ import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.ResolveApprovalCommand;
 import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.core.store.AgentApprovalStore;
@@ -53,6 +54,9 @@ import com.bytequay.app.agent.IssueDevelopmentService;
 import com.bytequay.app.agent.PullRequestTaskService;
 import com.bytequay.app.jira.JiraService;
 import com.bytequay.app.notices.AppNoticeService;
+import com.bytequay.app.review.AgentReviewProjection;
+import com.bytequay.app.review.AgentReviewService;
+import com.bytequay.app.review.ReviewFindingService;
 import com.bytequay.app.service.attention.AttentionMarkService;
 import com.bytequay.app.service.epic.EpicService;
 import com.bytequay.app.service.settings.AgentModelSetting;
@@ -61,13 +65,16 @@ import com.bytequay.app.service.settings.AppSettingsService;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.workitem.WorkItemService;
 import com.bytequay.app.workitem.WorkItemView;
+import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.domain.AssistantAction;
 import com.bytequay.core.domain.AssistantDraft;
 import com.bytequay.core.domain.AssistantItem;
 import com.bytequay.core.domain.AssistantReceipt;
+import com.bytequay.core.domain.AssistantReceipt.Operation;
 import com.bytequay.core.domain.GoalItem;
 import com.bytequay.core.domain.GoalItemKind;
+import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.domain.RepositoryIssue;
 import com.bytequay.core.domain.ServedRef;
@@ -76,6 +83,7 @@ import com.bytequay.core.domain.WorkItemLink;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingPullRequest;
 import com.bytequay.core.hosting.HostingServer;
+import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.RepositoryIssueStore;
@@ -91,6 +99,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
+import org.mockito.MockMakers;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -132,6 +141,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 class TestAssistantActions
 {
@@ -169,6 +179,9 @@ class TestAssistantActions
     private final AssistantPullRequests pulls = mock(AssistantPullRequests.class);
     private final AssistantActionGuard guard = mock(AssistantActionGuard.class);
     private final AssistantFindings findings = mock(AssistantFindings.class);
+    private final AgentReviewService reviewer = mock(AgentReviewService.class);
+    private final ReviewFindingService reviewMessages = mock(ReviewFindingService.class);
+    private final WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
     private final ObjectMapper mapper = AgendaFixtures.mapper();
     private final AtomicReference<AssistantPermissions> allowed = new AtomicReference<>(new AssistantPermissions(true, true, true, true, true, true, true, true, true));
     private final List<AssistantItem> receipts = new ArrayList<>();
@@ -213,7 +226,8 @@ class TestAssistantActions
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         work = new AssistantWork(issueDevelopment, jira, epics, workItemService, workItems, workspaces, rows, attentionMarks);
         actions = new AssistantActions(store, permissions, approvals, approvalService, tasks, turns, new ItemTaskStarter(starter, models, settings, workspaces, workItems,
-                issues, jira, workItemService), pullRequestTasks, pullRequests, workspaces, notices, reviews, work, pulls, findings, mapper, clock, guard);
+                issues, jira, workItemService), pullRequestTasks, pullRequests, workspaces, notices, reviews, work, pulls, findings, mapper, clock, guard, reviewer, reviewMessages,
+                hosting);
     }
 
     @Test
@@ -856,6 +870,104 @@ class TestAssistantActions
     }
 
     @Test
+    void sendsTheWordsAfterAtDevToTheUsersPullRequestTaskWithNoModelBetween()
+    {
+        assertThat(AssistantActions.isAgentMessage(" @Dev rebase it")).isTrue();
+        assertThat(AssistantActions.isAgentMessage("@reviewer")).isTrue();
+        assertThat(AssistantActions.isAgentMessage("ask @dev about it")).isFalse();
+        assertThat(AssistantActions.isAgentMessage("@developer hi")).isFalse();
+
+        String pr = "pr:owner/repository#31402";
+        when(pullRequests.findById(5)).thenReturn(Optional.of(pullRequest("viewer")));
+        when(hosting.viewerLogin("ws1")).thenReturn(Optional.of("viewer"));
+        when(pullRequestTasks.find("ws1", "owner/repository", 31402)).thenReturn(Optional.of(task));
+        when(pullRequestTasks.assign("ws1", "owner/repository", 31402, false)).thenReturn(task);
+        doReturn(Optional.empty()).when(turns).findTurnByIdempotencyKey(any(), any());
+
+        AssistantItem receipt = actions.sendToAgent("c1", "@dev rebase onto main", Optional.of(pr), "k1");
+        ArgumentCaptor<StartAgentTurnCommand> turn = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turns).start(turn.capture());
+        assertThat(turn.getValue().taskId()).isEqualTo(task.id());
+        assertThat(turn.getValue().message()).isEqualTo("rebase onto main");
+        assertThat(turn.getValue().idempotencyKey()).isEqualTo("assistant-agent:c1:k1");
+        verify(starter, never()).start(any());
+        assertThat(receipt.text()).isEqualTo("Sent to the dev agent: “Retry Warehouse commit on conflict”");
+        assertThat(receipt.receipt().orElseThrow().operation()).isEqualTo(Operation.REPLY_TO_TASK);
+        assertThat(receipt.receipt().orElseThrow().target()).contains(AgendaTarget.of(AgendaTarget.Kind.TASK, "ws1", task.id().toString()));
+        assertThat(receipt.receipt().orElseThrow().words()).contains("@dev rebase onto main");
+
+        // Someone else's pull request has no development task of the user's; nothing is said; no card names where it goes.
+        when(pullRequests.findById(5)).thenReturn(Optional.of(pullRequest("riley")));
+        assertThatThrownBy(() -> actions.sendToAgent("c1", "@dev rebase it", Optional.of(pr), "k2")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("@dev works on your own pull requests; on someone else's, use @reviewer");
+        assertThatThrownBy(() -> actions.sendToAgent("c1", "@dev  ", Optional.of(pr), "k3")).hasMessage("Say what to send after @dev");
+        assertThatThrownBy(() -> actions.sendToAgent("c1", "@dev rebase it", Optional.empty(), "k4"))
+                .hasMessage("@dev and @reviewer work from a pull request's or a task's card or page");
+        verify(pullRequestTasks, times(1)).assign("ws1", "owner/repository", 31402, false);
+    }
+
+    @Test
+    void sendsTheWordsAfterAtReviewerToThePullRequestsReviewOrStartsOneWithThemAsItsFocus()
+    {
+        String pr = "pr:owner/repository#31402";
+        AgentReview review = mock(AgentReview.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(review.id()).thenReturn("review-1");
+        AgentReviewProjection open = mock(AgentReviewProjection.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(open.review()).thenReturn(review);
+        when(open.activeTurn()).thenReturn(Optional.empty());
+        when(reviewer.find("ws1", "owner/repository", 31402)).thenReturn(Optional.of(open));
+        when(reviewer.task("review-1")).thenReturn(task);
+
+        AssistantItem sent = actions.sendToAgent("c1", "@reviewer check the locking", Optional.of(pr), "k1");
+        verify(reviewMessages).sendMessage("review-1", task.version(), "check the locking", "assistant-agent:c1:k1", ReviewFindingService.Delivery.TURN);
+        assertThat(sent.text()).isEqualTo("Sent to the reviewer");
+        assertThat(sent.receipt().orElseThrow().target()).contains(AgendaTarget.of(AgendaTarget.Kind.REVIEW, "ws1", "review-1"));
+
+        // A reviewer at work takes the words after its current turn.
+        when(open.activeTurn()).thenReturn(Optional.of(new AgentReviewProjection.TurnView("turn-1", "RUNNING", Optional.of(NOW), Optional.empty())));
+        assertThat(actions.sendToAgent("c1", "@reviewer and the retries", Optional.of(pr), "k2").text()).isEqualTo("Queued for the reviewer");
+        verify(reviewMessages).sendMessage("review-1", task.version(), "and the retries", "assistant-agent:c1:k2", ReviewFindingService.Delivery.QUEUE);
+
+        // With no open review, one starts with the words as its focus; someone else's pull request has a reviewer too.
+        when(pullRequests.findById(5)).thenReturn(Optional.of(pullRequest("riley")));
+        when(reviewer.find("ws1", "owner/repository", 31402)).thenReturn(Optional.empty());
+        when(reviewer.startIfAbsent(eq("ws1"), eq("owner/repository"), eq(31402), eq("check the locking"), any())).thenReturn(Optional.of(open));
+        AssistantItem started = actions.sendToAgent("c1", "@reviewer check the locking", Optional.of(pr), "k3");
+        assertThat(started.text()).isEqualTo("Started a review of owner/repository#31402 with your words as its focus");
+        assertThat(started.receipt().orElseThrow().operation()).isEqualTo(Operation.START_TASK);
+        assertThat(started.receipt().orElseThrow().target()).contains(AgendaTarget.of(AgendaTarget.Kind.REVIEW, "ws1", "review-1"));
+    }
+
+    @Test
+    void sendsTheWordsAfterAtDevToATaskCardsTaskOrStartsTheNextOneOnceItEnded()
+    {
+        doReturn(Optional.empty()).when(turns).findTurnByIdempotencyKey(any(), any());
+        String ref = "task:" + task.id();
+        AssistantItem sent = actions.sendToAgent("c1", "@dev also cover the empty case", Optional.of(ref), "k1");
+        ArgumentCaptor<StartAgentTurnCommand> turn = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turns).start(turn.capture());
+        assertThat(turn.getValue().taskId()).isEqualTo(task.id());
+        assertThat(turn.getValue().message()).isEqualTo("also cover the empty case");
+        assertThat(sent.text()).isEqualTo("Sent to the dev agent: “Retry Warehouse commit on conflict”");
+        assertThatThrownBy(() -> actions.sendToAgent("c1", "@reviewer look again", Optional.of(ref), "k2"))
+                .hasMessage("A task without a pull request has no reviewer; use @dev");
+
+        // An ended task takes no new turn, so the words start the next one in its repository.
+        AgentTask ended = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
+        TaskId endedId = TaskId.random();
+        when(ended.id()).thenReturn(endedId);
+        when(ended.state()).thenReturn(TaskState.COMPLETED);
+        when(ended.archivedAt()).thenReturn(Optional.empty());
+        when(ended.workspaceId()).thenReturn(Optional.of("ws1"));
+        when(tasks.find(endedId)).thenReturn(Optional.of(ended));
+        AssistantItem next = actions.sendToAgent("c1", "@dev also cover the empty case", Optional.of("task:" + endedId), "k3");
+        assertThat(next.text()).startsWith("Started a new task");
+        assertThat(started().message()).isEqualTo("also cover the empty case");
+        assertThat(started().workspaceId()).isEqualTo("ws1");
+        assertThat(started().idempotencyKey()).isEqualTo("assistant-agent:c1:k3");
+    }
+
+    @Test
     void startsTheUsersPullRequestTaskWithTheirWordsAsItsFirstMessage()
     {
         String pr = "pr:owner/repository#31402";
@@ -1242,6 +1354,14 @@ class TestAssistantActions
         AgentTurnSettings settled = new AgentTurnSettings(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO, Duration.ZERO,
                 ImmutableList.of(), Optional.empty(), Optional.empty());
         return AgentTurn.accepted(TurnId.random(), taskId, "request", settled, NOW);
+    }
+
+    /** Pull request #31402 of owner/repository, opened by {@code author}. */
+    private static PullRequest pullRequest(String author)
+    {
+        return new PullRequest(5, "owner/repository", 31402, "Retry Warehouse commit on conflict", author, "https://github.com/owner/repository/pull/31402", NOW, NOW,
+                PullRequest.Origin.OTHER, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), null, 1, 0, 0, "open", null, null, true,
+                "clean", NOW, "feature", null, null, null, null);
     }
 
     private static AgentTask task(String title)

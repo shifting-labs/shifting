@@ -730,6 +730,7 @@
 
 .card-composer__who.is-assistant { background: color-mix(in oklab, var(--fg-link) 16%, transparent); color: var(--fg-link); }
 .card-composer__who.is-reviewer { background: color-mix(in oklab, #d97757 18%, transparent); color: light-dark(#c15f3c, #e08a6a); }
+.card-composer__who.is-dev { background: color-mix(in oklab, var(--fg-success) 16%, transparent); color: var(--fg-success); }
 .card-composer__about { min-width: 0; overflow: hidden; color: var(--fg-dim); text-overflow: ellipsis; white-space: nowrap; }
 
 .card-composer__leave {
@@ -771,6 +772,8 @@
 /* The shared composer inside: the card's frame is the border, so its own goes. */
 .card-composer .agt-compose.card-composer__box { max-width: none; border: 0; border-radius: 0 0 12px 12px; background: transparent; }
 .card-composer .card-composer__box .agt-compose__streamer { display: none; }
+/* The "@" list opens in the composer: the card around it would clip it floating above. */
+.card-composer .agt-mentions { position: static; max-width: none; margin: 8px 12px 0; box-shadow: none; }
 /* The keyword layer under the draft takes the same box, or a highlighted @word moves the text away from the caret. */
 .card-composer .card-composer__box :is(.agt-compose__input, .agt-compose__highlights) { padding: 10px 12px 4px; line-height: 20px; }
 .card-composer .card-composer__box .agt-compose__input { min-height: 52px; max-height: 200px; }
