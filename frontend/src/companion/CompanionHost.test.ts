@@ -1076,7 +1076,7 @@ describe('fast iCloud checks while the phone is active', () => {
     return { ...base, count };
   }
 
-  it('checks every 5 seconds after the phone saved something, runs a turn for new phone work, and stops after 10 quiet minutes', async () => {
+  it('checks every 5 seconds after the phone saved something, runs a turn for new phone work, and stops after 2 quiet minutes', async () => {
     vi.useFakeTimers();
     let first = true;
     let changed = false;
@@ -1095,7 +1095,7 @@ describe('fast iCloud checks while the phone is active', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(count('synchronize')).toBe(3);
     changed = false;
-    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
     const checks = count('cloudCheck');
     await vi.advanceTimersByTimeAsync(60_000);
     expect(count('cloudCheck')).toBe(checks);
@@ -1105,10 +1105,10 @@ describe('fast iCloud checks while the phone is active', () => {
     vi.useFakeTimers();
     const { host, count } = quickFixture(() => ({ id, status: 'ok', retryAfterSeconds: 1 }), () => [signed]);
     await host.start();
-    await vi.advanceTimersByTimeAsync(300_000);
+    await vi.advanceTimersByTimeAsync(100_000);
     // The phone kept saving, yet nothing checks early until the window that was throttled is over.
     expect(count('cloudCheck')).toBe(1);
-    await vi.advanceTimersByTimeAsync(330_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(count('cloudCheck')).toBeGreaterThanOrEqual(2);
   });
 

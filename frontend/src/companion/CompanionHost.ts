@@ -19,6 +19,8 @@ import { publishedReceipts, requestReceipts, signedRequests, type RequestReceipt
 import { publishedSources, sameSource, sourceFeed, type SourceRevision } from './sourceTransport';
 import { readProjection, readRequests, readRoute } from './readTransport';
 
+/** How long after phone work the Mac keeps checking iCloud every 5 seconds. */
+const QUICK_WINDOW = 120_000;
 // After these the saved pairing can't be used: access turns off, and the phone pairs again.
 const RESET_CODES = new Set(['accountChanged', 'identityChanged']);
 
@@ -149,8 +151,10 @@ export class CompanionHost {
   private published: string | null = null;
   private mutations: Promise<unknown> = Promise.resolve();
 
-  /** iCloud can hold back its pushes, so for ten minutes after the phone last saved something the Mac reads iCloud's change feed
-   * every 5 seconds, and runs a turn as soon as it shows phone work. A throttled check ends them until that window is over. */
+  /** iCloud can hold back its pushes, so for two minutes after the phone last saved something the Mac reads iCloud's change feed
+   * every 5 seconds, and runs a turn as soon as it shows phone work. A throttled check ends them until that window is over. Each
+   * check is an iCloud request: over ten minutes they found phone work about once in 200 checks, and iCloud slows down an
+   * account that asks too often. */
   private quick?: ReturnType<typeof setInterval>;
   private phoneSeenAt = Number.NEGATIVE_INFINITY;
   private quickPausedUntil = Number.NEGATIVE_INFINITY;
@@ -202,7 +206,7 @@ export class CompanionHost {
   private async quickCheck(): Promise<void> {
     const generation = this.generation;
     const state = this.activeState(generation);
-    if (state === null || this.now() - this.phoneSeenAt > 600_000) {
+    if (state === null || this.now() - this.phoneSeenAt > QUICK_WINDOW) {
       clearInterval(this.quick);
       this.quick = undefined;
       return;
@@ -221,7 +225,7 @@ export class CompanionHost {
     catch (failure) {
       // The rest of the iCloud path must not be limited again: no fast checks until this window is over.
       if (failure instanceof HelperFailure) this.cooldown.defer(failure.retryAfterSeconds);
-      this.quickPausedUntil = this.phoneSeenAt + 600_000;
+      this.quickPausedUntil = this.phoneSeenAt + QUICK_WINDOW;
       clearInterval(this.quick);
       this.quick = undefined;
     }
