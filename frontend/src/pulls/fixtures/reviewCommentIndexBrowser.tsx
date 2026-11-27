@@ -240,7 +240,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         'Finding previews must show the first 20 words of the body');
         marker(review.findings[0].title).click(); await settle();
         assert(host.querySelector('[role="tooltip"]') === null, 'Jumping to a comment must close its preview');
-        assert(document.activeElement?.textContent?.includes(review.findings[0].title) === true, 'Index must focus the selected finding');
+        assert(document.activeElement?.closest('[data-finding-id]')?.getAttribute('data-finding-id') === review.findings[0].id, 'Index must focus the selected finding');
         const filter = (text: string) => {
           const button = Array.from(host.querySelectorAll<HTMLButtonElement>('.agr-findings__filters button')).find(item => item.textContent?.startsWith(text));
           assert(button !== undefined, `Missing ${text} filter`); button.click();

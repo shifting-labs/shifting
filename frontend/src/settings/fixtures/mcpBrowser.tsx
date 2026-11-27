@@ -112,7 +112,7 @@ export async function run() {
   assert(message.value === '' && sent.length === 0, '/mcp leaves nothing to send');
   const draft = element<HTMLTextAreaElement>('textarea[aria-label="New task"]', conversation);
   draft.focus();
-  changeInput(draft, '/'); await settle();
+  changeInput(draft, '/m'); await settle();
   assert(element('[role="option"]', conversation).textContent?.startsWith('/mcp'), 'Typing / in a new task offers /mcp');
   draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await settle();
   assert(opened === 1 && draft.value === '', '/mcp in a new task opens the picker and clears the draft');

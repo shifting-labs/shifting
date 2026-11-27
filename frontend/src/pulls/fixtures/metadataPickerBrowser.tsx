@@ -21,7 +21,8 @@ import '../../css/base.css';
 
 type Kind = 'reviewers' | 'assignees';
 
-function mount(failReviewerCall = 0, holdWrites = false) {
+// The page copies the bridge when it first renders, so a scenario's own stubs go in before it mounts.
+function mount(failReviewerCall = 0, holdWrites = false, stubs: Partial<Bridge> = {}) {
   const previous = window.bridge;
   const { host, root, dispose } = createFixtureRoot();
   let detail = prDetail({
@@ -47,6 +48,7 @@ function mount(failReviewerCall = 0, holdWrites = false) {
       }
     },
     updatePrMetadata: async (...args) => { assigneeWrites.push(args); },
+    ...stubs,
   };
   const render = () => flushSync(() => root.render(<PullOverview pr={pr({})} detail={detail} onRefresh={async () => {}}
     onDetailUpdate={(repo, number, update) => {
@@ -153,11 +155,12 @@ export async function runDismissal(): Promise<string> {
 }
 
 export async function runPickerLoading(): Promise<string> {
-  const f = mount();
   const users = Promise.withResolvers<Awaited<ReturnType<Bridge['fetchRepoUsers']>>>();
   let labelsRead = false;
-  window.bridge.fetchRepoUsers = () => users.promise;
-  window.bridge.fetchRepoLabels = async () => { labelsRead = true; return [{ id: 1, name: 'bug', color: 'ff0000' }]; };
+  const f = mount(0, false, {
+    fetchRepoUsers: () => users.promise,
+    fetchRepoLabels: async () => { labelsRead = true; return [{ id: 1, name: 'bug', color: 'ff0000' }]; },
+  });
   try {
     await settle(); await f.open('reviewers');
     const labels = f.host.querySelectorAll<HTMLButtonElement>('.pr-meta__chip')[2];
