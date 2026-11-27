@@ -47,7 +47,8 @@ jobs:
   iphone:
     name: iPhone app
     runs-on: macos-26
-    timeout-minutes: 20
+    # The simulator tests alone have taken 23 minutes on a busy Mac, and hosted runners are slower.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
       - name: Build app and tests for the simulator
