@@ -346,6 +346,14 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
     const timer = window.setTimeout(() => setState(current => ({ ...current, settling: false, tab: current.tab === 'decide' ? null : current.tab })), 1400);
     return () => window.clearTimeout(timer);
   }, [state.settling, count, decisionInProgress]);
+  // Decide picked by hand, or by an alert or a "to read" line, has nothing to release it once it empties some other way than the
+  // user's last answer here (answered elsewhere, closed by the reads, taken by an agent), so an empty Decide hands over to Today too.
+  const empty = loaded && tab === 'decide' && !state.settling && queue.length === 0 && decisionRows.length === 0;
+  useEffect(() => {
+    if (!empty) return;
+    const timer = window.setTimeout(() => setState(current => ({ ...current, tab: current.tab === 'decide' ? null : current.tab })), 1400);
+    return () => window.clearTimeout(timer);
+  }, [empty]);
   const settle = useCallback(() => {
     if (count !== 1) return;
     setState(current => ({ ...current, settling: true }));
