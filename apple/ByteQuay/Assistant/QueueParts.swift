@@ -232,8 +232,8 @@ struct TimerRing: View {
   let deadline: Date
 
   var body: some View {
-    TimelineView(.periodic(from: .now, by: reduceMotion ? 60 : 1)) { context in
-      let left = deadline.timeIntervalSince(memory.frozenAt ?? context.date)
+    Clock(from: .now, every: reduceMotion ? 60 : 1) { date in
+      let left = deadline.timeIntervalSince(memory.frozenAt ?? date)
       let hue: Hue = left < 120 ? .red : .amber
       HStack(spacing: 5) {
         ZStack {
@@ -341,8 +341,8 @@ struct HoldCount: View {
   let start: Date
 
   var body: some View {
-    TimelineView(.periodic(from: start, by: 0.25)) { context in
-      let left = HomeHold.holdFor - (memory.frozenAt ?? context.date).timeIntervalSince(start)
+    Clock(from: start, every: 0.25) { date in
+      let left = HomeHold.holdFor - (memory.frozenAt ?? date).timeIntervalSince(start)
       Text(verbatim: "\(max(0, Int(left.rounded(.up))))s").monospacedDigit()
     }
   }

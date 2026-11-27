@@ -86,8 +86,8 @@ struct Ticker: View {
   let start: Date
 
   var body: some View {
-    TimelineView(.periodic(from: .now, by: 1)) { context in
-      let seconds = max(0, Int((memory.frozenAt ?? context.date).timeIntervalSince(start)))
+    Clock(from: .now) { date in
+      let seconds = max(0, Int((memory.frozenAt ?? date).timeIntervalSince(start)))
       Text(verbatim: seconds >= 3600 ? String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) : String(format: "%d:%02d", seconds / 60, seconds % 60))
         .monospacedDigit()
     }

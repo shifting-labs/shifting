@@ -230,8 +230,8 @@ private struct StepTrailing: View {
 
   var body: some View {
     if step.live {
-      TimelineView(.periodic(from: step.startedAt, by: 1)) { context in
-        trailing(Self.text(step, now: context.date))
+      Clock(from: step.startedAt) { date in
+        trailing(Self.text(step, now: date))
       }
     } else {
       trailing(Self.text(step, now: .now))

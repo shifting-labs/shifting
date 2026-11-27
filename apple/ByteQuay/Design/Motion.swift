@@ -181,3 +181,103 @@ final class LoopView: UIView {
     return animation
   }
 }
+
+/// A clock: `content` for the time, again every `every` seconds from `from`. Any text that changed on Home made SwiftUI lay all of
+/// Home out again, so its once-a-second clocks took about 35 ms of the phone's main thread every second while tasks ran. So a clock
+/// runs in a hosting controller of its own, sized to it, and a tick lays out only the clock; only a new size, as at 9:59 → 10:00,
+/// reaches the screen around it. Under VoiceOver it stays in place, where VoiceOver reads it as it is now.
+struct Clock<Content: View>: View {
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+  let from: Date
+  var every: TimeInterval = 1
+  @ViewBuilder let content: (Date) -> Content
+
+  var body: some View {
+    if voiceOver {
+      TimelineView(.periodic(from: from, by: every)) { content($0.date) }
+    } else {
+      ClockHost(from: from, every: every, content: content).fixedSize()
+    }
+  }
+}
+
+/// A clock's own hosting controller. A main-thread timer moves it on: a timeline in a controller of its own can run on SwiftUI's
+/// rendering thread, where the clock's main-actor content may not.
+private struct ClockHost<Content: View>: UIViewControllerRepresentable {
+  let from: Date
+  let every: TimeInterval
+  let content: (Date) -> Content
+
+  func makeUIViewController(context _: Context) -> ClockController {
+    ClockController()
+  }
+
+  func updateUIViewController(_ controller: ClockController, context: Context) {
+    let environment = context.environment
+    // The controller's size comes out in whole pixels; centred in it, the clock sits where it would in its row.
+    controller.show(from: from, every: every) { AnyView(content($0).frame(maxWidth: .infinity, maxHeight: .infinity).environment(\.self, environment)) }
+  }
+
+  func sizeThatFits(_ proposal: ProposedViewSize, uiViewController controller: ClockController, context _: Context) -> CGSize? {
+    controller.sizeThatFits(in: CGSize(width: proposal.width ?? .infinity, height: proposal.height ?? .infinity))
+  }
+}
+
+private final class ClockController: UIHostingController<AnyView> {
+  private var face: (Date) -> AnyView = { _ in AnyView(EmptyView()) }
+  private var from = Date.now
+  private var every: TimeInterval = 1
+  private var timer: Timer?
+
+  init() {
+    super.init(rootView: AnyView(EmptyView()))
+    sizingOptions = .intrinsicContentSize
+    safeAreaRegions = []
+    view.backgroundColor = .clear
+    view.isUserInteractionEnabled = false
+  }
+
+  @available(*, unavailable)
+  @MainActor dynamic required init?(coder _: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  func show(from: Date, every: TimeInterval, face: @escaping (Date) -> AnyView) {
+    self.face = face
+    rootView = face(.now)
+    if every != self.every || timer == nil {
+      self.from = from
+      self.every = every
+      schedule()
+    }
+  }
+
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    rootView = face(.now)
+    schedule()
+  }
+
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    timer?.invalidate()
+    timer = nil
+  }
+
+  private func schedule() {
+    timer?.invalidate()
+    timer = nil
+    guard viewIfLoaded?.window != nil else { return }
+    // On the clock's own turns, as a timeline from `from` would be.
+    let next = from.addingTimeInterval(((Date.now.timeIntervalSince(from) / every).rounded(.down) + 1) * every + 0.001)
+    let timer = Timer(fire: next, interval: every, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self else { return }
+        self.rootView = self.face(.now)
+      }
+    }
+    timer.tolerance = min(0.05, every / 4)
+    RunLoop.main.add(timer, forMode: .common)
+    self.timer = timer
+  }
+}

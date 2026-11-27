@@ -419,8 +419,8 @@ struct WaitChip: View {
 
   var body: some View {
     if let deadline {
-      TimelineView(.periodic(from: .now, by: 1)) { context in
-        let left = deadline.timeIntervalSince(memory.frozenAt ?? context.date)
+      Clock(from: .now) { date in
+        let left = deadline.timeIntervalSince(memory.frozenAt ?? date)
         let hue: Hue = left < 60 ? .red : .amber
         HStack(spacing: 4) {
           DesignIcon("timer", size: 13)

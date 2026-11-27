@@ -335,8 +335,8 @@ struct LiveDock: View {
           .foregroundStyle(Hue.amber.color)
           Text(verb).foregroundStyle(BQ.fg).fixedSize()
           Text(verbatim: target).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(BQ.fg2).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-          TimelineView(.periodic(from: since, by: 1)) { context in
-            Text(Talk.timer(context.date.timeIntervalSince(since))).monospacedDigit().foregroundStyle(stuck ? Hue.amber.color : BQ.fg2)
+          Clock(from: since) { date in
+            Text(Talk.timer(date.timeIntervalSince(since))).monospacedDigit().foregroundStyle(stuck ? Hue.amber.color : BQ.fg2)
           }
           .fixedSize()
         }
