@@ -75,6 +75,10 @@
                         <GIT_CONFIG_GLOBAL>/dev/null</GIT_CONFIG_GLOBAL>
                         <GIT_CONFIG_NOSYSTEM>1</GIT_CONFIG_NOSYSTEM>
                     </environmentVariables>
+                    <!-- Spring contexts in tests must never open or create the user's real credential key. -->
+                    <systemPropertyVariables>
+                        <shifting.credentials.key-file>${project.build.directory}/test-credentials-${surefire.forkNumber}/credentials.key</shifting.credentials.key-file>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
 

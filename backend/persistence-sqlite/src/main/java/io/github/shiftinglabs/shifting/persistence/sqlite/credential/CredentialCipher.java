@@ -16,6 +16,8 @@ package io.github.shiftinglabs.shifting.persistence.sqlite.credential;
 import com.google.common.collect.ImmutableSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Cipher;
@@ -27,7 +29,6 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.security.SecureRandom;
@@ -39,8 +40,8 @@ import static com.google.common.base.Preconditions.checkState;
 /**
  * Encrypts and decrypts stored credentials using AES-256-GCM with a local
  * master key. The master key is a 32-byte random blob stored at
- * {@code ~/Library/Application Support/Shifting/credentials.key} with 0600
- * permissions. If the file doesn't exist it is generated on first use.
+ * {@code shifting.credentials.key-file} with 0600 permissions. If the file
+ * doesn't exist it is generated on first use.
  *
  * <p>Storage format for each ciphertext is {@code base64(IV || ciphertext || tag)}
  * — a 12-byte random IV prefix followed by the GCM-encrypted payload (with
@@ -54,14 +55,15 @@ public class CredentialCipher
     private static final int KEY_BYTES = 32; // AES-256
     private static final int IV_BYTES = 12;
     private static final int TAG_BITS = 128;
-    private static final String KEY_FILENAME = "credentials.key";
 
     private final SecretKeySpec masterKey;
     private final SecureRandom rng = new SecureRandom();
 
-    public CredentialCipher()
+    // No default: a context without the setting must fail rather than open the user's real key.
+    @Autowired
+    public CredentialCipher(@Value("${shifting.credentials.key-file}") String keyFile)
     {
-        this.masterKey = loadOrCreateMasterKey(defaultKeyPath());
+        this(Path.of(keyFile));
     }
 
     /** For tests — inject an explicit key path and file system state. */
@@ -100,12 +102,6 @@ public class CredentialCipher
         catch (Exception e) {
             throw new IllegalStateException("Failed to decrypt credential", e);
         }
-    }
-
-    private static Path defaultKeyPath()
-    {
-        String home = System.getProperty("user.home");
-        return Paths.get(home, "Library", "Application Support", "Shifting", KEY_FILENAME);
     }
 
     private static SecretKeySpec loadOrCreateMasterKey(Path path)
