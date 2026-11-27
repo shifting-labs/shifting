@@ -55,6 +55,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -491,6 +492,12 @@ class TestDefaultAgentTaskService
         public WorktreeSnapshot inspect(TaskWorktree worktree)
         {
             return new WorktreeSnapshot(worktree, worktree.startCommit(), false, false, false);
+        }
+
+        @Override
+        public boolean hasUnpublishedCommits(WorktreeSnapshot snapshot, Set<String> publishedHeads)
+        {
+            throw new UnsupportedOperationException();
         }
 
         @Override

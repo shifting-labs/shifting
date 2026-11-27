@@ -50,6 +50,7 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -63,6 +64,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
@@ -404,6 +406,90 @@ class TestDefaultAgentCompletionService
         service.complete(new CompleteAgentTaskCommand(taskId, Optional.empty()));
 
         assertThat(stores.find(taskId).orElseThrow().state()).isEqualTo(TaskState.COMPLETED);
+    }
+
+    @Test
+    void completesAndArchivesAnIdleInteractiveTaskTogether()
+    {
+        AgentTask task = makeInteractive();
+        worktrees.ignoredFiles = true;
+        TaskSessions.TaskSession finishedSession = session();
+        runtimeRegistry.registerSession(taskId, finishedSession);
+        closeAutomatedBorrowers = ignored -> {
+            throw new AssertionError("Automatic completion must leave borrowers alone");
+        };
+        Instant completedAt = NOW.plus(Duration.ofDays(7));
+        StaticTaskLog log = new StaticTaskLog(taskId);
+        DefaultAgentCompletionService service = service(Clock.fixed(completedAt, ZoneOffset.UTC), log);
+
+        assertThat(service.completeAndArchiveIdleTask(taskId, task.version(), ImmutableSet.of())).isTrue();
+        assertThat(stores.find(taskId).orElseThrow()).satisfies(completed -> {
+            assertThat(completed.state()).isEqualTo(TaskState.COMPLETED);
+            assertThat(completed.archivedAt()).contains(completedAt);
+            assertThat(completed.terminalAt()).contains(completedAt);
+            assertThat(completed.deleteAfter()).contains(completedAt.plus(Duration.ofDays(7)));
+        });
+        assertThat(log.readAfter(taskId, 2, 10)).singleElement().satisfies(event -> {
+            assertThat(event.payload()).isInstanceOfSatisfying(AgentEventPayload.Lifecycle.class,
+                    lifecycle -> assertThat(lifecycle.phase()).isEqualTo(AgentEventPayload.LifecyclePhase.TASK_COMPLETED));
+        });
+        verify(finishedSession).close();
+        assertThat(runtimeRegistry.session(taskId)).isEmpty();
+        assertThat(service.completeAndArchiveIdleTask(taskId, task.version(), ImmutableSet.of())).isFalse();
+        assertThat(worktrees.cleaned).isEmpty();
+    }
+
+    @Test
+    void automaticCompletionLeavesAnOpenWorktreeBorrowerAlone()
+    {
+        AgentTask task = makeInteractive();
+        TaskId reviewerId = TaskId.random();
+        AgentTask reviewer = created(reviewerId, false, "Reviewer", TitleSource.USER, task.laneId(), task.taskWorktree().orElseThrow(), task.defaults(), NOW);
+        stores.insert(reviewer);
+
+        DefaultAgentCompletionService service = service(Clock.fixed(NOW, ZoneOffset.UTC));
+        assertThat(service.completeAndArchiveIdleTask(taskId, task.version(), ImmutableSet.of())).isFalse();
+        assertThat(stores.find(taskId)).contains(task);
+        assertThat(stores.find(reviewerId)).contains(reviewer);
+    }
+
+    @Test
+    void keepsIdleTasksWithLocalWorkOrNewActivityOpen()
+    {
+        AgentTask task = makeInteractive();
+        DefaultAgentCompletionService service = service(Clock.fixed(NOW, ZoneOffset.UTC));
+        worktrees.uncommitted = true;
+        assertThat(service.completeAndArchiveIdleTask(taskId, task.version(), ImmutableSet.of())).isFalse();
+        worktrees.uncommitted = false;
+        worktrees.unpublishedCommits = true;
+        assertThat(service.completeAndArchiveIdleTask(taskId, task.version(), ImmutableSet.of())).isFalse();
+        assertThat(stores.find(taskId)).contains(task);
+
+        worktrees.unpublishedCommits = false;
+        AgentTask renamed = stores.update(task.withTitle("Keep working", TitleSource.USER, NOW));
+        assertThat(service.completeAndArchiveIdleTask(taskId, task.version(), ImmutableSet.of())).isFalse();
+        assertThat(stores.find(taskId)).contains(renamed);
+    }
+
+    @Test
+    void automaticCompletionPreservesUncertainInput()
+    {
+        AgentTask task = makeInteractive();
+        QueuedAgentInput uncertain = queuedInput(taskId, 1, "queue-1")
+                .starting(TurnId.random(), EventId.random(), NOW)
+                .uncertain("Delivery was not acknowledged", NOW);
+        stores.insert(uncertain);
+
+        DefaultAgentCompletionService service = service(Clock.fixed(NOW, ZoneOffset.UTC));
+        assertThat(service.completeAndArchiveIdleTask(taskId, task.version(), ImmutableSet.of())).isFalse();
+        assertThat(stores.find(taskId)).contains(task);
+        assertThat(stores.find(uncertain.id())).contains(uncertain);
+    }
+
+    private AgentTask makeInteractive()
+    {
+        AgentTask task = stores.find(taskId).orElseThrow();
+        return stores.update(created(taskId, true, task.title(), task.titleSource(), task.laneId(), task.taskWorktree().orElseThrow(), task.defaults(), NOW));
     }
 
     @Test
@@ -882,6 +968,7 @@ class TestDefaultAgentCompletionService
         private boolean failDelete;
         private boolean ignoredFiles;
         private boolean uncommitted;
+        private boolean unpublishedCommits;
 
         @Override
         public Path ownedCheckout(TaskWorktree worktree)
@@ -901,6 +988,12 @@ class TestDefaultAgentCompletionService
             WorktreeSnapshot snapshot = new WorktreeSnapshot(worktree, "1123456789012345678901234567890123456789", ignoredFiles || uncommitted, false, uncommitted);
             inspected.add(snapshot);
             return snapshot;
+        }
+
+        @Override
+        public boolean hasUnpublishedCommits(WorktreeSnapshot snapshot, Set<String> publishedHeads)
+        {
+            return unpublishedCommits;
         }
 
         @Override
@@ -969,6 +1062,7 @@ class TestDefaultAgentCompletionService
             throw new UnsupportedOperationException();
         });
         doReturn(false).when(session).retained();
+        doReturn(false).when(session).keepsUnwantedProcess();
         doNothing().when(session).close();
         return session;
     }

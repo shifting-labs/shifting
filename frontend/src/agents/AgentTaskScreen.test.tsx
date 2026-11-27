@@ -2005,7 +2005,7 @@ describe('task list tabs, today cards, older rows and row actions', () => {
     const markup = renderList(rows, { now: noon });
 
     expect(markup).toMatch(/role="tab" aria-selected="true"[^>]* class="agt-tab is-active">Active<span class="agt-tab__count">4</);
-    expect(markup).toMatch(/role="tab" aria-selected="false"[^>]* title="Completed tasks archive automatically after 7 days"[^>]*>Archived<span class="agt-tab__count">1</);
+    expect(markup).toMatch(/role="tab" aria-selected="false"[^>]* title="Tasks marked complete archive after 7 days\.[^"]*"[^>]*>Archived<span class="agt-tab__count">1</);
     const today = section(markup, 'Today');
     expect(today).toContain('class="agt-day__date">Sun, Sep 6<');
     expect(today.match(/class="card agt-item-card"/g)).toHaveLength(2);
@@ -2045,7 +2045,8 @@ describe('task list tabs, today cards, older rows and row actions', () => {
 
     const empty = renderList(rows.slice(0, 2), { now: noon, initialTab: 'archived' });
     expect(empty).toContain('Nothing archived');
-    expect(empty).toContain('completed tasks move here after 7 days');
+    expect(empty).toContain('Tasks without local changes archive after 7 idle days with no pull request,');
+    expect(empty).toContain('14 idle days with an open pull request, or 1 idle day once all their pull requests have closed or merged.');
   });
 
   it('names the pull request a task opened among its links, in place of what its checkout holds', () => {

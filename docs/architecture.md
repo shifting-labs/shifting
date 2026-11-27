@@ -1008,14 +1008,15 @@ retaining the task, working copy, review evidence, and application conversation.
 Agent tasks use managed local worktrees. The application retains ownership of
 those working copies, execution lifetimes, approvals, and queued input. Provider
 completion and process cleanup are separate facts: an uncertain cleanup must not
-erase a known result or permit another writer to take over prematurely. An
-interactive task completes by itself once every pull request it owns is merged
-or closed on GitHub, as read from the stored pull requests at startup, after
-each list refresh, and when one pull request's refresh finds it merged or
-closed; an open review of the task's own changes ends first, as End does. Completion keeps its refusals, so a running turn, queued input,
-uncommitted changes or a review that cannot end yet keep the task open until a
-later refresh. A refused try writes nothing to the task, so these retries never
-change its version under the user's own next action, such as archiving it.
+erase a known result or permit another writer to take over prematurely. Eligible
+interactive tasks complete and archive together after 7 idle days with no owned
+pull request, or 14 idle days while any owned pull request is open. When every
+owned pull request has merged or closed, the task is eligible one day after the
+later of its last activity and the most recent merge or close. Uncommitted work,
+unpublished commits, queued input, and active work or reviews keep the task
+open. A task the user marks complete archives after 7 days. Worktree and
+runtime cleanup follow their own retention deadline and preserve the task's
+conversation.
 
 Interactive creation uses a prompt-derived title and a unique local branch immediately.
 An optional naming session runs after the first turn is accepted; its title can replace

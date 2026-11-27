@@ -851,6 +851,12 @@ contribution is your work, not only the agent's.
 interrupts. Check **Changes** and the tests before **Mark complete** in the
 title menu.
 
+Idle tasks with no local changes move to **Tasks → Archived** automatically.
+The wait is 7 idle days with no pull request, 14 idle days with an open pull
+request, or 1 day after both the task is idle and all its pull requests have
+closed or merged. Tasks with uncommitted changes or unpublished commits stay
+open. If you choose **Mark complete**, the task archives after 7 days.
+
 To give part of the work its own pull request, start a message in the task
 with **@split-work** and name the work, or just ask, as in "split the logging
 change into its own PR" or "create a task to do it". The task starts a new task

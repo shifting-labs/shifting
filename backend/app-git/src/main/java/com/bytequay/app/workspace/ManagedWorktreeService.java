@@ -46,6 +46,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import static com.bytequay.core.domain.Checks.checkSha;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
@@ -152,6 +153,24 @@ public final class ManagedWorktreeService
         Workspace workspace = requireWorkspace(worktree.workspaceId());
         verifyPhysicalRepository(workspace, worktree.physicalRepository());
         return inspectVerified(workspace, verifyManagedRepository(workspace), worktree);
+    }
+
+    @Override
+    public boolean hasUnpublishedCommits(WorktreeSnapshot snapshot, Set<String> publishedHeads)
+    {
+        requireNonNull(snapshot, "snapshot is null");
+        Set<String> verifiedHeads = publishedHeads.stream().map(head -> checkSha(head, "published head")).collect(toImmutableSet());
+        TaskWorktree worktree = snapshot.worktree();
+        if (snapshot.head().equals(worktree.startCommit()) || verifiedHeads.contains(snapshot.head())) {
+            return false;
+        }
+        List<String> arguments = ImmutableList.<String>builder()
+                .add("rev-list", "--max-count=1", snapshot.head(), "--not", worktree.startCommit())
+                .addAll(verifiedHeads)
+                .build();
+        Result result = git.run(ownedCheckout(worktree), arguments);
+        // A published head may not have been fetched locally, so failed proof leaves the task open.
+        return !result.successful() || result.truncated() || !result.output().isBlank();
     }
 
     /** Reads an interrupted task setup's branch before the creator checks for unrelated branch collisions. */

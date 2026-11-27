@@ -14,6 +14,7 @@
 package com.bytequay.agent.core;
 
 import java.nio.file.Path;
+import java.util.Set;
 
 /** Creates, verifies, and removes ByteQuay-generated task worktrees without owning workflow state. */
 public interface WorktreeService
@@ -41,6 +42,9 @@ public interface WorktreeService
      * @throws AgentStorageException when Git cannot be read safely
      */
     WorktreeSnapshot inspect(TaskWorktree worktree);
+
+    /** Whether the inspected HEAD contains commits outside the start revision and the known published heads. */
+    boolean hasUnpublishedCommits(WorktreeSnapshot worktree, Set<String> publishedHeads);
 
     /**
      * Removes a verified clean worktree without deleting its generated branch.

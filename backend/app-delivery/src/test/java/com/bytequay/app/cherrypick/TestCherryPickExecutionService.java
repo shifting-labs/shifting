@@ -81,6 +81,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static com.bytequay.app.git.GitTestSupport.cloneFork;
@@ -1477,6 +1478,12 @@ class TestCherryPickExecutionService
                     .map(Path::of)
                     .anyMatch(Files::exists);
             return new WorktreeSnapshot(worktree, head, dirty, operationInProgress, dirty);
+        }
+
+        @Override
+        public boolean hasUnpublishedCommits(WorktreeSnapshot snapshot, Set<String> publishedHeads)
+        {
+            throw new UnsupportedOperationException();
         }
 
         @Override

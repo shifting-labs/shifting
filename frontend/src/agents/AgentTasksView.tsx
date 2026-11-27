@@ -67,8 +67,6 @@ export type TaskModelSelection = { model: string; effort: string | null; service
 export type TaskLaunch = { laneId: string } & TaskModelSelection;
 type TaskTab = 'active' | 'archived';
 
-/** What the backend's sweep does to a completed task nobody came back to; the hint names it. */
-const AUTO_ARCHIVE_DAYS = 7;
 /** How often the starting screen asks which creation step the in-flight request is in. */
 const STARTUP_POLL_MS = 500;
 
@@ -1204,7 +1202,7 @@ export function AgentTaskList({
           <div className="agt-tabs" role="tablist" aria-label="Task lists">
             {([
               ['active', 'Active', tasks.length - archivedCount + items.length, undefined],
-              ['archived', 'Archived', archivedCount, `Completed tasks archive automatically after ${AUTO_ARCHIVE_DAYS} days`],
+              ['archived', 'Archived', archivedCount, 'Tasks marked complete archive after 7 days. Idle tasks archive based on their pull request status.'],
             ] as const).map(([id, label, count, hint]) => (
               <button
                 key={id}
@@ -1277,7 +1275,8 @@ export function AgentTaskList({
           <div className="agt-empty-hero">
             <div className="agt-empty-hero__title">Nothing archived</div>
             <div className="agt-muted">
-              {`Archive a task from the Active tab, or wait — completed tasks move here after ${AUTO_ARCHIVE_DAYS} days.`}
+              Archive a task from the Active tab. Tasks without local changes archive after 7 idle days with no pull request,
+              14 idle days with an open pull request, or 1 idle day once all their pull requests have closed or merged.
             </div>
           </div>
         ))}

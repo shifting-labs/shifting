@@ -46,6 +46,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -121,22 +122,26 @@ public final class DefaultAgentCompletionService
         closeAutomatedBorrowers(command.taskId());
         runtimeRegistry.retireIdleSessions(command.taskId(), true);
         drainPending(outboxStore, eventService, command.taskId());
-        ClaimedCompletion claimed = claimCompletion(command.taskId());
+        return completion(finishCompletion(claimCompletion(command.taskId()), command.notes(), false));
+    }
+
+    private AgentTask finishCompletion(ClaimedCompletion claimed, Optional<String> notes, boolean archive)
+    {
         AgentTask task = claimed.task();
         if (task.state() == TaskState.COMPLETED) {
-            return completion(task);
+            return task;
         }
         WorktreeMutationClaim claim = task.worktreeMutationClaim().orElseThrow();
 
         try {
             runtimeRegistry.closeSession(task.id());
-            TaskSummary summary = summarize(task, claimed.worktree(), command.notes());
-            AgentTask completed = persistCompletion(task.id(), claim, summary);
+            TaskSummary summary = summarize(task, claimed.worktree(), notes);
+            AgentTask completed = persistCompletion(task.id(), claim, summary, archive);
             drainPending(outboxStore, eventService, task.id());
-            return completion(completed);
+            return completed;
         }
         catch (RuntimeException failure) {
-            releaseCompletionClaim(command.taskId(), claim, failure);
+            releaseCompletionClaim(task.id(), claim, failure);
             throw failure;
         }
     }
@@ -151,31 +156,80 @@ public final class DefaultAgentCompletionService
             if (task.state() != TaskState.OPEN) {
                 throw new AgentConflictException("Task cannot complete in state " + task.state());
             }
-            requireNoDevelopmentContinuation(task);
-            runtimeRegistry.requireNoWorktreeBorrowers(task);
-            if (task.ownsWorktree()) {
-                runtimeRegistry.checkBranchAdmission(task);
-            }
-            turnStore.findActive(task.id()).ifPresent(turn -> {
-                throw new AgentConflictException("Task has an active turn: " + turn.id());
-            });
-            task.worktreeMutationClaim().ifPresent(owner -> {
-                throw new AgentConflictException(owner.conflictMessage());
-            });
+            requireIdleForCompletion(task);
             AgentTask prepared = prepareIdleWorktree(task);
             queueStore.listQueued(task.id()).stream().filter(input -> input.state().live()).findFirst().ifPresent(input -> {
                 throw new AgentConflictException("Task still has queued input: " + input.id());
             });
-            // Inspected before the claim is written: a completion refused for unfinished work, such as one retried after the task's pull
-            // request ended, then leaves the task as it was instead of changing its version under the user's next action.
-            Optional<WorktreeSnapshot> worktree = cleanWorktree(prepared);
-            Instant claimedAt = Instant.now(clock);
-            WorktreeMutationClaim claim = new WorktreeMutationClaim(WorktreeMutationClaim.Kind.COMPLETION, UUID.randomUUID().toString(), claimedAt);
-            return new ClaimedCompletion(taskStore.update(prepared.claimWorktreeMutation(claim, claimedAt)), worktree);
+            // Inspect before writing the claim so a refusal preserves the version for the user's next action.
+            return saveCompletionClaim(prepared, cleanWorktree(prepared));
         }
     }
 
+    private ClaimedCompletion saveCompletionClaim(AgentTask task, Optional<WorktreeSnapshot> worktree)
+    {
+        Instant claimedAt = Instant.now(clock);
+        WorktreeMutationClaim claim = new WorktreeMutationClaim(WorktreeMutationClaim.Kind.COMPLETION, UUID.randomUUID().toString(), claimedAt);
+        return new ClaimedCompletion(taskStore.update(task.claimWorktreeMutation(claim, claimedAt)), worktree);
+    }
+
     private record ClaimedCompletion(AgentTask task, Optional<WorktreeSnapshot> worktree) {}
+
+    @Override
+    public boolean completeAndArchiveIdleTask(TaskId taskId, long expectedVersion, Set<String> publishedHeads)
+    {
+        requireNonNull(taskId, "taskId is null");
+        requireNonNull(publishedHeads, "publishedHeads is null");
+        try {
+            return claimIdleCompletion(taskId, expectedVersion, publishedHeads)
+                    .map(claimed -> finishCompletion(claimed, Optional.of("Automatically completed after inactivity"), true))
+                    .isPresent();
+        }
+        catch (AgentConflictException refused) {
+            log.debug("Idle task {} was not completed: {}", taskId, refused.getMessage());
+            return false;
+        }
+    }
+
+    private Optional<ClaimedCompletion> claimIdleCompletion(TaskId taskId, long expectedVersion, Set<String> publishedHeads)
+    {
+        synchronized (runtimeRegistry.taskLock(taskId)) {
+            Optional<AgentTask> eligible = taskStore.find(taskId).filter(task -> task.version() == expectedVersion
+                    && task.state() == TaskState.OPEN && task.interactive() && task.archivedAt().isEmpty()
+                    && task.ownsWorktree() && task.worktreeRemovedAt().isEmpty());
+            if (eligible.isEmpty()) {
+                return Optional.empty();
+            }
+            AgentTask task = eligible.orElseThrow();
+            requireIdleForCompletion(task);
+            runtimeRegistry.requireStoppedSession(taskId);
+            if (runtimeRegistry.session(taskId).filter(TaskSessions.TaskSession::keepsUnwantedProcess).isPresent()
+                    || queueStore.listQueued(taskId).stream().anyMatch(input -> !input.state().historical())) {
+                return Optional.empty();
+            }
+            Optional<WorktreeSnapshot> worktree = cleanWorktree(task);
+            if (worktreeService.hasUnpublishedCommits(worktree.orElseThrow(), publishedHeads)) {
+                return Optional.empty();
+            }
+            drainPending(outboxStore, eventService, taskId);
+            return Optional.of(saveCompletionClaim(task, worktree));
+        }
+    }
+
+    private void requireIdleForCompletion(AgentTask task)
+    {
+        requireNoDevelopmentContinuation(task);
+        runtimeRegistry.requireNoWorktreeBorrowers(task);
+        if (task.ownsWorktree()) {
+            runtimeRegistry.checkBranchAdmission(task);
+        }
+        turnStore.findActive(task.id()).ifPresent(turn -> {
+            throw new AgentConflictException("Task has an active turn: " + turn.id());
+        });
+        task.worktreeMutationClaim().ifPresent(owner -> {
+            throw new AgentConflictException(owner.conflictMessage());
+        });
+    }
 
     /** The idle worktree the summary keeps, none for a borrowed checkout; refused while it holds uncommitted work or a git operation. */
     private Optional<WorktreeSnapshot> cleanWorktree(AgentTask task)
@@ -185,7 +239,7 @@ public final class DefaultAgentCompletionService
         }
         WorktreeSnapshot worktree = worktreeService.inspect(task.taskWorktree()
                 .orElseThrow(() -> new AgentConflictException("Task has no managed worktree: " + task.id())));
-        // Ignored build output is no unfinished work; cleanup, which would delete it, still refuses it.
+        // Ignored build output does not count as unfinished work.
         if (worktree.uncommitted() || worktree.gitOperationInProgress()) {
             throw new AgentConflictException("Task worktree is not clean: " + task.id());
         }
@@ -199,18 +253,17 @@ public final class DefaultAgentCompletionService
         return new TaskSummary(finalResponse.response(), worktree, metrics, notes, finalResponse.children());
     }
 
-    private AgentTask persistCompletion(TaskId taskId, WorktreeMutationClaim claim, TaskSummary summary)
+    private AgentTask persistCompletion(TaskId taskId, WorktreeMutationClaim claim, TaskSummary summary, boolean archive)
     {
         Instant completedAt = Instant.now(clock);
         Instant deleteAfter = completedAt.plus(retentionPeriod.get());
-        EventId eventId = EventId.random();
         return unitOfWork.execute(() -> {
-            AgentTask current = taskStore.require(taskId);
-            AgentTask terminal = taskStore.update(current.complete(summary, completedAt, deleteAfter, claim));
+            AgentTask completed = taskStore.require(taskId).complete(summary, completedAt, deleteAfter, claim);
+            AgentTask terminal = taskStore.update(archive ? completed.withArchived(true, completedAt) : completed);
             queueStore.listQueued(taskId).stream()
                     .filter(input -> input.state() == QueuedAgentInput.State.UNCERTAIN)
                     .forEach(input -> queueStore.update(input.abandoned("Task completed without resending it", completedAt)));
-            outboxStore.insert(pendingLifecycle(eventId, terminal.id(), Optional.empty(), AgentEventPayload.LifecyclePhase.TASK_COMPLETED, "Task completed", completedAt));
+            outboxStore.insert(pendingLifecycle(EventId.random(), terminal.id(), Optional.empty(), AgentEventPayload.LifecyclePhase.TASK_COMPLETED, "Task completed", completedAt));
             return terminal;
         });
     }

@@ -494,6 +494,12 @@ class TestDefaultAgentTurnService
         }
 
         @Override
+        public boolean hasUnpublishedCommits(WorktreeSnapshot snapshot, Set<String> publishedHeads)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public void delete(TaskWorktree worktree)
         {
             onDelete.accept(worktree);

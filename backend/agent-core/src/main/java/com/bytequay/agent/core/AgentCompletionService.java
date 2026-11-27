@@ -13,6 +13,8 @@
  */
 package com.bytequay.agent.core;
 
+import java.util.Set;
+
 /**
  * Completes agent tasks and performs retention-aware runtime cleanup.
  *
@@ -36,6 +38,15 @@ public interface AgentCompletionService
      * @throws AgentConflictException when a turn is active or completion is invalid
      */
     TaskCompletion complete(CompleteAgentTaskCommand command);
+
+    /**
+     * Completes and archives an unchanged interactive task without stopping any running work.
+     *
+     * @param expectedVersion the task version observed when applying the inactivity policy
+     * @param publishedHeads full commit SHAs verified on pull requests belonging to the task
+     * @return true when the terminal state and archive marker were saved together
+     */
+    boolean completeAndArchiveIdleTask(TaskId taskId, long expectedVersion, Set<String> publishedHeads);
 
     /**
      * Fails a task whose provider could not be shown to have stopped touching its worktree.

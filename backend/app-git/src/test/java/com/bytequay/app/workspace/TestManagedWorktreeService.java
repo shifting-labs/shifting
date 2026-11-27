@@ -31,6 +31,7 @@ import com.bytequay.core.store.RemoteSourceStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -130,6 +131,25 @@ class TestManagedWorktreeService
 
         assertThat(worktree.canonicalWorktree()).doesNotExist();
         verify(ide).forgetWorktree(worktree);
+    }
+
+    @Test
+    void detectsCommitsOutsideTheStartAndPublishedHistory()
+    {
+        TaskWorktree worktree = service.provision(command(TaskId.random()));
+        Path checkout = worktree.canonicalWorktree();
+        assertThat(service.hasUnpublishedCommits(service.inspect(worktree), ImmutableSet.of())).isFalse();
+
+        run(checkout, "commit", "--allow-empty", "-m", "Published work");
+        WorktreeSnapshot published = service.inspect(worktree);
+        assertThat(service.hasUnpublishedCommits(published, ImmutableSet.of())).isTrue();
+        assertThat(service.hasUnpublishedCommits(published, ImmutableSet.of(published.head()))).isFalse();
+        assertThat(service.hasUnpublishedCommits(published, ImmutableSet.of("1".repeat(40)))).isTrue();
+
+        run(checkout, "commit", "--allow-empty", "-m", "Later work");
+        WorktreeSnapshot later = service.inspect(worktree);
+        assertThat(service.hasUnpublishedCommits(later, ImmutableSet.of(published.head()))).isTrue();
+        assertThat(service.hasUnpublishedCommits(published, ImmutableSet.of(later.head()))).isFalse();
     }
 
     @Test
