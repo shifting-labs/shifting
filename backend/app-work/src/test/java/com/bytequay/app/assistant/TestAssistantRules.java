@@ -197,7 +197,7 @@ class TestAssistantRules
         assertThat(history.rules()).containsExactly(new AssistantRules.Saved("Review pull requests that touch storage", "review-requested", "review",
                 ImmutableList.of("acme/warehouse"), ImmutableList.of("src/storage/**"), ImmutableList.of(), ImmutableList.of(), "observe", false),
                 builtIn("Prepare reviews", "review-requested", "review"), builtIn("Start on assigned issues", "issue-assigned", "task"),
-                builtIn("Merge when ready", "pull-request-ready", "merge"));
+                builtIn("Merge when ready", "pull-request-ready", "merge"), builtIn("Hand off chores", "chore-waiting", "fix"));
 
         JsonNode read = mapper.readTree(assistantRules.tool(message(), shown::add).call("{\"op\":\"history\"}"));
         assertThat(read.path("reviews").get(0).path("folders").get(0).asText()).isEqualTo("src/storage/");

@@ -15,14 +15,19 @@ package com.bytequay.app.rules;
 
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
+import com.bytequay.agent.core.AgentTurn;
+import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.DevelopmentAutomation;
 import com.bytequay.agent.core.RepositoryIdentity;
+import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.app.agenda.ItemTaskStarter;
+import com.bytequay.app.agent.PullRequestTaskService;
 import com.bytequay.app.merge.AutoMergeService;
 import com.bytequay.app.review.AgentReviewProjection;
 import com.bytequay.app.review.AgentReviewService;
@@ -56,6 +61,7 @@ import com.google.common.util.concurrent.MoreExecutors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockMakers;
 
 import java.net.URI;
@@ -112,6 +118,15 @@ class TestRuleWork
             ---
             Draft a plan.
             """;
+    private static final String FIX_RULE = """
+            ---
+            name: Hand off chores
+            when: chore-waiting
+            does: fix
+            agrees-when: updated-branch
+            ---
+            Change only what the fix needs.
+            """;
 
     private final AgentReviewService reviewer = mock(AgentReviewService.class);
     private final AgentReviewStore reviews = mock(AgentReviewStore.class);
@@ -124,6 +139,8 @@ class TestRuleWork
     private final AutoMergeService merges = mock(AutoMergeService.class);
     private final RuleLineOwnership lineOwnership = mock(RuleLineOwnership.class);
     private final AssistantFollowStore follows = mock(AssistantFollowStore.class);
+    private final PullRequestTaskService pullRequestTasks = mock(PullRequestTaskService.class);
+    private final AgentTurnService turnService = mock(AgentTurnService.class);
     private final RuleWork work = work(MoreExecutors.newDirectExecutorService());
     private final RuleRun run = RuleRun.suggested("rule-1", "pr:21:requested:0", "acme/warehouse#21", "Fix the importer", AT).started("review:review-21");
 
@@ -471,6 +488,37 @@ class TestRuleWork
     }
 
     @Test
+    void anActivatedFixSendsTheChoreToThePullRequestsTaskOnceItStillWaits()
+    {
+        when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace()));
+        RuleRun chore = automatic("pr:21:rule:1:chore:failing:0");
+        when(pullRequests.findById(21)).thenReturn(Optional.of(own(PullRequestDetail.CiStatus.FAILING)));
+        AgentTask task = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
+        TaskId taskId = new TaskId(UUID.randomUUID());
+        when(task.id()).thenReturn(taskId);
+        when(task.worktreeMutationClaim()).thenReturn(Optional.empty());
+        when(pullRequestTasks.assign("ws1", "acme/warehouse", 21, false)).thenReturn(task);
+        AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(turn.id()).thenReturn(new TurnId(UUID.randomUUID()));
+        when(turnService.start(any(StartAgentTurnCommand.class))).thenReturn(turn);
+
+        work.start(view("rule-1", FIX_RULE), chore);
+        ArgumentCaptor<StartAgentTurnCommand> started = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turnService).start(started.capture());
+        assertThat(started.getValue().message()).startsWith("The checks failed").endsWith("Change only what the fix needs.");
+        assertThat(started.getValue().idempotencyKey()).isEqualTo("rule:rule-1:pr:21:rule:1:chore:failing:0");
+        // The pull request's task also carries the user's own turns, so the run names it without claiming its results.
+        assertThat(runs.findByRule("rule-1")).containsExactly(chore.started("fix:" + taskId).finished(RuleRun.Outcome.STARTED));
+        assertThat(work.resultTask(runs.findByRule("rule-1").getFirst())).isEmpty();
+
+        // The user fixed it themselves before the work started.
+        when(pullRequests.findById(21)).thenReturn(Optional.of(own(PullRequestDetail.CiStatus.PASSING)));
+        work.start(view("rule-1", FIX_RULE), chore);
+        assertThat(runs.findByRule("rule-1")).containsExactly(chore.skip("Nothing to fix any more"));
+        verify(turnService, times(1)).start(any(StartAgentTurnCommand.class));
+    }
+
+    @Test
     void aReviewStartsOnlyInAWatchedRepositoryAndSaysWhyItCouldNotStart()
     {
         RuleRun requested = RuleRun.suggested("rule-1", "pr:21:requested:0", "acme/warehouse#21", "Fix the importer", AT);
@@ -488,7 +536,7 @@ class TestRuleWork
     private RuleWork work(ExecutorService executor)
     {
         return new RuleWork(reviewer, reviews, reads, pullRequests, workspaces, starter, mock(AgentTaskStore.class),
-                mock(AgentTurnStore.class), mock(TaskPullRequestOwnership.class), runs, executor, rules, merges, lineOwnership, follows);
+                mock(AgentTurnStore.class), mock(TaskPullRequestOwnership.class), runs, executor, rules, merges, lineOwnership, follows, pullRequestTasks, turnService);
     }
 
     private RuleRun automatic(String key)
@@ -535,6 +583,14 @@ class TestRuleWork
         return new PullRequest(21, "acme/warehouse", 21, "Fix the importer", "octocat", "https://github.com/acme/warehouse/pull/21", AT, AT,
                 PullRequest.Origin.REVIEW_REQUESTED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), PullRequestDetail.CiStatus.NONE,
                 1, 0, 0, "open", null, null, true, "clean", AT, "feature", null, null, AT, null);
+    }
+
+    /** The user's own pull request #21 whose checks show {@code ci}. */
+    private static PullRequest own(PullRequestDetail.CiStatus ci)
+    {
+        return new PullRequest(21, "acme/warehouse", 21, "Fix the importer", "viewer", "https://github.com/acme/warehouse/pull/21", AT, AT,
+                PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), ci,
+                1, 0, 0, "open", null, null, true, "clean", AT, "feature", null, null, null, null);
     }
 
     private static Workspace workspace()

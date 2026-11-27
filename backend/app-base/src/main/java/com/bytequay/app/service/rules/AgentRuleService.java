@@ -135,7 +135,7 @@ public class AgentRuleService
         checkArgument(current.version() == expectedVersion, "The rule changed; review its current scope before activating it");
         RuleDefinition definition = RuleText.parse(current.text());
         checkArgument(definition.action() == RuleDefinition.Action.ALLOW || definition.action() == RuleDefinition.Action.MERGE
-                || definition.action() == RuleDefinition.Action.REVIEW, "This rule's action cannot be activated yet");
+                || definition.action() == RuleDefinition.Action.REVIEW || definition.action() == RuleDefinition.Action.FIX, "This rule's action cannot be activated yet");
         return replace(id, rule -> new AgentRule(id, rule.text(), AgentRule.Mode.AUTO, false, rule.recordSince(), rule.keptObserving(), rule.version() + 1));
     }
 

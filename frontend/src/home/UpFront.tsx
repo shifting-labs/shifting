@@ -809,8 +809,8 @@ function QueueTag({ card }: { card: AgendaCard }) {
 
 /** Why a step of the user's own pull request is a chore, and how it can leave their hands. */
 const CHORE_WHY: Partial<Record<AgendaItemDto['action'], string>> = {
-  rerun: 'Rerun the checks, or let Fix hand the cause to the pull request’s task.',
-  open: 'Fix hands the rebase to the pull request’s task.',
+  rerun: 'Rerun the checks, or let Fix hand the cause to the pull request’s task; the Hand off chores rule does that once you activate it.',
+  open: 'Fix hands the rebase to the pull request’s task; the Hand off chores rule does that once you activate it.',
   merge: 'Merge it, or let the Merge when ready rule do it once you activate it.',
   mark_ready: 'Mark it ready for review.',
 };

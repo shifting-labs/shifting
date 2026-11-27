@@ -88,11 +88,11 @@ class TestAgentRulesController
                 .andExpect(jsonPath("$.agreement").value("REVIEWED"))
                 .andExpect(jsonPath("$.withinDays").value(3));
         // Only the built-in rules are there before the user saves one; theirs come first.
-        mvc.perform(get("/api/settings/agent-rules")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3)).andExpect(jsonPath("$[0].builtIn").value(true));
+        mvc.perform(get("/api/settings/agent-rules")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(4)).andExpect(jsonPath("$[0].builtIn").value(true));
 
         mvc.perform(post("/api/settings/agent-rules").contentType(MediaType.APPLICATION_JSON).content(body(RULE)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$.length()").value(5))
                 .andExpect(jsonPath("$[0].builtIn").value(false))
                 .andExpect(jsonPath("$[0].mode").value("OBSERVE"))
                 .andExpect(jsonPath("$[0].paused").value(false))
@@ -113,7 +113,7 @@ class TestAgentRulesController
         mvc.perform(put("/api/settings/agent-rules/" + id).contentType(MediaType.APPLICATION_JSON).content(body(RULE.replace("then nits", "then style"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].rule.body").value("Review it for correctness first, then style. Draft comments only."));
-        mvc.perform(delete("/api/settings/agent-rules/" + id)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3));
+        mvc.perform(delete("/api/settings/agent-rules/" + id)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(4));
         mvc.perform(delete("/api/settings/agent-rules/builtin-prepare-reviews")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("paused, not removed")));
     }
@@ -151,7 +151,7 @@ class TestAgentRulesController
                 .andExpect(jsonPath("$.message", containsString("Add a \"does\" line")));
         mvc.perform(post("/api/settings/agent-rules").contentType(MediaType.APPLICATION_JSON).content(body(RULE.replace("review-requested", "issue-closed"))))
                 .andExpect(status().isBadRequest());
-        mvc.perform(get("/api/settings/agent-rules")).andExpect(jsonPath("$.length()").value(3));
+        mvc.perform(get("/api/settings/agent-rules")).andExpect(jsonPath("$.length()").value(4));
     }
 
     private String body(String text)

@@ -81,7 +81,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   { section: 'mcp', group: 'Agents', label: 'MCP servers', slug: 'mcp', rows: ['Add server', 'Authenticate', 'Connect', 'Repository access'] },
   { section: 'skills', group: 'Agents', label: 'Skills', slug: 'skills', rows: ['Your instructions', 'Add skill'] },
   { section: 'rules', group: 'Agents', label: 'Rules', slug: 'rules', rows: ['Built in', 'Today’s picks', 'Read what people ask', 'Decide for me', 'Quiet finishes',
-    'Prepare reviews', 'Start on assigned issues', 'Merge when ready', 'Active rules', 'Learning and suggestions', 'Paste a rule', 'Activate rule'] },
+    'Prepare reviews', 'Start on assigned issues', 'Merge when ready', 'Hand off chores', 'Active rules', 'Learning and suggestions', 'Paste a rule', 'Activate rule'] },
   {
     section: 'github',
     group: 'Integrations',

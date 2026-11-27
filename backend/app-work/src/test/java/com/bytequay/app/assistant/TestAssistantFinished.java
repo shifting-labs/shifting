@@ -112,6 +112,20 @@ class TestAssistantFinished
     }
 
     @Test
+    void handingOffAChoreSaysSoAtEachLevel()
+    {
+        when(picks.listAfter(any())).thenReturn(ImmutableList.of());
+        RuleAuthorization chores = new RuleAuthorization("builtin-hand-off-chores", "Hand off chores", 2);
+        runs.save(RuleRun.observed("builtin-hand-off-chores", "pr:8:chore:conflict:0", "owner/repo#4022", "Split the storage writer", hoursAgo(2)));
+        runs.save(RuleRun.automatic(chores, "pr:7:rule:2:chore:failing:0", "owner/repo#4021", "Cache block reads", hoursAgo(1)).started("fix:t-7")
+                .finished(RuleRun.Outcome.STARTED));
+
+        assertThat(finished.within(1)).extracting(AssistantFinished.Item::kind, AssistantFinished.Item::rule, AssistantFinished.Item::did).containsExactly(
+                tuple(Kind.DONE, "Hand off chores", "Handed off the chore"),
+                tuple(Kind.WATCHED, "Hand off chores", "Would have handed off the chore"));
+    }
+
+    @Test
     void readsUpToAWeek()
     {
         when(picks.listAfter(any())).thenReturn(ImmutableList.of());

@@ -56,21 +56,28 @@ public class QueueFixes
     {
         requireNonNull(ref, "ref is null");
         AgendaItem item = agenda.yours(ref).orElseThrow(() -> new IllegalArgumentException("That is not your own pull request in the queue"));
-        String words = words(item).orElseThrow(() -> new IllegalArgumentException("That pull request needs no fix"));
+        String words = words(item.action()).orElseThrow(() -> new IllegalArgumentException("That pull request needs no fix"));
         AgendaTarget target = item.target();
         String workspaceId = target.workspaceId().orElseThrow(() -> new IllegalArgumentException("That pull request's repository is not watched"));
-        AgentTask task = pullRequestTasks.assign(workspaceId, target.repo().orElseThrow(), target.number().orElseThrow(), false);
-        String key = "agenda-fix:" + LocalDate.ofInstant(clock.instant(), ZoneId.systemDefault()) + ":" + ref;
-        // A task at work takes the words after its current turn, as a reply to it does.
-        TaskInput.accepted(turns, task.id(), key)
-                .orElseGet(() -> TaskInput.send(turns, task.id(), task.version(), words, key, task.worktreeMutationClaim().isPresent(), Optional.empty()));
+        send(pullRequestTasks, turns, workspaceId, target.repo().orElseThrow(), target.number().orElseThrow(), words,
+                "agenda-fix:" + LocalDate.ofInstant(clock.instant(), ZoneId.systemDefault()) + ":" + ref);
         return agenda.today(Optional.empty());
     }
 
-    /** What the task is asked to fix, by the step the user's own pull request waits on. */
-    static Optional<String> words(AgendaItem item)
+    /** Sends {@code words} to the pull request's development task, opening or making it, once for {@code key}. */
+    public static AgentTask send(PullRequestTaskService pullRequestTasks, AgentTurnService turns, String workspaceId, String repo, int number, String words, String key)
     {
-        return switch (item.action()) {
+        AgentTask task = pullRequestTasks.assign(workspaceId, repo, number, false);
+        // A task at work takes the words after its current turn, as a reply to it does.
+        TaskInput.accepted(turns, task.id(), key)
+                .orElseGet(() -> TaskInput.send(turns, task.id(), task.version(), words, key, task.worktreeMutationClaim().isPresent(), Optional.empty()));
+        return task;
+    }
+
+    /** What the task is asked to fix, by the step the user's own pull request waits on. */
+    public static Optional<String> words(AgendaItem.Action action)
+    {
+        return switch (action) {
             case REPLY -> Optional.of("Address the newest review of this pull request: make the changes the reviewers asked for, answer each of their comments, and push.");
             case RERUN -> Optional.of("The checks failed on this pull request's last push. Find out why, fix the cause, and push.");
             case OPEN -> Optional.of("This pull request conflicts with its base branch. Rebase it onto the base branch, resolve the conflicts, and push.");

@@ -105,7 +105,7 @@ class TestAgentRuleService
     void builtInRulesStartObservingAtTheFirstReadAndCanBePausedButNotEditedOrRemoved()
     {
         List<AgentRuleView> shipped = service(SAVED).list();
-        assertThat(shipped).extracting(view -> view.rule().name()).containsExactly("Prepare reviews", "Start on assigned issues", "Merge when ready");
+        assertThat(shipped).extracting(view -> view.rule().name()).containsExactly("Prepare reviews", "Start on assigned issues", "Merge when ready", "Hand off chores");
         assertThat(shipped).allSatisfy(view -> {
             assertThat(view.builtIn()).isTrue();
             assertThat(view.mode()).isEqualTo(AgentRule.Mode.OBSERVE);
@@ -119,14 +119,30 @@ class TestAgentRuleService
                 .satisfies(view -> assertThat(view.paused()).isTrue()).extracting(AgentRuleView::recordSince).isEqualTo(SAVED);
         assertThatThrownBy(() -> later.update(BuiltInRules.PREPARE_REVIEWS, STORAGE_REVIEW)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("text is fixed");
         assertThatThrownBy(() -> later.remove(BuiltInRules.PREPARE_REVIEWS)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("not removed");
-        assertThat(later.add(STORAGE_REVIEW)).extracting(AgentRuleView::builtIn).containsExactly(false, true, true, true);
+        assertThat(later.add(STORAGE_REVIEW)).extracting(AgentRuleView::builtIn).containsExactly(false, true, true, true, true);
+    }
+
+    @Test
+    void handingOffChoresMovesFromWatchToActOnlyByTheUsersClick()
+    {
+        AgentRuleService rules = service(SAVED);
+        rules.list();
+        // Its queue card already offers Fix in one click, so a record that agrees never moves it up to Suggest.
+        answer(BuiltInRules.HAND_OFF_CHORES, 0, 12, AGREED);
+        assertThat(rules.movable()).isEmpty();
+
+        AgentRuleView chores = rules.list().stream().filter(view -> view.id().equals(BuiltInRules.HAND_OFF_CHORES)).findFirst().orElseThrow();
+        AgentRuleView active = rules.activate(chores.id(), chores.version()).stream().filter(view -> view.id().equals(chores.id())).findFirst().orElseThrow();
+        assertThat(active.mode()).isEqualTo(AgentRule.Mode.AUTO);
+        assertThat(rules.authorization(active.id(), active.version())).isPresent();
     }
 
     @Test
     void aNewShippedTextReplacesTheSavedOneAsAnEditWould()
             throws Exception
     {
-        String older = BuiltInRules.current(ImmutableList.of(), SAVED).getLast().text().replace("Merge your pull request", "Merge it");
+        String older = BuiltInRules.current(ImmutableList.of(), SAVED).stream().filter(rule -> rule.id().equals(BuiltInRules.MERGE_WHEN_READY)).findFirst().orElseThrow()
+                .text().replace("Merge your pull request", "Merge it");
         store.put("agent.rules", mapper.writeValueAsString(ImmutableList.of(
                 new AgentRule(BuiltInRules.MERGE_WHEN_READY, older, AgentRule.Mode.AUTO, false, SAVED, Optional.empty(), 4))));
 

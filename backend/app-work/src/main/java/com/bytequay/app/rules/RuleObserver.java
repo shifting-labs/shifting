@@ -25,6 +25,7 @@ import com.bytequay.app.service.rules.AgentRuleView;
 import com.bytequay.app.service.rules.RuleDefinition;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.backport.BackportChainStore;
+import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.DiffFile;
 import com.bytequay.core.domain.HandledAction;
 import com.bytequay.core.domain.PullRequest;
@@ -331,6 +332,11 @@ public class RuleObserver
                     .flatMap(pr -> details.find(pr.id()).stream().filter(detail -> detail.raw().headSha() != null)
                             .filter(detail -> AutoMergeService.approvedHead(detail, detail.raw().headSha()))
                             .map(detail -> pullRequest(pr, "ready:" + detail.raw().headSha(), now))).collect(toImmutableList());
+            // Yours in a watched repository, whose task can take the fix; known by the head and the chore, so a push that fails again is another.
+            case CHORE_WAITING -> started(event, viewer, () -> open.get()
+                    .flatMap(pr -> RuleWork.chore(pr).filter(chore -> viewer(pr).filter(login -> pr.mine(Optional.of(login))).isPresent()).stream()
+                            .map(chore -> pullRequest(pr, "chore:" + (chore == AgendaItem.Action.RERUN ? "failing" : "conflict") + ":"
+                                    + Optional.ofNullable(pr.headPushedAt()).map(Instant::getEpochSecond).orElse(0L), now))));
             // Provider approvals enter through the same rule registry at their request boundary, rather than polling here.
             case PERMISSION_REQUESTED -> ImmutableList.of();
         };

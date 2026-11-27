@@ -365,6 +365,56 @@ class TestRuleObserver
     }
 
     @Test
+    void aChoreOnYourPullRequestCountsOncePerHeadAndAgreesWhenTheFixIsPushed()
+    {
+        String id = rule("""
+                when: chore-waiting
+                does: fix
+                agrees-when: updated-branch
+                """);
+        Instant head = SAVED.minus(Duration.ofDays(1));
+        candidates(own(11, "viewer", PullRequestDetail.CiStatus.PASSING, true, null, head));
+        tick(Duration.ofMinutes(1));
+        // Red checks on yours, then a conflict on another; not one whose review asks for changes, which is yours to answer, nor someone else's.
+        candidates(own(11, "viewer", PullRequestDetail.CiStatus.FAILING, true, null, head), own(12, "viewer", PullRequestDetail.CiStatus.PASSING, false, null, head),
+                own(13, "viewer", PullRequestDetail.CiStatus.FAILING, true, "CHANGES_REQUESTED", head),
+                own(14, "octocat", PullRequestDetail.CiStatus.FAILING, true, null, head));
+        tick(Duration.ofMinutes(1));
+        tick(Duration.ofMinutes(1));
+        assertThat(rules.record(id)).extracting(RuleRun::key)
+                .containsExactlyInAnyOrder("pr:11:chore:failing:" + head.getEpochSecond(), "pr:12:chore:conflict:" + head.getEpochSecond());
+
+        when(pullRequests.findById(11)).thenReturn(Optional.of(own(11, "viewer", PullRequestDetail.CiStatus.PENDING, true, null, clock.instant().plusSeconds(60))));
+        tick(Duration.ofMinutes(2));
+        assertThat(rules.record(id)).filteredOn(run -> run.subject().equals("acme/warehouse#11")).singleElement().extracting(RuleRun::verdict).isEqualTo(AGREED);
+        verify(work, never()).start(any(), any());
+    }
+
+    @Test
+    void anActivatedChoreRuleHandsEachNewChoreOffOnce()
+    {
+        String id = rule("""
+                when: chore-waiting
+                does: fix
+                agrees-when: updated-branch
+                """);
+        rules.activate(id, rules.list().getFirst().version());
+        when(work.starting(any())).thenReturn(true);
+        Instant head = SAVED.minus(Duration.ofDays(1));
+        candidates(own(11, "viewer", PullRequestDetail.CiStatus.PASSING, true, null, head));
+        tick(Duration.ofMinutes(1));
+        candidates(own(11, "viewer", PullRequestDetail.CiStatus.FAILING, true, null, head));
+        tick(Duration.ofMinutes(1));
+        tick(Duration.ofMinutes(1));
+
+        assertThat(rules.record(id)).singleElement().satisfies(run -> {
+            assertThat(run.authorization()).isPresent();
+            assertThat(run.key()).isEqualTo("pr:11:rule:" + rules.list().getFirst().version() + ":chore:failing:" + head.getEpochSecond());
+        });
+        verify(work, times(1)).start(any(), any());
+    }
+
+    @Test
     void aRuleInSuggestStartsItsWorkUpToItsDailyLimit()
     {
         String id = suggesting("""
@@ -471,6 +521,14 @@ class TestRuleObserver
                 PullRequest.Origin.OTHER, ImmutableList.of(), ImmutableMap.of(), false, null, reviewed, reviewed == null ? null : HandledAction.COMMENTED,
                 requested == null ? ImmutableList.of() : ImmutableList.of("viewer"), ci,
                 1, 0, 0, "open", null, null, true, mergeState, head, "feature", null, null, requested, null);
+    }
+
+    /** An open pull request of {@code author}'s, with its checks, whether it merges cleanly, the review's decision and its last push. */
+    private static PullRequest own(long id, String author, PullRequestDetail.CiStatus ci, boolean mergeable, String decision, Instant head)
+    {
+        return new PullRequest(id, "acme/warehouse", (int) id, "Change " + id, author, "https://github.com/acme/warehouse/pull/" + id, SAVED, SAVED,
+                PullRequest.Origin.OTHER, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), ci,
+                1, 0, 0, "open", null, null, mergeable, mergeable ? "clean" : "dirty", head, "feature", null, null, null, decision);
     }
 
     private static RepositoryIssue issue(long id, int number, String assignee)

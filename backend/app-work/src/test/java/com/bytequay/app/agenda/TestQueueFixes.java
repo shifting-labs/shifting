@@ -88,11 +88,11 @@ class TestQueueFixes
     @Test
     void namesTheFixByTheStepThePullRequestWaitsOn()
     {
-        assertThat(QueueFixes.words(own(AgendaItem.Action.RERUN))).hasValueSatisfying(words -> assertThat(words).startsWith("The checks failed"));
-        assertThat(QueueFixes.words(own(AgendaItem.Action.OPEN))).hasValueSatisfying(words -> assertThat(words).contains("conflicts with its base branch"));
+        assertThat(QueueFixes.words(AgendaItem.Action.RERUN)).hasValueSatisfying(words -> assertThat(words).startsWith("The checks failed"));
+        assertThat(QueueFixes.words(AgendaItem.Action.OPEN)).hasValueSatisfying(words -> assertThat(words).contains("conflicts with its base branch"));
         // A merge or a draft to mark ready is the user's own click, not a task's.
-        assertThat(QueueFixes.words(own(AgendaItem.Action.MERGE))).isEmpty();
-        assertThat(QueueFixes.words(own(AgendaItem.Action.MARK_READY))).isEmpty();
+        assertThat(QueueFixes.words(AgendaItem.Action.MERGE)).isEmpty();
+        assertThat(QueueFixes.words(AgendaItem.Action.MARK_READY)).isEmpty();
     }
 
     /** The user's own pull request #612 in the queue, waiting on this step. */

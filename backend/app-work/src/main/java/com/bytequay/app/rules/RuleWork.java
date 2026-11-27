@@ -14,12 +14,15 @@
 package com.bytequay.app.rules;
 
 import com.bytequay.agent.core.AgentTask;
+import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.DevelopmentAutomation;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.app.agenda.ItemTaskStarter;
+import com.bytequay.app.agenda.QueueFixes;
+import com.bytequay.app.agent.PullRequestTaskService;
 import com.bytequay.app.merge.AutoMergeService;
 import com.bytequay.app.review.AgentReviewService;
 import com.bytequay.app.service.pr.PullRequestRead;
@@ -29,6 +32,7 @@ import com.bytequay.app.service.rules.AgentRuleView;
 import com.bytequay.app.service.rules.RuleDefinition;
 import com.bytequay.app.utils.ContextText;
 import com.bytequay.app.workspace.TaskPullRequestOwnership;
+import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.AssistantFollow;
 import com.bytequay.core.domain.DiffFile;
 import com.bytequay.core.domain.PullRequest;
@@ -81,7 +85,8 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * Starts suggested work and explicitly authorized actions through their existing services. Reviews draft findings, tasks commit locally,
- * and activated merge rules carry the user's reviewed scope to the merge boundary. Suggestion verdicts remain separate from action receipts.
+ * activated merge rules carry the user's reviewed scope to the merge boundary, and activated fix rules send a chore to the pull request's
+ * task as the queue's Fix does. Suggestion verdicts remain separate from action receipts.
  */
 @Component
 public class RuleWork
@@ -89,6 +94,8 @@ public class RuleWork
     private static final Logger log = LoggerFactory.getLogger(RuleWork.class);
     static final String REVIEW = "review:";
     static final String TASK = "task:";
+    // The pull request's own task, which also carries the user's turns, so its results are not the rule's to claim.
+    static final String FIX = "fix:";
 
     private final AgentReviewService reviewer;
     private final AgentReviewStore reviews;
@@ -105,12 +112,15 @@ public class RuleWork
     private final AutoMergeService merges;
     private final RuleLineOwnership lineOwnership;
     private final AssistantFollowStore follows;
+    private final PullRequestTaskService pullRequestTasks;
+    private final AgentTurnService turnService;
     // Prevents duplicate dispatch in this process; the durable STARTING receipt prevents replay after an uncertain review start.
     private final Set<String> starting = ConcurrentHashMap.newKeySet();
 
     public RuleWork(AgentReviewService reviewer, AgentReviewStore reviews, PullRequestService reads, PullRequestStore pullRequests, WorkspaceStore workspaces,
             ItemTaskStarter starter, AgentTaskStore tasks, AgentTurnStore turns, TaskPullRequestOwnership ownership, RuleRunStore runs,
-            @Qualifier(IO_EXECUTOR) ExecutorService executor, AgentRuleService rules, AutoMergeService merges, RuleLineOwnership lineOwnership, AssistantFollowStore follows)
+            @Qualifier(IO_EXECUTOR) ExecutorService executor, AgentRuleService rules, AutoMergeService merges, RuleLineOwnership lineOwnership, AssistantFollowStore follows,
+            PullRequestTaskService pullRequestTasks, AgentTurnService turnService)
     {
         this.reviewer = requireNonNull(reviewer, "reviewer is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
@@ -127,6 +137,8 @@ public class RuleWork
         this.merges = requireNonNull(merges, "merges is null");
         this.lineOwnership = requireNonNull(lineOwnership, "lineOwnership is null");
         this.follows = requireNonNull(follows, "follows is null");
+        this.pullRequestTasks = requireNonNull(pullRequestTasks, "pullRequestTasks is null");
+        this.turnService = requireNonNull(turnService, "turnService is null");
     }
 
     /** Starts the run's work away from the scheduler, since it fetches and checks out; the run then names it, or says why it has none. */
@@ -213,6 +225,7 @@ public class RuleWork
                 case REVIEW -> review(rule, run);
                 case TASK -> task(rule, run);
                 case MERGE -> merge(run, Optional.of(rule.rule()), () -> authorized(run));
+                case FIX -> fix(rule, run);
                 case ALLOW, REBASE, BACKPORT -> run.skip("This action does not run from a rule event");
             };
         }
@@ -420,6 +433,39 @@ public class RuleWork
     private static long pullRequestId(RuleRun run)
     {
         return Long.parseLong(run.key().split(":", 3)[1]);
+    }
+
+    /**
+     * The chore waiting on the user's own pull request, as the queue reads its step: red checks first, then a conflict with its base. None
+     * while a review asks for changes, which the user answers themselves.
+     */
+    static Optional<AgendaItem.Action> chore(PullRequest pr)
+    {
+        if ("changes_requested".equalsIgnoreCase(pr.reviewDecision())) {
+            return Optional.empty();
+        }
+        if (pr.ciStatus() == PullRequestDetail.CiStatus.FAILING) {
+            return Optional.of(AgendaItem.Action.RERUN);
+        }
+        return !pr.draft() && Boolean.FALSE.equals(pr.mergeable()) ? Optional.of(AgendaItem.Action.OPEN) : Optional.empty();
+    }
+
+    private RuleRun fix(AgentRuleView rule, RuleRun run)
+    {
+        // Checked again here, since the user may have pushed the fix themselves since the chore was seen.
+        Optional<PullRequest> request = pullRequests.findById(pullRequestId(run));
+        if (request.isEmpty()) {
+            return run.skip("The pull request is gone");
+        }
+        PullRequest pr = request.orElseThrow();
+        Optional<String> words = chore(pr).flatMap(QueueFixes::words);
+        if (words.isEmpty()) {
+            return run.skip("Nothing to fix any more");
+        }
+        Workspace workspace = watched(pr).orElseThrow(() -> new IllegalStateException("Not in a watched repository"));
+        AgentTask task = QueueFixes.send(pullRequestTasks, turnService, workspace.id(), pr.repo(), pr.number(), words.orElseThrow() + "\n\n" + rule.rule().body(),
+                "rule:" + rule.id() + ":" + run.key());
+        return run.started(FIX + task.id()).finished(STARTED);
     }
 
     private RuleRun task(AgentRuleView rule, RuleRun run)

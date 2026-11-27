@@ -1376,6 +1376,16 @@ same merge twice. A queue entry remains progress. An uncertain outcome remains
 attention and prevents an automatic resend. Reconciliation of an accepted merge
 continues after its rule is paused, edited, or removed.
 
+Hand off chores reads the queue's chores on the user's own open pull requests
+in a watched repository: red checks, else a conflict with the base, once per
+head and chore, and none while a review asks for changes. Watching, a run
+agrees when the branch gets a new push. Like a merge rule, it moves only by
+the user's Activate click, since the queue's Fix is already one click. Activated,
+it rechecks the chore and sends Fix's words to the pull request's development
+task under the rule's key; the task's push still goes through its approval or
+Decide for me. The run names that task without claiming its results, which
+also come from the user's own turns.
+
 An automatic private review records its start before invoking the review service.
 An interrupted start becomes an uncertain result rather than replaying silently.
 Only a review previously started by the same rule can receive automatic updates;

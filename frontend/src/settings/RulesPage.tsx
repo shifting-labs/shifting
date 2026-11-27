@@ -32,6 +32,7 @@ export const RULE_EVENTS: Record<AgentRuleEvent, string> = {
   PULL_REQUEST_MERGED: 'Your pull request is merged',
   PERMISSION_REQUESTED: 'A task requests permission',
   PULL_REQUEST_READY: 'Your pull request is approved and checks pass',
+  CHORE_WAITING: 'Your pull request has failing checks or a conflict',
 };
 
 const RULE_ACTIONS: Record<AgentRuleAction, string> = {
@@ -41,6 +42,7 @@ const RULE_ACTIONS: Record<AgentRuleAction, string> = {
   BACKPORT: 'Prepares the backport',
   ALLOW: 'Allows the matching request once',
   MERGE: 'Merges your approved pull request when checks pass',
+  FIX: 'Sends the fix to your pull request’s task',
 };
 
 /** What a built-in rule's row says it does, shorter than the Activate dialog's words. */
@@ -48,6 +50,7 @@ const BUILT_IN_DOES: Partial<Record<AgentRuleAction, string>> = {
   REVIEW: 'prepares a review, drafts only',
   TASK: 'starts a task that commits on this Mac',
   MERGE: 'merges it',
+  FIX: 'hands the fix to its task',
 };
 
 /** The built-in rules that are ByteQuay's own behavior rather than rule files, in the order the page lists them. */
@@ -189,7 +192,7 @@ export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSav
   const row = (rule: AgentRuleDto) => <SettingsRow key={rule.id} title={rule.rule.name}
     subtitle={[RULE_EVENTS[rule.rule.event], rule.builtIn ? BUILT_IN_DOES[rule.rule.action] ?? '' : '', record(rule), rule.paused ? 'Paused' : MODES[rule.mode]]
       .filter(part => part !== '').join(' · ')}>
-    {rule.mode !== 'AUTO' && ['REVIEW', 'MERGE', 'ALLOW'].includes(rule.rule.action) && <button type="button" className="setw-btn"
+    {rule.mode !== 'AUTO' && ['REVIEW', 'MERGE', 'ALLOW', 'FIX'].includes(rule.rule.action) && <button type="button" className="setw-btn"
       disabled={busy} aria-label={`Activate ${rule.rule.name}`} onClick={() => setActivating(rule)}>Activate…</button>}
     <button type="button" className="setw-btn is-quiet" aria-label={`${rule.builtIn ? 'View' : 'Edit'} ${rule.rule.name}`} disabled={busy} onClick={() => edit(rule)}>
       {rule.builtIn ? <Eye size={12} strokeWidth={2} /> : <Pencil size={12} strokeWidth={2} />}<span>{rule.builtIn ? 'View' : 'Edit'}</span>
@@ -388,13 +391,14 @@ function ActivateRule({ rule, onActivate, onCancel }: { rule: AgentRuleDto; onAc
       <div>Scope: {filters(rule.rule) || 'All matching repositories'}</div>
       <div>Authorizes: {RULE_ACTIONS[rule.rule.action]}</div>
       {rule.rule.body.trim() !== '' && <div className="setw-rule-instructions">
-        <div className="setw-rule-name">{rule.rule.action === 'REVIEW' ? 'Review instructions' : 'Notes (not enforced)'}</div>
+        <div className="setw-rule-name">{rule.rule.action === 'REVIEW' ? 'Review instructions' : rule.rule.action === 'FIX' ? 'Fix instructions' : 'Notes (not enforced)'}</div>
         {rule.rule.body}
       </div>}
       {rule.rule.action !== 'REVIEW' && <div>Only the event and scope shown here control automatic actions. Conditions written in notes are not enforced.</div>}
       {rule.rule.action === 'REVIEW' && <div>Prepares a review. Posting or approving still requires a separate action.</div>}
       {rule.rule.action === 'MERGE' && <div>Rechecks ownership, approval, checks and the current head before merging.</div>}
       {rule.rule.action === 'ALLOW' && <div>Allows only the listed operation and exact hosts for each matching request.</div>}
+      {rule.rule.action === 'FIX' && <div>Rechecks the chore before sending it. The task still asks before it pushes, unless Decide for me allows pushes.</div>}
     </div>
     <div className="setw-dialog-hint">Matching actions run without another approval card. Their results include this rule’s name. Pause the rule at any time.</div>
   </Dialog>;

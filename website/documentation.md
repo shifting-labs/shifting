@@ -997,6 +997,11 @@ Agents → Rules**. Each has a switch that turns it off and on again:
 - **Prepare reviews**, **Start on assigned issues** and **Merge when ready**
   start at **Watch**, so they only record what they would have done until
   their record earns a move up, as your own rules do.
+- **Hand off chores** also starts at **Watch**: when checks fail or a conflict
+  waits on your own pull request, it records whether you pushed the fix. Once
+  you click **Activate…**, it sends the chore to the pull request's task as
+  **Fix** does; the task still asks before it pushes, unless Decide for me
+  allows pushes.
 
 **View** shows a built-in rule's text and what it says. Its text can't be
 edited and the rule can't be removed; to change what one does, write your own.

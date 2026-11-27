@@ -85,6 +85,8 @@ public record RuleDefinition(
         PULL_REQUEST_BEHIND(true, ImmutableSet.of(Action.REBASE, Action.TASK), ImmutableSet.of(Agreement.UPDATED_BRANCH)),
         PULL_REQUEST_MERGED(true, ImmutableSet.of(Action.BACKPORT, Action.TASK), ImmutableSet.of(Agreement.OPENED_BACKPORT)),
         PULL_REQUEST_READY(true, ImmutableSet.of(Action.MERGE), ImmutableSet.of(Agreement.MERGED)),
+        // A chore on the user's own pull request: red checks or a conflict with its base, which a push of the fix answers.
+        CHORE_WAITING(true, ImmutableSet.of(Action.FIX), ImmutableSet.of(Agreement.UPDATED_BRANCH)),
         PERMISSION_REQUESTED(false, ImmutableSet.of(Action.ALLOW), ImmutableSet.of(Agreement.ALLOWED));
 
         private final boolean pullRequest;
@@ -128,7 +130,9 @@ public record RuleDefinition(
         REBASE,
         BACKPORT,
         MERGE,
-        ALLOW;
+        ALLOW,
+        // Sends the chore to the pull request's development task, as the queue's Fix does; the task's push still asks.
+        FIX;
 
         public String key()
         {

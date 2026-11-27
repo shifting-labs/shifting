@@ -495,7 +495,8 @@ public class AgendaService
         return queued.stream()
                 .map(entry -> new AgendaView.Waiting(entry.group(), item(entry.item(), entry.status(), running.getOrDefault(entry.item().ref(), PickLive.Live.NONE)),
                         entry.pull().map(PullRequest::ciStatus).map(status -> lower(status.name())),
-                        entry.group().equals(WORK) && QueueFixes.words(entry.item()).isPresent(), entry.group().equals(WORK) && Picks.CHORES.contains(entry.item().action())))
+                        entry.group().equals(WORK) && QueueFixes.words(entry.item().action()).isPresent(),
+                        entry.group().equals(WORK) && Picks.CHORES.contains(entry.item().action())))
                 .collect(toImmutableList());
     }
 

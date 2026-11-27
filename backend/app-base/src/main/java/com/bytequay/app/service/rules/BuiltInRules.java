@@ -31,6 +31,7 @@ final class BuiltInRules
     static final String PREPARE_REVIEWS = "builtin-prepare-reviews";
     static final String ASSIGNED_ISSUES = "builtin-assigned-issues";
     static final String MERGE_WHEN_READY = "builtin-merge-when-ready";
+    static final String HAND_OFF_CHORES = "builtin-hand-off-chores";
 
     private static final Map<String, String> TEXTS = ImmutableMap.of(
             PREPARE_REVIEWS, """
@@ -60,6 +61,15 @@ final class BuiltInRules
                     agrees-when: merged
                     ---
                     Merge your pull request once it is approved and its checks pass.
+                    """,
+            HAND_OFF_CHORES, """
+                    ---
+                    name: Hand off chores
+                    when: chore-waiting
+                    does: fix
+                    agrees-when: updated-branch
+                    ---
+                    Change only what the fix needs.
                     """);
 
     private BuiltInRules() {}

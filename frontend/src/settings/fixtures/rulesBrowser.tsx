@@ -68,6 +68,7 @@ const BUILT_INS = [
   shipped('builtin-prepare-reviews', 'Prepare reviews', 'REVIEW_REQUESTED', 'REVIEW', 'REVIEWED'),
   shipped('builtin-assigned-issues', 'Start on assigned issues', 'ISSUE_ASSIGNED', 'TASK', 'STARTED_TASK'),
   shipped('builtin-merge-when-ready', 'Merge when ready', 'PULL_REQUEST_READY', 'MERGE', 'MERGED'),
+  shipped('builtin-hand-off-chores', 'Hand off chores', 'CHORE_WAITING', 'FIX', 'UPDATED_BRANCH'),
 ];
 
 const PERMISSIONS: AssistantPermissionsDto = {
@@ -276,10 +277,11 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
 
   await check('lists the built-in rules first, each with a switch that turns it off and on again', async view => {
     const rows = view.builtIns();
-    assert(rows.length === 8 && rows[0].startsWith('Today’s picksEach morning') && rows[1].startsWith('Read what people ask') && rows[2].startsWith('Decide for me')
+    assert(rows.length === 9 && rows[0].startsWith('Today’s picksEach morning') && rows[1].startsWith('Read what people ask') && rows[2].startsWith('Decide for me')
       && rows[3].startsWith('Pushes') && rows[4].startsWith('Quiet finishes')
       && rows[5].includes('Prepare reviewsA review is requested from you · prepares a review, drafts only · Watch')
-      && rows[7].includes('Merge when readyYour pull request is approved and checks pass · merges it · Watch'),
+      && rows[7].includes('Merge when readyYour pull request is approved and checks pass · merges it · Watch')
+      && rows[8].includes('Hand off choresYour pull request has failing checks or a conflict · hands the fix to its task · Watch'),
     `The Assistant's own rules come first, then the rule files: ${rows.join(' | ')}`);
     assert(view.rows().length === 0, `Your own sections list none of them: ${view.rows().join(' | ')}`);
     await view.click('Run Quiet finishes');
@@ -291,6 +293,11 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(!view.builtIns().some(row => row.startsWith('Pushes')), 'Decide for me off hides its kinds');
     await view.click('Run Prepare reviews');
     assert(view.builtIns().find(row => row.startsWith('Prepare reviews'))?.includes('· Paused') === true, 'A built-in rule pauses like your own');
+    await view.click('Activate Hand off chores');
+    const scope = view.dialog()?.querySelector('[aria-label="Authorization scope"]')?.textContent ?? '';
+    assert(scope.includes('Authorizes: Sends the fix to your pull request’s task') && scope.includes('The task still asks before it pushes'),
+      `Activating the chore hand-off says what it sends and that pushes still ask: ${scope}`);
+    await view.click('Cancel');
   }, BUILT_INS);
 
   await check('shows a built-in rule’s text and what it says, with nothing to save or remove', async view => {
