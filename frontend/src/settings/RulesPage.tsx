@@ -402,7 +402,7 @@ function RuleDialog({ rule, runs, onCheck, onSave, onCancel, onRemove }: {
         </div>
       )}
       <div className="setw-dialog-hint">
-        {fixed ? 'ByteQuay ships this rule. Its switch turns it off; to change what it does, write your own rule.'
+        {fixed ? 'ByteQuay ships this rule. Set its level to Off to stop it; to change what it does, write your own rule.'
           : rule === null ? 'A saved rule starts at Watch' : rule.mode === 'AUTO' ? 'Editing an active rule returns it to Watch. Review and activate the saved revision again.' : 'A changed header starts a new record at Watch; a new name or new instructions keep it'}
       </div>
     </Dialog>
