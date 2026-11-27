@@ -88,7 +88,7 @@ public final class DefaultAgentTaskService
             lanes.require(command.laneId(), AgentSetup.NONE);
         }
         else {
-            requireReady(command.laneId());
+            requireReady(lanes.status(command.laneId()));
         }
         SendTiming.mark("task.core_readiness.end", command.taskId(), "-");
         if (taskStore.find(command.taskId()).isPresent()) {
@@ -120,7 +120,8 @@ public final class DefaultAgentTaskService
     {
         requireNonNull(command, "command is null");
         lanes.checkWorkspaceAccess(command.laneId(), Optional.of(command.workspaceId()));
-        requireReady(command.laneId());
+        // The task has no turn yet; its first turn asks the CLI again.
+        requireReady(lanes.recentStatus(command.laneId()));
         return prepare(command);
     }
 
@@ -157,7 +158,7 @@ public final class DefaultAgentTaskService
             throw new InvalidAgentRequestException("Shared task belongs to another repository");
         }
         lanes.checkWorkspaceAccess(command.laneId(), source.workspaceId());
-        requireReady(command.laneId());
+        requireReady(lanes.recentStatus(command.laneId()));
         if (taskStore.find(command.taskId()).isPresent()) {
             throw new AgentConflictException("Task already exists: " + command.taskId());
         }
@@ -234,9 +235,8 @@ public final class DefaultAgentTaskService
         }
     }
 
-    private void requireReady(AgentLaneId laneId)
+    private static void requireReady(AgentProviderStatus status)
     {
-        AgentProviderStatus status = lanes.status(laneId);
         if (!status.available()) {
             throw new AgentProviderUnavailableException(status);
         }

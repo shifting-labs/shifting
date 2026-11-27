@@ -44,6 +44,12 @@ public interface AgentLanes
     /** As {@link #status(AgentLaneId)}; a DeepSeek key must also list {@code model}, or its default model when empty. */
     AgentProviderStatus status(AgentLaneId lane, Optional<String> model);
 
+    /**
+     * As {@link #status(AgentLaneId)}, but a check of the lane that passed moments ago may stand in. Only for a check that admits
+     * no turn, such as creating a task: a turn's own check always asks the CLI, so a sign-out still stops the next turn.
+     */
+    AgentProviderStatus recentStatus(AgentLaneId lane);
+
     /** What the lane's last status check found it can do, checking it first when nothing has yet. */
     AgentCapabilities capabilities(AgentLaneId lane);
 }

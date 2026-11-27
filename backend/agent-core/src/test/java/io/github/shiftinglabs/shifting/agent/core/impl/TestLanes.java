@@ -88,6 +88,12 @@ public final class TestLanes
     }
 
     @Override
+    public AgentProviderStatus recentStatus(AgentLaneId lane)
+    {
+        return status(lane);
+    }
+
+    @Override
     public AgentCapabilities capabilities(AgentLaneId lane)
     {
         return Optional.ofNullable(checked.get(lane)).orElseGet(() -> status(lane)).capabilities();

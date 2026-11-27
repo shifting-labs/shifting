@@ -249,20 +249,21 @@ class TestLaneAgents
     }
 
     @Test
-    void aPassedCheckSparesTheNextReadinessCheckButNotSettings()
+    void aPassedCheckSparesARecentCheckButNotAStatusCheck()
     {
         FakeAgent claude = new FakeAgent("claude");
         agents = agents(true, LaneFixtures.lane(AgentLaneId.CLAUDE_CLI, claude));
         assertThat(agents.status(AgentLaneId.CLAUDE_CLI).available()).isTrue();
-        assertThat(agents.status(AgentLaneId.CLAUDE_CLI).available()).isTrue();
+        assertThat(agents.recentStatus(AgentLaneId.CLAUDE_CLI).available()).isTrue();
         assertThat(claude.statusChecks()).isEqualTo(1);
 
+        // A turn's check asks the CLI again, so a sign-out stops it.
         claude.status(AgentStatus.Readiness.SIGN_IN_REQUIRED, "Sign in to Claude");
-        assertThat(agents.statuses().getFirst().readiness()).isEqualTo(AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED);
+        assertThat(agents.status(AgentLaneId.CLAUDE_CLI).readiness()).isEqualTo(AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED);
         assertThat(claude.statusChecks()).isEqualTo(2);
         // A failed check is never kept, so a sign-in applies to the next check.
         claude.status(AgentStatus.Readiness.READY, "Ready");
-        assertThat(agents.status(AgentLaneId.CLAUDE_CLI).available()).isTrue();
+        assertThat(agents.recentStatus(AgentLaneId.CLAUDE_CLI).available()).isTrue();
         assertThat(claude.statusChecks()).isEqualTo(3);
     }
 

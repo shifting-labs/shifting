@@ -89,7 +89,7 @@ public class LaneAgents
     private static final String TOOL_SERVER = "shifting";
     /** How long the CLIs keep a conversation's transcript after its last use; an older one can no longer be resumed. */
     public static final Duration KEEP_SESSIONS = Duration.ofDays(30);
-    /** How long a passed check stands in for the next readiness check of its lane; one Start review checks three times. */
+    /** How long a passed check answers {@link #recentStatus} for its lane; Start review checks its lane just before creating its task. */
     private static final Duration READY_REUSE = Duration.ofMinutes(2);
 
     private final List<CliLane> cliLanes;
@@ -290,8 +290,7 @@ public class LaneAgents
     private AgentProviderStatus checked(AgentLaneId lane, String failed)
     {
         try {
-            // Settings' Check always asks the CLI again.
-            return probe(lane, require(lane));
+            return status(lane);
         }
         catch (RuntimeException failure) {
             // A provider's failure can carry its raw response, which Settings never shows.
@@ -301,6 +300,12 @@ public class LaneAgents
 
     @Override
     public AgentProviderStatus status(AgentLaneId lane)
+    {
+        return probe(lane, require(lane));
+    }
+
+    @Override
+    public AgentProviderStatus recentStatus(AgentLaneId lane)
     {
         // A removed account or key fails in require even while its last check is still reused.
         Agent agent = require(lane);
