@@ -50,10 +50,10 @@ struct FindingSkipTests {
       }
       return nil
     }.first)
-    let number = if case let .pullRequestReview(value) = review {
-      value.number
+    let (number, listed) = if case let .pullRequestReview(value) = review {
+      (value.number, value.listed.count)
     } else {
-      0
+      (0, 0)
     }
     let request = try #require(SampleData.pullRequests(now: .now).first { $0.number == number })
     let patch = Dictionary(reads.compactMap { _, data -> (String, String)? in
@@ -76,7 +76,7 @@ struct FindingSkipTests {
       window.isHidden = true
       window.rootViewController = nil
     }
-    try await Task.sleep(for: .milliseconds(600))
+    #expect(try await drawn(listed, in: window) == listed)
     page.updates += 1
     try await Task.sleep(for: .milliseconds(200))
     let layouts = try await TextLayouts.counting(in: window) {
@@ -120,8 +120,15 @@ struct FindingSkipTests {
     window.layoutIfNeeded()
     let first = TextLayouts.textViews(in: window).count
     #expect(first <= 2, "\(first) findings drawn in the first frame")
-    try await Task.sleep(for: .milliseconds(600))
-    let all = TextLayouts.textViews(in: window).count
+    let all = try await drawn(16, in: window)
     #expect(all == 16, "\(all) of 16 findings drawn")
+  }
+
+  /// The findings' fields drawn in `window` once `count` are, or after 5 seconds: a busy machine draws them a frame apart slowly.
+  private func drawn(_ count: Int, in window: UIWindow) async throws -> Int {
+    for _ in 0 ..< 100 where TextLayouts.textViews(in: window).count < count {
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    return TextLayouts.textViews(in: window).count
   }
 }
