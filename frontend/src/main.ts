@@ -922,6 +922,9 @@ function registerIpc(): void {
     const turn = await backendJson(learningUrl(taskId, workspaceId));
     return turn === null ? null : parseAgentTurn(turn);
   });
+  ipcMain.handle('agent:learning:refresh', async (_event, taskId: string, workspaceId: string) => {
+    await backendJson(learningUrl(taskId, workspaceId, '/refresh'), { method: 'POST' });
+  });
   ipcMain.handle('agent:learning:comment', async (_event, request: CreateDevelopmentLearningCommentRequest) => {
     const { taskId, workspaceId, idempotencyKey, ...body } = request;
     return parseLocalReviewThread(await backendJson(learningUrl(taskId, workspaceId, '/comments'),

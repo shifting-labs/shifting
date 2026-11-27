@@ -51,9 +51,11 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
   });
   const publishedFiles = [{ filename: 'published.txt', status: 'added', additions: 1, deletions: 0, patch: '@@ -0,0 +1 @@\n+Published implementation' }];
   const selectedCommits: string[] = [];
+  const refreshed: string[] = [];
   let linkPullRequest = () => {};
   const bridge = {
     findTaskAgentReview: async () => null,
+    refreshDevelopmentSummary: async (taskId: string) => { refreshed.push(taskId); },
     listLocalReviewComments: async () => [],
     getAgentTask: async () => task,
     readWorktreeChanges: async (host, request) => {
@@ -75,7 +77,7 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
       pullRequest: { number: 48210, title: 'Cover dynamic filter pruning when the probe side is empty in connector tests', state: 'open', draft: false, checks: null, body: null },
       task: null }],
     fetchPullRequestDetailByRef: async () => { throw new Error('Details unavailable'); },
-  } satisfies Pick<Bridge, 'findTaskAgentReview' | 'listLocalReviewComments' | 'getAgentTask' | 'readWorktreeChanges'
+  } satisfies Pick<Bridge, 'findTaskAgentReview' | 'refreshDevelopmentSummary' | 'listLocalReviewComments' | 'getAgentTask' | 'readWorktreeChanges'
     | 'listCodeFiles' | 'readCodeFile' | 'listCodeRuns' | 'getRelatedPullRequests' | 'fetchPullRequestDetailByRef'>;
   const originalBridge = window.bridge;
   Object.assign(window, { bridge });
@@ -113,6 +115,9 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
     assert(host.querySelector('[role="tab"][aria-label="Changes"]')?.getAttribute('aria-selected') === 'true', 'Changes is a direct view switch');
     click('Summary'); await settle();
     assert(host.textContent?.includes('Review changes') === true, 'Local tasks must offer a separate reviewer before creating a PR');
+    assert(host.textContent?.includes('No summary yet.') === true && refreshed.length === 0, 'A summary is never written until asked for');
+    click('Refresh change intention and commit summaries'); await settle();
+    assert(refreshed.join() === task.id, 'Refresh asks once for this task\'s summary');
     const summary = host.querySelector('.agr-development-learning');
     click('Changes'); await settle();
     const picker = element<HTMLSelectElement>('[aria-label="Change scope or commit"]', host, 'Local Changes must load without PR details');

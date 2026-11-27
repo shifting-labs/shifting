@@ -649,6 +649,10 @@ PR, ByteQuay asks first; the agent works on its own local branch and pushes
 nothing unless you ask. **Review** opens or starts a review task. Both use a robot icon; an assigned Development task has
 a green background, and an assigned Review task has a blue background.
 
+A development task's **Summary** explains its change intention and each commit.
+It takes an agent turn to write, so it is written only when you click the
+refresh icon beside **What changed**.
+
 <a id="private-review"></a>
 
 ## Ask for a private review

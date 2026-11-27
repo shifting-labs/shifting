@@ -325,10 +325,6 @@ class TestCiAutofixEndToEnd
             harness.scriptTestFailure(fixture, initialPublishedHead.get(), branch);
             published.set(true);
         }, "development-draft", Optional.empty(), Optional.empty());
-        agent.enqueueCompleted(pr, "Refined the learning summary.", worktree -> {
-            assertThat(worktree).isEqualTo(sourceWorktree);
-            assertThat(E2eGitRepository.git(worktree, "rev-parse", "HEAD")).isEqualTo(initialPublishedHead.get());
-        }, "refine-summary", Optional.empty(), Optional.empty());
         agent.enqueueCompleted(pr, "Root cause: the implementation missed the checked case. Repair applied and local check passed.", worktree -> {
             // The repair works in the task's own checkout, so the task's next turn starts from it without adopting anything.
             assertThat(worktree).isEqualTo(sourceWorktree);
@@ -353,14 +349,14 @@ class TestCiAutofixEndToEnd
             assertThat(delivered.worktreeMutationClaim()).isEmpty();
             assertThat(turns.ownsDevelopmentContinuation(source.id(), initial.id())).isFalse();
             List<AgentTurn> sourceTurns = turnStore.list(source.id());
-            assertThat(sourceTurns).hasSize(4).allSatisfy(turn -> {
+            // The summary waits for the user to ask, so delivery adds no turn of its own for it.
+            assertThat(sourceTurns).hasSize(3).allSatisfy(turn -> {
                 assertThat(turn.state()).isEqualTo(TurnState.COMPLETED);
                 assertThat(turn.settings().orElseThrow().developmentAutomation()).contains(automation);
             });
             assertThat(sourceTurns.get(1).developmentOrigin()).contains(new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.AUTO_COMMIT, initial.id()));
             assertThat(agent.turns().get(2).message()).contains("publicPublication: true", "do not look up repository visibility");
             assertThat(sourceTurns.get(2).developmentOrigin()).contains(new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.CREATE_DRAFT_PR, initial.id()));
-            assertThat(sourceTurns.getLast().developmentOrigin()).contains(new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, initial.id()));
 
             CiAutofixRun repairing = harness.driveUntil(watching.id(), run -> run.attempts().stream().anyMatch(attempt -> attempt.pushedSha().isPresent()), 50);
             String repaired = repairing.attempts().getLast().pushedSha().orElseThrow();
@@ -380,8 +376,8 @@ class TestCiAutofixEndToEnd
             assertThat(E2eGitRepository.git(sourceWorktree, "branch", "--show-current")).isEqualTo(branch);
             assertThat(Files.readString(sourceWorktree.resolve("development.txt"))).isEqualTo(implementation + "CI repair\n");
             assertThat(agent.gitActions()).extracting(ScriptedAgent.GitAction::name)
-                    .containsExactly("development-edit", "development-commit", "development-draft", "refine-summary", "ci-repair", "development-question");
-            assertThat(agent.turns().get(4).message()).contains(request, "Development request scope for this CI task")
+                    .containsExactly("development-edit", "development-commit", "development-draft", "ci-repair", "development-question");
+            assertThat(agent.turns().get(3).message()).contains(request, "Development request scope for this CI task")
                     .doesNotContain("Create the draft pull request for this completed development revision");
             verify(publicationWrites).markReadyForReview("test-token", "development-pr-node");
         }

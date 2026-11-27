@@ -400,7 +400,7 @@ export default function TaskSidePanel({
   const summaryBody = summaryVisited ? <ReviewCommentIndex className="agr-development-learning" ref={reviewContainer} hidden={tab !== 'review'}>
     {pullRequest !== null && <PendingReviewCards items={draft?.items ?? []} repository={pullRequest.repo}
       number={tab === 'review' ? pullRequest.number : undefined} route={workspaceId} onChange={onPullRequestPendingCommentsChange} />}
-    {(typeof learning === 'function' ? learning(sha => selectCommit('task', sha), taskReview) : learning) ?? <p className="agr-card__empty">After a turn changes code or commits, the agent will refine the summary here automatically.</p>}
+    {(typeof learning === 'function' ? learning(sha => selectCommit('task', sha), taskReview) : learning) ?? <p className="agr-card__empty">No summary yet.</p>}
     {localThreads.threads.length > 0 && <LocalFindings local={localThreads} />}
     {taskReview !== undefined ? null
       : pullRequest !== null && reviewLoading ? <div className="agt-panel__empty" role="status">Loading review cards…</div>

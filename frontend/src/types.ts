@@ -2721,6 +2721,8 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   draftTaskDiscussionReply: (request: DraftDiscussionReplyRequest) => Promise<string>;
   listLocalReviewComments: (query: LocalReviewQuery) => Promise<LocalReviewThreadDto[]>;
   getDevelopmentLearning: (taskId: string, workspaceId: string) => Promise<AgentTurnDto | null>;
+  /** Starts the agent turn that rewrites the task's summary; it resolves once the turn has started. */
+  refreshDevelopmentSummary: (taskId: string, workspaceId: string) => Promise<void>;
   createDevelopmentLearningComment: (request: CreateDevelopmentLearningCommentRequest) => Promise<LocalReviewThreadDto>;
   createLocalReviewComment: (request: CreateLocalReviewRequest) => Promise<LocalReviewThreadDto>;
   replyLocalReviewComment: (request: ReplyLocalReviewRequest) => Promise<LocalReviewThreadDto>;

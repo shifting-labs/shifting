@@ -95,7 +95,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
@@ -186,12 +185,11 @@ class TestDevelopmentFollowupCoordinator
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void questionRefinesChangedWorkWithoutReleasingDelivery(boolean dirty)
+    void questionHoldsChangedWorkWithoutReleasingDelivery(boolean dirty)
     {
         prepare(local(BASE, false), local(HEAD, dirty), FULL, false);
         advance();
         verify(turns).finishDevelopmentContinuation(taskId, source.id());
-        verify(turns).startGeneratedTurn(eq(taskId), eq(origin(REFINE_SUMMARY)), anyString());
         verify(git, never()).inspectPublication(any(), any());
         verify(turns, never()).executeDevelopmentAction(any(), any(), any());
         verify(ci, never()).startDevelopment(any(), any(), any(), any());
@@ -200,7 +198,7 @@ class TestDevelopmentFollowupCoordinator
     }
 
     @Test
-    void localOnlyChangedWorkRefinesWithoutAReadinessReport()
+    void localOnlyChangedWorkFinishesWithoutAReadinessReportOrASummary()
     {
         prepare(local(BASE, false), local(HEAD, true), DevelopmentAutomation.LOCAL_ONLY, true);
         AgentTurn noReport = AgentTurn.accepted(source.id(), taskId, source.idempotencyKey(), source.settings().orElseThrow(), NOW)
@@ -209,12 +207,7 @@ class TestDevelopmentFollowupCoordinator
         history.set(history.size() - 1, noReport);
         outcome = new DevelopmentTurnCompletion(task, noReport, true, Optional.empty());
         advance();
-        verify(turns).reportDevelopmentProgress(taskId, source.id(), "Refining summary…");
-        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
-        verify(turns).startGeneratedTurn(eq(taskId), eq(origin(REFINE_SUMMARY)), prompt.capture());
-        assertThat(prompt.getValue()).contains("including any uncommitted changes", "purpose", "commits", "only these two fields", "design and implementation");
-        assertThat(prompt.getValue()).contains("short, complete sentences", "applicable writing skills");
-        assertThat(prompt.getValue()).doesNotContain("combinedResult", "and limitations", "brief evidence", "Problem / Approach / Result");
+        verify(turns, never()).startSummaryRefresh(any(), any(), anyString());
         verify(turns).finishDevelopmentContinuation(taskId, source.id());
         verify(turns, never()).failDevelopmentContinuation(any(), any(), anyString());
         verify(ci, never()).startDevelopment(any(), any(), any(), any());
@@ -223,14 +216,34 @@ class TestDevelopmentFollowupCoordinator
     }
 
     @Test
-    void refinementThatChangesCodeDiscardsOnlyItsCandidate()
+    void summaryRefreshesOnRequestAndFinishesOnceVerified()
+    {
+        prepare(local(BASE, false), local(HEAD, true), DevelopmentAutomation.LOCAL_ONLY, true);
+        advance();
+        clearInvocations(turns);
+        refreshing(() -> {});
+        coordinator.refreshSummary(task);
+        pending.remove().run();
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(turns).startSummaryRefresh(eq(taskId), eq(source.id()), prompt.capture());
+        assertThat(prompt.getValue()).contains("including any uncommitted changes", "purpose", "commits", "only these two fields", "design and implementation");
+        assertThat(prompt.getValue()).contains("short, complete sentences", "applicable writing skills");
+        assertThat(prompt.getValue()).doesNotContain("combinedResult", "and limitations", "brief evidence", "Problem / Approach / Result");
+        verify(turns).finishDevelopmentContinuation(taskId, source.id());
+        verify(turns, never()).failSummaryRefresh(any(), any(), anyString());
+        noFollowup();
+    }
+
+    @Test
+    void summaryRefreshThatChangesCodeFailsWithoutMarkingDeliveryPending()
     {
         prepare(local(BASE, false), local(HEAD, false), DevelopmentAutomation.LOCAL_ONLY, true);
-        generated(REFINE_SUMMARY, true, () -> when(git.inspectLocal(worktree, route)).thenReturn(local(NEXT, false)));
-        advance();
-        verify(turns).failDevelopmentContinuation(eq(taskId), eq(source.id()), contains("Summary refinement changed"));
-        assertThat(history.getLast().developmentResult().orElseThrow().learningSummary()).isEmpty();
-        assertThat(history.getLast().developmentResult().orElseThrow().readyForDelivery()).isTrue();
+        refreshing(() -> when(git.inspectLocal(worktree, route)).thenReturn(local(NEXT, false)));
+        coordinator.refreshSummary(task);
+        pending.remove().run();
+        verify(turns).failSummaryRefresh(eq(taskId), eq(source.id()), contains("Summary refinement changed"));
+        verify(turns, never()).failDevelopmentContinuation(any(), any(), anyString());
+        verify(turns, never()).finishDevelopmentContinuation(any(), any());
     }
 
     @Test
@@ -239,7 +252,6 @@ class TestDevelopmentFollowupCoordinator
         prepare(local(HEAD, true), local(HEAD, true), FULL, true);
         advance();
         noFollowup();
-        verify(turns, never()).startGeneratedTurn(eq(taskId), eq(origin(REFINE_SUMMARY)), anyString());
         verify(git, never()).inspectPublication(any(), any());
         verify(turns).finishDevelopmentContinuation(taskId, source.id());
     }
@@ -264,13 +276,12 @@ class TestDevelopmentFollowupCoordinator
         when(turns.handoffDevelopmentContinuationToQueue(taskId, source.id())).thenReturn(true);
         advance();
         noFollowup();
-        verify(turns, never()).startGeneratedTurn(eq(taskId), eq(origin(REFINE_SUMMARY)), anyString());
         verify(git, never()).inspectLocal(any(), any());
         verify(turns, never()).finishDevelopmentContinuation(taskId, source.id());
     }
 
     @Test
-    void localOnlyQueueCoalescesChangesIntoTheFinalSummary()
+    void localOnlyQueueHandsOffBeforeTheLastTurnFinishes()
     {
         prepare(local(BASE, false), local(HEAD, true), DevelopmentAutomation.LOCAL_ONLY, true);
         TurnId previous = source.id();
@@ -279,10 +290,10 @@ class TestDevelopmentFollowupCoordinator
             return true;
         });
         advance();
-        verify(turns, never()).startGeneratedTurn(eq(taskId), eq(new DevelopmentTurnOrigin(REFINE_SUMMARY, previous)), anyString());
+        verify(turns, never()).finishDevelopmentContinuation(taskId, previous);
         advance();
-        verify(turns).startGeneratedTurn(eq(taskId), eq(origin(REFINE_SUMMARY)), anyString());
         verify(turns).finishDevelopmentContinuation(taskId, source.id());
+        noFollowup();
         verify(ci, never()).startDevelopment(any(), any(), any(), any());
         verifyNoInteractions(writes);
     }
@@ -1458,7 +1469,6 @@ class TestDevelopmentFollowupCoordinator
         when(turns.ownsDevelopmentContinuation(taskId, source.id())).thenReturn(true);
         when(git.inspectLocal(worktree, route)).thenReturn(local(furtherChanges ? NEXT : HEAD, false));
         held.add(HEAD);
-        generated(REFINE_SUMMARY, true);
         if (furtherChanges) {
             doAnswer(ignored -> {
                 remote.set(publication(Optional.of(NEXT), Optional.of(new PullRequestIdentity(replacementRef, replacement.url(), route.headRepository(), route.headBranch(), NEXT,
@@ -1715,7 +1725,6 @@ class TestDevelopmentFollowupCoordinator
         outcome = new DevelopmentTurnCompletion(task, source, true, Optional.empty());
         when(turns.ownsDevelopmentContinuation(taskId, source.id())).thenReturn(true);
         when(git.inspectLocal(worktree, route)).thenReturn(after);
-        generated(REFINE_SUMMARY, true);
         clearInvocations(git);
     }
 
@@ -1735,15 +1744,28 @@ class TestDevelopmentFollowupCoordinator
                     .markDeliveryStarted(NOW).running(new ProviderTurnRef("generated-" + kind), Optional.empty());
             history.add(active);
             duringTurn.run();
-            DevelopmentResultReport result = kind == REFINE_SUMMARY
-                    ? new DevelopmentResultReport(ready, Optional.empty(), Optional.of(new DevelopmentLearningSummary(
-                            "Current task changes", ImmutableList.of(), Optional.empty(), "Focused tests passed", ImmutableList.of())))
-                    : report(ready);
-            AgentTurn generated = active.withDevelopmentResult(result)
+            AgentTurn generated = active.withDevelopmentResult(report(ready))
                     .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW);
             history.set(history.size() - 1, generated);
             return CompletableFuture.completedFuture(new DevelopmentTurnCompletion(task, generated, true, Optional.empty()));
         }).when(turns).startGeneratedTurn(eq(taskId), eq(origin(kind)), anyString());
+    }
+
+    /** The summary refresh the user starts, with {@code duringTurn} standing in for the agent's work. */
+    private void refreshing(Runnable duringTurn)
+    {
+        doAnswer(ignored -> {
+            AgentTurn active = AgentTurn.accepted(TurnId.random(), taskId, "refresh", source.settings().orElseThrow(), NOW)
+                    .withDevelopmentOrigin(origin(REFINE_SUMMARY))
+                    .markDeliveryStarted(NOW).running(new ProviderTurnRef("refresh"), Optional.empty());
+            history.add(active);
+            duringTurn.run();
+            AgentTurn refreshed = active.withDevelopmentResult(new DevelopmentResultReport(true, Optional.empty(), Optional.of(new DevelopmentLearningSummary(
+                            "Current task changes", ImmutableList.of(), Optional.empty(), "Focused tests passed", ImmutableList.of()))))
+                    .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW);
+            history.set(history.size() - 1, refreshed);
+            return CompletableFuture.completedFuture(new DevelopmentTurnCompletion(task, refreshed, true, Optional.empty()));
+        }).when(turns).startSummaryRefresh(eq(taskId), eq(source.id()), anyString());
     }
 
     private void advance()
@@ -1762,7 +1784,7 @@ class TestDevelopmentFollowupCoordinator
 
     private void noFollowup()
     {
-        verify(turns, never()).startGeneratedTurn(any(), argThat(origin -> origin.kind() != REFINE_SUMMARY), anyString());
+        verify(turns, never()).startGeneratedTurn(any(), any(), anyString());
     }
 
     private AgentTurn running(DevelopmentAutomation automation)

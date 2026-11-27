@@ -494,6 +494,7 @@ const bridge: Bridge = {
   draftTaskDiscussionReply: invoke('agent:discussions:draft-reply'),
   listLocalReviewComments: invoke('agent:local-review:list'),
   getDevelopmentLearning: invoke('agent:learning:get'),
+  refreshDevelopmentSummary: invoke('agent:learning:refresh'),
   createDevelopmentLearningComment: invoke('agent:learning:comment'),
   createLocalReviewComment: invoke('agent:local-review:create'),
   replyLocalReviewComment: invoke('agent:local-review:reply'),

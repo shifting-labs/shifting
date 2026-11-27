@@ -93,6 +93,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -536,14 +537,14 @@ public final class DefaultAgentTurnService
             }
             AgentTask startable = requireStartableTaskWithoutReadiness(taskId, Optional.of(origin.parentUserTurnId()));
             AgentTask task = requireReady(startable, turnSettings(startable, ImmutableList.of()));
-            boolean refinement = origin.kind() == DevelopmentTurnOrigin.Kind.REFINE_SUMMARY;
-            AgentTurn source = requireContinuationReady(taskId, origin.parentUserTurnId(), !refinement);
+            AgentTurn source = requireContinuationReady(taskId, origin.parentUserTurnId());
             AgentTurnSettings settings = source.settings().orElseThrow();
             DevelopmentAutomation automation = settings.developmentAutomation().orElse(DevelopmentAutomation.LOCAL_ONLY);
             boolean enabled = switch (origin.kind()) {
                 case AUTO_COMMIT -> automation.autoCommit();
                 case CREATE_DRAFT_PR, PRIVACY_REPAIR -> automation.autoDraftPr();
-                case REFINE_SUMMARY -> true;
+                // Only the user starts one, through startSummaryRefresh.
+                case REFINE_SUMMARY -> false;
             };
             checkArgument(enabled, "The accepted automation settings do not allow this follow-up");
             List<AgentAttachment> attachments = readAttachments(taskId, settings.attachments());
@@ -563,6 +564,56 @@ public final class DefaultAgentTurnService
             completion.completeExceptionally(failure);
         }
         return completion;
+    }
+
+    @Override
+    public CompletionStage<DevelopmentTurnCompletion> startSummaryRefresh(TaskId taskId, TurnId sourceTurnId, String message)
+    {
+        requireNonNull(taskId, "taskId is null");
+        requireNonNull(sourceTurnId, "sourceTurnId is null");
+        checkText(message, "message");
+        DevelopmentTurnOrigin origin = new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, sourceTurnId);
+        TurnAcceptance acceptance;
+        CompletableFuture<DevelopmentTurnCompletion> completion;
+        synchronized (runtimeRegistry.taskLock(taskId)) {
+            AgentTask startable = requireStartableTaskWithoutReadiness(taskId);
+            if (startable.developmentDeliveryPending()) {
+                // Settling the refresh settles delivery too, which would drop the retry the next turn owes.
+                throw new AgentConflictException("Earlier delivery is unfinished; send another message to retry it first");
+            }
+            if (turnStore.list(taskId).reversed().stream().filter(turn -> turn.developmentOrigin().isEmpty()).findFirst()
+                    .map(AgentTurn::id).filter(sourceTurnId::equals).isEmpty()) {
+                throw new AgentConflictException("The task has a newer turn to summarize: " + taskId);
+            }
+            AgentTask task = requireReady(startable, turnSettings(startable, ImmutableList.of()));
+            AgentTurnSettings settings = turnStore.require(sourceTurnId).settings().orElseThrow();
+            List<AgentAttachment> attachments = readAttachments(taskId, settings.attachments());
+            runtimeRegistry.resumeDevelopment(taskId);
+            runtimeRegistry.reserveDevelopmentOwner(taskId, sourceTurnId);
+            try {
+                completion = runtimeRegistry.registerDevelopmentTurn(taskId, origin);
+                // Each refresh is a request of its own, so it never reuses an earlier refresh's key.
+                acceptance = acceptTurnLocked(task.withDevelopmentContinuation(true, Instant.now(clock)), "summary-refresh:" + UUID.randomUUID(),
+                        message, attachments, settings, Optional.of(origin));
+            }
+            catch (RuntimeException failure) {
+                runtimeRegistry.releaseDevelopmentOwner(taskId, sourceTurnId);
+                throw failure;
+            }
+        }
+        try {
+            launchAccepted(acceptance);
+        }
+        catch (RuntimeException failure) {
+            completion.completeExceptionally(failure);
+        }
+        return completion;
+    }
+
+    @Override
+    public AgentTask failSummaryRefresh(TaskId taskId, TurnId sourceTurnId, String reason)
+    {
+        return failDevelopmentContinuation(taskId, sourceTurnId, reason, false);
     }
 
     @Override
@@ -757,19 +808,6 @@ public final class DefaultAgentTurnService
             }
             action.run();
         });
-    }
-
-    @Override
-    public void reportDevelopmentProgress(TaskId taskId, TurnId sourceTurnId, String message)
-    {
-        checkText(message, "message");
-        checkArgument(message.length() <= 8 * 1024, "Development progress message is too long");
-        synchronized (runtimeRegistry.taskLock(taskId)) {
-            requireDevelopmentOwner(taskId, sourceTurnId);
-            outboxStore.insert(pendingLifecycle(EventId.random(), taskId, Optional.empty(),
-                    AgentEventPayload.LifecyclePhase.DEVELOPMENT_AUTOMATION_UPDATED, message, Instant.now(clock)));
-        }
-        drainPending(outboxStore, eventService, taskId);
     }
 
     private void requireDevelopmentOwner(TaskId taskId, TurnId sourceTurnId)

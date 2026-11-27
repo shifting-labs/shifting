@@ -63,6 +63,15 @@ public interface AgentTurnService
     /** Starts one bounded internal follow-up using its source user turn's immutable settings. */
     CompletionStage<DevelopmentTurnCompletion> startGeneratedTurn(TaskId taskId, DevelopmentTurnOrigin origin, String message);
 
+    /**
+     * Starts the summary refresh the user asked for on an idle task whose delivery is settled, as a continuation of the task's
+     * latest own turn. The caller checks the result, then finishes the continuation or fails it with {@link #failSummaryRefresh}.
+     */
+    CompletionStage<DevelopmentTurnCompletion> startSummaryRefresh(TaskId taskId, TurnId sourceTurnId, String message);
+
+    /** Stops a summary refresh like {@link #failDevelopmentContinuation}, but leaves delivery settled: a refresh delivers nothing. */
+    AgentTask failSummaryRefresh(TaskId taskId, TurnId sourceTurnId, String reason);
+
     /** Holds the task's mutation ownership throughout a synchronous worktree update, excluding turns and queued input. */
     void synchronizeWorktree(TaskId taskId, long expectedVersion, Consumer<AgentTask> action);
 
@@ -100,9 +109,6 @@ public interface AgentTurnService
 
     /** Runs a program action under live continuation ownership; Stop drains admitted actions before releasing the task. */
     void executeDevelopmentAction(TaskId taskId, TurnId sourceTurnId, Runnable action);
-
-    /** Appends an observed progress message to the existing task lifecycle history while this source owns delivery. */
-    void reportDevelopmentProgress(TaskId taskId, TurnId sourceTurnId, String message);
 
     /** Returns a turn already accepted under the task-scoped request key. */
     Optional<AgentTurn> findTurnByIdempotencyKey(TaskId taskId, String idempotencyKey);

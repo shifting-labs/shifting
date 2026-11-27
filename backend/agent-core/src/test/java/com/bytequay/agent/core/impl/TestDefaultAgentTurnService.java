@@ -2523,7 +2523,7 @@ class TestDefaultAgentTurnService
     }
 
     @Test
-    void refinementIgnoresDeliveryReadinessAndNeverRecursivelyStartsAContinuation()
+    void summaryRefreshStartsOnlyOnRequestAndNeverRecursivelyStartsAContinuation()
     {
         List<DevelopmentTurnCompletion> completed = new ArrayList<>();
         enableDevelopment(completed::add);
@@ -2532,15 +2532,54 @@ class TestDefaultAgentTurnService
         driver.complete("Local edits complete");
         assertThat(completed).hasSize(1);
         DevelopmentTurnOrigin origin = new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, source.id());
-        CompletionStage<DevelopmentTurnCompletion> refinement = service.startGeneratedTurn(task.id(), origin, "Refine the private summary");
-        assertThat(stores.findActive(task.id()).orElseThrow().settings()).isEqualTo(source.settings());
-        reportReady(stores.findActive(task.id()).orElseThrow());
-        driver.complete("Summary recorded");
-        assertThat(refinement.toCompletableFuture().join().providerQuiescent()).isTrue();
-        assertThat(completed).hasSize(1);
-        assertThatThrownBy(() -> service.startGeneratedTurn(task.id(), new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.AUTO_COMMIT, source.id()), "Commit"))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.startGeneratedTurn(task.id(), origin, "Refine the private summary")).isInstanceOf(IllegalArgumentException.class);
         service.finishDevelopmentContinuation(task.id(), source.id());
+
+        // Each refresh is a request of its own, so a second one after the first is accepted too.
+        for (int refresh = 0; refresh < 2; refresh++) {
+            CompletionStage<DevelopmentTurnCompletion> refinement = service.startSummaryRefresh(task.id(), source.id(), "Refine the private summary");
+            AgentTurn active = stores.findActive(task.id()).orElseThrow();
+            assertThat(active.settings()).isEqualTo(source.settings());
+            assertThat(active.developmentOrigin()).contains(origin);
+            assertThat(taskService.get(task.id()).developmentContinuationUnfinished()).isTrue();
+            reportReady(active);
+            driver.complete("Summary recorded");
+            assertThat(refinement.toCompletableFuture().join().providerQuiescent()).isTrue();
+            assertThat(completed).hasSize(1);
+            assertThatThrownBy(() -> service.startGeneratedTurn(task.id(), new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.AUTO_COMMIT, source.id()), "Commit"))
+                    .isInstanceOf(IllegalArgumentException.class);
+            service.finishDevelopmentContinuation(task.id(), source.id());
+            assertThat(taskService.get(task.id()).developmentContinuationUnfinished()).isFalse();
+        }
+    }
+
+    @Test
+    void failedSummaryRefreshLeavesDeliverySettledButWaitsForPendingDelivery()
+    {
+        enableDevelopment(ignored -> {});
+        AgentTurn source = service.start(command("Change locally", "failed-summary-source")
+                .withDevelopmentAutomation(Optional.of(DevelopmentAutomation.LOCAL_ONLY.forDevelopment())));
+        driver.complete("Done");
+        service.finishDevelopmentContinuation(task.id(), source.id());
+        service.startSummaryRefresh(task.id(), source.id(), "Refine summary");
+        AgentTurn refinement = stores.findActive(task.id()).orElseThrow();
+        var summary = new DevelopmentLearningSummary("Purpose", ImmutableList.of(), Optional.empty(), "Tests were inspected", ImmutableList.of());
+        driver.emit(developmentReport(refinement, "summary", new DevelopmentResultReport(true, Optional.empty(), Optional.of(summary)), Optional.empty()));
+        driver.complete("Summary recorded");
+
+        service.failSummaryRefresh(task.id(), source.id(), "Refine summary: the code changed");
+
+        AgentTask settled = taskService.get(task.id());
+        assertThat(settled.developmentContinuationUnfinished()).isFalse();
+        assertThat(settled.developmentDeliveryPending()).isFalse();
+        assertThat(service.get(refinement.id()).developmentResult().orElseThrow().learningSummary()).isEmpty();
+
+        service.startSummaryRefresh(task.id(), source.id(), "Refine summary");
+        driver.complete("Summary missing");
+        service.failDevelopmentContinuation(task.id(), source.id(), "Delivery failed");
+        assertThat(taskService.get(task.id()).developmentDeliveryPending()).isTrue();
+        assertThatThrownBy(() -> service.startSummaryRefresh(task.id(), source.id(), "Refine summary"))
+                .isInstanceOf(AgentConflictException.class).hasMessageContaining("Earlier delivery is unfinished");
     }
 
     @Test
@@ -2551,7 +2590,8 @@ class TestDefaultAgentTurnService
         driver.emit(developmentReport(source, "held", new DevelopmentResultReport(false, Optional.of("Two implementations fit."), Optional.empty(), ImmutableList.of(),
                 Optional.of(new DevelopmentQuestion("Which implementation?", ImmutableList.of()))), Optional.empty()));
         driver.complete("Please choose");
-        service.startGeneratedTurn(task.id(), new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, source.id()), "Refine summary");
+        service.finishDevelopmentContinuation(task.id(), source.id());
+        service.startSummaryRefresh(task.id(), source.id(), "Refine summary");
         reportReady(stores.findActive(task.id()).orElseThrow());
         driver.complete("Summary recorded");
         assertThatThrownBy(() -> service.handoffDevelopmentContinuationToQueue(task.id(), source.id()))
@@ -2587,7 +2627,8 @@ class TestDefaultAgentTurnService
         AgentTurn source = service.start(command("Change locally", "stop-summary-source")
                 .withDevelopmentAutomation(Optional.of(DevelopmentAutomation.LOCAL_ONLY.forDevelopment())));
         driver.complete("Done");
-        service.startGeneratedTurn(task.id(), new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, source.id()), "Refine summary");
+        service.finishDevelopmentContinuation(task.id(), source.id());
+        service.startSummaryRefresh(task.id(), source.id(), "Refine summary");
         AgentTurn refinement = stores.findActive(task.id()).orElseThrow();
         var summary = new DevelopmentLearningSummary("Purpose", ImmutableList.of(), Optional.empty(), "Tests were inspected", ImmutableList.of());
         driver.emit(developmentReport(refinement, "summary", new DevelopmentResultReport(true, Optional.empty(), Optional.of(summary)), Optional.empty()));

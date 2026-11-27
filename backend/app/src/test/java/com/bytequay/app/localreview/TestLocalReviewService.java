@@ -44,6 +44,7 @@ import com.bytequay.agent.spi.DevelopmentLearningCommit;
 import com.bytequay.agent.spi.DevelopmentLearningSummary;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderTurnRef;
+import com.bytequay.app.agent.DevelopmentFollowupCoordinator;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.review.IdeRuntimeService;
 import com.bytequay.app.review.ReviewFindingService;
@@ -687,8 +688,11 @@ class TestLocalReviewService
     void learningHttpContractReturnsNullOrTheSavedTurnAndCreatesPrivateComments()
             throws Exception
     {
-        MockMvc mvc = standaloneSetup(new TaskLearningController(service)).setControllerAdvice(new GlobalExceptionHandler()).build();
+        DevelopmentFollowupCoordinator development = mock(DevelopmentFollowupCoordinator.class);
+        MockMvc mvc = standaloneSetup(new TaskLearningController(service, tasks, development)).setControllerAdvice(new GlobalExceptionHandler()).build();
         String route = "/agent/tasks/" + taskId + "/learning";
+        mvc.perform(post(route + "/refresh").param("workspaceId", "workspace")).andExpect(status().isAccepted());
+        verify(development).refreshSummary(task);
         String empty = mvc.perform(get(route).param("workspaceId", "workspace")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(empty).isEqualTo("null");
         AgentTurn summary = learningTurn(0);

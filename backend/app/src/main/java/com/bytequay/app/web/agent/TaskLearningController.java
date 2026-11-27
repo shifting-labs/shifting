@@ -13,14 +13,19 @@
  */
 package com.bytequay.app.web.agent;
 
+import com.bytequay.agent.core.AgentTaskService;
+import com.bytequay.agent.core.TaskId;
+import com.bytequay.app.agent.DevelopmentFollowupCoordinator;
 import com.bytequay.app.localreview.LocalReviewService;
 import com.bytequay.app.localreview.LocalReviewView;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Optional;
@@ -31,16 +36,28 @@ import static java.util.Objects.requireNonNull;
 public class TaskLearningController
 {
     private final LocalReviewService reviews;
+    private final AgentTaskService tasks;
+    private final DevelopmentFollowupCoordinator development;
 
-    public TaskLearningController(LocalReviewService reviews)
+    public TaskLearningController(LocalReviewService reviews, AgentTaskService tasks, DevelopmentFollowupCoordinator development)
     {
         this.reviews = requireNonNull(reviews, "reviews is null");
+        this.tasks = requireNonNull(tasks, "tasks is null");
+        this.development = requireNonNull(development, "development is null");
     }
 
     @GetMapping("/agent/tasks/{taskId}/learning")
     public Optional<InteractiveAgentHttpContract.TurnResponse> latest(@PathVariable String taskId, @RequestParam String workspaceId)
     {
         return reviews.latestLearning(taskId, workspaceId).map(InteractiveAgentHttpContract::turn);
+    }
+
+    /** Starts the refresh the user asked for; the new summary replaces the shown one once its turn is verified. */
+    @PostMapping("/agent/tasks/{taskId}/learning/refresh")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void refresh(@PathVariable String taskId, @RequestParam String workspaceId)
+    {
+        development.refreshSummary(tasks.getInteractive(workspaceId, TaskId.valueOf(taskId)));
     }
 
     @PostMapping("/agent/tasks/{taskId}/learning/comments")

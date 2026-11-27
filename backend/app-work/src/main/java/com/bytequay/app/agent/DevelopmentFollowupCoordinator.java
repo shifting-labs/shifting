@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.agent;
 
+import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnService;
@@ -54,7 +55,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executor;
 
-import static com.bytequay.app.utils.ContextText.cut;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
 import static java.util.Objects.requireNonNull;
@@ -114,7 +114,7 @@ public class DevelopmentFollowupCoordinator
         CompletableFuture<RemoteBaseline> remote = automation.autoDraftPr()
                 ? priorRemote.thenApplyAsync(prior -> readRemote(baseline, previous.map(Accepted::baseline), prior), executor)
                 : priorRemote.thenApply(RemoteBaseline::carried);
-        Accepted captured = new Accepted(turn.id(), baseline, previous.map(Accepted::summaryBaseline).orElse(baseline.local()), pending, remote);
+        Accepted captured = new Accepted(turn.id(), baseline, pending, remote);
         accepted.put(task.id(), captured);
         // Stop can settle the turn while the capture above is still in flight.
         if (turnStore.findActive(task.id()).filter(active -> active.id().equals(turn.id())).isEmpty()) {
@@ -160,7 +160,7 @@ public class DevelopmentFollowupCoordinator
             checkState(source.baseline().worktree().equals(previous), "The accepted development branch changed");
             DevelopmentBaseline baseline = source.baseline();
             return new Accepted(source.turnId(), new DevelopmentBaseline(renamed, baseline.route().withHeadBranch(renamed.generatedBranch()), baseline.local()),
-                    source.summaryBaseline(), source.localPending(), source.remote().thenApply(remote ->
+                    source.localPending(), source.remote().thenApply(remote ->
                             new RemoteBaseline(Optional.of(new DevelopmentPublicationFacts(Optional.empty(), ImmutableList.of())), Optional.empty(), remote.pending())));
         });
     }
@@ -173,7 +173,7 @@ public class DevelopmentFollowupCoordinator
         accepted.computeIfPresent(task.id(), (id, source) -> {
             checkState(source.turnId().equals(turnId), "The development turn changed during PR replacement");
             DevelopmentBaseline rerouted = new DevelopmentBaseline(baseline.worktree(), baseline.route(), source.baseline().local());
-            return new Accepted(turnId, rerouted, source.summaryBaseline(), source.localPending(),
+            return new Accepted(turnId, rerouted, source.localPending(),
                     CompletableFuture.completedFuture(new RemoteBaseline(Optional.of(publication), Optional.empty(), false)));
         });
     }
@@ -353,8 +353,7 @@ public class DevelopmentFollowupCoordinator
             finish(completion);
         }
         catch (RuntimeException failure) {
-            String detail = message(failure);
-            fail(completion, detail.startsWith("Refine summary:") ? detail : action.label + ": " + detail
+            fail(completion, action.label + ": " + message(failure)
                     + (action == Step.CREATE_DRAFT_PR ? ". Remote result may have changed; inspect the branch and PR before another publication attempt." : ""));
         }
         finally {
@@ -392,11 +391,6 @@ public class DevelopmentFollowupCoordinator
         catch (RuntimeException failure) {
             log.warn("Review replies for turn {} were not posted", completion.turn().id(), failure);
         }
-    }
-
-    private void progress(DevelopmentTurnCompletion source, String message)
-    {
-        turns.reportDevelopmentProgress(source.task().id(), source.turn().id(), cut(message, 8 * 1024));
     }
 
     private DevelopmentLocalFacts inspectLocal(DevelopmentBaseline baseline)
@@ -507,36 +501,47 @@ public class DevelopmentFollowupCoordinator
         if (!waitingForAnswer && turns.handoffDevelopmentContinuationToQueue(completion.task().id(), completion.turn().id())) {
             return;
         }
-        Accepted source = Optional.ofNullable(accepted.get(completion.task().id())).filter(value -> value.turnId().equals(completion.turn().id()))
-                .orElseThrow(() -> new IllegalStateException("The accepted development baseline is unavailable"));
-        DevelopmentLocalFacts current = inspectLocal(source.baseline());
-        if (changed(source.summaryBaseline(), current)) {
-            progress(completion, "Refining summary…");
-            try {
-                DevelopmentTurnCompletion refined = followup(completion, DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, summaryPrompt(source.baseline(), current));
-                DevelopmentResultReport report = requireResult(refined);
-                checkState(report.readyForDelivery() && report.learningSummary().isPresent(), "The agent did not record the refined learning summary");
-                checkState(!changed(current, inspectLocal(source.baseline())), "Summary refinement changed the task's code or commits");
-                checkState(owns(completion), "Summary refinement was stopped");
-                accepted.replace(completion.task().id(), source,
-                        new Accepted(source.turnId(), source.baseline(), current, source.localPending(), source.remote()));
-            }
-            catch (RuntimeException failure) {
-                turnStore.list(completion.task().id()).stream()
-                            .filter(turn -> turn.state().terminal())
-                            .filter(turn -> turn.developmentOrigin().filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.REFINE_SUMMARY
-                                    && origin.parentUserTurnId().equals(completion.turn().id())).isPresent())
-                            .filter(turn -> turn.developmentResult().flatMap(DevelopmentResultReport::learningSummary).isPresent())
-                            .forEach(turn -> turnStore.update(turn.withoutLearningSummary()));
-                throw new IllegalStateException("Refine summary: " + message(failure), failure);
-            }
-        }
-        if (!waitingForAnswer && owns(completion)
-                && turns.handoffDevelopmentContinuationToQueue(completion.task().id(), completion.turn().id())) {
-            return;
-        }
         if (owns(completion)) {
             turns.finishDevelopmentContinuation(completion.task().id(), completion.turn().id());
+        }
+    }
+
+    /**
+     * Rewrites the task's private summary from its current code and commits. It costs a whole agent turn, so it runs only
+     * when the user asks, never after each turn; the reply arrives once the refresh has started.
+     */
+    public void refreshSummary(AgentTask task)
+    {
+        TurnId source = turnStore.list(task.id()).reversed().stream().filter(turn -> turn.developmentOrigin().isEmpty()).findFirst()
+                .map(AgentTurn::id).orElseThrow(() -> new AgentConflictException("The task has no turn to summarize yet"));
+        DevelopmentBaseline baseline = git.capture(task);
+        DevelopmentLocalFacts local = inspectLocal(baseline);
+        turns.startSummaryRefresh(task.id(), source, summaryPrompt(baseline, local))
+                .whenCompleteAsync((refined, failure) -> settleRefresh(task.id(), source, baseline, local, refined, failure), executor);
+    }
+
+    private void settleRefresh(TaskId taskId, TurnId source, DevelopmentBaseline baseline, DevelopmentLocalFacts local,
+            DevelopmentTurnCompletion refined, Throwable failure)
+    {
+        try {
+            if (failure != null) {
+                throw failure instanceof RuntimeException runtime ? runtime : new IllegalStateException(failure);
+            }
+            DevelopmentResultReport report = requireResult(refined);
+            checkState(report.readyForDelivery() && report.learningSummary().isPresent(), "The agent did not record the refined learning summary");
+            checkState(!changed(local, inspectLocal(baseline)), "Summary refinement changed the task's code or commits");
+            turns.finishDevelopmentContinuation(taskId, source);
+        }
+        catch (RuntimeException problem) {
+            // A Stop has already settled the task; anything else leaves the continuation to release here.
+            if (turns.ownsDevelopmentContinuation(taskId, source)) {
+                try {
+                    turns.failSummaryRefresh(taskId, source, "Refine summary: " + message(problem) + ". Refresh to try again.");
+                }
+                catch (RuntimeException unsettled) {
+                    log.error("Could not settle the summary refresh for task {}", taskId, unsettled);
+                }
+            }
         }
     }
 
@@ -766,8 +771,7 @@ public class DevelopmentFollowupCoordinator
         return Optional.ofNullable(cause.getMessage()).filter(value -> !value.isBlank()).orElse(cause.getClass().getSimpleName());
     }
 
-    private record Accepted(TurnId turnId, DevelopmentBaseline baseline, DevelopmentLocalFacts summaryBaseline, boolean localPending,
-            CompletableFuture<RemoteBaseline> remote)
+    private record Accepted(TurnId turnId, DevelopmentBaseline baseline, boolean localPending, CompletableFuture<RemoteBaseline> remote)
     {
         /** Waits for the remote read when the accepted turn needed one; only a turn's completion asks. */
         private boolean pendingDelivery()

@@ -13,6 +13,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { useAsyncAction } from '../useAsyncAction';
 import { relativeTime } from '@bytequay/ui/relativeTime';
 import type { AgentTaskDto, AgentTurnDto, Bridge, DevelopmentLearningSummaryDto } from '../types';
@@ -33,7 +34,7 @@ export function developmentLearningCards(summary: DevelopmentLearningSummaryDto)
   ];
 }
 
-type LearningBridge = Pick<Bridge, 'getAgentTask'> & Partial<Pick<Bridge, 'getDevelopmentLearning'>>;
+type LearningBridge = Pick<Bridge, 'getAgentTask'> & Partial<Pick<Bridge, 'getDevelopmentLearning' | 'refreshDevelopmentSummary'>>;
 type LearningThreads = ReturnType<typeof useLocalReviewThreads>;
 
 function LearningItem({ card, title, sha, turn, repository, disabledReason, onAsk, onSelectCommit, discussions, threads }: {
@@ -89,6 +90,8 @@ export default function DevelopmentLearningPanel({ task, repository, refreshKey,
   const [retry, setRetry] = useState(0);
   const reviewer = useTaskReview(task, review);
   const read = bridge.getDevelopmentLearning;
+  const refresh = bridge.refreshDevelopmentSummary;
+  const starting = useAsyncAction();
   useEffect(() => {
     let current = true;
     setLoading(true);
@@ -121,9 +124,18 @@ export default function DevelopmentLearningPanel({ task, repository, refreshKey,
   // What changed explains the change whoever wrote it: until the task writes its own summary, the reviewer's is shown.
   const reviewed = reviewer.review === null ? null : explanationRun(reviewer.review) ?? latestRun(reviewer.review);
   const borrowed = !loading && (summary == null || turn === null) && reviewed?.summary != null;
+  // A refresh costs a whole agent turn, so it runs only when asked; the task must be idle to take one.
+  const refreshBlocked = disabledReason ?? (task.mutationClaim !== null || task.developmentContinuationUnfinished ? 'Wait for the current work to finish' : null);
+  const refreshControl = refresh === undefined ? undefined : <button type="button" className="agr-explanation__refresh"
+    aria-label="Refresh change intention and commit summaries" aria-busy={starting.busy}
+    title={refining ? 'Refreshing change intention and commit summaries…' : refreshBlocked ?? 'Refresh change intention and commit summaries'}
+    disabled={refining || starting.busy || refreshBlocked !== null}
+    onClick={event => { event.preventDefault(); void starting.run(() => refresh(task.id, task.workspaceId)); }}>
+    {starting.busy ? <span className="agr-spinner" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
+  </button>;
   return <ReviewCommentIndex className="agr-summary-page" aria-label="Development summary">
     {error !== null && <p className="agt-note" role="alert">{error} <button type="button" className="agt-action" onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
-    {!borrowed && <WhatChanged selected={shown} onSelect={setSelected}
+    {!borrowed && <WhatChanged selected={shown} onSelect={setSelected} actions={refreshControl}
       items={summary == null || turn === null ? [] : [{ id: 'purpose', label: 'Intention' },
         ...summary.commits.map((commit, index) => ({ id: cards[index + 1].id, label: commit.title, ordinal: index + 1 }))]}
       meta={<>
@@ -135,10 +147,10 @@ export default function DevelopmentLearningPanel({ task, repository, refreshKey,
             onClick={event => { event.preventDefault(); onSelectCommit(last.sha); }}>{last.sha.slice(0, 7)}</button>
           : <code>{last.sha.slice(0, 7)}</code>}</span>}
         {(summary == null || turn === null) && <span role="status">
-          {loading ? 'Loading learning summary…' : refining ? 'The learning cards will appear when this step finishes.'
-            : 'After a turn changes code or commits, the agent will refine the summary here automatically.'}
+          {loading ? 'Loading learning summary…' : refining ? 'The learning cards will appear when this step finishes.' : 'No summary yet.'}
         </span>}
       </>}>
+      {starting.error !== null && <p className="agr-explanation__refresh-status lrc__error" role="alert">{starting.error}</p>}
       {/* Unselected items stay mounted, so a question being written survives switching to another. */}
       {summary != null && turn !== null && cards.map((card, index) => <div key={card.id} hidden={shown !== card.id}>
         <LearningItem card={card} turn={turn} repository={repository} disabledReason={disabledReason} onSelectCommit={onSelectCommit}
