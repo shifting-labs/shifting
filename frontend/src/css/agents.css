@@ -1754,7 +1754,7 @@
   border: 1px solid var(--line-default);
   border-radius: 4px;
   padding: 1px 5px;
-  box-decoration-break: clone;
+  /* No box-decoration-break: clone. Chromium wraps a cloned box without room for its end padding, so lines overflow the column. */
 }
 
 .agt-md pre {
