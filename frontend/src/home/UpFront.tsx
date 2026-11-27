@@ -106,15 +106,16 @@ export const isFyi = (card: QueueCard): boolean => isAgendaCard(card) ? card.fyi
 /**
  * The whole queue: people waiting on the user first, then the agents' cards as Decide orders them, then the user's own pull requests, then
  * FYI lines; people and the user's work go by the longest wait. An item an agent's card already speaks for, or one an agent is at work on,
- * stays out until that card or work is done with it.
+ * stays out until that card or work is done with it, unless it holds the composer: words sent from it wait there for their answer.
  */
-export function upFrontQueue(cards: WaitingCard[], waiting: WaitingDto[], working: (target: AgendaTargetDto) => boolean): QueueCard[] {
+export function upFrontQueue(cards: WaitingCard[], waiting: WaitingDto[], working: (target: AgendaTargetDto) => boolean, asking: string | null = null): QueueCard[] {
   const agents = decideQueue(cards);
   const spoken = new Set(agents.flatMap(card => 'notice' in card && card.notice.pullRequest !== null ? [card.notice.pullRequest.toLowerCase()] : []));
   const items: AgendaCard[] = waiting
-    .filter(entry => !spoken.has(`${entry.item.target.repo ?? ''}#${entry.item.target.number ?? ''}`.toLowerCase()) && !working(entry.item.target))
     .map(entry => ({ key: `wait:${entry.item.ref}`, group: entry.group, at: entry.item.at === null ? Number.MAX_SAFE_INTEGER : Date.parse(entry.item.at), entry,
-      fyi: entry.item.status === 'fyi' }));
+      fyi: entry.item.status === 'fyi' }))
+    .filter(({ key, entry }) => key === asking
+      || !spoken.has(`${entry.item.target.repo ?? ''}#${entry.item.target.number ?? ''}`.toLowerCase()) && !working(entry.item.target));
   const open = (group: AgendaCard['group']) => items.filter(card => !card.fyi && card.group === group).sort((left, right) => left.at - right.at);
   return [...open('people'), ...agents.filter(card => !isFyi(card)), ...open('work'), ...agents.filter(isFyi), ...items.filter(card => card.fyi)];
 }
@@ -310,7 +311,7 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   const waiting = today.agenda?.waiting ?? NO_WAITING;
   const heldNotices = new Set(today.agenda?.heldNotices);
   // Build the queue before hiding held notices, so an agenda card for the same PR does not take the notice's place.
-  const natural = upFrontQueue(cards, waiting, target => pullTask(tasks, target) !== undefined)
+  const natural = upFrontQueue(cards, waiting, target => pullTask(tasks, target) !== undefined, ask.id)
     .filter(card => !ran(card.key) && (isAgendaCard(card) || !heldNotices.has(card.key)));
   const count = natural.filter(card => !isFyi(card) && heldOf(card.key) === null).length;
   const fyi = natural.filter(isFyi).length;
@@ -555,13 +556,13 @@ function DecisionCard({ card, today, onHold, holding }: {
   const refs = noticeRefs(notice);
   const ask = useAsk();
   const active = ask.id === card.key;
-  const thread = useCardThread(card.key, active);
   // A review asks per finding, so its card has no Ask of its own.
   const asks = !(notice.reviewId !== null && card.lane === 'decide');
   const placeholder = notice.kind === 'QUESTION' || notice.kind === 'APPROVAL' ? 'Ask about this decision…' : 'Ask about this…';
   const pull = refs.find(ref => ref.kind === 'pr');
   const pullKey = pull?.target.repo != null && pull.target.number !== null ? `${pull.target.repo}#${pull.target.number}` : undefined;
   const onScreen = pullKey === undefined ? `task:${notice.taskId}` : `pr:${pullKey.toLowerCase()}`;
+  const thread = useCardThread(onScreen, active);
   // A task's pull request is the user's own; a review's may be anyone's.
   const agents = cardAgents(onScreen, notice.reviewId === null);
   const pullRef = pullKey === undefined ? undefined : `pr:${notice.workspaceId ? `${notice.workspaceId}:` : ''}${pullKey}`;
@@ -574,7 +575,7 @@ function DecisionCard({ card, today, onHold, holding }: {
     ask: asks ? {
       active,
       pill: <AskPill id={card.key} placeholder={placeholder} />,
-      thread: <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />,
+      thread: <CardThread messages={thread.messages} active={active} waiting={thread.waiting} answerer={ASSISTANT} />,
       composer: active ? <CardComposer id={card.key} answerer={ASSISTANT} agents={agents} about={about} placeholder={placeholder} error={thread.error}
         busy={thread.running} onSend={text => thread.send(text, [notice.id], onScreen)} /> : null,
     } : undefined,
@@ -789,7 +790,7 @@ function PickHead({ item, today, now, hold, holding }: {
   const askId = `pick:${item.ref}`;
   const active = ask.id === askId;
   const agents = cardAgents(item.ref, item.author != null && item.author.toLowerCase() === ask.viewer?.login.toLowerCase());
-  const thread = useCardThread(askId, active);
+  const thread = useCardThread(item.ref, active);
   const primary = () => {
     if (step.opens) { step.run(); return; }
     // A started review keeps its pick: it waits behind the next one while the review runs, then leads again to open what it found.
@@ -815,7 +816,7 @@ function PickHead({ item, today, now, hold, holding }: {
         {item.note != null && <PickNote note={item.note} />}
         <RefChips refs={refs} onOpen={openRef} />
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
-        <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />
+        <CardThread messages={thread.messages} active={active} waiting={thread.waiting} answerer={ASSISTANT} />
       </div>
       {active ? <CardComposer id={askId} answerer={ASSISTANT} agents={agents} about={pickShort(item, key)} placeholder="Ask about this pick…" quick={pickQuestions(thread)}
         error={thread.error} busy={thread.running} onSend={text => thread.send(text, [askId], item.ref)} /> : holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
@@ -970,7 +971,7 @@ function QueueItemCard({ card, today, now, hold, holding }: {
   const ask = useAsk();
   const active = ask.id === card.key;
   const agents = cardAgents(item.ref, card.group === 'work');
-  const thread = useCardThread(card.key, active);
+  const thread = useCardThread(item.ref, active);
   const primary = () => {
     if (step.opens) { step.run(); return; }
     held({ pending: step.reviews ? 'Starting review' : step.reruns ? 'Rerunning checks' : 'Starting', done: step.reviews ? 'Review started' : step.reruns ? 'Checks rerun' : 'Started',
@@ -1028,7 +1029,7 @@ function QueueItemCard({ card, today, now, hold, holding }: {
           onChange={event => setReply(event.target.value)} />}
         <RefChips refs={refs} onOpen={openRef} />
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
-        <CardThread messages={thread.messages} active={active} running={thread.running} answerer={ASSISTANT} />
+        <CardThread messages={thread.messages} active={active} waiting={thread.waiting} answerer={ASSISTANT} />
       </div>
       {active ? <CardComposer id={card.key} answerer={ASSISTANT} agents={agents} about={pickShort(item, key)} placeholder="Ask about this…" quick={pickQuestions(thread)}
         error={thread.error} busy={thread.running} onSend={text => thread.send(text, [card.key], item.ref)} /> : holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">

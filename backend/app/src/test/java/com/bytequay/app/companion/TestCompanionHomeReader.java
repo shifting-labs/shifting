@@ -712,7 +712,8 @@ class TestCompanionHomeReader
         when(notices.taskAlerts()).thenReturn(ImmutableList.of(finished));
         when(jiraTasks.findByTaskId(TASK)).thenReturn(Optional.of(new JiraIssueTask(TASK, "workspace", new JiraIssueSource("jira-1", "cloud-1", "10088", "STOR-88",
                 "https://example.atlassian.net/browse/STOR-88", "Manifest stats are missing", "", NOW), "Backfill them", NOW)));
-        when(threads.find("finished:" + TURN)).thenReturn(Optional.of("4f6c2f0e-6f1d-4b8e-9d3a-1c2b3d4e5f60"));
+        // Every card about the pull request shares its conversation.
+        when(threads.find("pr:owner/repo#58")).thenReturn(Optional.of("4f6c2f0e-6f1d-4b8e-9d3a-1c2b3d4e5f60"));
         when(log.recent()).thenReturn(ImmutableList.of(new HomeDecision("d-1", "approval:a1", "Approved", Optional.empty(), "success", "Run the migration?", "repo#41",
                 ImmutableList.of("Approve", "Deny"), Optional.of(0), HomeDecision.Source.MAC, Optional.empty(), Optional.empty(), NOW.minusSeconds(60)),
                 new HomeDecision("d-2", "pick:issue:owner/repo#61", "Tomorrow", Optional.of("tomorrow"), "neutral", "Manifest reads time out", "owner/repo#61",
@@ -729,9 +730,8 @@ class TestCompanionHomeReader
         assertThat(news.links()).extracting(Subject::kind).containsExactly("task", "jira");
         assertThat(news.links().get(1).ticket()).contains(new Ticket("cloud-1", "10088"));
         assertThat(news.thread()).contains("4f6c2f0e-6f1d-4b8e-9d3a-1c2b3d4e5f60");
-        assertThat(reader.threadKey(news.id())).contains("finished:" + TURN);
         assertThat(reader.offered(news.id()).orElseThrow()).filteredOn(option -> option.id().equals("ask")).singleElement()
-                .satisfies(ask -> assertThat(ask.act()).contains(new CompanionHomeContract.Ask("finished:" + TURN, ImmutableList.of("finished:" + TURN),
+                .satisfies(ask -> assertThat(ask.act()).contains(new CompanionHomeContract.Ask("pr:owner/repo#58", ImmutableList.of("finished:" + TURN),
                         Optional.of("pr:owner/repo#58"))));
         assertThat(home.decisions()).singleElement().satisfies(decision -> {
             assertThat(decision.where()).isEqualTo("mac");

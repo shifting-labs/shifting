@@ -12,11 +12,15 @@
  * limitations under the License.
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, Asterisk, ChevronDown, ChevronRight, CornerLeftUp, CornerRightDown, LoaderCircle, MessageCircleQuestion, MessagesSquare, Sparkles, type LucideIcon } from 'lucide-react';
+import {
+  ArrowUp, Asterisk, Bot, ChevronDown, ChevronRight, CornerLeftUp, CornerRightDown, LoaderCircle, MessageCircleQuestion, MessagesSquare, Sparkles,
+  type LucideIcon,
+} from 'lucide-react';
 import { relativeTime } from '@bytequay/ui/relativeTime';
 import Avatar from '../Avatar';
 import Composer from '../Composer';
 import { renderMarkdown } from '../agents/markdown';
+import { projectTranscript } from '../agents/transcript';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { plainLine } from '../assistant/Cards';
 import { errorMessage } from '../errorMessage';
@@ -62,6 +66,13 @@ export type Answerer = { name: string; icon: LucideIcon; tone: 'assistant' | 're
 
 export const ASSISTANT: Answerer = { name: 'Assistant', icon: Sparkles, tone: 'assistant' };
 export const REVIEWER: Answerer = { name: 'Reviewer', icon: Asterisk, tone: 'reviewer' };
+export const DEV: Answerer = { name: 'Dev agent', icon: Bot, tone: 'dev' };
+
+/** Who words sent from a card go to: the agent they name first, else the card's own answerer. */
+const addressee = (text: string, card: Answerer): Answerer => {
+  const named = /^\s*@(dev|reviewer)\b/i.exec(text)?.[1].toLowerCase();
+  return named === 'dev' ? DEV : named === 'reviewer' ? REVIEWER : card;
+};
 
 /** An agent of the card that its Assistant composer offers as "@dev" or "@reviewer": words that name it first go to it, with no model between. */
 export type CardAgent = { mention: 'dev' | 'reviewer'; who: Answerer; detail: string };
@@ -69,29 +80,69 @@ export type CardAgent = { mention: 'dev' | 'reviewer'; who: Answerer; detail: st
 /** The questions a pick offers before anything is typed. */
 export const PICK_QUESTIONS = ['What’s this item?', 'Why does it need me?', 'Why do you recommend it?'];
 
-export type ThreadMessage = { id: string; mine: boolean; text: string; at: string; failed: boolean };
+/** `from` is the agent that answered, where it was not the card's own answerer. */
+export type ThreadMessage = { id: string; mine: boolean; text: string; at: string; failed: boolean; from?: Answerer };
 
 /** A pick's questions until its thread has its first question. */
 export const pickQuestions = (thread: { messages: ThreadMessage[]; running: boolean }): string[] =>
   thread.messages.length === 0 && !thread.running ? PICK_QUESTIONS : [];
 
+/** The dev agent's turn that words sent straight to it started. */
+type AgentTurn = { taskId: string; turnId: string };
+
+/** What the dev agent said in such a turn once it ended; no text when its answer is out of the history's reach. */
+export type AgentAnswer = { ended: boolean; text: string | null; at: string | null };
+
+function agentTurn(item: AssistantItemDto): AgentTurn | null {
+  const receipt = item.kind === 'RECEIPT' ? item.receipt : null;
+  const target = receipt?.target;
+  return receipt?.turnId != null && target?.kind === 'TASK' && target.id !== null && addressee(receipt.words ?? '', ASSISTANT) === DEV
+    ? { taskId: target.id, turnId: receipt.turnId } : null;
+}
+
 /**
  * The messages a card's thread shows: the user's words and the answers, in order. A receipt answers only words no reply answered, such
- * as those the app sent to an agent itself; while the Assistant is still answering, its reply may yet come.
+ * as those the app sent to an agent itself; while the Assistant is still answering, its reply may yet come. The dev agent's own answer
+ * takes its receipt's place once its turn ends.
  */
-export function threadMessages(items: AssistantItemDto[], running = false): ThreadMessage[] {
+export function threadMessages(items: AssistantItemDto[], running = false, answers: Record<string, AgentAnswer> = {}): ThreadMessage[] {
   const said = items.filter(item => item.kind === 'USER' || item.kind === 'REPLY' || item.kind === 'FAILURE' || item.kind === 'RECEIPT');
   return said.filter((item, index) => {
     if (item.kind !== 'RECEIPT') return true;
     const next = said.slice(index + 1).find(each => each.kind !== 'RECEIPT');
     return next === undefined ? !running : next.kind === 'USER';
   })
-    .map(item => ({ id: item.id, mine: item.kind === 'USER', text: item.text, at: item.at, failed: item.kind === 'FAILURE' }));
+    .map(item => {
+      const turn = agentTurn(item);
+      const answer = turn === null ? undefined : answers[turn.turnId];
+      return answer?.text != null ? { id: item.id, mine: false, text: answer.text, at: answer.at ?? item.at, failed: false, from: DEV }
+        : { id: item.id, mine: item.kind === 'USER', text: item.text, at: item.at, failed: item.kind === 'FAILURE' };
+    });
+}
+
+/** Follows the dev agent's turns until each ends, then reads its answer from the task's own transcript. */
+function useAgentAnswers(turns: AgentTurn[]): Record<string, AgentAnswer> {
+  const [answers, setAnswers] = useState<Record<string, AgentAnswer>>({});
+  const open = turns.filter(turn => answers[turn.turnId]?.ended !== true).map(turn => `${turn.taskId}/${turn.turnId}`).join(' ');
+  useEffect(() => open === '' ? undefined : pollVisible(async () => {
+    for (const each of open.split(' ')) {
+      const [taskId, turnId] = each.split('/');
+      try {
+        const { endedAt } = await window.bridge.getAgentTurn(turnId);
+        const turn = endedAt === null ? undefined : projectTranscript((await window.bridge.readAgentHistory(taskId)).events).find(read => read.turnId === turnId);
+        setAnswers(current => ({ ...current, [turnId]: { ended: endedAt !== null, text: turn?.answer?.text ?? null, at: endedAt } }));
+      }
+      catch { /* The receipt stays until a read answers. */ }
+    }
+  }, 3000), [open]);
+  return answers;
 }
 
 /**
- * A card's own Assistant conversation, which the Mac keeps for the card a week and its phones share: read when the card shows a thread,
- * followed while it answers, and begun by the first question.
+ * The Assistant conversation about what a card is about, kept under that ref (`pr:owner/repo#7`, `task:…`), so every card about it shows
+ * the same thread: the words sent from a pull request's card, and the dev agent's answer, are still there on the card its answer raises.
+ * The Mac keeps it a week and its phones share it; it is read when the card shows a thread, followed while it answers, and begun by the
+ * first question.
  */
 export function useCardThread(key: string, active: boolean) {
   const [id, setId] = useState<string | null>(null);
@@ -102,7 +153,8 @@ export function useCardThread(key: string, active: boolean) {
     return () => { live = false; };
   }, [key]);
   const [view, setView] = useState<AssistantViewDto | null>(null);
-  const [sending, setSending] = useState(false);
+  // The words on their way, shown in the thread until the conversation holds them.
+  const [sending, setSending] = useState<{ text: string; at: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     if (id === null) return;
@@ -113,7 +165,7 @@ export function useCardThread(key: string, active: boolean) {
   const running = view?.running === true;
   useEffect(() => id !== null && (running || active) ? pollVisible(load, running ? 1000 : 5000) : undefined, [id, load, running, active]);
   const send = useCallback(async (text: string, visible: string[], onScreen: string | null): Promise<boolean> => {
-    setSending(true);
+    setSending({ text, at: new Date().toISOString() });
     setError(null);
     try {
       const conversation = id ?? await window.bridge.cardThread(key, true);
@@ -127,9 +179,20 @@ export function useCardThread(key: string, active: boolean) {
       setError(errorMessage(cause));
       return false;
     }
-    finally { setSending(false); }
+    finally { setSending(null); }
   }, [id, key]);
-  return { messages: view === null ? [] : threadMessages(view.items, running), running: running || sending, error, send };
+  const turns = (view?.items ?? []).flatMap(item => agentTurn(item) ?? []);
+  const answers = useAgentAnswers(turns);
+  const messages = view === null ? [] : threadMessages(view.items, running, answers);
+  const working = turns.some(turn => answers[turn.turnId]?.ended === false);
+  return {
+    messages: sending === null ? messages : [...messages, { id: 'sending', mine: true, text: sending.text, at: sending.at, failed: false }],
+    running: running || sending !== null,
+    /** Who the thread waits on: whom the words on their way name, the Assistant while it answers, or the dev agent at work. */
+    waiting: sending !== null ? addressee(sending.text, ASSISTANT) : running ? ASSISTANT : working ? DEV : null,
+    error,
+    send,
+  };
 }
 
 /** The Ask pill a card's footer starts with; a click moves the composer into the card. */
@@ -146,12 +209,18 @@ export function AskPill({ id, placeholder, tip }: { id: string; placeholder: str
  * A card's thread: while the composer is here, or once opened, every message; otherwise one line with how many and the last, which
  * opens without moving the composer.
  */
-export function CardThread({ messages, active, running, answerer }: { messages: ThreadMessage[]; active: boolean; running: boolean; answerer: Answerer }) {
+export function CardThread({ messages, active, waiting, answerer }: {
+  messages: ThreadMessage[];
+  active: boolean;
+  /** Who is answering now, if anyone. */
+  waiting: Answerer | null;
+  answerer: Answerer;
+}) {
   const [open, setOpen] = useState(false);
   const { viewer } = useAsk();
-  if (messages.length === 0 && !running) return null;
+  if (messages.length === 0 && waiting === null) return null;
   const last = messages.at(-1);
-  const shown = active || open || running;
+  const shown = active || open || waiting !== null;
   return (
     <div className="card-thread">
       {!active && messages.length > 0 && (
@@ -159,21 +228,28 @@ export function CardThread({ messages, active, running, answerer }: { messages: 
           {open ? <ChevronDown size={14} className="card-thread__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="card-thread__chevron" aria-hidden="true" />}
           <MessagesSquare size={14} className="card-thread__icon" aria-hidden="true" />
           <span className="card-thread__count">{messages.length} {messages.length === 1 ? 'message' : 'messages'}</span>
-          {last !== undefined && <span className="card-thread__last">{last.mine ? 'You' : answerer.name}: {last.mine ? last.text : plainLine(last.text)}</span>}
+          {last !== undefined && <span className="card-thread__last">{last.mine ? 'You' : (last.from ?? answerer).name}: {last.mine ? last.text : plainLine(last.text)}</span>}
         </button>
       )}
       {shown && (
         <div className="card-thread__log" role="log" aria-label={`Conversation with ${answerer.name}`}>
-          {messages.map(message => (
-            <div key={message.id} className={`card-thread__message${message.failed ? ' is-failed' : ''}`}>
-              {message.mine
-                ? <Avatar login={viewer?.login ?? 'you'} avatarUrl={viewer?.avatarUrl} size={22} className="card-thread__avatar" />
-                : <span className={`card-thread__tile is-${answerer.tone}`} aria-hidden="true"><answerer.icon size={13} /></span>}
-              <span className="card-thread__who"><span>{message.mine ? 'You' : answerer.name}</span><span className="card-thread__when">{relativeTime(message.at, { suffix: false })}</span></span>
-              <div className="card-thread__text">{message.mine || message.failed ? message.text : renderMarkdown(message.text)}</div>
+          {messages.map(message => {
+            const who = message.from ?? answerer;
+            return (
+              <div key={message.id} className={`card-thread__message${message.failed ? ' is-failed' : ''}`}>
+                {message.mine
+                  ? <Avatar login={viewer?.login ?? 'you'} avatarUrl={viewer?.avatarUrl} size={22} className="card-thread__avatar" />
+                  : <span className={`card-thread__tile is-${who.tone}`} aria-hidden="true"><who.icon size={13} /></span>}
+                <span className="card-thread__who"><span>{message.mine ? 'You' : who.name}</span><span className="card-thread__when">{relativeTime(message.at, { suffix: false })}</span></span>
+                <div className="card-thread__text">{message.mine || message.failed ? message.text : renderMarkdown(message.text)}</div>
+              </div>
+            );
+          })}
+          {waiting !== null && (
+            <div className="card-thread__typing">
+              <LoaderCircle size={13} className="card-thread__spin" aria-hidden="true" />{waiting.name} {waiting === ASSISTANT ? 'is replying…' : 'is working…'}
             </div>
-          ))}
-          {running && <div className="card-thread__typing"><LoaderCircle size={13} className="card-thread__spin" aria-hidden="true" />{answerer.name} is replying…</div>}
+          )}
         </div>
       )}
     </div>
@@ -208,7 +284,9 @@ export function CardComposer({ id, answerer: card, agents = [], about, placehold
   const send = (text: string) => {
     const words = text.trim();
     if (words === '' || busy) return;
-    void onSend(words).then(sent => { if (sent) setDraft(current => current.trim() === words ? '' : current); });
+    // The words move to the thread at once; a failed send puts them back unless something new was typed meanwhile.
+    setDraft('');
+    void onSend(words).then(sent => { if (!sent) setDraft(current => current === '' ? words : current); });
   };
   const Icon = answerer.icon;
   return (

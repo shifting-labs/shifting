@@ -2383,19 +2383,37 @@ async function centersTheSendArrowInACardsComposer(): Promise<void> {
   finally { view.dispose(); }
 }
 
-/** "@" in a card's composer offers the card's own agents; the one named first is who the head and the send button name, and its receipt answers. */
+/**
+ * "@" in a card's composer offers the card's own agents; the one named first is who the head and the send button name. The words leave
+ * the draft for the thread at once, the thread says the dev agent works, and its answer takes the receipt's place once its turn ends.
+ */
 async function sendsStraightToACardsAgent(): Promise<void> {
   const view = upFrontFixture({ asking: true });
   const sent: unknown[][] = [];
   const items: AssistantItemDto[] = [];
   const said = (id: string, kind: AssistantItemDto['kind'], text: string): AssistantItemDto => ({
     id, conversationId: 'card-talk', at: '2026-11-27T09:00:00Z', kind, text, targets: {}, notReady: false, receipt: null, list: null, draft: null, report: null });
-  window.bridge = { ...window.bridge, cardThread: async (_key: string, create: boolean) => create ? 'card-talk' : null,
+  let deliver = () => {};
+  const delivered = new Promise<void>(resolve => { deliver = resolve; });
+  const answer = (sequence: number, type: string, payload: unknown): AgentEventEnvelope => ({ schemaVersion: 2, eventId: `dev-${sequence}`, sequence,
+    taskId: 'task-up', turnId: 'dev-turn', occurredAt: '2026-11-27T09:01:00Z', type, payload,
+    source: { providerThreadId: null, parentProviderThreadId: null, logicalAgentPath: null, providerTurnId: null, providerItemId: `dev-${sequence}`, providerEventId: null } }) as AgentEventEnvelope;
+  const threads: string[] = [];
+  window.bridge = { ...window.bridge, cardThread: async (key: string, create: boolean) => { threads.push(key); return create ? 'card-talk' : null; },
     sendAssistantMessage: async (...args: unknown[]) => {
       sent.push(args);
-      items.push(said('m1', 'USER', String(args[1])), said('m2', 'RECEIPT', 'Sent to the dev agent: “Rename the retry setting”'));
+      await delivered;
+      items.push(said('m1', 'USER', String(args[1])), { ...said('m2', 'RECEIPT', 'Sent to the dev agent: “Rename the retry setting”'), receipt: {
+        operation: 'REPLY_TO_TASK', outcome: 'DONE', detail: null, page: null, fix: null, words: String(args[1]), turnId: 'dev-turn',
+        target: { kind: 'TASK', workspaceId: 'ws', repo: null, number: null, id: 'task-up', connectionId: null, cloudId: null } } });
       return 'm1';
     },
+    getAgentTurn: async () => ({ id: 'dev-turn', taskId: 'task-up', endedAt: '2026-11-27T09:01:00Z' }),
+    readAgentHistory: async () => ({ events: [
+      answer(1, 'lifecycle', { phase: 'TURN_STARTED', message: 'Turn started' }),
+      answer(2, 'assistant_message', { messageKind: 'ANSWER', phase: 'FINAL', text: 'The test is **stable** now.' }),
+      answer(3, 'lifecycle', { phase: 'TURN_COMPLETED', message: 'Turn completed' }),
+    ], firstSequence: 1, lastSequence: 3, beforeCursor: null, afterCursor: null, latestSequence: 3 }),
     getAssistantConversation: async (id: string) => ({ id, assessing: 0, model: null, running: false, waiting: [], items: [...items], rows: {} }) } as unknown as Bridge;
   try {
     await settle();
@@ -2414,9 +2432,22 @@ async function sendsStraightToACardsAgent(): Promise<void> {
     assert(who.textContent === 'Dev agent' && who.classList.contains('is-dev') && send.getAttribute('aria-label') === 'Send to the Dev agent',
       `The head and the send button name the dev agent: ${who.textContent}, ${send.getAttribute('aria-label')}`);
     send.click();
-    await until(() => view.host.querySelector('.card-thread__log')?.textContent?.includes('Sent to the dev agent') === true, 'The receipt answers in the thread');
+    await until(() => sent.length === 1, 'The words are sent');
+    const log = element<HTMLElement>('.card-thread__log', view.host, 'The thread shows while the words are on their way');
+    // Typed wide: the earlier assert narrowed input.value to '@dev '.
+    const left: string = input.value;
+    assert(left === '' && log.textContent?.includes('@dev Rerun the flaky test') === true && log.textContent.includes('Dev agent is working…')
+      && !log.textContent.includes('Assistant'), `The words leave the draft for the thread, and the dev agent is the one at work: "${left}" ${log.textContent}`);
+    deliver();
+    await until(() => view.host.querySelector('.card-thread__log')?.textContent?.includes('The test is stable now.') === true, 'The dev agent’s answer shows in the thread');
+    const reply = [...view.host.querySelectorAll('.card-thread__message')].at(-1);
+    assert(reply?.querySelector('.card-thread__tile.is-dev') !== null && reply?.textContent?.includes('Dev agent') === true
+      && !view.host.querySelector('.card-thread__log')?.textContent?.includes('Sent to the dev agent'),
+      `The answer is the dev agent's, in its receipt's place: ${reply?.outerHTML}`);
     assert(JSON.stringify(sent[0]?.slice(0, 4)) === JSON.stringify(['card-talk', '@dev Rerun the flaky test', [view.asked.id], 'pr:owner/repository#58']),
       `The words go to the Assistant with the card's pull request: ${JSON.stringify(sent[0])}`);
+    assert(threads.length > 0 && threads.every(key => key === 'pr:owner/repository#58'),
+      `The thread is the pull request's, which every card about it shares: ${threads.join(', ')}`);
   }
   finally { view.dispose(); }
 }

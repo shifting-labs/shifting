@@ -27,8 +27,8 @@ import static com.bytequay.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Which Assistant conversation each Home card's asks go to, kept a week, so the Mac and its phones show the same thread in the card when it
- * comes back.
+ * Which Assistant conversation the asks from Home's cards about one item go to, under that item's ref such as {@code pr:owner/repo#7}, kept a
+ * week, so the Mac, its phones and every card about the item show the same thread.
  */
 @Service
 public class CardThreads
@@ -44,14 +44,14 @@ public class CardThreads
         this.clock = requireNonNull(clock, "clock is null");
     }
 
-    /** The card's conversation, while it is kept. */
+    /** The item's conversation, while it is kept. */
     public Optional<String> find(String card)
     {
         Instant oldest = clock.instant().minus(KEPT);
         return store.find(card).filter(thread -> thread.at().isAfter(oldest)).map(CardThread::conversationId);
     }
 
-    /** The card's conversation, begun now when it has none; older threads go on the way. */
+    /** The item's conversation, begun now when it has none; older threads go on the way. */
     public synchronized String open(String card)
     {
         checkText(card, "card", 512);

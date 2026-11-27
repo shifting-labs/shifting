@@ -833,6 +833,7 @@
 
 .card-thread__tile.is-assistant { background: color-mix(in oklab, var(--fg-link) 16%, transparent); color: var(--fg-link); }
 .card-thread__tile.is-reviewer { background: color-mix(in oklab, #d97757 18%, transparent); color: light-dark(#c15f3c, #e08a6a); }
+.card-thread__tile.is-dev { background: color-mix(in oklab, var(--fg-success) 16%, transparent); color: var(--fg-success); }
 .card-thread__who { display: flex; min-width: 0; align-items: baseline; gap: 6px; font-size: 12.5px; line-height: 22px; }
 .card-thread__when { color: var(--fg-dim); font-size: 12px; }
 .card-thread__text { min-width: 0; grid-column: 2; font-size: 13.5px; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }

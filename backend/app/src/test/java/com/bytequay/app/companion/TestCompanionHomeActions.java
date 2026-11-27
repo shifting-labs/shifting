@@ -215,13 +215,13 @@ class TestCompanionHomeActions
     }
 
     @Test
-    void asksGoToTheCardsOwnThreadAndTheReviewerAndPostSendsOnlyTheChosenFindings()
+    void asksGoToTheThreadAboutTheCardsItemAndTheReviewerAndPostSendsOnlyTheChosenFindings()
     {
-        offers("result:" + TURN, option("ask", new CompanionHomeContract.Ask("finished:" + TURN, ImmutableList.of("finished:" + TURN), Optional.of("pr:owner/repo#58"))),
+        offers("result:" + TURN, option("ask", new CompanionHomeContract.Ask("pr:owner/repo#58", ImmutableList.of("finished:" + TURN), Optional.of("pr:owner/repo#58"))),
                 option("finding.ask:F-1", new CompanionHomeContract.AskFinding("review", "finding-1", 2)),
                 option("finding.resolve:F-1", new CompanionHomeContract.ResolveFinding("review", "finding-1", 4, true)),
                 option("postFindings", new CompanionHomeContract.Findings("review", ImmutableList.of("F-1", "F-2", "F-3"), false)));
-        when(threads.open("finished:" + TURN)).thenReturn("4f6c2f0e-6f1d-4b8e-9d3a-1c2b3d4e5f60");
+        when(threads.open("pr:owner/repo#58")).thenReturn("4f6c2f0e-6f1d-4b8e-9d3a-1c2b3d4e5f60");
         assertThatThrownBy(() -> run("result:" + TURN, "ask", Optional.empty())).hasMessage("Write it first");
         Outcome asked = run("result:" + TURN, "ask", Optional.of("Why only the recent ones?"));
         assertThat(asked.result().kind()).isEqualTo("assistantMessage");

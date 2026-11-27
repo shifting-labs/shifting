@@ -83,6 +83,9 @@ describe('The whole queue', () => {
     const waiting = [ask(34, 'people', 'review', null), ask(35, 'people', 'review', null)];
     const queue = upFrontQueue([decision('findings', 1, { pullRequest: 'Owner/Repo#34' })], waiting, target => target.number === 35);
     expect(keys(queue)).toEqual(['findings']);
+    // Words sent from a card wait there for their answer, even once an agent works on it or its card speaks for it.
+    expect(keys(upFrontQueue([decision('findings', 1, { pullRequest: 'Owner/Repo#34' })], waiting, target => target.number === 35, 'wait:pr:owner/repo#35')))
+      .toEqual(['wait:pr:owner/repo#35', 'findings']);
   });
 
   it('keeps the card on screen first while new items arrive', () => {

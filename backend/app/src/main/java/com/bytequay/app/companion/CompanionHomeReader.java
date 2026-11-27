@@ -313,7 +313,7 @@ public class CompanionHomeReader
     }
 
     /**
-     * @param keys each card's key as the Mac's own Home names it, which its Assistant conversation is kept under
+     * @param keys each card's key as the Mac's own Home names it, which its asks name as the card the user saw
      * @param logged what each card, pick and day is, as the decision log keeps it
      */
     private record Derived(Instant now, AgendaView view, List<Card> cards, List<Pick> picks, int done, int tomorrow, Optional<YourDay> yourDay, List<Row> rows,
@@ -384,7 +384,7 @@ public class CompanionHomeReader
             String key = keys.get(card.id());
             offered.put(card.id(), Stream.concat(offered(card).stream(), Stream.concat(Stream.of(ask(card, key)), findingOptions(card).stream())).collect(toImmutableList()));
             logged.put(card.id(), new Logged(card.verdict(), card.subject().ref(), card.options().stream().map(Option::label).collect(toImmutableList())));
-            threaded.add(withThread(card, threads.find(keys.get(card.id()))));
+            threaded.add(withThread(card, threads.find(about(card, key).orElse(key))));
         }
 
         List<Row> rows = rows(working, stuckShown);
@@ -415,14 +415,8 @@ public class CompanionHomeReader
                 .map(item -> handled(item, recent)).collect(toImmutableList());
         List<Decided> decisions = recent.stream().filter(decision -> !decision.card().startsWith("pick:") && !decision.card().startsWith("day:"))
                 .map(CompanionHomeReader::decided).collect(toImmutableList());
-        return new Derived(now, view, threaded, picks.stream().map(pick -> withThread(pick, threads.find(pick.id()))).collect(toImmutableList()), done, tomorrow,
+        return new Derived(now, view, threaded, picks.stream().map(pick -> withThread(pick, threads.find(about(pick)))).collect(toImmutableList()), done, tomorrow,
                 yourDay, rows, work, decisions, offered, keys, logged);
-    }
-
-    /** The key the card's Assistant conversation is kept under, as the Mac's own Home names the card; empty once the card is gone. */
-    Optional<String> threadKey(String id)
-    {
-        return Optional.ofNullable(derive().keys().get(id));
     }
 
     /** What the card, pick or day with this id is about, for the decision log; empty once it is gone. */
@@ -432,21 +426,32 @@ public class CompanionHomeReader
     }
 
     /**
-     * Asking about a card: its words go to the card's own Assistant conversation with the card's item as what is on screen and the card
-     * itself among the cards, as the Mac's own card asks, so a short "fix it" means what the card asks.
+     * Asking about a card: its words go to the Assistant conversation about the card's item, with that item as what is on screen and the
+     * card itself among the cards, as the Mac's own card asks, so a short "fix it" means what the card asks. Every card about the same pull
+     * request or task shares that conversation, so words sent from one are still there on the card the answer raises.
      */
     private static Option ask(Card card, String key)
     {
-        Subject subject = card.subject();
-        Optional<String> onScreen = key.startsWith("pick:") ? Optional.of(key.substring("pick:".length()))
-                : subject.kind().equals("pullRequest") ? Optional.of("pr:" + subject.ref().toLowerCase(Locale.ROOT)) : card.taskId().map(task -> "task:" + task);
-        return new Option(ASK, "Ask", "Asked", Optional.empty(), false, Optional.of(new Ask(key, ImmutableList.of(key), onScreen)));
+        Optional<String> onScreen = about(card, key);
+        return new Option(ASK, "Ask", "Asked", Optional.empty(), false, Optional.of(new Ask(onScreen.orElse(key), ImmutableList.of(key), onScreen)));
     }
 
     private static Option ask(Pick pick)
     {
-        return new Option(ASK, "Ask", "Asked", Optional.empty(), false,
-                Optional.of(new Ask(pick.id(), ImmutableList.of(pick.id()), Optional.of(pick.id().substring("pick:".length())))));
+        return new Option(ASK, "Ask", "Asked", Optional.empty(), false, Optional.of(new Ask(about(pick), ImmutableList.of(pick.id()), Optional.of(about(pick)))));
+    }
+
+    /** The ref a card is about, as the Mac's card names it: the pick's item, the pull request, or else the task. */
+    private static Optional<String> about(Card card, String key)
+    {
+        Subject subject = card.subject();
+        return key.startsWith("pick:") ? Optional.of(key.substring("pick:".length()))
+                : subject.kind().equals("pullRequest") ? Optional.of("pr:" + subject.ref().toLowerCase(Locale.ROOT)) : card.taskId().map(task -> "task:" + task);
+    }
+
+    private static String about(Pick pick)
+    {
+        return pick.id().substring("pick:".length());
     }
 
     /** A review card's findings: ask the reviewer about one, resolve it, or open it again, each named by the finding's label. */

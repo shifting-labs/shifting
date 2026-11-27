@@ -532,6 +532,9 @@ doesn't read the message:
 - A busy agent takes your words after its current turn. With no open review,
   **@reviewer** starts one with your words as its focus; once the task has
   ended, **@dev** starts the next one. The card's thread says where they went.
+- The card stays while you wait, and the dev agent's answer shows under your
+  words when its turn ends. Every card about the same pull request or task
+  shares one thread, so the card the answer raises shows them too.
 
 To point at a pull request, issue, Jira ticket or work item, type **pr:**,
 **issue:**, **jira:** or **work:** anywhere in the message. The list shows what

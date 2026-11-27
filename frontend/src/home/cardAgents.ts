@@ -11,10 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Bot } from 'lucide-react';
-import { REVIEWER, type CardAgent } from './askInCard';
+import { DEV, REVIEWER, type CardAgent } from './askInCard';
 
-const DEV: CardAgent = { mention: 'dev', who: { name: 'Dev agent', icon: Bot, tone: 'dev' }, detail: 'Send this to its dev agent' };
+const DEV_AGENT: CardAgent = { mention: 'dev', who: DEV, detail: 'Send this to its dev agent' };
 const REVIEW: CardAgent = { mention: 'reviewer', who: REVIEWER, detail: 'Send this to its reviewer' };
 
 /**
@@ -22,4 +21,4 @@ const REVIEW: CardAgent = { mention: 'reviewer', who: REVIEWER, detail: 'Send th
  * task and its reviewer, someone else's only the reviewer, and a task with no pull request its own dev agent.
  */
 export const cardAgents = (ref: string | null, mine: boolean): CardAgent[] =>
-  ref?.startsWith('pr:') ? mine ? [DEV, REVIEW] : [REVIEW] : ref?.startsWith('task:') ? [DEV] : [];
+  ref?.startsWith('pr:') ? mine ? [DEV_AGENT, REVIEW] : [REVIEW] : ref?.startsWith('task:') ? [DEV_AGENT] : [];

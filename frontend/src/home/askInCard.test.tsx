@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { ActionBar } from '../assistant/Cards';
 import type { AssistantItemDto } from '../types';
 import { HoldContext, type HoldScope } from './hold';
-import { ASSISTANT, AskContext, AskPill, CardComposer, CardThread, PICK_QUESTIONS, askAfter, pickQuestions, threadMessages, type Ask, type ThreadMessage } from './askInCard';
+import { ASSISTANT, AskContext, AskPill, CardComposer, CardThread, DEV, PICK_QUESTIONS, askAfter, pickQuestions, threadMessages, type Ask, type ThreadMessage } from './askInCard';
 import { cardAgents } from './cardAgents';
 
 describe('Where the composer goes', () => {
@@ -60,15 +60,30 @@ describe('A card’s thread', () => {
     expect(threadMessages([...sent, item('3', 'USER', 'And the docs?'), item('4', 'RECEIPT', 'Opened the task')], true).map(message => message.id)).toEqual(['1', '2', '3']);
   });
 
+  it('shows the dev agent’s answer in its receipt’s place once its turn ends, and that it works until then', () => {
+    const receipt = { operation: 'START_TASK', outcome: 'DONE', detail: null, page: null, fix: null, words: '@dev Are the comments reasonable?', turnId: 'turn-1',
+      target: { kind: 'TASK', workspaceId: 'ws', repo: null, number: null, id: 'task-1', connectionId: null, cloudId: null } } as const;
+    const sent = [item('1', 'USER', '@dev Are the comments reasonable?'), { ...item('2', 'RECEIPT', 'Started the dev agent: “Share metadata”'), receipt }];
+    expect(threadMessages(sent, false, { 'turn-1': { ended: false, text: null, at: null } }).map(message => message.text))
+      .toEqual(['@dev Are the comments reasonable?', 'Started the dev agent: “Share metadata”']);
+    const answered = threadMessages(sent, false, { 'turn-1': { ended: true, text: 'Both are **reasonable**.', at: '2026-11-24T08:05:00Z' } });
+    expect(answered.map(message => [message.mine, message.text, message.from?.name])).toEqual([[true, '@dev Are the comments reasonable?', undefined], [false, 'Both are **reasonable**.', 'Dev agent']]);
+    const html = renderToStaticMarkup(<CardThread messages={answered} active waiting={DEV} answerer={ASSISTANT} />);
+    expect(html).toContain('card-thread__tile is-dev');
+    expect(html).toContain('<strong>reasonable</strong>');
+    expect(html).toContain('Dev agent is working…');
+    expect(html).not.toContain('Assistant is replying…');
+  });
+
   it('folds to one line with the count and the last message once the composer leaves', () => {
-    const html = renderToStaticMarkup(<CardThread messages={messages} active={false} running={false} answerer={ASSISTANT} />);
+    const html = renderToStaticMarkup(<CardThread messages={messages} active={false} waiting={null} answerer={ASSISTANT} />);
     expect(html).toContain('2 messages');
     expect(html).toContain('Assistant: The four in #7 written this month.');
     expect(html).not.toContain('role="log"');
   });
 
   it('shows every message while the composer is in the card, and that it is replying', () => {
-    const html = renderToStaticMarkup(<CardThread messages={messages} active running answerer={ASSISTANT} />);
+    const html = renderToStaticMarkup(<CardThread messages={messages} active waiting={ASSISTANT} answerer={ASSISTANT} />);
     expect(html).toContain('role="log"');
     expect(html).toContain('<strong>four</strong>');
     expect(html).toContain('Assistant is replying…');
@@ -82,7 +97,7 @@ describe('A card’s thread', () => {
   });
 
   it('draws nothing before the first question', () => {
-    expect(renderToStaticMarkup(<CardThread messages={[]} active={false} running={false} answerer={ASSISTANT} />)).toBe('');
+    expect(renderToStaticMarkup(<CardThread messages={[]} active={false} waiting={null} answerer={ASSISTANT} />)).toBe('');
   });
 });
 
