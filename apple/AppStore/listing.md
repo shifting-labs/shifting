@@ -11,7 +11,7 @@ for smaller iPhones. Upload them in file order.
 
 | Field | Value |
 | --- | --- |
-| Name | Shifting |
+| Name | Shifting Labs (the home screen shows Shifting; another app has the store name) |
 | Subtitle | Your Mac's PRs and agents |
 | Bundle ID | `io.github.shifting-labs.shifting.iphone` |
 | Primary category | Developer Tools |
@@ -22,7 +22,10 @@ for smaller iPhones. Upload them in file order.
 | Marketing URL | https://shifting-labs.github.io/shifting/ |
 | Copyright | 2026 Shifting Labs |
 
-Availability: iPhone only. Leave Apple Vision Pro off; the app isn't tested there.
+Availability: all countries and regions, iPhone only. Leave Apple silicon Macs and
+Apple Vision Pro off; the app isn't tested there, and the Mac app ships separately.
+China mainland also needs the AIGC declaration and security assessment in App
+Compliance.
 
 ## Promotional text
 
