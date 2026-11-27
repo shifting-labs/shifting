@@ -5,24 +5,24 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>com.bytequay</groupId>
+        <groupId>io.github.shifting-labs</groupId>
         <artifactId>backend</artifactId>
         <version>0.5.6</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
     <artifactId>persistence-sqlite</artifactId>
-    <name>bytequay-persistence-sqlite</name>
+    <name>shifting-persistence-sqlite</name>
 
     <dependencies>
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>core</artifactId>
             <version>${project.version}</version>
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>agent-core</artifactId>
             <version>${project.version}</version>
         </dependency>
@@ -77,7 +77,7 @@
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>agent-core</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>

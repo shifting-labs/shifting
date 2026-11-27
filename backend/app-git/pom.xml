@@ -5,24 +5,24 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>com.bytequay</groupId>
+        <groupId>io.github.shifting-labs</groupId>
         <artifactId>backend</artifactId>
         <version>0.5.6</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
     <artifactId>app-git</artifactId>
-    <name>bytequay-app-git</name>
+    <name>shifting-app-git</name>
 
     <dependencies>
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>app-github</artifactId>
             <version>${project.version}</version>
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>app-base</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>
@@ -30,7 +30,7 @@
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>app-github</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>
@@ -50,7 +50,7 @@
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>agent-core</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>

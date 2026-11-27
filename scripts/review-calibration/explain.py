@@ -19,13 +19,13 @@ ROOT = Path(__file__).resolve().parents[2]  # ByteQuay's repository, which the l
 # folders, backend/shifting-codej-cli among them, now live in the SDK's own repository; they stay for the commits before.
 AREAS = {
     "instructions and context": ("backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/ProviderInstructions.java",
-                                 "backend/agent-spi/src/main/java/com/bytequay/agent/spi/AgentCommandPolicy.java", "backend/app-work/src/main/java/com/bytequay/app/agent/",
-                                 "backend/app-review/src/main/java/com/bytequay/app/context/", "backend/app-review/src/main/java/com/bytequay/app/memory/"),
+                                 "backend/agent-spi/src/main/java/io/github/shiftinglabs/shifting/agent/spi/AgentCommandPolicy.java", "backend/app-work/src/main/java/io/github/shiftinglabs/shifting/app/agent/",
+                                 "backend/app-review/src/main/java/io/github/shiftinglabs/shifting/app/context/", "backend/app-review/src/main/java/io/github/shiftinglabs/shifting/app/memory/"),
     "tools and approvals": ("backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/mcp/",),
     "the Codex lane": ("backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/codex/",),
     "the Claude lane": ("backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/claude/",),
     "turns and tasks": ("backend/agent-core/src/main/",),
-    "reviews": ("backend/app-review/src/main/java/com/bytequay/app/review/",),
+    "reviews": ("backend/app-review/src/main/java/io/github/shiftinglabs/shifting/app/review/",),
 }
 
 UNKNOWN = "no model known"  # the turns the database does not know

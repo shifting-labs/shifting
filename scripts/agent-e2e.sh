@@ -356,13 +356,13 @@ esac
 
 MAVEN_OPTS="${MAVEN_OPTS:+$MAVEN_OPTS }--sun-misc-unsafe-memory-access=allow" \
     mvn -q -f "$backend_root/pom.xml" -pl app -am -DskipTests package
-cp "$backend_root/app/target/bytequay-backend.jar" "$temporary_directory/bytequay-backend.jar"
+cp "$backend_root/app/target/shifting-backend.jar" "$temporary_directory/shifting-backend.jar"
 
 (
     export BYTEQUAY_DESKTOP_SESSION_TOKEN="$session_token"
     # A scratch user.home moves the backend lock and credential key away from the installed
     # app. HOME stays real, so Claude still finds its login in the macOS keychain.
-    exec java --enable-native-access=ALL-UNNAMED -Duser.home="$temporary_directory/home" -jar "$temporary_directory/bytequay-backend.jar" \
+    exec java --enable-native-access=ALL-UNNAMED -Duser.home="$temporary_directory/home" -jar "$temporary_directory/shifting-backend.jar" \
         --server.port="$port" \
         --server.shutdown=immediate \
         --spring.datasource.url="jdbc:sqlite:$database?journal_mode=WAL&busy_timeout=30000&foreign_keys=ON" \

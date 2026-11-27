@@ -1,0 +1,92 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.core.domain;
+
+import com.google.common.collect.ImmutableList;
+
+import java.time.Instant;
+import java.util.List;
+
+import static com.google.common.base.Preconditions.checkArgument;
+import static java.util.Objects.requireNonNull;
+
+public record PullRequestDetail(
+        long id,
+        String repo,
+        int number,
+        String title,
+        String htmlUrl,
+        String state,
+        boolean draft,
+        Boolean mergeable,
+        String mergeableState,
+        String author,
+        String authorAvatarUrl,
+        Instant createdAt,
+        Instant updatedAt,
+        Instant mergedAt,
+        String baseRef,
+        String headRef,
+        String headSha,
+        String body,
+        List<Label> labels,
+        List<String> assignees,
+        String milestone,
+        List<Reviewer> reviewers,
+        int additions,
+        int deletions,
+        int changedFiles,
+        int approvalCount,
+        CiStatus ciStatus,
+        List<ActivityItem> recentActivity,
+        List<CheckRun> checkRuns,
+        List<String> unavailableSections,
+        boolean viewerCanWrite)
+{
+    public PullRequestDetail
+    {
+        checkArgument(id > 0, "id is not a stored row id: %s", id);
+        requireNonNull(repo, "repo is null");
+        labels = ImmutableList.copyOf(labels);
+        assignees = ImmutableList.copyOf(assignees);
+        reviewers = ImmutableList.copyOf(reviewers);
+        recentActivity = ImmutableList.copyOf(recentActivity);
+        checkRuns = ImmutableList.copyOf(checkRuns);
+        unavailableSections = ImmutableList.copyOf(unavailableSections);
+    }
+
+    public enum CiStatus
+    {
+        PASSING,
+        FAILING,
+        PENDING,
+        NONE
+    }
+
+    public record ActivityItem(
+            String actor,
+            String eventType,
+            Instant timestamp,
+            String body,
+            Long remoteId,
+            PrTimelinePayload payload) {}
+
+    public record Label(String name, String color) {}
+
+    public record Reviewer(String login, String avatarUrl, String state) {}
+
+    public record CheckRun(Long remoteId, String name, String status, String conclusion, String detailsUrl, String source, String category, Instant startedAt, Instant completedAt)
+    {
+    }
+}

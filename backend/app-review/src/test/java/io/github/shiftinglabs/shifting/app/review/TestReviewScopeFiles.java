@@ -1,0 +1,146 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.app.review;
+
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.shifting.app.git.GitTestSupport;
+import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
+import io.github.shiftinglabs.shifting.core.domain.DiffFile;
+import io.github.shiftinglabs.shifting.core.review.ReviewCommit;
+import io.github.shiftinglabs.shifting.core.review.ReviewInvalidRequestException;
+import io.github.shiftinglabs.shifting.core.review.ReviewRun;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.head;
+import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.initRepository;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+class TestReviewScopeFiles
+{
+    private static final GitCommandRunner GIT = new GitCommandRunner();
+    private static final String BASE = "a".repeat(40);
+    private static final String HEAD = "b".repeat(40);
+
+    @TempDir
+    private Path repository;
+
+    @Test
+    void fullCoverageRetainsPublicationFilenames()
+            throws IOException
+    {
+        initRepository(repository);
+        Files.createDirectories(repository.resolve("old"));
+        Files.writeString(repository.resolve("old/Table.java"), "source\n");
+        String base = commit("Original source");
+        Files.createDirectories(repository.resolve("新"));
+        Files.move(repository.resolve("old/Table.java"), repository.resolve("新/Table.java"));
+        String head = commit("Move source");
+        ReviewRun run = run(ReviewRun.Scope.FULL, base, head, ImmutableList.of(new DiffFile("新/Table.java", "renamed", 0, 0, null)));
+
+        assertThat(ReviewContextReader.requiredScopeFiles(GIT, repository, run, Optional.empty())).containsExactly("新/Table.java");
+    }
+
+    @Test
+    void incrementalScopeIncludesARevertedPathAbsentFromThePublicationDiff()
+            throws IOException
+    {
+        initRepository(repository);
+        Files.writeString(repository.resolve("metadata.bin"), "base\u0000bytes");
+        String base = commit("Base source");
+        Files.writeString(repository.resolve("metadata.bin"), "changed\u0000bytes");
+        String priorHead = commit("Update source");
+        Files.writeString(repository.resolve("metadata.bin"), "base\u0000bytes");
+        String head = commit("Restore source");
+        ReviewRun run = run(ReviewRun.Scope.INCREMENTAL, base, head, ImmutableList.of());
+        ReviewRun previous = run(ReviewRun.Scope.FULL, base, priorHead, ImmutableList.of())
+                .ended(ReviewRun.State.ACCEPTED, Optional.empty(), Instant.EPOCH);
+
+        assertThat(ReviewContextReader.requiredScopeFiles(GIT, repository, run, Optional.of(previous))).containsExactly("metadata.bin");
+    }
+
+    @Test
+    void commitsScopeRequiresTheChosenCommitsPathsThatRemainInTheChange()
+            throws IOException
+    {
+        initRepository(repository);
+        Files.writeString(repository.resolve("a.txt"), "a\n");
+        Files.writeString(repository.resolve("b.txt"), "b\n");
+        String base = commit("Base source");
+        Files.writeString(repository.resolve("a.txt"), "a1\n");
+        commit("Change a");
+        Files.writeString(repository.resolve("b.txt"), "b1\n");
+        Files.writeString(repository.resolve("scratch.txt"), "temporary\n");
+        String chosen = commit("Change b");
+        Files.delete(repository.resolve("scratch.txt"));
+        String head = commit("Drop scratch");
+        ReviewRun run = run(ReviewRun.Scope.COMMITS, base, head, ImmutableList.of(new DiffFile("a.txt", "modified", 1, 1, null), new DiffFile("b.txt", "modified", 1, 1, null)),
+                ImmutableList.of(new ReviewCommit(chosen, "Change b", "Developer")));
+
+        assertThat(ReviewContextReader.requiredScopeFiles(GIT, repository, run, Optional.empty())).containsExactly("b.txt");
+    }
+
+    @Test
+    void coverageFallbackDoesNotRequireGit()
+    {
+        GitCommandRunner git = mock(GitCommandRunner.class);
+        ReviewRun run = run(ReviewRun.Scope.INCREMENTAL, BASE, HEAD, ImmutableList.of(new DiffFile("current.txt", "modified", 1, 0, "patch")));
+
+        assertThat(ReviewContextReader.requiredScopeFiles(git, repository, run, Optional.empty())).containsExactly("current.txt");
+        verifyNoInteractions(git);
+    }
+
+    @Test
+    void failedOrTruncatedGitOutputCannotBecomeAnEmptyOrPartialScope()
+    {
+        GitCommandRunner git = mock(GitCommandRunner.class);
+        ReviewRun run = run(ReviewRun.Scope.INCREMENTAL, BASE, HEAD, ImmutableList.of());
+        ReviewRun previous = run(ReviewRun.Scope.FULL, BASE, BASE, ImmutableList.of());
+        for (GitCommandRunner.Result result : ImmutableList.of(new GitCommandRunner.Result(0, "partial.txt\u0000", true), GitCommandRunner.Result.failed("Missing commit"))) {
+            when(git.run(repository, "diff", "--name-only", "--no-renames", "-z", BASE, HEAD, "--")).thenReturn(result);
+
+            assertThatThrownBy(() -> ReviewContextReader.requiredScopeFiles(git, repository, run, Optional.of(previous))).isInstanceOf(ReviewInvalidRequestException.class);
+        }
+    }
+
+    private String commit(String message)
+    {
+        GitTestSupport.commit(repository, message);
+        return head(repository);
+    }
+
+    private static ReviewRun run(ReviewRun.Scope scope, String base, String head, List<DiffFile> diff)
+    {
+        return run(scope, base, head, diff, ImmutableList.of());
+    }
+
+    private static ReviewRun run(ReviewRun.Scope scope, String base, String head, List<DiffFile> diff, List<ReviewCommit> commits)
+    {
+        return new ReviewRun("run-" + head, "review", 1, scope, "main", base, base, head, Optional.empty(), Optional.empty(), commits, diff,
+                ImmutableList.of(), ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(), false,
+                ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, Instant.EPOCH, Instant.EPOCH, Optional.empty());
+    }
+}

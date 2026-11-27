@@ -17,7 +17,7 @@ class TestDevLauncher(unittest.TestCase):
         (self.root / "bin").mkdir()
         (self.root / "frontend/node_modules").mkdir(parents=True)
         (self.root / "backend/app/target").mkdir(parents=True)
-        (self.root / "backend/app/target/bytequay-backend.jar").touch()
+        (self.root / "backend/app/target/shifting-backend.jar").touch()
         source = Path(__file__).resolve().parents[1] / "dev.sh"
         # Keep the real launcher, but put its session token in the test directory.
         (self.root / "dev.sh").write_text(source.read_text().replace(

@@ -1,0 +1,368 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.app.companion;
+
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.shifting.agent.core.AgentApproval;
+import io.github.shiftinglabs.shifting.agent.core.AgentApprovalService;
+import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
+import io.github.shiftinglabs.shifting.agent.core.ApprovalDecision;
+import io.github.shiftinglabs.shifting.agent.core.ApprovalId;
+import io.github.shiftinglabs.shifting.agent.core.ApprovalRequest;
+import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
+import io.github.shiftinglabs.shifting.agent.core.ResolveApprovalCommand;
+import io.github.shiftinglabs.shifting.agent.core.StartAgentTurnCommand;
+import io.github.shiftinglabs.shifting.agent.core.TaskId;
+import io.github.shiftinglabs.shifting.agent.core.TurnId;
+import io.github.shiftinglabs.shifting.agent.core.TurnState;
+import io.github.shiftinglabs.shifting.agent.core.store.AgentApprovalStore;
+import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
+import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
+import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
+import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
+import io.github.shiftinglabs.shifting.app.agenda.AgendaRefs;
+import io.github.shiftinglabs.shifting.app.agenda.AgendaService;
+import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
+import io.github.shiftinglabs.shifting.app.agenda.QueueFixes;
+import io.github.shiftinglabs.shifting.app.assistant.AssistantFindings;
+import io.github.shiftinglabs.shifting.app.assistant.AssistantService;
+import io.github.shiftinglabs.shifting.app.companion.CompanionCommandExecutor.Outcome;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Act;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Decide;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Fix;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.GotIt;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Hide;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Mark;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Option;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Pull;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Rate;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.ReplyInThread;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.RequestReview;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.ResolveThread;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Restart;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.StopTurn;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Words;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ContinueTask;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.HomeAction;
+import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
+import io.github.shiftinglabs.shifting.app.home.CardThreads;
+import io.github.shiftinglabs.shifting.app.home.HomeDecisions;
+import io.github.shiftinglabs.shifting.app.review.AgentReviewService;
+import io.github.shiftinglabs.shifting.app.review.ReviewFindingService;
+import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
+import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
+import io.github.shiftinglabs.shifting.core.domain.CompanionRequest;
+import io.github.shiftinglabs.shifting.core.domain.HomeDecision;
+import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockMakers;
+import org.mockito.Mockito;
+
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+
+import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
+
+class TestCompanionHomeActions
+{
+    private static final Instant NOW = Instant.ofEpochSecond(1_800_000_000);
+    private static final String TASK = "11111111-1111-4111-8111-111111111111";
+    private static final String TURN = "22222222-2222-4222-8222-222222222222";
+    private static final String APPROVAL = "33333333-3333-4333-8333-333333333333";
+    private static final String CARD = "decision:" + APPROVAL;
+
+    private final CompanionHomeReader home = mock(CompanionHomeReader.class);
+    private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
+    private final AgentApprovalService decisions = mock(AgentApprovalService.class);
+    private final AgentTaskStore tasks = mock(AgentTaskStore.class);
+    private final AgentTurnService turns = mock(AgentTurnService.class);
+    private final AgendaService agenda = mock(AgendaService.class);
+    private final PullRequestService pulls = mock(PullRequestService.class);
+    private final HomeDecisions log = mock(HomeDecisions.class);
+    private final CardThreads threads = mock(CardThreads.class);
+    private final AssistantService assistant = mock(AssistantService.class);
+    private final AgentReviewService reviews = mock(AgentReviewService.class);
+    private final ReviewFindingService reviewFindings = mock(ReviewFindingService.class);
+    private final AssistantFindings findings = mock(AssistantFindings.class);
+    private final QueueFixes fixes = mock(QueueFixes.class);
+    private final CompanionHomeActions actions = new CompanionHomeActions(home, approvals, decisions, tasks, turns, agenda, mock(ItemTaskStarter.class),
+            reviews, reviewFindings, mock(ReviewFixService.class), findings, pulls, log, threads, assistant, fixes, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final AtomicInteger authorized = new AtomicInteger();
+    private final AtomicReference<ContinueTask> sent = new AtomicReference<>();
+    private final Function<ContinueTask, Outcome> words = input -> {
+        sent.set(input);
+        return new Outcome("Follow-up accepted by the task", new CompanionRequest.Result("turn", TURN, Optional.of("workspace")), false);
+    };
+
+    @Test
+    void refusesAnOptionTheCardNoLongerOffersBeforeAnythingIsAuthorized()
+    {
+        offers(CARD, option("allowOnce", new Decide(APPROVAL, true, false, ImmutableMap.of())));
+        assertThatThrownBy(() -> run(CARD, "deny", Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage("This card has changed");
+        when(home.offered("decision:gone")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> run("decision:gone", "allowOnce", Optional.empty())).hasMessage("This card has changed");
+        offers("pick:pr:owner/repo#12", new Option("open", "Open", "Opened", Optional.empty(), true, Optional.empty()));
+        assertThatThrownBy(() -> run("pick:pr:owner/repo#12", "open", Optional.empty())).hasMessage("That opens on the phone");
+        assertThat(authorized).hasValue(0);
+        verifyNoInteractions(decisions, agenda);
+    }
+
+    @Test
+    void answersTheWaitingCardWithTheOfferedDecisionOrTheUsersOwnWords()
+    {
+        pending(ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.ALLOW_FOR_TASK, ProviderApprovalRequest.Decision.DENY));
+        offers(CARD, option("allowForTask", new Decide(APPROVAL, true, true, ImmutableMap.of())),
+                option("answer", new Decide(APPROVAL, true, false, ImmutableMap.of("Which retry limit?", ""))));
+        Outcome outcome = run(CARD, "allowForTask", Optional.empty());
+        assertThat(outcome.message()).isEqualTo("Done allowForTask");
+        assertThat(outcome.result()).isEqualTo(new CompanionRequest.Result("homeAction", CARD, Optional.empty()));
+        ArgumentCaptor<ResolveApprovalCommand> command = ArgumentCaptor.forClass(ResolveApprovalCommand.class);
+        verify(decisions).resolve(command.capture());
+        assertThat(command.getValue().decision()).isEqualTo(ApprovalDecision.Decision.ALLOW);
+        assertThat(command.getValue().forTask()).isTrue();
+        assertThat(authorized).hasValue(1);
+
+        run(CARD, "answer", Optional.of("Keep 3, as plugin/cache does"));
+        verify(decisions, Mockito.times(2)).resolve(command.capture());
+        assertThat(command.getValue().answers()).containsExactlyEntriesOf(ImmutableMap.of("Which retry limit?", "Keep 3, as plugin/cache does"));
+        assertThatThrownBy(() -> run(CARD, "answer", Optional.empty())).hasMessage("Write it first");
+        assertThatThrownBy(() -> run(CARD, "allowForTask", Optional.of("words"))).hasMessage("That option takes no words");
+    }
+
+    @Test
+    void refusesADecisionThatExpiredOrIsNotOffered()
+    {
+        pending(ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY));
+        offers(CARD, option("allowForTask", new Decide(APPROVAL, true, true, ImmutableMap.of())));
+        assertThatThrownBy(() -> run(CARD, "allowForTask", Optional.empty())).hasMessage("That answer is not offered by this decision");
+        ApprovalRequest expired = new ApprovalRequest(ApprovalId.valueOf(APPROVAL), TaskId.valueOf(TASK), TurnId.valueOf(TURN), card(ImmutableList.of(
+                ProviderApprovalRequest.Decision.DENY)), NOW.minusSeconds(600));
+        when(approvals.find(ApprovalId.valueOf(APPROVAL))).thenReturn(Optional.of(AgentApproval.pending(expired)));
+        offers(CARD, option("deny", new Decide(APPROVAL, false, false, ImmutableMap.of())));
+        assertThatThrownBy(() -> run(CARD, "deny", Optional.empty())).hasMessage("That decision expired or was already answered");
+        verifyNoInteractions(decisions);
+    }
+
+    @Test
+    void sendsWordsThroughTheTasksOwnFollowUpAtItsCurrentVersion()
+    {
+        when(tasks.find(TaskId.valueOf(TASK))).thenReturn(Optional.of(created(TaskId.valueOf(TASK), Optional.of("workspace"), true, "Task", AgentLaneId.CODEX_CLI,
+                RepositoryIdentity.valueOf("owner/repo"), Path.of("/tmp/task-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW)));
+        offers("notice:question:" + TURN, option("choice.0", new Words("workspace", TASK, Optional.of("Rebase now"))),
+                option("answer", new Words("workspace", TASK, Optional.empty())));
+        Outcome outcome = run("notice:question:" + TURN, "choice.0", Optional.empty());
+        assertThat(sent.get().text()).isEqualTo("Rebase now");
+        assertThat(outcome.result().kind()).isEqualTo("homeAction");
+        assertThat(outcome.result().workspaceId()).contains("workspace");
+        run("notice:question:" + TURN, "answer", Optional.of("Rebase after the release"));
+        assertThat(sent.get().text()).isEqualTo("Rebase after the release");
+    }
+
+    @Test
+    void ticksAPickOffAndRefusesWhatTheMacNoLongerOffers()
+    {
+        String pick = "pick:issue:owner/repo#61";
+        offers(pick, option("done", new Mark(ImmutableList.of("issue:owner/repo#61"), Optional.of(AgendaDay.Mark.DONE))),
+                option("dismiss", new GotIt("issue:owner/repo#61", true)));
+        run(pick, "done", Optional.empty());
+        verify(agenda).mark("issue:owner/repo#61", Optional.of(AgendaDay.Mark.DONE));
+        run(pick, "dismiss", Optional.empty());
+        verify(agenda).gotIt("issue:owner/repo#61");
+        assertThatThrownBy(() -> run(pick, "tomorrow", Optional.empty())).hasMessage("This card has changed");
+    }
+
+    @Test
+    void fixSendsTheOwnPullRequestsFixToItsDevelopmentTask()
+    {
+        offers("pick:pr:owner/repo#41", option("startTask", new Fix("pr:owner/repo#41")));
+        run("pick:pr:owner/repo#41", "startTask", Optional.empty());
+        verify(fixes).fix("pr:owner/repo#41");
+        assertThat(authorized).hasValue(1);
+    }
+
+    @Test
+    void asksGoToTheThreadAboutTheCardsItemAndTheReviewerAndPostSendsOnlyTheChosenFindings()
+    {
+        offers("result:" + TURN, option("ask", new CompanionHomeContract.Ask("pr:owner/repo#58", ImmutableList.of("finished:" + TURN), Optional.of("pr:owner/repo#58"))),
+                option("finding.ask:F-1", new CompanionHomeContract.AskFinding("review", "finding-1", 2)),
+                option("finding.resolve:F-1", new CompanionHomeContract.ResolveFinding("review", "finding-1", 4, true)),
+                option("postFindings", new CompanionHomeContract.Findings("review", ImmutableList.of("F-1", "F-2", "F-3"), false)));
+        when(threads.open("pr:owner/repo#58")).thenReturn("4f6c2f0e-6f1d-4b8e-9d3a-1c2b3d4e5f60");
+        assertThatThrownBy(() -> run("result:" + TURN, "ask", Optional.empty())).hasMessage("Write it first");
+        Outcome asked = run("result:" + TURN, "ask", Optional.of("Why only the recent ones?"));
+        assertThat(asked.result().kind()).isEqualTo("assistantMessage");
+        assertThat(asked.result().id()).isEqualTo("4f6c2f0e-6f1d-4b8e-9d3a-1c2b3d4e5f60");
+        verify(assistant).send(eq("4f6c2f0e-6f1d-4b8e-9d3a-1c2b3d4e5f60"), eq("Why only the recent ones?"), eq(ImmutableList.of("finished:" + TURN)),
+                eq(Optional.of("pr:owner/repo#58")), eq("companion:key"), any());
+
+        run("result:" + TURN, "finding.ask:F-1", Optional.of("Is 20 s the timeout everywhere?"));
+        verify(reviewFindings).ask("review", Optional.of("finding-1"), Optional.empty(), 2, "Is 20 s the timeout everywhere?", "companion:key");
+        run("result:" + TURN, "finding.resolve:F-1", Optional.empty());
+        verify(reviewFindings).resolveFinding("review", "finding-1", 4, "");
+        verify(log, never()).record(any());
+
+        run("result:" + TURN, "postFindings", Optional.empty(), ImmutableList.of("F-3", "F-1", "F-9"));
+        verify(findings).post(AgendaRefs.review("review"), ImmutableList.of("F-1", "F-3"));
+    }
+
+    @Test
+    void ratesTheDayAndLogsEachDecisionButTheRating()
+    {
+        offers("day:2026-11-10", option("worth.up", new Rate(Optional.of(true))));
+        run("day:2026-11-10", "worth.up", Optional.empty());
+        verify(agenda).rate(Optional.of(true));
+        verify(log, never()).record(any());
+
+        offers("pick:issue:owner/repo#61", option("tomorrow", new Mark(ImmutableList.of("issue:owner/repo#61"), Optional.of(AgendaDay.Mark.TOMORROW))));
+        when(home.logged("pick:issue:owner/repo#61")).thenReturn(Optional.of(new CompanionHomeReader.Logged("Manifest reads time out", "owner/repo#61",
+                ImmutableList.of("Start", "tomorrow", "Less like this"))));
+        run("pick:issue:owner/repo#61", "tomorrow", Optional.empty());
+        ArgumentCaptor<HomeDecision> logged = ArgumentCaptor.forClass(HomeDecision.class);
+        verify(log).record(logged.capture());
+        assertThat(logged.getValue().source()).isEqualTo(HomeDecision.Source.PHONE);
+        assertThat(logged.getValue().option()).contains("tomorrow");
+        assertThat(logged.getValue().tone()).isEqualTo("neutral");
+        assertThat(logged.getValue().chosen()).contains(1);
+        assertThat(logged.getValue().outcome()).isEqualTo("Done tomorrow");
+    }
+
+    @Test
+    void dismissKeepsACardOffHomeAndStopEndsOnlyTheRunningTurn()
+    {
+        offers("notice:stuck:1", option("dismiss", new Hide("notice:stuck:1", true)), option("stop", new StopTurn(TASK, TURN)));
+        run("notice:stuck:1", "dismiss", Optional.empty());
+        verify(home).setHidden("notice:stuck:1", true);
+        AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(turn.taskId()).thenReturn(TaskId.valueOf(TASK));
+        when(turn.id()).thenReturn(TurnId.valueOf(TURN));
+        when(turn.state()).thenReturn(TurnState.COMPLETED);
+        when(turns.get(TurnId.valueOf(TURN))).thenReturn(turn);
+        assertThatThrownBy(() -> run("notice:stuck:1", "stop", Optional.empty())).hasMessage("That turn is no longer running");
+        when(turn.state()).thenReturn(TurnState.RUNNING);
+        run("notice:stuck:1", "stop", Optional.empty());
+        verify(turns).cancel(TurnId.valueOf(TURN));
+    }
+
+    @Test
+    void restartStopsTheStuckTurnThenGoesOnAsByteQuayOnceItEnded()
+    {
+        AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(turn.taskId()).thenReturn(TaskId.valueOf(TASK));
+        when(turn.id()).thenReturn(TurnId.valueOf(TURN));
+        // Running when the tap arrives, then stopped by the cancel.
+        when(turn.state()).thenReturn(TurnState.RUNNING, TurnState.CANCELLED);
+        when(turns.get(TurnId.valueOf(TURN))).thenReturn(turn);
+        when(tasks.find(TaskId.valueOf(TASK))).thenReturn(Optional.of(created(TaskId.valueOf(TASK), Optional.of("workspace"), true, "Task", AgentLaneId.CODEX_CLI,
+                RepositoryIdentity.valueOf("owner/repo"), Path.of("/tmp/task-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW)));
+        String words = "Continue where you left off; the last step had no output for 22 min.";
+        offers("notice:stuck:1", option("restart", new Restart(TASK, TURN, words)));
+
+        assertThat(run("notice:stuck:1", "restart", Optional.empty()).message()).isEqualTo("Done restart");
+        verify(turns).cancel(TurnId.valueOf(TURN));
+        ArgumentCaptor<StartAgentTurnCommand> follow = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turns, timeout(5000)).start(follow.capture());
+        assertThat(follow.getValue().message()).isEqualTo(words);
+        assertThat(follow.getValue().idempotencyKey()).isEqualTo(AgentTurn.ASSISTANT_CONTINUATION_PREFIX + TURN);
+        assertThat(authorized).hasValue(1);
+    }
+
+    @Test
+    void writesOnThePullRequestFromItsHeadAsReadAgain()
+    {
+        PullRequestRead route = mock(PullRequestRead.class, withSettings().mockMaker(MockMakers.INLINE));
+        PullRequestDetail detail = mock(PullRequestDetail.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(detail.state()).thenReturn("open");
+        when(detail.draft()).thenReturn(true);
+        when(detail.headSha()).thenReturn("a".repeat(40));
+        when(pulls.prepareRead("workspace", "owner/repo", 58)).thenReturn(route);
+        when(pulls.refreshForAction(route)).thenReturn(detail);
+        offers("result:" + TURN, option("markReady", new Pull("markReady", "workspace", "owner/repo", 58, Optional.empty())),
+                option("rebase", new Pull("rebase", "workspace", "owner/repo", 58, Optional.empty())));
+        run("result:" + TURN, "markReady", Optional.empty());
+        verify(pulls).markReadyForReview(route);
+        run("result:" + TURN, "rebase", Optional.empty());
+        verify(pulls).updateBranch(route, "a".repeat(40), true);
+        when(detail.draft()).thenReturn(false);
+        assertThatThrownBy(() -> run("result:" + TURN, "markReady", Optional.empty())).hasMessage("It's already ready for review");
+        verify(pulls, never()).markDraft(any());
+
+        when(pulls.prepareRead("workspace", "owner/repo", 41)).thenReturn(route);
+        offers("pick:pr:owner/repo#41", option("resolve:881", new ResolveThread("workspace", "owner/repo", 41, 881, true)));
+        run("pick:pr:owner/repo#41", "resolve:881", Optional.empty());
+        verify(pulls).setReviewThreadResolved(route, 881, true);
+        offers("pick:pr:owner/repo#41", option("reply", new ReplyInThread("workspace", "owner/repo", 41, 881, Optional.of("Yes, cap them at three."))));
+        run("pick:pr:owner/repo#41", "reply", Optional.of("Yes, cap them at five."));
+        verify(pulls).replyToReviewComment(route, 881, "Yes, cap them at five.");
+
+        offers("result:" + TURN, option("requestReview:riley", new RequestReview("workspace", "owner/repo", 58, "riley", true)));
+        run("result:" + TURN, "requestReview:riley", Optional.empty());
+        verify(pulls).updateReviewerRequest(route, "riley", true);
+    }
+
+    private Outcome run(String card, String option, Optional<String> text)
+    {
+        return run(card, option, text, ImmutableList.of());
+    }
+
+    private Outcome run(String card, String option, Optional<String> text, List<String> findings)
+    {
+        return actions.run(new HomeAction(card, option, text, findings), "companion:key", authorized::incrementAndGet, words);
+    }
+
+    private void offers(String card, Option... options)
+    {
+        when(home.offered(card)).thenReturn(Optional.of(ImmutableList.copyOf(options)));
+    }
+
+    private static Option option(String id, Act act)
+    {
+        return new Option(id, id, "Done " + id, Optional.empty(), false, Optional.of(act));
+    }
+
+    private void pending(List<ProviderApprovalRequest.Decision> offered)
+    {
+        ApprovalRequest request = new ApprovalRequest(ApprovalId.valueOf(APPROVAL), TaskId.valueOf(TASK), TurnId.valueOf(TURN), card(offered), NOW.minusSeconds(60));
+        when(approvals.find(ApprovalId.valueOf(APPROVAL))).thenReturn(Optional.of(AgentApproval.pending(request)));
+    }
+
+    private static ProviderApprovalRequest card(List<ProviderApprovalRequest.Decision> offered)
+    {
+        ProviderApprovalRequest card = mock(ProviderApprovalRequest.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(card.availableDecisions()).thenReturn(offered);
+        return card;
+    }
+}

@@ -1,0 +1,500 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.app.companion;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.core.domain.CompanionRequest;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import static com.google.common.base.Preconditions.checkArgument;
+import static io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.base64;
+import static java.util.Objects.requireNonNull;
+
+/** The exact, versioned remote command wire; opaque names never select credentials or filesystem paths. */
+public final class CompanionRequestContract
+{
+    public static final String MESSAGE_PREFIX = "companion:";
+    static final long DAY = 86_400_000;
+    static final long SHORT_LIFETIME = 300_000;
+    static final long RECEIPT_LIFETIME = 30 * DAY;
+    /** iCloud keeps a settled receipt this long, or renews a protected one by it; the phone keeps its own copy for RECEIPT_LIFETIME. */
+    static final long CLOUD_RECEIPT_LIFETIME = 3 * DAY;
+    /** A sign-in hand-over opens only with the one-time key its phone holds while it waits. */
+    static final long SIGN_IN_RECEIPT_LIFETIME = 3_600_000;
+    /** Even an outcome that stays unknown leaves once untouched this long, and its receipt with its last lease. */
+    static final long HARD_LIFETIME = 90 * DAY;
+
+    private CompanionRequestContract() {}
+
+    public record SignedRequest(String payload, String signature)
+    {
+        public SignedRequest
+        {
+            base64(payload, 96 * 1024);
+            base64(signature, 128);
+        }
+    }
+
+    public record Authorization(int version, @JsonProperty("grantID") String grantId, String request)
+    {
+        public Authorization
+        {
+            checkArgument(version == 1, "Unsupported request authorization");
+            grantId = uuid(grantId);
+            base64(request, 64 * 1024);
+        }
+    }
+
+    public record Request(int version, @JsonProperty("requestID") String requestId, @JsonProperty("phoneID") String phoneId,
+            @JsonProperty("destinationMacID") String destinationMacId, String accountScope, long createdAt, long expiresAt, Operation operation)
+    {
+        public Request
+        {
+            checkArgument(version == 1, "Unsupported request version");
+            requestId = uuid(requestId);
+            phoneId = uuid(phoneId);
+            destinationMacId = uuid(destinationMacId);
+            checkArgument(accountScope != null && accountScope.matches("[0-9a-f]{64}"), "Invalid account scope");
+            requireNonNull(operation, "operation is null");
+            // A Home answer waits on the phone while its Mac sleeps; the Mac re-derives its card before acting on it.
+            long maximum = operation instanceof AssistantMessage || operation instanceof StartTask || operation instanceof HomeAction ? DAY : SHORT_LIFETIME;
+            checkArgument(createdAt >= 0 && expiresAt <= 253_402_300_799_999L && expiresAt > createdAt && expiresAt - createdAt <= maximum, "Invalid request lifetime");
+            if (operation instanceof ReplyToDecision reply) {
+                checkArgument(expiresAt <= reply.sourceDeadline(), "Request outlives its decision");
+            }
+        }
+
+        void current(long now)
+        {
+            checkArgument(createdAt <= now + 30_000 && now < expiresAt, "Remote request expired or is not yet valid");
+        }
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    @JsonSubTypes({
+            @JsonSubTypes.Type(value = AssistantMessage.class, name = "assistantMessage"),
+            @JsonSubTypes.Type(value = StartTask.class, name = "startTask"),
+            @JsonSubTypes.Type(value = StartWorkItem.class, name = "startWorkItem"),
+            @JsonSubTypes.Type(value = ContinueTask.class, name = "continueTask"),
+            @JsonSubTypes.Type(value = StartReview.class, name = "startReview"),
+            @JsonSubTypes.Type(value = Stop.class, name = "stop"),
+            @JsonSubTypes.Type(value = Steer.class, name = "steer"),
+            @JsonSubTypes.Type(value = ReplyToDecision.class, name = "replyToDecision"),
+            @JsonSubTypes.Type(value = HomeAction.class, name = "homeAction"),
+            @JsonSubTypes.Type(value = ShareSignIn.class, name = "shareSignIn"),
+            @JsonSubTypes.Type(value = OpenTask.class, name = "openTask"),
+            @JsonSubTypes.Type(value = QueueTask.class, name = "queueTask"),
+            @JsonSubTypes.Type(value = SendQueuedNow.class, name = "sendQueuedNow"),
+            @JsonSubTypes.Type(value = RemoveQueued.class, name = "removeQueued"),
+            @JsonSubTypes.Type(value = FindingAction.class, name = "findingAction"),
+            @JsonSubTypes.Type(value = SubmitReview.class, name = "submitReview")})
+    public sealed interface Operation
+            permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision, HomeAction, ShareSignIn, OpenTask, QueueTask,
+            SendQueuedNow, RemoveQueued, FindingAction, SubmitReview {}
+
+    public record AssistantMessage(@JsonProperty("conversationID") String conversationId, String text, AssistantContext context)
+            implements Operation
+    {
+        public AssistantMessage
+        {
+            identifier(conversationId);
+            CompanionRequestContract.text(text, 32 * 1024);
+            requireNonNull(context, "context is null");
+        }
+    }
+
+    public record AssistantContext(@JsonProperty("visible") List<String> visibleReferences, @JsonProperty("onScreen") Optional<String> onScreenReference,
+            List<PullRequestTarget> observedPullRequests)
+    {
+        public AssistantContext
+        {
+            visibleReferences = ImmutableList.copyOf(visibleReferences);
+            requireNonNull(onScreenReference, "onScreenReference is null");
+            observedPullRequests = ImmutableList.copyOf(observedPullRequests);
+            checkArgument(visibleReferences.size() <= 32 && observedPullRequests.size() <= 16, "Too much Assistant context");
+            visibleReferences.forEach(CompanionRequestContract::identifier);
+            onScreenReference.ifPresent(CompanionRequestContract::identifier);
+            checkArgument(observedPullRequests.stream().map(target -> target.workspaceId() + ":" + target.hostingAccountId() + ":" + target.number())
+                    .distinct().count() == observedPullRequests.size(), "Duplicate observed pull request");
+        }
+    }
+
+    public record StartTask(@JsonProperty("workspaceID") String workspaceId, String prompt)
+            implements Operation
+    {
+        public StartTask
+        {
+            identifier(workspaceId);
+            text(prompt, 32 * 1024);
+        }
+    }
+
+    public record PullRequestTarget(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("hostingAccountID") String hostingAccountId,
+            int number, String expectedHead)
+    {
+        public PullRequestTarget
+        {
+            identifier(workspaceId);
+            identifier(hostingAccountId);
+            checkArgument(number > 0 && expectedHead != null && expectedHead.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"), "Invalid pull request target");
+        }
+    }
+
+    public record ContinueTask(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId, long expectedTaskVersion, String text)
+            implements Operation
+    {
+        public ContinueTask
+        {
+            identifier(workspaceId);
+            taskId = uuid(taskId);
+            checkArgument(expectedTaskVersion >= 0, "Invalid task version");
+            CompanionRequestContract.text(text, 32 * 1024);
+        }
+    }
+
+    /** Queues words to run after the task's current turn, as the Mac's Run next does. */
+    public record QueueTask(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId, long expectedTaskVersion, String text)
+            implements Operation
+    {
+        public QueueTask
+        {
+            identifier(workspaceId);
+            taskId = uuid(taskId);
+            checkArgument(expectedTaskVersion >= 0, "Invalid task version");
+            CompanionRequestContract.text(text, 32 * 1024);
+        }
+    }
+
+    /** Sends a queued input into the running turn now, as the Mac's Send now does. */
+    public record SendQueuedNow(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId,
+            @JsonProperty("queuedInputID") String queuedInputId, @JsonProperty("turnID") String turnId)
+            implements Operation
+    {
+        public SendQueuedNow
+        {
+            identifier(workspaceId);
+            taskId = uuid(taskId);
+            queuedInputId = uuid(queuedInputId);
+            turnId = uuid(turnId);
+        }
+    }
+
+    /** Takes a queued input out of the task's queue before it runs. */
+    public record RemoveQueued(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId,
+            @JsonProperty("queuedInputID") String queuedInputId)
+            implements Operation
+    {
+        public RemoveQueued
+        {
+            identifier(workspaceId);
+            taskId = uuid(taskId);
+            queuedInputId = uuid(queuedInputId);
+        }
+    }
+
+    /**
+     * Starts the work item's task at the revision and source the phone showed.
+     *
+     * @param prompt the user's own first message; empty sends the item's usual one
+     */
+    public record StartWorkItem(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("workItemID") String workItemId,
+            @JsonProperty(value = "expectedRevision", required = true) long expectedRevision, CompanionWorkItemContract.Source source, Optional<String> prompt)
+            implements Operation
+    {
+        public StartWorkItem
+        {
+            identifier(workspaceId);
+            identifier(workItemId);
+            checkArgument(expectedRevision >= 0, "Invalid work item revision");
+            requireNonNull(source, "source is null");
+            requireNonNull(prompt, "prompt is null");
+            prompt.ifPresent(value -> text(value, 32 * 1024));
+        }
+    }
+
+    /**
+     * A private review the phone starts at the head it showed.
+     *
+     * @param commits consecutive pull request commits, oldest first, to review instead of the whole change; empty for all of it
+     */
+    public record StartReview(PullRequestTarget target, List<String> commits)
+            implements Operation
+    {
+        public StartReview
+        {
+            requireNonNull(target, "target is null");
+            commits = ImmutableList.copyOf(commits);
+            checkArgument(commits.size() <= 250 && commits.stream().allMatch(sha -> sha.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"))
+                    && commits.stream().distinct().count() == commits.size(), "Invalid review commits");
+        }
+    }
+
+    /**
+     * Acts on one finding of the pull request's private review from its page: {@code add} puts it in the user's review draft and {@code remove}
+     * takes it out, {@code post} sends it now as one comment on its line, {@code ask} asks the reviewer about it, and {@code dismiss} resolves it
+     * on the Mac.
+     *
+     * @param revision the finding's revision the phone showed, which an ask answers
+     * @param version the finding's version the phone showed, which a dismissal guards
+     * @param text the question, for {@code ask} only
+     */
+    public record FindingAction(PullRequestTarget target, @JsonProperty("reviewID") String reviewId, @JsonProperty("findingID") String findingId, String action,
+            int revision, long version, Optional<String> text)
+            implements Operation
+    {
+        public static final Set<String> ACTIONS = ImmutableSet.of("add", "remove", "post", "ask", "dismiss");
+
+        public FindingAction
+        {
+            requireNonNull(target, "target is null");
+            identifier(reviewId);
+            identifier(findingId);
+            checkArgument(action != null && ACTIONS.contains(action), "Invalid finding action");
+            checkArgument(revision >= 0 && version >= 0, "Invalid finding revision");
+            requireNonNull(text, "text is null");
+            checkArgument(text.isPresent() == action.equals("ask"), "Only a question carries text");
+            text.ifPresent(value -> CompanionRequestContract.text(value, 32 * 1024));
+        }
+    }
+
+    /**
+     * Sends the user's review draft as one review on the pull request: the comments in it, with the verdict and words the phone's Review
+     * sheet chose.
+     *
+     * @param reviewId the private review whose findings the draft holds
+     * @param event {@code COMMENT}, {@code APPROVE} or {@code REQUEST_CHANGES}
+     */
+    public record SubmitReview(PullRequestTarget target, @JsonProperty("reviewID") String reviewId, String event, Optional<String> body)
+            implements Operation
+    {
+        public SubmitReview
+        {
+            requireNonNull(target, "target is null");
+            identifier(reviewId);
+            checkArgument(event != null && ImmutableSet.of("COMMENT", "APPROVE", "REQUEST_CHANGES").contains(event), "Invalid review event");
+            requireNonNull(body, "body is null");
+            body.ifPresent(value -> CompanionRequestContract.text(value, 64 * 1024));
+        }
+    }
+
+    /**
+     * Takes one option of a card the phone's Home showed, once its hold on the phone ended. The Mac reads the card again and refuses an
+     * option it no longer offers.
+     *
+     * @param card the card, pick, row or day id the Home read issued
+     * @param text the phone user's own words: an answer, or a question about the card or one of its findings
+     * @param findings the findings a review card's Post sends, by their labels
+     */
+    public record HomeAction(String card, String option, Optional<String> text, List<String> findings)
+            implements Operation
+    {
+        public HomeAction
+        {
+            identifier(card);
+            checkArgument(option != null && option.matches("[a-zA-Z0-9_.:-]{1,64}"), "Invalid card option");
+            requireNonNull(text, "text is null");
+            text.ifPresent(value -> CompanionRequestContract.text(value, 32 * 1024));
+            findings = ImmutableList.copyOf(findings);
+            checkArgument(findings.size() <= 10 && findings.stream().allMatch(label -> label.matches("[a-zA-Z0-9_.:-]{1,64}")), "Invalid findings");
+        }
+    }
+
+    /**
+     * Asks for this Mac's sign-ins on one host, sealed so only the asking phone can open them; other hosts' tokens stay here.
+     *
+     * @param publicKey the phone's one-time P-256 key-agreement key, as base64 X.509 DER
+     * @param provider {@code GITHUB} or {@code GITLAB}
+     */
+    public record ShareSignIn(String publicKey, String provider)
+            implements Operation
+    {
+        public ShareSignIn
+        {
+            CompanionPairingService.publicKey(publicKey);
+            checkArgument("GITHUB".equals(provider) || "GITLAB".equals(provider), "Invalid hosting provider");
+        }
+    }
+
+    /** Brings a task up on this Mac's screen; the desktop opens it once the receipt says the Mac accepted the request. */
+    public record OpenTask(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId)
+            implements Operation
+    {
+        public OpenTask
+        {
+            identifier(workspaceId);
+            uuid(taskId);
+        }
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    @JsonSubTypes({@JsonSubTypes.Type(value = TaskTarget.class, name = "task"), @JsonSubTypes.Type(value = ReplyTarget.class, name = "assistantReply")})
+    public sealed interface ExecutionTarget
+            permits TaskTarget, ReplyTarget {}
+
+    public record TaskTarget(@JsonProperty("taskID") String taskId, @JsonProperty("turnID") String turnId)
+            implements ExecutionTarget
+    {
+        public TaskTarget
+        {
+            identifier(taskId);
+            identifier(turnId);
+        }
+    }
+
+    public record ReplyTarget(@JsonProperty("conversationID") String conversationId, @JsonProperty("replyID") String replyId)
+            implements ExecutionTarget
+    {
+        public ReplyTarget
+        {
+            identifier(conversationId);
+            identifier(replyId);
+        }
+    }
+
+    public record Stop(ExecutionTarget target)
+            implements Operation
+    {
+        public Stop
+        {
+            requireNonNull(target, "target is null");
+        }
+    }
+
+    public record Steer(ExecutionTarget target, String text)
+            implements Operation
+    {
+        public Steer
+        {
+            requireNonNull(target, "target is null");
+            CompanionRequestContract.text(text, 32 * 1024);
+        }
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    @JsonSubTypes({@JsonSubTypes.Type(value = ApprovalAnswer.class, name = "approval"), @JsonSubTypes.Type(value = QuestionAnswer.class, name = "question")})
+    public sealed interface DecisionAnswer
+            permits ApprovalAnswer, QuestionAnswer {}
+
+    public record ApprovalAnswer(String decision)
+            implements DecisionAnswer
+    {
+        public ApprovalAnswer
+        {
+            checkArgument(ImmutableList.of("allowOnce", "deny").contains(decision), "Unsupported decision");
+        }
+    }
+
+    public record QuestionAnswer(Map<String, String> answers)
+            implements DecisionAnswer
+    {
+        public QuestionAnswer
+        {
+            answers = ImmutableMap.copyOf(answers);
+            checkArgument(!answers.isEmpty() && answers.size() <= 16, "Invalid question count");
+            answers.keySet().forEach(CompanionRequestContract::identifier);
+            checkArgument(answers.values().stream().mapToLong(value -> value.getBytes(StandardCharsets.UTF_8).length).sum() <= 32 * 1024, "Answers are too large");
+        }
+    }
+
+    public record ReplyToDecision(@JsonProperty("decisionID") String decisionId, @JsonProperty("taskID") String taskId, @JsonProperty("turnID") String turnId,
+            long sourceDeadline, DecisionAnswer answer)
+            implements Operation
+    {
+        public ReplyToDecision
+        {
+            identifier(decisionId);
+            identifier(taskId);
+            identifier(turnId);
+            checkArgument(sourceDeadline > 0, "Invalid decision deadline");
+            requireNonNull(answer, "answer is null");
+        }
+    }
+
+    /**
+     * What a request produced, as the phone sees it.
+     *
+     * @param sealed this Mac's sign-ins, sealed to the phone's one-time key; only a sign-in hand-over has it
+     */
+    public record Result(String kind, String id, @JsonProperty("workspaceID") Optional<String> workspaceId,
+            @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<String> sealed)
+    {
+        static Result of(CompanionRequest.Result result)
+        {
+            return new Result(result.kind(), result.id(), result.workspaceId(), result.sealed());
+        }
+    }
+
+    public record Receipt(int version, @JsonProperty("requestID") String requestId, @JsonProperty("grantID") String grantId,
+            @JsonProperty("phoneID") String phoneId, @JsonProperty("macID") String macId, String accountScope, String wireHash, long requestExpiresAt,
+            long revision, String status, boolean protectedOutcome, String message, long acceptedAt, long updatedAt, long expiresAt, Optional<Result> result) {}
+
+    public record Acknowledgement(@JsonProperty("requestID") String requestId, long revision, long expiresAt, String wireHash)
+    {
+        public Acknowledgement
+        {
+            requestId = uuid(requestId);
+            checkArgument(revision > 0 && expiresAt > 0 && wireHash != null && wireHash.matches("[0-9a-f]{64}"), "Invalid receipt acknowledgement");
+        }
+    }
+
+    public record Acknowledgements(List<Acknowledgement> acknowledgements)
+    {
+        public Acknowledgements
+        {
+            acknowledgements = ImmutableList.copyOf(acknowledgements);
+            checkArgument(acknowledgements.size() <= 32, "Too many receipt acknowledgements");
+        }
+    }
+
+    public record Acknowledged(int acknowledged) {}
+
+    public record Receipts(int version, List<Receipt> receipts, boolean truncated)
+    {
+        public Receipts
+        {
+            receipts = ImmutableList.copyOf(receipts);
+        }
+    }
+
+    static String uuid(String value)
+    {
+        checkArgument(value != null && value.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"), "Invalid request identifier");
+        return UUID.fromString(value).toString();
+    }
+
+    static void identifier(String value)
+    {
+        checkArgument(value != null && !value.isBlank() && value.codePoints().noneMatch(point -> Character.isISOControl(point) || Character.isWhitespace(point)),
+                "Invalid remote identifier");
+        text(value, 256);
+    }
+
+    static void text(String value, int maximum)
+    {
+        checkArgument(value != null && !value.isBlank() && StandardCharsets.UTF_8.newEncoder().canEncode(value)
+                && value.getBytes(StandardCharsets.UTF_8).length <= maximum, "Remote text is empty or too large");
+    }
+}

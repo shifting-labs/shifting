@@ -5,66 +5,66 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>com.bytequay</groupId>
+        <groupId>io.github.shifting-labs</groupId>
         <artifactId>backend</artifactId>
         <version>0.5.6</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
     <artifactId>app</artifactId>
-    <name>bytequay-app</name>
+    <name>shifting-app</name>
 
     <dependencies>
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>integration-github</artifactId>
             <version>${project.version}</version>
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>integration-gitlab</artifactId>
             <version>${project.version}</version>
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>app-work</artifactId>
             <version>${project.version}</version>
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>integration-jira</artifactId>
             <version>${project.version}</version>
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>integration-google</artifactId>
             <version>${project.version}</version>
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>core</artifactId>
             <version>${project.version}</version>
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>agent-spi</artifactId>
             <version>${project.version}</version>
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>agent-core</artifactId>
             <version>${project.version}</version>
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>persistence-sqlite</artifactId>
             <version>${project.version}</version>
         </dependency>
@@ -81,7 +81,7 @@
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>app-base</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>
@@ -89,7 +89,7 @@
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>app-github</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>
@@ -97,7 +97,7 @@
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>app-git</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>
@@ -105,7 +105,7 @@
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>app-review</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>
@@ -113,7 +113,7 @@
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>app-delivery</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>
@@ -121,7 +121,7 @@
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>app-work</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>
@@ -135,7 +135,7 @@
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>agent-core</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>
@@ -145,7 +145,7 @@
     </dependencies>
 
     <build>
-        <finalName>bytequay-backend</finalName>
+        <finalName>shifting-backend</finalName>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

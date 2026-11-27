@@ -26,7 +26,7 @@ import { APP_BUNDLE_ID, macSigningConfig } from './forge.signing';
 // into the packaged app via packagerConfig.extraResource and spawned
 // at runtime by frontend/src/backendProcess.ts. Repo root is one level
 // up from this config (frontend/forge.config.ts).
-const BACKEND_JAR = join(__dirname, '..', 'backend', 'app', 'target', 'bytequay-backend.jar');
+const BACKEND_JAR = join(__dirname, '..', 'backend', 'app', 'target', 'shifting-backend.jar');
 const IDE_BUNDLE = join(__dirname, 'vendor', 'ide');
 const JAVA_RUNTIME = join(__dirname, 'vendor', 'jre');
 const LAB_RUNTIME = join(__dirname, 'vendor', 'lab');

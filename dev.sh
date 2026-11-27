@@ -68,7 +68,7 @@ cleanup() {
   # any child should be unstuck by now.
   wait 2>/dev/null || true
   if [[ -n "$backend_runtime_dir" ]]; then
-    rm -f "$backend_runtime_dir/bytequay-backend.jar" "$backend_runtime_dir/port"
+    rm -f "$backend_runtime_dir/shifting-backend.jar" "$backend_runtime_dir/port"
     rmdir "$backend_runtime_dir" 2>/dev/null || true
   fi
 }
@@ -172,12 +172,12 @@ if [[ "$reset_data" == true ]]; then
 fi
 # Maven replaces the target JAR during later builds. Keep the running JVM's
 # lazy-loaded classes on an unchanged copy until this dev session exits.
-backend_runtime_dir="$(mktemp -d "${TMPDIR:-/tmp}/bytequay-backend.XXXXXX")" || exit 1
+backend_runtime_dir="$(mktemp -d "${TMPDIR:-/tmp}/shifting-backend.XXXXXX")" || exit 1
 ( cd "$ROOT/backend" \
-    && cp app/target/bytequay-backend.jar "$backend_runtime_dir/bytequay-backend.jar" \
+    && cp app/target/shifting-backend.jar "$backend_runtime_dir/shifting-backend.jar" \
     && BYTEQUAY_BACKEND_PORT_FILE="$backend_runtime_dir/port" exec /usr/bin/perl -MPOSIX -e \
         '$SIG{$_} = "DEFAULT" for qw(INT QUIT); setsid; exec @ARGV or die "$ARGV[0]: $!\n"' \
-        java "${JVM_ARGS[@]}" -jar "$backend_runtime_dir/bytequay-backend.jar" ) &
+        java "${JVM_ARGS[@]}" -jar "$backend_runtime_dir/shifting-backend.jar" ) &
 backend_pid=$!
 pids+=("$backend_pid")
 

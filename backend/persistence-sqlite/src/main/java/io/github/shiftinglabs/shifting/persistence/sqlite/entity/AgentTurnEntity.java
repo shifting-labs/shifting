@@ -1,0 +1,233 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.persistence.sqlite.entity;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload.PlanItem;
+import io.github.shiftinglabs.shifting.agent.core.AgentStorageException;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
+import io.github.shiftinglabs.shifting.agent.core.DevelopmentTurnOrigin;
+import io.github.shiftinglabs.shifting.agent.core.TaskId;
+import io.github.shiftinglabs.shifting.agent.core.TurnId;
+import io.github.shiftinglabs.shifting.agent.core.TurnMemory;
+import io.github.shiftinglabs.shifting.agent.core.TurnState;
+import io.github.shiftinglabs.shifting.agent.core.TurnSubagents;
+import io.github.shiftinglabs.shifting.agent.spi.AgentTurnFailureKind;
+import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
+import io.github.shiftinglabs.shifting.agent.spi.ProviderTurnRef;
+import io.github.shiftinglabs.shifting.persistence.sqlite.converter.DevelopmentResultReportConverter;
+import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
+import lombok.Getter;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+import static io.github.shiftinglabs.shifting.persistence.sqlite.entity.JsonGuard.AGENT;
+
+@Entity
+@Table(name = "agent_turn", uniqueConstraints = @UniqueConstraint(columnNames = {"task_id", "idempotency_key"}),
+        indexes = @Index(name = "idx_agent_turn_task_created", columnList = "task_id,created_at,id"))
+public class AgentTurnEntity
+        extends AssignedIdEntity<String>
+{
+    private static final TypeReference<List<PlanItem>> PLAN = new TypeReference<>() {};
+    private static final TypeReference<List<String>> GUIDELINES = new TypeReference<>() {};
+    private static final TypeReference<List<TurnMemory>> MEMORIES = new TypeReference<>() {};
+
+    @Id
+    @Getter(onMethod_ = @Override)
+    private String id;
+
+    @Column(name = "task_id", nullable = false)
+    private String taskId;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(
+            name = "task_id",
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "agent_turn_task_fk"))
+    private AgentTaskEntity task;
+
+    @Column(name = "idempotency_key", nullable = false)
+    private String idempotencyKey;
+
+    @Column(nullable = false)
+    @Enumerated(EnumType.STRING)
+    private TurnState state;
+
+    @Column(unique = true)
+    private String activeTaskId;
+
+    @Version
+    @Getter
+    private long version;
+
+    @Column(nullable = false)
+    private Instant createdAt;
+
+    private Instant startedAt;
+
+    private Instant endedAt;
+
+    private Instant cancellationRequestedAt;
+
+    private String providerTurnReference;
+
+    private Boolean knownUnsent;
+
+    private String model;
+
+    @Embedded
+    private AgentTurnSettingsColumns settings;
+
+    private String terminalReason;
+
+    @Column(columnDefinition = "TEXT")
+    @Convert(converter = DevelopmentResultReportConverter.class)
+    private DevelopmentResultReport developmentResult;
+
+    @Column(columnDefinition = "TEXT")
+    private String planJson;
+
+    @Column(columnDefinition = "TEXT")
+    private String subagentsJson;
+
+    @Column(columnDefinition = "TEXT")
+    private String guidelinesJson;
+
+    @Column(columnDefinition = "TEXT")
+    private String memoriesJson;
+
+    @Enumerated(EnumType.STRING)
+    private DevelopmentTurnOrigin.Kind developmentOriginKind;
+
+    private String parentUserTurnId;
+
+    // SQLite enum CHECK constraints cannot grow through Hibernate update; newer origins have additive provenance.
+    @Column(name = "refinement_parent_user_turn_id")
+    private String refinementParentUserTurnId;
+
+    @Column(name = "privacy_repair_parent_user_turn_id")
+    private String privacyRepairParentUserTurnId;
+
+    @Enumerated(EnumType.STRING)
+    private AgentTurnFailureKind failureKind;
+
+    @Embedded
+    private AgentMetricsColumns metrics;
+
+    public AgentTurnEntity() {}
+
+    public static AgentTurnEntity fromDomain(AgentTurn turn)
+    {
+        AgentTurnEntity entity = new AgentTurnEntity();
+        entity.id = turn.id().toString();
+        entity.taskId = turn.taskId().toString();
+        entity.version = turn.version();
+        entity.updateFrom(turn);
+        return entity;
+    }
+
+    public void updateFrom(AgentTurn turn)
+    {
+        idempotencyKey = turn.idempotencyKey();
+        state = turn.state();
+        activeTaskId = turn.state().active() ? turn.taskId().toString() : null;
+        createdAt = turn.createdAt();
+        startedAt = turn.startedAt().orElse(null);
+        endedAt = turn.endedAt().orElse(null);
+        cancellationRequestedAt = turn.cancellationRequestedAt().orElse(null);
+        providerTurnReference = turn.providerTurnReference().map(ProviderTurnRef::value).orElse(null);
+        knownUnsent = turn.knownUnsent();
+        model = turn.model().orElse(null);
+        settings = turn.settings().map(AgentTurnSettingsColumns::new).orElse(null);
+        terminalReason = turn.terminalReason().orElse(null);
+        developmentResult = turn.developmentResult().orElse(null);
+        subagentsJson = turn.subagents().map(value -> AGENT.write(value, "turn subagents")).orElse(null);
+        planJson = turn.plan().map(plan -> AGENT.write(plan, "turn plan")).orElse(null);
+        guidelinesJson = turn.guidelines().isEmpty() ? null : AGENT.write(turn.guidelines(), "turn guidelines");
+        memoriesJson = turn.memories().isEmpty() ? null : AGENT.write(turn.memories(), "turn memories");
+        Optional<DevelopmentTurnOrigin> deliveryOrigin = turn.developmentOrigin()
+                .filter(origin -> origin.kind() != DevelopmentTurnOrigin.Kind.REFINE_SUMMARY && origin.kind() != DevelopmentTurnOrigin.Kind.PRIVACY_REPAIR);
+        developmentOriginKind = deliveryOrigin.map(DevelopmentTurnOrigin::kind).orElse(null);
+        parentUserTurnId = deliveryOrigin.map(DevelopmentTurnOrigin::parentUserTurnId).map(TurnId::toString).orElse(null);
+        refinementParentUserTurnId = turn.developmentOrigin().filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.REFINE_SUMMARY)
+                .map(DevelopmentTurnOrigin::parentUserTurnId).map(TurnId::toString).orElse(null);
+        privacyRepairParentUserTurnId = turn.developmentOrigin().filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.PRIVACY_REPAIR)
+                .map(DevelopmentTurnOrigin::parentUserTurnId).map(TurnId::toString).orElse(null);
+        failureKind = turn.failureKind().orElse(null);
+        metrics = new AgentMetricsColumns(turn.metrics());
+    }
+
+    public AgentTurn toDomain()
+    {
+        return new AgentTurn(
+                TurnId.valueOf(id),
+                TaskId.valueOf(taskId),
+                idempotencyKey,
+                state,
+                version,
+                createdAt,
+                Optional.ofNullable(startedAt),
+                Optional.ofNullable(endedAt),
+                Optional.ofNullable(cancellationRequestedAt),
+                Optional.ofNullable(providerTurnReference).map(ProviderTurnRef::new),
+                Boolean.TRUE.equals(knownUnsent),
+                Optional.ofNullable(model),
+                Optional.ofNullable(settings).filter(value -> value.maximumRuntimeMillis() != null).map(AgentTurnSettingsColumns::toDomain),
+                Optional.ofNullable(terminalReason),
+                Optional.ofNullable(failureKind),
+                metrics.toDomain(),
+                Optional.ofNullable(developmentResult),
+                developmentOrigin(),
+                Optional.ofNullable(planJson).map(json -> AGENT.read(json, PLAN, "turn plan")),
+                Optional.ofNullable(subagentsJson).map(json -> AGENT.read(json, TurnSubagents.class, "turn subagents")),
+                Optional.ofNullable(guidelinesJson).map(json -> AGENT.read(json, GUIDELINES, "turn guidelines")).orElse(ImmutableList.of()),
+                Optional.ofNullable(memoriesJson).map(json -> AGENT.read(json, MEMORIES, "turn memories")).orElse(ImmutableList.of()));
+    }
+
+    private Optional<DevelopmentTurnOrigin> developmentOrigin()
+    {
+        if (refinementParentUserTurnId != null) {
+            return Optional.of(new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, TurnId.valueOf(refinementParentUserTurnId)));
+        }
+        if (privacyRepairParentUserTurnId != null) {
+            return Optional.of(new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.PRIVACY_REPAIR, TurnId.valueOf(privacyRepairParentUserTurnId)));
+        }
+        if (developmentOriginKind == null && parentUserTurnId == null) {
+            return Optional.empty();
+        }
+        if (developmentOriginKind == null || parentUserTurnId == null) {
+            throw new AgentStorageException("Stored generated turn origin is incomplete: " + id);
+        }
+        return Optional.of(new DevelopmentTurnOrigin(developmentOriginKind, TurnId.valueOf(parentUserTurnId)));
+    }
+}

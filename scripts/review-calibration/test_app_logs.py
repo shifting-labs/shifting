@@ -13,7 +13,7 @@ NOW = datetime(2026, 10, 22, 12, tzinfo=timezone.utc).timestamp()
 
 
 def line(message, level="WARN", at=NOW - 10, logger="c.b.app.PullRequestService", pid=12):
-    return f"{datetime.fromtimestamp(at, timezone.utc).isoformat()} {level} {pid} --- [bytequay-backend] [main] {logger} : {message}\n"
+    return f"{datetime.fromtimestamp(at, timezone.utc).isoformat()} {level} {pid} --- [shifting-backend] [main] {logger} : {message}\n"
 
 
 def timing(phase, second, task="task-1", turn="turn-1", client="client-1", provider="provider-1", pid=12):
@@ -33,7 +33,7 @@ class TestLogs(unittest.TestCase):
     def test_counts_rotated_errors_and_stack_causes_without_retaining_private_content(self):
         self.save(line("Could not warm PR private/repo#42; retaining cached detail: bearer secret-token") +
                   line("Request failed /Users/alice/private", "ERROR", logger="o.a.c.c.C.[Tomcat].[localhost].[/]") +
-                  "com.bytequay.agent.spi.AgentUnavailableException: secret message\nCaused by: java.lang.OutOfMemoryError: Java heap space\n\tat secret.source(file.java:10)\n")
+                  "io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException: secret message\nCaused by: java.lang.OutOfMemoryError: Java heap space\n\tat secret.source(file.java:10)\n")
         with gzip.open(self.folder / "backend.log.2026-10-22.0.gz", "wt") as stream:
             stream.write(line("SQLITE_BUSY database is locked", "ERROR", NOW - 1000))
             stream.write(line("old timeout secret", "ERROR", NOW - 90000))

@@ -1,0 +1,196 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.app.web;
+
+import io.github.shiftinglabs.shifting.app.agenda.AgendaRecaps;
+import io.github.shiftinglabs.shifting.app.agenda.AgendaSchedule;
+import io.github.shiftinglabs.shifting.app.agenda.AgendaService;
+import io.github.shiftinglabs.shifting.app.agenda.AgendaSettings;
+import io.github.shiftinglabs.shifting.app.agenda.AgendaView;
+import io.github.shiftinglabs.shifting.app.agenda.Lessons;
+import io.github.shiftinglabs.shifting.app.agenda.QueueFixes;
+import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+import static com.google.common.base.Preconditions.checkArgument;
+import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
+import static java.util.Objects.requireNonNull;
+
+@RestController
+@RequestMapping("/api")
+public class AgendaController
+{
+    private final AgendaService agenda;
+    private final AgendaRecaps recaps;
+    private final AgendaSettings settings;
+    private final Lessons lessons;
+    private final QueueFixes fixes;
+
+    public AgendaController(AgendaService agenda, AgendaRecaps recaps, AgendaSettings settings, Lessons lessons, QueueFixes fixes)
+    {
+        this.agenda = requireNonNull(agenda, "agenda is null");
+        this.recaps = requireNonNull(recaps, "recaps is null");
+        this.settings = requireNonNull(settings, "settings is null");
+        this.lessons = requireNonNull(lessons, "lessons is null");
+        this.fixes = requireNonNull(fixes, "fixes is null");
+    }
+
+    @GetMapping("/agenda/today")
+    public AgendaView today(@RequestParam Optional<String> workspaceId)
+    {
+        return agenda.today(workspaceId.filter(value -> !value.isBlank()));
+    }
+
+    @PutMapping("/agenda/today/marks")
+    public AgendaView mark(@RequestBody MarkRequest request)
+    {
+        checkText(request.ref(), "ref");
+        return agenda.mark(request.ref(), request.mark());
+    }
+
+    /** An empty mark clears the user's own, so stored facts decide again. */
+    public record MarkRequest(String ref, Optional<AgendaDay.Mark> mark) {}
+
+    @PostMapping("/agenda/today/start")
+    public AgendaView start(@RequestBody PickRequest request)
+    {
+        checkText(request.ref(), "ref");
+        return agenda.start(request.ref());
+    }
+
+    public record PickRequest(String ref) {}
+
+    @PostMapping("/agenda/today/opened")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void opened(@RequestBody PickRequest request)
+    {
+        checkText(request.ref(), "ref");
+        agenda.opened(request.ref());
+    }
+
+    /** Clears a pick with Got it, until something newer happens on it. */
+    @PostMapping("/agenda/today/got-it")
+    public AgendaView gotIt(@RequestBody PickRequest request)
+    {
+        checkText(request.ref(), "ref");
+        return agenda.gotIt(request.ref());
+    }
+
+    /** Sends the fix of the user's own pull request in the queue to its development task, on the user's click. */
+    @PostMapping("/agenda/today/fix")
+    public AgendaView fix(@RequestBody PickRequest request)
+    {
+        checkText(request.ref(), "ref");
+        return fixes.fix(request.ref());
+    }
+
+    /** Holds an item of the queue until tomorrow, a time, the next push to its pull request, or its checks passing. */
+    @PostMapping("/agenda/today/hold")
+    public AgendaView hold(@RequestBody HoldRequest request)
+    {
+        checkText(request.ref(), "ref");
+        checkText(request.until(), "until");
+        return agenda.hold(request.ref(), request.until(), request.time(), request.pullRef());
+    }
+
+    /**
+     * @param until tomorrow, time, push or checks
+     * @param time when a hold until a time ends
+     * @param pullRef the pull request a notice waits for when held until its next push
+     */
+    public record HoldRequest(String ref, String until, Optional<Instant> time, Optional<String> pullRef) {}
+
+    @GetMapping("/agenda/recap")
+    public AgendaRecaps.Recap recap()
+    {
+        return recaps.recap();
+    }
+
+    @PutMapping("/agenda/today/worth")
+    public AgendaRecaps.Recap rate(@RequestBody WorthRequest request)
+    {
+        agenda.rate(request.worth());
+        return recaps.recap();
+    }
+
+    /** An empty answer takes the rating back. */
+    public record WorthRequest(Optional<Boolean> worth) {}
+
+    @PutMapping("/agenda/today/lesson")
+    public Lessons.Draft lesson(@RequestBody LessonRequest request)
+    {
+        return request.keep() ? lessons.keep(request.text().orElse("")) : lessons.discard();
+    }
+
+    /** Keeps today's drafted lesson in the words given, or discards it. */
+    public record LessonRequest(boolean keep, Optional<String> text) {}
+
+    @GetMapping("/agenda/picks")
+    public AgendaService.PicksView picks()
+    {
+        return agenda.picksView();
+    }
+
+    @PutMapping("/agenda/picks")
+    public AgendaService.PicksView savePicks(@RequestBody PicksRequest request)
+    {
+        return agenda.savePicks(request.pinned(), request.muted(), request.personalized());
+    }
+
+    public record PicksRequest(List<String> pinned, List<String> muted, boolean personalized)
+    {
+        public PicksRequest
+        {
+            checkArgument(pinned != null && muted != null, "pinned and muted are required");
+        }
+    }
+
+    @DeleteMapping("/agenda/picks/less")
+    public AgendaService.PicksView undoLess(@RequestParam String ref)
+    {
+        checkText(ref, "ref");
+        return agenda.undoLess(ref);
+    }
+
+    @PostMapping("/agenda/picks/reset")
+    public AgendaService.PicksView resetPicks()
+    {
+        return agenda.resetPicks();
+    }
+
+    @GetMapping("/settings/agenda")
+    public AgendaSchedule schedule()
+    {
+        return settings.schedule();
+    }
+
+    @PutMapping("/settings/agenda")
+    public AgendaSchedule saveSchedule(@RequestBody AgendaSchedule schedule)
+    {
+        return settings.save(schedule);
+    }
+}

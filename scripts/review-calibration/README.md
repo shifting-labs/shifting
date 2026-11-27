@@ -495,7 +495,7 @@ windows, its GPU process and its other helpers; the Java backend; the agent
 command lines the backend starts; and the commands they run. It knows the app
 by its program, the packaged ByteQuay or Electron started from a ByteQuay
 checkout with `.` (a browser test's Electron runs a script of its own), and the
-backend by `bytequay-backend.jar`, and it counts everything they started. A
+backend by `shifting-backend.jar`, and it counts everything they started. A
 process's program and arguments only tell the parts apart and are not kept.
 They are read again whenever a process turns into another program: `dev.sh`
 starts the backend as a copy of itself that copies the built JAR and then

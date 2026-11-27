@@ -1,0 +1,202 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.app.companion;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.app.companion.CompanionAssistantContract.Proposal;
+import io.github.shiftinglabs.shifting.app.companion.CompanionAssistantContract.Reference;
+import io.github.shiftinglabs.shifting.app.companion.CompanionAssistantContract.Report;
+import io.github.shiftinglabs.shifting.app.companion.CompanionAssistantContract.Result;
+
+import java.util.List;
+import java.util.Optional;
+
+/** Display-only cached data. The Mac and account that signed a projection supply its outer scope. */
+public final class CompanionReadContract
+{
+    private CompanionReadContract() {}
+
+    public record Catalog(int version, long generatedAt, List<Workspace> workspaces, List<Circle> circles, boolean truncated)
+    {
+        public Catalog
+        {
+            workspaces = ImmutableList.copyOf(workspaces);
+            circles = ImmutableList.copyOf(circles);
+        }
+    }
+
+    /** The hosting login lets the phone match a sign-in for that account: one made on the phone, or one this Mac handed over on request. */
+    public record Workspace(String id, String name, String repository, boolean watched, @JsonProperty("hostingAccountID") Optional<Long> hostingAccountId,
+            @JsonProperty("hostingRepositoryID") Optional<Long> hostingRepositoryId, String provider, String serverHost, Optional<Long> lastMetadataSyncAt,
+            Optional<String> hostingLogin) {}
+
+    public record Circle(String id, @JsonProperty("hostingAccountID") long hostingAccountId, String provider, String serverHost, String name,
+            List<String> repositories, List<String> memberLogins, Optional<String> hostingLogin)
+    {
+        public Circle
+        {
+            repositories = ImmutableList.copyOf(repositories);
+            memberLogins = ImmutableList.copyOf(memberLogins);
+        }
+    }
+
+    /**
+     * A Jira ticket as the Mac last saved it, for the phone's item sheet: no Jira call, and nothing the Mac did not already store.
+     *
+     * @param category the status category: new, indeterminate or done
+     * @param comments the newest last
+     */
+    public record JiraTicket(int version, long generatedAt, @JsonProperty("cloudID") String cloudId, @JsonProperty("issueID") String issueId, String key, String url,
+            String title, String status, String category, Optional<Person> reporter, Optional<Person> assignee, Optional<String> priority, String description,
+            List<JiraComment> comments, long updatedAt)
+    {
+        public JiraTicket
+        {
+            comments = ImmutableList.copyOf(comments);
+        }
+    }
+
+    public record Person(String name) {}
+
+    public record JiraComment(String author, String body, long at) {}
+
+    /** A private review's findings for one pull request head; no investigation, source file contents, or tool logs cross this boundary. */
+    public record Review(int version, long generatedAt, String workspaceID, long hostingAccountID, long hostingRepositoryID, int number, String expectedHead,
+            Optional<Long> validatedAt, boolean stale, int page, int pageSize, Optional<ReviewSummary> review, List<Finding> findings, boolean hasNext, boolean truncated)
+    {
+        public Review
+        {
+            findings = ImmutableList.copyOf(findings);
+        }
+    }
+
+    public record ReviewSummary(String id, String state, String taskID, long updatedAt, Optional<String> observedHead, boolean active, Optional<String> runState) {}
+
+    /**
+     * One private review finding as the phone's card shows it.
+     *
+     * @param code the first line of code the finding is about, trimmed
+     */
+    /**
+     * A finding as the phone's PR page shows it.
+     *
+     * @param revision what an ask answers, and {@code version} what a dismissal guards
+     * @param draft where it stands in the user's review draft: {@code included}, {@code sending}, {@code posted} or {@code uncertain}
+     * @param messages the user's questions about it and the reviewer's answers, the latest last
+     * @param replying the reviewer is answering the last question
+     */
+    public record Finding(String id, String title, String body, Optional<String> severity, String state, String validatedHead, boolean outdated,
+            Optional<String> path, Optional<String> side, Optional<Integer> startLine, Optional<Integer> endLine, Optional<String> code, boolean truncated,
+            int revision, long version, Optional<String> draft, List<CompanionHomeContract.Message> messages, boolean replying)
+    {
+        public Finding
+        {
+            messages = ImmutableList.copyOf(messages);
+        }
+    }
+
+    public record Conversations(int version, long generatedAt, List<Conversation> conversations, boolean truncated)
+    {
+        public Conversations
+        {
+            conversations = ImmutableList.copyOf(conversations);
+        }
+    }
+
+    public record Conversation(String id, String title, long updatedAt, long expiresAt, @JsonProperty("runningReplyID") Optional<String> runningReplyId) {}
+
+    public record Messages(int version, long generatedAt, Conversation conversation, List<Message> messages, boolean truncated)
+    {
+        public Messages
+        {
+            messages = ImmutableList.copyOf(messages);
+        }
+    }
+
+    public record Message(String id, String kind, String text, long at, boolean truncated, Optional<Navigation> navigation, List<Reference> references,
+            Optional<Proposal> proposal, Optional<Result> result, Optional<Report> report)
+    {
+        public Message
+        {
+            references = ImmutableList.copyOf(references);
+        }
+    }
+
+    public record Navigation(@JsonProperty("requestID") String requestId, @JsonProperty("grantID") String grantId, @JsonProperty("phoneID") String phoneId,
+            @JsonProperty("macID") String macId, String accountScope, NavigationTarget target) {}
+
+    public record NavigationTarget(String kind, Optional<String> page, @JsonProperty("workspaceID") Optional<String> workspaceId, Optional<String> section,
+            @JsonProperty("taskID") Optional<String> taskId, @JsonProperty("hostingAccountID") Optional<Long> hostingAccountId,
+            @JsonProperty("hostingRepositoryID") Optional<Long> hostingRepositoryId, Optional<Integer> number) {}
+
+    public record WorkItems(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId, List<WorkItem> workItems, boolean truncated)
+    {
+        public WorkItems
+        {
+            workItems = ImmutableList.copyOf(workItems);
+        }
+    }
+
+    /**
+     * A work item row.
+     *
+     * @param source github, gitlab, jira or local; ref, author, labels and comments are what its stored issue or cached ticket says
+     */
+    public record WorkItem(String id, String title, String kind, String state, String priority, long revision, long updatedAt,
+            @JsonProperty("taskIDs") List<String> taskIds, boolean truncated, String source, Optional<String> ref, Optional<String> author, List<String> labels,
+            Optional<Integer> comments)
+    {
+        public WorkItem
+        {
+            taskIds = ImmutableList.copyOf(taskIds);
+            labels = ImmutableList.copyOf(labels);
+        }
+    }
+
+    public record TaskResults(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId, List<TaskResult> results, boolean truncated)
+    {
+        public TaskResults
+        {
+            results = ImmutableList.copyOf(results);
+        }
+    }
+
+    public record TaskResult(@JsonProperty("taskID") String taskId, String title, String state, @JsonProperty("turnID") Optional<String> turnId,
+            Optional<String> text, long updatedAt, long expiresAt, Optional<Long> cardExpiresAt, Optional<Boolean> readyForDelivery, boolean truncated) {}
+
+    /**
+     * A page of the open tasks the Mac's snapshot leaves out, newest first.
+     *
+     * @param search words a task's title or repository has, matched across every open task before paging
+     * @param total how many tasks match, on every page
+     */
+    public record OpenTasks(int version, long generatedAt, int page, int pageSize, Optional<String> search, List<OpenTask> tasks, int total, boolean hasNext,
+            boolean truncated)
+    {
+        public OpenTasks
+        {
+            tasks = ImmutableList.copyOf(tasks);
+        }
+    }
+
+    /**
+     * An open task as its row shows it.
+     *
+     * @param line what it last did, such as "Stopped after 2 of 3 steps" or "Draft PR owner/repo#58"
+     * @param at when it last did something, which the row shows as its age
+     */
+    public record OpenTask(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId, String title, String repository, String agent,
+            String line, long at) {}
+}

@@ -16,7 +16,7 @@ CPU_CORES = 0.5
 PROCESS = "../shifting-codej/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/process/impl/DefaultProcessSupervisor.java"
 TARGETS = {
     "app": ("Desktop", ("app", "window", "gpu", "helpers"), "frontend/src/main.ts"),
-    "backend": ("Backend", ("backend",), "backend/agent-core/src/main/java/com/bytequay/agent/core/impl/AgentRuntimeRegistry.java"),
+    "backend": ("Backend", ("backend",), "backend/agent-core/src/main/java/io/github/shiftinglabs/shifting/agent/core/impl/AgentRuntimeRegistry.java"),
 }
 
 

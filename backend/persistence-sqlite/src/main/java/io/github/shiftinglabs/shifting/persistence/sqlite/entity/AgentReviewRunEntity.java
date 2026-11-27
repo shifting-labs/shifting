@@ -1,0 +1,212 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.persistence.sqlite.entity;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.core.domain.DiffFile;
+import io.github.shiftinglabs.shifting.core.review.ReviewCandidateCheck;
+import io.github.shiftinglabs.shifting.core.review.ReviewCommit;
+import io.github.shiftinglabs.shifting.core.review.ReviewCoverage;
+import io.github.shiftinglabs.shifting.core.review.ReviewEvidence;
+import io.github.shiftinglabs.shifting.core.review.ReviewInvestigation;
+import io.github.shiftinglabs.shifting.core.review.ReviewOperation;
+import io.github.shiftinglabs.shifting.core.review.ReviewRun;
+import io.github.shiftinglabs.shifting.core.review.ReviewStep;
+import io.github.shiftinglabs.shifting.core.review.ReviewSummary;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import lombok.Getter;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static io.github.shiftinglabs.shifting.persistence.sqlite.entity.JsonGuard.REVIEW;
+
+@Entity
+@Table(name = "agent_review_run", indexes = @Index(name = "idx_agent_review_run_review_ordinal", columnList = "review_id, ordinal"))
+public class AgentReviewRunEntity
+        extends AssignedIdEntity<String>
+{
+    private static final TypeReference<List<ReviewCommit>> COMMITS = new TypeReference<>() {};
+    private static final TypeReference<List<DiffFile>> DIFF = new TypeReference<>() {};
+    private static final TypeReference<List<ReviewStep>> STEPS = new TypeReference<>() {};
+    private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
+    private static final TypeReference<Map<String, ReviewOperation>> OPERATIONS = new TypeReference<>() {};
+    private static final TypeReference<Map<String, ReviewEvidence>> EVIDENCE = new TypeReference<>() {};
+    private static final TypeReference<List<ReviewCandidateCheck>> CHECKS = new TypeReference<>() {};
+
+    @Id
+    @Getter(onMethod_ = @Override)
+    private String id;
+
+    @Column(name = "review_id", nullable = false)
+    private String reviewId;
+
+    @Column(nullable = false)
+    private int ordinal;
+
+    @Column(nullable = false)
+    @Enumerated(EnumType.STRING)
+    private ReviewRun.Scope scope;
+
+    @Column(name = "base_ref", nullable = false)
+    private String baseRef;
+
+    @Column(name = "base_sha", nullable = false)
+    private String baseSha;
+
+    @Column(name = "merge_base_sha", nullable = false)
+    private String mergeBaseSha;
+
+    @Column(name = "head_sha", nullable = false)
+    private String headSha;
+
+    @Column(name = "worktree_tree_sha")
+    private String worktreeTreeSha;
+
+    @Column(name = "prior_head_sha")
+    private String priorHeadSha;
+
+    @Column(name = "commits_json", nullable = false, columnDefinition = "TEXT")
+    private String commitsJson;
+
+    @Column(name = "diff_json", nullable = false, columnDefinition = "TEXT")
+    private String diffJson;
+
+    @Column(name = "turn_ids_json", nullable = false, columnDefinition = "TEXT")
+    private String turnIdsJson;
+
+    @Column(nullable = false)
+    @Enumerated(EnumType.STRING)
+    private ReviewRun.State state;
+
+    @Column(name = "summary_json", columnDefinition = "TEXT")
+    private String summaryJson;
+
+    @Column(name = "coverage_json", columnDefinition = "TEXT")
+    private String coverageJson;
+
+    @Column(name = "investigation_json", columnDefinition = "TEXT")
+    private String investigationJson;
+
+    @Column(name = "steps_json", columnDefinition = "TEXT")
+    private String stepsJson;
+
+    @Column(name = "completion_repair_used", nullable = false)
+    private boolean completionRepairUsed;
+
+    @Column(name = "operations_json", nullable = false, columnDefinition = "TEXT")
+    private String operationsJson;
+
+    @Column(name = "evidence_json", nullable = false, columnDefinition = "TEXT")
+    private String evidenceJson;
+
+    @Column(name = "checks_json", columnDefinition = "TEXT")
+    private String checksJson;
+
+    @Column(columnDefinition = "TEXT")
+    private String outcome;
+
+    @Version
+    @Getter
+    private long version;
+
+    @Column(nullable = false)
+    private Instant createdAt;
+
+    @Column(nullable = false)
+    private Instant updatedAt;
+
+    private Instant endedAt;
+
+    public AgentReviewRunEntity() {}
+
+    public static AgentReviewRunEntity fromDomain(ReviewRun run)
+    {
+        AgentReviewRunEntity entity = new AgentReviewRunEntity();
+        entity.id = run.id();
+        entity.version = run.version();
+        entity.updateFrom(run);
+        return entity;
+    }
+
+    public void updateFrom(ReviewRun run)
+    {
+        reviewId = run.reviewId();
+        ordinal = run.ordinal();
+        scope = run.scope();
+        baseRef = run.baseRef();
+        baseSha = run.baseSha();
+        mergeBaseSha = run.mergeBaseSha();
+        headSha = run.headSha();
+        worktreeTreeSha = run.worktreeTreeSha().orElse(null);
+        priorHeadSha = run.priorHeadSha().orElse(null);
+        commitsJson = REVIEW.write(run.commits(), "review commits");
+        diffJson = REVIEW.write(run.diff(), "review diff");
+        turnIdsJson = REVIEW.write(run.turnIds(), "review turn ids");
+        state = run.state();
+        summaryJson = run.summary().map(value -> REVIEW.write(value, "review summary")).orElse(null);
+        coverageJson = run.coverage().map(value -> REVIEW.write(value, "review coverage")).orElse(null);
+        investigationJson = run.investigation().map(value -> REVIEW.write(value, "review investigation")).orElse(null);
+        stepsJson = REVIEW.write(run.steps(), "review steps");
+        completionRepairUsed = run.completionRepairUsed();
+        operationsJson = REVIEW.write(run.operations(), "review operations");
+        evidenceJson = REVIEW.write(run.evidence(), "review evidence");
+        checksJson = REVIEW.write(run.checks(), "review checks");
+        outcome = run.outcome().orElse(null);
+        createdAt = run.createdAt();
+        updatedAt = run.updatedAt();
+        endedAt = run.endedAt().orElse(null);
+    }
+
+    public ReviewRun toDomain()
+    {
+        return new ReviewRun(
+                id,
+                reviewId,
+                ordinal,
+                scope,
+                baseRef,
+                baseSha,
+                mergeBaseSha,
+                headSha, Optional.ofNullable(worktreeTreeSha),
+                Optional.ofNullable(priorHeadSha),
+                REVIEW.read(commitsJson, COMMITS, "review commits"),
+                REVIEW.read(diffJson, DIFF, "review diff"),
+                REVIEW.read(turnIdsJson, STRINGS, "review turn ids"),
+                state,
+                Optional.ofNullable(summaryJson).map(json -> REVIEW.read(json, ReviewSummary.class, "review summary")),
+                Optional.ofNullable(coverageJson).map(json -> REVIEW.read(json, ReviewCoverage.class, "review coverage")),
+                Optional.ofNullable(investigationJson).map(json -> REVIEW.read(json, ReviewInvestigation.class, "review investigation")),
+                Optional.ofNullable(stepsJson).map(json -> REVIEW.read(json, STEPS, "review steps")).orElseGet(ImmutableList::of),
+                completionRepairUsed,
+                REVIEW.read(operationsJson, OPERATIONS, "review operations"),
+                REVIEW.read(evidenceJson, EVIDENCE, "review evidence"),
+                Optional.ofNullable(checksJson).map(json -> REVIEW.read(json, CHECKS, "review checks")).orElseGet(ImmutableList::of),
+                Optional.ofNullable(outcome),
+                version,
+                createdAt,
+                updatedAt,
+                Optional.ofNullable(endedAt));
+    }
+}

@@ -1,0 +1,166 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.app.workspace;
+
+import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.app.service.hosting.HostingConnectionService;
+import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
+import io.github.shiftinglabs.shifting.core.domain.RemoteSource;
+import io.github.shiftinglabs.shifting.core.domain.RepoRef;
+import io.github.shiftinglabs.shifting.core.domain.Workspace;
+import io.github.shiftinglabs.shifting.core.hosting.HostingRepository;
+import io.github.shiftinglabs.shifting.core.hosting.WorkspaceHostingBinding;
+import io.github.shiftinglabs.shifting.core.store.RemoteSourceStore;
+import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.Optional;
+import java.util.Set;
+
+import static io.github.shiftinglabs.shifting.app.workspace.WorkspaceException.requireWorkspace;
+import static java.util.Objects.requireNonNull;
+
+/** Owns managed repository clone, remote validation, fetch, and recovery behavior. */
+@Service
+public class WorkspaceProvisioningService
+{
+    private static final Logger log = LoggerFactory.getLogger(WorkspaceProvisioningService.class);
+    private final WorkspaceStore store;
+    private final ManagedWorkspaceGit managedGit;
+    private final HostingConnectionService hosting;
+    private final WorkspaceRelationships relationships;
+    private final RemoteSourceStore remoteSources;
+    private final Clock clock;
+
+    public WorkspaceProvisioningService(WorkspaceStore store, ManagedWorkspaceGit managedGit,
+            WorkspaceRelationships relationships, RemoteSourceStore remoteSources, HostingConnectionService hosting, Clock clock)
+    {
+        this.store = requireNonNull(store, "store is null");
+        this.managedGit = requireNonNull(managedGit, "managedGit is null");
+        this.hosting = requireNonNull(hosting, "hosting is null");
+        this.relationships = requireNonNull(relationships, "relationships is null");
+        this.remoteSources = requireNonNull(remoteSources, "remoteSources is null");
+        this.clock = requireNonNull(clock, "clock is null");
+    }
+
+    /**
+     * Creates the managed checkout when needed, otherwise fetches and prunes every configured remote
+     * without changing branches or local files.
+     *
+     * <p>The selected repository is {@code origin}. Fork workspaces also configure their
+     * persisted canonical source as {@code upstream}. Unknown directories and mismatched remotes
+     * fail without deletion.</p>
+     *
+     * @param workspaceId saved workspace to synchronize
+     * @return success and the optional remotes that failed
+     */
+    public WorkspaceCodeSyncResult synchronizeCode(String workspaceId)
+    {
+        return WorkspaceOperationLocks.withLock(workspaceId, () -> {
+            Workspace workspace = requireWorkspace(store, workspaceId);
+            try {
+                Workspace previousRouting = workspace;
+                Workspace currentRouting = refreshRouting(workspace);
+                reconcileLineRemotes(workspaceId);
+                Set<String> failedRemoteSources;
+                if (workspace.lastCodeSyncAt().isEmpty()) {
+                    managedGit.provision(previousRouting, currentRouting);
+                    failedRemoteSources = ImmutableSet.of();
+                }
+                else {
+                    failedRemoteSources = managedGit.synchronize(previousRouting, currentRouting);
+                }
+                Instant now = clock.instant();
+                Workspace latest = mergeRouting(requireWorkspace(store, workspaceId), currentRouting, now);
+                store.save(latest.withCodeSyncAt(Optional.of(now), now));
+                return WorkspaceCodeSyncResult.success(failedRemoteSources);
+            }
+            catch (RuntimeException failure) {
+                log.warn("Workspace {} code synchronization failed: {}", workspace.id(), failure.getMessage());
+                return WorkspaceCodeSyncResult.failure();
+            }
+        });
+    }
+
+    /**
+     * The checkout fetches exactly the remotes its repo line names. A cherry-pick reads its source remote only while
+     * previewing and starting, so removing one never affects a cherry-pick that already started.
+     */
+    private void reconcileLineRemotes(String workspaceId)
+    {
+        Collection<RemoteSource> wanted = relationships.lineRemotes(workspaceId).values();
+        var existing = remoteSources.findByWorkspace(workspaceId);
+        for (RemoteSource remote : existing) {
+            if (wanted.stream().noneMatch(value -> value.name().equals(remote.name()))) {
+                remoteSources.delete(workspaceId, remote.name());
+            }
+        }
+        for (RemoteSource remote : wanted) {
+            if (!existing.contains(remote)) {
+                remoteSources.save(remote);
+            }
+        }
+    }
+
+    private Workspace refreshRouting(Workspace workspace)
+    {
+        WorkspaceHostingBinding binding = store.findHostingBinding(workspace.id()).orElseThrow(WorkspaceException::accountRequired);
+        HostingReadSession session = hosting.readSession(binding.accountId());
+        HostingRepository selected = hosting.resolveRepositoryById(session, Long.toString(workspace.selectedRepositoryId()));
+        if (selected.id() != binding.selectedRepositoryId()) {
+            throw routingChanged("Selected repository identity changed");
+        }
+        Optional<HostingRepository> upstream = workspace.upstreamRepositoryId().map(id -> hosting.resolveRepositoryById(session, id.toString()));
+        if (!upstream.map(HostingRepository::id).equals(binding.upstreamRepositoryId())) {
+            throw routingChanged("Upstream repository identity changed");
+        }
+        RepoRef selectedRef = WorkspaceHostingService.repositoryRef(selected);
+        return workspace.withRepositoryRouting(
+                selectedRef,
+                workspace.upstreamRepositoryId(),
+                upstream.map(WorkspaceHostingService::repositoryRef),
+                workspace.monitoredRepositoryId(),
+                upstream.map(WorkspaceHostingService::repositoryRef).orElse(selectedRef),
+                selected.defaultBranch().orElseThrow(() -> routingChanged("Selected repository has no default branch")),
+                selected.httpCloneUrl().toASCIIString(),
+                upstream.map(value -> value.defaultBranch().orElseThrow(() -> routingChanged("Upstream repository has no default branch"))),
+                upstream.map(value -> value.httpCloneUrl().toASCIIString()),
+                clock.instant());
+    }
+
+    private static Workspace mergeRouting(Workspace latest, Workspace routing, Instant now)
+    {
+        return latest.withRepositoryRouting(
+                routing.selectedRepository(),
+                routing.upstreamRepositoryId(),
+                routing.upstreamRepository(),
+                routing.monitoredRepositoryId(),
+                routing.monitoredRepository(),
+                routing.defaultBranch(),
+                routing.originCloneUrl(),
+                routing.upstreamDefaultBranch(),
+                routing.upstreamCloneUrl(),
+                now);
+    }
+
+    private static ManagedWorkspaceGit.Failure routingChanged(String internalMessage)
+    {
+        return new ManagedWorkspaceGit.Failure("Workspace repository routing changed. Review the upstream repository and retry.", internalMessage);
+    }
+}

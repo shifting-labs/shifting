@@ -1,0 +1,471 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.app.web.agent;
+
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.agent.core.AgentAttachmentReference;
+import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload.PlanItem;
+import io.github.shiftinglabs.shifting.agent.core.AgentInputDelivery;
+import io.github.shiftinglabs.shifting.agent.core.AgentMetrics;
+import io.github.shiftinglabs.shifting.agent.core.AgentTask;
+import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
+import io.github.shiftinglabs.shifting.agent.core.QueuedAgentInput;
+import io.github.shiftinglabs.shifting.agent.core.TaskSummary;
+import io.github.shiftinglabs.shifting.agent.core.TaskWorktree;
+import io.github.shiftinglabs.shifting.agent.core.TurnMemory;
+import io.github.shiftinglabs.shifting.agent.core.WorktreeMutationClaim;
+import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
+import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
+import io.github.shiftinglabs.shifting.agent.spi.AgentTurnFailureKind;
+import io.github.shiftinglabs.shifting.agent.spi.DevelopmentLearningSummary;
+import io.github.shiftinglabs.shifting.app.agent.IssueSourceInput;
+import io.github.shiftinglabs.shifting.app.agent.JiraSourceInput;
+import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
+import io.github.shiftinglabs.shifting.app.merge.AutoMergeService;
+import io.github.shiftinglabs.shifting.app.web.DevelopmentAutomationDto;
+import io.github.shiftinglabs.shifting.app.web.ci.CiAutofixHttpModels;
+import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
+import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalLong;
+
+import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableList.toImmutableList;
+import static io.github.shiftinglabs.shifting.core.domain.Checks.checkOptionalText;
+import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
+import static java.util.Objects.requireNonNull;
+
+/** Workspace-safe HTTP shapes for the interactive task surface: requests name a workspace, never a renderer path. */
+final class InteractiveAgentHttpContract
+{
+    private InteractiveAgentHttpContract() {}
+
+    /** {@code metrics} are the totals to show: a live task's row lags its turns, so the caller folds them. */
+    static TaskResponse task(
+            AgentTask task,
+            AgentMetrics metrics,
+            Optional<CiAutofixHttpModels.DevelopmentResponse> developmentCi,
+            Optional<TaskPullRequestResponse> pullRequest,
+            Optional<ReviewFixService.ReviewFixSummary> reviewFix,
+            Optional<AutoMergeService.AutoMergeSummary> autoMerge,
+            Optional<IssueSourceResponse> issueSource,
+            Optional<JiraSourceResponse> jiraSource)
+    {
+        requireNonNull(task, "task is null");
+        requireNonNull(metrics, "metrics is null");
+        return new TaskResponse(
+                task.id().toString(),
+                task.workspaceId().orElseThrow(),
+                task.taskWorktree().map(TaskWorktree::generatedBranch),
+                task.title(),
+                task.titleSource().name(),
+                task.laneId().value(),
+                defaults(task.defaults()),
+                task.state().name(),
+                task.worktreeMutationClaim().map(InteractiveAgentHttpContract::mutationClaim),
+                task.version(),
+                task.createdAt(),
+                task.updatedAt(),
+                task.terminalAt(),
+                task.terminalReason(),
+                metrics,
+                task.summary().map(InteractiveAgentHttpContract::summary),
+                task.cleanupState().name(),
+                task.deleteAfter(),
+                task.cleanupFailure(),
+                task.worktreeRemovedAt(),
+                task.archivedAt(),
+                task.interactive(),
+                task.developmentContinuationUnfinished(),
+                developmentCi,
+                pullRequest,
+                reviewFix,
+                autoMerge,
+                issueSource,
+                jiraSource);
+    }
+
+    /**
+     * The one operation currently allowed to touch the task's checkout.
+     *
+     * <p>Exposed because the renderer derives running, closing, and recovery-required from it: a
+     * task whose claim outlives its turns is one whose provider could not be shown to have stopped
+     * writing, and every mutation control has to stay disabled until that is resolved. The owner id
+     * is a turn or launch identifier, never a path or a provider handle.
+     */
+    private static MutationClaim mutationClaim(WorktreeMutationClaim claim)
+    {
+        return new MutationClaim(claim.kind().name(), claim.ownerId(), claim.acquiredAt());
+    }
+
+    static TurnResponse turn(AgentTurn turn)
+    {
+        requireNonNull(turn, "turn is null");
+        return new TurnResponse(
+                turn.id().toString(),
+                turn.taskId().toString(),
+                turn.state().name(),
+                turn.version(),
+                turn.createdAt(),
+                turn.startedAt(),
+                turn.endedAt(),
+                turn.cancellationRequestedAt(),
+                // Whether the provider acknowledged the input. A turn that was started but never
+                // acknowledged may or may not have been received, so a retry must not be offered
+                // as if the message were known unsent.
+                turn.providerTurnReference().isPresent(),
+                turn.knownUnsent(),
+                turn.settings().map(InteractiveAgentHttpContract::settings),
+                turn.terminalReason(),
+                turn.failureKind(),
+                turn.metrics(),
+                turn.developmentResult().map(report -> new DevelopmentResultResponse(report.readyForDelivery(), report.message(), report.learningSummary(), report.asks())),
+                turn.developmentOrigin().map(origin -> new DevelopmentOrigin(origin.kind().name(), origin.parentUserTurnId().toString())),
+                workflowRequest(turn),
+                turn.plan(),
+                turn.guidelines(),
+                turn.memories());
+    }
+
+    /** Display hints from saved workflow keys and policies; never authorization for an operation. */
+    private static Optional<String> workflowRequest(AgentTurn turn)
+    {
+        String key = turn.idempotencyKey();
+        if (key.startsWith(AgentTurn.ASSISTANT_CONTINUATION_PREFIX)) {
+            return Optional.of("ASSISTANT_CONTINUATION");
+        }
+        String contextPrefix = "context-build:" + turn.taskId() + ":";
+        if (key.startsWith(contextPrefix) && key.substring(contextPrefix.length()).matches("[1-9][0-9]*")) {
+            return Optional.of("CONTEXT_BUILD");
+        }
+        if (turn.settings().filter(settings -> settings.permissionPolicy() == AgentPermissionPolicy.CHERRY_PICK).isPresent()) {
+            return Optional.of("CHERRY_PICK");
+        }
+        if (turn.settings().filter(settings -> settings.permissionPolicy() == AgentPermissionPolicy.CI_AUTOFIX).isPresent()
+                && key.matches("[0-9a-f-]{36}:agent_turn:(?:[0-9a-f]{40}|[0-9a-f]{64}):[1-9][0-9]*")) {
+            return Optional.of("REBASE");
+        }
+        return Optional.empty();
+    }
+
+    static QueuedInputResponse queuedInput(QueuedAgentInput input)
+    {
+        requireNonNull(input, "input is null");
+        return new QueuedInputResponse(
+                input.id().toString(),
+                input.taskId().toString(),
+                input.position(),
+                input.state().name(),
+                input.preview(),
+                settings(input.settings()),
+                input.turnId().map(Object::toString),
+                input.pauseReason(),
+                input.createdAt(),
+                input.updatedAt());
+    }
+
+    static InputDeliveryResponse delivery(AgentInputDelivery delivery)
+    {
+        requireNonNull(delivery, "delivery is null");
+        return new InputDeliveryResponse(
+                delivery.id().toString(),
+                delivery.taskId().toString(),
+                delivery.turnId().toString(),
+                delivery.state().name(),
+                delivery.failure(),
+                delivery.createdAt(),
+                delivery.updatedAt());
+    }
+
+    static TaskSummaryResponse summary(TaskSummary summary)
+    {
+        requireNonNull(summary, "summary is null");
+        return new TaskSummaryResponse(
+                summary.finalResponse(),
+                summary.worktree().map(worktree -> worktree.worktree().generatedBranch()),
+                summary.worktree().map(worktree -> worktree.head()),
+                summary.metrics(),
+                summary.notes(),
+                summary.children().stream()
+                        .map(child -> new ChildSummaryResponse(
+                                child.threadId(),
+                                child.parentThreadId(),
+                                child.label(),
+                                child.purpose(),
+                                child.outcome().name(),
+                                child.result(),
+                                child.startedAt(),
+                                child.endedAt()))
+                        .collect(toImmutableList()));
+    }
+
+    private static TaskDefaults defaults(AgentTaskDefaults defaults)
+    {
+        return new TaskDefaults(
+                defaults.model(),
+                defaults.effort(),
+                defaults.permissionPolicy().name(),
+                defaults.serviceTier(),
+                defaults.developmentAutomation().map(DevelopmentAutomationDto::from),
+                Optional.of(defaults.mcpServerIds()));
+    }
+
+    static TurnSettings settings(AgentTurnSettings settings)
+    {
+        return new TurnSettings(
+                settings.model(),
+                settings.effort(),
+                settings.permissionPolicy().name(),
+                settings.maximumRuntime().toMillis(),
+                settings.attachments().stream()
+                        .map(InteractiveAgentHttpContract::attachment)
+                        .collect(toImmutableList()),
+                settings.serviceTier(),
+                settings.developmentAutomation().map(DevelopmentAutomationDto::from),
+                settings.laneId().map(lane -> lane.value()));
+    }
+
+    private static AttachmentReference attachment(AgentAttachmentReference attachment)
+    {
+        return new AttachmentReference(attachment.id(), attachment.name(), attachment.mediaType());
+    }
+
+    /** The first message creates the task and supplies its provisional title; there is no title field. */
+    record CreateTaskRequest(
+            String taskId,
+            String workspaceId,
+            String message,
+            String laneId,
+            TaskDefaults defaults,
+            String idempotencyKey,
+            Optional<DevelopmentAutomationDto> developmentAutomation,
+            Optional<IssueSourceInput> issueSource,
+            Optional<JiraSourceInput> jiraSource,
+            Optional<String> workItemId)
+    {
+        CreateTaskRequest
+        {
+            requireNonNull(issueSource, "issueSource is null");
+            requireNonNull(jiraSource, "jiraSource is null");
+            checkArgument(issueSource.isEmpty() || jiraSource.isEmpty(), "Choose only one issue source");
+            requireNonNull(workItemId, "workItemId is null");
+            // Work with an issue or ticket becomes that source's attempt through its own admission.
+            checkArgument(workItemId.isEmpty() || issueSource.isEmpty() && jiraSource.isEmpty(), "Start work with an issue or ticket from its source");
+            requireNonNull(developmentAutomation, "developmentAutomation is null");
+            checkText(taskId, "taskId");
+            checkText(workspaceId, "workspaceId");
+            checkText(message, "message");
+            checkText(laneId, "laneId");
+            requireNonNull(defaults, "defaults is null");
+            checkText(idempotencyKey, "idempotencyKey");
+            new AgentLaneId(laneId);
+            checkArgument(defaults.model().isPresent(), "model must not be blank");
+            checkArgument(AgentPermissionPolicy.AUTO.name().equals(defaults.permissionPolicy()), "Interactive tasks currently support only AUTO permission");
+        }
+    }
+
+    record UpdateDefaultsRequest(long expectedVersion, TaskDefaults defaults)
+    {
+        UpdateDefaultsRequest
+        {
+            checkArgument(expectedVersion >= 0, "expectedVersion is negative");
+            requireNonNull(defaults, "defaults is null");
+            checkArgument(AgentPermissionPolicy.AUTO.name().equals(defaults.permissionPolicy()), "Interactive tasks currently support only AUTO permission");
+        }
+    }
+
+    /** One change to a task: a person's title, or whether it sits on the archive shelf. Exactly one is given. */
+    record PatchTaskRequest(long expectedVersion, Optional<String> title, Optional<Boolean> archived)
+    {
+        PatchTaskRequest
+        {
+            checkArgument(expectedVersion >= 0, "expectedVersion is negative");
+            checkOptionalText(title, "title");
+            requireNonNull(archived, "archived is null");
+            checkArgument(title.isPresent() != archived.isPresent(), "give either a title or archived");
+        }
+    }
+
+    record TaskDefaults(
+            Optional<String> model,
+            Optional<String> effort,
+            String permissionPolicy,
+            Optional<String> serviceTier,
+            Optional<DevelopmentAutomationDto> developmentAutomation,
+            Optional<List<String>> mcpServerIds)
+    {
+        TaskDefaults
+        {
+            mcpServerIds = mcpServerIds.map(ImmutableList::copyOf);
+            requireNonNull(developmentAutomation, "developmentAutomation is null");
+            checkOptionalText(model, "model");
+            checkOptionalText(effort, "effort");
+            checkOptionalText(serviceTier, "serviceTier");
+            checkText(permissionPolicy, "permissionPolicy");
+        }
+    }
+
+    record IssueSourceResponse(@JsonUnwrapped HostedIssueSource source, Optional<String> initialTurnId, String instructions) {}
+
+    record JiraSourceResponse(@JsonUnwrapped JiraIssueSource source, Optional<String> initialTurnId, String instructions) {}
+
+    record TaskResponse(
+            String id,
+            String workspaceId,
+            Optional<String> generatedBranch,
+            String title,
+            String titleSource,
+            String laneId,
+            TaskDefaults defaults,
+            String state,
+            Optional<MutationClaim> mutationClaim,
+            long version,
+            Instant createdAt,
+            Instant updatedAt,
+            Optional<Instant> terminalAt,
+            Optional<String> terminalReason,
+            AgentMetrics metrics,
+            Optional<TaskSummaryResponse> summary,
+            String cleanupState,
+            Optional<Instant> deleteAfter,
+            Optional<String> cleanupFailure,
+            Optional<Instant> checkoutRemovedAt,
+            Optional<Instant> archivedAt,
+            boolean interactive,
+            boolean developmentContinuationUnfinished,
+            Optional<CiAutofixHttpModels.DevelopmentResponse> developmentCi,
+            Optional<TaskPullRequestResponse> pullRequest,
+            Optional<ReviewFixService.ReviewFixSummary> reviewFix,
+            Optional<AutoMergeService.AutoMergeSummary> autoMerge,
+            Optional<IssueSourceResponse> issueSource,
+            Optional<JiraSourceResponse> jiraSource) {}
+
+    record TaskPullRequestResponse(
+            int number,
+            String title,
+            String state,
+            boolean draft) {}
+
+    record MutationClaim(
+            String kind,
+            String ownerId,
+            Instant acquiredAt) {}
+
+    record TaskSummaryResponse(
+            String finalResponse,
+            Optional<String> resultBranch,
+            Optional<String> resultHead,
+            AgentMetrics metrics,
+            Optional<String> notes,
+            List<ChildSummaryResponse> children) {}
+
+    /** What is kept about one subagent once its transcript is gone. */
+    record ChildSummaryResponse(
+            String threadId,
+            Optional<String> parentThreadId,
+            String label,
+            Optional<String> purpose,
+            String outcome,
+            Optional<String> result,
+            Optional<Instant> startedAt,
+            Optional<Instant> endedAt) {}
+
+    record TurnResponse(
+            String id,
+            String taskId,
+            String state,
+            long version,
+            Instant createdAt,
+            Optional<Instant> startedAt,
+            Optional<Instant> endedAt,
+            Optional<Instant> cancellationRequestedAt,
+            boolean delivered,
+            boolean knownUnsent,
+            Optional<TurnSettings> settings,
+            Optional<String> terminalReason,
+            Optional<AgentTurnFailureKind> failureKind,
+            AgentMetrics metrics,
+            Optional<DevelopmentResultResponse> developmentResult,
+            Optional<DevelopmentOrigin> developmentOrigin,
+            Optional<String> workflowRequest,
+            Optional<List<PlanItem>> plan,
+            List<String> guidelines,
+            List<TurnMemory> memories) {}
+
+    /**
+     * The agent's report as the renderer reads it; review replies stay with the service that posts them.
+     *
+     * @param asks whether the turn waits on the user's answer; holding delivery alone asks nothing
+     */
+    record DevelopmentResultResponse(boolean readyForDelivery, Optional<String> message, Optional<DevelopmentLearningSummary> learningSummary, boolean asks) {}
+
+    record DevelopmentOrigin(String kind, String parentUserTurnId) {}
+
+    /** Input for the running turn, or for the queue behind it; the version is the one the caller saw. */
+    record InputRequest(String message, List<String> attachments, OptionalLong expectedVersion, Optional<DevelopmentAutomationDto> developmentAutomation)
+    {
+        InputRequest
+        {
+            requireNonNull(developmentAutomation, "developmentAutomation is null");
+            checkText(message, "message");
+            attachments = attachments == null ? ImmutableList.of() : ImmutableList.copyOf(attachments);
+        }
+    }
+
+    /** A request waiting in the queue. Its text is a bounded preview; the whole message reaches the transcript when it runs. */
+    record QueuedInputResponse(
+            String id,
+            String taskId,
+            long position,
+            String state,
+            String preview,
+            TurnSettings settings,
+            Optional<String> turnId,
+            Optional<String> pauseReason,
+            Instant createdAt,
+            Instant updatedAt) {}
+
+    record QueuedInputDraftResponse(String message, TurnSettings settings, List<AgentHttpModels.AttachmentResponse> attachments) {}
+
+    /** What became of one steer. UNKNOWN is final: the input was sent and nothing says whether it arrived. */
+    record InputDeliveryResponse(
+            String id,
+            String taskId,
+            String turnId,
+            String state,
+            Optional<String> failure,
+            Instant createdAt,
+            Instant updatedAt) {}
+
+    record TurnSettings(
+            Optional<String> model,
+            Optional<String> effort,
+            String permissionPolicy,
+            long maximumRuntimeMillis,
+            List<AttachmentReference> attachments,
+            Optional<String> serviceTier,
+            Optional<DevelopmentAutomationDto> developmentAutomation,
+            Optional<String> laneId) {}
+
+    record AttachmentReference(
+            String id,
+            String name,
+            String mediaType) {}
+}

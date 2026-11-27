@@ -4,16 +4,16 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <parent>
-        <groupId>com.bytequay</groupId>
+        <groupId>io.github.shifting-labs</groupId>
         <artifactId>backend</artifactId>
         <version>0.5.6</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
     <artifactId>integration-github</artifactId>
-    <name>bytequay-integration-github</name>
+    <name>shifting-integration-github</name>
     <dependencies>
         <dependency>
-            <groupId>com.bytequay</groupId>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>core</artifactId>
             <version>${project.version}</version>
         </dependency>

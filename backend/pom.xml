@@ -11,11 +11,11 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.bytequay</groupId>
+    <groupId>io.github.shifting-labs</groupId>
     <artifactId>backend</artifactId>
     <version>0.5.6</version>
     <packaging>pom</packaging>
-    <name>bytequay-backend</name>
+    <name>shifting-backend</name>
     <description>Local sidecar for the ByteQuay macOS app</description>
 
     <modules>

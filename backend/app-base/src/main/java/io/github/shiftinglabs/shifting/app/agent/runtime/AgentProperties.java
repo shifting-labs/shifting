@@ -1,0 +1,47 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.app.agent.runtime;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+import java.nio.file.Path;
+import java.time.Duration;
+
+import static com.google.common.base.Preconditions.checkArgument;
+import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
+import static java.util.Objects.requireNonNull;
+
+@ConfigurationProperties("bytequay.agent")
+public record AgentProperties(
+        Path runtimeRoot,
+        Duration maximumTurnRuntime,
+        String desktopSessionToken,
+        String codexExecutable,
+        Path codexHome,
+        String claudeExecutable,
+        Path claudeHome)
+{
+    public AgentProperties
+    {
+        requireNonNull(runtimeRoot, "runtimeRoot is null");
+        requireNonNull(maximumTurnRuntime, "maximumTurnRuntime is null");
+        requireNonNull(desktopSessionToken, "desktopSessionToken is null");
+        requireNonNull(codexExecutable, "codexExecutable is null");
+        requireNonNull(codexHome, "codexHome is null");
+        requireNonNull(claudeExecutable, "claudeExecutable is null");
+        requireNonNull(claudeHome, "claudeHome is null");
+        checkText(claudeExecutable, "claudeExecutable");
+        checkArgument(!maximumTurnRuntime.isNegative(), "maximumTurnRuntime must not be negative");
+    }
+}

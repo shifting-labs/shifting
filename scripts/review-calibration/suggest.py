@@ -32,13 +32,13 @@ START, AFTER_TOOLS = "at the start of a turn", "after " + activity.BYTEQUAY
 # move in ByteQuay breaks the test and not the advice.
 CODEX_DRIVER = "../shifting-codej/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/codex/CodexCliDriver.java"
 PERMISSIONS = "../shifting-codej/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/mcp/PermissionBroker.java"
-APPROVALS = "backend/agent-spi/src/main/java/com/bytequay/agent/spi/AgentApprovalHandler.java"
+APPROVALS = "backend/agent-spi/src/main/java/io/github/shiftinglabs/shifting/agent/spi/AgentApprovalHandler.java"
 INSTRUCTIONS = "../shifting-codej/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/ProviderInstructions.java"
-MEMORY = "backend/app-review/src/main/java/com/bytequay/app/memory/MemoryDelivery.java"
-CONTEXT = "backend/app-review/src/main/java/com/bytequay/app/context/ContextBuildService.java"
-GUIDELINES = "backend/app-review/src/main/java/com/bytequay/app/context/RepositoryGuidelineReader.java"
-REVIEW_TOOLS = "backend/app-review/src/main/java/com/bytequay/app/review/ReviewTools.java"
-REVIEW_SERVICE = "backend/app-review/src/main/java/com/bytequay/app/review/AgentReviewService.java"
+MEMORY = "backend/app-review/src/main/java/io/github/shiftinglabs/shifting/app/memory/MemoryDelivery.java"
+CONTEXT = "backend/app-review/src/main/java/io/github/shiftinglabs/shifting/app/context/ContextBuildService.java"
+GUIDELINES = "backend/app-review/src/main/java/io/github/shiftinglabs/shifting/app/context/RepositoryGuidelineReader.java"
+REVIEW_TOOLS = "backend/app-review/src/main/java/io/github/shiftinglabs/shifting/app/review/ReviewTools.java"
+REVIEW_SERVICE = "backend/app-review/src/main/java/io/github/shiftinglabs/shifting/app/review/AgentReviewService.java"
 RECIPE = (None, "a recipe in the repository's memory, on the Memory page, which every turn of that repository is given")
 PROVIDERS = {
     "codex": ("Codex", (CODEX_DRIVER, "registerApproval"),

@@ -23,8 +23,8 @@ garbage-first heap   total reserved 2048000K, committed 1778688K, used 761379K [
  region size 1M, 280 eden (280M), 58 survivor (58M), 241 old (241M), 173 humongous (173M), 985 free (985M)
  Metaspace       used 180000K, committed 182000K, reserved 1245184K
 """
-BACKEND = Path(__file__).resolve().parents[2] / "backend/agent-core/src/main/java/com/bytequay/agent/core"
-ENTITIES = Path(__file__).resolve().parents[2] / "backend/persistence-sqlite/src/main/java/com/bytequay/persistence/sqlite/entity"
+BACKEND = Path(__file__).resolve().parents[2] / "backend/agent-core/src/main/java/io/github/shiftinglabs/shifting/agent/core"
+ENTITIES = Path(__file__).resolve().parents[2] / "backend/persistence-sqlite/src/main/java/io/github/shiftinglabs/shifting/persistence/sqlite/entity"
 OPEN_TASK, IDLE_TASK, DONE_TASK, GONE_TASK = (f"{digit * 8}-{digit * 4}-{digit * 4}-{digit * 4}-{digit * 12}" for digit in "1234")
 NOW = 1_800_000_000.0
 ELECTRON = "/Users/me/src/bytequay/frontend/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
@@ -45,11 +45,11 @@ class TestParts(unittest.TestCase):
             203: (HELPER, [HELPER, "--type=utility"]), 204: ("/x/Electron Framework.framework/Helpers/chrome_crashpad_handler", ["chrome_crashpad_handler"]),
             205: ("/bin/zsh", ["-zsh"]),  # a terminal of the app
             300: (ELECTRON, [ELECTRON, "/var/folders/x/main.cjs"]), 301: (HELPER, [HELPER, "--type=renderer"]),  # a browser test's Electron
-            400: ("/usr/bin/java", ["java", "-jar", "/Users/me/src/bytequay/backend/app/target/bytequay-backend.jar"]),
+            400: ("/usr/bin/java", ["java", "-jar", "/Users/me/src/bytequay/backend/app/target/shifting-backend.jar"]),
             401: ("/opt/homebrew/bin/codex", ["/opt/homebrew/bin/codex", "app-server"]), 402: ("/opt/homebrew/bin/node", ["node", "/x/bin/claude", "--print"]),
             403: ("/bin/zsh", ["/bin/zsh", "-c", "mvn test"]), 404: ("/usr/bin/git", ["git", "status"]),
             500: ("/Applications/ByteQuay.app/Contents/MacOS/ByteQuay", ["/Applications/ByteQuay.app/Contents/MacOS/ByteQuay"]),
-            501: ("/Applications/ByteQuay.app/Contents/Resources/jre/bin/java", ["java", "-jar", "bytequay-backend.jar"]),
+            501: ("/Applications/ByteQuay.app/Contents/Resources/jre/bin/java", ["java", "-jar", "shifting-backend.jar"]),
             600: ("/Applications/Slack.app/Contents/MacOS/Slack", ["Slack"]), 601: ("/usr/bin/java", ["java", "-jar", "other.jar"]),
         }
         parents = {200: 199, 201: 200, 202: 200, 203: 200, 204: 200, 205: 200, 300: 298, 301: 300, 400: 399, 401: 400, 402: 400, 403: 401, 404: 403,
@@ -77,13 +77,13 @@ class TestParts(unittest.TestCase):
         with mock.patch.object(monitor.psutil, "process_iter", side_effect=listed) as inventory, mock.patch.object(monitor, "program", program):
             inventory.cache_clear.side_effect = cached.clear
             self.assertNotIn("backend", watch.parts().values())
-            table[11] = (10, "/usr/bin/java", ["java", "-jar", "/tmp/bytequay-backend.x/bytequay-backend.jar"])
+            table[11] = (10, "/usr/bin/java", ["java", "-jar", "/tmp/shifting-backend.x/shifting-backend.jar"])
             self.assertEqual(watch.parts().get(11), "backend")
             watch.parts()
         self.assertEqual(reads, [10, 11, 11])  # when first seen and when its program changed, not on every look
 
     def test_detached_descendants_stay_visible_until_the_process_identity_exits(self):
-        table = {100: (1, "/jdk/bin/java", ["java", "-jar", "bytequay-backend.jar"], 10.0),
+        table = {100: (1, "/jdk/bin/java", ["java", "-jar", "shifting-backend.jar"], 10.0),
                  101: (100, "/bin/sh", ["sh"], 11.0), 102: (101, "/bin/sleep", ["sleep", "30"], 12.0)}
         listed = lambda attributes: [mock.Mock(pid=pid, info={"ppid": parent, "exe": executable, "create_time": created})
                                      for pid, (parent, executable, _, created) in table.items()]
@@ -108,7 +108,7 @@ class TestParts(unittest.TestCase):
             self.assertNotEqual(watch.sessions["backend_session"], session)
 
     def test_processes_with_unknown_identity_do_not_get_a_session_or_survive_by_pid(self):
-        table = {100: (1, "/jdk/bin/java", ["java", "-jar", "bytequay-backend.jar"]), 101: (100, "/bin/sleep", ["sleep", "30"])}
+        table = {100: (1, "/jdk/bin/java", ["java", "-jar", "shifting-backend.jar"]), 101: (100, "/bin/sleep", ["sleep", "30"])}
         listed = lambda attributes: [mock.Mock(pid=pid, info={"ppid": parent, "exe": executable, "create_time": None})
                                      for pid, (parent, executable, _) in table.items()]
         watch = monitor.Watch(database=Path("/nowhere/bytequay.db"))
@@ -221,7 +221,7 @@ class TestStore(Folder):
                                             ("advisor.py", "--folder", str(self.folder), "--if-due")])])
 
     def test_the_backends_jvm_is_asked_for_its_heap_once_a_minute_while_it_runs(self):
-        backend = (41, ("/jdk/bin/java", ["/jdk/bin/java", "-Xmx2000m", "-jar", "/b/bytequay-backend.jar"]))
+        backend = (41, ("/jdk/bin/java", ["/jdk/bin/java", "-Xmx2000m", "-jar", "/b/shifting-backend.jar"]))
         watch = mock.Mock(sample=mock.Mock(return_value=(self.numbers(10, 0.25), {"memory_used": 1, "memory_total": 2, "cpu": 0.5, "turns": 0, "tasks": 3, "queued": 0})),
                           programs=dict([backend, (42, ("/bin/zsh", ["zsh"]))]))
         with mock.patch.object(monitor.threading, "Thread") as started, mock.patch.object(monitor, "EVERY", 0):

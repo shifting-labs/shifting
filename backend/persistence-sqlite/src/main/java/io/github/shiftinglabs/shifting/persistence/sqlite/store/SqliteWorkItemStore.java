@@ -1,0 +1,130 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.persistence.sqlite.store;
+
+import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
+import io.github.shiftinglabs.shifting.core.domain.WorkItem;
+import io.github.shiftinglabs.shifting.core.domain.WorkItemLink;
+import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
+import io.github.shiftinglabs.shifting.persistence.sqlite.entity.WorkItemEntity;
+import io.github.shiftinglabs.shifting.persistence.sqlite.entity.WorkItemIdentityEntity;
+import io.github.shiftinglabs.shifting.persistence.sqlite.repository.WorkItemIdentityJpaRepository;
+import io.github.shiftinglabs.shifting.persistence.sqlite.repository.WorkItemJpaRepository;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+
+import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.base.Preconditions.checkState;
+import static com.google.common.collect.ImmutableList.toImmutableList;
+import static java.util.Objects.requireNonNull;
+
+@Repository
+@Transactional(readOnly = true)
+public class SqliteWorkItemStore
+        implements WorkItemStore
+{
+    private final WorkItemJpaRepository items;
+    private final WorkItemIdentityJpaRepository identities;
+
+    public SqliteWorkItemStore(WorkItemJpaRepository items, WorkItemIdentityJpaRepository identities)
+    {
+        this.items = requireNonNull(items, "items is null");
+        this.identities = requireNonNull(identities, "identities is null");
+    }
+
+    @Override
+    public List<WorkItem> list(String workspaceId)
+    {
+        return inCreationOrder(items.findByWorkspaceId(workspaceId));
+    }
+
+    @Override
+    public List<WorkItem> openForPullRequest(String workspaceId, String pullRequestKey)
+    {
+        return inCreationOrder(items.findOpenForPullRequest(workspaceId, pullRequestKey));
+    }
+
+    private static List<WorkItem> inCreationOrder(List<WorkItemEntity> rows)
+    {
+        return rows.stream().map(WorkItemEntity::toDomain)
+                .sorted(Comparator.comparing(WorkItem::createdAt).thenComparing(WorkItem::id)).collect(toImmutableList());
+    }
+
+    @Override
+    public List<WorkItem> recent(String workspaceId, int limit)
+    {
+        checkArgument(limit > 0 && limit <= 101, "Work item limit must be between 1 and 101");
+        return items.findRecent(workspaceId, limit).stream().map(WorkItemEntity::toDomain).collect(toImmutableList());
+    }
+
+    @Override
+    public boolean hasEpicMember(String workspaceId, String epicId)
+    {
+        return items.hasEpicMember(workspaceId, epicId) != 0;
+    }
+
+    @Override
+    public Optional<WorkItem> find(String id)
+    {
+        return items.findById(id).map(WorkItemEntity::toDomain);
+    }
+
+    @Override
+    public Optional<WorkItem> findByIdentity(String identity)
+    {
+        return identities.findById(identity).flatMap(owner -> find(owner.getWorkItemId()));
+    }
+
+    @Override
+    @Transactional
+    public void insert(WorkItem item)
+    {
+        checkArgument(item.revision() == 0, "new item must have revision zero");
+        items.saveAndFlush(new WorkItemEntity(item));
+        reserve(item);
+    }
+
+    @Override
+    @Transactional
+    public boolean update(WorkItem item, long expectedRevision)
+    {
+        checkArgument(item.revision() == expectedRevision + 1, "invalid next revision");
+        if (items.replace(item.id(), item, item.revision(), expectedRevision) != 1) {
+            return false;
+        }
+        reserve(item);
+        return true;
+    }
+
+    private void reserve(WorkItem item)
+    {
+        for (WorkItemLink link : item.links()) {
+            // A PR may explicitly cover several outcomes. Sources and execution attempts have one owner.
+            if (link.reference().kind() == GoalItemKind.PULL_REQUEST) {
+                continue;
+            }
+            Optional<WorkItemIdentityEntity> existing = identities.findById(link.identity());
+            if (existing.isPresent()) {
+                checkState(existing.orElseThrow().getWorkItemId().equals(item.id()), "Source or task already belongs to another work item");
+            }
+            else {
+                identities.saveAndFlush(new WorkItemIdentityEntity(link.identity(), item.id()));
+            }
+        }
+    }
+}

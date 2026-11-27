@@ -105,7 +105,7 @@ setting to newly accepted turns. Login checks and other short helper operations
 keep their separate timeouts.
 
 To diagnose agent-send latency, start the backend with
-`--logging.level.com.bytequay.agent.SendTiming=DEBUG` and, for the Codex
+`--logging.level.io.github.shiftinglabs.shifting.agent.SendTiming=DEBUG` and, for the Codex
 driver's phases, `--logging.level.io.github.shiftinglabs.codej.SendTiming=DEBUG`.
 The opt-in `send-timing` lines contain phase names, epoch milliseconds, and correlation IDs, without
 message text or credentials. They cover task naming and worktree preparation,

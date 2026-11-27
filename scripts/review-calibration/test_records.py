@@ -9,7 +9,7 @@ from unittest import mock
 import records
 
 BACKEND = Path(__file__).resolve().parents[2] / "backend"
-ENTITIES = BACKEND / "persistence-sqlite/src/main/java/com/bytequay/persistence/sqlite/entity"
+ENTITIES = BACKEND / "persistence-sqlite/src/main/java/io/github/shiftinglabs/shifting/persistence/sqlite/entity"
 # What the application's own tables also hold, and the lab must never read.
 PRIVATE = {"agent_turn": ("plan_json", "development_result", "terminal_reason"), "agent_task": ("title", "summary_json", "worktree", "lane_id"),
            "agent_review": ("number", "task_id"), "agent_review_run": ("outcome", "summary_json", "investigation_json"),
@@ -146,7 +146,7 @@ class TestRecords(unittest.TestCase):
             self.skipTest("the application's or the agent SDK's source is not beside the lab")
         codex = (codej / "codex/CodexEventMapper.java").read_text()
         claude = (codej / "claude/ClaudeEventMapper.java").read_text()
-        service = (BACKEND / "agent-core/src/main/java/com/bytequay/agent/core/impl/DefaultAgentMetricsService.java").read_text()
+        service = (BACKEND / "agent-core/src/main/java/io/github/shiftinglabs/shifting/agent/core/impl/DefaultAgentMetricsService.java").read_text()
         # If one of these fails, the application changed how it stores a turn's tokens or cost: change OWN in records.py to match.
         # Codex reports the running total of a thread, and the application takes out what the thread had before the turn.
         self.assertIn("CodexProtocol.TokenUsageBreakdown own = minus(total, baseline);", codex)

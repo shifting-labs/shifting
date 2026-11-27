@@ -1,0 +1,315 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.app.web;
+
+import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.agent.core.TurnId;
+import io.github.shiftinglabs.shifting.app.activity.GrowthView;
+import io.github.shiftinglabs.shifting.app.activity.Lately;
+import io.github.shiftinglabs.shifting.app.assistant.AssistantDecisions;
+import io.github.shiftinglabs.shifting.app.assistant.AssistantPermissions;
+import io.github.shiftinglabs.shifting.app.assistant.AssistantService;
+import io.github.shiftinglabs.shifting.app.assistant.AssistantSettings;
+import io.github.shiftinglabs.shifting.app.assistant.AssistantSummary;
+import io.github.shiftinglabs.shifting.app.assistant.AssistantView;
+import io.github.shiftinglabs.shifting.core.domain.AssistantConversation;
+import io.github.shiftinglabs.shifting.core.domain.DelegatedPick;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static com.google.common.base.Preconditions.checkArgument;
+import static io.github.shiftinglabs.shifting.core.domain.Checks.checkOptionalText;
+import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
+import static java.util.Objects.requireNonNull;
+
+@RestController
+@RequestMapping("/api")
+public class AssistantController
+{
+    private static final int REF = 200;
+    private static final int VISIBLE = 100;
+
+    private final AssistantService assistant;
+    private final AssistantSettings settings;
+    private final Lately lately;
+    private final GrowthView growth;
+    private final AssistantDecisions decisions;
+
+    public AssistantController(AssistantService assistant, AssistantSettings settings, Lately lately, GrowthView growth, AssistantDecisions decisions)
+    {
+        this.assistant = requireNonNull(assistant, "assistant is null");
+        this.settings = requireNonNull(settings, "settings is null");
+        this.lately = requireNonNull(lately, "lately is null");
+        this.growth = requireNonNull(growth, "growth is null");
+        this.decisions = requireNonNull(decisions, "decisions is null");
+    }
+
+    /** Each kind of decision the Assistant reads for the user: its level, and how often its pick matched the user's own answer. */
+    @GetMapping("/assistant/decisions")
+    public List<AssistantDecisions.KindRecord> decisions()
+    {
+        return decisions.record();
+    }
+
+    /** The user moved a kind of decision to a level. */
+    @PutMapping("/assistant/decisions/{kind}")
+    public List<AssistantDecisions.KindRecord> moveDecision(@PathVariable String kind, @RequestBody MoveRequest request)
+    {
+        return decisions.move(DelegatedPick.Kind.valueOf(kind), request.level());
+    }
+
+    /** The user said an answer the Assistant gave for them was wrong: a card's, or the question its turn went on with. */
+    @PostMapping("/assistant/decisions/wrong")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void wrongDecision(@RequestBody WrongRequest request)
+    {
+        checkArgument(request.approvalId().isPresent() != request.answerTurnId().isPresent(), "name either the card or the answer's turn");
+        checkOptionalText(request.approvalId(), "approvalId", REF);
+        request.approvalId().ifPresent(decisions::wrong);
+        request.answerTurnId().map(TurnId::valueOf).ifPresent(decisions::wrongAnswer);
+    }
+
+    /** What the Assistant would pick for a card or question that waits on the user, when it suggests that kind. */
+    @GetMapping("/assistant/decisions/suggestion")
+    public Optional<Suggestion> suggestion(@RequestParam String id)
+    {
+        checkText(id, "id", REF);
+        return decisions.suggestion(id).map(pick -> new Suggestion(pick.pick(), pick.answers(), pick.because()));
+    }
+
+    /** What the user has been doing lately: the summary and their areas, read from stored work only. */
+    @GetMapping("/assistant/lately")
+    public Lately.View lately()
+    {
+        return lately.view();
+    }
+
+    /** Each area's growth week by week and the medals earned, read from the kept gains. */
+    @GetMapping("/assistant/growth")
+    public GrowthView.View growth()
+    {
+        return growth.view();
+    }
+
+    /** The user acknowledged the new medals, so they stop showing as new. */
+    @PostMapping("/assistant/medals/seen")
+    public GrowthView.View seeMedals()
+    {
+        return growth.acknowledge();
+    }
+
+    @GetMapping("/assistant/conversations")
+    public List<AssistantSummary> conversations()
+    {
+        return assistant.conversations();
+    }
+
+    @GetMapping("/assistant/conversations/{conversationId}")
+    public AssistantView conversation(@PathVariable String conversationId)
+    {
+        checkConversation(conversationId);
+        return assistant.conversation(conversationId);
+    }
+
+    @PostMapping("/assistant/messages")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public Accepted send(@RequestBody MessageRequest request)
+    {
+        checkConversation(request.conversationId());
+        checkText(request.text(), "text", AssistantService.MAXIMUM_TEXT);
+        checkText(request.key(), "key", REF);
+        List<String> visible = request.visible().orElse(ImmutableList.of());
+        checkArgument(visible.size() <= VISIBLE, "visible lists at most %s cards", VISIBLE);
+        visible.forEach(ref -> checkText(ref, "visible ref", REF));
+        checkOptionalText(request.onScreen(), "onScreen", REF);
+        return new Accepted(assistant.send(request.conversationId(), request.text(), visible, request.onScreen(), request.key()));
+    }
+
+    @PostMapping("/assistant/stop")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void stop(@RequestBody RetryRequest request)
+    {
+        checkConversation(request.conversationId());
+        assistant.stop(request.conversationId());
+    }
+
+    @PostMapping("/assistant/retry")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public Accepted retry(@RequestBody RetryRequest request)
+    {
+        checkConversation(request.conversationId());
+        return new Accepted(assistant.retry(request.conversationId()));
+    }
+
+    /** A card the user answered with its own button in the panel; the conversation keeps its receipt. */
+    @PostMapping("/assistant/answers")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void answered(@RequestBody AnsweredRequest request)
+    {
+        checkConversation(request.conversationId());
+        checkText(request.approvalId(), "approvalId", REF);
+        assistant.answered(request.conversationId(), request.approvalId());
+    }
+
+    /** The user's own words to the task a report named, sent with no model between them; the conversation keeps the receipt. */
+    @PostMapping("/assistant/replies")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public Accepted reply(@RequestBody ReplyRequest request)
+    {
+        checkConversation(request.conversationId());
+        checkText(request.itemId(), "itemId", REF);
+        checkText(request.text(), "text", AssistantService.MAXIMUM_TEXT);
+        checkText(request.key(), "key", REF);
+        return new Accepted(assistant.reply(request.conversationId(), request.itemId(), request.text(), request.key()));
+    }
+
+    /** The user's own words to the task a result card names, from its button or reply box; the card keeps the receipt. */
+    @PostMapping("/assistant/task-words")
+    public TaskWordsSent sendToTask(@RequestBody TaskWordsRequest request)
+    {
+        checkText(request.taskId(), "taskId", REF);
+        checkText(request.text(), "text", AssistantService.MAXIMUM_TEXT);
+        checkText(request.key(), "key", REF);
+        return new TaskWordsSent(assistant.sendToTask(request.taskId(), request.text(), request.key()));
+    }
+
+    /** A draft the user created with its own button in the panel; the conversation keeps its receipt. */
+    @PostMapping("/assistant/drafts")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void drafted(@RequestBody DraftedRequest request)
+    {
+        checkConversation(request.conversationId());
+        checkText(request.itemId(), "itemId", REF);
+        assistant.drafted(request.conversationId(), request.itemId());
+    }
+
+    /** A pull request the user approved, merged or closed with its card's own button in the panel; the conversation keeps its receipt. */
+    @PostMapping("/assistant/pull-actions")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void pullActed(@RequestBody PullActedRequest request)
+    {
+        checkConversation(request.conversationId());
+        checkText(request.ref(), "ref", REF);
+        checkText(request.action(), "action", REF);
+        assistant.pullActed(request.conversationId(), request.ref(), request.action());
+    }
+
+    /** What the user answered on a rule the assistant offered: Save, with the rule as offered or edited, or Not now. */
+    @PostMapping("/assistant/rules")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void ruled(@RequestBody RuledRequest request)
+    {
+        checkConversation(request.conversationId());
+        checkText(request.itemId(), "itemId", REF);
+        assistant.ruled(request.conversationId(), request.itemId(), request.text());
+    }
+
+    /** What the user answered on a preference the assistant offered: Save, with the sentence as offered or reworded, or Not now. */
+    @PostMapping("/assistant/preferences")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void preferred(@RequestBody RuledRequest request)
+    {
+        checkConversation(request.conversationId());
+        checkText(request.itemId(), "itemId", REF);
+        assistant.preferred(request.conversationId(), request.itemId(), request.text());
+    }
+
+    @GetMapping("/settings/assistant")
+    public AssistantPermissions permissions()
+    {
+        return settings.permissions();
+    }
+
+    @PutMapping("/settings/assistant")
+    public AssistantPermissions savePermissions(@RequestBody AssistantPermissions permissions)
+    {
+        return settings.save(permissions);
+    }
+
+    private static void checkConversation(String conversationId)
+    {
+        checkArgument(AssistantConversation.isId(conversationId), "conversationId is not a conversation id");
+    }
+
+    /**
+     * @param conversationId the conversation the message goes on; the panel names a new one itself
+     * @param visible the refs of the cards on screen when the message was sent
+     * @param onScreen the ref of the page the user is looking at
+     * @param key the sender's own key for this message, so sending it twice adds it once
+     */
+    public record MessageRequest(String conversationId, String text, Optional<List<String>> visible, Optional<String> onScreen, String key) {}
+
+    public record Accepted(String itemId) {}
+
+    public record MoveRequest(AssistantDecisions.Level level)
+    {
+        public MoveRequest
+        {
+            checkArgument(level != null, "level is null");
+        }
+    }
+
+    /**
+     * @param approvalId the card the Assistant allowed
+     * @param answerTurnId the turn that went on with the Assistant's answer to a question
+     */
+    public record WrongRequest(Optional<String> approvalId, Optional<String> answerTurnId) {}
+
+    /**
+     * @param answers the option picked for each question, keyed by the question's text, when the pick answers questions
+     */
+    public record Suggestion(DelegatedPick.Pick pick, Map<String, String> answers, String because) {}
+
+    public record RetryRequest(String conversationId) {}
+
+    /**
+     * @param conversationId the conversation on screen, or a new one the receipt begins
+     */
+    public record AnsweredRequest(String conversationId, String approvalId) {}
+
+    public record DraftedRequest(String conversationId, String itemId) {}
+
+    /**
+     * @param ref the pull request's pr: ref
+     * @param action approve, merge or close
+     */
+    public record PullActedRequest(String conversationId, String ref, String action) {}
+
+    /**
+     * @param text the rule or the preference to save, as offered or as the user edited it; absent for Not now
+     */
+    public record RuledRequest(String conversationId, String itemId, Optional<String> text) {}
+
+    /**
+     * @param itemId the report replied on
+     * @param key the sender's own key for this reply, so sending it twice sends it once
+     */
+    public record ReplyRequest(String conversationId, String itemId, String text, String key) {}
+
+    public record TaskWordsRequest(String taskId, String text, String key) {}
+
+    public record TaskWordsSent(boolean queued) {}
+}

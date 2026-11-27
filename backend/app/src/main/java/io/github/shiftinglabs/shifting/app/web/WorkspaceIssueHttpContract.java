@@ -1,0 +1,62 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.app.web;
+
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
+import io.github.shiftinglabs.shifting.core.domain.RepoRef;
+import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
+import io.github.shiftinglabs.shifting.core.domain.RepositoryIssuePage;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static com.google.common.collect.ImmutableList.toImmutableList;
+
+/** Adds local development state without putting it into the replaceable issue cache. */
+final class WorkspaceIssueHttpContract
+{
+    private WorkspaceIssueHttpContract() {}
+
+    static Issue issue(String workspaceId, RepositoryIssue issue, IssueDevelopmentService development)
+    {
+        return issue(issue, development.metadata(workspaceId, issue.id()));
+    }
+
+    static Page page(String workspaceId, RepositoryIssuePage page, IssueDevelopmentService development)
+    {
+        Map<Long, IssueDevelopmentService.Metadata> metadata = development.metadata(workspaceId, page.issues().stream().map(RepositoryIssue::id).collect(toImmutableList()));
+        return new Page(page.repositoryId(), page.repository(), page.issues().stream().map(issue -> issue(issue, metadata.get(issue.id()))).collect(toImmutableList()),
+                page.page(), page.pageSize(), page.totalIssues(), page.hasMore(), page.syncedAt());
+    }
+
+    private static Issue issue(RepositoryIssue issue, IssueDevelopmentService.Metadata metadata)
+    {
+        return new Issue(issue, metadata.epicId(), metadata.isEpic(), metadata.developmentTask());
+    }
+
+    record Issue(@JsonUnwrapped RepositoryIssue issue, String epicId, boolean isEpic, Optional<IssueDevelopmentService.TaskLink> developmentTask) {}
+
+    record Page(
+            long repositoryId,
+            RepoRef repository,
+            List<Issue> issues,
+            int page,
+            int pageSize,
+            long totalIssues,
+            boolean hasMore,
+            Optional<Instant> syncedAt) {}
+}

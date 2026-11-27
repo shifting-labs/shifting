@@ -62,7 +62,7 @@ describe('backend port discovery', () => {
     backend.spawnBackend();
     expect(mocks.existsSync).toHaveBeenCalledWith('/test/resources/jre/bin/java');
     expect(mocks.spawn).toHaveBeenCalledWith('/test/resources/jre/bin/java',
-      expect.arrayContaining([`-Dbytequay.launcher-pid=${process.pid}`, '-jar', '/test/resources/bytequay-backend.jar']), expect.any(Object));
+      expect.arrayContaining([`-Dbytequay.launcher-pid=${process.pid}`, '-jar', '/test/resources/shifting-backend.jar']), expect.any(Object));
   });
 
   it('runs the Codex the release carries, whatever codex is on the PATH', async () => {

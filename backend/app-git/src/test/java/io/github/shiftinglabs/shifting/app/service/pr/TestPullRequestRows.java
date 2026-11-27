@@ -1,0 +1,138 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.app.service.pr;
+
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
+import io.github.shiftinglabs.shifting.core.domain.FetchedPullRequest;
+import io.github.shiftinglabs.shifting.core.domain.PullRequest;
+import io.github.shiftinglabs.shifting.core.domain.RepoRef;
+import io.github.shiftinglabs.shifting.core.domain.Workspace;
+import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
+import io.github.shiftinglabs.shifting.core.hosting.HostingInstance;
+import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
+import io.github.shiftinglabs.shifting.core.hosting.HostingRepository;
+import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
+import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
+import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.MockMakers;
+
+import java.net.URI;
+import java.time.Instant;
+import java.util.Optional;
+
+import static io.github.shiftinglabs.shifting.core.domain.PullRequest.Origin.OTHER;
+import static io.github.shiftinglabs.shifting.core.hosting.HostingProvider.GITHUB;
+import static io.github.shiftinglabs.shifting.core.hosting.HostingProvider.GITLAB;
+import static io.github.shiftinglabs.shifting.core.hosting.HostingPullRequestSnapshot.CONNECTED_ACCOUNT;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
+
+class TestPullRequestRows
+{
+    private static final Instant NOW = Instant.parse("2026-10-30T00:00:00Z");
+
+    private final PullRequestStore store = mock(PullRequestStore.class);
+    private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
+    private final PullRequestRows rows = new PullRequestRows(store, workspaces);
+    private final PullRequest stored = mock(PullRequest.class, withSettings().mockMaker(MockMakers.INLINE));
+
+    @ParameterizedTest
+    @EnumSource(HostingProvider.class)
+    void everyProviderFindsTheRowOfItsRetainedRepository(HostingProvider provider)
+    {
+        Workspace workspace = workspace(provider);
+        when(workspaces.findHostingRepositoryId("workspace")).thenReturn(Optional.of(2L));
+        when(store.findByHostingRepository(2, 7)).thenReturn(Optional.of(stored));
+        when(stored.id()).thenReturn(40L);
+        when(store.findByHostingHeadRef(2, "feature")).thenReturn(ImmutableList.of(stored));
+
+        assertThat(rows.find(workspace, 7)).contains(stored);
+        assertThat(rows.findByHead(workspace, "feature")).containsExactly(stored);
+        assertThat(rows.find(route(provider))).contains(stored);
+        assertThat(rows.findId(route(provider))).contains(40L);
+        verify(store, never()).findIdByRepoAndNumber(any(), anyInt());
+
+        when(workspaces.findHostingRepositoryId("workspace")).thenReturn(Optional.empty());
+        assertThat(rows.find(workspace, 7)).isEmpty();
+        assertThat(rows.findByHead(workspace, "feature")).isEmpty();
+    }
+
+    @Test
+    void cachedSummaryFillsAMissingRowWithoutOverwritingAStoredOne()
+    {
+        FetchedPullRequest summary = summary();
+        when(store.findByHostingRepository(2, 7)).thenReturn(Optional.of(stored));
+
+        assertThat(rows.findOrCreate(2, summary)).isSameAs(stored);
+        assertThat(rows.observe(route(GITHUB), summary)).isSameAs(stored);
+        verify(store, never()).saveHosted(anyLong(), any());
+
+        PullRequest created = mock(PullRequest.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(store.findByHostingRepository(2, 7)).thenReturn(Optional.empty());
+        when(store.saveHosted(2, summary)).thenReturn(created);
+        assertThat(rows.findOrCreate(2, summary)).isSameAs(created);
+    }
+
+    @Test
+    void pageOfSummariesReadsItsRowsOnceAndFillsOnlyTheMissingOnes()
+    {
+        FetchedPullRequest first = summary();
+        FetchedPullRequest second = new FetchedPullRequest(9002L, "owner/project", 8, "Other", "alice", "https://github.com/owner/project/pull/8", NOW, NOW, OTHER,
+                ImmutableList.of(), ImmutableMap.of(), false, "open", null, null, ImmutableList.of(), null, null, "other");
+        PullRequest created = mock(PullRequest.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(store.findByHostingRepository(2, ImmutableSet.of(7, 8))).thenReturn(ImmutableMap.of(7, stored));
+        when(store.saveHosted(2, second)).thenReturn(created);
+
+        assertThat(rows.findOrCreate(2, ImmutableList.of(first, second))).containsExactly(stored, created);
+        verify(store, never()).findByHostingRepository(anyLong(), anyInt());
+        verify(store, never()).saveHosted(2, first);
+    }
+
+    private static PullRequestRead route(HostingProvider provider)
+    {
+        URI web = URI.create(provider == GITHUB ? "https://github.com" : "https://gitlab.example");
+        HostingInstance instance = new HostingInstance(1, provider, web, URI.create(web + "/api"));
+        HostingRepository repository = new HostingRepository(2, 1, "42", "owner/project", URI.create(web + "/owner/project"),
+                URI.create(web + "/owner/project.git"), Optional.empty(), Optional.of("main"));
+        return new PullRequestRead(new HostingReadSession(10, CONNECTED_ACCOUNT, new HostingAccess(instance, "token")), repository, 7, "alice");
+    }
+
+    private static Workspace workspace(HostingProvider provider)
+    {
+        HostingServer server = provider == GITHUB ? HostingServer.GITHUB_COM
+                : new HostingServer(GITLAB, URI.create("https://gitlab.example"), URI.create("https://gitlab.example/api/v4"));
+        RepoRef repository = RepoRef.of("owner", "project");
+        return new Workspace("workspace", "Project", 42, repository, Optional.empty(), Optional.empty(), 42, repository, Workspace.Topology.DIRECT, "main",
+                "https://github.com/owner/project.git", Optional.empty(), Optional.empty(), "/tmp/project", Optional.empty(), Optional.empty(), 0, NOW, NOW, server);
+    }
+
+    private static FetchedPullRequest summary()
+    {
+        return new FetchedPullRequest(9001L, "owner/project", 7, "Title", "alice", "https://github.com/owner/project/pull/7", NOW, NOW, OTHER,
+                ImmutableList.of(), ImmutableMap.of(), false, "open", null, null, ImmutableList.of(), null, null, "feature");
+    }
+}

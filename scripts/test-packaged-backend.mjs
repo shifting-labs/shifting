@@ -39,7 +39,7 @@ for (const key of ['JAVA_HOME', 'JDK_JAVA_OPTIONS', 'JAVA_TOOL_OPTIONS', '_JAVA_
 const started = Date.now();
 const child = spawn(join(resources, 'jre', 'bin', 'java'), [
   '--enable-native-access=ALL-UNNAMED', `-Duser.home=${temporary}`,
-  '-jar', join(resources, 'bytequay-backend.jar'), '--server.port=0',
+  '-jar', join(resources, 'shifting-backend.jar'), '--server.port=0',
   `--bytequay.backend.port-file=${portFile}`,
   '--bytequay.agent.codex-enabled=true', '--bytequay.agent.claude-enabled=false',
   '--bytequay.scheduling.enabled=false',

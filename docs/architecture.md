@@ -540,8 +540,8 @@ lower code must reach a higher feature, such as stopping an editor before a
 worktree is removed, it names a small interface that the higher feature
 implements. Persistence details stay behind storage contracts, and provider
 adapters do not own application tables or user-interface transport. Integration
-APIs and domain values live in `com.bytequay.integration.google` and
-`com.bytequay.integration.jira`; concrete implementations stay in each module's
+APIs and domain values live in `io.github.shiftinglabs.shifting.integration.google` and
+`io.github.shiftinglabs.shifting.integration.jira`; concrete implementations stay in each module's
 `impl` package. The application explicitly assembles integrations and retains
 HTTP authentication, task authorization, agenda coordination, local work-item
 workflows, and background refresh policy. Jira operations and task admission

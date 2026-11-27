@@ -17,7 +17,7 @@ REACH = 86400
 MAX_FILES, MAX_BYTES = 8, 4 * 1024 * 1024
 HEADER = re.compile(r"^(\d{4}-\d\d-\d\d[T ][\d:.]+(?:Z|[+-]\d\d:\d\d)?)\s+(TRACE|DEBUG|INFO|WARN|ERROR)\s+(\d+)\s+.*?\s(\S+)\s+:\s?(.*)$")
 FIELD = re.compile(r"\b(phase|epochMs|taskId|turnId|clientId|providerThreadId|providerTurnId)=([\w.:-]+)")
-PR = "backend/app-git/src/main/java/com/bytequay/app/service/pr/PullRequestService.java"
+PR = "backend/app-git/src/main/java/io/github/shiftinglabs/shifting/app/service/pr/PullRequestService.java"
 PROCESS = "../shifting-codej/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/process"
 RULES = {
     "heap": (r"outofmemoryerror|java heap space|gc overhead limit", "Backend memory exhaustion", "high",
@@ -41,11 +41,11 @@ RULES = {
 }
 PATTERNS = {key: re.compile(rule[0], re.I) for key, rule in RULES.items()}
 PHASES = {
-    "task.worktree": ("Worktree preparation", "backend/app-git/src/main/java/com/bytequay/app/workspace/ManagedWorktreeService.java"),
-    "turn.persist": ("Turn persistence", "backend/agent-core/src/main/java/com/bytequay/agent/core/impl/DefaultAgentTurnService.java"),
-    "turn.session_open": ("Agent session startup", "backend/agent-core/src/main/java/com/bytequay/agent/core/impl/DefaultAgentTurnService.java"),
+    "task.worktree": ("Worktree preparation", "backend/app-git/src/main/java/io/github/shiftinglabs/shifting/app/workspace/ManagedWorktreeService.java"),
+    "turn.persist": ("Turn persistence", "backend/agent-core/src/main/java/io/github/shiftinglabs/shifting/agent/core/impl/DefaultAgentTurnService.java"),
+    "turn.session_open": ("Agent session startup", "backend/agent-core/src/main/java/io/github/shiftinglabs/shifting/agent/core/impl/DefaultAgentTurnService.java"),
     "codex.initialize": ("Codex initialization", "../shifting-codej/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/codex/CodexAppServerClient.java"),
-    "turn.provider_send": ("Turn submission", "backend/agent-core/src/main/java/com/bytequay/agent/core/impl/DefaultAgentTurnService.java"),
+    "turn.provider_send": ("Turn submission", "backend/agent-core/src/main/java/io/github/shiftinglabs/shifting/agent/core/impl/DefaultAgentTurnService.java"),
     "codex.first_output": ("Provider acknowledgement to first output", "../shifting-codej/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/codex/CodexAppServerClient.java"),
 }
 

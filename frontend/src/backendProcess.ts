@@ -122,7 +122,7 @@ export function spawnBackend(): void {
   // start from a shell that already has it, so only the packaged app probes.
   process.env.PATH = mergedPath(loginShellPath(), process.env.PATH);
 
-  const jar = path.join(process.resourcesPath, 'bytequay-backend.jar');
+  const jar = path.join(process.resourcesPath, 'shifting-backend.jar');
   const java = path.join(process.resourcesPath, 'jre', 'bin', 'java');
   if (!existsSync(java)) {
     failure = 'ByteQuay’s bundled Java runtime is missing. Reinstall ByteQuay from the release package.';

@@ -88,7 +88,7 @@ def is_app(program, arguments):
 
 
 def is_backend(arguments):
-    return any(word.endswith("bytequay-backend.jar") for word in arguments)
+    return any(word.endswith("shifting-backend.jar") for word in arguments)
 
 
 def kind(program, arguments):

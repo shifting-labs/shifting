@@ -1,0 +1,743 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.app.assistant;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.Tool;
+import io.github.shiftinglabs.shifting.agent.core.AgentApproval;
+import io.github.shiftinglabs.shifting.agent.core.AgentMetrics;
+import io.github.shiftinglabs.shifting.agent.core.AgentTask;
+import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
+import io.github.shiftinglabs.shifting.agent.core.ApprovalId;
+import io.github.shiftinglabs.shifting.agent.core.ApprovalRequest;
+import io.github.shiftinglabs.shifting.agent.core.AutomationLevel;
+import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
+import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
+import io.github.shiftinglabs.shifting.agent.core.TaskId;
+import io.github.shiftinglabs.shifting.agent.core.TurnId;
+import io.github.shiftinglabs.shifting.agent.core.TurnState;
+import io.github.shiftinglabs.shifting.agent.core.store.AgentApprovalStore;
+import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
+import io.github.shiftinglabs.shifting.agent.spi.AgentCapabilities;
+import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
+import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
+import io.github.shiftinglabs.shifting.agent.spi.AgentProviderStatus;
+import io.github.shiftinglabs.shifting.agent.spi.ProviderAgentEventSource;
+import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
+import io.github.shiftinglabs.shifting.agent.spi.ProviderTurnRef;
+import io.github.shiftinglabs.shifting.app.activity.AreaGrowth;
+import io.github.shiftinglabs.shifting.app.activity.AreaProfile;
+import io.github.shiftinglabs.shifting.app.activity.AreaProfiles;
+import io.github.shiftinglabs.shifting.app.activity.Gains;
+import io.github.shiftinglabs.shifting.app.activity.Growth;
+import io.github.shiftinglabs.shifting.app.agenda.AgendaFixtures;
+import io.github.shiftinglabs.shifting.app.agenda.AgendaReader;
+import io.github.shiftinglabs.shifting.app.agenda.AgendaService;
+import io.github.shiftinglabs.shifting.app.agenda.AgendaView;
+import io.github.shiftinglabs.shifting.app.agent.RunningTask;
+import io.github.shiftinglabs.shifting.app.agent.RunningTaskReader;
+import io.github.shiftinglabs.shifting.app.agent.TaskActivity;
+import io.github.shiftinglabs.shifting.app.agent.TaskActivityReader;
+import io.github.shiftinglabs.shifting.app.agent.TaskMessage;
+import io.github.shiftinglabs.shifting.app.jira.JiraService;
+import io.github.shiftinglabs.shifting.app.notices.AppNotice;
+import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
+import io.github.shiftinglabs.shifting.app.notices.ResultDigest;
+import io.github.shiftinglabs.shifting.app.notices.ResultDigestService;
+import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
+import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
+import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
+import io.github.shiftinglabs.shifting.app.service.settings.AppSettingsService;
+import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
+import io.github.shiftinglabs.shifting.core.domain.Activity;
+import io.github.shiftinglabs.shifting.core.domain.AgendaCalendar;
+import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
+import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
+import io.github.shiftinglabs.shifting.core.domain.EventRead;
+import io.github.shiftinglabs.shifting.core.domain.Gain;
+import io.github.shiftinglabs.shifting.core.domain.PullRequest;
+import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
+import io.github.shiftinglabs.shifting.core.domain.RepoRef;
+import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
+import io.github.shiftinglabs.shifting.core.domain.RepositoryIssuePage;
+import io.github.shiftinglabs.shifting.core.domain.ServedRef;
+import io.github.shiftinglabs.shifting.core.domain.WorkItem;
+import io.github.shiftinglabs.shifting.core.domain.Workspace;
+import io.github.shiftinglabs.shifting.core.hosting.HostingPullRequest;
+import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
+import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
+import io.github.shiftinglabs.shifting.core.store.ActivityStore;
+import io.github.shiftinglabs.shifting.core.store.AgendaStore;
+import io.github.shiftinglabs.shifting.core.store.EpicStore;
+import io.github.shiftinglabs.shifting.core.store.EventReadStore;
+import io.github.shiftinglabs.shifting.core.store.PrDetailStore;
+import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
+import io.github.shiftinglabs.shifting.core.store.RepositoryIssueStore;
+import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
+import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
+import io.github.shiftinglabs.shifting.integration.jira.JiraActivityReader;
+import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
+import io.github.shiftinglabs.shifting.integration.jira.JiraIssue;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.IntStream;
+
+import static com.google.common.collect.ImmutableList.toImmutableList;
+import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
+import static io.github.shiftinglabs.shifting.app.review.ReviewTestData.openReview;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+
+class TestAssistantContext
+{
+    private static final Instant NOW = AgendaFixtures.NOW;
+    private static final LocalDate TODAY = LocalDate.parse("2026-10-16");
+    private static final AgentTask TASK = task("Retry Warehouse commit on conflict", "claude");
+    private static final AgentTask ASKING = task("Expose snapshot id in metadata", "codex");
+    private static final AgentTask FINISHED = task("Add metadata cache", "codex");
+    private static final ApprovalId COMMAND = ApprovalId.valueOf("0b1d5f8e-5d7a-4f0e-9a52-6a4f1c2b3d01");
+    private static final ApprovalId QUESTION = ApprovalId.valueOf("0b1d5f8e-5d7a-4f0e-9a52-6a4f1c2b3d02");
+    private static final String QUESTION_INPUT = """
+            {"questions": [{"question": "Where should the snapshot id appear?", "header": "Place", "multiSelect": false,
+              "options": [{"label": "Metadata table", "description": "x"}, {"label": "Both", "description": "y"}]}]}
+            """;
+
+    private final ObjectMapper mapper = AgendaFixtures.mapper();
+    private final AgendaReader agenda = mock(AgendaReader.class);
+    private final AgendaStore agendas = mock(AgendaStore.class);
+    private final AgendaService agendaService = mock(AgendaService.class);
+    private final RunningTaskReader running = mock(RunningTaskReader.class);
+    private final AppNoticeService notices = mock(AppNoticeService.class);
+    private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
+    private final AgentTaskStore tasks = mock(AgentTaskStore.class);
+    private final TaskActivityReader activities = mock(TaskActivityReader.class);
+    private final PullRequestStore pullRequests = mock(PullRequestStore.class);
+    private final WorkItemStore workItems = mock(WorkItemStore.class);
+    private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
+    private final ModelSettingsService models = mock(ModelSettingsService.class);
+    private final AppSettingsService settings = mock(AppSettingsService.class);
+    private final RepositoryIssueStore issues = mock(RepositoryIssueStore.class);
+    private final JiraService jira = mock(JiraService.class);
+    private final EpicStore epics = mock(EpicStore.class);
+    private final AgentReviewStore reviews = mock(AgentReviewStore.class);
+    private final CredentialService credentials = mock(CredentialService.class);
+    private final AssistantRows rows = new AssistantRows(pullRequests, mock(PrDetailStore.class), issues, jira, mock(JiraActivityReader.class), tasks, reviews, running, activities,
+            workItems, epics, workspaces, agenda, models, credentials);
+    private final ResultDigestService digests = mock(ResultDigestService.class);
+    private final AssistantDiscussion discussions = mock(AssistantDiscussion.class);
+    private final AreaProfiles areas = mock(AreaProfiles.class);
+    private final ActivityStore ledger = mock(ActivityStore.class);
+    private final Gains gains = mock(Gains.class);
+    private final Growth growth = mock(Growth.class);
+    private final EventReadStore reads = mock(EventReadStore.class);
+    private final AssistantReader reader = new AssistantReader(agenda, agendas, agendaService, running, notices, approvals, tasks, activities, reviews, digests, discussions,
+            pullRequests, workItems, workspaces, rows, credentials, models, settings, areas, gains, growth, ledger, reads, Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @BeforeEach
+    void storesHoldOneDay()
+    {
+        when(agenda.read(any(), any(), anyList(), any())).thenAnswer(ignored -> AgendaFixtures.friday(1));
+        when(running.current()).thenReturn(ImmutableList.of(
+                new RunningTask(TASK.id().toString(), "ws1", TASK.title(), "owner/repository", RunningTask.Kind.TASK, TASK.id().toString(), RunningTask.Status.WAITING,
+                        NOW.minusSeconds(600), Optional.empty(), OptionalInt.empty(), Optional.empty(), "Codex"),
+                new RunningTask(FINISHED.id().toString(), "ws1", "Get CI green on #31402", "owner/repository", RunningTask.Kind.CI_FIX, "31402", RunningTask.Status.RUNNING,
+                        NOW.minusSeconds(60), Optional.empty(), OptionalInt.of(31402), Optional.of("ci-fix"), "Codex")));
+        for (AgentTask task : ImmutableList.of(TASK, ASKING, FINISHED)) {
+            when(tasks.find(task.id())).thenReturn(Optional.of(task));
+        }
+        when(notices.current()).thenReturn(ImmutableList.of(
+                notice("approval:" + COMMAND, AppNotice.Kind.APPROVAL, TASK, "Allow Claude Bash"),
+                notice("approval:" + QUESTION, AppNotice.Kind.QUESTION, ASKING, "Where should the snapshot id appear?"),
+                notice("question:turn-9", AppNotice.Kind.QUESTION, FINISHED, "Keep the old cache key " + "and migrate it? ".repeat(20))));
+        List<ProviderApprovalRequest.Decision> allowOrDeny = ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY);
+        when(approvals.listPending()).thenReturn(ImmutableList.of(
+                pending(COMMAND, TASK, new ProviderApprovalRequest(ProviderApprovalRequest.Kind.COMMAND, "Allow Claude Bash",
+                        "{\"command\":\"./mvnw test " + "-x ".repeat(300) + "\"}", ImmutableList.of("Bash"), allowOrDeny, true, ProviderAgentEventSource.root(), NOW)),
+                pending(QUESTION, ASKING, new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, "Allow Claude AskUserQuestion", QUESTION_INPUT,
+                        ImmutableList.of("AskUserQuestion"), allowOrDeny, false, ProviderAgentEventSource.root(), NOW))));
+        when(pullRequests.findIdByRepoAndNumber("owner/repository", 31402)).thenReturn(Optional.of(7L));
+        when(pullRequests.findById(7L)).thenReturn(Optional.of(new PullRequest(7, "owner/repository", 31402, "Retry Warehouse commit on conflict", "reviewer-1",
+                "https://github.com/owner/repository/pull/31402", NOW, NOW, PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null,
+                ImmutableList.of("marlo-t"), PullRequestDetail.CiStatus.FAILING, 10, 2, 3, "open", null, null, true, "clean", NOW, "retry", null, NOW, null, "CHANGES_REQUESTED")));
+        when(workItems.find("w22")).thenReturn(Optional.of(new WorkItem("w22", "ws1", "Expose snapshot id in metadata", WorkItem.Kind.DEVELOP, "",
+                WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), NOW, NOW, WorkItem.Priority.HIGH,
+                ImmutableList.of("w19"), Optional.empty(), 0, ImmutableList.of())));
+        AgentTurnSettings settled = new AgentTurnSettings(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO, Duration.ZERO,
+                ImmutableList.of(), Optional.empty(), Optional.empty());
+        AgentTurn failed = AgentTurn.accepted(TurnId.random(), FINISHED.id(), "request", settled, NOW.minusSeconds(300)).markDeliveryStarted(NOW.minusSeconds(300))
+                .running(new ProviderTurnRef("provider-turn"), Optional.empty()).finish(TurnState.FAILED, AgentMetrics.empty(), Optional.of("The provider stopped answering"), NOW);
+        when(activities.read(ImmutableList.of(FINISHED))).thenReturn(ImmutableMap.of(FINISHED.id(), new TaskActivity(Optional.of(new TaskMessage(TaskMessage.Author.AGENT,
+                "Kept the old cache key and " + "checked every reader of it. ".repeat(30), NOW.minusSeconds(60), Optional.empty())), Optional.empty(), Optional.of(failed))));
+        Workspace repository = new Workspace("ws1", "Repository", 1, RepoRef.of("owner", "repository"), Optional.empty(), Optional.empty(), 1, RepoRef.of("owner", "repository"),
+                Workspace.Topology.DIRECT, "master", "https://github.com/owner/repository.git", Optional.empty(), Optional.empty(), "/managed/repository", Optional.empty(),
+                Optional.empty(), 0, NOW, NOW, HostingServer.GITHUB_COM);
+        when(workspaces.findAll()).thenReturn(ImmutableList.of(repository));
+        when(pullRequests.findHostingIdentity(7L)).thenReturn(Optional.of(new HostingPullRequest(7, 20, 31402)));
+        when(workspaces.findByHostingRepositoryId(20)).thenReturn(Optional.of(repository));
+        when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of("ws1")))
+                .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "claude", "Claude Code", "opus", "Opus 5.5", Optional.empty()));
+        when(models.get()).thenReturn(new ModelSettingsService.ModelSettings(ImmutableList.of(),
+                ImmutableList.of(provider("claude", "Claude Code", AgentProviderStatus.Readiness.READY),
+                        provider("codex", "Codex", AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED)),
+                ImmutableList.of(), ImmutableList.of(), Optional.empty()));
+        when(settings.developmentAutomation()).thenReturn(new DevelopmentAutomation(true, AutomationLevel.DRAFT_PR, Optional.empty()));
+    }
+
+    @Test
+    void eachKindHoldsOnlyItsFields()
+            throws Exception
+    {
+        Tool tool = context(Optional.of("pr:owner/repository#31402"), ImmutableMap.of()).tool();
+        assertThat(tool.name()).isEqualTo("assistant_context");
+
+        JsonNode overview = read(tool, "overview");
+        assertThat(keys(overview)).isEqualTo(ImmutableSet.of("today", "weekday", "since", "counts", "calendar", "nextPage"));
+        assertThat(keys(read(tool, "tasks").path("entries").path(0))).contains("ref", "title", "state", "waitingFor");
+
+        JsonNode running = read(tool, "running");
+        assertThat(keys(running)).isEqualTo(ImmutableSet.of("kind", "entries"));
+        assertThat(keys(running.path("entries").path(0))).isEqualTo(ImmutableSet.of("ref", "title", "repo", "agent", "phase", "since"));
+        assertThat(running.path("entries").path(0).path("ref").asText()).isEqualTo("task:" + TASK.id());
+        assertThat(running.path("entries").path(0).path("agent").asText()).isEqualTo("Claude Code");
+        assertThat(running.path("entries").path(0).path("phase").asText()).isEqualTo("waiting");
+        // A CI repair opens from its pull request, so it names no ref of its own.
+        assertThat(keys(running.path("entries").path(1))).isEqualTo(ImmutableSet.of("title", "repo", "agent", "phase", "since"));
+
+        JsonNode waiting = read(tool, "waiting").path("entries");
+        assertThat(waiting).hasSize(3);
+        JsonNode command = waiting.path(0);
+        assertThat(keys(command)).isEqualTo(ImmutableSet.of("ref", "task", "kind", "title", "detail", "sandboxed", "decisions", "byWords"));
+        assertThat(command.path("kind").asText()).isEqualTo("command");
+        assertThat(command.path("detail").asText()).hasSizeLessThanOrEqualTo(400).endsWith("…");
+        assertThat(command.path("sandboxed").asBoolean()).isTrue();
+        assertThat(command.path("byWords").asBoolean()).isTrue();
+        assertThat(command.path("decisions").toString()).isEqualTo("[\"allow_once\",\"deny\"]");
+        JsonNode question = waiting.path(1);
+        assertThat(keys(question)).isEqualTo(ImmutableSet.of("ref", "task", "kind", "title", "questions", "sandboxed", "decisions", "byWords"));
+        assertThat(question.path("kind").asText()).isEqualTo("question");
+        assertThat(question.path("byWords").asBoolean()).isTrue();
+        assertThat(keys(question.path("questions").path(0))).isEqualTo(ImmutableSet.of("question", "options", "multiSelect"));
+        assertThat(question.path("questions").path(0).path("options").toString()).isEqualTo("[\"Metadata table\",\"Both\"]");
+        JsonNode asked = waiting.path(2);
+        assertThat(keys(asked)).isEqualTo(ImmutableSet.of("ref", "task", "question"));
+        assertThat(asked.path("question").asText()).hasSizeLessThanOrEqualTo(160).endsWith("…");
+
+        JsonNode screen = read(tool, "screen").path("entries");
+        assertThat(keys(screen.path(0))).isEqualTo(ImmutableSet.of("ref", "title", "author", "mine", "state", "ci", "review", "merge", "pendingReviewers",
+                "lastActivity"));
+        assertThat(screen.path(0).path("ci").asText()).isEqualTo("failing");
+        assertThat(screen.path(0).path("review").asText()).isEqualTo("changes_requested");
+        JsonNode task = read(context(Optional.of("task:" + TASK.id()), ImmutableMap.of()).tool(), "screen").path("entries").path(0);
+        assertThat(keys(task)).isEqualTo(ImmutableSet.of("ref", "title", "state", "waitingFor"));
+        assertThat(task.path("waitingFor").asText()).isEqualTo("approval");
+        assertThat(read(context(Optional.empty(), ImmutableMap.of()).tool(), "screen").path("entries")).isEmpty();
+
+        JsonNode options = read(tool, "start_options");
+        assertThat(keys(options)).isEqualTo(ImmutableSet.of("kind", "repositories", "agents", "automation"));
+        assertThat(keys(options.path("repositories").path(0))).isEqualTo(ImmutableSet.of("ref", "name", "agent", "model"));
+        assertThat(options.path("repositories").path(0).path("ref").asText()).isEqualTo("ws:ws1");
+        // Only an agent that is ready now can start a task.
+        assertThat(options.path("agents").toString()).isEqualTo("[{\"id\":\"claude\",\"label\":\"Claude Code\"}]");
+        assertThat(options.path("automation").asText()).isEqualTo("DRAFT_PR");
+    }
+
+    @Test
+    void readsTheDayFreshOnEveryCallWithoutACalendarRead()
+            throws Exception
+    {
+        AgendaCalendar busy = new AgendaCalendar("used", 2.5, false, ImmutableList.of(new AgendaCalendar.Block("10:00", "12:30")), ImmutableList.of());
+        Instant yesterday = NOW.minusSeconds(90000);
+        AgendaDay earlier = day(TODAY.minusDays(1), yesterday, Optional.empty());
+        when(agendas.recent(anyInt())).thenReturn(ImmutableList.of(day(TODAY, NOW.minusSeconds(7200), Optional.of(busy)), earlier));
+        Tool tool = context(Optional.empty(), ImmutableMap.of()).tool();
+
+        read(tool, "overview");
+        read(tool, "changes");
+
+        // What moved is new since the previous day's first look, and the busy times are the ones today's list read.
+        verify(agenda, times(2)).read(TODAY, yesterday, ImmutableList.of(earlier), busy);
+
+        when(agendas.recent(anyInt())).thenReturn(ImmutableList.of());
+        read(tool, "overview");
+        verify(agenda).read(TODAY, NOW.minus(Duration.ofDays(3)), ImmutableList.of(), AgendaCalendar.of("off"));
+    }
+
+    @Test
+    void readsTodaysPicksWithWhatIsDone()
+            throws Exception
+    {
+        AgendaTarget pull = AgendaTarget.pull(1, "owner/repository", 31402, Optional.of("ws1"));
+        when(agendaService.today(Optional.empty())).thenReturn(new AgendaView(TODAY.toString(), NOW, ImmutableList.of(new AgendaView.Item("pr:owner/repository#31402",
+                "unfinished", "rerun", "Fix the retry test", "A check failed on your last push", Optional.empty(), Optional.of("ws1"), pull, Optional.empty(),
+                Optional.of("owner/repository:plugin/storage"), Optional.of("M"), Optional.empty(), "done", false, Optional.of("Merged"), Optional.of(NOW), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty())),
+                Optional.empty(), Optional.empty(), Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), ImmutableList.of(), Optional.empty(), false));
+        AssistantContext context = context(Optional.empty(), ImmutableMap.of());
+
+        JsonNode today = read(context.tool(), "today");
+
+        assertThat(keys(today)).isEqualTo(ImmutableSet.of("kind", "items"));
+        assertThat(keys(today.path("items").path(0))).isEqualTo(ImmutableSet.of("ref", "reason", "title", "why", "status"));
+        assertThat(today.path("items").path(0).path("status").asText()).isEqualTo("done");
+        // Its items may be listed and opened later in the conversation.
+        assertThat(context.served()).containsEntry("pr:owner/repository#31402", new ServedRef("today", Optional.of(pull)));
+
+        when(agendaService.today(Optional.empty())).thenReturn(new AgendaView(TODAY.toString(), NOW, ImmutableList.of(), Optional.empty(), Optional.empty(), Optional.empty(),
+                ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), ImmutableList.of(), Optional.empty(), false));
+        assertThat(read(context.tool(), "today").toString()).isEqualTo("{\"kind\":\"today\"}");
+    }
+
+    @Test
+    void servedRefsAccumulateOverTheDay()
+            throws Exception
+    {
+        AssistantContext first = context(Optional.empty(), ImmutableMap.of());
+        read(first.tool(), "tasks");
+        read(first.tool(), "waiting");
+        assertThat(first.served()).containsEntry("task:t1", new ServedRef("tasks", Optional.of(AgendaTarget.of(AgendaTarget.Kind.TASK, "ws1", "t1"))))
+                .containsEntry("pr:owner/repository#31402", new ServedRef("tasks", Optional.of(AgendaTarget.pull(1, "owner/repository", 31402, Optional.of("ws1")))))
+                .containsEntry("task:" + TASK.id(), new ServedRef("waiting", Optional.of(AgendaTarget.of(AgendaTarget.Kind.TASK, "ws1", TASK.id().toString()))));
+        // An approval is answered only from the cards on screen when the message was sent, never from a ref served earlier.
+        assertThat(first.served().keySet()).noneMatch(ref -> ref.startsWith("approval:"));
+
+        AssistantContext second = context(Optional.empty(), first.served());
+        read(second.tool(), "running");
+        read(second.tool(), "start_options");
+        assertThat(second.served()).containsAllEntriesOf(first.served())
+                .containsEntry("ws:ws1", new ServedRef("start_options", Optional.empty()));
+        // The first page that named a ref keeps it.
+        assertThat(second.served().get("task:" + TASK.id()).kind()).isEqualTo("waiting");
+    }
+
+    @Test
+    void resultReadsScheduleAnIndependentAssessmentAndStillReturnStoredFacts()
+            throws Exception
+    {
+        List<String> assessments = new ArrayList<>();
+        AssistantContext context = new AssistantContext(reader, TODAY, ImmutableList.of(), Optional.empty(), ImmutableMap.of(), mapper, assessments::add);
+        JsonNode result = named(context.tool(), "result", "task:" + FINISHED.id());
+        assertThat(result.path("entries").size()).isEqualTo(1);
+        assertThat(assessments).containsExactly("task:" + FINISHED.id());
+        assertThat(named(context.tool(), "result", "task:" + UUID.randomUUID()).path("entries").size()).isZero();
+        assertThat(assessments).hasSize(1);
+    }
+
+    /** A Home card about an item says what the item's newest activity asks, on the phone's and Today's picks and in the Mac's queue alike. */
+    @Test
+    void aHomeCardSaysWhatItsItemNeeds()
+    {
+        String pr = "pr:owner/repository#31402";
+        when(reads.find(ImmutableList.of(pr))).thenReturn(ImmutableMap.of(pr, new EventRead(pr, NOW, NOW, true, "Retries failed commits; approved, merge conflict to resolve.",
+                "riley approved but asked you to resolve the merge conflict.", ImmutableList.of(), 1)));
+        String said = "Retries failed commits; approved, merge conflict to resolve. riley approved but asked you to resolve the merge conflict.";
+
+        assertThat(reader.cards(ImmutableList.of("pick:" + pr, "wait:pr:owner/repository#9"))).containsExactly("pick:" + pr + ": " + said);
+        AssistantContext context = new AssistantContext(reader, TODAY, ImmutableList.of("wait:" + pr), Optional.of(pr), ImmutableMap.of(), mapper, _ -> {});
+        assertThat(context.card(pr)).contains(said);
+        assertThat(context.card("pr:owner/repository#9")).isEmpty();
+    }
+
+    @Test
+    void saysAPullRequestConflictsAndReadsOneTheHostHasNotWorkedOutAgain()
+            throws Exception
+    {
+        Tool tool = context(Optional.empty(), ImmutableMap.of()).tool();
+        when(pullRequests.findById(7L)).thenReturn(Optional.of(merging(false, "dirty")));
+        assertThat(named(tool, "lookup", "pr:owner/repository#31402").path("entries").path(0).path("merge").asText()).isEqualTo("conflicts");
+        when(pullRequests.findById(7L)).thenReturn(Optional.of(merging(true, "blocked")));
+        assertThat(named(tool, "lookup", "pr:owner/repository#31402").path("entries").path(0).path("merge").asText()).isEqualTo("blocked");
+        verify(discussions, never()).refresh(any());
+
+        // The host answers no mergeability until it has worked it out again; that never reads as clean, and is read again for a later look.
+        PullRequest unknown = merging(null, "unknown");
+        when(pullRequests.findById(7L)).thenReturn(Optional.of(unknown));
+        assertThat(named(tool, "lookup", "pr:owner/repository#31402").path("entries").path(0).path("merge").asText()).isEqualTo("unknown");
+        verify(discussions).refresh(unknown);
+    }
+
+    private static PullRequest merging(Boolean mergeable, String state)
+    {
+        return new PullRequest(7, "owner/repository", 31402, "Retry Warehouse commit on conflict", "reviewer-1", "https://github.com/owner/repository/pull/31402", NOW, NOW,
+                PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), PullRequestDetail.CiStatus.PASSING, 10, 2, 3,
+                "open", null, null, mergeable, state, NOW, "retry", null, NOW, null, "APPROVED");
+    }
+
+    @Test
+    void looksUpAnyItemByRefAndReadsWhatATaskSaidLast()
+            throws Exception
+    {
+        AssistantContext context = context(Optional.empty(), ImmutableMap.of());
+        Tool tool = context.tool();
+
+        JsonNode pull = named(tool, "lookup", "pr:owner/repository#31402").path("entries").path(0);
+        assertThat(keys(pull)).isEqualTo(ImmutableSet.of("ref", "title", "author", "mine", "state", "ci", "review", "merge", "pendingReviewers", "lastActivity"));
+        assertThat(pull.path("pendingReviewers").toString()).isEqualTo("[\"marlo-t\"]");
+        // Until the login is known, how the pull request was found says whose it is; once known, the login decides, as the pull request list does.
+        assertThat(pull.path("mine").asBoolean()).isTrue();
+        assertThat(pull.path("merge").asText()).isEqualTo("clean");
+        when(credentials.cachedLogin()).thenReturn(Optional.of("marlo-t"));
+        assertThat(named(tool, "lookup", "pr:owner/repository#31402").path("entries").path(0).path("mine").asBoolean()).isFalse();
+        JsonNode work = named(tool, "lookup", "work:w22").path("entries").path(0);
+        assertThat(keys(work)).isEqualTo(ImmutableSet.of("ref", "title", "state", "priority", "blocked"));
+        assertThat(work.path("state").asText()).isEqualTo("planned");
+        assertThat(work.path("blocked").asBoolean()).isTrue();
+        assertThat(keys(named(tool, "lookup", "task:" + TASK.id()).path("entries").path(0))).isEqualTo(ImmutableSet.of("ref", "title", "state", "waitingFor"));
+        // Something ByteQuay holds nothing about reads as an empty page, not as an error to repair.
+        assertThat(named(tool, "lookup", "pr:owner/repository#1").path("entries")).isEmpty();
+
+        JsonNode result = named(tool, "result", "task:" + FINISHED.id()).path("entries").path(0);
+        assertThat(keys(result)).isEqualTo(ImmutableSet.of("ref", "title", "state", "turn", "reason", "said"));
+        assertThat(result.path("turn").asText()).isEqualTo("failed");
+        assertThat(result.path("reason").asText()).isEqualTo("The provider stopped answering");
+        assertThat(keys(result.path("said"))).isEqualTo(ImmutableSet.of("by", "text", "at"));
+        assertThat(result.path("said").path("by").asText()).isEqualTo("agent");
+        assertThat(result.path("said").path("text").asText()).hasSizeLessThanOrEqualTo(400).endsWith("…");
+
+        // Each item the agent named joins the day's refs, so a later message may act on it.
+        assertThat(context.served()).containsEntry("pr:owner/repository#31402", new ServedRef("lookup", Optional.of(AgendaTarget.pull(7, "owner/repository", 31402, Optional.of("ws1")))))
+                .containsEntry("work:w22", new ServedRef("lookup", Optional.of(AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w22"))))
+                .containsEntry("task:" + FINISHED.id(), new ServedRef("result", Optional.of(AgendaTarget.of(AgendaTarget.Kind.TASK, "ws1", FINISHED.id().toString()))));
+    }
+
+    @Test
+    void readsAReviewResultsOpenFindingsFromItsCardOrItsRef()
+            throws Exception
+    {
+        AgentTask reviewer = task("Review example/harbor#12", "claude");
+        when(tasks.find(reviewer.id())).thenReturn(Optional.of(reviewer));
+        when(reviews.findReview("r1")).thenReturn(Optional.of(openReview("r1", "ws1", "example/harbor", OptionalInt.of(12), reviewer.id().toString(), Optional.empty(), NOW)));
+        AppNotice card = new AppNotice("review-result:run-1:1:abc", AppNotice.Kind.TURN_FINISHED, reviewer.id().toString(), "ws1", Optional.of("turn-9"), Optional.of("r1"),
+                reviewer.title(), Optional.of("example/harbor#12"), Optional.of("Fix cache eviction"), Optional.empty(), Optional.empty(), "2 findings: 1 high",
+                "example/harbor", "claude", Optional.empty(), NOW, Optional.empty());
+        when(notices.current()).thenReturn(ImmutableList.of(card));
+        when(digests.review("r1")).thenReturn(Optional.of(new ResultDigest("review:r1", "GitHub", Optional.empty(), Optional.of(new ResultDigest.Review("head",
+                Optional.of("head"), 2, 2, true, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(
+                        digestFinding("F-1", "Cache keeps evicted entries", Optional.of("high"), Optional.of("src/cache.ts"), Optional.of(40), false),
+                        digestFinding("F-3", "Nit: rename evict to drop", Optional.empty(), Optional.empty(), Optional.empty(), false),
+                        digestFinding("F-4", "Cache size is unbounded", Optional.of("low"), Optional.of("src/cache.ts"), Optional.of(9), true)), 0, Optional.empty(), Optional.empty())),
+                Optional.empty(), ImmutableList.of())));
+        AssistantContext context = new AssistantContext(reader, TODAY, ImmutableList.of(card.id()), Optional.empty(), ImmutableMap.of(), mapper, _ -> {});
+
+        // The open findings the card shows, by label: an outdated one is not among them.
+        assertThat(read(context.tool(), "waiting").path("entries").toString()).isEqualTo("[{\"ref\":\"review-result:run-1:1:abc\",\"review\":\"review:r1\","
+                + "\"title\":\"Fix cache eviction\",\"findings\":[{\"label\":\"F-1\",\"severity\":\"high\",\"title\":\"Cache keeps evicted entries\","
+                + "\"where\":\"src/cache.ts:40\"},{\"label\":\"F-3\",\"title\":\"Nit: rename evict to drop\",\"where\":\"whole change\"}]}]");
+        // The review joins the conversation's refs, so a message may act on its findings.
+        assertThat(context.served()).containsEntry("review:r1", new ServedRef("waiting", Optional.of(AgendaTarget.of(AgendaTarget.Kind.REVIEW, "ws1", "r1"))));
+        JsonNode looked = named(context.tool(), "lookup", "review:r1").path("entries").path(0);
+        assertThat(keys(looked)).isEqualTo(ImmutableSet.of("ref", "title", "state", "findings"));
+        assertThat(looked.path("findings").findValuesAsText("label")).containsExactly("F-1", "F-3");
+
+        // A result with nothing open to decide waits for nothing.
+        when(digests.review("r1")).thenReturn(Optional.empty());
+        assertThat(read(context.tool(), "waiting").path("entries")).isEmpty();
+    }
+
+    @Test
+    void readsWhatWasSaidOnAPullRequestByItsRefAndServesIt()
+            throws Exception
+    {
+        AgendaTarget pull = AgendaTarget.pull(12, "example/harbor", 12, Optional.of("ws1"));
+        when(discussions.read("pr:example/harbor#12", 1)).thenReturn(new AssistantReader.Page(new AssistantDiscussion.Discussion("discussion", "pr:example/harbor#12",
+                Optional.of(NOW), Optional.empty(), ImmutableList.of(), Optional.empty()), ImmutableMap.of("pr:example/harbor#12", Optional.of(pull))));
+        AssistantContext context = context(Optional.empty(), ImmutableMap.of());
+
+        JsonNode said = mapper.readTree(context.tool().call("{\"kind\":\"discussion\",\"ref\":\"pr:example/harbor#12\",\"page\":1}"));
+
+        assertThat(said.path("ref").asText()).isEqualTo("pr:example/harbor#12");
+        assertThat(context.served()).containsEntry("pr:example/harbor#12", new ServedRef("discussion", Optional.of(pull)));
+        assertThat(error(context.tool(), "{\"kind\":\"discussion\"}")).isEqualTo("discussion needs a ref");
+    }
+
+    @Test
+    void searchesTheStoredItemsByTitleNumberOrKey()
+            throws Exception
+    {
+        when(pullRequests.findAttentionCandidates()).thenReturn(ImmutableList.of(pull(7, 31402, "Retry Warehouse commit on conflict", NOW.minusSeconds(60)),
+                pull(8, 31377, "Add Warehouse snapshot cache", NOW.minusSeconds(7200))));
+        when(issues.findPage(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.eq(0), ArgumentMatchers.eq(200))).thenReturn(new RepositoryIssuePage(1, RepoRef.of("owner", "repository"),
+                ImmutableList.of(new RepositoryIssue(901, 77, "Snapshot ids in $snapshots", "body", "marlo-t", "", "https://github.com/owner/repository/issues/77", ImmutableList.of(),
+                        ImmutableList.of(), 0, NOW.minusSeconds(86400), NOW.minusSeconds(600))), 0, 200, 1, false, Optional.empty()));
+        when(jira.searchableCachedIssues()).thenReturn(ImmutableList.of(new JiraIssue("connection", "cloud", "10042", "ICE-7", "https://company.atlassian.net/browse/ICE-7",
+                "Expire snapshots by branch", "As described", "Story", new JiraDtos.Status("3", "In progress", "indeterminate"), Optional.empty(), ImmutableList.of(),
+                Optional.empty(), Optional.empty(), false, false, NOW.minusSeconds(300), Optional.empty(), Optional.empty(), ImmutableList.of(), false, Optional.empty(),
+                Optional.of(new JiraDtos.WorkspaceLink("ws1", "Repository")))));
+        when(tasks.listRecent(500)).thenReturn(ImmutableList.of(TASK, ASKING, FINISHED));
+        when(workItems.list("ws1")).thenReturn(ImmutableList.of(work("w22", "Expose snapshot id in metadata", Optional.of("LOCAL:w1"), NOW),
+                work("w1", "Warehouse write path", Optional.empty(), NOW.minusSeconds(9000))));
+        when(agenda.epicSource(any(), eq("LOCAL:w1"))).thenReturn(Optional.of(new AgendaReader.EpicSource("Warehouse snapshots",
+                AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w1"))));
+        AssistantContext context = context(Optional.empty(), ImmutableMap.of());
+        Tool tool = context.tool();
+
+        // Every word of the query in a title, the newest first, whichever store holds it.
+        JsonNode snapshots = search(tool, "{\"kind\":\"search\",\"query\":\"Snapshot\"}");
+        assertThat(keys(snapshots)).isEqualTo(ImmutableSet.of("kind", "query", "page", "entries", "nextPage"));
+        assertThat(refs(snapshots)).containsExactly("work:w22", "epic:LOCAL:w1", "jira:cloud:10042", "issue:ws1:owner/repository#77", "task:" + ASKING.id(), "pr:owner/repository#31377");
+        assertThat(keys(snapshots.path("entries").path(2))).isEqualTo(ImmutableSet.of("ref", "title", "state", "at"));
+        assertThat(snapshots.path("entries").path(2).path("title").asText()).isEqualTo("ICE-7 Expire snapshots by branch");
+        assertThat(snapshots.path("entries").path(2).path("state").asText()).isEqualTo("In progress");
+        assertThat(snapshots.path("nextPage").isNull()).isTrue();
+        assertThat(refs(search(tool, "{\"kind\":\"search\",\"query\":\"warehouse  cache\"}"))).containsExactly("pr:owner/repository#31377");
+        // A number or key the user names comes first.
+        assertThat(refs(search(tool, "{\"kind\":\"search\",\"query\":\"#31402\"}"))).containsExactly("pr:owner/repository#31402");
+        assertThat(refs(search(tool, "{\"kind\":\"search\",\"query\":\"ice-7\"}")).getFirst()).isEqualTo("jira:cloud:10042");
+
+        // What a search found joins the day's refs, so a later message may act on it.
+        assertThat(context.served()).containsEntry("work:w22", new ServedRef("search", Optional.of(AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w22"))))
+                .containsEntry("epic:LOCAL:w1", new ServedRef("search", Optional.of(AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w1"))))
+                .containsEntry("pr:owner/repository#31402", new ServedRef("search", Optional.of(AgendaTarget.pull(7, "owner/repository", 31402, Optional.of("ws1")))));
+        // Tickets come from Jira's cache; a search never asks Jira.
+        verify(jira, times(4)).searchableCachedIssues();
+        verifyNoMoreInteractions(jira);
+    }
+
+    @Test
+    void searchPagesTwentyAtATime()
+            throws Exception
+    {
+        when(issues.findPage(any(), any(), anyInt(), eq(200))).thenReturn(new RepositoryIssuePage(1, RepoRef.of("owner", "repository"), ImmutableList.of(), 0, 200, 0, false,
+                Optional.empty()));
+        when(workItems.list("ws1")).thenReturn(IntStream.range(0, 25).mapToObj(index -> work("w" + index, "Snapshot step " + index, Optional.empty(), NOW.minusSeconds(index)))
+                .collect(toImmutableList()));
+        AssistantContext context = context(Optional.empty(), ImmutableMap.of());
+        Tool tool = context.tool();
+
+        JsonNode first = search(tool, "{\"kind\":\"search\",\"query\":\"snapshot step\"}");
+        assertThat(first.path("entries")).hasSize(20);
+        assertThat(first.path("nextPage").asInt()).isEqualTo(1);
+        JsonNode second = search(tool, "{\"kind\":\"search\",\"query\":\"snapshot step\",\"page\":1}");
+        assertThat(refs(second)).containsExactly("work:w20", "work:w21", "work:w22", "work:w23", "work:w24");
+        assertThat(second.path("nextPage").isNull()).isTrue();
+        assertThat(context.served()).hasSize(25);
+
+        assertThat(error(tool, "{\"kind\":\"search\"}")).isEqualTo("search needs a query of at least 2 characters");
+        assertThat(error(tool, "{\"kind\":\"search\",\"query\":\"snapshot\",\"ref\":\"work:w1\"}")).isEqualTo("Unknown field: ref");
+        assertThat(error(tool, "{\"kind\":\"lookup\",\"ref\":\"work:w1\",\"query\":\"snapshot\"}")).isEqualTo("Unknown field: query");
+        assertThat(error(tool, "{\"kind\":\"search\",\"query\":\"snapshot\",\"page\":-1}")).isEqualTo("page must be a non-negative integer");
+    }
+
+    @Test
+    void answersABadCallWithAnErrorItCanRepair()
+            throws Exception
+    {
+        AssistantContext context = context(Optional.empty(), ImmutableMap.of());
+        Tool tool = context.tool();
+
+        assertThat(error(tool, "{\"kind\":\"pull_request\"}")).startsWith("kind must be one of overview, changes");
+        assertThat(error(tool, "{\"kind\":\"screen\",\"ref\":\"pr:owner/repository#1\"}")).isEqualTo("Unknown field: ref");
+        assertThat(error(tool, "{\"kind\":\"lookup\"}")).isEqualTo("lookup needs a ref");
+        assertThat(error(tool, "{\"kind\":\"lookup\",\"ref\":\"jira:cloud:10042\"}")).isEqualTo("lookup reads pr, task, review and work refs");
+        assertThat(error(tool, "{\"kind\":\"result\",\"ref\":\"pr:owner/repository#31402\"}")).isEqualTo("result reads task and review refs");
+        assertThat(error(tool, "{\"kind\":\"tasks\",\"page\":-1}")).contains("non-negative");
+        assertThat(error(tool, "not json")).isEqualTo("arguments are not JSON");
+        when(running.current()).thenThrow(new IllegalStateException("database is locked"));
+        assertThat(error(tool, "{\"kind\":\"running\"}")).isEqualTo("ByteQuay could not read that now: database is locked");
+        assertThat(context.served()).isEmpty();
+    }
+
+    private AssistantContext context(Optional<String> onScreen, Map<String, ServedRef> served)
+    {
+        List<String> visible = ImmutableList.of("approval:" + COMMAND, "approval:" + QUESTION, "question:turn-9", "approval:0b1d5f8e-5d7a-4f0e-9a52-6a4f1c2b3d09");
+        return new AssistantContext(reader, TODAY, visible, onScreen, served, mapper, _ -> {});
+    }
+
+    @Test
+    void areasNameWhereTheUserWorkedLately()
+            throws Exception
+    {
+        when(areas.current()).thenReturn(new AreaProfile(Optional.of("Reviewing storage plugins."), ImmutableList.of(
+                new AreaProfile.Area("owner/repository", Optional.of("plugin/storage"), Optional.of("Storage plugins"), 0.42, AreaProfile.Trend.RISING,
+                        ImmutableMap.of(Activity.Verb.APPROVED, 3), ImmutableList.of("Evict stale snapshots")),
+                new AreaProfile.Area("owner/repository", Optional.empty(), Optional.empty(), 0.1, AreaProfile.Trend.NEW, ImmutableMap.of(Activity.Verb.PROMPTED, 1),
+                        ImmutableList.of("Add a cache"))), ImmutableMap.of()));
+
+        JsonNode page = read(context(Optional.empty(), ImmutableMap.of()).tool(), "areas");
+        JsonNode entries = page.path("entries");
+
+        assertThat(page.path("summary").asText()).isEqualTo("Reviewing storage plugins.");
+        assertThat(entries).hasSize(2);
+        assertThat(entries.path(0).path("area").asText()).isEqualTo("plugin/storage");
+        assertThat(entries.path(0).path("name").asText()).isEqualTo("Storage plugins");
+        assertThat(entries.path(0).path("titles").path(0).asText()).isEqualTo("Evict stale snapshots");
+        assertThat(entries.path(0).path("percent").asInt()).isEqualTo(42);
+        assertThat(entries.path(0).path("trend").asText()).isEqualTo("rising");
+        assertThat(entries.path(0).path("counts").path("approved").asInt()).isEqualTo(3);
+        assertThat(entries.path(1).path("area").asText()).isEmpty();
+        assertThat(reader.recentWork()).contains("Reviewing storage plugins. Largest areas: Storage plugins 42% rising; owner/repository 10% new.");
+    }
+
+    @Test
+    void gainsSayWhatFinishedWorkGaveAndItsEffort()
+            throws Exception
+    {
+        when(gains.recent(any())).thenReturn(ImmutableList.of(new Gain(Gain.Kind.SHIPPED, NOW, "owner/repository#12", "Expose snapshot id in table metadata",
+                Optional.of("owner/repository"), 7, Optional.of(new Gain.Facts(640, 11, 2, 0)), Optional.empty())));
+
+        JsonNode gain = read(context(Optional.empty(), ImmutableMap.of()).tool(), "gains").path("entries").path(0);
+
+        assertThat(gain.path("kind").asText()).isEqualTo("shipped");
+        assertThat(gain.path("item").asText()).isEqualTo("owner/repository#12");
+        assertThat(gain.path("effort").asInt()).isEqualTo(7);
+        assertThat(gain.path("facts").path("daysOpen").asInt()).isEqualTo(11);
+    }
+
+    @Test
+    void growthNamesEachAreasLevelAndMilestones()
+            throws Exception
+    {
+        when(growth.areas()).thenReturn(ImmutableList.of(new AreaGrowth("owner/repository:plugin/storage", AreaGrowth.Level.REGULAR, 52, 1, Optional.empty(),
+                ImmutableMap.of(Gain.Kind.SHIPPED, 4), ImmutableMap.of("2026-11", 18), NOW.minusSeconds(86_400 * 60), NOW,
+                ImmutableList.of(new AreaGrowth.Milestone("first-merge", NOW.minusSeconds(86_400 * 50), "owner/repository#9")))));
+
+        JsonNode area = read(context(Optional.empty(), ImmutableMap.of()).tool(), "growth").path("entries").path(0);
+
+        assertThat(area.path("area").asText()).isEqualTo("owner/repository:plugin/storage");
+        assertThat(area.path("level").asText()).isEqualTo("regular");
+        assertThat(area.path("mastery").asInt()).isEqualTo(52);
+        assertThat(area.path("milestones").path(0).path("kind").asText()).isEqualTo("first-merge");
+    }
+
+    @Test
+    void activityListsWhatTheUserDidNewestFirstAndNarrowsToAnArea()
+            throws Exception
+    {
+        when(ledger.since(any())).thenReturn(ImmutableList.of(
+                new Activity("REVIEWED:owner/repository#31402@1", NOW.minusSeconds(86_400 * 3), Activity.Verb.REVIEWED, Optional.of("owner/repository"),
+                        "owner/repository#31402", "Evict stale snapshot entries"),
+                new Activity("SHIPPED:owner/repository#12@1", NOW.minusSeconds(86_400), Activity.Verb.SHIPPED, Optional.of("owner/repository"), "owner/repository#12",
+                        "Expose snapshot id in table metadata"),
+                new Activity("COMMENTED:owner/gateway#5@1", NOW.minusSeconds(3600), Activity.Verb.COMMENTED, Optional.of("owner/gateway"), "owner/gateway#5",
+                        "Route reads by client tags")));
+        when(areas.mainAreas(any())).thenReturn(ImmutableMap.of("owner/repository#31402", "owner/repository:plugin/storage", "owner/repository#12",
+                "owner/repository:plugin/storage", "owner/gateway#5", "owner/gateway"));
+        Tool tool = context(Optional.empty(), ImmutableMap.of()).tool();
+
+        assertThat(read(tool, "activity").path("entries")).extracting(entry -> entry.path("item").asText())
+                .containsExactly("owner/gateway#5", "owner/repository#12", "owner/repository#31402");
+        JsonNode storage = mapper.readTree(tool.call("{\"kind\":\"activity\",\"ref\":\"owner/repository:plugin/storage\"}"));
+        assertThat(storage.path("entries")).extracting(entry -> entry.path("action").asText()).containsExactly("shipped", "reviewed");
+        assertThat(storage.path("entries").path(0).path("area").asText()).isEqualTo("owner/repository:plugin/storage");
+    }
+
+    private JsonNode read(Tool tool, String kind)
+            throws Exception
+    {
+        return mapper.readTree(tool.call("{\"kind\":\"" + kind + "\"}"));
+    }
+
+    private JsonNode named(Tool tool, String kind, String ref)
+            throws Exception
+    {
+        return mapper.readTree(tool.call("{\"kind\":\"" + kind + "\",\"ref\":\"" + ref + "\"}"));
+    }
+
+    private JsonNode search(Tool tool, String arguments)
+            throws Exception
+    {
+        return mapper.readTree(tool.call(arguments));
+    }
+
+    private static List<String> refs(JsonNode page)
+    {
+        return ImmutableList.copyOf(page.path("entries").findValuesAsText("ref"));
+    }
+
+    private String error(Tool tool, String arguments)
+            throws Exception
+    {
+        return mapper.readTree(tool.call(arguments)).path("error").path("message").asText();
+    }
+
+    private static Set<String> keys(JsonNode node)
+    {
+        return ImmutableSet.copyOf(node.fieldNames());
+    }
+
+    private static AgentTask task(String title, String lane)
+    {
+        return created(TaskId.random(), Optional.of("ws1"), true, title, new AgentLaneId(lane), new RepositoryIdentity("owner", "repository"),
+                Path.of("/tmp/assistant-task"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW.minusSeconds(3600));
+    }
+
+    private static PullRequest pull(long id, int number, String title, Instant at)
+    {
+        return new PullRequest(id, "owner/repository", number, title, "reviewer-1", "https://github.com/owner/repository/pull/" + number, NOW, NOW, PullRequest.Origin.AUTHORED,
+                ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), PullRequestDetail.CiStatus.PASSING, 10, 2, 3, "open", null, null, true,
+                "clean", NOW, "retry", null, at, null, null);
+    }
+
+    private static WorkItem work(String id, String title, Optional<String> epicId, Instant at)
+    {
+        return new WorkItem(id, "ws1", title, WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.PLANNED, 0,
+                ImmutableList.of(), ImmutableList.of(), at, at, WorkItem.Priority.NORMAL, ImmutableList.of(), epicId, 0, ImmutableList.of());
+    }
+
+    private static AppNotice notice(String id, AppNotice.Kind kind, AgentTask task, String message)
+    {
+        return new AppNotice(id, kind, task.id().toString(), "ws1", Optional.of("turn-9"), Optional.empty(), task.title(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), message, "owner/repository", task.laneId().value(), Optional.empty(), NOW, Optional.empty());
+    }
+
+    private static ResultDigest.Finding digestFinding(String label, String title, Optional<String> severity, Optional<String> path, Optional<Integer> line, boolean outdated)
+    {
+        return new ResultDigest.Finding("id-" + label, label, title, "Why it matters.", severity, path, line, outdated, 1, 1, Optional.empty());
+    }
+
+    private static AgentApproval pending(ApprovalId id, AgentTask task, ProviderApprovalRequest request)
+    {
+        return AgentApproval.pending(new ApprovalRequest(id, task.id(), TurnId.random(), request, NOW));
+    }
+
+    private static ModelSettingsService.Provider provider(String id, String label, AgentProviderStatus.Readiness readiness)
+    {
+        return new ModelSettingsService.Provider(id, label, Optional.empty(), readiness, Optional.empty(), "", Optional.empty(),
+                new AgentCapabilities(true, true, true, ImmutableSet.of(AgentPermissionPolicy.AUTO), ImmutableSet.of()), ImmutableList.of(), "", "");
+    }
+
+    private static AgendaDay day(LocalDate day, Instant at, Optional<AgendaCalendar> calendar)
+    {
+        return new AgendaDay(day, at, at.minusSeconds(86400), at, ImmutableSet.of(), ImmutableList.of(), ImmutableMap.of(), calendar, Optional.empty(), Optional.empty());
+    }
+}

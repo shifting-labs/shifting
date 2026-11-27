@@ -23,8 +23,8 @@ function directory(items: FileTreeItem<string>[], name: string): FileTreeDirecto
 const IDE_PATHS = [
   'README.md',
   'backend/app/pom.xml',
-  'backend/app/src/main/java/com/bytequay/app/git/Git.java',
-  'backend/app/src/main/java/com/bytequay/app/agent/Agent.java',
+  'backend/app/src/main/java/io/github/shiftinglabs/shifting/app/git/Git.java',
+  'backend/app/src/main/java/io/github/shiftinglabs/shifting/app/agent/Agent.java',
   'backend/app/src/main/resources/static/css/app.css',
   'assets/logo.png',
   '.claude/settings.json',
@@ -63,9 +63,9 @@ describe('buildFileTree', () => {
     const main = directory(directory(directory(directory(tree, 'backend').children, 'app').children, 'src').children, 'main');
     expect(main.children.map(item => item.name)).toEqual(['java', 'resources']);
     const java = directory(main.children, 'java');
-    expect(java.children.map(item => item.name)).toEqual(['com.bytequay.app']);
-    const app = directory(java.children, 'com.bytequay.app');
-    expect(app.path).toBe('backend/app/src/main/java/com/bytequay/app');
+    expect(java.children.map(item => item.name)).toEqual(['io.github.shiftinglabs.shifting.app']);
+    const app = directory(java.children, 'io.github.shiftinglabs.shifting.app');
+    expect(app.path).toBe('backend/app/src/main/java/io/github/shiftinglabs/shifting/app');
     expect(app.children.map(item => item.name)).toEqual(['agent', 'git']);
     const resources = directory(main.children, 'resources');
     expect(resources.children.map(item => item.name)).toEqual(['static.css']);

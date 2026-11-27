@@ -39,7 +39,7 @@ try {
   await mkdir(runtime);
   await mkdir(results);
   await mkdir(logs);
-  await writeFile(join(logs, 'backend.log'), `${new Date().toISOString()} ERROR 12 --- [bytequay-backend] [main] c.b.Test : database is locked\n`);
+  await writeFile(join(logs, 'backend.log'), `${new Date().toISOString()} ERROR 12 --- [shifting-backend] [main] c.b.Test : database is locked\n`);
   const env = { PATH: emptyPath, HOME: temporary, TMPDIR: temporary, BYTEQUAY_LAB_PARENT_PID: String(process.pid) };
   const python = join(lab, 'python', 'bin', 'python3');
   const database = join(temporary, 'fixture.db');

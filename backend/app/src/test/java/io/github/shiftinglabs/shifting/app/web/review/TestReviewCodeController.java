@@ -1,0 +1,281 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.app.web.review;
+
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
+import io.github.shiftinglabs.shifting.app.review.LocalRunOutputChunk;
+import io.github.shiftinglabs.shifting.app.review.LocalRunService;
+import io.github.shiftinglabs.shifting.app.review.ReviewCodeService;
+import io.github.shiftinglabs.shifting.app.review.ReviewCodeService.CodeFile;
+import io.github.shiftinglabs.shifting.app.review.ReviewCodeService.CodeFileEntry;
+import io.github.shiftinglabs.shifting.app.review.ReviewCodeService.CodeFiles;
+import io.github.shiftinglabs.shifting.app.review.ReviewCodeService.CodeSource;
+import io.github.shiftinglabs.shifting.app.review.ReviewCodeService.LineChange;
+import io.github.shiftinglabs.shifting.app.review.ReviewCodeService.TerminalLaunch;
+import io.github.shiftinglabs.shifting.app.review.TaskCodeHost;
+import io.github.shiftinglabs.shifting.app.web.GlobalExceptionHandler;
+import io.github.shiftinglabs.shifting.core.review.LocalRun;
+import io.github.shiftinglabs.shifting.core.review.ReviewConflictException;
+import io.github.shiftinglabs.shifting.core.review.ReviewNotFoundException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.test.json.JsonCompareMode;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
+
+class TestReviewCodeController
+{
+    private static final String HEAD = "0123456789abcdef0123456789abcdef01234567";
+    private static final String NEXT_HEAD = "89abcdef0123456789abcdef0123456789abcdef";
+    private static final String FINISHED_RUN_JSON = """
+            {"id": "run-2", "ordinal": 2, "initiator": "USER", "scope": "METHOD", "path": "core/src/test/java/demo/TestCode.java",
+             "testClass": "demo.TestCode", "testMethod": "fails", "module": "core",
+             "command": "./mvnw -B -pl core -Dtest=demo.TestCode#fails -Dsurefire.failIfNoSpecifiedTests=false test",
+             "sourceHeadSha": "%s", "localPaths": ["core/src/test/java/demo/TestNew.java"], "sourceFingerprint": "fingerprint",
+             "status": "FAILED_ASSERTION", "startedAt": "2026-09-15T10:00:00.123Z", "endedAt": "2026-09-15T10:00:42.500Z", "exitCode": 1,
+             "tests": 2, "failures": 1, "errors": 0, "skipped": 0, "outputTruncated": true, "omittedBytes": 1930000, "treeUnverified": false,
+             "results": [{"className": "demo.TestCode", "durationMs": 14, "methods": [
+               {"name": "passes", "status": "PASSED", "durationMs": 2, "message": null, "trace": null},
+               {"name": "fails", "status": "FAILED", "durationMs": 12, "message": "expected: <1> but was: <2>", "trace": "org.opentest4j.AssertionFailedError: expected: <1> but was: <2>"}]}]}
+            """.formatted(HEAD);
+    private static final String RUNNING_RUN_JSON = """
+            {"id": "run-1", "ordinal": 1, "initiator": "USER", "scope": "CLASS", "path": "core/src/test/java/demo/TestCode.java",
+             "testClass": "demo.TestCode", "testMethod": null, "module": null,
+             "command": "./mvnw -B -Dtest=demo.TestCode -Dsurefire.failIfNoSpecifiedTests=false test",
+             "sourceHeadSha": "%s", "localPaths": [], "sourceFingerprint": "fingerprint",
+             "status": "RUNNING", "startedAt": "2026-09-15T10:00:00.123Z", "endedAt": null, "exitCode": null,
+             "tests": null, "failures": null, "errors": null, "skipped": null, "outputTruncated": false, "omittedBytes": null, "treeUnverified": false,
+             "results": []}
+            """.formatted(HEAD);
+
+    private final ReviewCodeService code = mock(ReviewCodeService.class);
+    private final LocalRunService localRuns = mock(LocalRunService.class);
+    // Boot's date setting, so the runs assert the ISO instants the renderer parses.
+    private final MockMvc mvc = standaloneSetup(new TaskCodeController(code, localRuns))
+            .setMessageConverters(new MappingJackson2HttpMessageConverter(Jackson2ObjectMapperBuilder.json().featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).build()))
+            .setControllerAdvice(new GlobalExceptionHandler())
+            .build();
+
+    @BeforeEach
+    void resolveHosts()
+    {
+        when(code.reviewHost(anyString())).thenAnswer(call -> host(call.getArgument(0)));
+    }
+
+    private static TaskCodeHost host(String reviewId)
+    {
+        return new TaskCodeHost("workspace-1", "task-1", Optional.of(reviewId));
+    }
+
+    @Test
+    void listsFilesWithTheWireFieldNames()
+            throws Exception
+    {
+        when(code.files(host("review-1"))).thenReturn(new CodeFiles(CodeSource.WORKING_COPY, HEAD, Optional.of("fingerprint"), Optional.of(NEXT_HEAD), true, true,
+                ImmutableList.of(new CodeFileEntry("src/test/java/TestCode.java", true, true, false, true))));
+
+        mvc.perform(get("/api/agent-review/review-1/code/files"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"source": "WORKING_COPY", "revision": "%s", "sourceFingerprint": "fingerprint", "targetRevision": "%s", "savedExperiment": true, "truncated": true,
+                         "files": [{"path": "src/test/java/TestCode.java", "changedInPr": true, "addedInPr": true, "onlyInWorkingCopy": false, "uncommitted": true}]}
+                        """.formatted(HEAD, NEXT_HEAD), JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void answersAnUnchangedFileListWith304()
+            throws Exception
+    {
+        when(code.files(host("review-1"))).thenReturn(new CodeFiles(CodeSource.WORKING_COPY, HEAD, Optional.of("fingerprint"), Optional.of(HEAD), false, false,
+                ImmutableList.of(new CodeFileEntry("src/test/java/TestCode.java", true, false, false, false))));
+        String etag = mvc.perform(get("/api/agent-review/review-1/code/files")).andExpect(status().isOk()).andReturn().getResponse().getHeader("ETag");
+
+        mvc.perform(get("/api/agent-review/review-1/code/files").header("If-None-Match", etag))
+                .andExpect(status().isNotModified())
+                .andExpect(content().string(""));
+
+        // A newer pull-request head changes nothing in the working copy until it catches up, but the editor must learn of it.
+        when(code.files(host("review-1"))).thenReturn(new CodeFiles(CodeSource.WORKING_COPY, HEAD, Optional.of("fingerprint"), Optional.of(NEXT_HEAD), false, false,
+                ImmutableList.of(new CodeFileEntry("src/test/java/TestCode.java", true, false, false, false))));
+        mvc.perform(get("/api/agent-review/review-1/code/files").header("If-None-Match", etag))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetRevision").value(NEXT_HEAD));
+
+        when(code.files(host("review-1"))).thenReturn(new CodeFiles(CodeSource.WORKING_COPY, HEAD, Optional.of("fingerprint"), Optional.of(HEAD), false, false,
+                ImmutableList.of(new CodeFileEntry("src/test/java/TestCode.java", true, false, false, true))));
+        mvc.perform(get("/api/agent-review/review-1/code/files").header("If-None-Match", etag))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.files[0].uncommitted").value(true));
+    }
+
+    @Test
+    void readsFilesWithNullsForAbsentValues()
+            throws Exception
+    {
+        when(code.file(host("review-1"), "src/test/java/TestCode.java", Optional.empty())).thenReturn(new CodeFile(
+                "src/test/java/TestCode.java", Optional.of("class TestCode {}\n"), Optional.of("hash"), Optional.empty(), Optional.empty(), Optional.of("@@ -1 +1 @@"),
+                ImmutableList.of(
+                        new LineChange(LineChange.Kind.MODIFIED, 1, 1, ImmutableList.of("class Before {}")),
+                        new LineChange(LineChange.Kind.DELETED, 0, 2, ImmutableList.of("first", "second")))));
+        when(code.file(host("review-1"), "image.png", Optional.empty())).thenReturn(new CodeFile(
+                "image.png", Optional.empty(), Optional.empty(), Optional.of("This review has ended — read-only"), Optional.of("Binary file"), Optional.empty(), ImmutableList.of()));
+
+        mvc.perform(get("/api/agent-review/review-1/code/file").param("path", "src/test/java/TestCode.java"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"path": "src/test/java/TestCode.java", "content": "class TestCode {}\\n", "contentHash": "hash", "editable": true,
+                         "readOnlyReason": null, "unavailableReason": null, "prPatch": "@@ -1 +1 @@",
+                         "lineChanges": [
+                           {"kind": "MODIFIED", "line": 1, "count": 1, "originalLines": ["class Before {}"]},
+                           {"kind": "DELETED", "line": 0, "count": 2, "originalLines": ["first", "second"]}]}
+                        """, JsonCompareMode.STRICT));
+        mvc.perform(get("/api/agent-review/review-1/code/file").param("path", "image.png"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"path": "image.png", "content": null, "contentHash": null, "editable": false,
+                         "readOnlyReason": "This review has ended — read-only", "unavailableReason": "Binary file", "prPatch": null, "lineChanges": []}
+                        """, JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void refusesAFileReadFromAnEarlierListingRevision()
+            throws Exception
+    {
+        when(code.file(host("review-1"), "TestCode.java", Optional.of(HEAD)))
+                .thenThrow(new ReviewConflictException("The working copy revision changed; refresh the file list before reading this file"));
+
+        mvc.perform(get("/api/agent-review/review-1/code/file").param("path", "TestCode.java").param("expectedRevision", HEAD))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("The working copy revision changed; refresh the file list before reading this file"));
+    }
+
+    @Test
+    void terminalAnswersTheWorkingDirectoryOfAnOpenReview()
+            throws Exception
+    {
+        when(code.terminal(host("review-1"))).thenReturn(new TerminalLaunch(Path.of("/managed/worktrees/task-1"), Optional.of(Path.of("/profiles/work"))));
+        when(code.terminal(host("ended"))).thenThrow(new ReviewConflictException("The review has ended"));
+
+        mvc.perform(post("/api/agent-review/review-1/code/terminal"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"workingDirectory": "/managed/worktrees/task-1", "claudeConfigDirectory": "/profiles/work"}
+                        """, JsonCompareMode.STRICT));
+        mvc.perform(post("/api/agent-review/ended/code/terminal"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("The review has ended"));
+    }
+
+    @Test
+    void mapsFailuresToStatuses()
+            throws Exception
+    {
+        when(code.files(host("missing"))).thenThrow(new ReviewNotFoundException("Review not found: missing"));
+        when(code.files(host("new"))).thenThrow(new ReviewConflictException("This review has no run yet"));
+        when(code.file(host("review-1"), "Missing.java", Optional.empty())).thenThrow(new ReviewNotFoundException("File not found: Missing.java"));
+        when(code.file(host("review-1"), "../secret", Optional.empty())).thenThrow(new IllegalArgumentException("path must be a normalized repository-relative path"));
+
+        mvc.perform(get("/api/agent-review/missing/code/files")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/agent-review/new/code/files"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("This review has no run yet"));
+        mvc.perform(get("/api/agent-review/review-1/code/file").param("path", "Missing.java")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/agent-review/review-1/code/file").param("path", "../secret")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/agent-review/review-1/code/file")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void listsRunsWithoutTheirStoredOutput()
+            throws Exception
+    {
+        when(localRuns.list(host("review-1"))).thenReturn(ImmutableList.of(finishedRun(), runningRun()));
+        when(localRuns.output(host("review-1"), "missing", 0)).thenThrow(new ReviewNotFoundException("Run not found: missing"));
+
+        mvc.perform(get("/api/agent-review/review-1/code/runs"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"runs\": [" + FINISHED_RUN_JSON + ", " + RUNNING_RUN_JSON + "]}", JsonCompareMode.STRICT));
+        mvc.perform(get("/api/agent-review/review-1/code/runs/missing/output")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void stopsARunAndStreamsItsOutput()
+            throws Exception
+    {
+        when(localRuns.stop(host("review-1"), "run-2")).thenReturn(finishedRun());
+        when(localRuns.stop(host("review-1"), "run-3")).thenThrow(new AgentUnavailableException("The run's processes could not be verified stopped"));
+        when(localRuns.output(host("review-1"), "run-2", 0)).thenReturn(new LocalRunOutputChunk("[INFO] Scanning\n", 16, 0, false));
+        when(localRuns.output(host("review-1"), "run-2", 70000)).thenReturn(new LocalRunOutputChunk("tail", 2000004, 1930000, true));
+        when(localRuns.output(any(TaskCodeHost.class), anyString(), eq(-1L))).thenThrow(new IllegalArgumentException("after must not be negative"));
+
+        mvc.perform(post("/api/agent-review/review-1/code/runs/run-2/stop"))
+                .andExpect(status().isOk())
+                .andExpect(content().json(FINISHED_RUN_JSON, JsonCompareMode.STRICT));
+        mvc.perform(post("/api/agent-review/review-1/code/runs/run-3/stop")).andExpect(status().isServiceUnavailable());
+        mvc.perform(get("/api/agent-review/review-1/code/runs/run-2/output"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"text": "[INFO] Scanning\\n", "nextOffset": 16, "skippedBytes": 0, "complete": false}
+                        """, JsonCompareMode.STRICT));
+        mvc.perform(get("/api/agent-review/review-1/code/runs/run-2/output").param("after", "70000"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"text": "tail", "nextOffset": 2000004, "skippedBytes": 1930000, "complete": true}
+                        """, JsonCompareMode.STRICT));
+        mvc.perform(get("/api/agent-review/review-1/code/runs/run-2/output").param("after", "-1")).andExpect(status().isBadRequest());
+    }
+
+    private static LocalRun runningRun()
+    {
+        return new LocalRun("run-1", "task-1", "workspace-1", 1, LocalRun.Initiator.USER, LocalRun.Scope.CLASS, Optional.of("core/src/test/java/demo/TestCode.java"),
+                Optional.of("demo.TestCode"), Optional.empty(), Optional.empty(), "./mvnw -B -Dtest=demo.TestCode -Dsurefire.failIfNoSpecifiedTests=false test", Optional.of(HEAD),
+                ImmutableList.of(), Optional.of("fingerprint"), LocalRun.Status.RUNNING, Instant.parse("2026-09-15T10:00:00.123Z"), Optional.empty(), OptionalInt.empty(),
+                Optional.empty(), false, OptionalLong.empty(), ImmutableList.of(), Optional.empty(), Optional.of("launch-1"), false, 0);
+    }
+
+    private static LocalRun finishedRun()
+    {
+        LocalRun started = new LocalRun("run-2", "task-1", "workspace-1", 2, LocalRun.Initiator.USER, LocalRun.Scope.METHOD, Optional.of("core/src/test/java/demo/TestCode.java"),
+                Optional.of("demo.TestCode"), Optional.of("fails"), Optional.of("core"),
+                "./mvnw -B -pl core -Dtest=demo.TestCode#fails -Dsurefire.failIfNoSpecifiedTests=false test", Optional.of(HEAD),
+                ImmutableList.of("core/src/test/java/demo/TestNew.java"), Optional.of("fingerprint"), LocalRun.Status.RUNNING, Instant.parse("2026-09-15T10:00:00.123Z"),
+                Optional.empty(), OptionalInt.empty(), Optional.empty(), false, OptionalLong.empty(), ImmutableList.of(), Optional.empty(), Optional.of("launch-2"), false, 0);
+        return started.finished(LocalRun.Status.FAILED_ASSERTION, Instant.parse("2026-09-15T10:00:42.500Z"), OptionalInt.of(1), Optional.of(new LocalRun.Counts(2, 1, 0, 0)),
+                ImmutableList.of(new LocalRun.TestClass("demo.TestCode", OptionalLong.of(14), ImmutableList.of(
+                        new LocalRun.TestMethod("passes", LocalRun.MethodStatus.PASSED, OptionalLong.of(2), Optional.empty(), Optional.empty()),
+                        new LocalRun.TestMethod("fails", LocalRun.MethodStatus.FAILED, OptionalLong.of(12), Optional.of("expected: <1> but was: <2>"),
+                                Optional.of("org.opentest4j.AssertionFailedError: expected: <1> but was: <2>"))))),
+                true, OptionalLong.of(1930000));
+    }
+}

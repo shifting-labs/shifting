@@ -1,0 +1,43 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.agent.core;
+
+import java.util.Optional;
+
+import static io.github.shiftinglabs.shifting.core.domain.Checks.checkOptionalText;
+
+/** Provider source identities preserved without interpreting their values. */
+public record AgentEventSource(
+        Optional<String> providerThreadId,
+        Optional<String> parentProviderThreadId,
+        Optional<String> logicalAgentPath,
+        Optional<String> providerTurnId,
+        Optional<String> providerItemId,
+        Optional<String> providerEventId)
+{
+    public AgentEventSource
+    {
+        checkOptionalText(providerThreadId, "providerThreadId");
+        checkOptionalText(parentProviderThreadId, "parentProviderThreadId");
+        checkOptionalText(logicalAgentPath, "logicalAgentPath");
+        checkOptionalText(providerTurnId, "providerTurnId");
+        checkOptionalText(providerItemId, "providerItemId");
+        checkOptionalText(providerEventId, "providerEventId");
+    }
+
+    public static AgentEventSource root()
+    {
+        return new AgentEventSource(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+    }
+}
