@@ -996,11 +996,27 @@ final class CompanionSyncService {
     } catch {
       let shown = generation == current && !quiet
       if shown {
-        message = error is OutboxError ? Self.notSent(grant.macName, choice: choice) : Self.safeMessage(error)
+        message = Self.sendFailure(error, mac: grant.macName, choice: choice)
       }
       noteFailure(error, during: "send", linked: lane(macID) != nil, shown: shown)
       return nil
     }
+  }
+
+  /// Why a request couldn't go out, in a send's words: what only Settings or time fixes says so; anything else says the Mac didn't
+  /// get it, never a refresh's or a pairing's words for a record that didn't check out.
+  private static func sendFailure(_ error: any Error, mac: String, choice: String?) -> String {
+    if let cloud = error as? CloudKitConnectionError, [.notSignedIn, .signInNeeded, .storageFull, .temporarilyUnavailable].contains(cloud) {
+      return safeMessage(cloud)
+    }
+    if let pairing = error as? PairingError, pairing != .invalidData {
+      return safeMessage(pairing)
+    }
+    if error as? CloudKitConnectionError == .connectionFailed {
+      return "\(mac) didn’t get \(choice.map { "“\($0)”" } ?? "your request"). It isn’t on the Wi-Fi link, and iCloud couldn’t be reached. "
+        + (choice == nil ? tryAgain : choiceKept)
+    }
+    return notSent(mac, choice: choice)
   }
 
   /// The Mac's source checkpoint before a read or a request. A linked Mac answers under the checkpoint last verified and refuses a
@@ -1103,7 +1119,7 @@ final class CompanionSyncService {
       try await checkSources(grant, store: store, generation: generation)
       await outbox.deliver(id, via: connection(), grant: grant, viaLink: lane(entry.request.destinationMacID))
     } catch {
-      message = Self.safeMessage(error)
+      message = Self.sendFailure(error, mac: grant.macName, choice: nil)
       noteFailure(error, during: "retry", linked: lane(grant.macID) != nil, shown: true)
     }
   }

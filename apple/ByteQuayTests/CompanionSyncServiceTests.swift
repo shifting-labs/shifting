@@ -264,7 +264,7 @@ struct CompanionSyncServiceTests {
   }
 
   /// Next to the Mac, a send goes over the link without first asking iCloud for the Mac's checkpoint, which a refresh fetched a
-  /// moment ago, and whatever iCloud answers holds nothing up. Off the link, a send waits for iCloud as before.
+  /// moment ago, and whatever iCloud answers holds nothing up. Off the link, a send iCloud can't take says so in a send's words.
   @Test func aSendNextToTheMacGoesOverTheLinkWhateverICloudSays() async throws {
     let f = try SyncFixture()
     defer { f.clean() }
@@ -287,6 +287,8 @@ struct CompanionSyncServiceTests {
     #expect(service.message == nil)
     service.link.stop()
     #expect(await service.send(.startTask(workspaceID: "workspace-1", prompt: "Inspect the build"), macID: f.mac.id, store: store) == nil)
+    let message = try #require(service.message)
+    #expect(SyncNotice(message) == .notSent && message.contains("Test Mac didn’t get your request") && message.contains("iCloud couldn’t be reached"))
   }
 
   @Test func eachSyncMessageIsTitledByWhatWentWrong() {
