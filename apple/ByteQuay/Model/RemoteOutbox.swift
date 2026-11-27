@@ -197,6 +197,8 @@ final class RemoteOutbox {
       guard saved.version == 1, saved.entries.count <= Self.maximumCount, Set(readable.map(\.id)).count == readable.count else { throw OutboxError.storageUnavailable }
       entries = readable
       storageReadable = true
+      // Read at launch, the requests needn't be read and checked again when the account checks out.
+      reloadOnActivation = false
       message = nil
       // An entry an older app saved in a format this one no longer reads is dropped, so it can't stop every later send; the
       // file is saved again without it.

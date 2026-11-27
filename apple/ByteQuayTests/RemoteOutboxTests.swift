@@ -143,6 +143,20 @@ struct RemoteOutboxTests {
     #expect(f.outbox().visibleEntries.count == 2)
   }
 
+  /// A launch that read the saved requests doesn't read them again when the account checks out. Every request is checked again
+  /// as it is read, and the second read was most of the outbox's share of the phone's launch.
+  @Test func aLaunchReadsTheSavedRequestsOnce() throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let writer = f.outbox()
+    let saved = try writer.enqueue(.startTask(workspaceID: "workspace", prompt: "Saved before launch"), grant: f.grant, phone: f.phone, now: f.now)
+    let launched = RemoteOutbox(isEnabled: true, file: f.file)
+    // Written behind its back, as nothing in the app does: activation shows what the launch read.
+    _ = try writer.enqueue(.startTask(workspaceID: "workspace", prompt: "Written later"), grant: f.grant, phone: f.phone, now: f.now + 1)
+    launched.activate(accountScope: f.scope)
+    #expect(launched.visibleEntries.map(\.id) == [saved])
+  }
+
   @Test func taskFollowUpRetriesOriginalVersionAndExpiresAfterFiveMinutes() async throws {
     let f = try OutboxFixture()
     defer { f.clean() }
