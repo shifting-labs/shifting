@@ -29,6 +29,8 @@ struct MeasuredOnceTests {
     let card = "\(SampleData.studio.uuidString.lowercased())/decision:q1"
     memory.headCard = card
     memory.asking = HomeMemory.Asking(key: card)
+    await OnScreen.take()
+    defer { OnScreen.free() }
     let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let window = UIWindow(windowScene: scene)
     let controller = UIHostingController(rootView: AssistantHome().environment(store).environment(sync).environment(Shell()).environment(Overlays())
@@ -40,19 +42,15 @@ struct MeasuredOnceTests {
       window.rootViewController = nil
     }
     try await Task.sleep(for: .milliseconds(500))
-    let field = try #require(Self.textViews(in: controller.view).first)
+    let field = try #require(TextLayouts.textViews(in: controller.view).first)
     field.becomeFirstResponder()
     try await Task.sleep(for: .milliseconds(300))
-    return try await TextLayouts.counting {
+    return try await TextLayouts.counting(in: controller.view) {
       for letter in "why so few" {
         field.insertText(String(letter))
         try await Task.sleep(for: .milliseconds(60))
       }
     }
-  }
-
-  private static func textViews(in view: UIView) -> [UITextView] {
-    (view as? UITextView).map { [$0] } ?? view.subviews.flatMap(textViews)
   }
 
   /// A multi-line field is a UITextView, and every size question lays out all its text again. Home asked it many times in each
@@ -65,25 +63,33 @@ struct MeasuredOnceTests {
   }
 }
 
-/// Counts the text layouts every UITextView runs, through TextKit's own entry, while `body` runs.
+/// Counts the text layouts of the UITextViews in a view, through TextKit's own entry, while `body` runs. Suites run side by side,
+/// so only the view's own fields count, and the count stays installed: putting it back could undo another test's.
 @MainActor
 enum TextLayouts {
-  static var count = 0
+  private static var counts: [ObjectIdentifier: Int] = [:]
+  private static var installed = false
 
-  static func counting(_ body: () async throws -> Void) async throws -> Int {
-    let selector = #selector(NSTextLayoutManager.ensureLayout(for:) as (NSTextLayoutManager) -> (CGRect) -> Void)
-    let method = try #require(class_getInstanceMethod(NSTextLayoutManager.self, selector))
-    typealias Layout = @convention(c) (NSTextLayoutManager, Selector, CGRect) -> Void
-    let original = method_getImplementation(method)
-    let call = unsafeBitCast(original, to: Layout.self)
-    let counted: @convention(block) (NSTextLayoutManager, CGRect) -> Void = { manager, bounds in
-      MainActor.assumeIsolated { count += 1 }
-      call(manager, selector, bounds)
+  static func counting(in view: UIView, _ body: () async throws -> Void) async throws -> Int {
+    if !installed {
+      let selector = #selector(NSTextLayoutManager.ensureLayout(for:) as (NSTextLayoutManager) -> (CGRect) -> Void)
+      let method = try #require(class_getInstanceMethod(NSTextLayoutManager.self, selector))
+      typealias Layout = @convention(c) (NSTextLayoutManager, Selector, CGRect) -> Void
+      let call = unsafeBitCast(method_getImplementation(method), to: Layout.self)
+      let counted: @convention(block) (NSTextLayoutManager, CGRect) -> Void = { manager, bounds in
+        MainActor.assumeIsolated { counts[ObjectIdentifier(manager), default: 0] += 1 }
+        call(manager, selector, bounds)
+      }
+      method_setImplementation(method, imp_implementationWithBlock(counted))
+      installed = true
     }
-    method_setImplementation(method, imp_implementationWithBlock(counted))
-    defer { method_setImplementation(method, original) }
-    count = 0
+    let before = counts
     try await body()
-    return count
+    return textViews(in: view).compactMap(\.textLayoutManager).map(ObjectIdentifier.init)
+      .reduce(0) { $0 + counts[$1, default: 0] - before[$1, default: 0] }
+  }
+
+  static func textViews(in view: UIView) -> [UITextView] {
+    (view as? UITextView).map { [$0] } ?? view.subviews.flatMap(textViews)
   }
 }

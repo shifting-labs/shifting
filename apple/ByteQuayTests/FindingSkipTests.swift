@@ -64,6 +64,8 @@ struct FindingSkipTests {
     }) { first, _ in first }
     let mac = MacBadge(id: request.macID, name: "Studio", icon: "laptop", colorIndex: 0, online: true, needsUpdate: false, lastContact: .now)
     let page = Page()
+    await OnScreen.take()
+    defer { OnScreen.free() }
     let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let window = UIWindow(windowScene: scene)
     window.rootViewController = UIHostingController(rootView: ReviewOnPage(request: request, read: review, mac: mac, patch: patch)
@@ -77,7 +79,7 @@ struct FindingSkipTests {
     try await Task.sleep(for: .milliseconds(600))
     page.updates += 1
     try await Task.sleep(for: .milliseconds(200))
-    let layouts = try await TextLayouts.counting {
+    let layouts = try await TextLayouts.counting(in: window) {
       for _ in 0 ..< 10 {
         page.updates += 1
         try await Task.sleep(for: .milliseconds(60))

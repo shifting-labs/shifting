@@ -44,6 +44,8 @@ struct SwipeMotionTests {
     let card = try #require(Feed(store: store, sync: sync).home(memory: memory).cards.first)
     let drag = SwipeDrag(x: -10)
     let actions = HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory)
+    await OnScreen.take()
+    defer { OnScreen.free() }
     let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let window = UIWindow(windowScene: scene)
     window.rootViewController = UIHostingController(rootView: Around { QueueCard(source: .decision(card), actions: actions, drag: drag) }

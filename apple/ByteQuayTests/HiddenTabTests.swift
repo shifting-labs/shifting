@@ -41,6 +41,8 @@ struct HiddenTabTests {
   /// times, about a second on the phone.
   @Test func aHiddenTabLeavesTheWindowAndComesBack() async throws {
     let shell = Shell()
+    await OnScreen.take()
+    defer { OnScreen.free() }
     let (window, _, _) = try await showApp(shell)
     defer {
       window.isHidden = true

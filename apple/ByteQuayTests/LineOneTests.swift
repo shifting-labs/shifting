@@ -73,6 +73,8 @@ struct LineOneTests {
   /// updates, against 7 now.
   @Test func anUpdateMeasuresTheSubjectOnce() async throws {
     let ticks = Ticks()
+    await OnScreen.take()
+    defer { OnScreen.free() }
     let (window, _) = try show(ticks)
     defer {
       window.isHidden = true
@@ -91,6 +93,8 @@ struct LineOneTests {
   /// The pieces are measured once per change, so one whose text grows still gets its new width.
   @Test func aPieceThatGrowsKeepsItsWholeText() async throws {
     let ticks = Ticks()
+    await OnScreen.take()
+    defer { OnScreen.free() }
     let (window, _) = try show(ticks)
     defer {
       window.isHidden = true

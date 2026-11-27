@@ -47,6 +47,8 @@ struct ClockTests {
   /// A running task's clock ticks without SwiftUI laying out anything around it. A ticking text made SwiftUI lay all of Home out
   /// again every second, about 35 ms of the phone's main thread with three tasks running.
   @Test func aTickLaysNothingOutAroundTheClock() async throws {
+    await OnScreen.take()
+    defer { OnScreen.free() }
     let (window, _) = try show(VStack {
       Around { HStack { Text("Running tests"); Ticker(start: .now.addingTimeInterval(-5)).bqFont(13, 17, relativeTo: .footnote) } }
     })
@@ -62,6 +64,8 @@ struct ClockTests {
 
   /// The clock takes the place its text took in the row, at the default size and the largest.
   @Test(arguments: [DynamicTypeSize.large, .accessibility3]) func theClockTakesItsTextsPlace(size: DynamicTypeSize) async throws {
+    await OnScreen.take()
+    defer { OnScreen.free() }
     let (window, _) = try show(VStack {
       Text(verbatim: "18:29").monospacedDigit().bqFont(13, 17, weight: .medium, relativeTo: .footnote).fixedSize()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { Layouts.sizes["text"] = $0 }
