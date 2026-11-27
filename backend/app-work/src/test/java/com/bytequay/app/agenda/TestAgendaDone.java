@@ -167,6 +167,7 @@ class TestAgendaDone
                 Workspace.Topology.DIRECT, "master", "https://github.com/owner/repository.git", Optional.empty(), Optional.empty(), "/managed/repository", Optional.empty(),
                 Optional.empty(), 0, MADE, MADE, HostingServer.GITHUB_COM);
         when(workspaces.findAll()).thenReturn(ImmutableList.of(repository));
+        when(workspaces.findHostingRepositoryId("ws1")).thenReturn(Optional.of(1L));
         when(issues.find(any(), any(), eq(77))).thenReturn(Optional.of(new RepositoryIssue(901, 77, "Snapshot ids in $snapshots", "body", "marlo-t", "",
                 "https://github.com/owner/repository/issues/77", ImmutableList.of(), ImmutableList.of(), 0, MADE, MADE)));
         AgendaItem start = item("issue:owner/repository#77", AgendaItem.Action.START, AgendaTarget.issue("owner/repository", 77, "ws1"));
@@ -186,6 +187,26 @@ class TestAgendaDone
         when(task.createdAt()).thenReturn(made);
         when(tasks.find(taskId)).thenReturn(Optional.of(task));
         assertThat(status(day(start, ImmutableMap.of()), start).at()).contains(made);
+    }
+
+    /** The sync keeps only open issues, so a picked issue no longer stored was closed; a repository not linked yet settles nothing. */
+    @Test
+    void anIssueGoneFromTheOpenIssuesReadsClosed()
+    {
+        Workspace repository = new Workspace("ws1", "Repository", 1, RepoRef.of("owner", "repository"), Optional.empty(), Optional.empty(), 1, RepoRef.of("owner", "repository"),
+                Workspace.Topology.DIRECT, "master", "https://github.com/owner/repository.git", Optional.empty(), Optional.empty(), "/managed/repository", Optional.empty(),
+                Optional.empty(), 0, MADE, MADE, HostingServer.GITHUB_COM);
+        when(workspaces.findAll()).thenReturn(ImmutableList.of(repository));
+        when(issues.find(any(), any(), eq(78))).thenReturn(Optional.empty());
+        AgendaItem start = item("issue:owner/repository#78", AgendaItem.Action.START, AgendaTarget.issue("owner/repository", 78, "ws1"));
+        assertThat(status(day(start, ImmutableMap.of()), start).state()).isEqualTo(AgendaDone.Status.State.OPEN);
+
+        when(workspaces.findHostingRepositoryId("ws1")).thenReturn(Optional.of(1L));
+        assertThat(status(day(start, ImmutableMap.of()), start)).satisfies(status -> {
+            assertThat(status.state()).isEqualTo(AgendaDone.Status.State.DONE);
+            assertThat(status.text()).contains("Closed");
+            assertThat(status.at()).isEmpty();
+        });
     }
 
     private AgendaDone.Status status(AgendaDay day, AgendaItem item)

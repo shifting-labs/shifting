@@ -231,13 +231,20 @@ class AgendaDone
         return epic.concludedAt().map(at -> Status.done("Concluded", Optional.of(at)));
     }
 
-    /** An issue whose development task has started, from its row's Start or its own. */
+    /**
+     * An issue whose development task has started, from its row's Start or its own, or one closed since: its repository's sync keeps only
+     * open issues, so a picked issue it no longer holds was closed.
+     */
     private Optional<Status> issue(AgendaRefs.Numbered ref)
     {
-        return AgendaRefs.issueWorkspace(ref, workspaces)
-                .flatMap(workspace -> issues.find(workspaces, workspace, ref.number())
-                        .flatMap(issue -> issueDevelopment.metadata(workspace.id(), issue.id()).developmentTask()))
-                .map(task -> Status.done("Started", created(task.taskId())));
+        Optional<Workspace> workspace = AgendaRefs.issueWorkspace(ref, workspaces).filter(found -> workspaces.findHostingRepositoryId(found.id()).isPresent());
+        if (workspace.isEmpty()) {
+            return Optional.empty();
+        }
+        // ponytail: the store keeps no close time, so the line has none.
+        return issues.find(workspaces, workspace.orElseThrow(), ref.number())
+                .map(issue -> issueDevelopment.metadata(workspace.orElseThrow().id(), issue.id()).developmentTask().map(task -> Status.done("Started", created(task.taskId()))))
+                .orElseGet(() -> Optional.of(Status.done("Closed", Optional.empty())));
     }
 
     private Optional<Status> jira(String id)
