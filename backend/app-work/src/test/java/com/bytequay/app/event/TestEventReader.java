@@ -333,6 +333,27 @@ class TestEventReader
         assertThat(reader.calls).hasSize(EventReader.READS_PER_DAY);
     }
 
+    @Test
+    void draftsTheReplyToWordsInAReviewThreadForThatThread()
+    {
+        PullRequest theirs = open(1, 12);
+        watch(theirs);
+        // The newest words to the user are riley's, in the thread the user started; sam's earlier comment is on the pull request itself.
+        StoredPrDetail asked = detail(event("commented", "sam", T1, "@me nice cleanup."),
+                thread("plugin/storage/Cache.java", 88, false, comment("me", T1, "Should this also retry deletes?"), comment("riley", T2, "Yes. Should it cap them?")));
+        when(details.find(1)).thenReturn(Optional.of(asked));
+        doReturn("{\"needsYou\": true, \"happening\": \"riley asks whether retries should be capped.\", \"why\": \"riley asks you in your thread.\", "
+                + "\"actions\": [{\"kind\": \"REPLY\", \"text\": \"Yes, cap them at three.\"}]}").when(reader).ask(anyString());
+
+        reader.readNew();
+        ArgumentCaptor<EventRead> saved = ArgumentCaptor.captor();
+        verify(reads).save(saved.capture());
+        assertThat(saved.getValue().actions()).singleElement().satisfies(action -> {
+            assertThat(action.text()).contains("Yes, cap them at three.");
+            assertThat(action.thread()).contains(3L);
+        });
+    }
+
     private void watch(PullRequest... open)
     {
         when(credentials.cachedLogin()).thenReturn(Optional.of("me"));

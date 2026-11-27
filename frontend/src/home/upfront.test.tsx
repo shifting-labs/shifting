@@ -211,7 +211,7 @@ describe('A question’s options', () => {
 describe('The rule behind a card', () => {
   const read: EventReadDto = {
     subject: 'owner/repo#34', newest: 'c1', at: '2026-11-24T09:00:00Z', needsYou: true, happening: 'riley asks whether the cache is safe to drop',
-    why: 'You are asked directly', actions: [{ kind: 'REPLY', text: 'Yes, nothing reads it now.' }],
+    why: 'You are asked directly', actions: [{ kind: 'REPLY', text: 'Yes, nothing reads it now.', thread: null }],
   };
 
   it('names Read what people ask only on an item it read, with the reply it drafted', () => {

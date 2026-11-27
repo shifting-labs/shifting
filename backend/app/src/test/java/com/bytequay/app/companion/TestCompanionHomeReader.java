@@ -47,6 +47,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Option;
 import com.bytequay.app.companion.CompanionHomeContract.Pick;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
 import com.bytequay.app.companion.CompanionHomeContract.Rate;
+import com.bytequay.app.companion.CompanionHomeContract.ReplyInThread;
 import com.bytequay.app.companion.CompanionHomeContract.RequestReview;
 import com.bytequay.app.companion.CompanionHomeContract.ResolveThread;
 import com.bytequay.app.companion.CompanionHomeContract.Restart;
@@ -626,7 +627,7 @@ class TestCompanionHomeReader
         AgendaView.Item ask = item("pr:owner/repo#41", "asked", "reply", pr, "open", Optional.empty());
         Instant newest = NOW.minusSeconds(3600);
         EventRead read = new EventRead(ask.ref(), newest, NOW, true, "riley asked whether the retry limit should be configurable.", "It is a question to you.",
-                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REPLY, Optional.of("Yes, I’ll read it from storage.retry.max."))), 1);
+                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REPLY, Optional.of("Yes, I’ll read it from storage.retry.max."), Optional.of(881L))), 1);
         when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(ask), ImmutableMap.of(ask.ref(), read)));
         PrTimelineComment root = comment(881L, null, NOW.minusSeconds(7200));
         PrTimelineComment latest = comment(882L, 881L, newest);
@@ -646,6 +647,8 @@ class TestCompanionHomeReader
         assertThat(reply.options()).extracting(Option::id).containsExactly("reply", "resolve:881", "tomorrow");
         assertThat(reply.context()).containsExactly("It is a question to you.");
         assertThat(reply.options().get(1).act()).contains(new ResolveThread("workspace", "owner/repo", 41, 881, true));
+        // The reply answers in that thread, where riley asked.
+        assertThat(reply.options().get(0).act()).contains(new ReplyInThread("workspace", "owner/repo", 41, 881, Optional.of("Yes, I’ll read it from storage.retry.max.")));
         // A thread already resolved, or a newest comment elsewhere, offers no resolve.
         when(payload.resolved()).thenReturn(true);
         assertThat(reader.home().cards().getFirst().options()).extracting(Option::id).containsExactly("reply", "tomorrow");

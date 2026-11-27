@@ -30,6 +30,7 @@ import com.bytequay.app.agenda.AgendaView;
 import com.bytequay.app.agenda.ItemTaskStarter;
 import com.bytequay.app.agent.RunningTask;
 import com.bytequay.app.agent.RunningTaskReader;
+import com.bytequay.app.companion.CompanionHomeContract.Act;
 import com.bytequay.app.companion.CompanionHomeContract.Ask;
 import com.bytequay.app.companion.CompanionHomeContract.AskFinding;
 import com.bytequay.app.companion.CompanionHomeContract.Card;
@@ -52,6 +53,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Option;
 import com.bytequay.app.companion.CompanionHomeContract.Pick;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
 import com.bytequay.app.companion.CompanionHomeContract.Rate;
+import com.bytequay.app.companion.CompanionHomeContract.ReplyInThread;
 import com.bytequay.app.companion.CompanionHomeContract.RequestReview;
 import com.bytequay.app.companion.CompanionHomeContract.ResolveFinding;
 import com.bytequay.app.companion.CompanionHomeContract.ResolveThread;
@@ -1019,9 +1021,13 @@ public class CompanionHomeReader
         }
         for (EventRead.Action action : read.actions()) {
             Optional<Option> option = switch (action.kind()) {
-                // A reply posts as a comment on the pull request, as its page's comment box does; elsewhere the phone opens the subject.
-                case REPLY -> pull ? Optional.of(new Option("reply", "Post reply", "Reply posted", Optional.empty(), false, Optional.of(new Pull("comment",
-                        target.workspaceId().orElseThrow(), target.repo().orElseThrow(), target.number().orElseThrow(), action.text())))) : Optional.empty();
+                // A reply posts in the review thread its words came from, or else as a comment on the pull request, as its page's comment box
+                // does; elsewhere the phone opens the subject.
+                case REPLY -> pull ? Optional.of(new Option("reply", "Post reply", "Reply posted", Optional.empty(), false, Optional.of(action.thread()
+                        .<Act>map(root -> new ReplyInThread(target.workspaceId().orElseThrow(), target.repo().orElseThrow(), target.number().orElseThrow(), root,
+                                action.text()))
+                        .orElseGet(() -> new Pull("comment", target.workspaceId().orElseThrow(), target.repo().orElseThrow(), target.number().orElseThrow(),
+                                action.text()))))) : Optional.empty();
                 case REVIEW -> pull ? Optional.of(new Option("review", "Start review", "Review started", Optional.empty(), false,
                         Optional.of(new Review(target.workspaceId().orElseThrow(), target.repo().orElseThrow(), target.number().orElseThrow())))) : Optional.empty();
                 case START_TASK -> ItemTaskStarter.SOURCES.contains(AgendaRefs.kind(item.ref())) ? Optional.of(new Option("startTask", "Start a task", "Task started",

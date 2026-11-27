@@ -1956,7 +1956,7 @@ const QUEUE_MENTION: WaitingDto = { group: 'people', checks: 'passing', fixable:
   title: 'Cache tag lookups per connection', why: 'sam mentioned you', at: '2026-10-15T08:00:00Z', target: target('PULL', { repo: 'owner/repository', number: 4022 }) } };
 const MENTION_READ: EventReadDto = { subject: QUEUE_MENTION.item.ref, newest: '2026-10-15T08:00:00Z', at: '2026-10-15T08:01:00Z', needsYou: true,
   happening: 'sam asks whether the cache should be per connection.', why: 'sam asks you which way the cache should go.',
-  actions: [{ kind: 'REPLY', text: 'Per connection: a shared cache would leak tags across tenants.' }, { kind: 'OPEN', text: null }] };
+  actions: [{ kind: 'REPLY', text: 'Per connection: a shared cache would leak tags across tenants.', thread: null }, { kind: 'OPEN', text: null, thread: null }] };
 const QUEUE_CHANGES: WaitingDto = { group: 'work', checks: 'passing', fixable: true, chore: false, item: { ...QUEUE_MERGE.item, ref: 'pr:owner/repository#4023', reason: 'asked',
   action: 'reply', title: 'Route reads by client tags', why: 'sam requested changes', target: target('PULL', { repo: 'owner/repository', number: 4023 }) } };
 

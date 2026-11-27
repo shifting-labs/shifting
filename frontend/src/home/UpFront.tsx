@@ -911,6 +911,8 @@ function QueueItemCard({ card, today, now, hold, holding }: {
   const route = item.target.accountId != null ? { accountId: item.target.accountId } : item.target.workspaceId ?? undefined;
   // A person's question comes with the reply the read drafted, shown in full to edit before it posts.
   const draft = card.group === 'people' && repo !== null && number !== null ? read?.actions.find(action => action.kind === 'REPLY')?.text ?? null : null;
+  // Words in a review thread are answered in that thread.
+  const replyIn = read?.actions.find(action => action.kind === 'REPLY')?.thread ?? null;
   const [reply, setReply] = useState(draft ?? '');
   const why = read?.why ?? item.why;
   const history = queueHistory(read, item.why, draft !== null);
@@ -933,9 +935,10 @@ function QueueItemCard({ card, today, now, hold, holding }: {
   });
   // The prepared step of the user's own pull request, or a reply to send; anything else takes the pick's own step.
   const prepared: { label: string; icon: LucideIcon; title: string; run: () => void } | null = repo === null || number === null ? null
-    : draft !== null ? { label: 'Send reply', icon: Send, title: `Post your reply on ${key}`, run: () => held({ pending: 'Sending reply', done: 'Reply sent', icon: Send, tone: 'link' },
-      async () => {
-        await window.bridge.commentPr(repo, number, reply.trim(), route);
+    : draft !== null ? { label: 'Send reply', icon: Send, title: replyIn === null ? `Post your reply on ${key}` : `Post your reply in its review thread on ${key}`,
+      run: () => held({ pending: 'Sending reply', done: 'Reply sent', icon: Send, tone: 'link' }, async () => {
+        if (replyIn === null) await window.bridge.commentPr(repo, number, reply.trim(), route);
+        else await window.bridge.replyToReviewComment(repo, number, replyIn, reply.trim(), route);
         // Answered, it stays out until someone writes again.
         await window.bridge.gotItPick(item.ref);
         today.reload();

@@ -240,8 +240,8 @@ public final class CompanionHomeContract
 
     /** What an option does on the Mac. */
     public sealed interface Act
-            permits Decide, Words, StopTurn, Restart, Held, Mark, GotIt, Start, Fix, Review, Pull, ResolveThread, RequestReview, Findings, ResumeReview, Hide, Rate, Ask,
-            AskFinding, ResolveFinding {}
+            permits Decide, Words, StopTurn, Restart, Held, Mark, GotIt, Start, Fix, Review, Pull, ResolveThread, ReplyInThread, RequestReview, Findings, ResumeReview,
+            Hide, Rate, Ask, AskFinding, ResolveFinding {}
 
     /**
      * Answers a task's card.
@@ -321,6 +321,15 @@ public final class CompanionHomeContract
      * @param rootCommentId the thread's first comment, by which the host finds the thread
      */
     public record ResolveThread(String workspaceId, String repo, int number, long rootCommentId, boolean resolved)
+            implements Act {}
+
+    /**
+     * Posts a reply in a review thread on a pull request, where the words it answers were.
+     *
+     * @param rootCommentId the thread's first comment, by which the host finds the thread
+     * @param text the reply's words; the phone user's edit replaces them
+     */
+    public record ReplyInThread(String workspaceId, String repo, int number, long rootCommentId, Optional<String> text)
             implements Act {}
 
     /** Asks someone to review a pull request, or takes the request back. */

@@ -1815,8 +1815,11 @@ export type EventReadDto = {
   needsYou: boolean;
   happening: string;
   why: string;
-  /** The recommended action first; only a reply carries its drafted text. */
-  actions: { kind: 'REPLY' | 'REVIEW' | 'START_TASK' | 'OPEN'; text: string | null }[];
+  /**
+   * The recommended action first; only a reply carries its drafted text, and the first comment of the review thread it answers in when
+   * the words it answers are in one.
+   */
+  actions: { kind: 'REPLY' | 'REVIEW' | 'START_TASK' | 'OPEN'; text: string | null; thread: number | null }[];
 };
 
 /** Where a finished item's story is kept: an Artifacts conversation of its repository's workspace. */

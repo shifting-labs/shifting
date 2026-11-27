@@ -48,6 +48,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Mark;
 import com.bytequay.app.companion.CompanionHomeContract.Option;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
 import com.bytequay.app.companion.CompanionHomeContract.Rate;
+import com.bytequay.app.companion.CompanionHomeContract.ReplyInThread;
 import com.bytequay.app.companion.CompanionHomeContract.RequestReview;
 import com.bytequay.app.companion.CompanionHomeContract.ResolveThread;
 import com.bytequay.app.companion.CompanionHomeContract.Restart;
@@ -323,6 +324,9 @@ class TestCompanionHomeActions
         offers("pick:pr:owner/repo#41", option("resolve:881", new ResolveThread("workspace", "owner/repo", 41, 881, true)));
         run("pick:pr:owner/repo#41", "resolve:881", Optional.empty());
         verify(pulls).setReviewThreadResolved(route, 881, true);
+        offers("pick:pr:owner/repo#41", option("reply", new ReplyInThread("workspace", "owner/repo", 41, 881, Optional.of("Yes, cap them at three."))));
+        run("pick:pr:owner/repo#41", "reply", Optional.of("Yes, cap them at five."));
+        verify(pulls).replyToReviewComment(route, 881, "Yes, cap them at five.");
 
         offers("result:" + TURN, option("requestReview:riley", new RequestReview("workspace", "owner/repo", 58, "riley", true)));
         run("result:" + TURN, "requestReview:riley", Optional.empty());

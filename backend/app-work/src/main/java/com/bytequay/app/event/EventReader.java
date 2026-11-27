@@ -192,8 +192,12 @@ public class EventReader
         AUTHOR, MENTIONED, REVIEWER, REQUESTED
     }
 
-    /** One comment, review or commit, flattened from the stored timeline; {@code yourThread} marks a reply in a thread the user wrote in. */
-    record Entry(Instant at, String actor, boolean bot, String kind, String body, Optional<String> where, boolean yourThread, Optional<String> yourComment) {}
+    /**
+     * One comment, review or commit, flattened from the stored timeline; {@code yourThread} marks a reply in a thread the user wrote in, and
+     * {@code thread} is a review comment's thread, by its first comment.
+     */
+    record Entry(Instant at, String actor, boolean bot, String kind, String body, Optional<String> where, boolean yourThread, Optional<String> yourComment,
+            Optional<Long> thread) {}
 
     /**
      * A pull request with activity the user has not acted on since, and what that activity is; {@code points} are the user's own review
@@ -255,7 +259,7 @@ public class EventReader
             Instant newest = each.fresh().getLast().at();
             tried.add(each.subject() + "@" + newest);
             Optional<EventRead> read = each.fresh().stream().allMatch(Entry::bot) ? Optional.of(botsOnly(each, newest, now))
-                    : modelRead(each.subject(), facts(each, viewer.orElseThrow()), newest, now);
+                    : modelRead(each.subject(), facts(each, viewer.orElseThrow()), newest, now, replyThread(each, viewer.orElseThrow()));
             read.ifPresent(reads::save);
         }
         for (Assigned each : assigned()) {
@@ -263,7 +267,7 @@ public class EventReader
                 break;
             }
             tried.add(each.subject() + "@" + each.newest());
-            modelRead(each.subject(), each.facts(), each.newest(), now).ifPresent(reads::save);
+            modelRead(each.subject(), each.facts(), each.newest(), now, Optional.empty()).ifPresent(reads::save);
         }
         reads.deleteBefore(now.minus(KEPT));
     }
@@ -321,7 +325,8 @@ public class EventReader
         if (role == Role.REQUESTED) {
             // The request is news on its own, before anyone comments: the description says what the change is.
             Optional.ofNullable(pr.reviewRequestedAt()).or(() -> Optional.ofNullable(pr.createdAt()))
-                    .ifPresent(at -> entries.add(new Entry(at, pr.author(), false, REQUEST, text(detail.raw().body()), Optional.empty(), false, Optional.empty())));
+                    .ifPresent(at -> entries.add(new Entry(at, pr.author(), false, REQUEST, text(detail.raw().body()), Optional.empty(), false, Optional.empty(),
+                            Optional.empty())));
             entries.sort(Comparator.comparing(Entry::at));
         }
         Optional<Instant> lastAction = entries.stream().filter(entry -> entry.actor().equalsIgnoreCase(viewer)).map(Entry::at).max(Comparator.naturalOrder())
@@ -385,12 +390,12 @@ public class EventReader
             }
             switch (event.event()) {
                 case "commented" -> entries.add(new Entry(event.timestamp(), event.actor(), bot(event.actor(), event.payload().actorBot()), "commented",
-                        text(event.body()), Optional.empty(), false, Optional.empty()));
+                        text(event.body()), Optional.empty(), false, Optional.empty(), Optional.empty()));
                 case "reviewed" -> entries.add(new Entry(event.timestamp(), event.actor(), bot(event.actor(), event.payload().actorBot()),
                         "reviewed" + Optional.ofNullable(event.payload().state()).map(state -> " (" + state.toLowerCase(Locale.ROOT) + ")").orElse(""),
-                        text(event.body()), Optional.empty(), false, Optional.empty()));
+                        text(event.body()), Optional.empty(), false, Optional.empty(), Optional.empty()));
                 case COMMIT -> entries.add(new Entry(event.timestamp(), event.actor(), false, COMMIT,
-                        text(Optional.ofNullable(event.payload().commitMessage()).orElse(event.body())), Optional.empty(), false, Optional.empty()));
+                        text(Optional.ofNullable(event.payload().commitMessage()).orElse(event.body())), Optional.empty(), false, Optional.empty(), Optional.empty()));
                 case "review_thread" -> entries.addAll(thread(event, viewer));
                 default -> { }
             }
@@ -402,6 +407,7 @@ public class EventReader
     private static List<Entry> thread(PrTimelineEvent event, String viewer)
     {
         Optional<String> where = where(event);
+        Optional<Long> root = event.payload().comments().stream().findFirst().map(PrTimelineComment::remoteId);
         List<Entry> entries = new ArrayList<>();
         Optional<String> yourComment = Optional.empty();
         for (PrTimelineComment comment : event.payload().comments()) {
@@ -409,7 +415,7 @@ public class EventReader
                 continue;
             }
             entries.add(new Entry(comment.timestamp(), comment.actor(), bot(comment.actor(), comment.actorBot()), "review comment", text(comment.body()), where,
-                    yourComment.isPresent(), yourComment));
+                    yourComment.isPresent(), yourComment, root));
             if (comment.actor().equalsIgnoreCase(viewer)) {
                 yourComment = Optional.of(text(comment.body()));
             }
@@ -494,11 +500,12 @@ public class EventReader
                 .collect(toImmutableList());
     }
 
-    private Optional<EventRead> modelRead(String subject, String facts, Instant newest, Instant now)
+    private Optional<EventRead> modelRead(String subject, String facts, Instant newest, Instant now, Optional<Long> thread)
     {
         calls.add(now);
         try {
-            return parse(ask(facts), subject, newest, now);
+            return parse(ask(facts), subject, newest, now).map(read -> new EventRead(read.subject(), read.newest(), read.at(), read.needsYou(), read.happening(),
+                    read.why(), read.actions().stream().map(action -> action.inThread(thread)).collect(toImmutableList()), read.rules()));
         }
         catch (RuntimeException failure) {
             log.info("The activity on {} could not be read: {}", subject, failure.getMessage());
@@ -560,6 +567,17 @@ public class EventReader
                 "%s"
                 """.formatted(repo, issue.number(), issue.title(), Optional.ofNullable(issue.author()).orElse("someone"),
                 issue.labels().isEmpty() ? "" : ", labels " + String.join(", ", issue.labels()), viewer, clip(text(issue.body()), DESCRIPTION_CHARACTERS));
+    }
+
+    /**
+     * The review thread of the newest words addressed to the user, so a drafted reply answers there; none when they are on the pull request
+     * itself.
+     */
+    static Optional<Long> replyThread(Due due, String viewer)
+    {
+        String handle = "@" + viewer.toLowerCase(Locale.ROOT);
+        return due.fresh().reversed().stream().filter(entry -> entry.yourThread() || entry.body().toLowerCase(Locale.ROOT).contains(handle)).findFirst()
+                .flatMap(Entry::thread);
     }
 
     /** What passes the checks: a short happening and why, and known actions, a reply only with its text; anything else is no read. */

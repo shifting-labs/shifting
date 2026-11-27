@@ -48,6 +48,7 @@ import com.bytequay.app.companion.CompanionHomeContract.Mark;
 import com.bytequay.app.companion.CompanionHomeContract.Option;
 import com.bytequay.app.companion.CompanionHomeContract.Pull;
 import com.bytequay.app.companion.CompanionHomeContract.Rate;
+import com.bytequay.app.companion.CompanionHomeContract.ReplyInThread;
 import com.bytequay.app.companion.CompanionHomeContract.RequestReview;
 import com.bytequay.app.companion.CompanionHomeContract.ResolveFinding;
 import com.bytequay.app.companion.CompanionHomeContract.ResolveThread;
@@ -178,6 +179,7 @@ public class CompanionHomeActions
             case Review value -> Optional.of(value.workspaceId());
             case Pull value -> Optional.of(value.workspaceId());
             case ResolveThread value -> Optional.of(value.workspaceId());
+            case ReplyInThread value -> Optional.of(value.workspaceId());
             case RequestReview value -> Optional.of(value.workspaceId());
             default -> Optional.empty();
         };
@@ -266,6 +268,13 @@ public class CompanionHomeActions
                 PullRequestRead route = checked(() -> pulls.prepareRead(value.workspaceId(), value.repo(), value.number()), "The pull request is no longer available");
                 authorize.run();
                 pulls.setReviewThreadResolved(route, value.rootCommentId(), value.resolved());
+                yield Optional.empty();
+            }
+            case ReplyInThread value -> {
+                String reply = value.text().filter(text -> !text.isBlank()).orElseThrow(() -> new Refused("Write a reply first"));
+                PullRequestRead route = checked(() -> pulls.prepareRead(value.workspaceId(), value.repo(), value.number()), "The pull request is no longer available");
+                authorize.run();
+                pulls.replyToReviewComment(route, value.rootCommentId(), reply);
                 yield Optional.empty();
             }
             case RequestReview value -> {
@@ -387,6 +396,7 @@ public class CompanionHomeActions
                     decide.answers().keySet().stream().collect(toImmutableMap(question -> question, _ -> text)));
             case Words value -> new Words(value.workspaceId(), value.taskId(), Optional.of(text));
             case Pull value -> new Pull(value.write(), value.workspaceId(), value.repo(), value.number(), Optional.of(text));
+            case ReplyInThread value -> new ReplyInThread(value.workspaceId(), value.repo(), value.number(), value.rootCommentId(), Optional.of(text));
             default -> throw new Refused("That option takes no words");
         };
     }

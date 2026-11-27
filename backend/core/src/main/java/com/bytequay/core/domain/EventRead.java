@@ -53,8 +53,9 @@ public record EventRead(String subject, Instant newest, Instant at, boolean need
 
     /**
      * @param text the drafted reply, which only a reply carries
+     * @param thread for a reply to words in a review thread, that thread's first comment, where the reply posts; none posts it on the item
      */
-    public record Action(Kind kind, Optional<String> text)
+    public record Action(Kind kind, Optional<String> text, Optional<Long> thread)
     {
         public enum Kind
         {
@@ -72,6 +73,19 @@ public record EventRead(String subject, Instant newest, Instant at, boolean need
             requireNonNull(kind, "kind is null");
             checkOptionalText(text, "text", REPLY_CHARACTERS);
             checkArgument(text.isPresent() == (kind == Kind.REPLY), "only a reply carries text");
+            thread = thread == null ? Optional.empty() : thread;
+            checkArgument(thread.isEmpty() || kind == Kind.REPLY, "only a reply answers in a thread");
+        }
+
+        public Action(Kind kind, Optional<String> text)
+        {
+            this(kind, text, Optional.empty());
+        }
+
+        /** The same action; a reply answers in the given review thread. */
+        public Action inThread(Optional<Long> where)
+        {
+            return kind == Kind.REPLY ? new Action(kind, text, where) : this;
         }
     }
 }
