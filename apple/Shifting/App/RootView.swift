@@ -70,7 +70,7 @@ struct RootView: View {
           ChatsDrawer().transition(.identity)
         }
       }
-      .background(BQ.page)
+      .background(SH.page)
     }
     .environment(shell)
     .environment(overlays)

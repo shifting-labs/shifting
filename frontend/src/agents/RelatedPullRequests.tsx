@@ -130,7 +130,7 @@ export function RelatedPrList({ items, current, ownRepo, onPick, onLink, onUnlin
             </div>
           </div>;
         })}
-        {folded && <button type="button" className="bq-quiet rel-more" onClick={() => setMore(true)}>Show {rows.length - 2} more</button>}
+        {folded && <button type="button" className="sh-quiet rel-more" onClick={() => setMore(true)}>Show {rows.length - 2} more</button>}
         {extra}
       </div>;
     })}
@@ -233,7 +233,7 @@ function LinkPrInput({ items, onLink }: { items: RelatedPullRequestDto[]; onLink
     else if (only !== undefined) void link(only.repo, only.number);
     else setError(matches.length === 0 ? 'No pull request matches. Paste a URL or owner/repo#123.' : 'Pick one of the pull requests below.');
   };
-  if (!editing) return <button type="button" className="bq-quiet rel-link" onClick={() => setEditing(true)}><Plus aria-hidden="true" />Link pull request</button>;
+  if (!editing) return <button type="button" className="sh-quiet rel-link" onClick={() => setEditing(true)}><Plus aria-hidden="true" />Link pull request</button>;
   return <div className="rel-link-form">
     <div className="rel-link-form__row">
       {/* Focus moves into the box the user just asked for. */}
@@ -243,7 +243,7 @@ function LinkPrInput({ items, onLink }: { items: RelatedPullRequestDto[]; onLink
           if (event.key === 'Enter') { event.preventDefault(); submit(); }
           if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
         }} />
-      <button type="button" className="bq-btn" disabled={busy} onClick={submit}>Link</button>
+      <button type="button" className="sh-btn" disabled={busy} onClick={submit}>Link</button>
     </div>
     {error !== null && <div className="rel-link-form__error" role="alert">{error}</div>}
     {matches.length > 0 && <div className="rel-link-results" role="listbox" aria-label="Matching pull requests">

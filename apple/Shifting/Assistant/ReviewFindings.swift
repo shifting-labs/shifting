@@ -37,8 +37,8 @@ struct FindingsList: View {
             detail(finding, asking: asking).padding(.horizontal, 10).padding(.bottom, 6)
           }
         }
-        .background(BQ.raised, in: RoundedRectangle(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(asking ? BQ.brandText : BQ.line, lineWidth: 1) }
+        .background(SH.raised, in: RoundedRectangle(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(asking ? SH.brandText : SH.line, lineWidth: 1) }
       }
     }
   }
@@ -58,14 +58,14 @@ struct FindingsList: View {
     } label: {
       HStack(spacing: 8) {
         Text(resolved ? String(localized: "Resolved") : Self.severity(finding))
-          .bqFont(12, 20, weight: .medium, relativeTo: .caption).foregroundStyle(Self.hue(finding, resolved: resolved).color)
+          .shFont(12, 20, weight: .medium, relativeTo: .caption).foregroundStyle(Self.hue(finding, resolved: resolved).color)
           .padding(.horizontal, 7).frame(height: 20).background(Self.hue(finding, resolved: resolved).tint(0.17), in: Capsule()).fixedSize()
-        Text(finding.title).bqFont(14.5, 19, relativeTo: .subheadline).foregroundStyle(resolved ? BQ.fg2 : BQ.fg).lineLimit(2)
+        Text(finding.title).shFont(14.5, 19, relativeTo: .subheadline).foregroundStyle(resolved ? SH.fg2 : SH.fg).lineLimit(2)
           .frame(maxWidth: .infinity, alignment: .leading).multilineTextAlignment(.leading)
         if memory.inReview(finding, key: key) {
           DesignIcon("check", size: 15).foregroundStyle(Hue.green.color).accessibilityLabel("In my review")
         }
-        DesignIcon("chevron-down", size: 15).foregroundStyle(BQ.fg2).rotationEffect(.degrees(isOpen ? 180 : 0))
+        DesignIcon("chevron-down", size: 15).foregroundStyle(SH.fg2).rotationEffect(.degrees(isOpen ? 180 : 0))
       }
       .padding(.leading, 10).padding(.trailing, 6).padding(.vertical, 6).frame(minHeight: 44).contentShape(Rectangle())
     }
@@ -75,16 +75,16 @@ struct FindingsList: View {
 
   private func detail(_ finding: HomeFinding, asking: Bool) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text([finding.label, finding.place].compactMap(\.self).joined(separator: " · ")).bqFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg2)
+      Text([finding.label, finding.place].compactMap(\.self).joined(separator: " · ")).shFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(SH.fg2)
       if !finding.body.isEmpty {
-        Text(finding.body).bqFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+        Text(finding.body).shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
       }
       if let code = finding.suggestion {
         ScrollView(.horizontal, showsIndicators: false) {
-          Text(code).bqFont(12.5, 18, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg).fixedSize().padding(.horizontal, 10).padding(.vertical, 8)
+          Text(code).shFont(12.5, 18, mono: true, relativeTo: .caption).foregroundStyle(SH.fg).fixedSize().padding(.horizontal, 10).padding(.vertical, 8)
         }
-        .background(BQ.surface, in: RoundedRectangle(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(BQ.line, lineWidth: 1) }
+        .background(SH.surface, in: RoundedRectangle(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(SH.line, lineWidth: 1) }
         // The code keeps its lines and scrolls inside its box, as in the design.
         .accessibilityIdentifier("code")
       }
@@ -94,18 +94,18 @@ struct FindingsList: View {
         let inReview = memory.inReview(finding, key: key)
         Grid(horizontalSpacing: 0, verticalSpacing: 0) {
           GridRow {
-            action(String(localized: "Ask the reviewer"), icon: "sparkles", tint: BQ.brandText) {
+            action(String(localized: "Ask the reviewer"), icon: "sparkles", tint: SH.brandText) {
               memory.asking = HomeMemory.Asking(key: key, finding: finding.id)
             }
-            action(String(localized: "View in Changes"), icon: "file-diff", tint: BQ.fg2) { actions.open(card.subject, mac: mac) }
+            action(String(localized: "View in Changes"), icon: "file-diff", tint: SH.fg2) { actions.open(card.subject, mac: mac) }
           }
           GridRow {
-            action(resolved ? String(localized: "Reopen") : String(localized: "Resolve"), icon: "circle-check-big", tint: BQ.fg2) {
+            action(resolved ? String(localized: "Reopen") : String(localized: "Resolve"), icon: "circle-check-big", tint: SH.fg2) {
               memory.resolvedHere[finding.id] = !resolved
               actions.send(card: card.id, option: "finding.\(resolved ? "reopen" : "resolve"):\(finding.label)", mac: mac)
             }
             action(inReview ? String(localized: "In my review") : String(localized: "Add to my review"), icon: inReview ? "check" : "plus",
-                   tint: inReview ? Hue.green.color : BQ.fg)
+                   tint: inReview ? Hue.green.color : SH.fg)
             {
               var out = memory.outOfReview[key] ?? []
               if inReview {
@@ -130,7 +130,7 @@ struct FindingsList: View {
         DesignIcon(icon, size: 15)
         Text(label).lineLimit(1).truncationMode(.tail)
       }
-      .bqFont(14, 18, relativeTo: .subheadline).foregroundStyle(tint)
+      .shFont(14, 18, relativeTo: .subheadline).foregroundStyle(tint)
       .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
     }
     .buttonStyle(.plain)

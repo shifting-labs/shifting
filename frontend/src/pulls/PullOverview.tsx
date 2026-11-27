@@ -822,7 +822,7 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
   const discard = () => { setReplying(false); setBody(''); setPreview(false); setError(''); setDrafted(false); };
   const controls = drafting ? (
     <footer className="lrc__foot pr-thread-draft" role="status">
-      <span className="bq-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={14} aria-hidden="true" /></span> Agent is drafting a reply from your private thread…
+      <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={14} aria-hidden="true" /></span> Agent is drafting a reply from your private thread…
     </footer>
   ) : replying ? (
     <footer className="lrc__foot is-composing">

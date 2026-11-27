@@ -234,7 +234,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       const signIn = [...view.host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Sign in');
       assert(signIn !== undefined, 'The default account can authenticate'); signIn.click(); await settle();
       assert(view.signIns[0] === 'claude', 'Global sign-in uses only the default profile');
-      view.host.querySelector<HTMLButtonElement>('.bq-signin-dialog__button')?.click(); await settle();
+      view.host.querySelector<HTMLButtonElement>('.sh-signin-dialog__button')?.click(); await settle();
       view.host.querySelector<HTMLButtonElement>('[aria-label="Development model"]')?.click(); await settle();
       const options = [...view.host.querySelectorAll<HTMLButtonElement>('[role="option"]')];
       assert(!options.some(button => button.textContent?.includes('Claude · Work')), 'Repository accounts cannot be picked as global defaults');
@@ -266,7 +266,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       assert(view.host.querySelector('[aria-label="Review model"]')?.textContent?.includes('Claude · Work'), 'Adding selects Review automatically');
       assert(view.signIns[0] === account.id, 'Repository login opens the new profile, never the default profile');
       view.completeSignIn(); await settle();
-      view.host.querySelector<HTMLButtonElement>('.bq-signin-dialog__button')?.click(); await settle();
+      view.host.querySelector<HTMLButtonElement>('.sh-signin-dialog__button')?.click(); await settle();
       view.finish({ ...withAccount, providers: withAccount.providers.map(provider => provider.id === account.id
         ? { ...provider, readiness: 'READY', diagnostic: 'Signed in as work@example.com' } : provider) }); await settle();
       assert(view.host.textContent?.includes('work@example.com') === true, 'After sign-in the repository displays the actual email');

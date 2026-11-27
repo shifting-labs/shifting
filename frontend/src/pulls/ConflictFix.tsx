@@ -76,10 +76,10 @@ export function ConflictFixRow({ target, repo, number, base, files }: {
         <span className="merge-box__quiet">
           {disabled ?? (sent ? 'Sent to the developer'
             : `Rebases onto ${base}${count === 0 ? '' : ` and resolves ${count} file${count === 1 ? '' : 's'}`}`)}
-          {sent && openTask !== null && <> · <button type="button" className="bq-quiet merge-box__link" onClick={openTask}>Open task</button></>}
+          {sent && openTask !== null && <> · <button type="button" className="sh-quiet merge-box__link" onClick={openTask}>Open task</button></>}
         </span>
       </div>
-      <button type="button" className="bq-btn" disabled={disabled !== null || sending || choosing}
+      <button type="button" className="sh-btn" disabled={disabled !== null || sending || choosing}
         title={disabled ?? (task === null ? 'Choose the agent that starts this pull request’s developer task' : 'Send the request to the developer task')}
         aria-expanded={task === null && disabled === null ? choosing : undefined}
         onClick={() => { if (task === null) setChoosing(true); else void fix(); }}>
@@ -104,8 +104,8 @@ function LaunchChoice({ workspaceId, sending, onStart, onCancel }: {
   }}>
     <LaunchFields {...choice} fieldClassName="merge-box__choice" />
     <div className="merge-box__launch-actions">
-      <button type="button" className="bq-btn" onClick={onCancel}>Cancel</button>
-      <button type="button" className="bq-btn is-primary" disabled={sending || !launchReady(choice.providers, choice.laneId, choice.model)}
+      <button type="button" className="sh-btn" onClick={onCancel}>Cancel</button>
+      <button type="button" className="sh-btn is-primary" disabled={sending || !launchReady(choice.providers, choice.laneId, choice.model)}
         onClick={() => onStart(choice.launch)}>{sending ? 'Starting…' : 'Start and send'}</button>
     </div>
   </div>;

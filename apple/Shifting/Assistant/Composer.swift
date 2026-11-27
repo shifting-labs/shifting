@@ -32,7 +32,7 @@ struct Composer: View {
   var stop: (label: LocalizedStringKey, action: () -> Void)?
   var sendLabel: LocalizedStringResource = "Send"
   /// The page behind it, which its gradient fades into.
-  var backdrop = BQ.page
+  var backdrop = SH.page
   let send: () -> Void
   @FocusState private var focused: Bool
 
@@ -51,7 +51,7 @@ struct Composer: View {
             focused = false
             more.action()
           } label: {
-            DesignIcon("plus", size: 22).foregroundStyle(BQ.fg).frame(width: 44, height: 44).contentShape(Circle())
+            DesignIcon("plus", size: 22).foregroundStyle(SH.fg).frame(width: 44, height: 44).contentShape(Circle())
           }
           .buttonStyle(.plain)
           .accessibilityLabel(more.label)
@@ -61,9 +61,9 @@ struct Composer: View {
             TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 4)
           } else if shown {
             // One line, as the design draws it, typing too; it grows only as the text wraps.
-            TextField(prompt, text: $draft.sendingOnReturn(send), prompt: Text(prompt).foregroundStyle(BQ.fg3), axis: .vertical)
+            TextField(prompt, text: $draft.sendingOnReturn(send), prompt: Text(prompt).foregroundStyle(SH.fg3), axis: .vertical)
               .lineLimit(1 ... 12)
-              .bqFont(17, 22).foregroundStyle(BQ.fg)
+              .shFont(17, 22).foregroundStyle(SH.fg)
               .padding(.vertical, 11)
               .focused($focused).submitLabel(.send)
               .accessibilityLabel("Message, or press and hold to talk")
@@ -89,8 +89,8 @@ struct Composer: View {
         if !talking {
           if let stop, draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Button(action: stop.action) {
-              RoundedRectangle(cornerRadius: 3).fill(BQ.inverse).frame(width: 12, height: 12)
-                .frame(width: 44, height: 44).background(BQ.fg, in: Circle())
+              RoundedRectangle(cornerRadius: 3).fill(SH.inverse).frame(width: 12, height: 12)
+                .frame(width: 44, height: 44).background(SH.fg, in: Circle())
             }
             .buttonStyle(.plain).accessibilityLabel(stop.label)
           } else {
@@ -100,8 +100,8 @@ struct Composer: View {
       }
       .padding(.leading, 5).padding(.trailing, 19).padding(.vertical, 5)
       .frame(minHeight: 54)
-      .background(BQ.surface, in: RoundedRectangle(cornerRadius: 27))
-      .overlay { RoundedRectangle(cornerRadius: 27).strokeBorder(BQ.line, lineWidth: 1) }
+      .background(SH.surface, in: RoundedRectangle(cornerRadius: 27))
+      .overlay { RoundedRectangle(cornerRadius: 27).strokeBorder(SH.line, lineWidth: 1) }
       .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
     }
     // 30 points above the screen's edge, as the design draws it, home indicator or not; just above the keyboard while typing.
@@ -203,19 +203,19 @@ struct SendToSheet: View {
         Button { pick(mac.id) } label: {
           HStack(spacing: 12) {
             DesignIcon(mac.icon, size: 22).foregroundStyle(mac.color)
-              .frame(width: 40, height: 40).background(BQ.raised, in: RoundedRectangle(cornerRadius: 10))
+              .frame(width: 40, height: 40).background(SH.raised, in: RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 0) {
-              Text(mac.name).bqFont(17, 22, weight: .semibold).foregroundStyle(BQ.fg)
+              Text(mac.name).shFont(17, 22, weight: .semibold).foregroundStyle(SH.fg)
               ReachLine(reach: .of(mac, store: store, facts: facts), denied: facts.isDenied)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if mac.id == selected {
-              DesignIcon("check", size: 20).foregroundStyle(BQ.brandText)
+              DesignIcon("check", size: 20).foregroundStyle(SH.brandText)
             }
           }
           .padding(.horizontal, 14).padding(.vertical, 10)
           .frame(minHeight: 60)
-          .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(BQ.line, lineWidth: 1) }
+          .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.line, lineWidth: 1) }
           .contentShape(RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
@@ -232,6 +232,6 @@ struct DictatedLabel: View {
       DesignIcon("mic", size: 13)
       Text("Dictated · check before sending")
     }
-    .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+    .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
   }
 }

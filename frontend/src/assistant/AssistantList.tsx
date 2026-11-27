@@ -199,7 +199,7 @@ function ItemCard({ id, row, onOpen, onComplete, onPull }: { id: string; row: As
         <div className="assistant-item-card__foot" role="group" aria-label={`Actions for ${row.title}`}>
           {actions.map(action => (
             <CardButton key={action.text} text={busy === action.text ? action.busy : action.text} label={action.label} title={action.title}
-              icon={busy === action.text ? <span className="bq-spinner is-spinning"><LoaderCircle className="agt-spin" aria-hidden="true" /></span> : action.icon} danger={action.danger}
+              icon={busy === action.text ? <span className="sh-spinner is-spinning"><LoaderCircle className="agt-spin" aria-hidden="true" /></span> : action.icon} danger={action.danger}
               disabled={action.disabled === true || busy !== null} onClick={() => act(action)} />
           ))}
         </div>
@@ -219,7 +219,7 @@ function CardButton({ text, label, title, icon, danger = false, disabled = false
   onClick: () => void;
 }) {
   return (
-    <button type="button" className={`bq-button bq-button--ghost assistant-card-button${danger ? ' is-danger' : ''}`} aria-label={label} title={title}
+    <button type="button" className={`sh-button sh-button--ghost assistant-card-button${danger ? ' is-danger' : ''}`} aria-label={label} title={title}
       disabled={disabled} onClick={event => { event.stopPropagation(); onClick(); }}>
       {icon}{text}
     </button>

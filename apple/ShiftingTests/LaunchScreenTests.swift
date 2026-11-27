@@ -25,7 +25,7 @@ struct LaunchScreenTests {
     let name = try #require(launch["UIColorName"] as? String)
     let traits = UITraitCollection(userInterfaceStyle: style)
     let color = try #require(UIColor(named: name, in: .main, compatibleWith: traits))
-    #expect(rgb(color.resolvedColor(with: traits)) == rgb(UIColor(BQ.page).resolvedColor(with: traits)))
+    #expect(rgb(color.resolvedColor(with: traits)) == rgb(UIColor(SH.page).resolvedColor(with: traits)))
   }
 
   private func rgb(_ color: UIColor) -> [Int] {

@@ -121,7 +121,7 @@ async function overlappingRefreshes(): Promise<void> {
   const close = async (title: string) => {
     host.querySelector<HTMLButtonElement>(`[aria-label="Close task: ${title}"]`)?.click();
     await until(() => host.querySelector('dialog[open]') !== null, 'Closing asks for confirmation');
-    host.querySelector<HTMLButtonElement>('dialog .bq-button--primary')?.click();
+    host.querySelector<HTMLButtonElement>('dialog .sh-button--primary')?.click();
     await until(() => host.querySelector('dialog[open]') === null, 'Confirmation closes after accepting');
   };
   try {

@@ -934,7 +934,7 @@ export function ReferenceLink({ reference, showTitle = false, icon = true, child
       {showTitle && title ? <>{title} <small>#{reference.number}</small></> : children}
     </a>
     <ReferencePreviewCard id={previewId} hover={hover} reference={reference} preview={preview}
-      actions={<button className="bq-button" type="button" onClick={event => { event.stopPropagation(); openReference(); }}>
+      actions={<button className="sh-button" type="button" onClick={event => { event.stopPropagation(); openReference(); }}>
         Open <ArrowUpRight aria-hidden="true" />
       </button>} />
   </>;

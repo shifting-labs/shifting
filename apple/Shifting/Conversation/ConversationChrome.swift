@@ -51,7 +51,7 @@ struct StepDetailBox: View {
             Counts(added: added, removed: detail?.removed ?? step.removed ?? 0, size: 12.5)
           }
         }
-        .bqFont(12.5, 18, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg)
+        .shFont(12.5, 18, mono: true, relativeTo: .caption).foregroundStyle(SH.fg)
         .padding(.horizontal, 12).padding(.top, 9).padding(.bottom, 6)
       }
       if let detail, !detail.rows.isEmpty {
@@ -67,7 +67,7 @@ struct StepDetailBox: View {
         let shown = shownLines(detail)
         let hidden = detail.earlier + detail.lines.count - shown.count
         if hidden > 0 {
-          Text("··· \(hidden.formatted()) earlier lines").bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2)
+          Text("··· \(hidden.formatted()) earlier lines").shFont(12.5, 17, relativeTo: .caption).foregroundStyle(SH.fg2)
             .padding(.horizontal, 12).padding(.bottom, 4)
         }
         if !shown.isEmpty {
@@ -82,21 +82,21 @@ struct StepDetailBox: View {
                   Text(action.title)
                   DesignIcon("chevron-right", size: 13)
                 }
-                .bqFont(13, 17, weight: .medium, relativeTo: .footnote).foregroundStyle(Hue.accent.color)
+                .shFont(13, 17, weight: .medium, relativeTo: .footnote).foregroundStyle(Hue.accent.color)
                 .padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
               }
               .buttonStyle(.plain).padding(.vertical, -4)
             }
           }
-          .bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2)
+          .shFont(12.5, 17, relativeTo: .caption).foregroundStyle(SH.fg2)
           .padding(.leading, 12).padding(.trailing, 4).frame(minHeight: 36)
         }
       } else if step.detail != nil {
-        Spinner(size: 15, color: BQ.fg2).padding(.horizontal, 12).frame(minHeight: 36)
+        Spinner(size: 15, color: SH.fg2).padding(.horizontal, 12).frame(minHeight: 36)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(BQ.raised, in: RoundedRectangle(cornerRadius: 12))
+    .background(SH.raised, in: RoundedRectangle(cornerRadius: 12))
     .clipShape(RoundedRectangle(cornerRadius: 12))
   }
 
@@ -181,10 +181,10 @@ private struct SubagentRow: View {
           DesignIcon(row.icon, size: 14)
         }
       }
-      .foregroundStyle(row.live && !row.still ? Hue.amber.color : BQ.fg2).frame(width: 16)
-      Text(row.verb).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+      .foregroundStyle(row.live && !row.still ? Hue.amber.color : SH.fg2).frame(width: 16)
+      Text(row.verb).shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg)
       // The design names a subagent's files by their paths.
-      Text(verbatim: row.target).bqFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.middle)
+      Text(verbatim: row.target).shFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(SH.fg2).lineLimit(1).truncationMode(.middle)
       Spacer(minLength: 0)
     }
     .frame(minHeight: 32)
@@ -224,7 +224,7 @@ private struct DetailLines: View {
             .fixedSize(horizontal: !wraps, vertical: true)
             .padding(.leading, numbered ? 0 : 12).padding(.trailing, 12)
         }
-        .bqFont(12.5, 18, mono: true, relativeTo: .caption)
+        .shFont(12.5, 18, mono: true, relativeTo: .caption)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(tint(line))
       }
@@ -243,9 +243,9 @@ private struct DetailLines: View {
 
   private func color(_ line: ReadTaskStep.Line) -> Color {
     switch line.kind {
-    case .hunk: BQ.fg2
+    case .hunk: SH.fg2
     case .err: Hue.red.color
-    default: BQ.fg
+    default: SH.fg
     }
   }
 
@@ -293,16 +293,16 @@ struct LiveDock: View {
             HStack(spacing: 6) {
               Text(verbatim: "\(min(total, done + (now == nil ? 0 : 1)))/\(total)").fontWeight(.medium).monospacedDigit().fixedSize()
               if let now {
-                Text("Now: \(now.text)").foregroundStyle(BQ.fg2).lineLimit(1)
+                Text("Now: \(now.text)").foregroundStyle(SH.fg2).lineLimit(1)
               }
               Spacer(minLength: 0)
               DesignIcon("chevron-up", size: 14).foregroundStyle(TalkInk.faint).rotationEffect(.degrees(open ? 180 : 0))
             }
-            .bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg)
+            .shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg)
             GeometryReader { geometry in
               Capsule().fill(TalkInk.track)
                 .overlay(alignment: .leading) {
-                  Capsule().fill(BQ.fg).frame(width: geometry.size.width * max(0, Double(done) + (now == nil ? 0 : 0.5)) / Double(total))
+                  Capsule().fill(SH.fg).frame(width: geometry.size.width * max(0, Double(done) + (now == nil ? 0 : 0.5)) / Double(total))
                 }
             }
             .frame(height: 3)
@@ -314,9 +314,9 @@ struct LiveDock: View {
                 HStack(spacing: 8) {
                   DesignIcon(item.state == .completed ? "circle-check" : item.state == .inProgress ? "circle-dot" : "circle", size: 14)
                     .foregroundStyle(item.state == .completed ? Hue.green.color : item.state == .inProgress ? Hue.amber.color : TalkInk.faint)
-                  Text(item.text).foregroundStyle(item.state == .pending ? BQ.fg2 : BQ.fg).lineLimit(1)
+                  Text(item.text).foregroundStyle(item.state == .pending ? SH.fg2 : SH.fg).lineLimit(1)
                 }
-                .bqFont(14, 19, relativeTo: .subheadline).frame(minHeight: 26)
+                .shFont(14, 19, relativeTo: .subheadline).frame(minHeight: 26)
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(item.state.label)
               }
@@ -333,14 +333,14 @@ struct LiveDock: View {
             }
           }
           .foregroundStyle(Hue.amber.color)
-          Text(verb).foregroundStyle(BQ.fg).fixedSize()
-          Text(verbatim: target).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(BQ.fg2).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+          Text(verb).foregroundStyle(SH.fg).fixedSize()
+          Text(verbatim: target).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(SH.fg2).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
           Clock(from: since) { date in
-            Text(Talk.timer(date.timeIntervalSince(since))).monospacedDigit().foregroundStyle(stuck ? Hue.amber.color : BQ.fg2)
+            Text(Talk.timer(date.timeIntervalSince(since))).monospacedDigit().foregroundStyle(stuck ? Hue.amber.color : SH.fg2)
           }
           .fixedSize()
         }
-        .bqFont(13.5, 18, relativeTo: .footnote).frame(minHeight: 22)
+        .shFont(13.5, 18, relativeTo: .footnote).frame(minHeight: 22)
       }
       .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 44)
       .background(HomeInk.working, in: RoundedRectangle(cornerRadius: 16))
@@ -366,10 +366,10 @@ struct SendBanner: View {
       DesignIcon("circle-alert", size: 15).foregroundStyle(Hue.red.color)
       Text(text).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
       Button("Retry", action: retry).fontWeight(.medium).padding(.horizontal, 6).frame(minHeight: 44).buttonStyle(.plain)
-      Button(action: dismiss) { DesignIcon("x", size: 16).foregroundStyle(BQ.fg2).frame(width: 44, height: 44).contentShape(Rectangle()) }
+      Button(action: dismiss) { DesignIcon("x", size: 16).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle()) }
         .buttonStyle(.plain).accessibilityLabel("Dismiss")
     }
-    .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+    .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg)
     .padding(.leading, 12).frame(minHeight: 44)
     .background(Hue.red.tint(0.14), in: RoundedRectangle(cornerRadius: 14))
     .padding(.horizontal, 2)
@@ -393,7 +393,7 @@ struct ConversationHeader<Status: View>: View {
           DesignIcon("chevron-left", size: 20)
           Text(back).lineLimit(1)
         }
-        .bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+        .shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg)
         .padding(.leading, 8).padding(.trailing, 14).frame(minHeight: 44)
         .glass(in: Capsule())
       }
@@ -401,14 +401,14 @@ struct ConversationHeader<Status: View>: View {
       .fixedSize()
       .accessibilityLabel("Back to \(back)")
       VStack(spacing: 1) {
-        Text(title).bqFont(16, 21, weight: .medium, relativeTo: .headline).foregroundStyle(BQ.fg).lineLimit(1)
+        Text(title).shFont(16, 21, weight: .medium, relativeTo: .headline).foregroundStyle(SH.fg).lineLimit(1)
           .accessibilityAddTraits(.isHeader)
         status
       }
       .frame(maxWidth: .infinity)
       GlassButton(icon: "ellipsis", label: "More", action: more)
     }
-    .padding(.horizontal, 12).padding(.top, -BQ.headerLift).padding(.bottom, 6)
+    .padding(.horizontal, 12).padding(.top, -SH.headerLift).padding(.bottom, 6)
   }
 }
 

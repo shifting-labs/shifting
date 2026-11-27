@@ -91,13 +91,13 @@ export default function PullRequestTaskActions({ repo, number, authored, workspa
     {(availability.development || existingTask) && <button type="button" className={`pr-task-action pr-task-action--development${existingTask ? ' is-assigned' : ''}`} aria-label="Development"
       aria-description={existingTask ? 'Task assigned' : undefined} title={blocked ?? (existingTask ? 'Open assigned development task' : 'Create development task')}
       disabled={blocked !== null || busy !== null} onClick={() => { void open('development'); }}>
-      {busy === 'development' ? <span className="bq-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={16} aria-hidden="true" /></span> : <Bot size={16} aria-hidden="true" />}
+      {busy === 'development' ? <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={16} aria-hidden="true" /></span> : <Bot size={16} aria-hidden="true" />}
       Development
     </button>}
     {(availability.review || review !== null) && <button type="button" className={`pr-task-action pr-task-action--review${review !== null ? ' is-assigned' : ''}`} aria-label="Review"
       aria-description={review !== null ? 'Task assigned' : undefined} title={blocked ?? (review !== null ? 'Open assigned review task' : 'Start review task')}
       disabled={blocked !== null || busy !== null} onClick={() => { void open('review'); }}>
-      {busy === 'review' ? <span className="bq-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={16} aria-hidden="true" /></span> : <Bot size={16} aria-hidden="true" />}
+      {busy === 'review' ? <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={16} aria-hidden="true" /></span> : <Bot size={16} aria-hidden="true" />}
       Review
     </button>}
     {busy !== null && <span className="pr-task-message" role="status">{busy === 'development' ? 'Opening development task…' : 'Opening review task…'}</span>}

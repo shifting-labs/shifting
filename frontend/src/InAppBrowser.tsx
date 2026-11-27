@@ -158,7 +158,7 @@ export default function InAppBrowser({ tab, fullScreen, railExpanded, error, onE
         </div>}
         {tab.error && <div className="inapp-browser__start" role="alert">
           <Globe size={30} /><h1>Unable to display this page</h1><p>{tab.error}</p>
-          <button type="button" className="bq-button" onClick={() => run(window.bridge.inAppReload(tab.id))}>Try again</button>
+          <button type="button" className="sh-button" onClick={() => run(window.bridge.inAppReload(tab.id))}>Try again</button>
         </div>}
       </div>
     </section>

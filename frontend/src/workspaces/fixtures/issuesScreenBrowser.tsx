@@ -369,7 +369,7 @@ async function epicTabs(): Promise<void> {
       && window.location.hash === workspaceRoute('workspace-1'),
       `Run hands work without a source to its workspace to start at once, opening the workspace when another page is on screen: ${JSON.stringify(start)} ${window.location.hash}`);
     element<HTMLButtonElement>('[aria-label="Drop Port the Iceberg reader"]', host).click(); await settle();
-    button('Drop', element('dialog.bq-confirm-dialog')).click();
+    button('Drop', element('dialog.sh-confirm-dialog')).click();
     await settle(); await settle();
     assert(decisions.join(',') === '0,1' && host.querySelector('.epic-view__error') === null,
       `A decision a receipt made stale goes again at the current revision: ${decisions.join(',')}`);

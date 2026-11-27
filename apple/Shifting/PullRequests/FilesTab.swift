@@ -31,15 +31,15 @@ struct ChangedFileRow: View {
   private static let shownLines = 300
 
   var body: some View {
-    let hairline = BQ.color(0xE3E3E6, 0x353A43)
+    let hairline = SH.color(0xE3E3E6, 0x353A43)
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 0) {
         Button(action: toggle) {
           HStack(spacing: 10) {
-            DesignIcon(expanded ? "chevron-down" : "chevron-right", size: 18).foregroundStyle(BQ.fg2)
+            DesignIcon(expanded ? "chevron-down" : "chevron-right", size: 18).foregroundStyle(SH.fg2)
             FilePath(path: file.path, viewed: viewed).frame(maxWidth: .infinity, alignment: .leading)
-            (Text(verbatim: "+\(file.additions)").foregroundColor(BQ.ok) + Text(verbatim: " −\(file.deletions)").foregroundColor(BQ.bad))
-              .bqFont(12.5, 17, mono: true, relativeTo: .caption)
+            (Text(verbatim: "+\(file.additions)").foregroundColor(SH.ok) + Text(verbatim: " −\(file.deletions)").foregroundColor(SH.bad))
+              .shFont(12.5, 17, mono: true, relativeTo: .caption)
           }
           .padding(.leading, 14).padding(.trailing, 4).frame(maxWidth: .infinity, minHeight: 52).contentShape(Rectangle())
         }
@@ -48,7 +48,7 @@ struct ChangedFileRow: View {
         .accessibilityValue(file.status)
         .accessibilityHint(expanded ? "Hides the diff" : "Shows the diff")
         Button(action: open) {
-          DesignIcon("ellipsis", size: 18).foregroundStyle(BQ.fg2).frame(width: 44, height: 52)
+          DesignIcon("ellipsis", size: 18).foregroundStyle(SH.fg2).frame(width: 44, height: 52)
         }
         .buttonStyle(.plain)
         .overlay(alignment: .leading) { Rectangle().fill(hairline).frame(width: 0.5) }
@@ -56,7 +56,7 @@ struct ChangedFileRow: View {
         .accessibilityIdentifier("open:\(file.path)")
         if let mark {
           Button(action: mark) {
-            DesignIcon(viewed ? "circle-check" : "circle", size: 22).foregroundStyle(viewed ? BQ.ok : BQ.fg3).frame(width: 52, height: 52)
+            DesignIcon(viewed ? "circle-check" : "circle", size: 22).foregroundStyle(viewed ? SH.ok : SH.fg3).frame(width: 52, height: 52)
           }
           .buttonStyle(.plain)
           .overlay(alignment: .leading) { Rectangle().fill(hairline).frame(width: 0.5) }
@@ -69,7 +69,7 @@ struct ChangedFileRow: View {
         VStack(alignment: .leading, spacing: 0) {
           if lines.isEmpty {
             Button(action: open) {
-              Text("Load diff").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.brandText).frame(maxWidth: .infinity, minHeight: 44)
+              Text("Load diff").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.brandText).frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.plain)
           } else {
@@ -78,7 +78,7 @@ struct ChangedFileRow: View {
             }
             if lines.count > Self.shownLines {
               Button(action: open) {
-                Text("Show the whole diff").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.brandText).frame(maxWidth: .infinity, minHeight: 44)
+                Text("Show the whole diff").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.brandText).frame(maxWidth: .infinity, minHeight: 44)
               }
               .buttonStyle(.plain)
             }
@@ -102,20 +102,20 @@ private struct FileDiffLine: View {
         DesignIcon("fold-vertical", size: 15)
         Text(verbatim: line.text).frame(maxWidth: .infinity, alignment: .leading)
       }
-      .bqFont(12.5, 18, mono: true, relativeTo: .caption).foregroundStyle(BQ.info)
+      .shFont(12.5, 18, mono: true, relativeTo: .caption).foregroundStyle(SH.info)
       .padding(.horizontal, 14).frame(minHeight: 36)
-      .background(BQ.color(0xDDF4FF, 0x1B2D44))
+      .background(SH.color(0xDDF4FF, 0x1B2D44))
     } else {
       HStack(alignment: .top, spacing: 0) {
-        Text(line.number.map(String.init) ?? "").foregroundStyle(BQ.fg2).frame(width: 36, alignment: .trailing).padding(.trailing, 8)
+        Text(line.number.map(String.init) ?? "").foregroundStyle(SH.fg2).frame(width: 36, alignment: .trailing).padding(.trailing, 8)
           .frame(maxHeight: .infinity, alignment: .top)
-          .background(line.kind == .added ? BQ.color(0xCCFFD8, 0x2B4A35) : line.kind == .removed ? BQ.color(0xFFD7D5, 0x4D2F33) : BQ.raised)
-        Text(line.kind == .added ? "+" : line.kind == .removed ? "−" : " ").foregroundStyle(BQ.fg).frame(width: 16)
-        Text(verbatim: line.text).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 12)
+          .background(line.kind == .added ? SH.color(0xCCFFD8, 0x2B4A35) : line.kind == .removed ? SH.color(0xFFD7D5, 0x4D2F33) : SH.raised)
+        Text(line.kind == .added ? "+" : line.kind == .removed ? "−" : " ").foregroundStyle(SH.fg).frame(width: 16)
+        Text(verbatim: line.text).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 12)
       }
-      .bqFont(12.5, 20, mono: true, relativeTo: .caption)
+      .shFont(12.5, 20, mono: true, relativeTo: .caption)
       .fixedSize(horizontal: false, vertical: true)
-      .background(line.kind == .added ? BQ.okTint : line.kind == .removed ? BQ.badTint : .clear)
+      .background(line.kind == .added ? SH.okTint : line.kind == .removed ? SH.badTint : .clear)
     }
   }
 }
@@ -134,13 +134,13 @@ struct FilePath: View {
       HStack(spacing: 0) {
         if !folders.isEmpty {
           // No ideal width, so this line is chosen whenever the whole name fits, however short the folders get.
-          Text(verbatim: folders).foregroundStyle(viewed ? BQ.fg3 : BQ.fg2).lineLimit(1).truncationMode(.middle).frame(minWidth: 0, idealWidth: 0)
+          Text(verbatim: folders).foregroundStyle(viewed ? SH.fg3 : SH.fg2).lineLimit(1).truncationMode(.middle).frame(minWidth: 0, idealWidth: 0)
         }
-        Text(verbatim: name).foregroundStyle(viewed ? BQ.fg3 : BQ.fg).lineLimit(1).fixedSize()
+        Text(verbatim: name).foregroundStyle(viewed ? SH.fg3 : SH.fg).lineLimit(1).fixedSize()
       }
-      Text(verbatim: Self.breakable(name)).foregroundStyle(viewed ? BQ.fg3 : BQ.fg).fixedSize(horizontal: false, vertical: true)
+      Text(verbatim: Self.breakable(name)).foregroundStyle(viewed ? SH.fg3 : SH.fg).fixedSize(horizontal: false, vertical: true)
     }
-    .bqFont(14, 19, mono: true, relativeTo: .subheadline)
+    .shFont(14, 19, mono: true, relativeTo: .subheadline)
   }
 
   /// A long Java-style name may break before each capital that follows a small letter or digit.

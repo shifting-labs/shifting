@@ -56,7 +56,7 @@ struct AssistantHome: View {
       }
       .scrollDismissesKeyboard(.interactively)
       .simultaneousGesture(TapGesture().onEnded { shell.shortcutsOpen = false })
-      .areaBar(background: BQ.page) {
+      .areaBar(background: SH.page) {
         TopBar(area: .assistant) {
           GlassButton(icon: "messages-square", label: "Chats") { shell.drawerOpen = true }
         } trailing: {
@@ -82,7 +82,7 @@ struct AssistantHome: View {
       .onChange(of: home.cards.map(\.id)) { land(home, with: scroller) }
       .modifier(KeepsEditingFieldVisible(scroller: scroller))
     }
-    .background(BQ.page)
+    .background(SH.page)
     .toolbar(.hidden, for: .navigationBar)
     .sheet(item: sheet) { ItemSheet(sheet: $0) }
     // The Home reads change any moment, so every 20 seconds; conversations and the catalog every minute.
@@ -153,15 +153,15 @@ private struct DashedComposer: View {
         DesignIcon("arrow-up", size: 16)
         Text("The composer is in the card above")
       }
-      .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
       .frame(maxWidth: .infinity, minHeight: 54)
-      .background(BQ.color(0xFFFFFF, 0.92, 0x1E2025, 0.92), in: Capsule())
-      .overlay { Capsule().strokeBorder(BQ.color(0xC4B5FD, 0x6D28D9), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])) }
+      .background(SH.color(0xFFFFFF, 0.92, 0x1E2025, 0.92), in: Capsule())
+      .overlay { Capsule().strokeBorder(SH.color(0xC4B5FD, 0x6D28D9), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])) }
       .contentShape(Capsule())
     }
     .buttonStyle(.plain)
     .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 8)
-    .background(LinearGradient(stops: [.init(color: BQ.page.opacity(0), location: 0), .init(color: BQ.page, location: 0.4)], startPoint: .top, endPoint: .bottom))
+    .background(LinearGradient(stops: [.init(color: SH.page.opacity(0), location: 0), .init(color: SH.page, location: 0.4)], startPoint: .top, endPoint: .bottom))
   }
 }
 
@@ -435,14 +435,14 @@ private struct FirstRun: View {
 
   var body: some View {
     VStack(spacing: 10) {
-      DesignIcon(mac.icon, size: 28).foregroundStyle(BQ.fg)
-        .frame(width: 56, height: 56).background(BQ.pill, in: RoundedRectangle(cornerRadius: 17))
-      Text(mac.name).bqFont(22, 28, weight: .medium, relativeTo: .title2).foregroundStyle(BQ.fg)
+      DesignIcon(mac.icon, size: 28).foregroundStyle(SH.fg)
+        .frame(width: 56, height: 56).background(SH.pill, in: RoundedRectangle(cornerRadius: 17))
+      Text(mac.name).shFont(22, 28, weight: .medium, relativeTo: .title2).foregroundStyle(SH.fg)
       HStack(spacing: 6) {
         Circle().fill(Hue.green.color).frame(width: 8, height: 8)
         Text("Connected")
       }
-      .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
     }
     .frame(maxWidth: .infinity)
     .padding(.top, 120).padding(.horizontal, 16)
@@ -482,12 +482,12 @@ private struct MacButton: View {
         shell.select(.settings)
         shell.settingsPath = NavigationPath([SettingsRoute.mac(mac.id)])
       } label: {
-        DesignIcon(mac.icon, size: 20).foregroundStyle(BQ.fg)
+        DesignIcon(mac.icon, size: 20).foregroundStyle(SH.fg)
           .frame(width: 44, height: 44)
           .glass(in: Circle())
           .overlay(alignment: .bottomTrailing) {
             Circle().fill(dot.color).frame(width: 9, height: 9)
-              .overlay { Circle().stroke(BQ.surface, lineWidth: 2) }
+              .overlay { Circle().stroke(SH.surface, lineWidth: 2) }
               .padding(.trailing, 9).padding(.bottom, 10)
           }
       }
@@ -525,12 +525,12 @@ struct NoMacs: View {
 
   var body: some View {
     VStack(spacing: 14) {
-      DesignIcon("monitor-smartphone", size: 44).foregroundStyle(BQ.fg2)
-      Text("No Macs yet").bqFont(20, 25, weight: .semibold, relativeTo: .title3).foregroundStyle(BQ.fg)
+      DesignIcon("monitor-smartphone", size: 44).foregroundStyle(SH.fg2)
+      Text("No Macs yet").shFont(20, 25, weight: .semibold, relativeTo: .title3).foregroundStyle(SH.fg)
       Button { shell.select(.settings) } label: {
         Label { Text("Pair a Mac") } icon: { DesignIcon("plus", size: 16) }
       }
-      .buttonStyle(BQButtonStyle(kind: .primary, fill: false))
+      .buttonStyle(SHButtonStyle(kind: .primary, fill: false))
     }
     .frame(maxWidth: .infinity)
     .padding(.top, 80).padding(.horizontal, 24)
@@ -547,15 +547,15 @@ struct LoadingCards: View {
           bar(0.52, 12)
         }
         .padding(16)
-        .background(BQ.surface, in: RoundedRectangle(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(BQ.line, lineWidth: 1) }
+        .background(SH.surface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.line, lineWidth: 1) }
       }
     }
     .accessibilityElement().accessibilityLabel("Loading")
   }
 
   private func bar(_ width: CGFloat, _ height: CGFloat) -> some View {
-    GeometryReader { proxy in Capsule().fill(BQ.pill).frame(width: proxy.size.width * width) }.frame(height: height)
+    GeometryReader { proxy in Capsule().fill(SH.pill).frame(width: proxy.size.width * width) }.frame(height: height)
   }
 }
 

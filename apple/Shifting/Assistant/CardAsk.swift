@@ -28,19 +28,19 @@ struct AskPill: View {
     HStack(spacing: 8) {
       Group {
         if listening {
-          Pulse(size: 16, color: BQ.brandText)
+          Pulse(size: 16, color: SH.brandText)
         } else {
           DesignIcon("sparkles", size: 15)
         }
       }
-      .foregroundStyle(BQ.brandText)
+      .foregroundStyle(SH.brandText)
       Text(listening ? String(localized: "Listening…") : placeholder).lineLimit(1).truncationMode(.tail)
-        .foregroundStyle(listening ? BQ.fg : BQ.fg2)
+        .foregroundStyle(listening ? SH.fg : SH.fg2)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .bqFont(15, 20, relativeTo: .subheadline)
+    .shFont(15, 20, relativeTo: .subheadline)
     .padding(.horizontal, 14).frame(minHeight: 44)
-    .background(listening ? Hue.accent.tint(0.14) : BQ.pill, in: Capsule())
+    .background(listening ? Hue.accent.tint(0.14) : SH.pill, in: Capsule())
     .contentShape(Capsule())
     .modifier(TalkHold(target: target, delay: .milliseconds(450), tap: { ask(nil) }, send: { ask($0) }, edit: { ask($0) }))
     .accessibilityElement()
@@ -124,7 +124,7 @@ struct CardThreadView: View {
             Text(foldLine(messages)).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
             DesignIcon("chevron-down", size: 14)
           }
-          .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+          .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
           .padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -219,22 +219,22 @@ struct ThreadList: View {
             .frame(width: 22, height: 22).background((message.mine ? Hue.blue : tone).tint(0.22), in: Circle())
           VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-              Text(message.mine ? String(localized: "You") : answerer).fontWeight(.medium).foregroundStyle(BQ.fg)
-              Text(Feed.clock(message.at)).foregroundStyle(BQ.fg2)
+              Text(message.mine ? String(localized: "You") : answerer).fontWeight(.medium).foregroundStyle(SH.fg)
+              Text(Feed.clock(message.at)).foregroundStyle(SH.fg2)
             }
-            .bqFont(13, 18, relativeTo: .footnote)
+            .shFont(13, 18, relativeTo: .footnote)
             // Replies are Markdown, with links to the items they name, as in a chat.
-            MarkdownView(text: message.text, size: 15, style: .conversation).foregroundStyle(BQ.fg)
+            MarkdownView(text: message.text, size: 15, style: .conversation).foregroundStyle(SH.fg)
           }
         }
         .accessibilityElement(children: .combine)
       }
       if replying {
         HStack(spacing: 8) {
-          Spinner(size: 14, icon: "loader-circle", color: BQ.fg2)
+          Spinner(size: 14, icon: "loader-circle", color: SH.fg2)
           Text("\(answerer) is replying…")
         }
-        .bqFont(14, 18, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.leading, 30).frame(minHeight: 22)
+        .shFont(14, 18, relativeTo: .subheadline).foregroundStyle(SH.fg2).padding(.leading, 30).frame(minHeight: 22)
         .accessibilityElement(children: .combine)
       }
     }
@@ -265,25 +265,25 @@ struct InCardComposer: View {
     let field = "ask-\(key)"
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 5) {
-        Text("To").foregroundStyle(BQ.fg2).fixedSize()
+        Text("To").foregroundStyle(SH.fg2).fixedSize()
         HStack(spacing: 3) {
           DesignIcon(icon, size: 12)
           Text(answerer).fontWeight(.medium)
         }
-        .foregroundStyle(BQ.brandText).fixedSize()
-        Text("· \(subject)").foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(SH.brandText).fixedSize()
+        Text("· \(subject)").foregroundStyle(SH.fg2).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
         Button { withAnimation(.easeOut(duration: 0.2)) { memory.asking = nil } } label: {
-          Text("Leave").fontWeight(.medium).foregroundStyle(BQ.fg).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+          Text("Leave").fontWeight(.medium).foregroundStyle(SH.fg).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
       }
-      .bqFont(13, 18, relativeTo: .footnote)
+      .shFont(13, 18, relativeTo: .footnote)
       if !quick.isEmpty {
         FlowRow(spacing: 6, lineSpacing: 8) {
           ForEach(quick, id: \.self) { ask in
             Button { send(ask) } label: {
-              Text(ask).bqFont(14, 18, relativeTo: .subheadline).foregroundStyle(BQ.fg).padding(.horizontal, 12).frame(height: 32)
-                .background(BQ.surface, in: Capsule()).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+              Text(ask).shFont(14, 18, relativeTo: .subheadline).foregroundStyle(SH.fg).padding(.horizontal, 12).frame(height: 32)
+                .background(SH.surface, in: Capsule()).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
                 .padding(.vertical, 6).contentShape(Rectangle()).padding(.vertical, -6)
             }
             .buttonStyle(.plain)
@@ -293,14 +293,14 @@ struct InCardComposer: View {
       }
       HStack(spacing: 6) {
         TextField(placeholder, text: $text, axis: .vertical).lineLimit(1 ... 5)
-          .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+          .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
           .focused($focused).submitLabel(.send)
           .onSubmit(submit)
           .measuredOnce()
           .frame(minHeight: 44)
         Button(action: submit) {
-          DesignIcon("arrow-up", size: 17).foregroundStyle(text.isEmpty ? BQ.fg3 : BQ.inverse)
-            .frame(width: 36, height: 36).background(text.isEmpty ? BQ.pill : BQ.fg, in: Circle())
+          DesignIcon("arrow-up", size: 17).foregroundStyle(text.isEmpty ? SH.fg3 : SH.inverse)
+            .frame(width: 36, height: 36).background(text.isEmpty ? SH.pill : SH.fg, in: Circle())
         }
         .buttonStyle(.plain)
         .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -309,8 +309,8 @@ struct InCardComposer: View {
       .modifier(TalkHold(target: field, active: text.isEmpty, tap: { focused = true }, send: { words in text = words; submit() }, edit: { words in text = words }))
     }
     .padding(.leading, 12).padding(.trailing, 4).padding(.top, 2).padding(.bottom, 4)
-    .background(BQ.raised, in: RoundedRectangle(cornerRadius: 16))
-    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(BQ.brandText, lineWidth: 1) }
+    .background(SH.raised, in: RoundedRectangle(cornerRadius: 16))
+    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.brandText, lineWidth: 1) }
     .id(field)
     .onOpen {
       if let typed, text.isEmpty {

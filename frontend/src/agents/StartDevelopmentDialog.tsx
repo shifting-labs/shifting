@@ -100,7 +100,7 @@ export function StartDevelopmentChoice({ issueNumber, onConfirm, onCancel, ...fi
       onCancel={onCancel}
     >
       <p>Choose the agent that opens this issue&rsquo;s task. You can still change it before sending the first message.</p>
-      <LaunchFields {...fields} fieldClassName="bq-confirm-dialog__choice" />
+      <LaunchFields {...fields} fieldClassName="sh-confirm-dialog__choice" />
     </ConfirmDialog>
   );
 }

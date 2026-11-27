@@ -32,7 +32,7 @@ export default function DeleteWorkspaceDialog({ workspace, onDeleted, onCancel }
     return run(async () => {
       await window.bridge.deleteWorkspace(workspace.id, true, confirmation);
       try {
-        window.localStorage.removeItem(`bq.home.hiddenTasks.${workspace.id}`);
+        window.localStorage.removeItem(`sh.home.hiddenTasks.${workspace.id}`);
       }
       catch { /* Storage access must not turn a successful deletion into a reported failure. */ }
       onDeleted();

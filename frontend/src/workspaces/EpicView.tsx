@@ -359,7 +359,7 @@ export default function EpicView({ epic, workspaceId, repository, work, needsYou
           <div className="epic-view__proposals-head">
             <span className="epic-view__proposals-title">
               <Sparkles size={14} aria-hidden="true" />{record.breakingDown ? 'Suggesting work…' : `Suggested · ${proposals.length}`}
-              {record.breakingDown && <span className="bq-spinner is-spinning"><LoaderCircle size={13} className="agt-spin" aria-hidden="true" /></span>}
+              {record.breakingDown && <span className="sh-spinner is-spinning"><LoaderCircle size={13} className="agt-spin" aria-hidden="true" /></span>}
             </span>
             <span className="epic-view__proposals-sub">
               {record.breakingDown ? `Reading ${sourceName} and the work already here` : 'Nothing joins the Epic until you accept it. Accepted work is created as Local.'}
@@ -417,7 +417,7 @@ export default function EpicView({ epic, workspaceId, repository, work, needsYou
           decide(item, { action: 'DROP', detail: reason.trim() === '' ? 'Not needed' : reason.trim(), releaseDependents: true });
         }}>
           <p>Dropped work stays in the Epic, counted apart from its progress. Work waiting on it stops waiting.</p>
-          <label className="bq-confirm-dialog__choice">
+          <label className="sh-confirm-dialog__choice">
             <span>Reason (optional)</span>
             <input value={reason} onChange={(event) => setReason(event.target.value)} />
           </label>
@@ -430,7 +430,7 @@ export default function EpicView({ epic, workspaceId, repository, work, needsYou
             void run(() => children.conclude(outcome));
           }}>
           <p>All its work is done. Concluding records what the Epic delivered, and the Epic leaves the drawer.</p>
-          <label className="bq-confirm-dialog__choice">
+          <label className="sh-confirm-dialog__choice">
             <span>Outcome</span>
             <textarea rows={5} value={outcome} onChange={(event) => setOutcome(event.target.value)} />
           </label>
@@ -601,6 +601,6 @@ function StateIcon({ item, running }: { item: WorkItemDto; running: boolean }): 
   const props = { size: 15, strokeWidth: 1.9, 'aria-hidden': true } as const;
   if (item.state === 'DONE') return <CircleCheck className="epic-state is-done" {...props} />;
   if (item.state === 'DROPPED') return <CircleSlash className="epic-state is-dropped" {...props} />;
-  if (item.state === 'WORKING') return running ? <span className="bq-spinner is-spinning"><LoaderCircle className="epic-state is-working agt-spin" {...props} /></span> : <CircleDotDashed className="epic-state is-working" {...props} />;
+  if (item.state === 'WORKING') return running ? <span className="sh-spinner is-spinning"><LoaderCircle className="epic-state is-working agt-spin" {...props} /></span> : <CircleDotDashed className="epic-state is-working" {...props} />;
   return <Circle className="epic-state is-planned" {...props} />;
 }

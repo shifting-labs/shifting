@@ -56,7 +56,7 @@ struct SettingsHome: View {
     let feed = Feed(store: store, sync: sync)
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
-        Text("Settings").bqFont(34, 41, weight: .bold, relativeTo: .largeTitle).foregroundStyle(BQ.fg)
+        Text("Settings").shFont(34, 41, weight: .bold, relativeTo: .largeTitle).foregroundStyle(SH.fg)
           .padding(.horizontal, 4).padding(.top, 6).accessibilityAddTraits(.isHeader)
         if !notificationsOn, sync.isEnabled, !store.isPreview, !sync.paired.isEmpty {
           NoticeRow(icon: "bell-off", text: String(localized: "Notifications are off"), tone: .warn, action: String(localized: "Turn on")) {
@@ -74,25 +74,25 @@ struct SettingsHome: View {
               HStack(spacing: 12) {
                 MacTile(icon: mac.icon)
                 VStack(alignment: .leading, spacing: 1) {
-                  Text(mac.name).bqFont(17, 22).foregroundStyle(BQ.fg)
+                  Text(mac.name).shFont(17, 22).foregroundStyle(SH.fg)
                   ReachLine(reach: .of(mac, store: store, facts: facts), denied: facts.isDenied)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
+                DesignIcon("chevron-right", size: 17).foregroundStyle(SH.fg3)
               }
               .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52).contentShape(Rectangle()).rowSeparator()
               .accessibilityElement(children: .combine)
             }
           }
           link(.pair) {
-            GroupedRow(title: String(localized: "Pair a Mac")) { TintTile(icon: "plus", color: BQ.info, tint: BQ.infoTint) }
+            GroupedRow(title: String(localized: "Pair a Mac")) { TintTile(icon: "plus", color: SH.info, tint: SH.infoTint) }
           }
           .accessibilityIdentifier("pairMac")
         }
         if facts.isDenied, !feed.macs.isEmpty {
           GroupedSection {
             Button { OpenSettingsButton.open() } label: {
-              GroupedRow(title: String(localized: "Open Settings"), chevron: true) { TintTile(icon: "settings", color: BQ.info, tint: BQ.infoTint) }
+              GroupedRow(title: String(localized: "Open Settings"), chevron: true) { TintTile(icon: "settings", color: SH.info, tint: SH.infoTint) }
             }
             .buttonStyle(.plain)
           }
@@ -102,53 +102,53 @@ struct SettingsHome: View {
             // Sample data shows the design's GitHub sign-in as alex; nothing is stored.
             let login = store.isPreview ? (provider == .github ? "alex" : nil) : sync.hosting.accounts.first { $0.provider == provider }?.login
             link(.account(provider)) {
-              GroupedRow(title: provider.title, chevron: true) { IconTile(icon: "key-round", color: BQ.color(0x24292F, 0x24292F)) } trailing: {
-                Text(login ?? String(localized: "Sign in")).bqFont(16, 21, relativeTo: .callout).foregroundStyle(login == nil ? BQ.brandText : BQ.fg2)
+              GroupedRow(title: provider.title, chevron: true) { IconTile(icon: "key-round", color: SH.color(0x24292F, 0x24292F)) } trailing: {
+                Text(login ?? String(localized: "Sign in")).shFont(16, 21, relativeTo: .callout).foregroundStyle(login == nil ? SH.brandText : SH.fg2)
               }
             }
           }
           link(.notifications) {
             GroupedRow(title: String(localized: "Notifications"), value: notificationsOn ? String(localized: "On") : String(localized: "Off"), chevron: true) {
-              IconTile(icon: "bell", color: BQ.color(0xCF222E, 0xCF222E))
+              IconTile(icon: "bell", color: SH.color(0xCF222E, 0xCF222E))
             }
           }
           link(.appearance) {
             GroupedRow(title: String(localized: "Appearance"), value: appearance.title, chevron: true) {
-              IconTile(icon: appearance == .dark ? "moon" : "sun", color: BQ.color(0x57606A, 0x57606A))
+              IconTile(icon: appearance == .dark ? "moon" : "sun", color: SH.color(0x57606A, 0x57606A))
             }
           }
           .accessibilityIdentifier("settingsAppearance")
           link(.voice) {
             GroupedRow(title: String(localized: "Voice"), value: delay > 0 ? String(localized: "Sends after \(delay) s") : String(localized: "Review before sending"), chevron: true) {
-              IconTile(icon: "audio-lines", color: BQ.color(0xBC4C00, 0xBC4C00))
+              IconTile(icon: "audio-lines", color: SH.color(0xBC4C00, 0xBC4C00))
             }
           }
           .accessibilityIdentifier("settingsVoice")
           link(.recent) {
             GroupedRow(title: String(localized: "Recent history"), value: "\(store.filteredPullRequests(section: .recent).count) · \(String(localized: "\(store.recentDays) days"))", chevron: true) {
-              IconTile(icon: "history", color: BQ.color(0x57606A, 0x57606A))
+              IconTile(icon: "history", color: SH.color(0x57606A, 0x57606A))
             }
           }
         }
         GroupedSection(header: String(localized: "iCloud")) {
           link(.icloud) {
             GroupedRow(title: String(localized: "iCloud"), value: CloudStatus.label(sync: sync, connection: connection, preview: store.isPreview), chevron: true) {
-              IconTile(icon: "cloud", color: BQ.color(0x0969DA, 0x0969DA))
+              IconTile(icon: "cloud", color: SH.color(0x0969DA, 0x0969DA))
             }
           }
           .accessibilityIdentifier("settingsCloud")
           link(.requests) {
             let waiting = RequestsPage.waiting(sync)
-            GroupedRow(title: String(localized: "Requests"), chevron: true) { IconTile(icon: "send", color: BQ.color(0x1B7C83, 0x1B7C83)) } trailing: {
+            GroupedRow(title: String(localized: "Requests"), chevron: true) { IconTile(icon: "send", color: SH.color(0x1B7C83, 0x1B7C83)) } trailing: {
               Text(waiting > 0 ? String(localized: "\(waiting) waiting") : String(localized: "All delivered"))
-                .bqFont(16, 21, relativeTo: .callout).foregroundStyle(waiting > 0 ? BQ.warn : BQ.fg2)
+                .shFont(16, 21, relativeTo: .callout).foregroundStyle(waiting > 0 ? SH.warn : SH.fg2)
             }
           }
         }
         GroupedSection(header: String(localized: "About")) {
           Link(destination: URL(string: "https://shifting-labs.github.io/shifting/privacy.html")!) {
-            GroupedRow(title: String(localized: "Privacy policy")) { IconTile(icon: "hand", color: BQ.color(0x57606A, 0x57606A)) } trailing: {
-              DesignIcon("arrow-up-right", size: 17).foregroundStyle(BQ.fg3)
+            GroupedRow(title: String(localized: "Privacy policy")) { IconTile(icon: "hand", color: SH.color(0x57606A, 0x57606A)) } trailing: {
+              DesignIcon("arrow-up-right", size: 17).foregroundStyle(SH.fg3)
             }
           }
           .buttonStyle(.plain)
@@ -160,7 +160,7 @@ struct SettingsHome: View {
             }
           } label: {
             GroupedRow(title: store.isPreview ? String(localized: "Exit sample data") : String(localized: "Explore with sample data"), chevron: true) {
-              IconTile(icon: "flask-conical", color: BQ.brand)
+              IconTile(icon: "flask-conical", color: SH.brand)
             }
           }
           .buttonStyle(.plain)
@@ -168,8 +168,8 @@ struct SettingsHome: View {
       }
       .padding(.horizontal, 16).padding(.bottom, 24)
     }
-    .areaBar(background: BQ.grouped) { TopBar(area: .settings) { EmptyView() } trailing: { EmptyView() } }
-    .background(BQ.grouped)
+    .areaBar(background: SH.grouped) { TopBar(area: .settings) { EmptyView() } trailing: { EmptyView() } }
+    .background(SH.grouped)
     .toolbar(.hidden, for: .navigationBar)
     .task { notificationsOn = await !DecisionAlertPermission.isDenied() }
     .modifier(ReadPolling(addresses: feed.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
@@ -207,7 +207,7 @@ private struct SettingsPage<Content: View>: View {
           .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
       }
     }
-    .background(BQ.grouped)
+    .background(SH.grouped)
     .toolbar(.hidden, for: .navigationBar)
   }
 }
@@ -235,7 +235,7 @@ private struct MacPage: View {
         }
         ForEach(repositories, id: \.scopedID) { repository in
           GroupedRow(title: repository.name, value: repository.provider == "GITLAB" ? "GitLab" : "GitHub") {
-            DesignIcon("folder-git-2", size: 18).foregroundStyle(BQ.fg2).frame(width: 30, height: 30).background(BQ.raised, in: RoundedRectangle(cornerRadius: 8))
+            DesignIcon("folder-git-2", size: 18).foregroundStyle(SH.fg2).frame(width: 30, height: 30).background(SH.raised, in: RoundedRectangle(cornerRadius: 8))
           }
         }
       }
@@ -246,7 +246,7 @@ private struct MacPage: View {
         }
         ForEach(circles, id: \.scopedID) { circle in
           GroupedRow(title: circle.name, subtitle: String(localized: "\(circle.members.count) people · \(circle.repositoryNames.isEmpty ? String(localized: "Any repository") : circle.repositoryNames.sorted().joined(separator: ", "))")) {
-            DesignIcon("users", size: 18).foregroundStyle(BQ.fg2).frame(width: 30, height: 30)
+            DesignIcon("users", size: 18).foregroundStyle(SH.fg2).frame(width: 30, height: 30)
           }
         }
       }
@@ -265,7 +265,7 @@ private struct MacPage: View {
             },
           ])
         } label: {
-          Text("Forget on this iPhone").bqFont(17, 22).foregroundStyle(BQ.bad).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).padding(.horizontal, 16)
+          Text("Forget on this iPhone").shFont(17, 22).foregroundStyle(SH.bad).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).padding(.horizontal, 16)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -306,31 +306,31 @@ struct PairPage: View {
         }
       } else if !sync.isEnabled || store.isPreview {
         Text(store.isPreview ? "Exit sample data to pair a Mac." : "iCloud pairing is not available in this build.")
-          .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2).multilineTextAlignment(.center).padding(.top, 60).padding(.horizontal, 24)
+          .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2).multilineTextAlignment(.center).padding(.top, 60).padding(.horizontal, 24)
         Spacer()
       } else if let newMac {
         VStack(spacing: 14) {
-          DesignIcon("circle-check", size: 52).foregroundStyle(BQ.ok)
-          Text("\(newMac.grant.macName) paired").bqFont(22, 28, weight: .bold, relativeTo: .title2)
+          DesignIcon("circle-check", size: 52).foregroundStyle(SH.ok)
+          Text("\(newMac.grant.macName) paired").shFont(22, 28, weight: .bold, relativeTo: .title2)
           if let model = store.macFacts[newMac.id]?.model {
-            Text(model).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+            Text(model).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
           }
-          Button("Done") { dismiss() }.buttonStyle(BQButtonStyle(kind: .primary, fill: false)).frame(width: 175)
+          Button("Done") { dismiss() }.buttonStyle(SHButtonStyle(kind: .primary, fill: false)).frame(width: 175)
         }
         .padding(.top, 40)
         Spacer()
       } else {
         VStack(spacing: 14) {
-          DesignIcon("monitor-smartphone", size: 38).foregroundStyle(BQ.fg2)
-          Text("Enter the code shown on your Mac").bqFont(17, 22, relativeTo: .headline).foregroundStyle(BQ.fg)
+          DesignIcon("monitor-smartphone", size: 38).foregroundStyle(SH.fg2)
+          Text("Enter the code shown on your Mac").shFont(17, 22, relativeTo: .headline).foregroundStyle(SH.fg)
           HStack(spacing: 8) {
             ForEach(0 ..< 6, id: \.self) { index in
               let character = index < code.count ? String(code[code.index(code.startIndex, offsetBy: index)]) : ""
-              Text(character).bqFont(24, 30, weight: .semibold, mono: true, relativeTo: .title2).foregroundStyle(BQ.fg)
-                .frame(width: 44, height: 54).background(BQ.surface, in: RoundedRectangle(cornerRadius: 10))
+              Text(character).shFont(24, 30, weight: .semibold, mono: true, relativeTo: .title2).foregroundStyle(SH.fg)
+                .frame(width: 44, height: 54).background(SH.surface, in: RoundedRectangle(cornerRadius: 10))
                 .overlay {
                   RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(failed != nil ? BQ.bad : index == code.count && !sync.isPairing ? BQ.brand : BQ.line, lineWidth: index == code.count ? 2 : 1)
+                    .strokeBorder(failed != nil ? SH.bad : index == code.count && !sync.isPairing ? SH.brand : SH.line, lineWidth: index == code.count ? 2 : 1)
                 }
             }
           }
@@ -340,19 +340,19 @@ struct PairPage: View {
             FlowRow(spacing: 8, lineSpacing: 8) {
               ForEach(sync.pairingMacs) { mac in
                 Button(mac.name) { chosen = mac.id }
-                  .buttonStyle(BQButtonStyle(kind: chosen == mac.id ? .primary : .outline, height: 36, fill: false))
+                  .buttonStyle(SHButtonStyle(kind: chosen == mac.id ? .primary : .outline, height: 36, fill: false))
               }
             }
           }
           if sync.isPairing || sync.isDiscoveringMacs {
             HStack(spacing: 8) {
-              Spinner(size: 16, color: BQ.fg2)
+              Spinner(size: 16, color: SH.fg2)
               Text(sync.isPairing ? "Pairing…" : "Finding your Macs…")
             }
-            .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+            .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
           } else if let failed = failed ?? sync.pairingDiscoveryFailure {
             Label { Text(failed) } icon: { DesignIcon("circle-x", size: 15) }
-              .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.bad).multilineTextAlignment(.center)
+              .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.bad).multilineTextAlignment(.center)
             if CloudKitConnectionError.isFixedInSettings(failed) {
               OpenSettingsButton()
             }
@@ -363,7 +363,7 @@ struct PairPage: View {
         keypad
       }
     }
-    .background(explainer == nil ? BQ.page : BQ.grouped)
+    .background(explainer == nil ? SH.page : SH.grouped)
     .toolbar(.hidden, for: .navigationBar)
     .task {
       pairedBefore = Set(sync.paired.map(\.id))
@@ -387,8 +387,8 @@ struct PairPage: View {
                 Text(key).font(.system(size: 25))
               }
             }
-            .foregroundStyle(BQ.fg).frame(maxWidth: .infinity, minHeight: 47)
-            .background(key == "delete" ? .clear : BQ.surface, in: RoundedRectangle(cornerRadius: 8))
+            .foregroundStyle(SH.fg).frame(maxWidth: .infinity, minHeight: 47)
+            .background(key == "delete" ? .clear : SH.surface, in: RoundedRectangle(cornerRadius: 8))
             .shadow(color: .black.opacity(key == "delete" ? 0 : 0.15), radius: 0, y: 1)
           }
           .buttonStyle(.plain)
@@ -398,7 +398,7 @@ struct PairPage: View {
       }
     }
     .padding(.horizontal, 6).padding(.top, 8).padding(.bottom, 4)
-    .background(BQ.grouped)
+    .background(SH.grouped)
   }
 
   private var fixtureExplainer: String? {
@@ -468,7 +468,7 @@ private struct AccountPage: View {
         }
         GroupedSection {
           Button { sync.signOut(account) } label: {
-            Text("Sign out").bqFont(17, 22).foregroundStyle(BQ.bad).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).padding(.horizontal, 16)
+            Text("Sign out").shFont(17, 22).foregroundStyle(SH.bad).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).padding(.horizontal, 16)
               .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
@@ -479,8 +479,8 @@ private struct AccountPage: View {
             ForEach(macs) { mac in
               Button { Task { await useSignIn(from: mac.id) } } label: {
                 HStack(spacing: 12) {
-                  DesignIcon(mac.icon, size: 18).foregroundStyle(mac.color).frame(width: 30, height: 30).background(BQ.raised, in: RoundedRectangle(cornerRadius: 8))
-                  Text("Use \(mac.name)'s sign-in").bqFont(17, 22).foregroundStyle(BQ.brandText).frame(maxWidth: .infinity, alignment: .leading)
+                  DesignIcon(mac.icon, size: 18).foregroundStyle(mac.color).frame(width: 30, height: 30).background(SH.raised, in: RoundedRectangle(cornerRadius: 8))
+                  Text("Use \(mac.name)'s sign-in").shFont(17, 22).foregroundStyle(SH.brandText).frame(maxWidth: .infinity, alignment: .leading)
                   if asking == mac.id {
                     Spinner(size: 16, color: .primary)
                   }
@@ -492,31 +492,31 @@ private struct AccountPage: View {
             }
           }
           if let note = sync.signInNote {
-            Text(note).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.horizontal, 12)
+            Text(note).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).padding(.horizontal, 12)
           }
         }
         GroupedSection(header: String(localized: "Personal access token"), footer: String(localized: "Scopes: \(provider == .github ? "repo, read:org" : "api, read_user")")) {
-          SecureField("Token", text: $token).bqFont(17, 22).padding(.horizontal, 16).frame(minHeight: 52).rowSeparator()
+          SecureField("Token", text: $token).shFont(17, 22).padding(.horizontal, 16).frame(minHeight: 52).rowSeparator()
             .textInputAutocapitalization(.never).autocorrectionDisabled()
           HStack {
-            Text("Server").bqFont(17, 22).foregroundStyle(BQ.fg)
-            TextField(provider.defaultHost, text: $server).bqFont(17, 22).multilineTextAlignment(.trailing).foregroundStyle(BQ.fg)
+            Text("Server").shFont(17, 22).foregroundStyle(SH.fg)
+            TextField(provider.defaultHost, text: $server).shFont(17, 22).multilineTextAlignment(.trailing).foregroundStyle(SH.fg)
               .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
           }
           .padding(.horizontal, 16).frame(minHeight: 52).rowSeparator()
         }
         if let failed {
-          Label { Text(failed) } icon: { DesignIcon("circle-x", size: 15) }.bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.bad).padding(.horizontal, 12)
+          Label { Text(failed) } icon: { DesignIcon("circle-x", size: 15) }.shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.bad).padding(.horizontal, 12)
         }
         Button { Task { await signIn() } } label: {
           HStack(spacing: 8) {
             if checking {
-              Spinner(size: 16, color: token.isEmpty ? BQ.fg3 : .white)
+              Spinner(size: 16, color: token.isEmpty ? SH.fg3 : .white)
             }
             Text(checking ? "Checking…" : "Sign in")
           }
-          .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(token.isEmpty ? BQ.fg3 : .white)
-          .frame(maxWidth: .infinity, minHeight: 48).background(token.isEmpty ? BQ.pill : BQ.brand, in: Capsule())
+          .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(token.isEmpty ? SH.fg3 : .white)
+          .frame(maxWidth: .infinity, minHeight: 48).background(token.isEmpty ? SH.pill : SH.brand, in: Capsule())
         }
         .buttonStyle(.plain)
         .disabled(token.isEmpty || checking)
@@ -567,8 +567,8 @@ private struct NotificationsPage: View {
       }
       let saved = kinds
       Task { await sync.setAlertKinds(saved) }
-    })) { Text(title).bqFont(17, 22).foregroundStyle(BQ.fg) }
-      .tint(BQ.switchOn).padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52).rowSeparator()
+    })) { Text(title).shFont(17, 22).foregroundStyle(SH.fg) }
+      .tint(SH.switchOn).padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52).rowSeparator()
   }
 }
 
@@ -583,7 +583,7 @@ private struct AppearancePage: View {
           Button { appearance = choice } label: {
             GroupedRow(title: choice.title) { EmptyView() } trailing: {
               if appearance == choice {
-                DesignIcon("check", size: 19).foregroundStyle(BQ.brandText)
+                DesignIcon("check", size: 19).foregroundStyle(SH.brandText)
               }
             }
           }
@@ -612,7 +612,7 @@ private struct RecentHistoryPage: View {
           Button { store.recentDays = days } label: {
             GroupedRow(title: String(localized: "\(days) days")) { EmptyView() } trailing: {
               if store.recentDays == days {
-                DesignIcon("check", size: 19).foregroundStyle(BQ.brandText)
+                DesignIcon("check", size: 19).foregroundStyle(SH.brandText)
               }
             }
           }
@@ -629,7 +629,7 @@ private struct RecentHistoryPage: View {
             },
           ])
         } label: {
-          Text("Clear history").bqFont(17, 22).foregroundStyle(count == 0 ? BQ.fg3 : BQ.bad).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+          Text("Clear history").shFont(17, 22).foregroundStyle(count == 0 ? SH.fg3 : SH.bad).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
             .padding(.horizontal, 16).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -687,7 +687,7 @@ private struct CloudPage: View {
       }
       if !store.isPreview {
         Button { Task { await connection.check() } } label: {
-          Text("Check connection").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.brandText).frame(maxWidth: .infinity, minHeight: 44)
+          Text("Check connection").shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.brandText).frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.plain)
         .disabled(!connection.isEnabled)
@@ -732,7 +732,7 @@ struct RequestsPage: View {
     let entries = sync.outbox.visibleEntries.reversed()
     SettingsPage(title: String(localized: "Requests")) {
       if entries.isEmpty {
-        Text("No requests from this iPhone").bqFont(17, 22).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity).padding(.top, 60)
+        Text("No requests from this iPhone").shFont(17, 22).foregroundStyle(SH.fg2).frame(maxWidth: .infinity).padding(.top, 60)
       } else {
         GroupedSection {
           ForEach(Array(entries), id: \.id) { entry in
@@ -747,14 +747,14 @@ struct RequestsPage: View {
               }
               .foregroundStyle(line.tone.foreground).frame(width: 28, height: 28).background(line.tone.background, in: RoundedRectangle(cornerRadius: 8))
               VStack(alignment: .leading, spacing: 0) {
-                Text(entry.title).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+                Text(entry.title).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
                 HStack(spacing: 4) {
                   if line.cloud {
                     DesignIcon("cloud", size: 13)
                   }
                   Text(line.text)
                 }
-                .bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+                .shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
               }
               .frame(maxWidth: .infinity, alignment: .leading)
             }

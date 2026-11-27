@@ -66,22 +66,22 @@ public class GitCommandRunner
     private static final Supplier<String> DEFAULT_EXECUTABLE = Suppliers.memoize(() -> defaultExecutable(System.getenv().getOrDefault("PATH", "")));
     // Bash job control gives the command its own group, including helpers reparented after Git exits.
     private static final String COMMAND_LAUNCHER = """
-            bq_pid=
+            sh_pid=
             stop_group() {
                 trap '' HUP INT TERM
-                bq_pid=${bq_pid:-$!}
-                [ -n "$bq_pid" ] || return
-                if kill -0 -- "-$bq_pid" 2>/dev/null; then
-                    kill -TERM -- "-$bq_pid" 2>/dev/null || :
-                    bq_deadline=$((SECONDS + 2))
-                    while kill -0 -- "-$bq_pid" 2>/dev/null && [ "$SECONDS" -lt "$bq_deadline" ]; do
+                sh_pid=${sh_pid:-$!}
+                [ -n "$sh_pid" ] || return
+                if kill -0 -- "-$sh_pid" 2>/dev/null; then
+                    kill -TERM -- "-$sh_pid" 2>/dev/null || :
+                    sh_deadline=$((SECONDS + 2))
+                    while kill -0 -- "-$sh_pid" 2>/dev/null && [ "$SECONDS" -lt "$sh_deadline" ]; do
                         /bin/sleep 0.05
                     done
-                    kill -KILL -- "-$bq_pid" 2>/dev/null || :
+                    kill -KILL -- "-$sh_pid" 2>/dev/null || :
                 fi
-                wait "$bq_pid" 2>/dev/null || :
-                while kill -0 -- "-$bq_pid" 2>/dev/null; do
-                    kill -KILL -- "-$bq_pid" 2>/dev/null || :
+                wait "$sh_pid" 2>/dev/null || :
+                while kill -0 -- "-$sh_pid" 2>/dev/null; do
+                    kill -KILL -- "-$sh_pid" 2>/dev/null || :
                     /bin/sleep 0.05
                 done
             }
@@ -92,9 +92,9 @@ public class GitCommandRunner
             # add bash's "[1]+ Done" notice to an output merged with stderr.
             exec 3>&2 2>/dev/null
             exec -- "$@" <&0 2>&3 3>&- &
-            bq_pid=$!
+            sh_pid=$!
             exec 3>&-
-            wait "$bq_pid"
+            wait "$sh_pid"
             exit "$?"
             """;
 

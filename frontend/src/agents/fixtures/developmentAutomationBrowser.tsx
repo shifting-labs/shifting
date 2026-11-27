@@ -178,7 +178,7 @@ async function retryLocalTurn(): Promise<{ name: string; error?: string }[]> {
     assert(retry !== undefined && !retry.disabled, 'Successful readiness check must enable explicit retry');
     retry.click();
     await settle();
-    const confirmRetry = document.querySelector<HTMLButtonElement>('dialog.bq-confirm-dialog .bq-button--primary');
+    const confirmRetry = document.querySelector<HTMLButtonElement>('dialog.sh-confirm-dialog .sh-button--primary');
     assert(confirmRetry?.textContent === 'Retry', 'Retry must be confirmed in the app dialog before it starts a turn');
     assert(bridge.commands.every(command => command.name !== 'startAgentTurn'), 'An unanswered question must start no turn');
     confirmRetry.click();

@@ -83,7 +83,7 @@ export function FoldText({ children, className = '' }: { children: ReactNode; cl
   }, [open, children]);
   return <div className={`fold-text ${className}`.trim()}>
     <div ref={body} className={`fold-text__body${open ? '' : ' is-folded'}`}>{children}</div>
-    {(overflows || open) && <button type="button" className="bq-quiet" aria-expanded={open} onClick={quiet(() => setOpen(value => !value))}>{open ? 'Show less' : 'Show more'}</button>}
+    {(overflows || open) && <button type="button" className="sh-quiet" aria-expanded={open} onClick={quiet(() => setOpen(value => !value))}>{open ? 'Show less' : 'Show more'}</button>}
   </div>;
 }
 
@@ -156,7 +156,7 @@ export function LinkedWorkCard({ work, source = false }: { work: LinkedWorkspace
       {result && <div className="linked-card__result">
         <FoldText className="agt-markdown">{renderMarkdown(result[0], work.repository)}</FoldText>
         {result[1] && <>
-          <button type="button" className="bq-quiet" aria-expanded={commandsOpen} onClick={quiet(() => setCommandsOpen(value => !value))}>
+          <button type="button" className="sh-quiet" aria-expanded={commandsOpen} onClick={quiet(() => setCommandsOpen(value => !value))}>
             Commands and limitations<ChevronDown aria-hidden="true" />
           </button>
           {commandsOpen && <div className="agt-markdown linked-card__commands">{renderMarkdown(result[1], work.repository)}</div>}
@@ -166,16 +166,16 @@ export function LinkedWorkCard({ work, source = false }: { work: LinkedWorkspace
       {reason !== null ? <div className="linked-card__actions">
         <span className="linked-card__reason" title={reason}>{reason}</span>
         {work.state === 'UNAVAILABLE'
-          ? <a className="bq-btn" href={settingsRoute('ws-repository', work.sourceWorkspaceId)} onClick={event => event.stopPropagation()}>Open repository settings</a>
-          : taskId !== null && <button type="button" className="bq-btn" onClick={quiet(openTask)}>Open task</button>}
+          ? <a className="sh-btn" href={settingsRoute('ws-repository', work.sourceWorkspaceId)} onClick={event => event.stopPropagation()}>Open repository settings</a>
+          : taskId !== null && <button type="button" className="sh-btn" onClick={quiet(openTask)}>Open task</button>}
       </div> : <div className="linked-card__actions">
-        <button type="button" className="bq-quiet" aria-expanded={requestOpen} title={requestOpen ? 'Hide the request' : 'Show the exact request'}
+        <button type="button" className="sh-quiet" aria-expanded={requestOpen} title={requestOpen ? 'Hide the request' : 'Show the exact request'}
           onClick={quiet(() => setRequestOpen(value => !value))}>Request<ChevronDown aria-hidden="true" /></button>
         <span className="linked-card__gap" />
-        {(work.state === 'RUNNING' || work.state === 'NEEDS_YOU') && <button type="button" className="bq-btn" title="Stop the linked task" disabled={busy}
+        {(work.state === 'RUNNING' || work.state === 'NEEDS_YOU') && <button type="button" className="sh-btn" title="Stop the linked task" disabled={busy}
           onClick={quiet(() => void stop())}><Square aria-hidden="true" />Stop</button>}
-        {work.state === 'NEEDS_YOU' && taskId !== null && <button type="button" className="bq-btn is-primary" onClick={quiet(openTask)}>Answer</button>}
-        {taskId !== null && <button type="button" className="bq-btn" title="Open the linked task here · Esc returns" onClick={quiet(openTask)}>Open task</button>}
+        {work.state === 'NEEDS_YOU' && taskId !== null && <button type="button" className="sh-btn is-primary" onClick={quiet(openTask)}>Answer</button>}
+        {taskId !== null && <button type="button" className="sh-btn" title="Open the linked task here · Esc returns" onClick={quiet(openTask)}>Open task</button>}
       </div>}
       {error && <div role="alert" className="linked-card__note">{error}</div>}
       {requestOpen && <div className="linked-card__request"><InstructionPrompt meta={requestMeta(work)} prompt={work.question} /></div>}

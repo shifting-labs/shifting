@@ -408,7 +408,7 @@
 .pick-lesson__icon { flex: none; color: var(--fg-orange); }
 .pick-lesson__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.pick-spin { animation: bq-spin 1.6s linear infinite; }
+.pick-spin { animation: sh-spin 1.6s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   .pick-spin { animation: none; }

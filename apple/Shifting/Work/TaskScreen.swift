@@ -53,7 +53,7 @@ struct TaskScreen: View {
       }
       .safeAreaInset(edge: .top, spacing: 0) {
         ConversationHeader(back: back, title: task.title) { status(page, task: task, mac: mac, feed: feed) } more: { more(task, page: page, mac: mac) }
-          .background(BQ.page)
+          .background(SH.page)
       }
       .overlay(alignment: .bottom) {
         VStack(spacing: 0) {
@@ -75,10 +75,10 @@ struct TaskScreen: View {
             .padding(.top, -14)
         }
         .padding(.top, 14)
-        .background(LinearGradient(stops: [.init(color: BQ.page, location: 0.64), .init(color: BQ.page.opacity(0), location: 1)], startPoint: .bottom, endPoint: .top))
+        .background(LinearGradient(stops: [.init(color: SH.page, location: 0.64), .init(color: SH.page.opacity(0), location: 1)], startPoint: .bottom, endPoint: .top))
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chrome = $0 }
       }
-      .background(BQ.page)
+      .background(SH.page)
       .toolbar(.hidden, for: .navigationBar)
       .modifier(ReadPolling(addresses: store.isPreview ? [] : page.addresses, interval: .seconds(page.running || page.waiting ? 20 : 60)))
       // Home's card for the task closes the page; Home reads it often enough, so here it is a background read.
@@ -86,10 +86,10 @@ struct TaskScreen: View {
     } else {
       VStack(spacing: 0) {
         NavHeader(title: "Task") { BackButton() } trailing: { EmptyView() }
-        Text("This task is no longer on \(mac.name).").bqFont(17, 22).foregroundStyle(BQ.fg2).padding(.top, 80)
+        Text("This task is no longer on \(mac.name).").shFont(17, 22).foregroundStyle(SH.fg2).padding(.top, 80)
         Spacer()
       }
-      .background(BQ.page).toolbar(.hidden, for: .navigationBar)
+      .background(SH.page).toolbar(.hidden, for: .navigationBar)
     }
   }
 
@@ -212,7 +212,7 @@ struct TaskScreen: View {
           ?? String(localized: "Pull request \(pull.repository)#\(pull.number)"))
       }
     }
-    .bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+    .shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
   }
 
   private func send(_ operation: RemoteOperation, to task: TaskSummary) {

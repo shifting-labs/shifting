@@ -31,12 +31,12 @@ enum Hue: CaseIterable {
   }
 
   var color: Color {
-    BQ.color(hex.light, hex.dark)
+    SH.color(hex.light, hex.dark)
   }
 
   /// The design's tints are 16 % (tiles), 17 % (badges, chips) or 24 % (a stuck row's tile).
   func tint(_ share: Double = 0.16) -> Color {
-    BQ.color(Self.mix(hex.light, 0xFFFFFF, share), Self.mix(hex.dark, 0x292D35, share))
+    SH.color(Self.mix(hex.light, 0xFFFFFF, share), Self.mix(hex.dark, 0x292D35, share))
   }
 
   static func mix(_ color: UInt32, _ base: UInt32, _ share: Double) -> UInt32 {
@@ -50,23 +50,23 @@ enum Hue: CaseIterable {
 /// Assistant Home colours beyond the v3 tokens.
 enum HomeInk {
   /// A progress segment not yet done.
-  static let segmentOff = BQ.color(0xDDE1E6, 0x3A4049)
+  static let segmentOff = SH.color(0xDDE1E6, 0x3A4049)
   /// A card's verdict under its subject's title, a step back from the title's ink.
-  static let verdictUnderTitle = BQ.color(0x424A53, 0xC5CCD5)
+  static let verdictUnderTitle = SH.color(0x424A53, 0xC5CCD5)
   /// The inline confirm's tinted box and its red button.
-  static let confirmBox = BQ.color(0xF9E5E6, 0x4D3C43)
+  static let confirmBox = SH.color(0xF9E5E6, 0x4D3C43)
   /// The Going on block: a warm "working" tint, its border, a stuck row and its action button's border.
-  static let working = BQ.color(0xFBF6EA, 0x3E3C34)
-  static let workingLine = BQ.color(0xE9E1C8, 0x4A4637)
-  static let stuckRow = BQ.color(0xFDECB4, 0x4D4429)
-  static let stuckButtonLine = BQ.color(0xD8CFAE, 0x5B5540)
+  static let working = SH.color(0xFBF6EA, 0x3E3C34)
+  static let workingLine = SH.color(0xE9E1C8, 0x4A4637)
+  static let stuckRow = SH.color(0xFDECB4, 0x4D4429)
+  static let stuckButtonLine = SH.color(0xD8CFAE, 0x5B5540)
   /// A looks-stuck card's background.
-  static let stuckCard = BQ.color(0xFFFAEB, 0x353127)
+  static let stuckCard = SH.color(0xFFFAEB, 0x353127)
   /// A card a notification just opened.
-  static let highlight = BQ.color(0xF7F3FF, 0x2F2A40)
-  static let highlightLine = BQ.color(0xC4B5FD, 0x6D28D9)
+  static let highlight = SH.color(0xF7F3FF, 0x2F2A40)
+  static let highlightLine = SH.color(0xC4B5FD, 0x6D28D9)
   /// All caught up's check tile.
-  static let caughtTile = BQ.color(0xDCEFE0, 0x2C4434)
+  static let caughtTile = SH.color(0xDCEFE0, 0x2C4434)
   /// The selected tab's pill.
-  static let selectedTab = BQ.color(0xFFFFFF, 0x4A505B)
+  static let selectedTab = SH.color(0xFFFFFF, 0x4A505B)
 }

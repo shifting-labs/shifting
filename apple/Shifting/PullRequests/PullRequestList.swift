@@ -46,20 +46,20 @@ struct PullRequestList: View {
       }
       HStack(spacing: 8) {
         DesignIcon("search", size: 17)
-        TextField("Search", text: $query).bqFont(17, 22).foregroundStyle(BQ.fg).submitLabel(.search)
+        TextField("Search", text: $query).shFont(17, 22).foregroundStyle(SH.fg).submitLabel(.search)
           .accessibilityLabel("Search pull requests")
       }
-      .foregroundStyle(BQ.fg2).padding(.horizontal, 12).frame(minHeight: 40)
-      .background(BQ.pill, in: RoundedRectangle(cornerRadius: 12))
+      .foregroundStyle(SH.fg2).padding(.horizontal, 12).frame(minHeight: 40)
+      .background(SH.pill, in: RoundedRectangle(cornerRadius: 12))
       .padding(.horizontal, 16).padding(.top, 2)
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
           ForEach([(PRSection.reviewRequested, "Review requested"), (.yours, "Yours"), (.all, "All"), (.recent, "Recent")], id: \.0) { value, label in
             Button { list = value } label: {
-              Text(LocalizedStringKey(label)).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline)
-                .foregroundStyle(list == value ? BQ.inverse : BQ.fg)
+              Text(LocalizedStringKey(label)).shFont(15, 20, weight: .semibold, relativeTo: .subheadline)
+                .foregroundStyle(list == value ? SH.inverse : SH.fg)
                 .padding(.horizontal, 14).frame(minHeight: 36)
-                .background(list == value ? BQ.fg : BQ.pill, in: Capsule())
+                .background(list == value ? SH.fg : SH.pill, in: Capsule())
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(list == value ? .isSelected : [])
@@ -84,7 +84,7 @@ struct PullRequestList: View {
         .padding(.horizontal, 16)
       }
       .padding(.top, 3).padding(.bottom, 5)
-      .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+      .overlay(alignment: .bottom) { Rectangle().fill(SH.sep).frame(height: 0.5) }
       ScrollView {
         LazyVStack(spacing: 0) {
           if hosted, let message = search.failure ?? gap?.message {
@@ -97,7 +97,7 @@ struct PullRequestList: View {
           if rows.isEmpty, hosted, search.loading || gap == .loading {
             LoadingCards().padding(.horizontal, 16).padding(.top, 8)
           } else if rows.isEmpty, gap == nil {
-            Text(emptyText).bqFont(17, 22).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity).padding(.top, 80)
+            Text(emptyText).shFont(17, 22).foregroundStyle(SH.fg2).frame(maxWidth: .infinity).padding(.top, 80)
           }
           ForEach(rows, id: \.scopedID) { pull in
             Button { shell.workPath.append(pull) } label: {
@@ -107,7 +107,7 @@ struct PullRequestList: View {
           }
           // The next page loads as the list reaches its end, and again whenever rows arrive while this is still on screen.
           if hosted, search.hasMore || search.loadingMore {
-            Spinner(size: 18, color: BQ.fg2).frame(maxWidth: .infinity, minHeight: 64)
+            Spinner(size: 18, color: SH.fg2).frame(maxWidth: .infinity, minHeight: 64)
               .task(id: search.rows.count) { await search.loadMore() }
           }
         }
@@ -116,7 +116,7 @@ struct PullRequestList: View {
       .scrollDismissesKeyboard(.interactively)
       .refreshable { await load(force: true) }
     }
-    .background(BQ.page)
+    .background(SH.page)
     .toolbar(.hidden, for: .navigationBar)
     // The Macs' repository lists say which repositories to search; this list may open before any other screen read them.
     .modifier(ReadPolling(addresses: feed.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
@@ -270,7 +270,7 @@ struct PullRequestRow: View {
       DesignIcon(state.name, size: 20).foregroundStyle(state.color).frame(width: 22).padding(.top, 1)
         .overlay(alignment: .topLeading) {
           if unread {
-            Circle().fill(BQ.info).frame(width: 8, height: 8).offset(x: -8, y: -1)
+            Circle().fill(SH.info).frame(width: 8, height: 8).offset(x: -8, y: -1)
           }
         }
       VStack(alignment: .leading, spacing: 2) {
@@ -282,13 +282,13 @@ struct PullRequestRow: View {
           .frame(maxWidth: .infinity, alignment: .leading)
           Text(visit.map { Feed.visited($0.viewedAt) } ?? Feed.age(pullRequest.updatedAt)).lineLimit(1)
         }
-        .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
-        Text(MarkdownView.title(pullRequest.title)).bqTitle().foregroundStyle(BQ.fg)
+        .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+        Text(MarkdownView.title(pullRequest.title)).shTitle().foregroundStyle(SH.fg)
         if !labels.isEmpty {
           FlowRow(spacing: 6, lineSpacing: 4) {
             ForEach(labels.prefix(3), id: \.self) { label in
-              Text(label).bqFont(12.5, 17, weight: .semibold, relativeTo: .caption).foregroundStyle(BQ.fg).lineLimit(1)
-                .padding(.horizontal, 8).padding(.vertical, 1).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+              Text(label).shFont(12.5, 17, weight: .semibold, relativeTo: .caption).foregroundStyle(SH.fg).lineLimit(1)
+                .padding(.horizontal, 8).padding(.vertical, 1).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
             }
           }
           .padding(.top, 3)
@@ -325,15 +325,15 @@ struct PullRequestRow: View {
               DesignIcon("history", size: 14)
               Text(visit.action?.label ?? String(localized: "Viewed"))
             }
-            .foregroundStyle(BQ.fg)
+            .foregroundStyle(SH.fg)
           }
         }
-        .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.top, 3)
+        .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2).padding(.top, 3)
       }
     }
     .padding(.horizontal, 16).padding(.vertical, 12)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(BQ.page)
+    .background(SH.page)
     .contentShape(Rectangle())
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("\(state.label) pull request \(pullRequest.repository) number \(pullRequest.number): \(pullRequest.title), by \(pullRequest.author)")
@@ -345,11 +345,11 @@ struct PullRequestRow: View {
   /// Your review asked for while open, else where its reviews stand.
   static func review(_ pullRequest: PullRequestSummary) -> (icon: String, text: String, color: Color)? {
     if pullRequest.reviewRequested, pullRequest.state == .open {
-      return ("eye", String(localized: "Review requested"), BQ.brandText)
+      return ("eye", String(localized: "Review requested"), SH.brandText)
     }
     return switch pullRequest.reviewDecision {
-    case "APPROVED": ("circle-check", String(localized: "Approved"), BQ.ok)
-    case "CHANGES_REQUESTED": ("circle-x", String(localized: "Changes requested"), BQ.bad)
+    case "APPROVED": ("circle-check", String(localized: "Approved"), SH.ok)
+    case "CHANGES_REQUESTED": ("circle-x", String(localized: "Changes requested"), SH.bad)
     default: nil
     }
   }
@@ -358,9 +358,9 @@ struct PullRequestRow: View {
 extension PullRequestSummary {
   var stateIcon: (name: String, color: Color, label: String) {
     switch state {
-    case .merged: ("git-merge", BQ.merged, String(localized: "Merged"))
-    case .closed: ("git-pull-request-closed", BQ.bad, String(localized: "Closed"))
-    default: draft ? ("git-pull-request-draft", BQ.fg2, String(localized: "Draft")) : ("git-pull-request", BQ.ok, String(localized: "Open"))
+    case .merged: ("git-merge", SH.merged, String(localized: "Merged"))
+    case .closed: ("git-pull-request-closed", SH.bad, String(localized: "Closed"))
+    default: draft ? ("git-pull-request-draft", SH.fg2, String(localized: "Draft")) : ("git-pull-request", SH.ok, String(localized: "Open"))
     }
   }
 
@@ -368,12 +368,12 @@ extension PullRequestSummary {
   var checkBadge: (icon: String, color: Color, text: String?)? {
     if let checks, checks.total > 0 {
       let text = "\(checks.passed)/\(checks.total)"
-      return checks.failed > 0 ? ("circle-x", BQ.bad, text) : checks.pending > 0 ? ("circle-dot", BQ.warn, text) : ("circle-check", BQ.ok, text)
+      return checks.failed > 0 ? ("circle-x", SH.bad, text) : checks.pending > 0 ? ("circle-dot", SH.warn, text) : ("circle-check", SH.ok, text)
     }
     return switch checksSummary {
-    case "Checks passing": ("circle-check", BQ.ok, nil)
-    case "Checks failing": ("circle-x", BQ.bad, nil)
-    case "Checks running": ("circle-dot", BQ.warn, nil)
+    case "Checks passing": ("circle-check", SH.ok, nil)
+    case "Checks failing": ("circle-x", SH.bad, nil)
+    case "Checks running": ("circle-dot", SH.warn, nil)
     default: nil
     }
   }

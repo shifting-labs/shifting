@@ -205,7 +205,7 @@ struct TopBar<Leading: View, Trailing: View>: View {
       AreaTabs(area: area).frame(maxWidth: .infinity)
       Color.clear.frame(width: 45, height: 45).overlay { trailing }
     }
-    .padding(.horizontal, 12).padding(.top, -BQ.headerLift).padding(.bottom, 4)
+    .padding(.horizontal, 12).padding(.top, -SH.headerLift).padding(.bottom, 4)
   }
 }
 
@@ -292,7 +292,7 @@ struct AreaTabs: View {
     }
     .padding(3)
     .frame(maxWidth: 264, minHeight: 40)
-    .background(BQ.pill, in: Capsule())
+    .background(SH.pill, in: Capsule())
     // Three areas share 264 points; past this size their names would no longer fit.
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     .accessibilityElement(children: .contain)
@@ -306,8 +306,8 @@ struct AreaTabs: View {
     let selected = tab == area
     return Button { shell.select(tab) } label: {
       Text(title).lineLimit(1).minimumScaleFactor(0.8)
-        .bqFont(14, 18, weight: selected ? .semibold : .medium, relativeTo: .subheadline)
-        .foregroundStyle(selected ? BQ.fg : BQ.fg2)
+        .shFont(14, 18, weight: selected ? .semibold : .medium, relativeTo: .subheadline)
+        .foregroundStyle(selected ? SH.fg : SH.fg2)
         .frame(maxWidth: .infinity, minHeight: 34)
         .background {
           if selected {

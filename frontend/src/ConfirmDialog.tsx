@@ -37,7 +37,7 @@ export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = 'Ca
   return (
     <dialog
       ref={dialogRef}
-      className="bq-confirm-dialog"
+      className="sh-confirm-dialog"
       aria-labelledby={`${id}-title`}
       aria-describedby={`${id}-body`}
       aria-modal="true"
@@ -50,12 +50,12 @@ export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = 'Ca
       }}
       onKeyDown={(event) => event.stopPropagation()}
     >
-      <h2 id={`${id}-title`} className="bq-confirm-dialog__title">{title}</h2>
-      <div id={`${id}-body`} className="bq-confirm-dialog__body">{children}</div>
-      <div className="bq-confirm-dialog__actions">
-        <button ref={cancelRef} type="button" className="bq-button" disabled={busy} onClick={onCancel}>{cancelLabel}</button>
-        <button type="button" className={`bq-button ${destructive ? 'bq-confirm-dialog__confirm is-destructive' : 'bq-button--primary'}`} disabled={busy || confirmDisabled} onClick={onConfirm}>
-          {busy && <span className="bq-spinner is-spinning"><LoaderCircle size={14} className="bq-confirm-dialog__spinner" aria-hidden="true" /></span>}
+      <h2 id={`${id}-title`} className="sh-confirm-dialog__title">{title}</h2>
+      <div id={`${id}-body`} className="sh-confirm-dialog__body">{children}</div>
+      <div className="sh-confirm-dialog__actions">
+        <button ref={cancelRef} type="button" className="sh-button" disabled={busy} onClick={onCancel}>{cancelLabel}</button>
+        <button type="button" className={`sh-button ${destructive ? 'sh-confirm-dialog__confirm is-destructive' : 'sh-button--primary'}`} disabled={busy || confirmDisabled} onClick={onConfirm}>
+          {busy && <span className="sh-spinner is-spinning"><LoaderCircle size={14} className="sh-confirm-dialog__spinner" aria-hidden="true" /></span>}
           {confirmLabel}
         </button>
       </div>

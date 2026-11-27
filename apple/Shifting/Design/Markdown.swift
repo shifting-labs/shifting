@@ -42,7 +42,7 @@ struct MarkdownView: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .tint(BQ.brandText)
+    .tint(SH.brandText)
   }
 
   struct Block: Equatable {
@@ -80,28 +80,28 @@ struct MarkdownView: View {
     let content = Group {
       switch block.kind {
       case .paragraph:
-        Text(styled(block.text)).bqFont(size, size + 7)
+        Text(styled(block.text)).shFont(size, size + 7)
       case let .heading(level):
         let heading: CGFloat = level == 1 ? size + 5 : level == 2 ? size + 3 : level == 3 ? size + 1 : size
-        Text(block.text).bqFont(heading, heading + 6, weight: .semibold, relativeTo: .headline).padding(.top, 4)
+        Text(block.text).shFont(heading, heading + 6, weight: .semibold, relativeTo: .headline).padding(.top, 4)
       case .code where style == .conversation:
         CodeBlock(code: String(block.text.characters), language: block.language)
       case .code:
         Text(block.text).font(.system(size: size - 3, design: .monospaced)).lineSpacing(3)
-          .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(BQ.raised, in: RoundedRectangle(cornerRadius: 10))
+          .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(SH.raised, in: RoundedRectangle(cornerRadius: 10))
       case .rule:
-        Rectangle().fill(BQ.line).frame(height: 1).padding(.vertical, 4)
+        Rectangle().fill(SH.line).frame(height: 1).padding(.vertical, 4)
       case let .item(marker, depth, task):
         HStack(alignment: .firstTextBaseline, spacing: style == .conversation ? 10 : 8) {
           if let task {
-            DesignIcon(task ? "square-check" : "square", size: size - 1).foregroundStyle(task ? BQ.ok : BQ.fg2)
+            DesignIcon(task ? "square-check" : "square", size: size - 1).foregroundStyle(task ? SH.ok : SH.fg2)
               .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
           } else {
-            Text(marker).monospacedDigit().foregroundStyle(BQ.fg2).frame(minWidth: style == .conversation && marker == "•" ? 0 : 14, alignment: .leading)
+            Text(marker).monospacedDigit().foregroundStyle(SH.fg2).frame(minWidth: style == .conversation && marker == "•" ? 0 : 14, alignment: .leading)
           }
           Text(styled(block.text))
         }
-        .bqFont(size, size + 7).padding(.leading, CGFloat(depth) * 18)
+        .shFont(size, size + 7).padding(.leading, CGFloat(depth) * 18)
       case let .table(columns):
         TableLayout(columns: columns) {
           ForEach(block.rows.indices, id: \.self) { row in
@@ -109,9 +109,9 @@ struct MarkdownView: View {
               Text(column < block.rows[row].count ? block.rows[row][column] : "").fontWeight(row == 0 ? .semibold : .regular)
             }
           }
-          Rectangle().fill(BQ.line)
+          Rectangle().fill(SH.line)
         }
-        .bqFont(size - 2, size + 3, relativeTo: .subheadline)
+        .shFont(size - 2, size + 3, relativeTo: .subheadline)
       case let .details(open):
         Disclosure(block: block, open: open, size: size)
       case let .permalink(url):
@@ -119,11 +119,11 @@ struct MarkdownView: View {
       case let .alert(kind):
         let look = Self.alert(kind)
         Label { Text(look.title) } icon: { DesignIcon(look.icon, size: size - 1) }
-          .bqFont(size, size + 7, weight: .medium).foregroundStyle(look.color)
+          .shFont(size, size + 7, weight: .medium).foregroundStyle(look.color)
       }
     }
     if block.quoted {
-      content.foregroundStyle(BQ.fg2).padding(.leading, 12).overlay(alignment: .leading) { Rectangle().fill(BQ.line).frame(width: 3) }
+      content.foregroundStyle(SH.fg2).padding(.leading, 12).overlay(alignment: .leading) { Rectangle().fill(SH.line).frame(width: 3) }
     } else {
       content
     }
@@ -204,7 +204,7 @@ struct MarkdownView: View {
   private static func code(_ text: AttributedString) -> AttributedString {
     var padded = AttributedString("\u{202F}") + text + AttributedString("\u{202F}")
     padded.inlinePresentationIntent = .code
-    padded.backgroundColor = BQ.pill
+    padded.backgroundColor = SH.pill
     return padded
   }
 
@@ -250,7 +250,7 @@ struct MarkdownView: View {
         var name = AttributedString("\(file)\(lines)")
         name.link = url
         var word = AttributedString(String(localized: " at "))
-        word.foregroundColor = BQ.fg2
+        word.foregroundColor = SH.fg2
         return name + word + at(parts[3])
       }
     }
@@ -324,11 +324,11 @@ struct MarkdownView: View {
   /// An alert's title, icon and color, as GitHub draws them.
   static func alert(_ kind: String) -> (title: String, icon: String, color: Color) {
     switch kind {
-    case "TIP": (String(localized: "Tip"), "lightbulb", BQ.ok)
-    case "IMPORTANT": (String(localized: "Important"), "info", BQ.merged)
-    case "WARNING": (String(localized: "Warning"), "triangle-alert", BQ.warn)
-    case "CAUTION": (String(localized: "Caution"), "octagon-alert", BQ.bad)
-    default: (String(localized: "Note"), "info", BQ.info)
+    case "TIP": (String(localized: "Tip"), "lightbulb", SH.ok)
+    case "IMPORTANT": (String(localized: "Important"), "info", SH.merged)
+    case "WARNING": (String(localized: "Warning"), "triangle-alert", SH.warn)
+    case "CAUTION": (String(localized: "Caution"), "octagon-alert", SH.bad)
+    default: (String(localized: "Note"), "info", SH.info)
     }
   }
 
@@ -444,7 +444,7 @@ struct MarkdownView: View {
       }
       if small {
         text.swiftUI.font = .footnote
-        text.swiftUI.foregroundColor = BQ.fg2
+        text.swiftUI.foregroundColor = SH.fg2
       }
       return text
     }
@@ -626,11 +626,11 @@ private struct Disclosure: View {
     VStack(alignment: .leading, spacing: 8) {
       Button { toggled.toggle() } label: {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-          DesignIcon("chevron-right", size: size - 3).foregroundStyle(BQ.fg2).rotationEffect(.degrees(shown ? 90 : 0))
+          DesignIcon("chevron-right", size: size - 3).foregroundStyle(SH.fg2).rotationEffect(.degrees(shown ? 90 : 0))
             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
           Text(block.text).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .bqFont(size, size + 7).contentShape(Rectangle())
+        .shFont(size, size + 7).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityValue(shown ? String(localized: "Expanded") : String(localized: "Collapsed"))
@@ -650,21 +650,21 @@ private struct CodeBlock: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 0) {
-        Text(language ?? "code").bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity, alignment: .leading)
+        Text(language ?? "code").shFont(12.5, 17, relativeTo: .caption).foregroundStyle(SH.fg2).frame(maxWidth: .infinity, alignment: .leading)
         Button {
           UIPasteboard.general.string = code
           overlays.show(toast: String(localized: "Copied"))
         } label: {
-          DesignIcon("copy", size: 15).foregroundStyle(BQ.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
+          DesignIcon("copy", size: 15).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel("Copy code").padding(.vertical, -4)
       }
       .padding(.leading, 12).frame(minHeight: 36)
       ScrollView(.horizontal, showsIndicators: false) {
-        Text(verbatim: code).bqFont(13, 19, mono: true, relativeTo: .footnote).fixedSize().padding(.horizontal, 12).padding(.bottom, 10)
+        Text(verbatim: code).shFont(13, 19, mono: true, relativeTo: .footnote).fixedSize().padding(.horizontal, 12).padding(.bottom, 10)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(BQ.raised, in: RoundedRectangle(cornerRadius: 12))
+    .background(SH.raised, in: RoundedRectangle(cornerRadius: 12))
   }
 }

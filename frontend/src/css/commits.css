@@ -366,7 +366,7 @@
   line-height: 1.5;
 }
 
-.cmt-sync-notice > .bq-spinner { flex: none; margin-top: 2px; }
+.cmt-sync-notice > .sh-spinner { flex: none; margin-top: 2px; }
 .cmt-sync-notice strong,
 .cmt-sync-notice div > span { display: block; }
 

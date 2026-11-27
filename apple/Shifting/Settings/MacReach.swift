@@ -87,13 +87,13 @@ enum MacReach: Equatable {
   /// The line under a Mac's name.
   func line(denied: Bool, now: Date = .now) -> (icon: String?, text: String, color: Color) {
     switch self {
-    case .needsUpdate: ("triangle-alert", String(localized: "Update Shifting on this Mac"), BQ.warn)
-    case .asleep: ("moon", String(localized: "Asleep · iCloud"), BQ.warn)
-    case let .offline(lastSeen): ("wifi-off", String(localized: "Offline · last seen \(Feed.ago(lastSeen, now: now))"), BQ.fg2)
-    case .online(.looking): (nil, String(localized: "Online"), BQ.fg2)
-    case .online(.link): ("wifi", String(localized: "Wi-Fi link"), BQ.ok)
+    case .needsUpdate: ("triangle-alert", String(localized: "Update Shifting on this Mac"), SH.warn)
+    case .asleep: ("moon", String(localized: "Asleep · iCloud"), SH.warn)
+    case let .offline(lastSeen): ("wifi-off", String(localized: "Offline · last seen \(Feed.ago(lastSeen, now: now))"), SH.fg2)
+    case .online(.looking): (nil, String(localized: "Online"), SH.fg2)
+    case .online(.link): ("wifi", String(localized: "Wi-Fi link"), SH.ok)
     case .online(.reconnecting), .online(.iCloud):
-      ("cloud", denied ? String(localized: "iCloud · Local Network off") : String(localized: "iCloud"), BQ.fg2)
+      ("cloud", denied ? String(localized: "iCloud · Local Network off") : String(localized: "iCloud"), SH.fg2)
     }
   }
 }
@@ -111,7 +111,7 @@ struct ReachLine: View {
       }
       Text(line.text)
     }
-    .bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(line.color)
+    .shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(line.color)
     .accessibilityElement(children: .ignore).accessibilityLabel(line.text)
   }
 }
@@ -141,6 +141,6 @@ struct MacTile: View {
   let icon: String
 
   var body: some View {
-    TintTile(icon: icon, color: BQ.fg2, tint: BQ.pill)
+    TintTile(icon: icon, color: SH.fg2, tint: SH.pill)
   }
 }

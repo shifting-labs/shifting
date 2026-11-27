@@ -16,9 +16,9 @@ import SwiftUI
 /// The design's conversation colours beyond the shared tokens.
 enum TalkInk {
   /// The open plan's to-do circles and a row's chevron.
-  static let faint = BQ.fg3
+  static let faint = SH.fg3
   /// The dock's progress track.
-  static let track = BQ.color(0xE6DCC0, 0x55503F)
+  static let track = SH.color(0xE6DCC0, 0x55503F)
 }
 
 /// A request: your words in a bubble at the right, or the Mac's label for one it made, with an accent icon.
@@ -33,10 +33,10 @@ struct RequestBubble: View {
         if let generated {
           DesignIcon(generated, size: 16).foregroundStyle(Hue.accent.color).padding(.top, 3)
         }
-        Text(verbatim: text).bqFont(16, 22).foregroundStyle(BQ.fg).textSelection(.enabled)
+        Text(verbatim: text).shFont(16, 22).foregroundStyle(SH.fg).textSelection(.enabled)
       }
       .padding(.horizontal, 14).padding(.vertical, 9)
-      .background(BQ.pill, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
+      .background(SH.pill, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
     }
     .frame(maxWidth: .infinity, alignment: .trailing)
   }
@@ -68,7 +68,7 @@ struct QueuedBubble: View {
         }
         .buttonStyle(.plain)
       }
-      .bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+      .shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
       .accessibilityElement(children: .contain)
     }
     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -174,16 +174,16 @@ struct StepRow: View {
             }
           }
           .foregroundStyle(iconColor).frame(width: 18)
-          Text(step.verb).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(step.kind == .retry ? BQ.fg2 : BQ.fg).fixedSize()
+          Text(step.verb).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(step.kind == .retry ? SH.fg2 : SH.fg).fixedSize()
           Text(verbatim: step.shownTarget)
-            .bqFont(step.kind == .retry ? 14 : 13.5, 18, mono: step.kind != .retry, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+            .shFont(step.kind == .retry ? 14 : 13.5, 18, mono: step.kind != .retry, relativeTo: .footnote).foregroundStyle(SH.fg2)
             .lineLimit(1).truncationMode(.tail).layoutPriority(-1)
           if let added = step.added {
             HStack(spacing: 4) {
               Text(verbatim: "+\(added)").foregroundStyle(Hue.green.color)
               Text(verbatim: "−\(step.removed ?? 0)").foregroundStyle(Hue.red.color)
             }
-            .bqFont(13, 18, mono: true, relativeTo: .footnote).fixedSize()
+            .shFont(13, 18, mono: true, relativeTo: .footnote).fixedSize()
           }
           Spacer(minLength: 0)
           StepTrailing(step: step)
@@ -208,7 +208,7 @@ struct StepRow: View {
   private var iconColor: Color {
     switch step.state {
     case .failed, .rejected: Hue.red.color
-    default: step.live ? Hue.amber.color : BQ.fg2
+    default: step.live ? Hue.amber.color : SH.fg2
     }
   }
 
@@ -240,7 +240,7 @@ private struct StepTrailing: View {
 
   @ViewBuilder private func trailing(_ text: String?) -> some View {
     if let text {
-      Text(text).bqFont(13, 17, relativeTo: .footnote).monospacedDigit().foregroundStyle(color).fixedSize()
+      Text(text).shFont(13, 17, relativeTo: .footnote).monospacedDigit().foregroundStyle(color).fixedSize()
     }
   }
 
@@ -249,7 +249,7 @@ private struct StepTrailing: View {
     case .running: Hue.amber.color
     case .failed, .rejected: Hue.red.color
     case .waiting: Hue.accent.color
-    case .done: step.stuck ? Hue.amber.color : BQ.fg2
+    case .done: step.stuck ? Hue.amber.color : SH.fg2
     }
   }
 
@@ -281,7 +281,7 @@ struct TurnFold: View {
         Text(text).multilineTextAlignment(.leading)
         DesignIcon("chevron-down", size: 14).rotationEffect(.degrees(open ? 180 : 0))
       }
-      .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
       .padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -295,7 +295,7 @@ struct ReplyText: View {
   let markdown: String
 
   var body: some View {
-    MarkdownView(text: markdown, size: 16, style: .conversation).foregroundStyle(BQ.fg).textSelection(.enabled)
+    MarkdownView(text: markdown, size: 16, style: .conversation).foregroundStyle(SH.fg).textSelection(.enabled)
   }
 }
 
@@ -314,7 +314,7 @@ struct MetaLine: View {
           Text(text).monospacedDigit()
           DesignIcon("chevron-right", size: 13)
         }
-        .bqFont(13, 17, relativeTo: .footnote).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+        .shFont(13, 17, relativeTo: .footnote).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       Button(action: copy) { DesignIcon("copy", size: 15).frame(width: 40, height: 44).contentShape(Rectangle()) }
@@ -324,7 +324,7 @@ struct MetaLine: View {
           .buttonStyle(.plain).accessibilityLabel("More")
       }
     }
-    .foregroundStyle(BQ.fg2)
+    .foregroundStyle(SH.fg2)
     .padding(.horizontal, -8).padding(.top, -4)
   }
 }
@@ -339,14 +339,14 @@ struct FilesCard: View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 8) {
         Text(count == 1 ? String(localized: "Changed 1 file") : String(localized: "Changed \(count) files"))
-          .bqFont(15, 20, weight: .medium, relativeTo: .subheadline).frame(maxWidth: .infinity, alignment: .leading)
+          .shFont(15, 20, weight: .medium, relativeTo: .subheadline).frame(maxWidth: .infinity, alignment: .leading)
         Counts(added: files.reduce(0) { $0 + $1.added }, removed: files.reduce(0) { $0 + $1.removed }, size: 13, spacing: 5)
       }
       .frame(minHeight: 28)
       ForEach(files, id: \.path) { file in
         HStack(spacing: 8) {
-          DesignIcon("file-code", size: 14).foregroundStyle(BQ.fg2)
-          Text(verbatim: (file.path as NSString).lastPathComponent).bqFont(13, 18, mono: true, relativeTo: .footnote)
+          DesignIcon("file-code", size: 14).foregroundStyle(SH.fg2)
+          Text(verbatim: (file.path as NSString).lastPathComponent).shFont(13, 18, mono: true, relativeTo: .footnote)
             .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
           Counts(added: file.added, removed: file.removed, size: 12.5, spacing: 4)
         }
@@ -359,7 +359,7 @@ struct FilesCard: View {
             Text("View changes")
             DesignIcon("chevron-right", size: 14)
           }
-          .bqFont(14, 19, weight: .medium, relativeTo: .subheadline).foregroundStyle(Hue.accent.color)
+          .shFont(14, 19, weight: .medium, relativeTo: .subheadline).foregroundStyle(Hue.accent.color)
           .padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).padding(.leading, -4)
@@ -367,10 +367,10 @@ struct FilesCard: View {
         Color.clear.frame(height: 10)
       }
     }
-    .foregroundStyle(BQ.fg)
+    .foregroundStyle(SH.fg)
     .padding(.horizontal, 14).padding(.top, 10)
-    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 16))
-    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(BQ.line, lineWidth: 1) }
+    .background(SH.surface, in: RoundedRectangle(cornerRadius: 16))
+    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.line, lineWidth: 1) }
   }
 }
 
@@ -386,7 +386,7 @@ struct Counts: View {
       Text(verbatim: "+\(added)").foregroundStyle(Hue.green.color)
       Text(verbatim: "−\(removed)").foregroundStyle(Hue.red.color)
     }
-    .bqFont(size, 18, mono: true, relativeTo: .footnote).fixedSize()
+    .shFont(size, 18, mono: true, relativeTo: .footnote).fixedSize()
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(String(localized: "\(added) lines added, \(removed) removed"))
   }
@@ -408,15 +408,15 @@ struct DeliveredPullRequest: View {
         DesignIcon(draft ? "git-pull-request-draft" : "git-pull-request", size: 17).foregroundStyle(hue.color)
           .frame(width: 32, height: 32).background(hue.tint(0.17), in: RoundedRectangle(cornerRadius: 9))
         VStack(alignment: .leading, spacing: 4) {
-          Text(verbatim: ref).bqFont(14, 19, weight: .medium, relativeTo: .subheadline).foregroundStyle(Hue.accent.color).lineLimit(1)
-          Text(verbatim: title).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(2).multilineTextAlignment(.leading)
+          Text(verbatim: ref).shFont(14, 19, weight: .medium, relativeTo: .subheadline).foregroundStyle(Hue.accent.color).lineLimit(1)
+          Text(verbatim: title).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(2).multilineTextAlignment(.leading)
           HStack(spacing: 8) {
-            Text(draft ? "Draft" : "Open").bqFont(12.5, 22, weight: .medium, relativeTo: .caption).foregroundStyle(hue.color)
+            Text(draft ? "Draft" : "Open").shFont(12.5, 22, weight: .medium, relativeTo: .caption).foregroundStyle(hue.color)
               .padding(.horizontal, 8).background(hue.tint(0.17), in: Capsule())
             if let checks {
               HStack(spacing: 3) {
                 DesignIcon("check", size: 14).foregroundStyle(Hue.green.color)
-                Text(verbatim: "\(checks.passed)/\(checks.total)").bqFont(13, 17, relativeTo: .footnote).monospacedDigit().foregroundStyle(BQ.fg)
+                Text(verbatim: "\(checks.passed)/\(checks.total)").shFont(13, 17, relativeTo: .footnote).monospacedDigit().foregroundStyle(SH.fg)
               }
             }
           }
@@ -426,8 +426,8 @@ struct DeliveredPullRequest: View {
         DesignIcon("chevron-right", size: 17).foregroundStyle(TalkInk.faint).frame(maxHeight: .infinity)
       }
       .padding(.horizontal, 14).padding(.vertical, 12)
-      .background(BQ.surface, in: RoundedRectangle(cornerRadius: 16))
-      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(BQ.line, lineWidth: 1) }
+      .background(SH.surface, in: RoundedRectangle(cornerRadius: 16))
+      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.line, lineWidth: 1) }
       .contentShape(RoundedRectangle(cornerRadius: 16))
     }
     .buttonStyle(.plain)
@@ -448,7 +448,7 @@ struct QuietLine: View {
       DesignIcon(icon, size: 14)
       Text(text)
     }
-    .bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).frame(minHeight: 32)
+    .shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).frame(minHeight: 32)
     .accessibilityElement(children: .combine)
   }
 }
@@ -462,13 +462,13 @@ struct EarlierTurns: View {
     Button(action: action) {
       HStack(spacing: 6) {
         if loading {
-          Spinner(size: 15, color: BQ.fg2)
+          Spinner(size: 15, color: SH.fg2)
         } else {
           DesignIcon("arrow-up", size: 15)
         }
         Text("Earlier turns")
       }
-      .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
       .padding(.horizontal, 14).frame(minHeight: 44).contentShape(Capsule())
     }
     .buttonStyle(.plain)

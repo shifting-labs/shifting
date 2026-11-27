@@ -321,7 +321,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
       <div className="rc-stream" ref={streamRef}>
         {error && <div className="rc-empty" role="alert">
           {error.message}{' '}
-          <button type="button" className="bq-button"
+          <button type="button" className="sh-button"
             onClick={() => { void load(error.from, error.reset, error.quiet); }}>Retry</button>
         </div>}
         {days.map(group => {

@@ -57,7 +57,7 @@ struct MotionTests {
     let still = try await wakes(DesignIcon("activity", size: 16))
     let row = try #require(CatalogData.row(0, mac: CatalogData.mac(0)))
     let moving: [(String, AnyView)] = [
-      ("spinner", AnyView(Spinner(size: 16, color: BQ.fg2))),
+      ("spinner", AnyView(Spinner(size: 16, color: SH.fg2))),
       ("pulse", AnyView(Pulse(size: 16, color: Hue.amber.color))),
       ("dot", AnyView(PulsingDot(color: Hue.amber.color))),
       ("running row", AnyView(RunningRow(row: row) {})),

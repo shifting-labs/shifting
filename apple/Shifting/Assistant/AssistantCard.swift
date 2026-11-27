@@ -80,7 +80,7 @@ struct AssistantCard: View {
       // The title opens what the ref opens; the ref above reads both to VoiceOver.
       Button { actions.open(card.subject, mac: item.mac) } label: {
         Text(title)
-          .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+          .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
           .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
           .multilineTextAlignment(.leading)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -91,7 +91,7 @@ struct AssistantCard: View {
       .accessibilityHidden(true)
     }
     Text(card.verdict)
-      .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(title == nil ? BQ.fg : HomeInk.verdictUnderTitle)
+      .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(title == nil ? SH.fg : HomeInk.verdictUnderTitle)
       .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
       .frame(maxWidth: .infinity, alignment: .leading)
     if card.command != nil || !card.facts.isEmpty {
@@ -154,7 +154,7 @@ struct AssistantCard: View {
       ContextPill(open: contextOpen) { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { contextOpen.toggle() } }
     } else if let task = card.taskID {
       Button { actions.openTask(task, mac: item.mac) } label: {
-        Text("View conversation").bqFont(14, 18, relativeTo: .subheadline).foregroundStyle(BQ.fg2).footerTarget()
+        Text("View conversation").shFont(14, 18, relativeTo: .subheadline).foregroundStyle(SH.fg2).footerTarget()
       }
       .buttonStyle(.plain)
     }
@@ -163,7 +163,7 @@ struct AssistantCard: View {
         DesignIcon("laptop", size: 13)
         Text(item.mac.name).lineLimit(1).truncationMode(.tail)
       }
-      .bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+      .shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
       .padding(.horizontal, 4)
       .layoutPriority(-1)
     }
@@ -171,7 +171,7 @@ struct AssistantCard: View {
       Spacer(minLength: 0)
     }
     Button { answer(card.dismiss.id) } label: {
-      Text(card.dismiss.label).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).footerTarget()
+      Text(card.dismiss.label).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).footerTarget()
     }
     .buttonStyle(.plain)
   }
@@ -334,10 +334,10 @@ struct KindBadge: View {
       DesignIcon(icon, size: 14)
       Text(label).lineLimit(1)
     }
-    .bqFont(13, 17, weight: .medium, relativeTo: .footnote)
-    .foregroundStyle(hue?.color ?? BQ.fg)
+    .shFont(13, 17, weight: .medium, relativeTo: .footnote)
+    .foregroundStyle(hue?.color ?? SH.fg)
     .padding(.horizontal, 9).frame(minHeight: 24)
-    .background(hue?.tint(0.17) ?? BQ.pill, in: Capsule())
+    .background(hue?.tint(0.17) ?? SH.pill, in: Capsule())
     .fixedSize()
   }
 }
@@ -352,7 +352,7 @@ struct SubjectRef: View {
       DesignIcon(look.icon, size: 15).foregroundStyle(look.hue.color)
       Text(subject.ref).lineLimit(1).truncationMode(.tail)
     }
-    .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+    .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .ignore).accessibilityLabel(subject.ref)
   }
@@ -380,7 +380,7 @@ struct SubjectLink: View {
           }
         }
       }
-      .bqFont(14, 19, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.brandText)
+      .shFont(14, 19, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.brandText)
       .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
       .contentShape(Rectangle())
     }
@@ -426,7 +426,7 @@ struct WaitChip: View {
           DesignIcon("timer", size: 13)
           Text("\(Feed.countdown(left)) left").monospacedDigit()
         }
-        .bqFont(13, 17, weight: .medium, relativeTo: .footnote).foregroundStyle(hue.color)
+        .shFont(13, 17, weight: .medium, relativeTo: .footnote).foregroundStyle(hue.color)
         .padding(.horizontal, 8).frame(minHeight: 24)
         .background(hue.tint(0.17), in: Capsule())
         .accessibilityElement(children: .ignore).accessibilityLabel("\(Feed.countdown(left)) left to answer")
@@ -437,7 +437,7 @@ struct WaitChip: View {
         DesignIcon("clock", size: 13)
         Text(Feed.waited(since)).monospacedDigit()
       }
-      .bqFont(13, 17, weight: .medium, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+      .shFont(13, 17, weight: .medium, relativeTo: .footnote).foregroundStyle(SH.fg2)
       .padding(.horizontal, 2).frame(minHeight: 24)
       .fixedSize()
       .accessibilityElement(children: .ignore).accessibilityLabel("Waiting \(Feed.waited(since))")
@@ -452,15 +452,15 @@ struct CommandBox: View {
 
   var body: some View {
     Button { open.toggle() } label: {
-      (Text(verbatim: "›_ ").foregroundStyle(BQ.fg2) + Text(command).foregroundStyle(BQ.fg))
-        .bqFont(13, 18, mono: true, relativeTo: .footnote)
+      (Text(verbatim: "›_ ").foregroundStyle(SH.fg2) + Text(command).foregroundStyle(SH.fg))
+        .shFont(13, 18, mono: true, relativeTo: .footnote)
         .lineLimit(open ? nil : 2)
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 11).padding(.vertical, 7)
         .frame(minHeight: 44)
-        .background(BQ.raised, in: RoundedRectangle(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(BQ.line, lineWidth: 1) }
+        .background(SH.raised, in: RoundedRectangle(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(SH.line, lineWidth: 1) }
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -484,12 +484,12 @@ struct FactChip: View {
     }
     HStack(alignment: .firstTextBaseline, spacing: 5) {
       DesignIcon(DesignIcon.bundled(fact.icon), size: 13).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
-      Text(fact.text).bqFont(13, 18, mono: fact.mono, relativeTo: .footnote)
+      Text(fact.text).shFont(13, 18, mono: fact.mono, relativeTo: .footnote)
     }
-    .foregroundStyle(hue?.color ?? BQ.fg)
+    .foregroundStyle(hue?.color ?? SH.fg)
     .padding(.horizontal, 9).padding(.vertical, 3)
     .frame(minHeight: 26)
-    .background(hue?.tint(0.17) ?? BQ.pill, in: RoundedRectangle(cornerRadius: 13))
+    .background(hue?.tint(0.17) ?? SH.pill, in: RoundedRectangle(cornerRadius: 13))
   }
 }
 
@@ -503,14 +503,14 @@ struct OptionButton: View {
   var body: some View {
     Button(action: tap) {
       Text(option.label)
-        .bqFont(15, 20, weight: .medium, relativeTo: .subheadline)
-        .foregroundStyle(primary ? BQ.inverse : option.confirm != nil ? Hue.red.color : BQ.fg)
+        .shFont(15, 20, weight: .medium, relativeTo: .subheadline)
+        .foregroundStyle(primary ? SH.inverse : option.confirm != nil ? Hue.red.color : SH.fg)
         .multilineTextAlignment(.center)
         // The design's 6 × 14 padding inside its 1-point border.
         .padding(.horizontal, 15).padding(.vertical, 7)
         .frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity)
-        .background(primary ? BQ.fg : .clear, in: RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(primary ? .clear : BQ.line, lineWidth: 1) }
+        .background(primary ? SH.fg : .clear, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(primary ? .clear : SH.line, lineWidth: 1) }
         .contentShape(RoundedRectangle(cornerRadius: 12))
     }
     .buttonStyle(.plain)
@@ -579,22 +579,22 @@ struct ConfirmBox: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text(confirm.question).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+      Text(confirm.question).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
         .frame(maxWidth: .infinity, alignment: .leading)
       HStack(spacing: 6) {
         Button(action: cancel) {
           Text("Cancel").frame(maxWidth: .infinity, minHeight: 44)
-            .background(BQ.surface, in: RoundedRectangle(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
+            .background(SH.surface, in: RoundedRectangle(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(SH.line, lineWidth: 1) }
             .contentShape(RoundedRectangle(cornerRadius: 12))
         }
         Button(action: confirmed) {
-          Text(confirm.button).foregroundStyle(BQ.inverse).frame(maxWidth: .infinity, minHeight: 44)
+          Text(confirm.button).foregroundStyle(SH.inverse).frame(maxWidth: .infinity, minHeight: 44)
             .background(Hue.red.color, in: RoundedRectangle(cornerRadius: 12)).contentShape(RoundedRectangle(cornerRadius: 12))
         }
       }
       .buttonStyle(.plain)
-      .bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+      .shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg)
     }
     .padding(10)
     .background(HomeInk.confirmBox, in: RoundedRectangle(cornerRadius: 12))
@@ -613,13 +613,13 @@ struct DraftField: View {
         DesignIcon("pencil-line", size: 13)
         Text("Draft reply")
       }
-      .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+      .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
       TextField("Draft reply", text: $text, axis: .vertical)
-        .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+        .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
         .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(minHeight: 44, alignment: .topLeading)
-        .background(BQ.raised, in: RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
+        .background(SH.raised, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(SH.line, lineWidth: 1) }
         .accessibilityLabel("Draft reply")
         .measuredOnce()
     }
@@ -639,9 +639,9 @@ struct ContextPill: View {
         Text("Context")
         DesignIcon("chevron-down", size: 14).rotationEffect(.degrees(open ? 180 : 0))
       }
-      .bqFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(open ? BQ.brandText : BQ.fg)
+      .shFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(open ? SH.brandText : SH.fg)
       .padding(.leading, 8).padding(.trailing, 9).frame(minHeight: 30)
-      .background(open ? Hue.accent.tint(0.16) : BQ.pill, in: Capsule())
+      .background(open ? Hue.accent.tint(0.16) : SH.pill, in: Capsule())
       .padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -665,7 +665,7 @@ struct ContextBox: View {
               Text(line).frame(maxWidth: .infinity, alignment: .leading)
             }
           }
-          .bqFont(14, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+          .shFont(14, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
         }
         .frame(maxHeight: 120)
         .fixedSize(horizontal: false, vertical: true)
@@ -677,7 +677,7 @@ struct ContextBox: View {
             Text("View conversation")
             DesignIcon("chevron-right", size: 14)
           }
-          .bqFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.brandText)
+          .shFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.brandText)
           .padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -686,7 +686,7 @@ struct ContextBox: View {
     }
     .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, conversation == nil ? 8 : 0)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(BQ.raised, in: RoundedRectangle(cornerRadius: 12))
+    .background(SH.raised, in: RoundedRectangle(cornerRadius: 12))
     .padding(.top, -6).padding(.bottom, 8)
   }
 }
@@ -706,10 +706,10 @@ struct OwnWordsField: View {
     } else if open {
       VStack(spacing: 8) {
         TextField("Your answer", text: $text.sendingOnReturn(submit), axis: .vertical).lineLimit(2 ... 5)
-          .bqFont(16, 21, relativeTo: .callout).focused($focused).submitLabel(.send)
+          .shFont(16, 21, relativeTo: .callout).focused($focused).submitLabel(.send)
           .measuredOnce()
         HStack {
-          Button("Cancel") { open = false }.buttonStyle(BQButtonStyle(fill: false))
+          Button("Cancel") { open = false }.buttonStyle(SHButtonStyle(fill: false))
           HoldToTalkButton(target: target) { words in
             text = words
             submit()
@@ -727,7 +727,7 @@ struct OwnWordsField: View {
           DesignIcon("pencil-line", size: 15)
           Text("Answer in your own words")
         }
-        .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.brandText).frame(minHeight: 44)
+        .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.brandText).frame(minHeight: 44)
       }
       .buttonStyle(.plain)
     }
@@ -756,14 +756,14 @@ struct ReceiptRow: View {
       DesignIcon(icon, size: 16).foregroundStyle(hue.color)
         .frame(width: 30, height: 30).background(hue.tint(), in: RoundedRectangle(cornerRadius: 9))
       VStack(alignment: .leading, spacing: 1) {
-        Text(text).bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-        Text(sub).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).lineLimit(1)
+        Text(text).shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg)
+        Text(sub).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).lineLimit(1)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       if let action, let act {
         Button(action: act) {
-          Text(action).bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-            .padding(.horizontal, 14).frame(minHeight: 44).background(BQ.pill, in: Capsule()).contentShape(Capsule())
+          Text(action).shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg)
+            .padding(.horizontal, 14).frame(minHeight: 44).background(SH.pill, in: Capsule()).contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .fixedSize()
@@ -785,14 +785,14 @@ struct HomeCardFrame: ViewModifier {
     content
       .padding(.top, 13).padding(.horizontal, 13).padding(.bottom, 5)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(highlighted ? HomeInk.highlight : stuck ? HomeInk.stuckCard : BQ.surface, in: RoundedRectangle(cornerRadius: 18))
-      .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(highlighted ? HomeInk.highlightLine : BQ.line, lineWidth: 1) }
+      .background(highlighted ? HomeInk.highlight : stuck ? HomeInk.stuckCard : SH.surface, in: RoundedRectangle(cornerRadius: 18))
+      .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(highlighted ? HomeInk.highlightLine : SH.line, lineWidth: 1) }
       .background {
         if highlighted {
           RoundedRectangle(cornerRadius: 18).stroke(Color(red: 124 / 255, green: 58 / 255, blue: 237 / 255).opacity(0.22), lineWidth: 8)
             .shadow(color: Color(red: 124 / 255, green: 58 / 255, blue: 237 / 255).opacity(0.14), radius: 12, y: 8)
         } else {
-          RoundedRectangle(cornerRadius: 18).fill(BQ.surface).shadow(color: .black.opacity(0.05), radius: 1.5, y: 1)
+          RoundedRectangle(cornerRadius: 18).fill(SH.surface).shadow(color: .black.opacity(0.05), radius: 1.5, y: 1)
         }
       }
       .accessibilityElement(children: .contain)

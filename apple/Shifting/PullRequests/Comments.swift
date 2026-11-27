@@ -24,12 +24,12 @@ struct AddCommentRow: View {
     Button(action: open) {
       HStack(spacing: 10) {
         Avatar(repository: repository, login: login ?? "?", size: 32)
-        Text("Add a comment").bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity, alignment: .leading)
-        DesignIcon("at-sign", size: 17).foregroundStyle(BQ.fg2)
+        Text("Add a comment").shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2).frame(maxWidth: .infinity, alignment: .leading)
+        DesignIcon("at-sign", size: 17).foregroundStyle(SH.fg2)
       }
       .padding(.leading, 8).padding(.trailing, 14).frame(minHeight: 48)
-      .background(BQ.raised, in: Capsule())
-      .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+      .background(SH.raised, in: Capsule())
+      .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
       .contentShape(Capsule())
     }
     .buttonStyle(.plain)
@@ -58,24 +58,24 @@ struct CommentSheet: View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
         Button("Cancel") { overlays.dismiss() }
-          .bqFont(17, 22, relativeTo: .headline).foregroundStyle(BQ.brandText).buttonStyle(.plain).frame(minHeight: 44)
+          .shFont(17, 22, relativeTo: .headline).foregroundStyle(SH.brandText).buttonStyle(.plain).frame(minHeight: 44)
         Spacer()
-        Text("Comment").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+        Text("Comment").shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.fg)
         Spacer()
         Button(action: submit) {
           Group {
             if sending {
-              Spinner(size: 16, color: ready ? .white : BQ.fg3)
+              Spinner(size: 16, color: ready ? .white : SH.fg3)
             } else {
               Text("Comment")
             }
           }
-          .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(ready ? .white : BQ.fg3)
-          .padding(.horizontal, 14).frame(minHeight: 36).background(ready ? BQ.brand : BQ.pill, in: Capsule())
+          .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(ready ? .white : SH.fg3)
+          .padding(.horizontal, 14).frame(minHeight: 36).background(ready ? SH.brand : SH.pill, in: Capsule())
         }
         .buttonStyle(.plain).disabled(!ready)
       }
-      Text(verbatim: "\(reference) · as \(signedIn)").bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(1)
+      Text(verbatim: "\(reference) · as \(signedIn)").shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2).lineLimit(1)
       MentionField(repository: repository, placeholder: "Leave a comment", label: "Comment", people: people, text: $text)
     }
   }
@@ -137,14 +137,14 @@ struct MentionField: View {
       if previewing {
         Group {
           if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Text("Nothing to preview").bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2)
+            Text("Nothing to preview").shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2)
           } else {
-            MarkdownView(text: text, size: 16, repository: repository).foregroundStyle(BQ.fg)
+            MarkdownView(text: text, size: 16, repository: repository).foregroundStyle(SH.fg)
           }
         }
         .padding(12).frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
-        .background(BQ.page, in: RoundedRectangle(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+        .background(SH.page, in: RoundedRectangle(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
       } else {
         writing
       }
@@ -155,9 +155,9 @@ struct MentionField: View {
   private var writing: some View {
     VStack(alignment: .leading, spacing: 12) {
       TextField(placeholder, text: $text, axis: .vertical)
-        .lineLimit(4 ... 10).bqFont(17, 22).foregroundStyle(BQ.fg)
-        .padding(12).background(BQ.page, in: RoundedRectangle(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+        .lineLimit(4 ... 10).shFont(17, 22).foregroundStyle(SH.fg)
+        .padding(12).background(SH.page, in: RoundedRectangle(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
         .focused($focused).accessibilityLabel(label)
         .measuredOnce()
       if let typed = CommentSheet.mention(text) {
@@ -165,16 +165,16 @@ struct MentionField: View {
         ScrollView(.horizontal, showsIndicators: false) {
           HStack(spacing: 8) {
             if matches.isEmpty {
-              Text("No match").bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+              Text("No match").shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
             }
             ForEach(matches, id: \.self) { name in
               Button { text = CommentSheet.mentioning(name, in: text) } label: {
                 HStack(spacing: 6) {
                   Avatar(repository: repository, login: name, size: 22)
-                  Text(name).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+                  Text(name).shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg)
                 }
                 .padding(.leading, 6).padding(.trailing, 12).frame(minHeight: 36)
-                .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+                .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
               }
               .buttonStyle(.plain)
             }
@@ -190,8 +190,8 @@ struct MentionField: View {
             text = Self.adding(mark, to: text)
             focused = true
           } label: {
-            DesignIcon(mark.icon, size: 18).foregroundStyle(open ? BQ.brandText : BQ.fg2).frame(width: 40, height: 44)
-              .background(open ? BQ.brandTint : .clear, in: RoundedRectangle(cornerRadius: 8))
+            DesignIcon(mark.icon, size: 18).foregroundStyle(open ? SH.brandText : SH.fg2).frame(width: 40, height: 44)
+              .background(open ? SH.brandTint : .clear, in: RoundedRectangle(cornerRadius: 8))
           }
           .buttonStyle(.plain).accessibilityLabel(mark.label).accessibilityAddTraits(open ? .isSelected : [])
         }
@@ -199,7 +199,7 @@ struct MentionField: View {
           text += text.isEmpty || text.last?.isWhitespace == true ? "@" : " @"
           focused = true
         } label: {
-          DesignIcon("at-sign", size: 18).foregroundStyle(BQ.fg2).frame(width: 40, height: 44)
+          DesignIcon("at-sign", size: 18).foregroundStyle(SH.fg2).frame(width: 40, height: 44)
         }
         .buttonStyle(.plain).accessibilityLabel("Mention someone")
         Spacer(minLength: 0)
@@ -209,8 +209,8 @@ struct MentionField: View {
 
   private func tab(_ title: LocalizedStringKey, on: Bool, action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      Text(title).bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(on ? BQ.inverse : BQ.fg)
-        .padding(.horizontal, 13).frame(minHeight: 34).background(on ? BQ.fg : BQ.pill, in: Capsule())
+      Text(title).shFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(on ? SH.inverse : SH.fg)
+        .padding(.horizontal, 13).frame(minHeight: 34).background(on ? SH.fg : SH.pill, in: Capsule())
     }
     .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
   }
@@ -271,54 +271,54 @@ struct ReviewSheet: View {
     // Approve may go without words, and so may a comment that carries comments; the rest say something.
     let ready = !sending && !stale && (choice == .approve || !message.isEmpty || choice == .comment && !comments.isEmpty)
     VStack(alignment: .leading, spacing: 12) {
-      Text("Review #\(request.number)").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+      Text("Review #\(request.number)").shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.fg)
       VStack(spacing: 0.5) {
         ForEach(choices, id: \.self) { row($0, on: $0 == choice) }
       }
-      .background(BQ.sep)
+      .background(SH.sep)
       .clipShape(RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
-      TextField("Review comment", text: $text, prompt: Text("Leave a comment").foregroundStyle(BQ.fg3), axis: .vertical)
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
+      TextField("Review comment", text: $text, prompt: Text("Leave a comment").foregroundStyle(SH.fg3), axis: .vertical)
         .lineLimit(3 ... 8)
-        .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+        .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
         .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(BQ.page, in: RoundedRectangle(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+        .background(SH.page, in: RoundedRectangle(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
         .measuredOnce()
       if stale {
         HStack(spacing: 10) {
           DesignIcon("git-commit-horizontal", size: 16)
           Text("New commits since you opened this").frame(maxWidth: .infinity, alignment: .leading)
           Button(action: refresh) {
-            Text("Refresh").bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-              .padding(.horizontal, 14).frame(minHeight: 36).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+            Text("Refresh").shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg)
+              .padding(.horizontal, 14).frame(minHeight: 36).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
           }
           .buttonStyle(.plain)
         }
-        .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.warn)
+        .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.warn)
       }
       if !comments.isEmpty {
         VStack(alignment: .leading, spacing: 6) {
           Text(comments.count == 1 ? String(localized: "1 comment in this review") : String(localized: "\(comments.count) comments in this review"))
-            .bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+            .shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2)
           VStack(spacing: 0) {
             ForEach(comments, id: \.id) { comment($0) }
           }
           .clipShape(RoundedRectangle(cornerRadius: 14))
-          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
         }
       }
       Button { send(choice, message) } label: {
         Group {
           if sending {
-            Spinner(size: 18, color: ready ? .white : BQ.fg3)
+            Spinner(size: 18, color: ready ? .white : SH.fg3)
           } else {
             Text(comments.isEmpty ? String(localized: "Submit review")
               : comments.count == 1 ? String(localized: "Submit review · 1 comment") : String(localized: "Submit review · \(comments.count) comments"))
           }
         }
-        .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(ready ? .white : BQ.fg3)
-        .frame(maxWidth: .infinity, minHeight: 52).background(ready ? BQ.brand : BQ.pill, in: Capsule())
+        .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(ready ? .white : SH.fg3)
+        .frame(maxWidth: .infinity, minHeight: 52).background(ready ? SH.brand : SH.pill, in: Capsule())
       }
       .buttonStyle(.plain).disabled(!ready)
     }
@@ -331,20 +331,20 @@ struct ReviewSheet: View {
 
   private func row(_ review: HostingReview, on: Bool) -> some View {
     let (title, icon, color) = switch review {
-    case .comment: (String(localized: "Comment"), "message-square", BQ.fg2)
-    case .approve: (String(localized: "Approve"), "circle-check", BQ.ok)
-    case .requestChanges: (String(localized: "Request changes"), "circle-alert", BQ.bad)
+    case .comment: (String(localized: "Comment"), "message-square", SH.fg2)
+    case .approve: (String(localized: "Approve"), "circle-check", SH.ok)
+    case .requestChanges: (String(localized: "Request changes"), "circle-alert", SH.bad)
     }
     return Button { choice = review } label: {
       HStack(spacing: 12) {
         DesignIcon(icon, size: 19).foregroundStyle(color)
-        Text(title).bqFont(16.5, 21, relativeTo: .callout).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+        Text(title).shFont(16.5, 21, relativeTo: .callout).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
         if on {
-          DesignIcon("check", size: 19).foregroundStyle(BQ.brandText)
+          DesignIcon("check", size: 19).foregroundStyle(SH.brandText)
         }
       }
       .padding(.horizontal, 14).frame(minHeight: 52)
-      .background(BQ.surface)
+      .background(SH.surface)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -367,12 +367,12 @@ struct ReviewSheet: View {
           HStack(spacing: 6) {
             SeverityTag(severity: (finding.severity ?? "low").lowercased())
             if let place {
-              Text(verbatim: place).bqFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg2).lineLimit(1)
+              Text(verbatim: place).shFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(SH.fg2).lineLimit(1)
             }
           }
-          Text(FindingSection.inline(finding.title)).bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(open ? nil : 2)
+          Text(FindingSection.inline(finding.title)).shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(open ? nil : 2)
           if open {
-            Text(FindingSection.inline(finding.body)).bqFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+            Text(FindingSection.inline(finding.body)).shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
           }
         }
         .padding(.leading, 12).padding(.vertical, 10)
@@ -381,12 +381,12 @@ struct ReviewSheet: View {
       .buttonStyle(.plain)
       .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
       Button { remove(finding) } label: {
-        DesignIcon("x", size: 17).foregroundStyle(BQ.fg2).frame(width: 44, height: 44)
+        DesignIcon("x", size: 17).foregroundStyle(SH.fg2).frame(width: 44, height: 44)
       }
       .buttonStyle(.plain).padding(.top, 4).accessibilityLabel("Remove from review")
     }
-    .background(BQ.surface)
-    .overlay(alignment: .top) { Rectangle().fill(BQ.line).frame(height: 0.5) }
+    .background(SH.surface)
+    .overlay(alignment: .top) { Rectangle().fill(SH.line).frame(height: 0.5) }
   }
 
   private func send(_ choice: HostingReview, _ message: String) {

@@ -39,7 +39,7 @@
   border: 2px solid light-dark(#b6d4f7, var(--dark-blue-border));
   border-top-color: var(--accent);
   border-radius: 50%;
-  animation: bq-spin 1s linear infinite;
+  animation: sh-spin 1s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) { .agr-spinner { animation: none; } }
 

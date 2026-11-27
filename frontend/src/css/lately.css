@@ -158,7 +158,7 @@
 .lately-thread:hover { background: var(--assistant-selected); }
 .lately-thread.is-reviews > svg,
 .lately-thread.is-questions > svg { color: var(--fg-warning); }
-.lately-thread.is-running > svg { color: var(--fg-link); animation: bq-spin 1.6s linear infinite; }
+.lately-thread.is-running > svg { color: var(--fg-link); animation: sh-spin 1.6s linear infinite; }
 .lately-thread__count { font-variant-numeric: tabular-nums; }
 .lately-thread__label { color: var(--fg-muted); }
 
@@ -247,7 +247,7 @@
 }
 
 .assistant-door__icon { color: var(--fg-muted); }
-.assistant-door__spin { color: var(--fg-link); animation: bq-spin 1.6s linear infinite; }
+.assistant-door__spin { color: var(--fg-link); animation: sh-spin 1.6s linear infinite; }
 .assistant-door__growth { color: var(--fg-success); }
 
 .assistant-door__count {

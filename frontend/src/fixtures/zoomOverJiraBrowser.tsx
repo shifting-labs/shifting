@@ -163,7 +163,7 @@ async function ticketLinksOverThePage(): Promise<void> {
       return element ? `${getComputedStyle(element).borderTopWidth} ${getComputedStyle(element).borderRadius}` : null;
     };
     // The modal can match before its ticket body renders on a busy machine.
-    await until(() => ['.bq-iconbtn', 'textarea'].every(selector => look(ticketLayer(), selector) !== null && look(ticketLayer(), selector) === look(ticketDialog, selector)),
+    await until(() => ['.sh-iconbtn', 'textarea'].every(selector => look(ticketLayer(), selector) !== null && look(ticketLayer(), selector) === look(ticketDialog, selector)),
       'A ticket opened from a link looks like the Jira page ticket');
     const reply = ticketLayer()?.querySelector<HTMLTextAreaElement>('textarea');
     assert(reply !== null && reply !== undefined, 'The ticket layer takes comments');

@@ -411,11 +411,11 @@ function Preview({ item, summary, hover, onOpen, onAcknowledge, onSnooze, onStar
   return (
     <ReferenceCard hover={hover} item={previewItem(item, summary)} body={previewBody(item, description)} actions={<>
       {onStart !== undefined && (
-        <button className="bq-button bq-button--primary" type="button" onClick={onStart}><Play aria-hidden="true" /> Start development</button>
+        <button className="sh-button sh-button--primary" type="button" onClick={onStart}><Play aria-hidden="true" /> Start development</button>
       )}
-      {onAcknowledge !== undefined && <button className="bq-button bq-button--ghost" type="button" onClick={onAcknowledge}><Check aria-hidden="true" /> Ack</button>}
-      {onSnooze !== undefined && <button className="bq-button bq-button--ghost" type="button" onClick={event => onSnooze(event.currentTarget)}><Clock3 aria-hidden="true" /> Snooze</button>}
-      <button className="bq-button bq-button--ghost" type="button" onClick={onOpen}>Open <ArrowUpRight aria-hidden="true" /></button>
+      {onAcknowledge !== undefined && <button className="sh-button sh-button--ghost" type="button" onClick={onAcknowledge}><Check aria-hidden="true" /> Ack</button>}
+      {onSnooze !== undefined && <button className="sh-button sh-button--ghost" type="button" onClick={event => onSnooze(event.currentTarget)}><Clock3 aria-hidden="true" /> Snooze</button>}
+      <button className="sh-button sh-button--ghost" type="button" onClick={onOpen}>Open <ArrowUpRight aria-hidden="true" /></button>
     </>} />
   );
 }

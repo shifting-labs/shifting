@@ -55,7 +55,7 @@ export default function RuleOfferCard({ item, answered, onAnswered }: {
         <span className="assistant-spacer" />
         <button type="button" className="assistant-button" disabled={busy} onClick={() => void answer(null)}>Not now</button>
         <button type="submit" className="assistant-button is-primary" aria-busy={busy} disabled={busy || text.trim() === ''}>
-          {busy && <span className="bq-spinner is-spinning"><LoaderCircle className="agt-spin" size={12} aria-hidden="true" /></span>}
+          {busy && <span className="sh-spinner is-spinning"><LoaderCircle className="agt-spin" size={12} aria-hidden="true" /></span>}
           {busy ? 'Saving…' : 'Save rule'}
         </button>
       </div>

@@ -139,7 +139,7 @@ struct ConversationColumn: View {
     case let .pullRequest(_, ref, title, draft, checks, open): DeliveredPullRequest(ref: ref, title: title, draft: draft, checks: checks, open: open)
     case let .quiet(_, icon, text): QuietLine(icon: icon, text: text)
     case let .card(_, card): card
-    case let .caption(_, text): Text(text).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(Hue.accent.color).padding(.horizontal, 2)
+    case let .caption(_, text): Text(text).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(Hue.accent.color).padding(.horizontal, 2)
     }
   }
 

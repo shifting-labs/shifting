@@ -233,7 +233,7 @@ async function companionArrived(root: ParentNode, motion: ReturnType<typeof cont
 
 async function confirmDismiss(root: ParentNode) {
   button('Dismiss', root).click();
-  await until(() => root.querySelector('.bq-confirm-dialog:modal') !== null, 'Dismiss asks before ending the break');
+  await until(() => root.querySelector('.sh-confirm-dialog:modal') !== null, 'Dismiss asks before ending the break');
   button('End break', root).click();
   await settle();
 }
@@ -329,7 +329,7 @@ export async function run() {
         clock.tick(1000); await settle();
         assert(button('Dismiss', dialog).textContent === 'Dismiss · 0:59', 'The visible countdown starts when the cat locks the app');
         await window.pressEscape();
-        await until(() => view.host.querySelector('.bq-confirm-dialog:modal') !== null, 'Escape asks before ending the break');
+        await until(() => view.host.querySelector('.sh-confirm-dialog:modal') !== null, 'Escape asks before ending the break');
         button('End break', view.host).click(); await settle();
         await companionLeaves(view.host, motion);
         assert(document.activeElement === draft && draft.value === 'Keep this draft.', 'Closing the break returns to the untouched draft');
@@ -533,8 +533,8 @@ export async function run() {
         await companionArrived(view.host, motion);
         animatedArtwork(view.host);
         button('Dismiss', view.host).click(); await settle();
-        await until(() => view.host.querySelector('.bq-confirm-dialog:modal') !== null, 'Dismiss opens a confirmation');
-        const confirmation = element<HTMLDialogElement>('.bq-confirm-dialog', view.host);
+        await until(() => view.host.querySelector('.sh-confirm-dialog:modal') !== null, 'Dismiss opens a confirmation');
+        const confirmation = element<HTMLDialogElement>('.sh-confirm-dialog', view.host);
         assert(confirmation.textContent?.includes('End your break?') && document.activeElement === button('Keep taking a break', confirmation),
           'The confirmation describes ending the break and focuses the safe choice');
         const confirmationTimer = element('[role="timer"]', confirmation);
@@ -542,11 +542,11 @@ export async function run() {
         clock.tick(1000); await settle();
         assert(element('[role="timer"]', confirmation).textContent === '0:59', 'The visible confirmation countdown continues while dismissal is awaiting confirmation');
         button('Keep taking a break', confirmation).click(); await settle();
-        assert(view.host.querySelector('.bq-confirm-dialog') === null && element<HTMLDialogElement>('.focus-break', view.host).matches(':modal'),
+        assert(view.host.querySelector('.sh-confirm-dialog') === null && element<HTMLDialogElement>('.focus-break', view.host).matches(':modal'),
           'Canceling the confirmation leaves the current break locked');
         assert(document.activeElement === button('Dismiss', view.host), 'Canceling returns focus to Dismiss');
         button('Dismiss', view.host).click(); await settle();
-        await until(() => view.host.querySelector('.bq-confirm-dialog:modal') !== null, 'The confirmation can be opened again');
+        await until(() => view.host.querySelector('.sh-confirm-dialog:modal') !== null, 'The confirmation can be opened again');
         clock.tick(59_000); await settle();
         await companionLeaves(view.host, motion);
         assert(view.host.querySelector('dialog') === null && view.host.textContent?.includes('15:00 remaining'),
@@ -595,12 +595,12 @@ export async function run() {
         assert(element('.windows-update__progress', dialog).textContent === '50% complete', 'Update progress follows the actual break countdown');
         assert(button('Dismiss', dialog).textContent === 'Dismiss · 0:30', 'The visible update countdown follows the same break timer');
         await window.pressEscape();
-        await until(() => view.host.querySelector('.bq-confirm-dialog:modal') !== null, 'Escape asks before ending an update break');
-        assert(element('[role="timer"]', element('.bq-confirm-dialog', view.host)).textContent === '0:30', 'The confirmation shows the remaining break time');
+        await until(() => view.host.querySelector('.sh-confirm-dialog:modal') !== null, 'Escape asks before ending an update break');
+        assert(element('[role="timer"]', element('.sh-confirm-dialog', view.host)).textContent === '0:30', 'The confirmation shows the remaining break time');
         button('Keep taking a break', view.host).click(); await settle();
         assert(dialog.matches(':modal') && element('.windows-update__progress', dialog).textContent === '50% complete', 'Keeping the break preserves its progress and lock');
         await window.pressEscape();
-        await until(() => view.host.querySelector('.bq-confirm-dialog:modal') !== null, 'The update break can be dismissed after keeping it');
+        await until(() => view.host.querySelector('.sh-confirm-dialog:modal') !== null, 'The update break can be dismissed after keeping it');
         button('End break', view.host).click();
         await until(() => view.host.querySelector('dialog') === null, 'Ending an update break returns immediately');
         assert(document.activeElement === draft && draft.value === 'Keep this draft.' && view.host.textContent?.includes('15:00 remaining'),
@@ -705,9 +705,9 @@ export async function run() {
           motion.media.frame(video, CAT_REST_SECONDS); await settle();
           assert(companionPhase(view.host) === 'resting' && !video.paused, 'The resting cat keeps breathing while dismissal is available');
           await window.pressEscape(); await settle();
-          await until(() => view.host.querySelector('.bq-confirm-dialog:modal') !== null, 'The first Escape asks to end the break');
+          await until(() => view.host.querySelector('.sh-confirm-dialog:modal') !== null, 'The first Escape asks to end the break');
           await window.pressEscape(); await settle();
-          assert(view.host.querySelector('.bq-confirm-dialog') === null && element<HTMLDialogElement>('.focus-break', view.host).matches(':modal'),
+          assert(view.host.querySelector('.sh-confirm-dialog') === null && element<HTMLDialogElement>('.focus-break', view.host).matches(':modal'),
             'Escape in the confirmation cancels dismissal without unlocking the break');
           await confirmDismiss(view.host);
           assert(companionPhase(view.host) === 'leaving' && video.paused && motion.media.state(video).callbacks.size === 0 && !leaveVideo.paused,

@@ -25,17 +25,17 @@ struct ChatsDrawer: View {
     GeometryReader { proxy in
       // The footer sits 30 points above the screen's bottom edge, inside the home indicator's area.
       ZStack(alignment: .leading) {
-        BQ.scrim.opacity(shown ? 1 : 0).ignoresSafeArea().onTapGesture(perform: close)
+        SH.scrim.opacity(shown ? 1 : 0).ignoresSafeArea().onTapGesture(perform: close)
           .accessibilityLabel("Close menu").accessibilityAddTraits(.isButton)
         VStack(alignment: .leading, spacing: 0) {
           HStack(spacing: 10) {
-            Text("Shifting").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+            Text("Shifting").shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
             Button(action: close) {
-              DesignIcon("x", size: 19).foregroundStyle(BQ.fg).frame(width: 44, height: 44).background(BQ.pill, in: Circle())
+              DesignIcon("x", size: 19).foregroundStyle(SH.fg).frame(width: 44, height: 44).background(SH.pill, in: Circle())
             }
             .buttonStyle(.plain).accessibilityLabel("Close menu")
           }
-          .padding(.leading, 20).padding(.trailing, 12).padding(.bottom, 8).padding(.top, -BQ.headerLift)
+          .padding(.leading, 20).padding(.trailing, 12).padding(.bottom, 8).padding(.top, -SH.headerLift)
           Button {
             shell.select(.assistant)
             shell.assistantPath = NavigationPath()
@@ -43,23 +43,23 @@ struct ChatsDrawer: View {
           } label: {
             HStack(spacing: 14) {
               DesignIcon("square-pen", size: 21)
-              Text("New chat").bqFont(17, 22)
+              Text("New chat").shFont(17, 22)
               Spacer()
             }
-            .foregroundStyle(BQ.fg).padding(.horizontal, 12).frame(minHeight: 48)
-            .background(shell.area == .assistant && shell.openChat == nil ? BQ.pill : .clear, in: RoundedRectangle(cornerRadius: 12))
+            .foregroundStyle(SH.fg).padding(.horizontal, 12).frame(minHeight: 48)
+            .background(shell.area == .assistant && shell.openChat == nil ? SH.pill : .clear, in: RoundedRectangle(cornerRadius: 12))
             .contentShape(Rectangle())
           }
           .buttonStyle(.plain).padding(.horizontal, 10).padding(.bottom, 8)
-          Rectangle().fill(BQ.sep).frame(height: 0.5).padding(.horizontal, 20)
+          Rectangle().fill(SH.sep).frame(height: 0.5).padding(.horizontal, 20)
           ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
               let days = Self.days(chats(feed))
               if days.isEmpty {
-                Text("No chats yet").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.horizontal, 12).padding(.vertical, 16)
+                Text("No chats yet").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).padding(.horizontal, 12).padding(.vertical, 16)
               }
               ForEach(days, id: \.title) { day in
-                Text(day.title).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+                Text(day.title).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2)
                   .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
                 ForEach(day.chats, id: \.route) { chat in
                   Button {
@@ -68,11 +68,11 @@ struct ChatsDrawer: View {
                     close()
                   } label: {
                     HStack(spacing: 10) {
-                      Text(chat.title).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                      Text(chat.title).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                       DesignIcon(chat.mac.icon, size: 15).foregroundStyle(chat.mac.color)
                     }
                     .padding(.horizontal, 12).frame(minHeight: 44)
-                    .background(shell.openChat == chat.route ? BQ.pill : .clear, in: RoundedRectangle(cornerRadius: 12))
+                    .background(shell.openChat == chat.route ? SH.pill : .clear, in: RoundedRectangle(cornerRadius: 12))
                     .contentShape(Rectangle())
                   }
                   .buttonStyle(.plain)
@@ -89,17 +89,17 @@ struct ChatsDrawer: View {
                 Text(mac.name)
                 Circle().fill(mac.dot).frame(width: 7, height: 7)
               }
-              .bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+              .shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
             }
           }
           .padding(.horizontal, 22).padding(.top, 10)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+          .overlay(alignment: .top) { Rectangle().fill(SH.sep).frame(height: 0.5) }
         }
         .padding(.bottom, 30)
         .frame(width: proxy.size.width * 0.84)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background { Rectangle().fill(BQ.page).shadow(color: .black.opacity(0.18), radius: 15, x: 8).ignoresSafeArea() }
+        .background { Rectangle().fill(SH.page).shadow(color: .black.opacity(0.18), radius: 15, x: 8).ignoresSafeArea() }
         .ignoresSafeArea(.container, edges: .bottom)
         .offset(x: shown ? 0 : -proxy.size.width)
         .accessibilityAddTraits(.isModal)

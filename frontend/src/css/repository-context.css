@@ -26,7 +26,7 @@
 .rcp-spacer { flex: 1; }
 .rcp-sep { color: light-dark(#b6bcc4, var(--dark-disabled)); }
 .rcp-spin { display: inline-block; flex: none; border: 2px solid light-dark(#b6d4f7, var(--dark-blue-border)); border-top-color: var(--fg-link); border-radius: 50%; box-sizing: border-box;
-  animation: bq-spin 1s linear infinite; }
+  animation: sh-spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .rcp-spin { animation-duration: 3s; } }
 
 .rcp-tone--gray { --tone-fg: var(--fg-muted); --tone-bg: light-dark(#f0f1f3, var(--dark-subtle)); }

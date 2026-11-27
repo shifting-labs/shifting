@@ -185,7 +185,7 @@ struct SubjectKey: View {
           Avatar(repository: subject.repository, login: author, size: 16)
         }
       }
-      .bqFont(13.5, 18, weight: .medium, relativeTo: .footnote).foregroundStyle(BQ.brandText)
+      .shFont(13.5, 18, weight: .medium, relativeTo: .footnote).foregroundStyle(SH.brandText)
       .frame(minHeight: 44, alignment: .leading)
       .contentShape(Rectangle())
     }
@@ -216,9 +216,9 @@ struct SizeBox: View {
   let size: String
 
   var body: some View {
-    Text(size).bqFont(11.5, 18, weight: .semibold, relativeTo: .caption2).foregroundStyle(BQ.fg2)
+    Text(size).shFont(11.5, 18, weight: .semibold, relativeTo: .caption2).foregroundStyle(SH.fg2)
       .padding(.horizontal, 5).frame(minWidth: 22, minHeight: 20)
-      .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(BQ.color(0xD0D7DE, 0x4A515C), lineWidth: 1) }
+      .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(SH.color(0xD0D7DE, 0x4A515C), lineWidth: 1) }
       .fixedSize()
       .accessibilityLabel(String(localized: "Size \(size)"))
   }
@@ -237,13 +237,13 @@ struct TimerRing: View {
       let hue: Hue = left < 120 ? .red : .amber
       HStack(spacing: 5) {
         ZStack {
-          Circle().stroke(BQ.line, lineWidth: 3)
+          Circle().stroke(SH.line, lineWidth: 3)
           Circle().trim(from: 0, to: max(0, min(1, left / 900))).stroke(hue.color, style: StrokeStyle(lineWidth: 3)).rotationEffect(.degrees(-90))
         }
         .frame(width: 11, height: 11).padding(1.5)
         Text(Self.text(left)).monospacedDigit()
       }
-      .bqFont(13, 17, weight: .medium, relativeTo: .footnote).foregroundStyle(hue.color)
+      .shFont(13, 17, weight: .medium, relativeTo: .footnote).foregroundStyle(hue.color)
       .fixedSize()
       .accessibilityElement(children: .ignore).accessibilityLabel(Self.spoken(left))
     }
@@ -272,18 +272,18 @@ struct LinkChip: View {
     Button(action: tap) {
       HStack(spacing: 5) {
         DesignIcon(look.icon, size: 14).foregroundStyle(look.hue.color)
-        KeyText(key: subject.ref).fontWeight(.medium).foregroundStyle(BQ.brandText).layoutPriority(1)
+        KeyText(key: subject.ref).fontWeight(.medium).foregroundStyle(SH.brandText).layoutPriority(1)
         if let title = subject.chipTitle {
-          Text(title).lineLimit(1).truncationMode(.tail).foregroundStyle(BQ.fg2)
+          Text(title).lineLimit(1).truncationMode(.tail).foregroundStyle(SH.fg2)
         }
         if let author = subject.author, subject.kind == .pullRequest || subject.kind == .issue {
           Avatar(repository: subject.repository, login: author, size: 18).padding(.trailing, -4)
         }
       }
-      .bqFont(13.5, 18, relativeTo: .footnote)
+      .shFont(13.5, 18, relativeTo: .footnote)
       .padding(.leading, 8).padding(.trailing, 10).frame(height: 32)
-      .background(BQ.surface, in: Capsule())
-      .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+      .background(SH.surface, in: Capsule())
+      .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
       .padding(.vertical, 6).contentShape(Rectangle()).padding(.vertical, -6)
     }
     .buttonStyle(PressedFade())

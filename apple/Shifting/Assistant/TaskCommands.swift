@@ -164,16 +164,16 @@ struct TaskCommandSuggestions: View {
   /// The design's panel: a quiet header, then rows of a tinted tile, a title and one line of description; five rows at most.
   private func panel(_ title: String, options: [Option]) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text(title).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+      Text(title).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2)
         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4)
       ForEach(Array(options.prefix(5)), id: \.text) { option in
         Button { pick(option.text) } label: { row(option) }
           .buttonStyle(.plain)
-          .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+          .overlay(alignment: .top) { Rectangle().fill(SH.sep).frame(height: 0.5) }
       }
     }
-    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 18))
-    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(BQ.line, lineWidth: 1) }
+    .background(SH.surface, in: RoundedRectangle(cornerRadius: 18))
+    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(SH.line, lineWidth: 1) }
     .clipShape(RoundedRectangle(cornerRadius: 18))
     .shadow(color: .black.opacity(0.14), radius: 14, y: 8)
     .padding(.horizontal, 4)
@@ -188,12 +188,12 @@ struct TaskCommandSuggestions: View {
 
   private func row(_ option: Option) -> some View {
     HStack(spacing: 12) {
-      DesignIcon(option.icon, size: 17).foregroundStyle(BQ.brandText)
-        .frame(width: 32, height: 32).background(BQ.pill, in: RoundedRectangle(cornerRadius: 9))
+      DesignIcon(option.icon, size: 17).foregroundStyle(SH.brandText)
+        .frame(width: 32, height: 32).background(SH.pill, in: RoundedRectangle(cornerRadius: 9))
       VStack(alignment: .leading, spacing: 0) {
-        Text(verbatim: option.title).bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.fg).lineLimit(1)
+        Text(verbatim: option.title).shFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(SH.fg).lineLimit(1)
         if let detail = option.detail {
-          Text(detail).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).lineLimit(1)
+          Text(detail).shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).lineLimit(1)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -226,11 +226,11 @@ struct ItemSuggestions: View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 8) {
         Text("Merged pull requests")
-          .fontWeight(.semibold).foregroundStyle(BQ.fg).layoutPriority(1)
+          .fontWeight(.semibold).foregroundStyle(SH.fg).layoutPriority(1)
         Spacer(minLength: 0)
-        Text("Search by title or number").foregroundStyle(BQ.fg2)
+        Text("Search by title or number").foregroundStyle(SH.fg2)
       }
-      .bqFont(13, 18, relativeTo: .footnote).lineLimit(1)
+      .shFont(13, 18, relativeTo: .footnote).lineLimit(1)
       .padding(.horizontal, 14).padding(.vertical, 10)
       if let found, found.key == key {
         if found.items.isEmpty {
@@ -239,13 +239,13 @@ struct ItemSuggestions: View {
         ForEach(found.items.prefix(6), id: \.number) { item in
           Button { pick(ItemSuggestions.label(title: item.title, number: item.number)) } label: {
             VStack(alignment: .leading, spacing: 1) {
-              Text(item.title).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1)
-              Text(verbatim: "#\(item.number) · \(item.author)").bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).lineLimit(1)
+              Text(item.title).shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(1)
+              Text(verbatim: "#\(item.number) · \(item.author)").shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).lineLimit(1)
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .padding(.horizontal, 14).padding(.vertical, 6)
             .contentShape(Rectangle())
-            .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5).padding(.leading, 14) }
+            .overlay(alignment: .top) { Rectangle().fill(SH.sep).frame(height: 0.5).padding(.leading, 14) }
           }
           .buttonStyle(.plain)
         }
@@ -253,21 +253,21 @@ struct ItemSuggestions: View {
         note(failed.text)
       } else {
         HStack(spacing: 8) {
-          Spinner(size: 14, color: BQ.fg2)
+          Spinner(size: 14, color: SH.fg2)
           Text("Searching…")
         }
-        .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+        .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
         .padding(.horizontal, 14).padding(.bottom, 10)
       }
     }
-    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 18))
-    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(BQ.line, lineWidth: 1) }
+    .background(SH.surface, in: RoundedRectangle(cornerRadius: 18))
+    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(SH.line, lineWidth: 1) }
     .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
     .task(id: key) { await load(key) }
   }
 
   private func note(_ text: String) -> some View {
-    Text(text).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+    Text(text).shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
       .padding(.horizontal, 14).padding(.bottom, 10)
   }
 

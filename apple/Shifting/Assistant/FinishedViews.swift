@@ -33,7 +33,7 @@ struct FinishedTab: View {
         if home.work.count > 3 {
           Button { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { all.toggle() } } label: {
             Text(all ? String(localized: "Show fewer") : String(localized: "Show all \(home.work.count)"))
-              .bqFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.brandText)
+              .shFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.brandText)
               .padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
           }
           .buttonStyle(.plain)
@@ -59,7 +59,7 @@ struct FinishedTab: View {
 
   private func group(_ title: String, rows: [Row]) -> some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(title).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+      Text(title).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2)
         .padding(.horizontal, 2).padding(.top, 6).padding(.bottom, 2)
         .accessibilityAddTraits(.isHeader)
       VStack(spacing: 0) {
@@ -76,12 +76,12 @@ struct FinishedTab: View {
                 DesignIcon(row.icon, size: 15).foregroundStyle(row.hue.color)
                   .frame(width: 28, height: 28).background(row.hue.tint(0.18), in: RoundedRectangle(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 0) {
-                  (Text(row.outcome).foregroundStyle(BQ.fg) + Text(verbatim: " ") + Text(row.title).foregroundStyle(BQ.fg2))
-                    .bqFont(15, 20, relativeTo: .subheadline).lineLimit(1).truncationMode(.tail)
-                  Text(row.sub).bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.tail)
+                  (Text(row.outcome).foregroundStyle(SH.fg) + Text(verbatim: " ") + Text(row.title).foregroundStyle(SH.fg2))
+                    .shFont(15, 20, relativeTo: .subheadline).lineLimit(1).truncationMode(.tail)
+                  Text(row.sub).shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2).lineLimit(1).truncationMode(.tail)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(row.when).bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2).fixedSize()
+                Text(row.when).shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2).fixedSize()
               }
               .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
             }
@@ -94,13 +94,13 @@ struct FinishedTab: View {
           }
           .overlay(alignment: .top) {
             if index > 0 {
-              Rectangle().fill(BQ.sep).frame(height: 0.5)
+              Rectangle().fill(SH.sep).frame(height: 0.5)
             }
           }
         }
       }
-      .background(BQ.surface, in: RoundedRectangle(cornerRadius: 16))
-      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(BQ.line, lineWidth: 1) }
+      .background(SH.surface, in: RoundedRectangle(cornerRadius: 16))
+      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.line, lineWidth: 1) }
       .clipShape(RoundedRectangle(cornerRadius: 16))
     }
   }
@@ -159,12 +159,12 @@ struct YourDayCard: View {
     let rated = worth ?? day.worth
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 8) {
-        DesignIcon("calendar-check", size: 15).foregroundStyle(BQ.fg)
-          .frame(width: 28, height: 28).background(BQ.pill, in: RoundedRectangle(cornerRadius: 8))
-        Text("Your day").bqFont(16, 21, weight: .medium, relativeTo: .callout).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
-        Text(Self.date(day.day)).bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        DesignIcon("calendar-check", size: 15).foregroundStyle(SH.fg)
+          .frame(width: 28, height: 28).background(SH.pill, in: RoundedRectangle(cornerRadius: 8))
+        Text("Your day").shFont(16, 21, weight: .medium, relativeTo: .callout).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
+        Text(Self.date(day.day)).shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
       }
-      Text(day.verdict).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+      Text(day.verdict).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
       if !day.finished.isEmpty {
         lines(String(localized: "Finished"), day.finished)
       }
@@ -177,34 +177,34 @@ struct YourDayCard: View {
             DesignIcon("copy", size: 15)
             Text("Copy stand-up")
           }
-          .bqFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+          .shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         Spacer(minLength: 0)
-        Text("Worth it?").bqFont(14, 18, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+        Text("Worth it?").shFont(14, 18, relativeTo: .subheadline).foregroundStyle(SH.fg2)
         rate(up: true, rated: rated)
         rate(up: false, rated: rated)
       }
       .padding(.leading, -8).padding(.trailing, -6)
       if !day.open.isEmpty {
-        Text("Kept for tomorrow").bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-          .frame(maxWidth: .infinity, minHeight: 44).background(BQ.pill, in: Capsule())
+        Text("Kept for tomorrow").shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg)
+          .frame(maxWidth: .infinity, minHeight: 44).background(SH.pill, in: Capsule())
           .accessibilityAddTraits(.isStaticText)
       }
     }
     .padding(12)
-    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 18))
-    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(BQ.line, lineWidth: 1) }
+    .background(SH.surface, in: RoundedRectangle(cornerRadius: 18))
+    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(SH.line, lineWidth: 1) }
   }
 
   private func lines(_ title: String, _ lines: [HomeYourDay.Line]) -> some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(title).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+      Text(title).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
       ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
         let look = Self.look(line.kind)
         HStack(alignment: .top, spacing: 8) {
           DesignIcon(look.0, size: 15).foregroundStyle(look.1.color).padding(.top, 2)
-          Text(line.key.map { "\(line.text) · \($0)" } ?? line.text).bqFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+          Text(line.key.map { "\(line.text) · \($0)" } ?? line.text).shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
       }
@@ -218,7 +218,7 @@ struct YourDayCard: View {
       worth = .some(next)
       actions.send(card: item.value.id, option: next.map { $0 ? "worth.up" : "worth.down" } ?? "worth.clear", mac: item.mac)
     } label: {
-      DesignIcon(up ? "thumbs-up" : "thumbs-down", size: 18).foregroundStyle(pressed ? (up ? Hue.green.color : Hue.red.color) : BQ.fg2)
+      DesignIcon(up ? "thumbs-up" : "thumbs-down", size: 18).foregroundStyle(pressed ? (up ? Hue.green.color : Hue.red.color) : SH.fg2)
         .frame(width: 44, height: 44).contentShape(Rectangle())
     }
     .buttonStyle(.plain)

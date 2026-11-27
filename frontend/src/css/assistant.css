@@ -372,7 +372,7 @@
   border: 1.8px solid var(--assistant-line);
   border-top-color: var(--fg-link);
   border-radius: 50%;
-  animation: bq-spin 1s linear infinite;
+  animation: sh-spin 1s linear infinite;
 }
 
 /*
@@ -1455,7 +1455,7 @@
   color: var(--fg-link);
 }
 
-.assistant-fold__icon { animation: bq-spin 1.6s linear infinite; }
+.assistant-fold__icon { animation: sh-spin 1.6s linear infinite; }
 
 /* The landing once nothing waits on the user: one quiet line, lined up with the folds. */
 .assistant-clear {
@@ -1938,7 +1938,7 @@
 .assistant-item-card__refusal > button { flex: none; margin-top: -3px; }
 
 /* A card's own buttons, always in view: borderless text buttons, as a card's secondary actions are. */
-.bq-button.assistant-card-button {
+.sh-button.assistant-card-button {
   height: 22px;
   padding: 0 8px;
   gap: 5px;
@@ -1946,13 +1946,13 @@
   font-weight: 400;
 }
 
-.bq-button.assistant-card-button svg {
+.sh-button.assistant-card-button svg {
   width: 12px;
   height: 12px;
 }
 
-.bq-button.assistant-card-button.is-danger { color: var(--fg-danger); }
-.bq-button.assistant-card-button.is-danger:hover:not(:disabled) { background: var(--bg-danger); }
+.sh-button.assistant-card-button.is-danger { color: var(--fg-danger); }
+.sh-button.assistant-card-button.is-danger:hover:not(:disabled) { background: var(--bg-danger); }
 
 /* A new GitHub issue the assistant drafted: the user edits it, and only their click creates it. */
 .assistant-draft {
@@ -2095,7 +2095,7 @@
 }
 
 /* Open work item is a secondary action beside Create issue: a borderless text button. */
-.bq-button.assistant-draft__open {
+.sh-button.assistant-draft__open {
   height: 28px;
   padding: 0 12px;
   font-size: 12.5px;
@@ -2536,7 +2536,7 @@
 .dock-work__type.is-jira { color: var(--fg-link); }
 .dock-work__type.is-local { color: var(--fg-purple); }
 .dock-work__type.is-running { color: var(--fg-link); }
-.dock-work__spin { animation: bq-spin 1.6s linear infinite; }
+.dock-work__spin { animation: sh-spin 1.6s linear infinite; }
 .dock-work__main { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .dock-work__line { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .dock-work__title { min-width: 0; flex: 0 1 auto; overflow: hidden; font-size: 13px; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
@@ -2618,7 +2618,7 @@
 .dock-run__step.is-done .dock-run__line { background: color-mix(in oklab, var(--fg-success) 45%, var(--assistant-line)); }
 .dock-run__step-text { min-width: 0; padding: 0 0 10px; font-size: 13px; line-height: 19px; }
 .dock-run__step.is-done .dock-run__step-icon { color: var(--fg-success); }
-.dock-run__step.is-running .dock-run__step-icon { color: var(--fg-link); animation: bq-spin 1.6s linear infinite; }
+.dock-run__step.is-running .dock-run__step-icon { color: var(--fg-link); animation: sh-spin 1.6s linear infinite; }
 .dock-run__step.is-pending .dock-run__step-icon { color: var(--fg-dim); }
 .dock-run__step.is-pending .dock-run__step-text { color: var(--fg-muted); }
 

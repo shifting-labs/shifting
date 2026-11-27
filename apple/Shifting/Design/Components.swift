@@ -19,47 +19,47 @@ enum CardTone {
 
   var base: Color {
     switch self {
-    case .decision: BQ.color(0xFFFDF6, 0x2A2820)
-    case .running: BQ.color(0xF8FBFF, 0x262C36)
-    case .result: BQ.color(0xF7FCF8, 0x25302A)
-    case .neutral: BQ.color(0xF6F8FA, 0x24272E)
+    case .decision: SH.color(0xFFFDF6, 0x2A2820)
+    case .running: SH.color(0xF8FBFF, 0x262C36)
+    case .result: SH.color(0xF7FCF8, 0x25302A)
+    case .neutral: SH.color(0xF6F8FA, 0x24272E)
     }
   }
 
   var glow: Color {
     switch self {
-    case .decision: BQ.color(0xD4A72C, 0.18, 0xEAC479, 0.13)
-    case .running: BQ.color(0x0969DA, 0.11, 0x80B6FF, 0.11)
-    case .result: BQ.color(0x1A7F37, 0.11, 0x7DCE96, 0.10)
+    case .decision: SH.color(0xD4A72C, 0.18, 0xEAC479, 0.13)
+    case .running: SH.color(0x0969DA, 0.11, 0x80B6FF, 0.11)
+    case .result: SH.color(0x1A7F37, 0.11, 0x7DCE96, 0.10)
     case .neutral: .clear
     }
   }
 
   var border: Color {
     switch self {
-    case .decision: BQ.color(0xEFE2B8, 0x4A4230)
-    case .running: BQ.color(0xD6E4F5, 0x3A4A63)
-    case .result: BQ.color(0xD3EAD9, 0x38503F)
-    case .neutral: BQ.line
+    case .decision: SH.color(0xEFE2B8, 0x4A4230)
+    case .running: SH.color(0xD6E4F5, 0x3A4A63)
+    case .result: SH.color(0xD3EAD9, 0x38503F)
+    case .neutral: SH.line
     }
   }
 
   var tile: Color {
     switch self {
-    case .decision: BQ.color(0xFBEFC9, 0x463C22)
-    case .running: BQ.color(0xDCEBFD, 0x2B3D58)
-    case .result: BQ.color(0xD9F2DF, 0x2C4434)
-    case .neutral: BQ.pill
+    case .decision: SH.color(0xFBEFC9, 0x463C22)
+    case .running: SH.color(0xDCEBFD, 0x2B3D58)
+    case .result: SH.color(0xD9F2DF, 0x2C4434)
+    case .neutral: SH.pill
     }
   }
 }
 
 /// The design's card, its rows 10 apart: tinted by its tone, or plain with a 3-point state strip at the left.
-struct BQCard<Content: View>: View {
+struct SHCard<Content: View>: View {
   var strip: Color?
   var tone: CardTone?
   var border: Color?
-  var background: Color = BQ.surface
+  var background: Color = SH.surface
   @ViewBuilder var content: Content
 
   var body: some View {
@@ -76,7 +76,7 @@ struct BQCard<Content: View>: View {
           shape.fill(background)
         }
       }
-      .overlay { shape.strokeBorder(border ?? tone?.border ?? BQ.line, lineWidth: 1) }
+      .overlay { shape.strokeBorder(border ?? tone?.border ?? SH.line, lineWidth: 1) }
       .overlay(alignment: .leading) {
         if let strip, tone == nil {
           RoundedRectangle(cornerRadius: 2).fill(strip).frame(width: 3).padding(.vertical, 16).padding(.leading, 7)
@@ -111,11 +111,11 @@ struct CardHead: View {
           do { try await Task.sleep(for: .seconds(7.8)) } catch { return }
           dim = false
         }
-      Text(title).bqTitle().foregroundStyle(BQ.fg).lineLimit(2).padding(.top, 4)
+      Text(title).shTitle().foregroundStyle(SH.fg).lineLimit(2).padding(.top, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
       if let open {
         Button(action: open) { DesignIcon("chevron-right", size: 18).frame(width: 32, height: 32) }
-          .buttonStyle(.plain).foregroundStyle(BQ.fg3).padding(.trailing, -6)
+          .buttonStyle(.plain).foregroundStyle(SH.fg3).padding(.trailing, -6)
           .accessibilityLabel(openLabel)
       }
     }
@@ -141,12 +141,12 @@ struct CardKicker: View {
           DesignIcon(icon, size: 16)
         }
       }.foregroundStyle(color)
-      Text(text).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(color)
+      Text(text).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(color)
       Spacer(minLength: 0)
       side
       if let open {
         Button(action: open) { DesignIcon("chevron-right", size: 18).frame(width: 32, height: 32) }
-          .buttonStyle(.plain).foregroundStyle(BQ.fg3).padding(.vertical, -4).padding(.trailing, -6)
+          .buttonStyle(.plain).foregroundStyle(SH.fg3).padding(.vertical, -4).padding(.trailing, -6)
           .accessibilityLabel(openLabel)
       }
     }
@@ -159,23 +159,23 @@ enum Tone {
 
   var foreground: Color {
     switch self {
-    case .neutral: BQ.fg2
-    case .info: BQ.info
-    case .ok: BQ.ok
-    case .warn: BQ.warn
-    case .bad: BQ.bad
-    case .brand: BQ.brandText
+    case .neutral: SH.fg2
+    case .info: SH.info
+    case .ok: SH.ok
+    case .warn: SH.warn
+    case .bad: SH.bad
+    case .brand: SH.brandText
     }
   }
 
   var background: Color {
     switch self {
-    case .neutral: BQ.pill
-    case .info: BQ.infoTint
-    case .ok: BQ.okTint
-    case .warn: BQ.warnTint
-    case .bad: BQ.badTint
-    case .brand: BQ.brandTint
+    case .neutral: SH.pill
+    case .info: SH.infoTint
+    case .ok: SH.okTint
+    case .warn: SH.warnTint
+    case .bad: SH.badTint
+    case .brand: SH.brandTint
     }
   }
 }
@@ -220,7 +220,7 @@ struct StatusChip: View {
       } else if let icon {
         DesignIcon(icon, size: 13)
       }
-      Text(text).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).monospacedDigit().lineLimit(1)
+      Text(text).shFont(13, 18, weight: .semibold, relativeTo: .footnote).monospacedDigit().lineLimit(1)
     }
     .foregroundStyle(tone.foreground)
     .padding(.horizontal, 9)
@@ -231,7 +231,7 @@ struct StatusChip: View {
 }
 
 /// The design's card and sheet buttons: brand fill, raised outline, or outlined red.
-struct BQButtonStyle: ButtonStyle {
+struct SHButtonStyle: ButtonStyle {
   enum Kind { case primary, secondary, destructive, outline, tinted, quiet, onTint }
 
   var kind: Kind = .secondary
@@ -242,7 +242,7 @@ struct BQButtonStyle: ButtonStyle {
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .bqFont(size, size + 5, weight: .semibold, relativeTo: .subheadline)
+      .shFont(size, size + 5, weight: .semibold, relativeTo: .subheadline)
       .multilineTextAlignment(.center)
       .foregroundStyle(foreground)
       .padding(.horizontal, 16)
@@ -250,7 +250,7 @@ struct BQButtonStyle: ButtonStyle {
       .background(background, in: Capsule())
       .overlay {
         if kind == .secondary || kind == .destructive {
-          Capsule().strokeBorder(BQ.line, lineWidth: 1)
+          Capsule().strokeBorder(SH.line, lineWidth: 1)
         }
       }
       .opacity(configuration.isPressed ? 0.7 : 1)
@@ -259,23 +259,23 @@ struct BQButtonStyle: ButtonStyle {
   }
 
   private var foreground: Color {
-    guard isEnabled else { return BQ.fg3 }
+    guard isEnabled else { return SH.fg3 }
     return switch kind {
     case .primary: .white
-    case .secondary, .quiet, .onTint, .outline: BQ.fg
-    case .destructive: BQ.bad
-    case .tinted: BQ.brandText
+    case .secondary, .quiet, .onTint, .outline: SH.fg
+    case .destructive: SH.bad
+    case .tinted: SH.brandText
     }
   }
 
   private var background: Color {
-    guard isEnabled else { return BQ.pill }
+    guard isEnabled else { return SH.pill }
     return switch kind {
-    case .primary: BQ.brand
-    case .secondary: BQ.raised
+    case .primary: SH.brand
+    case .secondary: SH.raised
     case .destructive, .outline: .clear
-    case .tinted, .quiet: BQ.pill
-    case .onTint: BQ.surface
+    case .tinted, .quiet: SH.pill
+    case .onTint: SH.surface
     }
   }
 }
@@ -286,12 +286,12 @@ struct ChoiceButtonStyle: ButtonStyle {
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .bqFont(16, 21, weight: .medium, relativeTo: .callout)
-      .foregroundStyle(selected ? BQ.brandText : BQ.fg)
+      .shFont(16, 21, weight: .medium, relativeTo: .callout)
+      .foregroundStyle(selected ? SH.brandText : SH.fg)
       .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
       .padding(.horizontal, 14)
-      .background(selected ? BQ.brandTint : BQ.raised, in: RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? BQ.brand : BQ.line, lineWidth: 1) }
+      .background(selected ? SH.brandTint : SH.raised, in: RoundedRectangle(cornerRadius: 14))
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? SH.brand : SH.line, lineWidth: 1) }
       .opacity(configuration.isPressed ? 0.7 : 1)
       .contentShape(RoundedRectangle(cornerRadius: 14))
   }
@@ -304,9 +304,9 @@ struct SectionHeader: View {
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
-      Text(title).bqFont(22, 28, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
+      Text(title).shFont(22, 28, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg)
       if let count {
-        Text(String(count)).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+        Text(String(count)).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
       }
       Spacer(minLength: 0)
     }
@@ -327,16 +327,16 @@ struct GroupedSection<Content: View>: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       if let header {
-        Text(header.uppercased()).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        Text(header.uppercased()).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2)
           .padding(.horizontal, 16).padding(.top, 6).accessibilityAddTraits(.isHeader)
       }
       // Each row draws its separator above itself; the first one sits outside the clip.
       VStack(spacing: 0) { content }
         .padding(.top, -0.5)
-        .background(BQ.page)
+        .background(SH.page)
         .clipShape(RoundedRectangle(cornerRadius: 14))
       if let footer {
-        Text(footer).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 16)
+        Text(footer).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).padding(.horizontal, 16)
       }
     }
   }
@@ -357,7 +357,7 @@ struct IconTile: View {
 struct GroupedRow<Leading: View, Trailing: View>: View {
   let title: String
   var subtitle: String?
-  var subtitleColor: Color = BQ.fg2
+  var subtitleColor: Color = SH.fg2
   var value: String?
   var chevron = false
   @ViewBuilder var leading: Leading
@@ -367,18 +367,18 @@ struct GroupedRow<Leading: View, Trailing: View>: View {
     HStack(spacing: 12) {
       leading
       VStack(alignment: .leading, spacing: 1) {
-        Text(title).bqFont(17, 22).foregroundStyle(BQ.fg)
+        Text(title).shFont(17, 22).foregroundStyle(SH.fg)
         if let subtitle {
-          Text(subtitle).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(subtitleColor)
+          Text(subtitle).shFont(13, 18, relativeTo: .footnote).foregroundStyle(subtitleColor)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       if let value {
-        Text(value).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2).multilineTextAlignment(.trailing)
+        Text(value).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2).multilineTextAlignment(.trailing)
       }
       trailing
       if chevron {
-        DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
+        DesignIcon("chevron-right", size: 17).foregroundStyle(SH.fg3)
       }
     }
     .padding(.horizontal, 16).padding(.vertical, 10)
@@ -391,7 +391,7 @@ struct GroupedRow<Leading: View, Trailing: View>: View {
 extension View {
   /// The hairline between grouped rows, inset with the row's text.
   func rowSeparator(inset: CGFloat = 16) -> some View {
-    overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5).padding(.leading, inset) }
+    overlay(alignment: .top) { Rectangle().fill(SH.sep).frame(height: 0.5).padding(.leading, inset) }
   }
 }
 
@@ -402,7 +402,7 @@ extension GroupedRow where Leading == EmptyView, Trailing == EmptyView {
 }
 
 extension GroupedRow where Trailing == EmptyView {
-  init(title: String, subtitle: String? = nil, subtitleColor: Color = BQ.fg2, value: String? = nil, chevron: Bool = false, @ViewBuilder leading: () -> Leading) {
+  init(title: String, subtitle: String? = nil, subtitleColor: Color = SH.fg2, value: String? = nil, chevron: Bool = false, @ViewBuilder leading: () -> Leading) {
     self.init(title: title, subtitle: subtitle, subtitleColor: subtitleColor, value: value, chevron: chevron, leading: leading, trailing: { EmptyView() })
   }
 }
@@ -421,16 +421,16 @@ struct FilterChip: View {
         if let icon {
           DesignIcon(icon, size: 14)
         }
-        Text(label).bqFont(14, 19, weight: .medium, relativeTo: .subheadline).lineLimit(1)
+        Text(label).shFont(14, 19, weight: .medium, relativeTo: .subheadline).lineLimit(1)
         if chevron {
           DesignIcon("chevron-down", size: 14)
         }
       }
-      .foregroundStyle(on ? BQ.brandText : BQ.fg)
+      .foregroundStyle(on ? SH.brandText : SH.fg)
       .padding(.leading, 12).padding(.trailing, chevron ? 10 : 12)
       .frame(minHeight: 34)
-      .background(on ? BQ.brandTint : .clear, in: Capsule())
-      .overlay { Capsule().strokeBorder(on ? BQ.brand : BQ.line, lineWidth: 1) }
+      .background(on ? SH.brandTint : .clear, in: Capsule())
+      .overlay { Capsule().strokeBorder(on ? SH.brand : SH.line, lineWidth: 1) }
       .contentShape(Capsule())
     }
     .buttonStyle(.plain)
@@ -447,7 +447,7 @@ struct GlassButton: View {
 
   var body: some View {
     Button(action: action) {
-      DesignIcon(icon, size: size).foregroundStyle(BQ.fg)
+      DesignIcon(icon, size: size).foregroundStyle(SH.fg)
         .frame(width: 44, height: 44).glass(in: Circle())
     }
     .buttonStyle(.plain)
@@ -458,9 +458,9 @@ struct GlassButton: View {
 extension View {
   /// The design's glass: 84% surface over a blur, a hairline and a soft shadow.
   func glass(in shape: some InsettableShape) -> some View {
-    background(BQ.glass, in: shape)
+    background(SH.glass, in: shape)
       .background(.ultraThinMaterial, in: shape)
-      .overlay { shape.strokeBorder(BQ.line, lineWidth: 0.5) }
+      .overlay { shape.strokeBorder(SH.line, lineWidth: 0.5) }
       .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
   }
 }
@@ -477,10 +477,10 @@ struct NavHeader<Leading: View, Trailing: View>: View {
     HStack(spacing: 8) {
       leading.frame(minWidth: 44, alignment: .leading)
       VStack(spacing: 1) {
-        Text(title).bqFont(titleSize, titleSize + 5, weight: .semibold, relativeTo: .headline).lineLimit(1).foregroundStyle(BQ.fg)
+        Text(title).shFont(titleSize, titleSize + 5, weight: .semibold, relativeTo: .headline).lineLimit(1).foregroundStyle(SH.fg)
           .accessibilityAddTraits(.isHeader)
         if let subtitle {
-          Text(subtitle).bqFont(12.5, 16, relativeTo: .caption).lineLimit(1).foregroundStyle(BQ.fg2)
+          Text(subtitle).shFont(12.5, 16, relativeTo: .caption).lineLimit(1).foregroundStyle(SH.fg2)
         }
       }
       .frame(maxWidth: .infinity)
@@ -488,7 +488,7 @@ struct NavHeader<Leading: View, Trailing: View>: View {
     }
     .padding(.horizontal, 12)
     .frame(minHeight: 44)
-    .padding(.top, -BQ.headerLift).padding(.bottom, 8)
+    .padding(.top, -SH.headerLift).padding(.bottom, 8)
   }
 }
 
@@ -505,7 +505,7 @@ struct BackButton: View {
           DesignIcon("chevron-left", size: 20)
           Text(label).lineLimit(1)
         }
-        .bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.fg)
+        .shFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(SH.fg)
         .padding(.leading, 10).padding(.trailing, 14).frame(maxWidth: 150, minHeight: 44)
         .glass(in: Capsule())
       }
@@ -532,16 +532,16 @@ struct NoticeRow: View {
     HStack(spacing: 10) {
       DesignIcon(icon, size: 17).foregroundStyle(tone.foreground)
       VStack(alignment: .leading, spacing: 2) {
-        Text(text).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+        Text(text).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
         if let detail {
-          Text(detail).bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+          Text(detail).shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       if busy {
-        Spinner(size: 16, color: BQ.fg2).padding(.horizontal, 10)
+        Spinner(size: 16, color: SH.fg2).padding(.horizontal, 10)
       } else if let action {
-        Button(action, action: perform).buttonStyle(BQButtonStyle(kind: .onTint, height: 36, fill: false))
+        Button(action, action: perform).buttonStyle(SHButtonStyle(kind: .onTint, height: 36, fill: false))
       }
     }
     .padding(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 8))

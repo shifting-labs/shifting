@@ -98,7 +98,7 @@ export function FocusBreakScreen({ companion, remainingSeconds, durationSeconds,
           ? <WindowsUpdate remainingSeconds={remainingSeconds} durationSeconds={durationSeconds} />
           : <BreakCompanion key={companion} locked={locked} exiting={exiting} onArrived={companionArrived} onExited={onExited} />}
       </div>
-      <button ref={dismissButton} type="button" className="bq-button focus-break__dismiss" aria-label="Dismiss"
+      <button ref={dismissButton} type="button" className="sh-button focus-break__dismiss" aria-label="Dismiss"
         aria-describedby={exiting ? undefined : timerId} onClick={requestDismiss}>
         Dismiss{!exiting && <><span aria-hidden="true"> · </span><span id={timerId} className="focus-break__timer" role="timer"
           aria-label="Break time remaining" aria-live="off">{formatFocusTime(remainingSeconds)}</span></>}

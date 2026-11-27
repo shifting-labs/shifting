@@ -53,11 +53,11 @@ struct IssueList: View {
       NavHeader(title: "Issues", subtitle: store.selectedMacID.map { feed.mac($0).name } ?? String(localized: "All Macs")) { BackButton() } trailing: { EmptyView() }
       HStack(spacing: 8) {
         DesignIcon("search", size: 17)
-        TextField("Search", text: $query).bqFont(17, 22).foregroundStyle(BQ.fg).submitLabel(.search)
+        TextField("Search", text: $query).shFont(17, 22).foregroundStyle(SH.fg).submitLabel(.search)
           .accessibilityLabel("Search issues")
       }
-      .foregroundStyle(BQ.fg2).padding(.horizontal, 12).frame(minHeight: 40)
-      .background(BQ.pill, in: RoundedRectangle(cornerRadius: 12))
+      .foregroundStyle(SH.fg2).padding(.horizontal, 12).frame(minHeight: 40)
+      .background(SH.pill, in: RoundedRectangle(cornerRadius: 12))
       .padding(.horizontal, 16).padding(.top, 2)
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
@@ -74,7 +74,7 @@ struct IssueList: View {
         Spacer()
       }
       .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
-      .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+      .overlay(alignment: .bottom) { Rectangle().fill(SH.sep).frame(height: 0.5) }
       ScrollView {
         LazyVStack(spacing: 0) {
           if let message = (hosted ? search.failure : nil) ?? gap?.message {
@@ -87,7 +87,7 @@ struct IssueList: View {
           if items.isEmpty, hosted && search.loading || gap == .loading {
             LoadingCards().padding(.horizontal, 16).padding(.top, 8)
           } else if items.isEmpty, gap == nil {
-            Text(emptyText(words)).bqFont(17, 22).foregroundStyle(BQ.fg2).padding(.top, 80)
+            Text(emptyText(words)).shFont(17, 22).foregroundStyle(SH.fg2).padding(.top, 80)
           }
           ForEach(items, id: \.scopedID) { item in
             Button { open(item) } label: {
@@ -98,7 +98,7 @@ struct IssueList: View {
             .accessibilityIdentifier("issueRow.faces\(IssueRow.faces(item))")
           }
           if hosted, search.hasMore || search.loadingMore {
-            Spinner(size: 18, color: BQ.fg2).frame(maxWidth: .infinity, minHeight: 64)
+            Spinner(size: 18, color: SH.fg2).frame(maxWidth: .infinity, minHeight: 64)
               .task(id: search.rows.count) { await search.loadMore() }
           }
         }
@@ -107,7 +107,7 @@ struct IssueList: View {
       .scrollDismissesKeyboard(.interactively)
       .refreshable { await reload() }
     }
-    .background(BQ.page)
+    .background(SH.page)
     .toolbar(.hidden, for: .navigationBar)
     // The Macs' work items are Tracked, and they link a host issue to the tasks started from it; their repository lists say
     // which repositories to search.
@@ -200,8 +200,8 @@ struct IssueList: View {
 
   private func chip(_ title: LocalizedStringKey, on: Bool, action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      Text(title).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(on ? BQ.inverse : BQ.fg)
-        .padding(.horizontal, 14).frame(minHeight: 36).background(on ? BQ.fg : BQ.pill, in: Capsule())
+      Text(title).shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(on ? SH.inverse : SH.fg)
+        .padding(.horizontal, 14).frame(minHeight: 36).background(on ? SH.fg : SH.pill, in: Capsule())
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(on ? .isSelected : [])
@@ -270,10 +270,10 @@ extension WorkItemSummary {
   /// The source's glyph: an issue on GitHub or GitLab, a Jira ticket, or the Mac's own work item.
   var sourceIcon: (name: String, color: Color, host: String) {
     switch source {
-    case .github: ("circle-dot", isClosed ? BQ.merged : BQ.ok, "GitHub")
-    case .gitlab: ("circle-dot", isClosed ? BQ.merged : BQ.ok, "GitLab")
-    case .jira: ("ticket", isClosed ? BQ.merged : BQ.info, "Jira")
-    case .local: ("file-text", BQ.fg2, String(localized: "Work item"))
+    case .github: ("circle-dot", isClosed ? SH.merged : SH.ok, "GitHub")
+    case .gitlab: ("circle-dot", isClosed ? SH.merged : SH.ok, "GitLab")
+    case .jira: ("ticket", isClosed ? SH.merged : SH.info, "Jira")
+    case .local: ("file-text", SH.fg2, String(localized: "Work item"))
     }
   }
 }
@@ -307,8 +307,8 @@ struct IssueRow: View {
             Text(Feed.shortAge(updated))
           }
         }
-        .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
-        Text(MarkdownView.title(item.title)).bqTitle().foregroundStyle(BQ.fg)
+        .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+        Text(MarkdownView.title(item.title)).shTitle().foregroundStyle(SH.fg)
         FlowRow(spacing: 10, lineSpacing: 4) {
           if let author = item.author {
             HStack(spacing: 6) {
@@ -331,25 +331,25 @@ struct IssueRow: View {
             }
           }
           ForEach(item.labels, id: \.self) { label in
-            Text(label).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg).padding(.horizontal, 8).padding(.vertical, 1)
-              .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+            Text(label).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg).padding(.horizontal, 8).padding(.vertical, 1)
+              .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
           }
           if !item.taskIDs.isEmpty {
             HStack(spacing: 4) {
               DesignIcon("square-terminal", size: 13)
               Text("Task")
             }
-            .bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.info)
-            .padding(.horizontal, 8).padding(.vertical, 1).background(BQ.infoTint, in: Capsule())
+            .shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.info)
+            .padding(.horizontal, 8).padding(.vertical, 1).background(SH.infoTint, in: Capsule())
           }
           DesignIcon(mac.icon, size: 14).foregroundStyle(mac.color)
         }
-        .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.top, 3)
+        .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2).padding(.top, 3)
       }
     }
     .padding(.horizontal, 16).padding(.vertical, 12)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(BQ.page)
+    .background(SH.page)
     .contentShape(Rectangle())
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("\(item.isClosed ? String(localized: "Closed") : String(localized: "Open")) \(icon.host) \(item.ref ?? ""): \(item.title)")
@@ -386,7 +386,7 @@ struct IssueScreen: View {
           if let detail {
             content(detail, summary: summary, mac: mac)
           } else if let message = state.message, !state.isWaiting {
-            Text(message).bqFont(17, 22).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity).padding(.top, 80)
+            Text(message).shFont(17, 22).foregroundStyle(SH.fg2).frame(maxWidth: .infinity).padding(.top, 80)
           } else {
             LoadingCards()
           }
@@ -394,14 +394,14 @@ struct IssueScreen: View {
         .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 130)
       }
     }
-    .background(BQ.page)
+    .background(SH.page)
     .toolbar(.hidden, for: .navigationBar)
     .overlay(alignment: .bottom) {
       if let detail, detail.startAvailability == .available {
         Button { overlays.sheet { StartTaskSheet(start: .workItem(route), title: detail.title, repository: summary?.repository ?? "", mac: mac) } } label: {
           Label { Text("Start task") } icon: { DesignIcon("play", size: 17) }
-            .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 48).background(BQ.brand, in: Capsule())
+            .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 48).background(SH.brand, in: Capsule())
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16).padding(.bottom, 28)
@@ -418,16 +418,16 @@ struct IssueScreen: View {
 
   @ViewBuilder private func content(_ detail: ReadWorkItemDetail, summary: WorkItemSummary?, mac: MacBadge) -> some View {
     let closed = ["DONE", "DROPPED"].contains(detail.state)
-    Text(MarkdownView.title(detail.title)).bqFont(20, 26, relativeTo: .title3).foregroundStyle(BQ.fg)
+    Text(MarkdownView.title(detail.title)).shFont(20, 26, relativeTo: .title3).foregroundStyle(SH.fg)
     FlowRow(spacing: 8, lineSpacing: 8) {
       HStack(spacing: 6) {
         DesignIcon(summary?.sourceIcon.name ?? "circle-dot", size: 15)
         Text(closed ? "Closed" : "Open")
       }
-      .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(closed ? BQ.merged : BQ.ok)
-      .padding(.horizontal, 12).frame(minHeight: 30).background(closed ? BQ.mergedTint : BQ.okTint, in: Capsule())
+      .shFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(closed ? SH.merged : SH.ok)
+      .padding(.horizontal, 12).frame(minHeight: 30).background(closed ? SH.mergedTint : SH.okTint, in: Capsule())
       Text([summary?.sourceIcon.host, [summary?.repository, summary?.ref].compactMap(\.self).joined(separator: " ")].compactMap(\.self).joined(separator: " · "))
-        .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).frame(minHeight: 30)
+        .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).frame(minHeight: 30)
     }
     HStack(spacing: 10) {
       // A local item made on the Mac has no author: no name and no face, rather than whoever on GitHub is called "Unknown".
@@ -436,35 +436,35 @@ struct IssueScreen: View {
       }
       VStack(alignment: .leading, spacing: 0) {
         if let author = detail.author {
-          (Text(author).fontWeight(.bold) + Text(" · \(Feed.shortAge(Date(milliseconds: detail.updatedAt)))").foregroundColor(BQ.fg2))
-            .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+          (Text(author).fontWeight(.bold) + Text(" · \(Feed.shortAge(Date(milliseconds: detail.updatedAt)))").foregroundColor(SH.fg2))
+            .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
         } else {
-          Text("Updated \(Feed.ago(Date(milliseconds: detail.updatedAt)))").bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2)
+          Text("Updated \(Feed.ago(Date(milliseconds: detail.updatedAt)))").shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2)
         }
-        MacLabel(mac: mac).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        MacLabel(mac: mac).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
       }
     }
-    Text("Description").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).padding(.top, 4)
+    Text("Description").shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg).padding(.top, 4)
     // As on the Mac: the issue or ticket's own words, or a local item's context; context added to a sourced item follows them.
     let body = detail.sourceBody.trimmingCharacters(in: .whitespacesAndNewlines)
     let context = detail.acceptanceCriteria.trimmingCharacters(in: .whitespacesAndNewlines)
     if body.isEmpty, context.isEmpty {
-      Text("No description.").bqFont(17, 24).foregroundStyle(BQ.fg)
+      Text("No description.").shFont(17, 24).foregroundStyle(SH.fg)
     } else {
       // A pasted CI log can run thousands of points; past 320 it folds, as the PR page's description does.
       ReadMore(folded: 320, below: true) {
-        MarkdownView(text: body.isEmpty ? context : body, size: 16, repository: summary?.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+        MarkdownView(text: body.isEmpty ? context : body, size: 16, repository: summary?.repository).foregroundStyle(SH.fg).textSelection(.enabled)
       }
     }
     if !body.isEmpty, !context.isEmpty, context != body {
-      Text("Local context and acceptance criteria").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg).padding(.top, 4)
-      MarkdownView(text: context, size: 16, repository: summary?.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+      Text("Local context and acceptance criteria").shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.fg).padding(.top, 4)
+      MarkdownView(text: context, size: 16, repository: summary?.repository).foregroundStyle(SH.fg).textSelection(.enabled)
     }
     if !detail.labels.isEmpty {
       FlowRow(spacing: 6, lineSpacing: 6) {
         ForEach(detail.labels, id: \.self) { label in
-          Text(label).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg)
-            .padding(.horizontal, 10).padding(.vertical, 3).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+          Text(label).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg)
+            .padding(.horizontal, 10).padding(.vertical, 3).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
         }
       }
     }
@@ -475,16 +475,16 @@ struct IssueScreen: View {
         }
       } label: {
         HStack(spacing: 12) {
-          DesignIcon("square-terminal", size: 18).foregroundStyle(BQ.info)
+          DesignIcon("square-terminal", size: 18).foregroundStyle(SH.info)
           VStack(alignment: .leading, spacing: 1) {
-            Text(link.title).bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.fg)
-            Text("\(mac.name) · \(link.state.capitalized)").bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+            Text(link.title).shFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(SH.fg)
+            Text("\(mac.name) · \(link.state.capitalized)").shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
           }
           .frame(maxWidth: .infinity, alignment: .leading)
-          DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
+          DesignIcon("chevron-right", size: 17).foregroundStyle(SH.fg3)
         }
         .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52)
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
@@ -493,7 +493,7 @@ struct IssueScreen: View {
       DesignIcon("monitor", size: 13)
       Text("Comment on the Mac")
     }
-    .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+    .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
   }
 }
 
@@ -530,9 +530,9 @@ struct HostIssueScreen: View {
             content(detail, mac: mac, tracked: tracked)
           } else if let failure {
             VStack(spacing: 12) {
-              DesignIcon("cloud-off", size: 36).foregroundStyle(BQ.bad)
-              Text(failure).bqFont(17, 22, weight: .semibold).multilineTextAlignment(.center)
-              Button("Retry") { Task { await load() } }.buttonStyle(BQButtonStyle(fill: false))
+              DesignIcon("cloud-off", size: 36).foregroundStyle(SH.bad)
+              Text(failure).shFont(17, 22, weight: .semibold).multilineTextAlignment(.center)
+              Button("Retry") { Task { await load() } }.buttonStyle(SHButtonStyle(fill: false))
             }
             .frame(maxWidth: .infinity).padding(.top, 80).padding(.horizontal, 20)
           } else {
@@ -543,7 +543,7 @@ struct HostIssueScreen: View {
       }
       .refreshable { await load() }
     }
-    .background(BQ.page)
+    .background(SH.page)
     .toolbar(.hidden, for: .navigationBar)
     .overlay(alignment: .bottom) {
       if let detail {
@@ -551,8 +551,8 @@ struct HostIssueScreen: View {
           if startable(tracked) {
             Button { start(detail, tracked: tracked, mac: mac) } label: {
               Label { Text("Start task") } icon: { DesignIcon("play", size: 17) }
-                .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 48).background(BQ.brand, in: Capsule())
+                .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 48).background(SH.brand, in: Capsule())
             }
             .buttonStyle(.plain)
           } else {
@@ -560,8 +560,8 @@ struct HostIssueScreen: View {
           }
           // As GitHub floats it, so a long thread needn't scroll to its end.
           Button { openComment(detail) } label: {
-            DesignIcon("message-square", size: 20).foregroundStyle(BQ.fg).frame(width: 48, height: 48)
-              .background(BQ.surface, in: Circle()).overlay { Circle().strokeBorder(BQ.line, lineWidth: 1) }
+            DesignIcon("message-square", size: 20).foregroundStyle(SH.fg).frame(width: 48, height: 48)
+              .background(SH.surface, in: Circle()).overlay { Circle().strokeBorder(SH.line, lineWidth: 1) }
           }
           .buttonStyle(.plain).accessibilityLabel("New comment")
         }
@@ -611,56 +611,56 @@ struct HostIssueScreen: View {
 
   @ViewBuilder private func content(_ detail: HostingIssueDetail, mac: MacBadge, tracked: WorkItemSummary?) -> some View {
     let issue = detail.issue
-    Text(MarkdownView.title(issue.title)).bqFont(20, 26, relativeTo: .title3).foregroundStyle(BQ.fg)
+    Text(MarkdownView.title(issue.title)).shFont(20, 26, relativeTo: .title3).foregroundStyle(SH.fg)
     HStack(spacing: 6) {
       DesignIcon("circle-dot", size: 15)
       Text(issue.closed ? "Closed" : "Open")
     }
-    .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(issue.closed ? BQ.merged : BQ.ok)
-    .padding(.horizontal, 12).frame(minHeight: 30).background(issue.closed ? BQ.mergedTint : BQ.okTint, in: Capsule())
+    .shFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(issue.closed ? SH.merged : SH.ok)
+    .padding(.horizontal, 12).frame(minHeight: 30).background(issue.closed ? SH.mergedTint : SH.okTint, in: Capsule())
     HStack(spacing: 8) {
       Avatar(repository: route.repository, login: issue.author, size: 28)
-      Text(issue.author).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg).lineLimit(1)
-      Text(verbatim: "· \(Feed.shortAge(issue.updatedAt))").bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      Text(issue.author).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg).lineLimit(1)
+      Text(verbatim: "· \(Feed.shortAge(issue.updatedAt))").shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
       Spacer(minLength: 8)
-      MacLabel(mac: mac, size: 15).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      MacLabel(mac: mac, size: 15).shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
     }
     if let tracked {
       ForEach(store.tasks.filter { $0.macID == route.macID && tracked.taskIDs.contains($0.id) }, id: \.id) { task in
         Button { shell.open(task: task) } label: {
           HStack(spacing: 12) {
-            DesignIcon("square-terminal", size: 18).foregroundStyle(BQ.info)
-            Text(task.title).bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.fg).lineLimit(2)
+            DesignIcon("square-terminal", size: 18).foregroundStyle(SH.info)
+            Text(task.title).shFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(SH.fg).lineLimit(2)
               .frame(maxWidth: .infinity, alignment: .leading)
-            DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
+            DesignIcon("chevron-right", size: 17).foregroundStyle(SH.fg3)
           }
           .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52)
-          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
       }
     }
-    Text("Description").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
+    Text("Description").shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg)
       .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4).padding(.bottom, 8)
-      .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+      .overlay(alignment: .bottom) { Rectangle().fill(SH.sep).frame(height: 0.5) }
     if detail.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      Text("No description.").bqFont(17, 24).foregroundStyle(BQ.fg)
+      Text("No description.").shFont(17, 24).foregroundStyle(SH.fg)
     } else {
       ReadMore(folded: 320, below: true) {
-        MarkdownView(text: detail.body, size: 16, repository: route.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+        MarkdownView(text: detail.body, size: 16, repository: route.repository).foregroundStyle(SH.fg).textSelection(.enabled)
       }
     }
     if !issue.labels.isEmpty {
       FlowRow(spacing: 6, lineSpacing: 6) {
         ForEach(issue.labels, id: \.self) { label in
-          Text(label).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg)
-            .padding(.horizontal, 10).padding(.vertical, 3).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+          Text(label).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg)
+            .padding(.horizontal, 10).padding(.vertical, 3).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
         }
       }
     }
     if !detail.comments.isEmpty {
-      Text("Comments").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).padding(.top, 8)
+      Text("Comments").shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg).padding(.top, 8)
       ForEach(detail.comments.indices, id: \.self) { index in
         let comment = detail.comments[index]
         CommentCard(repository: route.repository, author: comment.author, time: comment.at.map { Feed.age($0) } ?? "", text: comment.body) { EmptyView() }
@@ -780,8 +780,8 @@ private struct StartTaskSheet: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text("Start task").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
-      Text("\(repository) · \(title)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      Text("Start task").shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg)
+      Text("\(repository) · \(title)").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
       HStack {
         MacChip(mac: mac, selected: true) {}
         Spacer()
@@ -789,8 +789,8 @@ private struct StartTaskSheet: View {
       PromptField(text: $prompt, target: "start", send: send)
       Button(action: send) {
         Label { Text("Start on \(mac.name)") } icon: { DesignIcon("play", size: 17) }
-          .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)
-          .frame(maxWidth: .infinity, minHeight: 52).background(BQ.brand, in: Capsule())
+          .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)
+          .frame(maxWidth: .infinity, minHeight: 52).background(SH.brand, in: Capsule())
       }
       .buttonStyle(.plain)
       .disabled(prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -847,10 +847,10 @@ struct MacChip: View {
           Circle().fill(mac.dot).frame(width: 7, height: 7)
         }
       }
-      .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+      .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg)
       .padding(.leading, 10).padding(.trailing, 14).frame(minHeight: 44)
-      .background(selected ? BQ.brandTint : .clear, in: Capsule())
-      .overlay { Capsule().strokeBorder(selected ? BQ.brand : BQ.line, lineWidth: 1.5) }
+      .background(selected ? SH.brandTint : .clear, in: Capsule())
+      .overlay { Capsule().strokeBorder(selected ? SH.brand : SH.line, lineWidth: 1.5) }
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(selected ? .isSelected : [])

@@ -46,7 +46,7 @@ button.tb-title:focus-visible { outline: none; box-shadow: 0 0 0 2px light-dark(
 .tb-state.is-idle { color: var(--fg-success); background: var(--bg-success); }
 .tb-state.is-connecting, .tb-state.is-closing, .tb-state.is-completed { color: var(--fg-muted); background: light-dark(#eef1f4, var(--dark-subtle)); }
 .tb-state.is-failed, .tb-state.is-blocked { color: var(--fg-danger); background: var(--bg-danger); }
-.tb-state__spin { animation: bq-spin 1.4s linear infinite; }
+.tb-state__spin { animation: sh-spin 1.4s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .tb-state__spin { animation: none; } }
 
 .tb-panel { display: flex; flex: none; min-width: 0; align-items: center; gap: 4px; padding: 0 6px; }
@@ -88,7 +88,7 @@ button.tb-title:focus-visible { outline: none; box-shadow: 0 0 0 2px light-dark(
 .tb-icon:hover:not(:disabled) { background: light-dark(rgb(31 35 40 / 6%), rgb(240 246 252 / 7%)); }
 .tb-icon:disabled { cursor: wait; }
 .tb-icon:focus-visible { outline: none; box-shadow: 0 0 0 2px light-dark(rgb(9 105 218 / 30%), rgb(68 147 248 / 45%)); }
-.tb-icon > svg, .tb-icon .bq-spinner svg { width: 18px; height: 18px; stroke-width: 2; }
+.tb-icon > svg, .tb-icon .sh-spinner svg { width: 18px; height: 18px; stroke-width: 2; }
 /* The task half's Back, panel toggle, overview and zoom buttons match the panel half's. */
 .agt-screen-head.is-topbar .agt-headbtn { height: 34px; min-width: 34px; border-radius: 8px; }
 .agt-screen-head.is-topbar .agt-headbtn:not(:disabled) { color: var(--fg-default); }

@@ -291,7 +291,7 @@
 .mw-run__spin {
   flex: none;
   color: var(--fg-link);
-  animation: bq-spin 1s linear infinite;
+  animation: sh-spin 1s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -47,7 +47,7 @@ struct PullRequestBar: View {
             DesignIcon("corner-up-left", size: 13)
             Text(verbatim: [String(localized: "Reply to \(target.to)"), target.place].filter { !$0.isEmpty }.joined(separator: " · ")).lineLimit(1)
           }
-          .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+          .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
           .padding(.leading, 12).padding(.trailing, 4).padding(.top, 2)
         }
         if let typed = CommentSheet.mention(draft), case let matches = people.filter({ $0.lowercased().hasPrefix(typed.lowercased()) }), !matches.isEmpty {
@@ -57,11 +57,11 @@ struct PullRequestBar: View {
                 Button { draft = CommentSheet.mentioning(name, in: draft) } label: {
                   HStack(spacing: 6) {
                     Avatar(repository: request.repository, login: name, size: 28)
-                    Text(name).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+                    Text(name).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
                   }
                   .padding(.leading, 4).padding(.trailing, 12).frame(minHeight: 36)
-                  .background(BQ.surface, in: Capsule())
-                  .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+                  .background(SH.surface, in: Capsule())
+                  .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
                 }
                 .buttonStyle(.plain)
               }
@@ -94,12 +94,12 @@ struct PullRequestBar: View {
         if talk.target == talkTarget {
           TalkPanel(verb: "Writing", now: "Write")
         } else {
-          Text("Add a comment").bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg3).lineLimit(1)
+          Text("Add a comment").shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg3).lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
       }
       .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 40)
-      .background(BQ.pill, in: Capsule())
+      .background(SH.pill, in: Capsule())
       .contentShape(Capsule())
       // A tap types; a hold talks, and the words wait in the composer to send.
       .modifier(TalkHold(target: talkTarget, delay: .milliseconds(450), tap: { open("") }, send: open, edit: open))
@@ -110,20 +110,20 @@ struct PullRequestBar: View {
       if let review {
         if review.approved {
           Label { Text("Approved") } icon: { DesignIcon("circle-check", size: 16) }
-            .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.ok)
-            .padding(.horizontal, 14).frame(minHeight: 40).background(BQ.okTint, in: Capsule())
+            .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.ok)
+            .padding(.horizontal, 14).frame(minHeight: 40).background(SH.okTint, in: Capsule())
         } else {
           Button(action: review.open) {
             HStack(spacing: 6) {
               DesignIcon("file-check", size: 16)
               Text("Review")
               if review.count > 0 {
-                Text(verbatim: "\(review.count)").bqFont(12, 18, relativeTo: .caption).monospacedDigit()
+                Text(verbatim: "\(review.count)").shFont(12, 18, relativeTo: .caption).monospacedDigit()
                   .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(.white.opacity(0.24), in: Capsule())
               }
             }
-            .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(.white).lineLimit(1)
-            .padding(.horizontal, 14).frame(minHeight: 40).background(BQ.primary, in: Capsule())
+            .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(.white).lineLimit(1)
+            .padding(.horizontal, 14).frame(minHeight: 40).background(SH.primary, in: Capsule())
           }
           .buttonStyle(.plain)
           .accessibilityLabel(review.count > 0 ? String(localized: "Review, \(review.count) in your review") : String(localized: "Review"))
@@ -135,14 +135,14 @@ struct PullRequestBar: View {
             DesignIcon("sparkles", size: 17)
             Text("AI review")
           }
-          .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1)
-          .padding(.horizontal, 14).frame(minHeight: 40).background(BQ.surface, in: Capsule())
-          .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+          .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(1)
+          .padding(.horizontal, 14).frame(minHeight: 40).background(SH.surface, in: Capsule())
+          .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
         }
         .buttonStyle(.plain)
       }
       Button(action: more) {
-        DesignIcon("ellipsis", size: 20).foregroundStyle(BQ.fg).frame(width: 36, height: 36).contentShape(Rectangle())
+        DesignIcon("ellipsis", size: 20).foregroundStyle(SH.fg).frame(width: 36, height: 36).contentShape(Rectangle())
       }
       .buttonStyle(.plain).accessibilityLabel("More actions")
     }
@@ -160,12 +160,12 @@ struct PullRequestBar: View {
         self.composing = nil
         draft = ""
       } label: {
-        DesignIcon("x", size: 18).foregroundStyle(BQ.fg2).frame(width: 40, height: 40)
+        DesignIcon("x", size: 18).foregroundStyle(SH.fg2).frame(width: 40, height: 40)
       }
       .buttonStyle(.plain).accessibilityLabel("Cancel")
-      TextField(prompt, text: $draft, prompt: Text(prompt).foregroundStyle(BQ.fg3), axis: .vertical)
+      TextField(prompt, text: $draft, prompt: Text(prompt).foregroundStyle(SH.fg3), axis: .vertical)
         .lineLimit(1 ... 8)
-        .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+        .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
         .padding(.horizontal, 4).padding(.vertical, 10)
         .focused($focused)
         .accessibilityLabel(prompt)
@@ -173,19 +173,19 @@ struct PullRequestBar: View {
       Button {
         draft += draft.isEmpty || draft.hasSuffix(" ") || draft.hasSuffix("\n") ? "@" : " @"
       } label: {
-        DesignIcon("at-sign", size: 18).foregroundStyle(BQ.fg2).frame(width: 40, height: 40)
+        DesignIcon("at-sign", size: 18).foregroundStyle(SH.fg2).frame(width: 40, height: 40)
       }
       .buttonStyle(.plain).accessibilityLabel("Mention someone")
       Button(action: post) {
         Group {
           if posting {
-            Spinner(size: 16, color: ready ? BQ.inverse : BQ.fg3)
+            Spinner(size: 16, color: ready ? SH.inverse : SH.fg3)
           } else {
             DesignIcon("arrow-up", size: 18)
           }
         }
-        .foregroundStyle(ready ? BQ.inverse : BQ.fg3)
-        .frame(width: 38, height: 38).background(ready ? BQ.fg : BQ.pill, in: Circle())
+        .foregroundStyle(ready ? SH.inverse : SH.fg3)
+        .frame(width: 38, height: 38).background(ready ? SH.fg : SH.pill, in: Circle())
       }
       .buttonStyle(.plain).disabled(!ready)
       .accessibilityLabel("Post")

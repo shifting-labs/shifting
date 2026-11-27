@@ -43,7 +43,7 @@ export function UpdateAction({ state, onClick }: { state: AppUpdateState; onClic
   return <div className="app-sidebar__update" aria-live="polite">
     <button type="button" className="app-sidebar__item" aria-label={label} title={detail} disabled={busy} aria-busy={busy}
       onClick={onClick}>
-      <span aria-hidden="true" className={busy ? 'bq-spinner is-spinning' : undefined}>
+      <span aria-hidden="true" className={busy ? 'sh-spinner is-spinning' : undefined}>
         {busy ? <LoaderCircle size={16} /> : state.status === 'error' ? <RotateCw size={16} /> : <Download size={16} />}
       </span>
       <span className="app-sidebar__label">{label}</span>

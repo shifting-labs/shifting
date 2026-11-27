@@ -14,7 +14,7 @@
 import SwiftUI
 
 /// The design's colors, each with its light and dark value.
-enum BQ {
+enum SH {
   static let page = color(0xFFFFFF, 0x1E2025)
   /// GitHub's page color, behind a pull request.
   static let canvas = color(0xFFFFFF, 0x0D1117)
@@ -85,7 +85,7 @@ extension Date {
 }
 
 /// A size and line height from the design's type ramp, scaled with Dynamic Type.
-private struct BQFont: ViewModifier {
+private struct SHFont: ViewModifier {
   @ScaledMetric private var size: CGFloat
   @ScaledMetric private var line: CGFloat
   let weight: Font.Weight
@@ -130,13 +130,13 @@ private extension Font.Weight {
 
 extension View {
   /// The design's `size/line` type, such as 17/22, scaled with Dynamic Type like `relativeTo`.
-  func bqFont(_ size: CGFloat, _ line: CGFloat, weight: Font.Weight = .regular, mono: Bool = false, relativeTo: Font.TextStyle = .body) -> some View {
-    modifier(BQFont(size: size, line: line, weight: weight, mono: mono, relativeTo: relativeTo))
+  func shFont(_ size: CGFloat, _ line: CGFloat, weight: Font.Weight = .regular, mono: Bool = false, relativeTo: Font.TextStyle = .body) -> some View {
+    modifier(SHFont(size: size, line: line, weight: weight, mono: mono, relativeTo: relativeTo))
   }
 
   /// A row's or card's title, set like GitHub's lists: a little smaller and lighter than a heading.
-  func bqTitle() -> some View {
-    bqFont(16, 21, weight: .medium)
+  func shTitle() -> some View {
+    shFont(16, 21, weight: .medium)
   }
 }
 

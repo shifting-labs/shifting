@@ -555,7 +555,7 @@
 
 /* ── Toast ───────────────────────────────────────────────────────
    Shared by Home's attention list and the Workspaces grid. */
-.bq-toast {
+.sh-toast {
   position: fixed;
   left: 50%;
   bottom: 26px;
@@ -572,12 +572,12 @@
   animation: atn-pop 140ms ease-out;
 }
 
-.bq-toast__text {
+.sh-toast__text {
   font-size: 12.5px;
   white-space: nowrap;
 }
 
-.bq-toast__undo {
+.sh-toast__undo {
   border: none;
   background: light-dark(rgba(255, 255, 255, 0.14), rgb(41 45 53 / 14%));
   color: var(--on-solid);
@@ -588,7 +588,7 @@
   cursor: pointer;
 }
 
-.bq-toast__undo:hover {
+.sh-toast__undo:hover {
   background: light-dark(rgba(255, 255, 255, 0.24), rgb(41 45 53 / 24%));
 }
 

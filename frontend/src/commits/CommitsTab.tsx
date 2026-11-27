@@ -611,7 +611,7 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
       )}
       {syncing && !showPulls && (
         <div className="cmt-sync-notice" role="status">
-          <span className="bq-spinner is-spinning">
+          <span className="sh-spinner is-spinning">
             <RefreshCw size={16} strokeWidth={2} aria-hidden="true" />
           </span>
           <div>
@@ -776,7 +776,7 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
           disabled={syncing}
           onClick={() => { void sync(); }}
         >
-          <span className={`bq-spinner${syncing ? ' is-spinning' : ''}`}>
+          <span className={`sh-spinner${syncing ? ' is-spinning' : ''}`}>
             <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
           </span>
         </button>

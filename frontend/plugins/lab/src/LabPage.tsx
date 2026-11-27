@@ -40,7 +40,7 @@ export default function LabPage({ onOpen }: { onOpen: () => Promise<void> }) {
             aria-busy={opening}
             onClick={() => { void onOpen(); }}
           >
-            {opening && <span className="bq-spinner is-spinning setw-lab-spinner" aria-hidden="true" />}
+            {opening && <span className="sh-spinner is-spinning setw-lab-spinner" aria-hidden="true" />}
             {opening ? 'Opening Lab…' : error !== null ? 'Retry' : 'Open Lab'}
           </button>
         </SettingsRow>

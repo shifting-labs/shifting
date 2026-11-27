@@ -38,9 +38,9 @@
 .jira-btn.is-link { color: var(--fg-link); }
 .jira-btn.is-epic { border-color: light-dark(#eac54f, var(--dark-amber)); background: var(--bg-warning); color: var(--fg-warning); }
 .jira-btn.is-epic:hover:not(:disabled) { background: light-dark(#fff3a3, var(--dark-amber-soft)); }
-:is(.jira-screen, .jira-detail, .jira-launch) .bq-iconbtn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fg-muted); cursor: pointer; }
-:is(.jira-screen, .jira-detail, .jira-launch) .bq-iconbtn:hover:not(:disabled) { background: light-dark(#eff1f3, var(--dark-subtle)); color: var(--text-1); }
-:is(.jira-screen, .jira-detail, .jira-launch) .bq-iconbtn:disabled { opacity: 0.45; cursor: default; }
+:is(.jira-screen, .jira-detail, .jira-launch) .sh-iconbtn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fg-muted); cursor: pointer; }
+:is(.jira-screen, .jira-detail, .jira-launch) .sh-iconbtn:hover:not(:disabled) { background: light-dark(#eff1f3, var(--dark-subtle)); color: var(--text-1); }
+:is(.jira-screen, .jira-detail, .jira-launch) .sh-iconbtn:disabled { opacity: 0.45; cursor: default; }
 .jira-detail .pin-button.is-pinned { color: var(--accent); }
 .jira-link { padding: 0; border: 0; background: none; color: var(--fg-link); font: inherit; cursor: pointer; }
 .jira-link:hover { text-decoration: underline; }
@@ -263,8 +263,8 @@ textarea.jira-field { width: 100%; height: auto; padding: 6px 8px; line-height: 
 .jira-comment time { color: var(--fg-dim); font-size: 12px; }
 .jira-comment .markdown-body { margin-top: 3px; padding: 0; font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
 .jira-comment__actions { display: flex; gap: 2px; margin: 4px 0 0 -6px; }
-.jira-comment__actions .bq-iconbtn { width: 26px; height: 24px; }
-.jira-comment__actions .bq-iconbtn:hover:not(:disabled) { color: var(--fg-link); }
+.jira-comment__actions .sh-iconbtn { width: 26px; height: 24px; }
+.jira-comment__actions .sh-iconbtn:hover:not(:disabled) { color: var(--fg-link); }
 .jira-comment-edit { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
 .jira-comment-replies { padding-left: 38px; }
 .jira-comment-replies > .jira-comment { margin-top: 12px; padding-left: 12px; border-left: 2px solid light-dark(#e3e3e6, var(--dark-border)); }
@@ -343,7 +343,7 @@ textarea.jira-field { width: 100%; height: auto; padding: 6px 8px; line-height: 
 .jira-label-chip button:hover { background: light-dark(#d0d7de, var(--dark-hover)); }
 
 /* This page styles its own focus: the app has no global ring. */
-:is(.jira-tabs button, .jira-btn, .jira-link, .jira-add, .jira-scope, .jira-chip-button, .jira-layout button, .jira-menu__item, .jira-parent, .jira-work-item, .jira-status-button, .jira-field-button, .jira-priority-option, .jira-label-chip button, :is(.jira-screen, .jira-detail, .jira-launch) .bq-iconbtn):focus-visible { outline: 2px solid var(--control-strong); outline-offset: 1px; }
+:is(.jira-tabs button, .jira-btn, .jira-link, .jira-add, .jira-scope, .jira-chip-button, .jira-layout button, .jira-menu__item, .jira-parent, .jira-work-item, .jira-status-button, .jira-field-button, .jira-priority-option, .jira-label-chip button, :is(.jira-screen, .jira-detail, .jira-launch) .sh-iconbtn):focus-visible { outline: 2px solid var(--control-strong); outline-offset: 1px; }
 .jira-layout button:focus-visible { outline-offset: -2px; }
 
 /* Development and workspace dialogs over a ticket. */

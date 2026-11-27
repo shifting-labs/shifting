@@ -283,15 +283,15 @@ struct UpFront: View {
             DesignIcon(icon, size: 16).foregroundStyle(hue.color)
             Text(label).lineLimit(1).fontWeight(selected ? .semibold : .medium)
             if let count {
-              Text(count).fontWeight(.medium).foregroundStyle(BQ.fg2).monospacedDigit().fixedSize()
+              Text(count).fontWeight(.medium).foregroundStyle(SH.fg2).monospacedDigit().fixedSize()
             }
           }
-          .bqFont(14, 18, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+          .shFont(14, 18, relativeTo: .subheadline).foregroundStyle(SH.fg)
           .padding(.horizontal, 4)
           .frame(maxWidth: .infinity, minHeight: 44)
           .overlay(alignment: .topTrailing) {
             if tab == .decide, !selected, queues.cards.count > memory.seenDecisions {
-              Circle().fill(BQ.color(0xBF8700, 0xEAC479)).frame(width: 7, height: 7).padding(.top, 7).padding(.trailing, 8)
+              Circle().fill(SH.color(0xBF8700, 0xEAC479)).frame(width: 7, height: 7).padding(.top, 7).padding(.trailing, 8)
                 .accessibilityLabel("new")
             }
           }
@@ -319,7 +319,7 @@ struct UpFront: View {
       }
     }
     .padding(3)
-    .background(BQ.pill, in: RoundedRectangle(cornerRadius: 16))
+    .background(SH.pill, in: RoundedRectangle(cornerRadius: 16))
     // Three names with counts share the width; past this size they would no longer fit.
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     .accessibilityElement(children: .contain)
@@ -382,7 +382,7 @@ struct UpFront: View {
           }
           if queues.picks.count > 3 {
             Text("+\(queues.picks.count - 3) more today · they move up as you finish")
-              .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+              .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
               .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4).padding(.top, 2)
           }
         }
@@ -407,7 +407,7 @@ struct QueueHead: View {
   let text: String
 
   var body: some View {
-    Text(text).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).monospacedDigit()
+    Text(text).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).monospacedDigit()
       .padding(.horizontal, 2).padding(.top, 2)
       .frame(maxWidth: .infinity, alignment: .leading)
   }
@@ -424,9 +424,9 @@ struct QueueNote: View {
     VStack(spacing: 8) {
       DesignIcon(icon, size: 22).foregroundStyle(hue.color)
         .frame(width: 44, height: 44).background(hue.tint(0.17), in: RoundedRectangle(cornerRadius: 13))
-      Text(title).bqFont(17, 22, weight: .medium, relativeTo: .headline).foregroundStyle(BQ.fg).multilineTextAlignment(.center)
+      Text(title).shFont(17, 22, weight: .medium, relativeTo: .headline).foregroundStyle(SH.fg).multilineTextAlignment(.center)
       if let sub {
-        Text(sub).bqFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).multilineTextAlignment(.center)
+        Text(sub).shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).multilineTextAlignment(.center)
       }
     }
     .frame(maxWidth: .infinity)
@@ -445,13 +445,13 @@ struct NextPeek: View {
 
   var body: some View {
     HStack(spacing: 7) {
-      DesignIcon("corner-down-right", size: 14).foregroundStyle(BQ.fg2)
-      Text("Next").bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2).fixedSize()
+      DesignIcon("corner-down-right", size: 14).foregroundStyle(SH.fg2)
+      Text("Next").shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2).fixedSize()
       SmallPill(label: label, icon: icon, hue: hue)
-      Text(text).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1).truncationMode(.tail)
+      Text(text).shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(1).truncationMode(.tail)
         .frame(maxWidth: .infinity, alignment: .leading)
       if let more {
-        Text(more).bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2).monospacedDigit().fixedSize()
+        Text(more).shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2).monospacedDigit().fixedSize()
       }
     }
     .padding(.horizontal, 4).frame(minHeight: 44)
@@ -472,12 +472,12 @@ struct PeekLine: View {
 
   var body: some View {
     HStack(spacing: 7) {
-      DesignIcon("corner-down-right", size: 14).foregroundStyle(BQ.fg2)
+      DesignIcon("corner-down-right", size: 14).foregroundStyle(SH.fg2)
       SmallPill(label: label, icon: icon, hue: hue)
-      Text(text).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1).truncationMode(.tail)
+      Text(text).shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(1).truncationMode(.tail)
         .frame(maxWidth: .infinity, alignment: .leading)
       if let trailing {
-        Text(trailing).bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2).fixedSize()
+        Text(trailing).shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2).fixedSize()
       }
     }
     .padding(.horizontal, 4).frame(minHeight: 44)
@@ -497,7 +497,7 @@ struct SmallPill: View {
       DesignIcon(icon, size: 12)
       Text(label).lineLimit(1)
     }
-    .bqFont(12, 16, weight: .medium, relativeTo: .caption).foregroundStyle(hue.color)
+    .shFont(12, 16, weight: .medium, relativeTo: .caption).foregroundStyle(hue.color)
     .padding(.horizontal, 7).frame(minHeight: 20)
     .background(hue.tint(0.17), in: Capsule())
     .fixedSize()
@@ -523,7 +523,7 @@ struct BackBanner: View {
         Spacer(minLength: 0)
         TimelineView(.periodic(from: since, by: 1)) { context in
           let left = max(0, Int((10 - (memory.frozenAt ?? context.date).timeIntervalSince(since)).rounded(.up)))
-          Text(paused ? String(localized: "paused while you ask") : String(localized: "back to Decide in \(left)s")).foregroundStyle(BQ.fg2).monospacedDigit()
+          Text(paused ? String(localized: "paused while you ask") : String(localized: "back to Decide in \(left)s")).foregroundStyle(SH.fg2).monospacedDigit()
             .task(id: left) {
               if left == 0, !paused, !memory.frozen {
                 ended()
@@ -531,24 +531,24 @@ struct BackBanner: View {
             }
         }
       }
-      .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg)
-      Text(verdict).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(2)
+      .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg)
+      Text(verdict).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(2)
         .frame(maxWidth: .infinity, alignment: .leading)
       HStack(spacing: 6) {
         Spacer(minLength: 0)
         Button(action: stay) {
           Text("Stay here").padding(.horizontal, 14).frame(minHeight: 44)
-            .background(BQ.surface, in: Capsule()).overlay { Capsule().strokeBorder(BQ.color(0xE3D6B0, 0x5B5036), lineWidth: 1) }
+            .background(SH.surface, in: Capsule()).overlay { Capsule().strokeBorder(SH.color(0xE3D6B0, 0x5B5036), lineWidth: 1) }
         }
         Button(action: go) {
-          Text("Go now").foregroundStyle(BQ.inverse).padding(.horizontal, 16).frame(minHeight: 44).background(BQ.fg, in: Capsule())
+          Text("Go now").foregroundStyle(SH.inverse).padding(.horizontal, 16).frame(minHeight: 44).background(SH.fg, in: Capsule())
         }
       }
       .buttonStyle(.plain)
-      .bqFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+      .shFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg)
     }
     .padding(.horizontal, 12).padding(.vertical, 10)
-    .background(BQ.color(0xFBF3DF, 0x3D3524), in: RoundedRectangle(cornerRadius: 16))
+    .background(SH.color(0xFBF3DF, 0x3D3524), in: RoundedRectangle(cornerRadius: 16))
     .overlay(alignment: .bottom) {
       if paused {
         Rectangle().fill(Hue.amber.color).frame(height: 3)

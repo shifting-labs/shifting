@@ -236,7 +236,7 @@
   border: 2px solid light-dark(#e0c3f5, var(--dark-purple-soft));
   border-top-color: var(--fg-purple);
   border-radius: 50%;
-  animation: bq-spin 0.8s linear infinite;
+  animation: sh-spin 0.8s linear infinite;
 }
 
 .cpt-actions {

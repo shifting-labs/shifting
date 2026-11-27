@@ -294,7 +294,7 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
       </nav>}
       <span className="jira-spacer" />
       {available && <span className="jira-muted jira-header__updated">{loading ? 'Updating…' : page.fetchedAt === null ? '' : `Updated ${relativeTime(page.fetchedAt)}`}</span>}
-      {available && <button type="button" className="bq-iconbtn" aria-label="Refresh tickets" title="Refresh tickets" disabled={loading} onClick={() => { void reload(); }}><span className={`bq-spinner${loading ? ' is-spinning' : ''}`}><RefreshCw size={15} /></span></button>}
+      {available && <button type="button" className="sh-iconbtn" aria-label="Refresh tickets" title="Refresh tickets" disabled={loading} onClick={() => { void reload(); }}><span className={`sh-spinner${loading ? ' is-spinning' : ''}`}><RefreshCw size={15} /></span></button>}
       {site && boardId !== null && <button type="button" className="jira-btn" title="Open board in Jira" onClick={() => { void host.openInAppBrowser(`${site.url.replace(/\/$/, '')}/secure/RapidBoard.jspa?rapidView=${boardId}`); }}>Open in Jira<ExternalLink size={13} aria-hidden="true" /></button>}
     </header>
     {!available && <div className="jira-connect"><h2>Connect your Jira account</h2><p>Add an Atlassian account in Settings to browse tickets.</p><button type="button" className="jira-btn" onClick={() => { window.location.hash = host.settingsUrl; }}>Open Jira settings</button></div>}
@@ -372,7 +372,7 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
           <GroupHead label={group.label} tone={group.tone} count={group.issues.length} />
           <div className="jira-list__rows">{group.issues.map(row)}</div>
         </section>)}</div>}
-      {shown.length === 0 && <div className="jira-empty">{loading ? <><span className="bq-spinner is-spinning"><LoaderCircle size={18} /></span> Loading tickets…</>
+      {shown.length === 0 && <div className="jira-empty">{loading ? <><span className="sh-spinner is-spinning"><LoaderCircle size={18} /></span> Loading tickets…</>
         : page.fetchedAt === null && error ? 'Tickets could not be loaded. Refresh tickets to try again.'
             : page.nextPageToken !== null ? 'No loaded tickets match these filters.' : 'No tickets match these filters.'}</div>}
       {page.nextPageToken !== null && <div className="jira-load-more"><button type="button" className="jira-btn" disabled={loading} onClick={() => { if (page.nextPageToken !== null) void reload(true, page.nextPageToken); }}>{loading ? 'Loading…' : 'Load more'}</button></div>}
@@ -708,8 +708,8 @@ function JiraDetail({ location, scope, sprints, boardId, onClose, onChanged, onS
           <button type="button" className="jira-btn" disabled={busy} onClick={() => setCommentEdit(null)}>Cancel</button><button type="submit" className="jira-btn is-primary" disabled={busy || !commentEdit.body.trim()}>Save</button></div>
       </form>
       : <><MarkdownBody body={value.body} /><div className="jira-comment__actions">
-        <button type="button" className="bq-iconbtn" disabled={busy} aria-label={`Reply to ${value.author.displayName}`} title="Reply" onClick={() => setReply(current => ({ threadId, parentId, to: value.author.displayName, body: current?.threadId === threadId ? current.body : '' }))}><Reply size={14} /></button>
-        {value.mine && <button type="button" className="bq-iconbtn" disabled={busy} aria-label={value.editableText === null ? 'Edit comment in Jira' : 'Edit comment'} title={value.editableText === null ? 'Edit in Jira: this comment has formatting Shifting cannot edit' : 'Edit'}
+        <button type="button" className="sh-iconbtn" disabled={busy} aria-label={`Reply to ${value.author.displayName}`} title="Reply" onClick={() => setReply(current => ({ threadId, parentId, to: value.author.displayName, body: current?.threadId === threadId ? current.body : '' }))}><Reply size={14} /></button>
+        {value.mine && <button type="button" className="sh-iconbtn" disabled={busy} aria-label={value.editableText === null ? 'Edit comment in Jira' : 'Edit comment'} title={value.editableText === null ? 'Edit in Jira: this comment has formatting Shifting cannot edit' : 'Edit'}
           onClick={() => { if (value.editableText !== null) setCommentEdit({ id: value.id, body: value.editableText, updated: value.updated }); else if (issue) void host.openInAppBrowser(`${issue.url}?focusedCommentId=${encodeURIComponent(value.id)}`); }}><Pencil size={13} /></button>}
       </div></>}
   </JiraCommentRow>;
@@ -728,8 +728,8 @@ function JiraDetail({ location, scope, sprints, boardId, onClose, onChanged, onS
         {epic.tabs}
         <span className="jira-spacer" />
         {issue && <Pin issue={issue} />}
-        <button type="button" className="bq-iconbtn" aria-label="Refresh ticket" title="Refresh ticket" disabled={busy || loading} onClick={refresh}><span className={`bq-spinner${loading || refreshing ? ' is-spinning' : ''}`}><RefreshCw size={15} /></span></button>
-        <button type="button" className="bq-iconbtn" aria-label="Close ticket" title="Close (Esc)" disabled={busy} onClick={close}><X size={17} /></button>
+        <button type="button" className="sh-iconbtn" aria-label="Refresh ticket" title="Refresh ticket" disabled={busy || loading} onClick={refresh}><span className={`sh-spinner${loading || refreshing ? ' is-spinning' : ''}`}><RefreshCw size={15} /></span></button>
+        <button type="button" className="sh-iconbtn" aria-label="Close ticket" title="Close (Esc)" disabled={busy} onClick={close}><X size={17} /></button>
       </div>
       {issue && detail && !workShown && <><h2>{issue.title}</h2>
         <div className="jira-detail__bar">
@@ -751,7 +751,7 @@ function JiraDetail({ location, scope, sprints, boardId, onClose, onChanged, onS
           <span className="jira-spacer" />
           <JiraIssueActions labelled issue={issue} busy={busy || loading} onAssigned={value => { setDetail(value); onChanged(value, false); }} onEpic={() => { void mutate(() => host.bridge.setJiraEpic(location, !issue.isEpic)); }} onStart={() => onStart(issue, setDetail)}
             onUnlink={() => { if (issue.task !== null) { const taskId = issue.task.id; void mutate(() => host.bridge.unlinkJiraTask(location, taskId), undefined, null); } }} />
-          <button type="button" className="bq-iconbtn" aria-label={`Open ${issue.key} in Jira`} title="Open in Jira" onClick={() => { void host.openInAppBrowser(issue.url); }}><ExternalLink size={14} /></button>
+          <button type="button" className="sh-iconbtn" aria-label={`Open ${issue.key} in Jira`} title="Open in Jira" onClick={() => { void host.openInAppBrowser(issue.url); }}><ExternalLink size={14} /></button>
         </div></>}
     </header>
     {error && <div className="ws-error" role="alert">{error}</div>}

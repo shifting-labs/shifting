@@ -119,7 +119,7 @@ async function fixture(t) {
     const iv = randomBytes(12); const cipher = createCipheriv('aes-256-gcm', fixture.config.encryptionKey, iv);
     cipher.setAAD(Buffer.from(record.id));
     const encrypted = Buffer.concat([cipher.update(JSON.stringify(record)), cipher.final()]);
-    await writeFile(join(directory, `${record.id}.enc`), Buffer.concat([Buffer.from('BQJ1'), iv, cipher.getAuthTag(), encrypted]));
+    await writeFile(join(directory, `${record.id}.enc`), Buffer.concat([Buffer.from('SHJ1'), iv, cipher.getAuthTag(), encrypted]));
   };
   await fixture.start();
   t.after(async () => { await broker.close(); await new Promise(resolve => oauth.close(resolve)); await rm(directory, { recursive: true }); });
@@ -334,7 +334,7 @@ test('production requires trusted HTTPS termination and uses secure browser cook
   assert.equal(url.origin, 'https://jira-auth.example.com');
   const page = await f.request(url.pathname + url.search, { headers: { 'X-Forwarded-Proto': 'https' } });
   assert.equal(page.status, 200);
-  assert.match(page.headers.get('set-cookie'), /^__Host-bq-jira-/);
+  assert.match(page.headers.get('set-cookie'), /^__Host-sh-jira-/);
   assert.match(page.headers.get('set-cookie'), /; Secure/);
   assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.ok(page.headers.get('content-security-policy').includes(`form-action 'self' ${f.config.authOrigin} https://id.atlassian.com;`));

@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-.bq-signin-dialog {
+.sh-signin-dialog {
   width: 620px;
   max-width: calc(100vw - 48px);
   padding: 16px 16px 12px;
@@ -23,24 +23,24 @@
   box-shadow: 0 16px 48px light-dark(rgb(0 0 0 / 22%), rgb(0 0 0 / 39.6%));
 }
 
-.bq-signin-dialog::backdrop {
+.sh-signin-dialog::backdrop {
   background: light-dark(rgb(0 0 0 / 28%), rgb(0 0 0 / 50.4%));
 }
 
-.bq-signin-dialog__title {
+.sh-signin-dialog__title {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
 }
 
-.bq-signin-dialog__lede {
+.sh-signin-dialog__lede {
   margin: 6px 0 10px;
   color: var(--fg-muted);
   font-size: 12px;
   line-height: 1.45;
 }
 
-.bq-signin-dialog__screen {
+.sh-signin-dialog__screen {
   height: 300px;
   padding: 8px;
   border: 1px solid var(--line-default);
@@ -49,13 +49,13 @@
   overflow: hidden;
 }
 
-.bq-signin-dialog__actions {
+.sh-signin-dialog__actions {
   display: flex;
   justify-content: flex-end;
   margin-top: 10px;
 }
 
-.bq-signin-dialog__button {
+.sh-signin-dialog__button {
   padding: 5px 14px;
   border: 1px solid var(--line-default);
   border-radius: 6px;
@@ -66,6 +66,6 @@
   cursor: pointer;
 }
 
-.bq-signin-dialog__button:hover {
+.sh-signin-dialog__button:hover {
   background: light-dark(#eef1f4, var(--dark-subtle));
 }

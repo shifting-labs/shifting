@@ -21,14 +21,14 @@ struct MacHero: View {
   var body: some View {
     let (icon, text, color, tint) = pill
     VStack(spacing: 8) {
-      DesignIcon(mac.icon, size: 32).foregroundStyle(BQ.fg)
-        .frame(width: 64, height: 64).background(BQ.surface, in: RoundedRectangle(cornerRadius: 18))
-      Text(mac.name).bqFont(22, 28, weight: .semibold, relativeTo: .title2).foregroundStyle(BQ.fg).multilineTextAlignment(.center)
+      DesignIcon(mac.icon, size: 32).foregroundStyle(SH.fg)
+        .frame(width: 64, height: 64).background(SH.surface, in: RoundedRectangle(cornerRadius: 18))
+      Text(mac.name).shFont(22, 28, weight: .semibold, relativeTo: .title2).foregroundStyle(SH.fg).multilineTextAlignment(.center)
       HStack(spacing: 6) {
         DesignIcon(icon, size: 14)
         Text(text)
       }
-      .bqFont(13.5, 18, weight: .medium, relativeTo: .footnote).foregroundStyle(color)
+      .shFont(13.5, 18, weight: .medium, relativeTo: .footnote).foregroundStyle(color)
       .padding(.horizontal, 10).frame(minHeight: 26).background(tint, in: Capsule())
       .accessibilityElement(children: .ignore).accessibilityLabel(text)
     }
@@ -37,10 +37,10 @@ struct MacHero: View {
 
   private var pill: (String, String, Color, Color) {
     switch reach {
-    case .needsUpdate: ("triangle-alert", String(localized: "Update Shifting on this Mac"), BQ.warn, BQ.warnTint)
-    case .asleep: ("moon", String(localized: "Asleep"), BQ.warn, BQ.warnTint)
-    case .offline: ("wifi-off", String(localized: "Offline"), BQ.fg2, BQ.pill)
-    case .online: ("circle-check", String(localized: "Online"), BQ.ok, BQ.okTint)
+    case .needsUpdate: ("triangle-alert", String(localized: "Update Shifting on this Mac"), SH.warn, SH.warnTint)
+    case .asleep: ("moon", String(localized: "Asleep"), SH.warn, SH.warnTint)
+    case .offline: ("wifi-off", String(localized: "Offline"), SH.fg2, SH.pill)
+    case .online: ("circle-check", String(localized: "Online"), SH.ok, SH.okTint)
     }
   }
 }
@@ -58,17 +58,17 @@ struct MacConnection: View {
     GroupedSection(header: String(localized: "Connection")) {
       switch reach {
       case let .asleep(since):
-        row(String(localized: "iCloud"), String(localized: "Asleep since \(Feed.clock(since)) · taps send when it wakes"), tile: ("moon", BQ.warn, BQ.warnTint))
+        row(String(localized: "iCloud"), String(localized: "Asleep since \(Feed.clock(since)) · taps send when it wakes"), tile: ("moon", SH.warn, SH.warnTint))
       case let .offline(lastSeen):
-        row(String(localized: "Not reachable"), String(localized: "Last reached \(Feed.clock(lastSeen)) · taps wait in iCloud"), tile: ("wifi-off", BQ.fg2, BQ.pill))
+        row(String(localized: "Not reachable"), String(localized: "Last reached \(Feed.clock(lastSeen)) · taps wait in iCloud"), tile: ("wifi-off", SH.fg2, SH.pill))
       case .online(.link):
-        row(String(localized: "Wi-Fi link"), String(localized: "Connected now · taps show right away"), tile: ("wifi", BQ.ok, BQ.okTint))
+        row(String(localized: "Wi-Fi link"), String(localized: "Connected now · taps show right away"), tile: ("wifi", SH.ok, SH.okTint))
       case .online(.looking):
-        row(String(localized: "Looking for the Wi-Fi link"), String(localized: "Online · last reached \(last)"), tile: ("loader", BQ.fg2, BQ.pill), spinning: true)
+        row(String(localized: "Looking for the Wi-Fi link"), String(localized: "Online · last reached \(last)"), tile: ("loader", SH.fg2, SH.pill), spinning: true)
       case .online(.reconnecting):
-        row(String(localized: "iCloud"), String(localized: "Wi-Fi link lost · reconnecting"), tile: ("cloud", BQ.fg2, BQ.pill), reconnecting: true)
+        row(String(localized: "iCloud"), String(localized: "Wi-Fi link lost · reconnecting"), tile: ("cloud", SH.fg2, SH.pill), reconnecting: true)
       case .needsUpdate, .online(.iCloud):
-        row(String(localized: "iCloud"), String(localized: "Last reached \(last) · taps take 5–15 s"), tile: ("cloud", BQ.fg2, BQ.pill))
+        row(String(localized: "iCloud"), String(localized: "Last reached \(last) · taps take 5–15 s"), tile: ("cloud", SH.fg2, SH.pill))
       }
     }
     if showsChecks {
@@ -111,14 +111,14 @@ struct MacConnection: View {
     HStack(spacing: 12) {
       TintTile(icon: tile.0, color: tile.1, tint: tile.2, spinning: spinning)
       VStack(alignment: .leading, spacing: 1) {
-        Text(title).bqFont(17, 22).foregroundStyle(BQ.fg)
+        Text(title).shFont(17, 22).foregroundStyle(SH.fg)
         HStack(spacing: 5) {
           if reconnecting {
-            Spinner(size: 13, color: BQ.fg2)
+            Spinner(size: 13, color: SH.fg2)
           }
           Text(subtitle)
         }
-        .bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        .shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -129,11 +129,11 @@ struct MacConnection: View {
 
   private func check(_ title: String, ok: Bool, why: String? = nil, fix: (String, () -> Void)? = nil) -> some View {
     HStack(spacing: 12) {
-      TintTile(icon: ok ? "check" : "x", color: ok ? BQ.ok : BQ.bad, tint: ok ? BQ.okTint : BQ.badTint)
+      TintTile(icon: ok ? "check" : "x", color: ok ? SH.ok : SH.bad, tint: ok ? SH.okTint : SH.badTint)
       VStack(alignment: .leading, spacing: 1) {
-        Text(title).bqFont(17, 22).foregroundStyle(BQ.fg)
+        Text(title).shFont(17, 22).foregroundStyle(SH.fg)
         if !ok, let why {
-          Text(why).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+          Text(why).shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -141,8 +141,8 @@ struct MacConnection: View {
       .accessibilityValue(ok ? String(localized: "Yes") : String(localized: "No"))
       if !ok, let fix {
         Button(action: fix.1) {
-          Text(fix.0).bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.brandText)
-            .padding(.horizontal, 14).frame(minHeight: 36).background(BQ.pill, in: Capsule()).contentShape(Capsule())
+          Text(fix.0).shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.brandText)
+            .padding(.horizontal, 14).frame(minHeight: 36).background(SH.pill, in: Capsule()).contentShape(Capsule())
         }
         .buttonStyle(.plain).fixedSize()
       }
@@ -151,7 +151,7 @@ struct MacConnection: View {
   }
 
   private func note(_ text: String) -> some View {
-    Text(text).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 16).padding(.top, -6)
+    Text(text).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).padding(.horizontal, 16).padding(.top, -6)
   }
 }
 
@@ -163,24 +163,24 @@ struct LinkExplainer: View {
 
   var body: some View {
     VStack(spacing: 12) {
-      DesignIcon("wifi", size: 34).foregroundStyle(BQ.info)
-        .frame(width: 72, height: 72).background(BQ.infoTint, in: RoundedRectangle(cornerRadius: 20))
-      Text("Faster on the same Wi-Fi").bqFont(24, 30, weight: .semibold, relativeTo: .title2).foregroundStyle(BQ.fg)
+      DesignIcon("wifi", size: 34).foregroundStyle(SH.info)
+        .frame(width: 72, height: 72).background(SH.infoTint, in: RoundedRectangle(cornerRadius: 20))
+      Text("Faster on the same Wi-Fi").shFont(24, 30, weight: .semibold, relativeTo: .title2).foregroundStyle(SH.fg)
       Text("When your iPhone and \(macName) share a Wi-Fi network, Shifting talks to the Mac directly, so taps show their result right away. iOS will ask to find devices on your local network.")
-        .bqFont(16, 23, relativeTo: .callout).foregroundStyle(BQ.fg2)
-      Text("Without it, everything still works through iCloud, just slower.").bqFont(14, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+        .shFont(16, 23, relativeTo: .callout).foregroundStyle(SH.fg2)
+      Text("Without it, everything still works through iCloud, just slower.").shFont(14, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
     }
     .multilineTextAlignment(.center).frame(maxWidth: 320).frame(maxWidth: .infinity)
     .padding(.horizontal, 20).padding(.top, 40).padding(.bottom, 16)
     VStack(spacing: 8) {
       Button { decide(true) } label: {
-        Text("Continue").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.inverse)
-          .frame(maxWidth: .infinity, minHeight: 50).background(BQ.fg, in: Capsule()).contentShape(Capsule())
+        Text("Continue").shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.inverse)
+          .frame(maxWidth: .infinity, minHeight: 50).background(SH.fg, in: Capsule()).contentShape(Capsule())
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("linkContinue")
       Button { decide(false) } label: {
-        Text("Not now").bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.brandText).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+        Text("Not now").shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.brandText).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
     }

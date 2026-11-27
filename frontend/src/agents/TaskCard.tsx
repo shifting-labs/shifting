@@ -66,7 +66,7 @@ export function TaskCard({ ref, task, events, providers, width, active = false, 
   const meta = `${providerName}${model === '' ? '' : ` · ${model}`}`;
   const pillNode = (
     <span className={`agt-state ${pill.className}`}>
-      {pill.spinning && <span className="bq-spinner is-spinning"><LoaderCircle className="agt-spin" aria-hidden="true" /></span>}
+      {pill.spinning && <span className="sh-spinner is-spinning"><LoaderCircle className="agt-spin" aria-hidden="true" /></span>}
       {pill.label}
     </span>
   );

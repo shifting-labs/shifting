@@ -145,7 +145,7 @@ describe('PullOverview', () => {
     expect(html.indexOf('class="merge-box"')).toBeLessThan(html.indexOf('class="pr-composer'));
     expect(html).toContain('title="1 failed, 1 passed"');
     expect(html).toContain('No conflicts');
-    expect(html).toContain('<button type="button" class="bq-btn" disabled="" title="1 check failing">Merge when ready</button>');
+    expect(html).toContain('<button type="button" class="sh-btn" disabled="" title="1 check failing">Merge when ready</button>');
   });
 
   it.each([true, false])('names the action by merge mode while it is blocked (queue: %s)', mergeQueue => {
@@ -158,9 +158,9 @@ describe('PullOverview', () => {
   });
 
   it('shows the queued and scheduled rows with their way out only to writers', () => {
-    expect(mergeBoxMarkup(queuedDetail())).toMatch(/Queued · [^<]+<\/span><button type="button" class="bq-btn" title="Remove from the merge queue">Remove<\/button>/);
+    expect(mergeBoxMarkup(queuedDetail())).toMatch(/Queued · [^<]+<\/span><button type="button" class="sh-btn" title="Remove from the merge queue">Remove<\/button>/);
     expect(mergeBoxMarkup({ ...queuedDetail(), viewerCanWrite: false })).not.toContain('Remove</button>');
-    expect(mergeBoxMarkup(scheduledDetail())).toContain('Merges when checks pass</span><button type="button" class="bq-btn" title="Turn off auto-merge">Cancel</button>');
+    expect(mergeBoxMarkup(scheduledDetail())).toContain('Merges when checks pass</span><button type="button" class="sh-btn" title="Turn off auto-merge">Cancel</button>');
   });
 
   it('offers Ready for review on a draft to its author and writers only', () => {
@@ -704,7 +704,7 @@ describe('PullOverview', () => {
     expect(html).toContain('<div class="merge-box__checks" hidden="">');
     expect(html).toContain('class="merge-check__name">running</span><span class="merge-check__time">started 5m ago</span>');
     // Only the running row's ring turns: the queued ring stays still and a failure owns the header mark.
-    expect(html.match(/class="bq-spinner is-spinning merge-box__turn"/g)).toHaveLength(1);
+    expect(html.match(/class="sh-spinner is-spinning merge-box__turn"/g)).toHaveLength(1);
     expect(html).toContain('class="merge-check__name">queued</span><span class="merge-check__word">Queued</span><span class="merge-check__actions">');
     expect(html).toContain('class="merge-check__name">lint</span><span class="merge-check__time">2m 14s</span>');
     expect(html).toContain('title="1 failed, 2 running, 1 passed, 1 skipped"');
@@ -1516,7 +1516,7 @@ describe('the pull request bar', () => {
 
   it('puts Submit review beside the diff toolbar in the Changes row', () => {
     const html = header('files', null);
-    expect(html).toContain('<div class="tb-subrow pull-detail__changes-tools"><div class="pull-detail__changes-toolbar"></div><button class="bq-btn is-primary"');
+    expect(html).toContain('<div class="tb-subrow pull-detail__changes-tools"><div class="pull-detail__changes-toolbar"></div><button class="sh-btn is-primary"');
     expect(html).toContain('aria-label="Submit review"');
     // Refresh and Open larger stay in the bar while the diff is shown.
     expect(html).toContain('aria-label="Refresh pull request"');

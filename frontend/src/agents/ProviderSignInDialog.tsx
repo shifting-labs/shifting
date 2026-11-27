@@ -55,7 +55,7 @@ export default function ProviderSignInDialog({ laneId, providerName, bridge, onC
   return (
     <dialog
       ref={dialogRef}
-      className="bq-signin-dialog"
+      className="sh-signin-dialog"
       aria-labelledby={`${id}-title`}
       aria-modal="true"
       onCancel={event => {
@@ -64,8 +64,8 @@ export default function ProviderSignInDialog({ laneId, providerName, bridge, onC
       }}
       onKeyDown={event => event.stopPropagation()}
     >
-      <h2 id={`${id}-title`} className="bq-signin-dialog__title">Sign in to {providerName}</h2>
-      <p className="bq-signin-dialog__lede" role="status">
+      <h2 id={`${id}-title`} className="sh-signin-dialog__title">Sign in to {providerName}</h2>
+      <p className="sh-signin-dialog__lede" role="status">
         {status.kind === 'opening' && 'Starting the sign-in…'}
         {status.kind === 'open' && (laneId === 'antigravity'
           ? 'Follow the terminal instructions to sign in to Antigravity’s separate Shifting profile.'
@@ -74,9 +74,9 @@ export default function ProviderSignInDialog({ laneId, providerName, bridge, onC
         {status.kind === 'exited' && status.exitCode !== 0 && `The sign-in ended with status ${status.exitCode}. Check the account status before trying again.`}
         {status.kind === 'failed' && (status.error instanceof Error ? status.error.message : String(status.error))}
       </p>
-      <div className="bq-signin-dialog__screen" ref={screen} />
-      <div className="bq-signin-dialog__actions">
-        <button type="button" className="bq-signin-dialog__button" onClick={() => onClose(signedIn)}>
+      <div className="sh-signin-dialog__screen" ref={screen} />
+      <div className="sh-signin-dialog__actions">
+        <button type="button" className="sh-signin-dialog__button" onClick={() => onClose(signedIn)}>
           {status.kind === 'exited' || status.kind === 'failed' ? 'Done' : 'Cancel'}
         </button>
       </div>

@@ -209,7 +209,7 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
         {detail.checkRuns.length === 0 ? <span className="merge-box__quiet">None reported</span> : <CheckCounts checks={counts} failedFirst />}
         {detail.checkRuns.length > 0 && <ChevronDown className="merge-box__chevron" aria-hidden="true" />}
       </button>
-      {canRerun && <button type="button" className="bq-btn merge-box__rerun" disabled={busy || rerunRequested}
+      {canRerun && <button type="button" className="sh-btn merge-box__rerun" disabled={busy || rerunRequested}
         title={rerunRequested ? 'Rerun requested' : 'Rerun the failed checks on GitHub'} onClick={() => { void rerun(); }}>
         {rerunRequested ? <Check aria-hidden="true" /> : <RotateCw aria-hidden="true" />}{rerunRequested ? 'Rerun requested' : 'Rerun failed'}
       </button>}
@@ -239,44 +239,44 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
         <ListOrdered className="merge-box__mark is-link" aria-hidden="true" />
         <span className="merge-box__grow" title={action.at === null ? undefined : `Joined the merge queue at ${clockTime(action.at)}`}>
           Queued{action.at === null ? '' : ` · ${clockTime(action.at)}`}</span>
-        {detail.viewerCanWrite && <button type="button" className="bq-btn" disabled={busy} title="Remove from the merge queue" onClick={() => { void remove(); }}>Remove</button>}
+        {detail.viewerCanWrite && <button type="button" className="sh-btn" disabled={busy} title="Remove from the merge queue" onClick={() => { void remove(); }}>Remove</button>}
       </>}
       {action.kind === 'auto' && <>
         <Clock3 className="merge-box__mark is-link" aria-hidden="true" />
         <span className="merge-box__grow" title="Auto-merge is on. GitHub merges when the required checks pass.">Merges when checks pass</span>
-        {detail.viewerCanWrite && <button type="button" className="bq-btn" disabled={busy} title="Turn off auto-merge" onClick={() => { void remove(); }}>Cancel</button>}
+        {detail.viewerCanWrite && <button type="button" className="sh-btn" disabled={busy} title="Turn off auto-merge" onClick={() => { void remove(); }}>Cancel</button>}
       </>}
       {action.kind === 'draft' && <>
-        {(detail.viewerCanWrite || pr.origin === 'AUTHORED') && <button type="button" className="bq-btn" disabled={busy}
+        {(detail.viewerCanWrite || pr.origin === 'AUTHORED') && <button type="button" className="sh-btn" disabled={busy}
           title="Mark this draft ready for review on GitHub" onClick={() => { void markReady(); }}>Ready for review</button>}
         <span className="merge-box__grow merge-box__quiet">Drafts can't merge</span>
       </>}
       {action.kind === 'blocked' && <>
-        <button type="button" className="bq-btn" disabled title={action.reason}>{mergeQueueLabel(mergeQueue)}</button>
+        <button type="button" className="sh-btn" disabled title={action.reason}>{mergeQueueLabel(mergeQueue)}</button>
         <span className="merge-box__grow merge-box__note">{action.reason}</span>
       </>}
       {action.kind === 'comments' && <>
-        <button type="button" className="bq-btn" disabled title="Resolve the review comments first">{mergeQueueLabel(mergeQueue)}</button>
+        <button type="button" className="sh-btn" disabled title="Resolve the review comments first">{mergeQueueLabel(mergeQueue)}</button>
         <span className="merge-box__grow merge-box__note">{action.count} unresolved comment{action.count === 1 ? '' : 's'}</span>
       </>}
-      {action.kind === 'loading' && <><span className="bq-spinner is-spinning"><LoaderCircle className="merge-box__mark agt-spin" aria-hidden="true" /></span><span className="merge-box__grow merge-box__quiet">Checking merge settings…</span></>}
+      {action.kind === 'loading' && <><span className="sh-spinner is-spinning"><LoaderCircle className="merge-box__mark agt-spin" aria-hidden="true" /></span><span className="merge-box__grow merge-box__quiet">Checking merge settings…</span></>}
       {action.kind === 'unavailable' && <>
         <span className="merge-box__grow merge-box__quiet" title="GitHub didn't return this repository's merge settings">Merge settings unavailable</span>
         <button type="button" className="merge-box__icon" title="Try again" aria-label="Try again" onClick={() => setModeAttempt(value => value + 1)}><RotateCw aria-hidden="true" /></button>
       </>}
-      {action.kind === 'when-ready' && <button type="button" className="bq-btn is-primary" disabled={busy || scheduling !== null}
+      {action.kind === 'when-ready' && <button type="button" className="sh-btn is-primary" disabled={busy || scheduling !== null}
         title={action.queue ? `Add #${detail.number} to the merge queue. The queue waits for checks.` : 'Turn on auto-merge. GitHub merges when the required checks pass.'}
         onClick={() => { void merge('when-ready'); }}>
-        {scheduling === 'sending' ? <><span className="bq-spinner is-spinning"><LoaderCircle size={12} aria-hidden="true" /></span>{action.queue ? 'Enqueuing…' : 'Turning on auto-merge…'}</>
+        {scheduling === 'sending' ? <><span className="sh-spinner is-spinning"><LoaderCircle size={12} aria-hidden="true" /></span>{action.queue ? 'Enqueuing…' : 'Turning on auto-merge…'}</>
           : scheduling === 'sent' ? <><Check aria-hidden="true" />{action.queue ? 'Queued' : 'Auto-merge on'}</>
             : 'Merge when ready'}
       </button>}
       {action.kind === 'merge' && (confirming ? <>
         <div className="merge-box__confirm">Merge #{detail.number} into {base}?</div>
-        <button type="button" className="bq-btn is-primary" disabled={busy} onClick={() => { void merge('default'); }}>Merge</button>
+        <button type="button" className="sh-btn is-primary" disabled={busy} onClick={() => { void merge('default'); }}>Merge</button>
         {/* Focus starts on Cancel, so a second Enter never merges by accident. */}
-        <button type="button" className="bq-btn" autoFocus disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
-      </> : <button type="button" className="bq-btn is-primary" disabled={busy} title={`Merge #${detail.number} into ${base}`} onClick={() => setConfirming(true)}>Merge</button>)}
+        <button type="button" className="sh-btn" autoFocus disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
+      </> : <button type="button" className="sh-btn is-primary" disabled={busy} title={`Merge #${detail.number} into ${base}`} onClick={() => setConfirming(true)}>Merge</button>)}
       {error !== null && <div role="alert" className="merge-box__error">{error}</div>}
     </div>}
   </section>;
@@ -331,7 +331,7 @@ function ConflictFiles({ repo, number, base, fix }: { repo: string; number: numb
       <ChevronDown className="merge-box__chevron" aria-hidden="true" />
     </button>
     {open && <div className="merge-box__files">
-      {error !== null && <div className="merge-box__file-error"><span>{error}</span><button type="button" className="bq-quiet" onClick={() => setAttempt(value => value + 1)}>Retry</button></div>}
+      {error !== null && <div className="merge-box__file-error"><span>{error}</span><button type="button" className="sh-quiet" onClick={() => setAttempt(value => value + 1)}>Retry</button></div>}
       {files?.map(path => {
         const cut = path.lastIndexOf('/');
         return <div key={path} className="merge-box__file" title={path}>
@@ -397,7 +397,7 @@ function CheckRow({ pr, check }: { pr: PullRequestDto; check: CheckRun }) {
         <button type="button" aria-expanded={expanded} aria-controls={logId} disabled={loading || jobId === null}
           title={jobId === null ? 'Inline logs are available for jobs' : logLabel} aria-label={logLabel}
           onClick={() => { void toggleLog(); }}>
-          {loading ? <span className="bq-spinner is-spinning"><LoaderCircle className="agt-spin" aria-hidden="true" /></span> : error ? <RotateCw aria-hidden="true" /> : <FileText aria-hidden="true" />}
+          {loading ? <span className="sh-spinner is-spinning"><LoaderCircle className="agt-spin" aria-hidden="true" /></span> : error ? <RotateCw aria-hidden="true" /> : <FileText aria-hidden="true" />}
         </button>
         <button type="button" disabled={browserUrl === null} title="Open in browser" aria-label="Open in browser" onClick={() => { void openBrowser(); }}>
           <ExternalLink aria-hidden="true" />
@@ -429,7 +429,7 @@ function isRunning(check: CheckRun): boolean {
 /** The ring turns while a check runs and stays still while it is queued, so the row needs no "Running" word. */
 function PendingRing({ className, running }: { className: string; running: boolean }): ReactNode {
   const ring = <CircleDashed className={`${className} is-pending`} aria-hidden="true" />;
-  return running ? <span className="bq-spinner is-spinning merge-box__turn">{ring}</span> : ring;
+  return running ? <span className="sh-spinner is-spinning merge-box__turn">{ring}</span> : ring;
 }
 
 function duration(start: string, end: string): string | null {

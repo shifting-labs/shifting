@@ -104,9 +104,9 @@ struct PullRequestScreen: View {
             }
           } else if let message = state.message, !state.isWaiting {
             VStack(spacing: 12) {
-              DesignIcon("cloud-off", size: 36).foregroundStyle(BQ.bad)
-              Text(message).bqFont(17, 22, weight: .semibold).multilineTextAlignment(.center)
-              Button("Retry") { Task { await refresh() } }.buttonStyle(BQButtonStyle(fill: false))
+              DesignIcon("cloud-off", size: 36).foregroundStyle(SH.bad)
+              Text(message).shFont(17, 22, weight: .semibold).multilineTextAlignment(.center)
+              Button("Retry") { Task { await refresh() } }.buttonStyle(SHButtonStyle(fill: false))
             }
             .frame(maxWidth: .infinity).padding(.top, 80).padding(.horizontal, 20)
           } else {
@@ -116,7 +116,7 @@ struct PullRequestScreen: View {
         .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 130)
       }
     }
-    .background(BQ.page)
+    .background(SH.page)
     .toolbar(.hidden, for: .navigationBar)
     .overlay(alignment: .bottom) {
       if let detail, detail.state.lowercased() == "open", askingFinding == nil {
@@ -257,10 +257,10 @@ struct PullRequestScreen: View {
   /// A changed file's mark, as GitHub's file list colors them.
   static func fileStatus(_ status: String) -> (icon: String, color: Color) {
     switch status {
-    case "added": ("square-plus", BQ.ok)
-    case "removed": ("square-minus", BQ.bad)
-    case "renamed", "copied": ("square-arrow-right", BQ.info)
-    default: ("square-dot", BQ.warn)
+    case "added": ("square-plus", SH.ok)
+    case "removed": ("square-minus", SH.bad)
+    case "renamed", "copied": ("square-arrow-right", SH.info)
+    default: ("square-dot", SH.warn)
     }
   }
 
@@ -312,23 +312,23 @@ struct PullRequestScreen: View {
     return VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 8) {
         Avatar(repository: request.repository, size: 24)
-        (Text(parts.first ?? request.repository) + Text(verbatim: parts.count > 1 ? " / " : "").foregroundColor(BQ.fg2)
-          + Text(parts.count > 1 ? parts[1] : "") + Text(verbatim: " #\(request.number)").foregroundColor(BQ.fg2))
-          .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg).lineLimit(1)
+        (Text(parts.first ?? request.repository) + Text(verbatim: parts.count > 1 ? " / " : "").foregroundColor(SH.fg2)
+          + Text(parts.count > 1 ? parts[1] : "") + Text(verbatim: " #\(request.number)").foregroundColor(SH.fg2))
+          .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg).lineLimit(1)
       }
-      Text(MarkdownView.title(detail.title)).bqFont(26, 32, weight: .semibold, relativeTo: .title).foregroundStyle(BQ.fg)
+      Text(MarkdownView.title(detail.title)).shFont(26, 32, weight: .semibold, relativeTo: .title).foregroundStyle(SH.fg)
       FlowRow(spacing: 8, lineSpacing: 8) {
         HStack(spacing: 6) {
           DesignIcon(state.name, size: 16)
           Text(state.label)
         }
-        .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(.white)
+        .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(.white)
         .padding(.horizontal, 14).frame(minHeight: 34).background(Self.stateFill(pull), in: Capsule())
         if detail.baseRef != nil || detail.headRef != nil {
           BranchLine(spacing: 6) {
             if let base = detail.baseRef {
               BranchToken(name: base)
-              DesignIcon("arrow-left", size: 16).foregroundStyle(BQ.fg2)
+              DesignIcon("arrow-left", size: 16).foregroundStyle(SH.fg2)
             }
             if let head = detail.headRef {
               BranchToken(name: head)
@@ -358,18 +358,18 @@ struct PullRequestScreen: View {
     return HStack(alignment: .top, spacing: 12) {
       Avatar(repository: request.repository, login: detail.author, size: 44)
       VStack(alignment: .leading, spacing: 5) {
-        (Text(detail.author).fontWeight(.semibold).foregroundColor(BQ.fg) + Text(verbatim: age.map { " · \($0)" } ?? "").foregroundColor(BQ.fg2))
-          .bqFont(17, 22, relativeTo: .headline).lineLimit(1)
+        (Text(detail.author).fontWeight(.semibold).foregroundColor(SH.fg) + Text(verbatim: age.map { " · \($0)" } ?? "").foregroundColor(SH.fg2))
+          .shFont(17, 22, relativeTo: .headline).lineLimit(1)
         HStack(spacing: 8) {
           if let role {
-            Text(role).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
-              .padding(.horizontal, 9).padding(.vertical, 1).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+            Text(role).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
+              .padding(.horizontal, 9).padding(.vertical, 1).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
           }
           HStack(spacing: 5) {
             DesignIcon(mac.icon, size: 13).foregroundStyle(mac.color)
             Text("via \(mac.name)").lineLimit(1)
           }
-          .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+          .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
         }
       }
       .padding(.top, 2)
@@ -400,43 +400,43 @@ struct PullRequestScreen: View {
   private func mergedBanner(_ detail: ReadPullRequestDetail) -> some View {
     let facts = detail.facts
     let deleted = outcome == .branchDeleted
-    let line = [facts?.mergedBy.map { Text($0).fontWeight(.semibold).foregroundColor(BQ.fg) + Text(" merged") } ?? Text("Merged"),
-                facts?.mergeCommit.map { Text(" commit ") + Text($0).font(.system(size: 15, design: .monospaced)).foregroundColor(BQ.fg) },
-                detail.baseRef.map { Text(" into ") + Text($0).font(.system(size: 15, design: .monospaced)).foregroundColor(BQ.fg) },
+    let line = [facts?.mergedBy.map { Text($0).fontWeight(.semibold).foregroundColor(SH.fg) + Text(" merged") } ?? Text("Merged"),
+                facts?.mergeCommit.map { Text(" commit ") + Text($0).font(.system(size: 15, design: .monospaced)).foregroundColor(SH.fg) },
+                detail.baseRef.map { Text(" into ") + Text($0).font(.system(size: 15, design: .monospaced)).foregroundColor(SH.fg) },
                 facts?.mergedAt.map { Text(verbatim: " · \(Feed.age($0))") }].compactMap(\.self).reduce(Text(""), +)
     return VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 8) {
         DesignIcon("git-merge", size: 16).foregroundStyle(.white)
           .frame(width: 28, height: 28).background(Self.stateFill(current(detail)), in: Circle())
-        Text("Branch merged").bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.merged)
+        Text("Branch merged").shFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(SH.merged)
       }
-      line.bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      line.shFont(15, 21, relativeTo: .subheadline).foregroundStyle(SH.fg2)
       if deleted {
         Label { Text("Branch deleted") } icon: { DesignIcon("check", size: 15) }
-          .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.merged)
+          .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.merged)
       } else if facts?.canDeleteBranch == true || store.isPreview {
         Button { confirm(.deleteBranch, detail: detail) } label: {
-          Text("Delete branch").bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.merged)
+          Text("Delete branch").shFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(SH.merged)
             .frame(maxWidth: .infinity, minHeight: 46)
-            .background(BQ.merged.opacity(0.12), in: Capsule())
-            .overlay { Capsule().strokeBorder(BQ.merged.opacity(0.45), lineWidth: 1) }
+            .background(SH.merged.opacity(0.12), in: Capsule())
+            .overlay { Capsule().strokeBorder(SH.merged.opacity(0.45), lineWidth: 1) }
         }
         .buttonStyle(.plain).disabled(busy)
       }
     }
     .padding(16)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(BQ.mergedTint, in: RoundedRectangle(cornerRadius: 16))
-    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(BQ.merged.opacity(0.35), lineWidth: 1) }
+    .background(SH.mergedTint, in: RoundedRectangle(cornerRadius: 16))
+    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.merged.opacity(0.35), lineWidth: 1) }
     .padding(.top, 6)
   }
 
   /// GitHub's filled state badge: green open, purple merged, red closed, gray draft, white words on each.
   static func stateFill(_ pull: PullRequestSummary) -> Color {
     switch pull.state {
-    case .merged: BQ.color(0x8250DF, 0x8957E5)
-    case .closed: BQ.color(0xCF222E, 0xDA3633)
-    default: pull.draft ? BQ.color(0x6E7781, 0x6E7681) : BQ.color(0x1F883D, 0x238636)
+    case .merged: SH.color(0x8250DF, 0x8957E5)
+    case .closed: SH.color(0xCF222E, 0xDA3633)
+    default: pull.draft ? SH.color(0x6E7781, 0x6E7681) : SH.color(0x1F883D, 0x238636)
     }
   }
 
@@ -463,20 +463,20 @@ struct PullRequestScreen: View {
       tabButton(.files, "Files", count: files.map { String($0.count) })
     }
     .padding(.horizontal, 8)
-    .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+    .overlay(alignment: .bottom) { Rectangle().fill(SH.sep).frame(height: 0.5) }
     .padding(.horizontal, -16)
   }
 
   private func tabButton(_ value: Tab, _ title: LocalizedStringKey, count: String?) -> some View {
     Button { tab = value } label: {
       HStack(spacing: 5) {
-        Text(title).bqFont(15, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(tab == value ? BQ.fg : BQ.fg2)
+        Text(title).shFont(15, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(tab == value ? SH.fg : SH.fg2)
         if let count {
-          Text(count).bqFont(13, 18, weight: .medium, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+          Text(count).shFont(13, 18, weight: .medium, relativeTo: .footnote).foregroundStyle(SH.fg2)
         }
       }
       .frame(maxWidth: .infinity, minHeight: 44)
-      .overlay(alignment: .bottom) { Rectangle().fill(tab == value ? BQ.brand : .clear).frame(height: 2) }
+      .overlay(alignment: .bottom) { Rectangle().fill(tab == value ? SH.brand : .clear).frame(height: 2) }
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -489,49 +489,49 @@ struct PullRequestScreen: View {
     let facts = detail.facts
     // As GitHub's app: the description first, then the summary, the linked tasks, the private review and the timeline.
     VStack(alignment: .leading, spacing: 10) {
-      Text("Description").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+      Text("Description").shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.fg)
         .padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottom) { Rectangle().fill(BQ.color(0xE3E3E6, 0x353A43)).frame(height: 0.5) }
+        .overlay(alignment: .bottom) { Rectangle().fill(SH.color(0xE3E3E6, 0x353A43)).frame(height: 0.5) }
       if detail.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        Text("No description.").bqFont(16, 23).foregroundStyle(BQ.fg2)
+        Text("No description.").shFont(16, 23).foregroundStyle(SH.fg2)
       } else {
         ReadMore {
-          MarkdownView(text: Self.withoutHeading(detail.body), size: 16, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+          MarkdownView(text: Self.withoutHeading(detail.body), size: 16, repository: request.repository).foregroundStyle(SH.fg).textSelection(.enabled)
         }
       }
     }
     VStack(spacing: 0.5) {
       if request.reviewRequested, detail.state.lowercased() == "open", !reviewed {
-        summaryRow(icon: "eye", color: BQ.brandText, title: String(localized: "\(detail.reviewRequester ?? request.reviewRequester ?? String(localized: "Someone")) asked for your review"))
+        summaryRow(icon: "eye", color: SH.brandText, title: String(localized: "\(detail.reviewRequester ?? request.reviewRequester ?? String(localized: "Someone")) asked for your review"))
       }
-      summaryRow(icon: "user-check", color: BQ.fg2, title: reviewsText(facts?.approvals) ?? String(localized: "No reviews yet"))
+      summaryRow(icon: "user-check", color: SH.fg2, title: reviewsText(facts?.approvals) ?? String(localized: "No reviews yet"))
       Button { openCommits() } label: {
-        summaryRow(icon: "git-commit-horizontal", color: BQ.fg2, title: String(localized: "Commits"), value: facts?.commits.map(String.init), chevron: true)
+        summaryRow(icon: "git-commit-horizontal", color: SH.fg2, title: String(localized: "Commits"), value: facts?.commits.map(String.init), chevron: true)
       }
       .buttonStyle(.plain)
       if let labels = facts?.labels, !labels.isEmpty {
         HStack(spacing: 12) {
-          DesignIcon("tag", size: 18).foregroundStyle(BQ.fg2)
+          DesignIcon("tag", size: 18).foregroundStyle(SH.fg2)
           FlowRow(spacing: 6, lineSpacing: 6) {
             ForEach(labels.prefix(3), id: \.self) { label in
-              Text(label).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg).lineLimit(1)
-                .padding(.horizontal, 10).padding(.vertical, 3).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+              Text(label).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg).lineLimit(1)
+                .padding(.horizontal, 10).padding(.vertical, 3).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
             }
             if labels.count > 3 {
               Text(labels.count == 4 ? String(localized: "and +1 label") : String(localized: "and +\(labels.count - 3) labels"))
-                .bqFont(14, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.vertical, 3)
+                .shFont(14, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).padding(.vertical, 3)
             }
           }
           .frame(maxWidth: .infinity, alignment: .leading)
           .accessibilityElement(children: .combine).accessibilityLabel(String(localized: "Labels: \(labels.joined(separator: ", "))"))
         }
         .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52)
-        .background(BQ.surface)
+        .background(SH.surface)
       }
     }
-    .background(BQ.sep)
+    .background(SH.sep)
     .clipShape(RoundedRectangle(cornerRadius: 14))
-    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
     if let head = detail.expectedHead, case let linked = linked(head), !linked.isEmpty {
       LinkedTaskButtons(linked: linked) { role in withAnimation(.easeOut(duration: 0.24)) { agent = role } }
     }
@@ -543,7 +543,7 @@ struct PullRequestScreen: View {
     if detail.state.lowercased() == "merged" {
       mergedBanner(detail)
     }
-    Text("Timeline").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).padding(.top, 8)
+    Text("Timeline").shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg).padding(.top, 8)
     if let head = detail.expectedHead, case let pages = discussionPages(head), !pages.isEmpty {
       // The host's timeline starts after the pull request was opened; its first line says when, as GitHub's app does.
       let opened = facts?.openedAt.map {
@@ -618,16 +618,16 @@ struct PullRequestScreen: View {
   private func summaryRow(icon: String, color: Color, title: String, value: String? = nil, chevron: Bool = false) -> some View {
     HStack(spacing: 12) {
       DesignIcon(icon, size: 18).foregroundStyle(color)
-      Text(title).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+      Text(title).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
       if let value {
-        Text(value).bqFont(16, 21, relativeTo: .callout).monospacedDigit().foregroundStyle(BQ.fg2)
+        Text(value).shFont(16, 21, relativeTo: .callout).monospacedDigit().foregroundStyle(SH.fg2)
       }
       if chevron {
-        DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
+        DesignIcon("chevron-right", size: 17).foregroundStyle(SH.fg3)
       }
     }
     .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52)
-    .background(BQ.surface)
+    .background(SH.surface)
     .contentShape(Rectangle())
   }
 
@@ -656,7 +656,7 @@ struct PullRequestScreen: View {
       // Zeros hidden.
       Text([counts.failed > 0 ? String(localized: "\(counts.failed) failed") : nil, counts.pending > 0 ? String(localized: "\(counts.pending) running") : nil,
             counts.passed > 0 ? String(localized: "\(counts.passed) passed") : nil].compactMap(\.self).joined(separator: " · "))
-        .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+        .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
     }
     PullRequestChecks(checks: detail.checks) { openCheck($0, detail: detail) }
   }
@@ -769,13 +769,13 @@ struct PullRequestScreen: View {
     if let head = detail.expectedHead, let files = changedFiles(head) {
       let viewed = files.count { viewedNow[$0.path] ?? $0.viewed == true }
       HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Text(viewed > 0 ? String(localized: "\(viewed) of \(files.count) viewed") : "").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+        Text(viewed > 0 ? String(localized: "\(viewed) of \(files.count) viewed") : "").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
           .frame(maxWidth: .infinity, alignment: .leading)
         if let additions = detail.facts?.additions ?? Optional(files.map(\.additions).reduce(0, +)),
            let deletions = detail.facts?.deletions ?? Optional(files.map(\.deletions).reduce(0, +))
         {
-          (Text(verbatim: "+\(additions)").foregroundColor(BQ.ok) + Text(verbatim: " −\(deletions)").foregroundColor(BQ.bad))
-            .bqFont(14, 19, mono: true, relativeTo: .subheadline)
+          (Text(verbatim: "+\(additions)").foregroundColor(SH.ok) + Text(verbatim: " −\(deletions)").foregroundColor(SH.bad))
+            .shFont(14, 19, mono: true, relativeTo: .subheadline)
         }
       }
       .padding(.top, 2)
@@ -792,7 +792,7 @@ struct PullRequestScreen: View {
           LoadingLine().frame(maxWidth: .infinity, minHeight: 44)
         }
       }
-      .overlay(alignment: .top) { Rectangle().fill(BQ.color(0xE3E3E6, 0x353A43)).frame(height: 0.5) }
+      .overlay(alignment: .top) { Rectangle().fill(SH.color(0xE3E3E6, 0x353A43)).frame(height: 0.5) }
       .padding(.horizontal, -16)
     } else if let head = detail.expectedHead, let message = sync.reads.state(filesQuery(head), macID: request.macID).message {
       NoticeRow(icon: "circle-alert", text: message, tone: .warn, action: String(localized: "Refresh")) {
@@ -1156,8 +1156,8 @@ struct BranchToken: View {
         Button { UIPasteboard.general.string = name } label: { Label { Text("Copy") } icon: { DesignIcon("copy", size: 16) } }
       }
     } label: {
-      Text(name).bqFont(14, 19, mono: true, relativeTo: .footnote).foregroundStyle(BQ.info).lineLimit(1).truncationMode(.middle)
-        .padding(.horizontal, 9).padding(.vertical, 6).background(BQ.infoTint, in: RoundedRectangle(cornerRadius: 6))
+      Text(name).shFont(14, 19, mono: true, relativeTo: .footnote).foregroundStyle(SH.info).lineLimit(1).truncationMode(.middle)
+        .padding(.horizontal, 9).padding(.vertical, 6).background(SH.infoTint, in: RoundedRectangle(cornerRadius: 6))
     }
     .accessibilityLabel(String(localized: "Branch \(name)"))
   }
@@ -1241,7 +1241,7 @@ struct ReadMore<Content: View>: View {
         .clipped()
         .overlay(alignment: .bottom) {
           if long, !expanded {
-            LinearGradient(colors: [BQ.page.opacity(0), BQ.page], startPoint: .top, endPoint: .bottom).frame(height: below ? 72 : 56).allowsHitTesting(false)
+            LinearGradient(colors: [SH.page.opacity(0), SH.page], startPoint: .top, endPoint: .bottom).frame(height: below ? 72 : 56).allowsHitTesting(false)
           }
         }
       if long, below {
@@ -1250,7 +1250,7 @@ struct ReadMore<Content: View>: View {
             expanded ? Text("Show less") : Text("Read more")
             DesignIcon(expanded ? "chevron-up" : "chevron-down", size: 15)
           }
-          .bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.brandText)
+          .shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.brandText)
           .padding(.horizontal, 2).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1260,10 +1260,10 @@ struct ReadMore<Content: View>: View {
       } else if long {
         Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: {
           Label { expanded ? Text("Show less") : Text("Read more") } icon: { DesignIcon(expanded ? "arrow-up" : "arrow-down", size: 15) }
-            .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+            .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
             .padding(.horizontal, 16).frame(minHeight: 40)
-            .background(BQ.surface, in: Capsule())
-            .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+            .background(SH.surface, in: Capsule())
+            .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
         }
         .buttonStyle(.plain)
         .accessibilityValue(expanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
@@ -1282,7 +1282,7 @@ struct PullRequestChecks: View {
 
   var body: some View {
     if checks.isEmpty {
-      Text("No checks").bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2)
+      Text("No checks").shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2)
     } else {
       VStack(spacing: 0) {
         ForEach(Array(checks.enumerated()), id: \.offset) { _, check in
@@ -1290,14 +1290,14 @@ struct PullRequestChecks: View {
           let opens = check.id != nil && open != nil
           let row = HStack(spacing: 12) {
             DesignIcon(look.icon, size: 18).foregroundStyle(look.color)
-            Text(check.name).bqFont(14.5, 19, mono: true, relativeTo: .subheadline).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
-            Text(Self.time(check)).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).multilineTextAlignment(.trailing)
+            Text(check.name).shFont(14.5, 19, mono: true, relativeTo: .subheadline).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
+            Text(Self.time(check)).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).multilineTextAlignment(.trailing)
             if opens {
-              DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
+              DesignIcon("chevron-right", size: 17).foregroundStyle(SH.fg3)
             }
           }
           .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 48)
-          .background(BQ.page).rowSeparator(inset: 0).contentShape(Rectangle())
+          .background(SH.page).rowSeparator(inset: 0).contentShape(Rectangle())
           .accessibilityElement(children: .combine)
           if opens {
             Button { open?(check) } label: { row }.buttonStyle(.plain)
@@ -1307,15 +1307,15 @@ struct PullRequestChecks: View {
         }
       }
       .clipShape(RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
     }
   }
 
   static func look(_ check: ReadCheck) -> (icon: String, color: Color) {
     switch check.conclusion ?? "" {
-    case "success", "neutral", "skipped": ("circle-check", BQ.ok)
-    case "failure", "timed_out", "cancelled", "action_required", "error", "startup_failure", "stale": ("circle-x", BQ.bad)
-    default: ("circle-dot", BQ.warn)
+    case "success", "neutral", "skipped": ("circle-check", SH.ok)
+    case "failure", "timed_out", "cancelled", "action_required", "error", "startup_failure", "stale": ("circle-x", SH.bad)
+    default: ("circle-dot", SH.warn)
     }
   }
 
@@ -1327,7 +1327,7 @@ struct PullRequestChecks: View {
     }
     let seconds = max(0, Int(completed.timeIntervalSince(started)))
     let duration = seconds >= 60 ? "\(seconds / 60)m \(seconds % 60)s" : "\(seconds)s"
-    return look(check).color == BQ.bad ? String(localized: "Failed after \(duration)") : duration
+    return look(check).color == SH.bad ? String(localized: "Failed after \(duration)") : duration
   }
 }
 
@@ -1353,11 +1353,11 @@ struct CommentCard<Footer: View>: View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
         Avatar(repository: repository, login: author, size: 24)
-        (Text(author).fontWeight(.semibold) + Text(" · \(time)").foregroundColor(BQ.fg2)).bqFont(14, 19, relativeTo: .subheadline)
+        (Text(author).fontWeight(.semibold) + Text(" · \(time)").foregroundColor(SH.fg2)).shFont(14, 19, relativeTo: .subheadline)
         if let badge {
           Spacer(minLength: 4)
-          Text(badge).bqFont(12, 16, weight: .medium, relativeTo: .caption).foregroundStyle(BQ.fg2).lineLimit(1)
-            .padding(.horizontal, 8).padding(.vertical, 1).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+          Text(badge).shFont(12, 16, weight: .medium, relativeTo: .caption).foregroundStyle(SH.fg2).lineLimit(1)
+            .padding(.horizontal, 8).padding(.vertical, 1).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
         }
       }
       if let path {
@@ -1368,13 +1368,13 @@ struct CommentCard<Footer: View>: View {
                 DesignIcon("file-diff", size: 13)
                 Text(path.short).multilineTextAlignment(.leading)
               }
-              .bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.info).contentShape(Rectangle())
+              .shFont(12.5, 17, relativeTo: .caption).foregroundStyle(SH.info).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(path.full)
             .accessibilityHint("Opens the file at this comment")
           } else {
-            Text(path.short).bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2).accessibilityLabel(path.full)
+            Text(path.short).shFont(12.5, 17, relativeTo: .caption).foregroundStyle(SH.fg2).accessibilityLabel(path.full)
           }
           if outdated {
             StatusChip(icon: "clock", text: String(localized: "Outdated"), tone: .warn)
@@ -1387,16 +1387,16 @@ struct CommentCard<Footer: View>: View {
         }
         .padding(.vertical, 4)
         .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(BQ.line, lineWidth: 1) }
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(SH.line, lineWidth: 1) }
         .accessibilityElement(children: .combine)
       }
       MarkdownView(text: text, size: 16, repository: repository).textSelection(.enabled)
       footer
     }
-    .foregroundStyle(BQ.fg)
+    .foregroundStyle(SH.fg)
     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-    .background(BQ.page, in: RoundedRectangle(cornerRadius: 14))
-    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+    .background(SH.page, in: RoundedRectangle(cornerRadius: 14))
+    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
   }
 }
 
@@ -1421,21 +1421,21 @@ struct PullRequestConfirm: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text(title).bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
-      Text(verbatim: "\(request.repository) #\(request.number) · \(detail.title)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      Text(title).shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg)
+      Text(verbatim: "\(request.repository) #\(request.number) · \(detail.title)").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
       VStack(spacing: 0) {
         ForEach(facts, id: \.0) { label, value in
           HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(label).foregroundStyle(BQ.fg2).frame(width: 72, alignment: .leading)
-            Text(value).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+            Text(label).foregroundStyle(SH.fg2).frame(width: 72, alignment: .leading)
+            Text(value).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
           }
-          .bqFont(15, 20, relativeTo: .subheadline)
+          .shFont(15, 20, relativeTo: .subheadline)
           .padding(.horizontal, 14).padding(.vertical, 10)
-          .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+          .overlay(alignment: .bottom) { Rectangle().fill(SH.sep).frame(height: 0.5) }
         }
       }
       .clipShape(RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
       if act == .privateReview, !commits.isEmpty {
         picker
       }
@@ -1445,20 +1445,20 @@ struct PullRequestConfirm: View {
           ForEach([false, true], id: \.self) { choice in
             let on = rebase == choice
             Button { rebase = choice } label: {
-              Text(choice ? "Rebase" : "Merge").bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(on ? BQ.inverse : BQ.fg)
-                .padding(.horizontal, 13).frame(minHeight: 34).background(on ? BQ.fg : BQ.pill, in: Capsule())
+              Text(choice ? "Rebase" : "Merge").shFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(on ? SH.inverse : SH.fg)
+                .padding(.horizontal, 13).frame(minHeight: 34).background(on ? SH.fg : SH.pill, in: Capsule())
             }
             .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
           }
         }
       }
       Button { run(selectedCommits, rebase || !github) } label: {
-        Text(button).bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(act == .privateReview ? BQ.inverse : .white)
+        Text(button).shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(act == .privateReview ? SH.inverse : .white)
           .frame(maxWidth: .infinity, minHeight: 52).background(buttonColor, in: Capsule())
       }
       .buttonStyle(.plain)
       Button { overlays.dismiss() } label: {
-        Text("Cancel").bqFont(17, 22, relativeTo: .headline).foregroundStyle(BQ.brandText).frame(maxWidth: .infinity, minHeight: 44)
+        Text("Cancel").shFont(17, 22, relativeTo: .headline).foregroundStyle(SH.brandText).frame(maxWidth: .infinity, minHeight: 44)
       }
       .buttonStyle(.plain)
     }
@@ -1513,7 +1513,7 @@ struct PullRequestConfirm: View {
   }
 
   private var buttonColor: Color {
-    act == .privateReview ? BQ.fg : act == .close || act == .deleteBranch ? BQ.bad : BQ.brand
+    act == .privateReview ? SH.fg : act == .close || act == .deleteBranch ? SH.bad : SH.brand
   }
 
   /// Empty means all commits; otherwise the chosen consecutive range, oldest first.
@@ -1527,15 +1527,15 @@ struct PullRequestConfirm: View {
     let seen = seenHead.flatMap { head in commits.firstIndex { $0.sha == head } }
     return VStack(alignment: .leading, spacing: 8) {
       HStack {
-        Text("COMMITS").bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2).kerning(0.3)
+        Text("COMMITS").shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2).kerning(0.3)
         Spacer()
         let all = range == nil && anchor == nil
         Button {
           range = nil
           anchor = nil
         } label: {
-          Text("All \(commits.count)").bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(all ? BQ.inverse : BQ.fg)
-            .padding(.horizontal, 13).frame(minHeight: 34).background(all ? BQ.fg : BQ.pill, in: Capsule())
+          Text("All \(commits.count)").shFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(all ? SH.inverse : SH.fg)
+            .padding(.horizontal, 13).frame(minHeight: 34).background(all ? SH.fg : SH.pill, in: Capsule())
         }
         .buttonStyle(.plain).accessibilityAddTraits(all ? .isSelected : [])
       }
@@ -1547,31 +1547,31 @@ struct PullRequestConfirm: View {
             HStack(spacing: 12) {
               ZStack {
                 VStack(spacing: 0) {
-                  Rectangle().fill(on && index > chosen.lowerBound ? BQ.brand : .clear).frame(width: 2)
-                  Rectangle().fill(on && index < chosen.upperBound ? BQ.brand : .clear).frame(width: 2)
+                  Rectangle().fill(on && index > chosen.lowerBound ? SH.brand : .clear).frame(width: 2)
+                  Rectangle().fill(on && index < chosen.upperBound ? SH.brand : .clear).frame(width: 2)
                 }
                 .padding(.vertical, -8)
                 if on {
-                  DesignIcon("check", size: 14).foregroundStyle(.white).frame(width: 22, height: 22).background(BQ.brand, in: Circle())
+                  DesignIcon("check", size: 14).foregroundStyle(.white).frame(width: 22, height: 22).background(SH.brand, in: Circle())
                 } else {
-                  Circle().strokeBorder(BQ.fg3, lineWidth: 1.5).background(BQ.surface, in: Circle()).frame(width: 22, height: 22)
+                  Circle().strokeBorder(SH.fg3, lineWidth: 1.5).background(SH.surface, in: Circle()).frame(width: 22, height: 22)
                 }
               }
               .frame(width: 24)
               VStack(alignment: .leading, spacing: 2) {
-                Text(commit.title).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+                Text(commit.title).shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg)
                 Text([String(commit.sha.prefix(7)), commit.author, commit.at.map { Feed.age($0) }].compactMap(\.self).joined(separator: " · "))
-                  .bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2)
+                  .shFont(12.5, 17, relativeTo: .caption).foregroundStyle(SH.fg2)
               }
               .frame(maxWidth: .infinity, alignment: .leading)
               if let seen, index > seen {
-                Text("New").bqFont(12, 16, weight: .bold, relativeTo: .caption).foregroundStyle(BQ.warn)
-                  .padding(.horizontal, 8).padding(.vertical, 1).background(BQ.warnTint, in: Capsule())
+                Text("New").shFont(12, 16, weight: .bold, relativeTo: .caption).foregroundStyle(SH.warn)
+                  .padding(.horizontal, 8).padding(.vertical, 1).background(SH.warnTint, in: Capsule())
               }
             }
             .padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 8).frame(minHeight: 56)
-            .background(on ? BQ.brandTint : BQ.surface)
-            .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+            .background(on ? SH.brandTint : SH.surface)
+            .overlay(alignment: .bottom) { Rectangle().fill(SH.sep).frame(height: 0.5) }
             .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
@@ -1580,8 +1580,8 @@ struct PullRequestConfirm: View {
         }
       }
       .clipShape(RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
-      Text(hint(chosen)).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(anchor == nil ? BQ.fg2 : BQ.brandText)
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
+      Text(hint(chosen)).shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(anchor == nil ? SH.fg2 : SH.brandText)
     }
   }
 

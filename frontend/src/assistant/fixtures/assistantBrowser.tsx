@@ -344,7 +344,7 @@ async function showsTheDayOnceTheUserTalks(): Promise<void> {
     buttonIn(receipt, 'Stop work…')?.click();
     await settle();
     assert(view.calls.cancelled.length === 0, 'Stop asks first');
-    buttonIn(document.querySelector('dialog.bq-confirm-dialog'), 'Stop work')?.click();
+    buttonIn(document.querySelector('dialog.sh-confirm-dialog'), 'Stop work')?.click();
     await settle();
     assert(JSON.stringify(view.calls.cancelled) === '["turn-9"]' && receipt.textContent?.includes('Stopped') === true, 'Stop cancels the first turn');
     const opened: unknown[] = [];
@@ -1847,7 +1847,7 @@ async function stopsATurnThatLooksStuck(): Promise<void> {
     buttonIn(card, 'Stop work…')?.click();
     await settle();
     assert(view.calls.cancelled.length === 0, 'Stop asks first');
-    buttonIn(document.querySelector('dialog.bq-confirm-dialog'), 'Stop work')?.click();
+    buttonIn(document.querySelector('dialog.sh-confirm-dialog'), 'Stop work')?.click();
     await settle();
     assert(JSON.stringify(view.calls.cancelled) === '["turn-task-3"]', `Stop cancels the stuck turn: ${JSON.stringify(view.calls.cancelled)}`);
     buttonIn(card, 'Dismiss')?.click();

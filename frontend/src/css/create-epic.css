@@ -27,7 +27,7 @@
   gap: 8px;
 }
 
-.create-epic__head .bq-confirm-dialog__title {
+.create-epic__head .sh-confirm-dialog__title {
   margin: 0;
   font-weight: 500;
 }
@@ -231,7 +231,7 @@
   font-size: 12px;
 }
 
-.create-epic__form textarea.bq-input {
+.create-epic__form textarea.sh-input {
   height: auto;
   padding: 8px 10px;
   line-height: 1.5;

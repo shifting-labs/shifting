@@ -54,11 +54,11 @@ struct TaskList: View {
       }
       HStack(spacing: 8) {
         DesignIcon("search", size: 17)
-        TextField("Search tasks on \(name)", text: $query).bqFont(16, 21).foregroundStyle(BQ.fg).submitLabel(.search)
+        TextField("Search tasks on \(name)", text: $query).shFont(16, 21).foregroundStyle(SH.fg).submitLabel(.search)
           .accessibilityLabel("Search tasks")
       }
-      .foregroundStyle(BQ.fg2).padding(.horizontal, 12).frame(minHeight: 40)
-      .background(BQ.pill, in: RoundedRectangle(cornerRadius: 12))
+      .foregroundStyle(SH.fg2).padding(.horizontal, 12).frame(minHeight: 40)
+      .background(SH.pill, in: RoundedRectangle(cornerRadius: 12))
       .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 4)
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
@@ -73,7 +73,7 @@ struct TaskList: View {
             }
             if group.left > 0 {
               Button { pages += 1 } label: {
-                Text("Show 20 more · \(group.left) left").bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.brandText)
+                Text("Show 20 more · \(group.left) left").shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.brandText)
                   .padding(.horizontal, 2).frame(minHeight: 44)
               }
               .buttonStyle(.plain)
@@ -92,7 +92,7 @@ struct TaskList: View {
       .scrollDismissesKeyboard(.interactively)
       .refreshable { await reload(open.addresses) }
     }
-    .background(BQ.page)
+    .background(SH.page)
     .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: open.addresses))
     .task(id: words) {
@@ -131,10 +131,10 @@ struct TaskList: View {
       let asked = decision(task)
       let line = asked.map { $0.isQuestion ? $0.question?.text ?? String(localized: "Asked you a question") : String(localized: "Waiting for your approval") }
       return row(task, TaskRow(title: task.title, line: line ?? String(localized: "Waiting for you"), icon: asked?.isQuestion == true ? "message-circle-question" : "shield-question",
-                               tint: (BQ.warn, BQ.warnTint), age: .since(asked.map { Date(milliseconds: $0.entry.occurredAt) } ?? task.startedAt ?? task.updatedAt)))
+                               tint: (SH.warn, SH.warnTint), age: .since(asked.map { Date(milliseconds: $0.entry.occurredAt) } ?? task.startedAt ?? task.updatedAt)))
     }
     let running = tasks.filter { $0.status == .running }.map { task in
-      row(task, TaskRow(title: task.title, line: feed.run(task).step ?? String(localized: "Running"), icon: "activity", tint: (BQ.warn, Self.runTint),
+      row(task, TaskRow(title: task.title, line: feed.run(task).step ?? String(localized: "Running"), icon: "activity", tint: (SH.warn, Self.runTint),
                         age: .ticking(task.startedAt ?? task.updatedAt)))
     }
     let done = tasks.filter { [.completed, .failed, .stopped].contains($0.status) }.map { task -> (Date, Row) in
@@ -143,9 +143,9 @@ struct TaskList: View {
       // A finished task's own end isn't in the Mac's status; its result's time is, else the turn's start stands in.
       let finished = entry.map { Date(milliseconds: $0.occurredAt) } ?? task.startedAt ?? task.updatedAt
       let look: (icon: String, tint: (Color, Color), line: String) = switch task.status {
-      case .failed: ("circle-x", (BQ.bad, BQ.badTint), String(localized: "Failed"))
-      case .stopped: ("circle-stop", (BQ.fg2, BQ.pill), String(localized: "Stopped"))
-      default: (result?.result?.pullRequest == nil ? "check" : "git-pull-request", (BQ.ok, BQ.okTint), String(localized: "Finished"))
+      case .failed: ("circle-x", (SH.bad, SH.badTint), String(localized: "Failed"))
+      case .stopped: ("circle-stop", (SH.fg2, SH.pill), String(localized: "Stopped"))
+      default: (result?.result?.pullRequest == nil ? "check" : "git-pull-request", (SH.ok, SH.okTint), String(localized: "Finished"))
       }
       let line = result?.line ?? ""
       return (finished, row(task, TaskRow(title: result?.title ?? task.title, line: line.isEmpty ? look.line : line, icon: look.icon, tint: look.tint,
@@ -154,21 +154,21 @@ struct TaskList: View {
     let limit = 5 + 20 * (pages - 1)
     let older = open.rows.prefix(limit).map { item in
       Row(id: "\(item.macID.uuidString)/\(item.task.taskID)", route: TaskRoute(macID: item.macID, taskID: item.task.taskID, task: item.task.summary(macID: item.macID)),
-          view: TaskRow(title: item.task.title, line: item.task.line, icon: "circle-dashed", tint: (BQ.fg2, BQ.pill), age: .since(Date(milliseconds: item.task.at))))
+          view: TaskRow(title: item.task.title, line: item.task.line, icon: "circle-dashed", tint: (SH.fg2, SH.pill), age: .since(Date(milliseconds: item.task.at))))
     }
     return [Group(title: String(localized: "Needs you"), count: needs.count, rows: needs), Group(title: String(localized: "Running"), count: running.count, rows: running),
             Group(title: String(localized: "Open"), count: open.total, rows: older, left: max(0, open.total - older.count)),
             Group(title: String(localized: "Done today"), count: done.count, rows: done)].filter { !$0.rows.isEmpty }
   }
 
-  private static let runTint = BQ.color(0xFBF1D8, 0x544A30)
+  private static let runTint = SH.color(0xFBF1D8, 0x544A30)
 
   private func heading(_ title: String, count: Int) -> some View {
     HStack(spacing: 6) {
-      Text(title).foregroundStyle(BQ.fg)
-      Text(String(count)).fontWeight(.medium).foregroundStyle(BQ.fg2).monospacedDigit()
+      Text(title).foregroundStyle(SH.fg)
+      Text(String(count)).fontWeight(.medium).foregroundStyle(SH.fg2).monospacedDigit()
     }
-    .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline)
+    .shFont(15, 20, weight: .semibold, relativeTo: .subheadline)
     .padding(.horizontal, 2).padding(.top, 10).padding(.bottom, 4)
     .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
   }
@@ -177,10 +177,10 @@ struct TaskList: View {
   private func empty(_ text: String?) -> some View {
     VStack(spacing: 8) {
       if let text {
-        DesignIcon("check", size: 22).foregroundStyle(BQ.ok).frame(width: 44, height: 44).background(BQ.okTint, in: RoundedRectangle(cornerRadius: 13))
-        Text(text).bqFont(17, 22, weight: .medium).foregroundStyle(BQ.fg)
+        DesignIcon("check", size: 22).foregroundStyle(SH.ok).frame(width: 44, height: 44).background(SH.okTint, in: RoundedRectangle(cornerRadius: 13))
+        Text(text).shFont(17, 22, weight: .medium).foregroundStyle(SH.fg)
       } else {
-        Text("No matches").bqFont(17, 22).foregroundStyle(BQ.fg2)
+        Text("No matches").shFont(17, 22).foregroundStyle(SH.fg2)
       }
     }
     .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 40)
@@ -253,8 +253,8 @@ struct TaskRow: View {
     HStack(spacing: 10) {
       DesignIcon(icon, size: 16).foregroundStyle(tint.0).frame(width: 30, height: 30).background(tint.1, in: RoundedRectangle(cornerRadius: 9))
       VStack(alignment: .leading, spacing: 0) {
-        Text(MarkdownView.title(title)).bqFont(15.5, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1)
-        Text(line).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).lineLimit(1)
+        Text(MarkdownView.title(title)).shFont(15.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(1)
+        Text(line).shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).lineLimit(1)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       Group {
@@ -263,7 +263,7 @@ struct TaskRow: View {
         case let .ticking(start): Ticker(start: start)
         }
       }
-      .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+      .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
     }
     .padding(.vertical, 6).frame(minHeight: 56)
     .contentShape(Rectangle())
@@ -272,12 +272,12 @@ struct TaskRow: View {
 
   static func look(_ status: TaskStatus) -> (icon: String, color: Color, label: String, tint: Color) {
     switch status {
-    case .needsInput: ("circle-alert", BQ.warn, String(localized: "Needs you"), BQ.warnTint)
-    case .running: ("loader", BQ.info, String(localized: "Running"), BQ.infoTint)
-    case .completed: ("circle-check", BQ.ok, String(localized: "Result"), BQ.okTint)
-    case .failed: ("circle-x", BQ.bad, String(localized: "Failed"), BQ.badTint)
-    case .stopped: ("circle-stop", BQ.fg2, String(localized: "Stopped"), BQ.pill)
-    case .open: ("circle-dashed", BQ.fg2, String(localized: "Open"), BQ.pill)
+    case .needsInput: ("circle-alert", SH.warn, String(localized: "Needs you"), SH.warnTint)
+    case .running: ("loader", SH.info, String(localized: "Running"), SH.infoTint)
+    case .completed: ("circle-check", SH.ok, String(localized: "Result"), SH.okTint)
+    case .failed: ("circle-x", SH.bad, String(localized: "Failed"), SH.badTint)
+    case .stopped: ("circle-stop", SH.fg2, String(localized: "Stopped"), SH.pill)
+    case .open: ("circle-dashed", SH.fg2, String(localized: "Open"), SH.pill)
     }
   }
 }
@@ -285,17 +285,17 @@ struct TaskRow: View {
 extension TaskScreen {
   /// The agent's final message as the Mac shows it, in Markdown at reading weight, with the facts the Mac read.
   static func resultCard(_ result: ReadTaskLatestResult) -> some View {
-    BQCard(strip: nil) {
-      CardKicker(icon: "circle-check", text: "Result", color: BQ.ok,
+    SHCard(strip: nil) {
+      CardKicker(icon: "circle-check", text: "Result", color: SH.ok,
                  side: StatusChip(text: String(localized: "Finished \(Feed.clock(Date(milliseconds: result.updatedAt)))")))
       Facts(facts: (result.findings.map { [Feed.fact($0)] } ?? []) + (result.pullRequest.map { [Feed.fact($0)] } ?? []))
-      MarkdownView(text: result.text, size: 16).foregroundStyle(BQ.fg).textSelection(.enabled)
+      MarkdownView(text: result.text, size: 16).foregroundStyle(SH.fg).textSelection(.enabled)
       if result.truncated {
         HStack(spacing: 6) {
           DesignIcon("scissors", size: 13)
           Text("Shortened · full result on the Mac")
         }
-        .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
       }
     }
   }
@@ -314,12 +314,12 @@ struct PromptField: View {
         TalkPanel(verb: "Starting", now: "Start")
           .padding(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
           .frame(maxWidth: .infinity, minHeight: 94, alignment: .topLeading)
-          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.brand, lineWidth: 1.5) }
+          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.brand, lineWidth: 1.5) }
       } else {
         TextField("What should the agent do?", text: $text.sendingOnReturn(send), axis: .vertical)
-          .lineLimit(3, reservesSpace: true).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+          .lineLimit(3, reservesSpace: true).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
           .padding(.horizontal, 14).padding(.vertical, 12)
-          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
           .submitLabel(.send).accessibilityLabel("Prompt")
           .measuredOnce()
       }
@@ -343,37 +343,37 @@ struct ActivityList: View {
         Text("Activity").textCase(.uppercase)
         Text(String(count)).fontWeight(.medium)
       }
-      .bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2).kerning(0.3)
+      .shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2).kerning(0.3)
       VStack(spacing: 0) {
         ForEach(steps.indices, id: \.self) { index in
           let step = steps[index]
           let now = step.state == .running
           HStack(alignment: .center, spacing: 12) {
-            DesignIcon(now ? "activity" : step.icon, size: 16).foregroundStyle(now ? BQ.info : step.state == .failed ? BQ.bad : BQ.fg2)
-              .frame(width: 30, height: 30).background(now ? BQ.infoTint : BQ.pill, in: RoundedRectangle(cornerRadius: 8))
+            DesignIcon(now ? "activity" : step.icon, size: 16).foregroundStyle(now ? SH.info : step.state == .failed ? SH.bad : SH.fg2)
+              .frame(width: 30, height: 30).background(now ? SH.infoTint : SH.pill, in: RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 1) {
-              Text(step.verb).bqFont(13, 17, weight: .semibold, relativeTo: .footnote).foregroundStyle(now ? BQ.info : BQ.fg2)
-              Text(verbatim: step.target).bqFont(14, 19, mono: true, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(2)
+              Text(step.verb).shFont(13, 17, weight: .semibold, relativeTo: .footnote).foregroundStyle(now ? SH.info : SH.fg2)
+              Text(verbatim: step.target).shFont(14, 19, mono: true, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(now ? String(localized: "now") : Feed.shortAge(Date(milliseconds: step.at))).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+            Text(now ? String(localized: "now") : Feed.shortAge(Date(milliseconds: step.at))).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
           }
           .padding(.horizontal, 14).padding(.vertical, 10)
           .overlay(alignment: .top) {
             if index > 0 {
-              Rectangle().fill(BQ.sep).frame(height: 0.5).padding(.leading, 56)
+              Rectangle().fill(SH.sep).frame(height: 0.5).padding(.leading, 56)
             }
           }
           .accessibilityElement(children: .combine)
         }
         if count > steps.count {
-          Text("\(count - steps.count) earlier steps on \(mac.name)").bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+          Text("\(count - steps.count) earlier steps on \(mac.name)").shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 10)
-            .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+            .overlay(alignment: .top) { Rectangle().fill(SH.sep).frame(height: 0.5) }
         }
       }
-      .background(BQ.page, in: RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+      .background(SH.page, in: RoundedRectangle(cornerRadius: 14))
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
     }
     .padding(.top, 4)
   }
@@ -388,7 +388,7 @@ struct TaskComposer: View {
   let task: TaskSummary
   let mac: MacBadge
   let run: Feed.Run
-  var backdrop = BQ.page
+  var backdrop = SH.page
   /// The words in the empty field while the task runs, and once it is idle.
   var prompts = (running: String(localized: "Guide this task"), idle: String(localized: "Follow up"))
   /// Its Mac is offline: nothing to stop from here, and what is typed waits on this iPhone.
@@ -454,7 +454,7 @@ struct NewTaskSheet: View {
     let chosen = repositories.first { $0.id == repository } ?? repositories.first
     let name = macs.first { $0.id == mac }?.name ?? ""
     VStack(alignment: .leading, spacing: 12) {
-      Text("New task").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
+      Text("New task").shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg)
       FlowRow(spacing: 8, lineSpacing: 8) {
         ForEach(macs) { badge in
           MacChip(mac: badge, selected: badge.id == mac) {
@@ -467,8 +467,8 @@ struct NewTaskSheet: View {
         ForEach(repositories, id: \.scopedID) { repo in
           let on = repo.id == chosen?.id
           Button { repository = repo.id } label: {
-            Text(repo.name).bqFont(13.5, 18, mono: true, relativeTo: .footnote).foregroundStyle(on ? BQ.inverse : BQ.fg)
-              .padding(.horizontal, 12).frame(minHeight: 36).background(on ? BQ.fg : BQ.pill, in: Capsule())
+            Text(repo.name).shFont(13.5, 18, mono: true, relativeTo: .footnote).foregroundStyle(on ? SH.inverse : SH.fg)
+              .padding(.horizontal, 12).frame(minHeight: 36).background(on ? SH.fg : SH.pill, in: Capsule())
           }
           .buttonStyle(.plain)
           .accessibilityAddTraits(on ? .isSelected : [])
@@ -477,8 +477,8 @@ struct NewTaskSheet: View {
       PromptField(text: $prompt, target: "newtask") { start(chosen, name: name) }
       Button { start(chosen, name: name) } label: {
         Label { Text("Start on \(name)") } icon: { DesignIcon("play", size: 17) }
-          .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)
-          .frame(maxWidth: .infinity, minHeight: 52).background(BQ.brand, in: Capsule())
+          .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)
+          .frame(maxWidth: .infinity, minHeight: 52).background(SH.brand, in: Capsule())
       }
       .buttonStyle(.plain)
       .disabled(chosen == nil || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

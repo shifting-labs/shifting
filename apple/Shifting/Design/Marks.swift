@@ -25,8 +25,8 @@ struct Avatar: View {
   @ScaledMetric private var scale: CGFloat = 1
   @State private var image: UIImage?
 
-  private static let tiles: [(Color, Color)] = [(BQ.brandTint, BQ.brandText), (BQ.infoTint, BQ.info), (BQ.okTint, BQ.ok), (BQ.warnTint, BQ.warn),
-                                                (BQ.mergedTint, BQ.merged), (BQ.badTint, BQ.bad), (BQ.pill, BQ.fg2)]
+  private static let tiles: [(Color, Color)] = [(SH.brandTint, SH.brandText), (SH.infoTint, SH.info), (SH.okTint, SH.ok), (SH.warnTint, SH.warn),
+                                                (SH.mergedTint, SH.merged), (SH.badTint, SH.bad), (SH.pill, SH.fg2)]
 
   var body: some View {
     let name = login ?? repository.split(separator: "/").first.map(String.init) ?? repository

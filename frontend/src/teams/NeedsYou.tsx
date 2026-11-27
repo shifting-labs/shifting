@@ -137,7 +137,7 @@ export default function NeedsYou({ needs, circles, allMemberLogins, viewerLogin,
     <span className="cir-empty__badge is-done" aria-hidden="true"><Check size={18} strokeWidth={2.2} /></span>
     <h2>Nothing needs you right now</h2>
     <p>Review requests and issues assigned to you from {emptyScope} show up here. Other updates stay in Activity.</p>
-    <button type="button" className="bq-button" onClick={onActivity}>View activity</button>
+    <button type="button" className="sh-button" onClick={onActivity}>View activity</button>
   </div>;
 
   const sections = [

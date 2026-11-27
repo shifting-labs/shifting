@@ -29,12 +29,12 @@ struct CheckSheet: View {
     VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 10) {
         DesignIcon(look.icon, size: 20).foregroundStyle(look.color)
-        Text(check.name).bqFont(18, 23, weight: .semibold, mono: true, relativeTo: .headline).foregroundStyle(BQ.fg)
+        Text(check.name).shFont(18, 23, weight: .semibold, mono: true, relativeTo: .headline).foregroundStyle(SH.fg)
           .frame(maxWidth: .infinity, alignment: .leading)
         Button("Done") { overlays.dismiss() }
-          .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.brandText).buttonStyle(.plain).frame(minHeight: 44)
+          .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.brandText).buttonStyle(.plain).frame(minHeight: 44)
       }
-      Text(PullRequestChecks.time(check)).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      Text(PullRequestChecks.time(check)).shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
       if let job {
         if !job.steps.isEmpty {
           header("Steps")
@@ -42,13 +42,13 @@ struct CheckSheet: View {
         }
         header("Log")
         if job.log.isEmpty {
-          Text("No log yet").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+          Text("No log yet").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
         } else {
           // Wrapped, never scrolled sideways; its end is what matters.
-          Text(job.log).bqFont(11.5, 15, mono: true, relativeTo: .caption2).foregroundStyle(BQ.fg).textSelection(.enabled)
+          Text(job.log).shFont(11.5, 15, mono: true, relativeTo: .caption2).foregroundStyle(SH.fg).textSelection(.enabled)
             .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(BQ.page, in: RoundedRectangle(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
+            .background(SH.page, in: RoundedRectangle(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(SH.line, lineWidth: 1) }
         }
       } else if let failure {
         NoticeRow(icon: "cloud-off", text: failure, tone: .bad, action: String(localized: "Retry")) { Task { await fetch() } }
@@ -67,8 +67,8 @@ struct CheckSheet: View {
           }
         } label: {
           Label { Text("Re-run") } icon: { DesignIcon("refresh-cw", size: 17) }
-            .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
-            .frame(maxWidth: .infinity, minHeight: 52).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+            .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.fg)
+            .frame(maxWidth: .infinity, minHeight: 52).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
             .contentShape(Capsule())
         }
         .buttonStyle(.plain).disabled(running)
@@ -78,7 +78,7 @@ struct CheckSheet: View {
   }
 
   private func header(_ title: LocalizedStringKey) -> some View {
-    Text(title).textCase(.uppercase).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2).kerning(0.3).padding(.top, 4)
+    Text(title).textCase(.uppercase).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2).kerning(0.3).padding(.top, 4)
   }
 
   private func fetch() async {

@@ -615,7 +615,7 @@
         ConversationColumn(items: items(now: now), bottom: 24, initiallyOpen: Set(Self.keys.map { "\($0.1)-open" } + ["fold-open"]))
           .padding(.horizontal, 16).padding(.top, 20)
       }
-      .background(BQ.page)
+      .background(SH.page)
     }
 
     private func row(_ key: String, open: Bool, now: Date) -> StepRowModel {

@@ -91,7 +91,7 @@ class ConnectionFiles {
   async read(id) {
     if (!this.ids.has(id)) throw new Problem(404, 'NOT_FOUND', 'Connection not found.');
     const bytes = await readFile(join(this.directory, `${id}.enc`));
-    if (bytes.subarray(0, 4).toString() !== 'BQJ1') throw new Error('Invalid encrypted connection file.');
+    if (bytes.subarray(0, 4).toString() !== 'SHJ1') throw new Error('Invalid encrypted connection file.');
     const cipher = createDecipheriv('aes-256-gcm', this.key, bytes.subarray(4, 16));
     cipher.setAAD(Buffer.from(id));
     cipher.setAuthTag(bytes.subarray(16, 32));
@@ -108,7 +108,7 @@ class ConnectionFiles {
     const temporary = `${path}.${randomUUID()}.tmp`;
     const file = await open(temporary, 'wx', 0o600);
     try {
-      await file.writeFile(Buffer.concat([Buffer.from('BQJ1'), iv, cipher.getAuthTag(), encrypted]));
+      await file.writeFile(Buffer.concat([Buffer.from('SHJ1'), iv, cipher.getAuthTag(), encrypted]));
       await file.sync();
       await file.close();
       await rename(temporary, path);
@@ -229,7 +229,7 @@ export async function createBroker(config, { now = Date.now } = {}) {
     }
     return [...sites.values()];
   };
-  const cookieName = id => `${config.secure ? '__Host-' : ''}bq-jira-${id}`;
+  const cookieName = id => `${config.secure ? '__Host-' : ''}sh-jira-${id}`;
   const cookie = (request, id) => request.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(`${cookieName(id)}=`))?.split('=').slice(1).join('=');
   const signCookie = (state, nonce) => createHmac('sha256', config.encryptionKey).update(`browser:${state}:${nonce}`).digest('base64url');
   const validCookie = (value, state) => typeof value === 'string' && value.length === 87 && SECRET.test(value.slice(0, 43))

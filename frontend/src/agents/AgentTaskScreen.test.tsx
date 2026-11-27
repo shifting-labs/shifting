@@ -1040,7 +1040,7 @@ describe('agent task detail', () => {
     expect(css).toContain('@media (prefers-reduced-motion: reduce)');
     expect(css).toContain('.agt-icon.is-outcome > svg');
     expect(readFileSync(resolve(process.cwd(), 'src/css/base.css'), 'utf8'))
-      .toMatch(/@media \(prefers-reduced-motion: reduce\)[^]*?\.bq-spinner\.is-spinning[^]*?animation: none/);
+      .toMatch(/@media \(prefers-reduced-motion: reduce\)[^]*?\.sh-spinner\.is-spinning[^]*?animation: none/);
   });
 
   it('anchors the composer card with one round button that sends, or stops while a turn runs', () => {
@@ -1377,7 +1377,7 @@ describe('agent task detail', () => {
     const running = header(events.slice(0, 2));
     expect(running).toContain('Working for');
     expect(running).toContain('class="app-sidebar__shimmer" aria-hidden="true"');
-    expect(running).not.toContain('bq-spinner');
+    expect(running).not.toContain('sh-spinner');
     const waiting = header(events.slice(0, -1));
     expect(waiting).toContain('Waiting on you');
     expect(waiting).not.toContain('app-sidebar__shimmer');

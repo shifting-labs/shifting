@@ -18,8 +18,8 @@
 .backport-chain__head { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 9px 9px 6px 12px; }
 .backport-chain__title { font-size: 13px; font-weight: 600; }
 .backport-chain__actions { display: flex; gap: 6px; margin-left: auto; }
-.bq-button.backport-chain__action { height: 26px; padding: 0 10px 0 8px; gap: 5px; border-radius: 7px; box-shadow: none; font-size: 12px; font-weight: 500; }
-.bq-button.backport-chain__action svg { width: 11px; height: 11px; }
+.sh-button.backport-chain__action { height: 26px; padding: 0 10px 0 8px; gap: 5px; border-radius: 7px; box-shadow: none; font-size: 12px; font-weight: 500; }
+.sh-button.backport-chain__action svg { width: 11px; height: 11px; }
 .backport-chain .pill svg { width: 11px; height: 11px; stroke-width: 2.8; }
 .backport-chain .agt-spin { color: inherit; }
 .backport-chain > .cmt-error { margin: 0 12px 12px; }

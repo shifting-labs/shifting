@@ -57,17 +57,17 @@ struct ConversationView: View {
           DesignIcon("message-circle", size: 12).foregroundStyle(Hue.grey.color)
           Text("Assistant")
         }
-        .bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        .shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
       } more: {
         overlays.alert(title, actions: [.init(title: String(localized: "Chats"), icon: "messages-square") { shell.drawerOpen = true }])
       }
-      .background(BQ.page)
+      .background(SH.page)
     }
     .overlay(alignment: .bottom) {
       ConversationComposer(route: route, mac: mac, reply: runningReply(read)) { awaitingReply = true }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chrome = $0 }
     }
-    .background(BQ.page)
+    .background(SH.page)
     .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: [ReadAddress(macID: route.macID, query: .messages(conversationID: route.conversationID, limit: 50))], interval: .seconds(20)))
     .onAppear {

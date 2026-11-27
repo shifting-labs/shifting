@@ -57,7 +57,7 @@ export default function WebAddressForm({ url = '', onNavigate }: Props) {
         <input
           ref={input}
           autoFocus={url === ''}
-          className="bq-input web-address__input"
+          className="sh-input web-address__input"
           aria-label="Web address"
           aria-invalid={error !== null}
           aria-describedby={error ? errorId : undefined}

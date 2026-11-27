@@ -50,7 +50,7 @@ struct ClockTests {
     await OnScreen.take()
     defer { OnScreen.free() }
     let (window, _) = try show(VStack {
-      Around { HStack { Text("Running tests"); Ticker(start: .now.addingTimeInterval(-5)).bqFont(13, 17, relativeTo: .footnote) } }
+      Around { HStack { Text("Running tests"); Ticker(start: .now.addingTimeInterval(-5)).shFont(13, 17, relativeTo: .footnote) } }
     })
     defer {
       window.isHidden = true
@@ -67,9 +67,9 @@ struct ClockTests {
     await OnScreen.take()
     defer { OnScreen.free() }
     let (window, _) = try show(VStack {
-      Text(verbatim: "18:29").monospacedDigit().bqFont(13, 17, weight: .medium, relativeTo: .footnote).fixedSize()
+      Text(verbatim: "18:29").monospacedDigit().shFont(13, 17, weight: .medium, relativeTo: .footnote).fixedSize()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { Layouts.sizes["text"] = $0 }
-      Clock(from: .now) { _ in Text(verbatim: "18:29").monospacedDigit().bqFont(13, 17, weight: .medium, relativeTo: .footnote).fixedSize() }
+      Clock(from: .now) { _ in Text(verbatim: "18:29").monospacedDigit().shFont(13, 17, weight: .medium, relativeTo: .footnote).fixedSize() }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { Layouts.sizes["clock"] = $0 }
     }
     .dynamicTypeSize(size))

@@ -61,7 +61,7 @@
 /* The pull request list's search box, without the list's own padding and rule. */
 .pulls-search.rel-link-search { flex: 1 1 auto; min-width: 0; padding: 0; border: 0; }
 .pulls-search.rel-link-search > input { height: 28px; }
-.rel-link-form__row > .bq-btn { height: 28px; }
+.rel-link-form__row > .sh-btn { height: 28px; }
 .rel-link-form__error { color: var(--fg-danger); font-size: 11.5px; }
 /* Matches from the pull request list, drawn as related rows; picking one links it. */
 .rel-link-results { display: flex; flex-direction: column; margin: 0 -14px; }

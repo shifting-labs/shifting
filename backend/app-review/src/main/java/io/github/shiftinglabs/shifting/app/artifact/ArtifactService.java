@@ -126,8 +126,8 @@ public class ArtifactService
               <path class="arrowhead"/>, adding is-accent to stress a part or is-quiet to mute one, and placing text with its x, y and
               text-anchor attributes, sized so it fits its box; and <div class="try-it"> around a small
               interactive part, with buttons, checkboxes, a <div class="segmented"> of buttons marked aria-pressed, and <output>.
-            - Any colour comes from the theme's variables: --bq-fg, --bq-muted, --bq-dim, --bq-page, --bq-surface, --bq-inset, --bq-border,
-              --bq-line, --bq-accent, --bq-ok, --bq-danger and --bq-warn; fonts from --bq-sans and --bq-mono. No other colours or fonts:
+            - Any colour comes from the theme's variables: --sh-fg, --sh-muted, --sh-dim, --sh-page, --sh-surface, --sh-inset, --sh-border,
+              --sh-line, --sh-accent, --sh-ok, --sh-danger and --sh-warn; fonts from --sh-sans and --sh-mono. No other colours or fonts:
               the theme follows the app's light or dark choice.
             - Everything inline: no external scripts, styles, images, fonts or links. Use scripts only for interaction that helps, such as a
               quiz, a toggle or a slider, and store nothing.

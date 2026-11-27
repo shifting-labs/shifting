@@ -88,7 +88,7 @@ struct PullRequestTimeline: View {
   private func rail(first: Bool, last: Bool) -> some View {
     GeometryReader { geometry in
       let top: CGFloat = first ? 18 : 0
-      Rectangle().fill(BQ.color(0xE3E3E6, 0x3A3F48))
+      Rectangle().fill(SH.color(0xE3E3E6, 0x3A3F48))
         .frame(width: 1.5, height: max(0, (last ? 18 : geometry.size.height) - top))
         .offset(x: 13.25, y: top)
     }
@@ -137,7 +137,7 @@ struct PullRequestTimeline: View {
           words(event, look: look(event, reviewers: []), verb: true)
           if !event.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             BotFold(bot: event.bot == true) {
-              MarkdownView(text: event.body, size: 16, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+              MarkdownView(text: event.body, size: 16, repository: request.repository).foregroundStyle(SH.fg).textSelection(.enabled)
             }
           }
         }
@@ -149,18 +149,18 @@ struct PullRequestTimeline: View {
     case let .gap(count):
       Button { withAnimation(.easeOut(duration: 0.2)) { unfolded = true } } label: {
         Text(count == 1 ? String(localized: "Load 1 more item") : String(localized: "Load \(count) more items"))
-          .bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+          .shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg)
           .padding(.horizontal, 18).frame(minHeight: 40)
-          .background(BQ.surface, in: Capsule())
-          .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 0.5) }
+          .background(SH.surface, in: Capsule())
+          .overlay { Capsule().strokeBorder(SH.line, lineWidth: 0.5) }
           .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
       }
       .buttonStyle(.plain)
       .frame(maxWidth: .infinity, minHeight: 52)
       .background {
-        Line().stroke(BQ.color(0xE3E3E6, 0x353A43), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
+        Line().stroke(SH.color(0xE3E3E6, 0x353A43), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
       }
-      .background(BQ.page)
+      .background(SH.page)
       .padding(.horizontal, -16)
     }
   }
@@ -176,7 +176,7 @@ struct PullRequestTimeline: View {
   private func mark(_ look: (icon: String, color: Color, text: String), merged: Bool) -> some View {
     // A merge is filled in, as on GitHub; other marks sit on the page's own color over the rail.
     DesignIcon(look.icon, size: 16).foregroundStyle(merged ? .white : look.color)
-      .frame(width: 28, height: 28).background(merged ? BQ.color(0x8250DF, 0x8957E5) : BQ.page, in: Circle())
+      .frame(width: 28, height: 28).background(merged ? SH.color(0x8250DF, 0x8957E5) : SH.page, in: Circle())
   }
 
   /// "riley requested changes · 20h", the verb of a review in its color.
@@ -185,9 +185,9 @@ struct PullRequestTimeline: View {
       if let actor = event.actor {
         Avatar(repository: request.repository, login: actor, size: 20).padding(.top, 4)
       }
-      (Text(event.actor ?? "").fontWeight(.medium).foregroundColor(BQ.fg) + Text(verbatim: " ")
-        + Text(look.text).foregroundColor(verb ? look.color : BQ.fg2) + Text(verbatim: " · \(time(event))"))
-        .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.top, 4)
+      (Text(event.actor ?? "").fontWeight(.medium).foregroundColor(SH.fg) + Text(verbatim: " ")
+        + Text(look.text).foregroundColor(verb ? look.color : SH.fg2) + Text(verbatim: " · \(time(event))"))
+        .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).padding(.top, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     .frame(minHeight: 28, alignment: .top)
@@ -214,16 +214,16 @@ struct PullRequestTimeline: View {
     switch event.event {
     case "committed":
       let count = Int(event.body) ?? 1
-      return ("git-commit-horizontal", BQ.fg2, count == 1 ? String(localized: "added 1 commit") : String(localized: "added \(count) commits"))
-    case "opened": return ("git-pull-request", BQ.ok, String(localized: "opened this"))
-    case "approved": return ("circle-check", BQ.ok, String(localized: "approved"))
-    case "changes_requested": return ("circle-alert", BQ.bad, String(localized: "requested changes"))
-    case "review_requested": return ("eye", BQ.fg2, Self.requested(reviewers))
-    case "merged": return ("git-merge", BQ.merged, String(localized: "merged into \(base)"))
-    case "closed": return ("git-pull-request-closed", BQ.bad, String(localized: "closed this"))
-    case "reopened": return ("git-pull-request", BQ.ok, String(localized: "reopened this"))
-    case "commented": return ("message-square", BQ.fg2, String(localized: "commented"))
-    default: return ("message-square", BQ.fg2, event.body.isEmpty ? String(localized: "updated this") : event.body)
+      return ("git-commit-horizontal", SH.fg2, count == 1 ? String(localized: "added 1 commit") : String(localized: "added \(count) commits"))
+    case "opened": return ("git-pull-request", SH.ok, String(localized: "opened this"))
+    case "approved": return ("circle-check", SH.ok, String(localized: "approved"))
+    case "changes_requested": return ("circle-alert", SH.bad, String(localized: "requested changes"))
+    case "review_requested": return ("eye", SH.fg2, Self.requested(reviewers))
+    case "merged": return ("git-merge", SH.merged, String(localized: "merged into \(base)"))
+    case "closed": return ("git-pull-request-closed", SH.bad, String(localized: "closed this"))
+    case "reopened": return ("git-pull-request", SH.ok, String(localized: "reopened this"))
+    case "commented": return ("message-square", SH.fg2, String(localized: "commented"))
+    default: return ("message-square", SH.fg2, event.body.isEmpty ? String(localized: "updated this") : event.body)
     }
   }
 }
@@ -287,8 +287,8 @@ extension View {
       .environment(\.snippetBleed, 12)
       .clipShape(.rect(cornerRadius: 14))
       // The shadow is the shape's alone, so the rows inside cast none.
-      .background { RoundedRectangle(cornerRadius: 14).fill(BQ.page).shadow(color: .black.opacity(0.05), radius: 1, y: 1) }
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.cardLine, lineWidth: 0.5) }
+      .background { RoundedRectangle(cornerRadius: 14).fill(SH.page).shadow(color: .black.opacity(0.05), radius: 1, y: 1) }
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.cardLine, lineWidth: 0.5) }
       .padding(.horizontal, -10)
   }
 
@@ -309,7 +309,7 @@ struct CardFold: View {
 
   var body: some View {
     Button { withAnimation(.easeOut(duration: 0.2)) { folded.toggle() } } label: {
-      DesignIcon(folded ? "chevron-down" : "chevron-up", size: 17).foregroundStyle(BQ.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
+      DesignIcon(folded ? "chevron-down" : "chevron-up", size: 17).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .drawnAt(width: width, height: height)
@@ -338,13 +338,13 @@ struct CommentSection: View {
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 10) {
         if bot {
-          DesignIcon("bot", size: 18).foregroundStyle(BQ.fg2).frame(width: 36, height: 36).background(BQ.pill, in: RoundedRectangle(cornerRadius: 10))
+          DesignIcon("bot", size: 18).foregroundStyle(SH.fg2).frame(width: 36, height: 36).background(SH.pill, in: RoundedRectangle(cornerRadius: 10))
         } else {
           Avatar(repository: request.repository, login: actor, size: 36)
         }
         VStack(alignment: .leading, spacing: 3) {
-          (Text(actor).fontWeight(.medium).foregroundColor(BQ.fg) + Text(verbatim: " · \(time)").foregroundColor(BQ.fg2))
-            .bqFont(15, 20, relativeTo: .subheadline).lineLimit(1)
+          (Text(actor).fontWeight(.medium).foregroundColor(SH.fg) + Text(verbatim: " · \(time)").foregroundColor(SH.fg2))
+            .shFont(15, 20, relativeTo: .subheadline).lineLimit(1)
           if !badges.isEmpty {
             FlowRow(spacing: 5, lineSpacing: 5) {
               ForEach(badges, id: \.self) { Badge(text: $0) }
@@ -359,7 +359,7 @@ struct CommentSection: View {
             Button { openURL(link) } label: { Label { Text("Open on GitHub") } icon: { DesignIcon("arrow-up-right", size: 16) } }
           }
         } label: {
-          DesignIcon("ellipsis", size: 18).foregroundStyle(BQ.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
+          DesignIcon("ellipsis", size: 18).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .accessibilityLabel("More")
         CardFold(folded: $folded, what: String(localized: "comment")).padding(.trailing, -12)
@@ -367,7 +367,7 @@ struct CommentSection: View {
       .accessibilityElement(children: .contain)
       if !folded {
         BotFold(bot: bot) {
-          MarkdownView(text: text, size: 16, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+          MarkdownView(text: text, size: 16, repository: request.repository).foregroundStyle(SH.fg).textSelection(.enabled)
         }
         if !bot, let subject = event.subject {
           ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
@@ -384,9 +384,9 @@ struct Badge: View {
   let text: String
 
   var body: some View {
-    Text(text).bqFont(12, 18, relativeTo: .caption).foregroundStyle(BQ.fg2).lineLimit(1)
+    Text(text).shFont(12, 18, relativeTo: .caption).foregroundStyle(SH.fg2).lineLimit(1)
       .padding(.horizontal, 7).frame(minHeight: 20)
-      .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+      .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
   }
 }
 
@@ -399,13 +399,13 @@ struct HunkRows: View {
       ForEach(lines.indices, id: \.self) { index in
         let line = lines[index]
         HStack(alignment: .top, spacing: 0) {
-          Text(line.number.map(String.init) ?? "").foregroundStyle(BQ.fg3).frame(width: 32, alignment: .trailing).padding(.trailing, 6).padding(.leading, 8)
-          Text(line.kind == .added ? "+" : line.kind == .removed ? "−" : " ").foregroundStyle(line.kind == .added ? BQ.ok : line.kind == .removed ? BQ.bad : BQ.fg3)
+          Text(line.number.map(String.init) ?? "").foregroundStyle(SH.fg3).frame(width: 32, alignment: .trailing).padding(.trailing, 6).padding(.leading, 8)
+          Text(line.kind == .added ? "+" : line.kind == .removed ? "−" : " ").foregroundStyle(line.kind == .added ? SH.ok : line.kind == .removed ? SH.bad : SH.fg3)
             .frame(width: 14, alignment: .leading)
-          Text(verbatim: line.text).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 10)
+          Text(verbatim: line.text).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 10)
         }
-        .bqFont(12.5, 19, mono: true, relativeTo: .caption)
-        .background(line.kind == .added ? BQ.okTint : line.kind == .removed ? BQ.badTint : .clear)
+        .shFont(12.5, 19, mono: true, relativeTo: .caption)
+        .background(line.kind == .added ? SH.okTint : line.kind == .removed ? SH.badTint : .clear)
       }
     }
     .padding(.vertical, 3)
@@ -455,17 +455,17 @@ struct ThreadCard: View {
   private func fold(place: String, full: String, resolved: Bool) -> some View {
     Button { opened = true } label: {
       HStack(spacing: 8) {
-        DesignIcon(resolved ? "circle-check" : "message-square", size: 15).foregroundStyle(resolved ? BQ.ok : BQ.fg2)
+        DesignIcon(resolved ? "circle-check" : "message-square", size: 15).foregroundStyle(resolved ? SH.ok : SH.fg2)
         ((resolved ? Text("Resolved · ") : Text(verbatim: "")) + Text(verbatim: place).font(.system(size: 13.5, design: .monospaced)))
-          .foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.tail)
+          .foregroundStyle(SH.fg2).lineLimit(1).truncationMode(.tail)
           .frame(maxWidth: .infinity, alignment: .leading)
-        DesignIcon("chevron-down", size: 15).foregroundStyle(BQ.fg2)
+        DesignIcon("chevron-down", size: 15).foregroundStyle(SH.fg2)
       }
-      .bqFont(14.5, 19, relativeTo: .subheadline)
+      .shFont(14.5, 19, relativeTo: .subheadline)
       .padding(.horizontal, 12).frame(minHeight: 44)
       // Filled, so the timeline's rail passes behind it.
-      .background(BQ.raised, in: RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.cardLine, lineWidth: 0.5) }
+      .background(SH.raised, in: RoundedRectangle(cornerRadius: 14))
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.cardLine, lineWidth: 0.5) }
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -485,8 +485,8 @@ struct ThreadCard: View {
         HStack(spacing: 6) {
           Button { thread.map { openThread?($0) } } label: {
             HStack(spacing: 6) {
-              DesignIcon("file-code", size: 14).foregroundStyle(BQ.fg2)
-              Text(verbatim: place).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.fg).lineLimit(1).truncationMode(.middle)
+              DesignIcon("file-code", size: 14).foregroundStyle(SH.fg2)
+              Text(verbatim: place).shFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(SH.fg).lineLimit(1).truncationMode(.middle)
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
           }
@@ -498,13 +498,13 @@ struct ThreadCard: View {
             Badge(text: String(localized: "Outdated"))
           }
           Button { opened = false } label: {
-            DesignIcon("chevron-up", size: 16).foregroundStyle(BQ.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
+            DesignIcon("chevron-up", size: 16).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
           }
           .buttonStyle(.plain).drawnAt(width: 40, height: 34).accessibilityLabel("Fold")
         }
         .padding(.leading, 12).padding(.trailing, 2).frame(minHeight: 34)
-        .background(BQ.cardHeader)
-        .overlay(alignment: .bottom) { Rectangle().fill(BQ.cardHeaderLine).frame(height: 0.5) }
+        .background(SH.cardHeader)
+        .overlay(alignment: .bottom) { Rectangle().fill(SH.cardHeaderLine).frame(height: 0.5) }
         if let hunk = thread?.hunk {
           HunkRows(lines: PatchView.tail(hunk)).opacity(thread?.outdated == true ? 0.75 : 1)
         }
@@ -515,10 +515,10 @@ struct ThreadCard: View {
           if index == 1, hidden > 0 {
             Button { allReplies = true } label: {
               HStack(spacing: 10) {
-                DesignIcon("unfold-vertical", size: 16).foregroundStyle(BQ.fg2).frame(width: 28)
-                Text(hidden == 1 ? String(localized: "1 more reply") : String(localized: "\(hidden) more replies")).foregroundStyle(BQ.brandText)
+                DesignIcon("unfold-vertical", size: 16).foregroundStyle(SH.fg2).frame(width: 28)
+                Text(hidden == 1 ? String(localized: "1 more reply") : String(localized: "\(hidden) more replies")).foregroundStyle(SH.brandText)
               }
-              .bqFont(15, 20, relativeTo: .subheadline).frame(minHeight: 44).contentShape(Rectangle())
+              .shFont(15, 20, relativeTo: .subheadline).frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
           }
@@ -527,7 +527,7 @@ struct ThreadCard: View {
         if allReplies, comments.count > 3 {
           Button { allReplies = false } label: {
             Label { Text("Fold replies") } icon: { DesignIcon("fold-vertical", size: 15) }
-              .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2).frame(minHeight: 36)
+              .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2).frame(minHeight: 36)
           }
           .buttonStyle(.plain)
         }
@@ -538,16 +538,16 @@ struct ThreadCard: View {
       VStack(alignment: .leading, spacing: 4) {
         if failed {
           Label { Text(resolved ? "Not unresolved on GitHub" : "Not resolved on GitHub") } icon: { DesignIcon("circle-alert", size: 14) }
-            .bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.bad)
+            .shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.bad)
         }
         HStack(spacing: 4) {
           if let id = thread?.id, let reply {
             let target = ReplyTarget(thread: id, to: comments.first?.actor ?? "", place: place)
-            Text("Reply").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg3)
+            Text("Reply").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg3)
               .frame(maxWidth: .infinity, alignment: .leading)
               .padding(.leading, 35).frame(minHeight: 36)
-              .overlay(alignment: .leading) { DesignIcon("corner-up-left", size: 15).foregroundStyle(BQ.fg2).padding(.leading, 12) }
-              .background(BQ.pill, in: Capsule())
+              .overlay(alignment: .leading) { DesignIcon("corner-up-left", size: 15).foregroundStyle(SH.fg2).padding(.leading, 12) }
+              .background(SH.pill, in: Capsule())
               // Drawn 36 high; tapped across 44.
               .padding(.vertical, 4)
               .contentShape(Rectangle())
@@ -593,9 +593,9 @@ struct ThreadCard: View {
     } label: {
       Group {
         if sending {
-          Spinner(size: 16, color: BQ.fg2)
+          Spinner(size: 16, color: SH.fg2)
         } else {
-          DesignIcon(resolved ? "rotate-ccw" : "check", size: 19).foregroundStyle(BQ.fg)
+          DesignIcon(resolved ? "rotate-ccw" : "check", size: 19).foregroundStyle(SH.fg)
         }
       }
       .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -617,11 +617,11 @@ struct ThreadComment: View {
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 10) {
         Avatar(repository: repository, login: comment.actor, size: 28)
-        (Text(comment.actor).fontWeight(.medium).foregroundColor(BQ.fg) + Text(verbatim: time.isEmpty ? "" : " · \(time)").foregroundColor(BQ.fg2))
-          .bqFont(15, 20, relativeTo: .subheadline).lineLimit(1)
+        (Text(comment.actor).fontWeight(.medium).foregroundColor(SH.fg) + Text(verbatim: time.isEmpty ? "" : " · \(time)").foregroundColor(SH.fg2))
+          .shFont(15, 20, relativeTo: .subheadline).lineLimit(1)
       }
       BotFold(bot: comment.bot == true) {
-        MarkdownView(text: comment.body, size: 16, repository: repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+        MarkdownView(text: comment.body, size: 16, repository: repository).foregroundStyle(SH.fg).textSelection(.enabled)
       }
     }
   }
@@ -661,7 +661,7 @@ struct ReactionRow: View {
     let list = shown ?? reactions
     FlowRow(spacing: 6, lineSpacing: 6) {
       Button { withAnimation(.easeOut(duration: 0.16)) { picking.toggle() } } label: {
-        DesignIcon("smile-plus", size: 18).foregroundStyle(BQ.fg2).frame(width: 36, height: 36).background(BQ.pill, in: Circle())
+        DesignIcon("smile-plus", size: 18).foregroundStyle(SH.fg2).frame(width: 36, height: 36).background(SH.pill, in: Circle())
           .padding(4).contentShape(Rectangle()).padding(-4)
       }
       .buttonStyle(.plain)
@@ -675,14 +675,14 @@ struct ReactionRow: View {
               picking = false
               toggle(name)
             } label: {
-              Text(Self.emoji[name] ?? "").font(.system(size: 19)).frame(width: 36, height: 36).background(mine ? BQ.brandTint : .clear, in: Circle())
+              Text(Self.emoji[name] ?? "").font(.system(size: 19)).frame(width: 36, height: 36).background(mine ? SH.brandTint : .clear, in: Circle())
             }
             .buttonStyle(.plain)
           }
         }
         .padding(.horizontal, 4).padding(.vertical, 2)
-        .background(BQ.surface, in: Capsule())
-        .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 0.5) }
+        .background(SH.surface, in: Capsule())
+        .overlay { Capsule().strokeBorder(SH.line, lineWidth: 0.5) }
         .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
         .accessibilityElement(children: .contain).accessibilityLabel("Reactions")
       }
@@ -692,10 +692,10 @@ struct ReactionRow: View {
             Text(Self.emoji[reaction.content] ?? "").font(.system(size: 16))
             Text(verbatim: "\(reaction.count)").monospacedDigit()
           }
-          .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+          .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
           .padding(.horizontal, 12).frame(height: 36)
-          .background(reaction.mine ? BQ.brandTint : BQ.raised, in: Capsule())
-          .overlay { Capsule().strokeBorder(reaction.mine ? BQ.brand : .clear, lineWidth: 1) }
+          .background(reaction.mine ? SH.brandTint : SH.raised, in: Capsule())
+          .overlay { Capsule().strokeBorder(reaction.mine ? SH.brand : .clear, lineWidth: 1) }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(Self.emoji[reaction.content] ?? "") \(reaction.count)\(reaction.mine ? String(localized: ", you reacted") : "")")

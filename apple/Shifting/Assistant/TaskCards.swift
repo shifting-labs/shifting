@@ -34,8 +34,8 @@ struct CardMeta: View {
       source
       rest
     }
-    .bqFont(13, 18, relativeTo: .footnote)
-    .foregroundStyle(BQ.fg2)
+    .shFont(13, 18, relativeTo: .footnote)
+    .foregroundStyle(SH.fg2)
   }
 
   private var machine: some View {
@@ -94,17 +94,17 @@ private struct UpdateLine: View {
       DesignIcon("circle-arrow-up", size: 16)
       Text("Update Shifting on \(mac.name)")
     }
-    .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.warn)
+    .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.warn)
   }
 }
 
 struct LoadingLine: View {
   var body: some View {
     HStack(spacing: 8) {
-      Spinner(size: 16, color: BQ.fg2)
+      Spinner(size: 16, color: SH.fg2)
       Text("Loading")
     }
-    .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+    .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
   }
 }
 
@@ -118,8 +118,8 @@ struct RunCard: View {
 
   var body: some View {
     let stopped = run.task.status != .running
-    BQCard(tone: stopped ? .neutral : .running) {
-      CardHead(icon: stopped ? "circle-pause" : "activity", color: stopped ? BQ.fg2 : BQ.info, tone: stopped ? .neutral : .running,
+    SHCard(tone: stopped ? .neutral : .running) {
+      CardHead(icon: stopped ? "circle-pause" : "activity", color: stopped ? SH.fg2 : SH.info, tone: stopped ? .neutral : .running,
                kind: stopped ? String(localized: "Stopped") : String(localized: "Running"), title: MarkdownView.title(run.task.title), pulsing: !stopped)
       {
         shell.open(task: run.task)
@@ -127,7 +127,7 @@ struct RunCard: View {
       CardMeta(mac: run.mac, repository: run.task.repository, agent: run.task.agent,
                side: StatusChip(icon: "clock", text: Feed.span(TimeInterval(run.task.elapsedSeconds))))
       // What it is doing now: the newest step the Mac logged, such as "Reading IndexWriter.java" or "Running mvn test".
-      Text(stopped ? stoppedLine : run.step ?? run.line).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(2)
+      Text(stopped ? stoppedLine : run.step ?? run.line).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).lineLimit(2)
       if run.mac.needsUpdate {
         UpdateLine(mac: run.mac)
       } else if !stopped {
@@ -136,9 +136,9 @@ struct RunCard: View {
         } else {
           RatioRow(weights: [1, 1]) {
             Button { guiding = true } label: { Label { Text("Guide") } icon: { DesignIcon("navigation", size: 16) } }
-              .buttonStyle(BQButtonStyle())
+              .buttonStyle(SHButtonStyle())
             Button { confirmStop() } label: { Label { Text("Stop") } icon: { DesignIcon("square", size: 16) } }
-              .buttonStyle(BQButtonStyle(kind: .destructive))
+              .buttonStyle(SHButtonStyle(kind: .destructive))
           }
         }
       }
@@ -180,16 +180,16 @@ struct ResultCard: View {
   var body: some View {
     let key = Feed.resultKey(macID: result.run.mac.id, id: result.id)
     if shell.undo?.key == key {
-      BQCard(tone: .neutral) {
+      SHCard(tone: .neutral) {
         HStack(spacing: 10) {
-          DesignIcon("archive", size: 16).foregroundStyle(BQ.fg2)
-          Text("Dismissed · \(result.title)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(1)
+          DesignIcon("archive", size: 16).foregroundStyle(SH.fg2)
+          Text("Dismissed · \(result.title)").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
           Button("Undo") {
             store.undismissResult(key)
             shell.undo = nil
           }
-          .buttonStyle(BQButtonStyle(kind: .tinted, height: 36, fill: false))
+          .buttonStyle(SHButtonStyle(kind: .tinted, height: 36, fill: false))
         }
         .frame(minHeight: 28)
       }
@@ -201,13 +201,13 @@ struct ResultCard: View {
   /// The design's result card, carrying facts rather than the agent's own words: a review's pull request and findings, or a
   /// task's state, turns, time and any pull request it opened.
   private var card: some View {
-    BQCard(tone: .result) {
+    SHCard(tone: .result) {
       // The card itself opens the task; Continue and dismiss are its only buttons.
       Button { shell.open(task: result.run.task) } label: {
         VStack(alignment: .leading, spacing: 10) {
-          CardHead(icon: "badge-check", color: BQ.ok, tone: .result, kind: String(localized: "Result"), title: MarkdownView.title(result.title))
+          CardHead(icon: "badge-check", color: SH.ok, tone: .result, kind: String(localized: "Result"), title: MarkdownView.title(result.title))
           if let summary = result.run.detail?.latestResult?.summary {
-            Text(summary).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(2)
+            Text(summary).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).lineLimit(2)
           }
           CardMeta(mac: result.run.mac, repository: result.subject.repository, pullRequest: result.subject.pullRequest, agent: result.run.task.agent,
                    side: StatusChip(icon: "clock", text: Feed.clock(Date(milliseconds: result.entry.occurredAt))))
@@ -225,10 +225,10 @@ struct ResultCard: View {
           Button { continuing = true } label: {
             Label { Text("Continue").lineLimit(1).minimumScaleFactor(0.8) } icon: { DesignIcon("corner-down-right", size: 16) }
           }
-          .buttonStyle(BQButtonStyle())
+          .buttonStyle(SHButtonStyle())
           .accessibilityLabel("Continue this work")
-          Button { dismiss() } label: { DesignIcon("x", size: 18).foregroundStyle(BQ.fg2).frame(width: 44, height: 44) }
-            .buttonStyle(.plain).background(BQ.raised, in: Circle()).overlay { Circle().strokeBorder(BQ.line, lineWidth: 1) }
+          Button { dismiss() } label: { DesignIcon("x", size: 18).foregroundStyle(SH.fg2).frame(width: 44, height: 44) }
+            .buttonStyle(.plain).background(SH.raised, in: Circle()).overlay { Circle().strokeBorder(SH.line, lineWidth: 1) }
             .accessibilityLabel("Dismiss")
         }
       }
@@ -257,7 +257,7 @@ struct Facts: View {
             DesignIcon(fact.icon, size: 15)
             Text(fact.text)
           }
-          .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(fact.tone.foreground)
+          .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(fact.tone.foreground)
         }
       }
     }
@@ -361,7 +361,7 @@ struct InlineField: View {
         DesignIcon(kind == .guide ? "navigation" : "corner-down-right", size: 14)
         Text(kind == .guide ? "Guide" : "Continue")
       }
-      .bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.brandText)
+      .shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.brandText)
       if talk.target == task.scopedID {
         TalkPanel(verb: "Sending", now: "Send")
       } else {
@@ -376,12 +376,12 @@ struct InlineField: View {
           .accessibilityHint("Sends this")
         }
         TextField(kind == .guide ? "Guide this task" : "Continue this work", text: $text.sendingOnReturn { send() }, axis: .vertical).lineLimit(2 ... 6)
-          .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+          .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
           .focused($focused).submitLabel(.send)
           .measuredOnce()
       }
       HStack(spacing: 8) {
-        Button("Cancel", action: close).buttonStyle(BQButtonStyle(kind: .outline, height: 40, fill: false))
+        Button("Cancel", action: close).buttonStyle(SHButtonStyle(kind: .outline, height: 40, fill: false))
         HoldToTalkButton(target: task.scopedID) { value in
           text = value
           send()
@@ -393,7 +393,7 @@ struct InlineField: View {
       }
     }
     .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 8))
-    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.brand, lineWidth: 1.5) }
+    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.brand, lineWidth: 1.5) }
     .id(fieldID)
     // With suggestions, the keyboard waits for a tap in the field, so it doesn't cover them.
     .onOpen { focused = suggestions.isEmpty }

@@ -141,7 +141,7 @@ export async function contextLinks() {
     { id: 'ISSUE:github.com:43', source: 'ISSUE', title: 'GitHub regression request', description: 'Details.', status: 'Open', closed: false, updatedAt: now,
       reference: { ...reference, key: 'other/repository#43', label: '#43', title: 'GitHub regression request' }, work: null },
     { id: 'JIRA:connection:site:7', source: 'JIRA', title: 'Jira compatibility request', description: 'Details.', status: 'In progress', closed: false, updatedAt: now,
-      reference: { kind: 'JIRA', key: 'connection:site:7', label: 'BQ-7', title: 'Jira compatibility request', addedAt: now }, work: null },
+      reference: { kind: 'JIRA', key: 'connection:site:7', label: 'SH-7', title: 'Jira compatibility request', addedAt: now }, work: null },
     { ...projected(local('published-reference', 'Published local reference', 'Details.')), source: 'ISSUE', reference: { ...reference, key: 'example-org/example-repo#50', label: '#50' } }];
   const owner = (): UnifiedWorkItem => ({ ...projected(work), source: 'ISSUE', reference });
   const contextCount = () => work.contextLinks.length;
@@ -202,7 +202,7 @@ export async function contextLinks() {
     assert(catalogReads.includes(false), 'Opening the context picker loads remote work on demand');
     const picker = () => document.querySelector('.work-items__context-picker');
     assert(!picker()?.textContent?.includes(work.title) && !picker()?.textContent?.includes('Published local reference'), 'Picker excludes self and resolved aliases already linked');
-    type('[aria-label="Search work to link"]', 'BQ-7'); await settle();
+    type('[aria-label="Search work to link"]', 'SH-7'); await settle();
     assert(picker()?.querySelectorAll('.work-items__dev-row').length === 1 && picker()?.textContent?.includes('Jira compatibility request') === true, 'Search matches source keys');
     type('[aria-label="Search work to link"]', ''); await settle();
     failWrite = true;
@@ -242,7 +242,7 @@ export async function run() {
     { id: 'github', source: 'ISSUE', title: 'Handle interrupted agent sessions', description: 'An existing GitHub request.', status: 'Open', closed: false, updatedAt: now,
       reference: { kind: 'ISSUE', key: 'example-org/example-repo#42', label: '#42', title: 'Handle interrupted agent sessions', addedAt: now }, work: null },
     { id: 'jira', source: 'JIRA', title: 'Add repository onboarding guidance', description: 'An existing Jira request.', status: 'In progress', closed: false, updatedAt: now,
-      reference: { kind: 'JIRA', key: 'connection:site:7', label: 'BQ-7', title: 'Add repository onboarding guidance', addedAt: now }, work: null }];
+      reference: { kind: 'JIRA', key: 'connection:site:7', label: 'SH-7', title: 'Add repository onboarding guidance', addedAt: now }, work: null }];
   Object.defineProperty(window, 'bridge', { configurable: true, value: {
     listUnifiedWorkItems: async () => items,
     listWorkItems: async () => [],

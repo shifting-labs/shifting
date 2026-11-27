@@ -43,7 +43,7 @@ import { assert, runScenarios, changeInput, settle, element, button as findButto
 
 const button = (host: HTMLElement, label: string) => findButton(label, host);
 function dialogSelect(host: HTMLElement, label: string): HTMLSelectElement {
-  const found = [...host.querySelectorAll<HTMLLabelElement>('.bq-confirm-dialog__choice')]
+  const found = [...host.querySelectorAll<HTMLLabelElement>('.sh-confirm-dialog__choice')]
     .find(candidate => candidate.textContent?.startsWith(label))?.querySelector('select');
   assert(found != null, `Missing dialog choice: ${label}`);
   return found;
@@ -124,7 +124,7 @@ async function issueToTask(): Promise<void> {
       'Launch must ask which provider, model and effort, offered on the workspace development agent');
     assert(window.location.hash !== workspaceIssueTaskRoute(f.workspaceId, 7), 'Asking must not route before it is confirmed');
     button(host, 'Cancel').click(); await settle();
-    assert(host.querySelector('.bq-confirm-dialog') === null && window.location.hash !== workspaceIssueTaskRoute(f.workspaceId, 7), 'Cancel must leave the issue as it was');
+    assert(host.querySelector('.sh-confirm-dialog') === null && window.location.hash !== workspaceIssueTaskRoute(f.workspaceId, 7), 'Cancel must leave the issue as it was');
     button(host, 'Start development').click(); await settle();
     choose(dialogSelect(host, 'Agent provider'), 'claude'); await settle();
     choose(dialogSelect(host, 'Model'), 'gpt-5.6-codex-mini'); await settle();

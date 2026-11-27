@@ -149,7 +149,7 @@ export default function CircleDialog({ circle, initialName = '', directory, busy
   const suggestions = (watched ?? []).filter(repository => !repositories.includes(repository) && (!draft.trim() || repository.includes(draft.trim().toLowerCase()))).slice(0, 5);
   const title = circle === null ? 'New circle' : 'Edit circle';
 
-  return <dialog ref={dialog} className="bq-confirm-dialog cir-dialog" aria-label={title} aria-modal="true" aria-busy={busy}
+  return <dialog ref={dialog} className="sh-confirm-dialog cir-dialog" aria-label={title} aria-modal="true" aria-busy={busy}
     onKeyDown={event => event.stopPropagation()}
     onCancel={event => {
       event.preventDefault();
@@ -158,7 +158,7 @@ export default function CircleDialog({ circle, initialName = '', directory, busy
       else if (!busy) cancel.current();
     }}>
     <div className="cir-dialog__head">
-      <div className="cir-stack"><h2 className="bq-confirm-dialog__title">{title}</h2><span className="cir-muted">Private to you. People aren’t invited or notified.</span></div>
+      <div className="cir-stack"><h2 className="sh-confirm-dialog__title">{title}</h2><span className="cir-muted">Private to you. People aren’t invited or notified.</span></div>
       <button type="button" className="cir-iconbtn" aria-label="Close" disabled={busy} onClick={onCancel}><X size={16} aria-hidden="true" /></button>
     </div>
     <div className="cir-dialog__body">
@@ -226,7 +226,7 @@ export default function CircleDialog({ circle, initialName = '', directory, busy
         <span className="cir-help">From contributors cached across your watched repositories. Typing only filters — use ↑ ↓ and Return, or click, to select.</span>
       </div> : <div className="cir-people-note">
         <span><span className="cir-strong">People</span> · {circle.members.length > 0 ? `${people(circle.members.length)} · ` : 'No people yet · '}added and removed from Members</span>
-        <button type="button" className="bq-button" onClick={onManagePeople}>Manage people</button>
+        <button type="button" className="sh-button" onClick={onManagePeople}>Manage people</button>
       </div>}
 
       <div className="cir-field">
@@ -257,16 +257,16 @@ export default function CircleDialog({ circle, initialName = '', directory, busy
       {error !== null && <div className="cir-alert" role="alert">
         <CircleAlert size={15} aria-hidden="true" />
         <div><span className="cir-strong">Circle not saved.</span> {error}{bad !== null ? '. Nothing was saved. Remove them and try again, or re-add them after the repository syncs.' : ''}
-          {bad !== null && <div><button type="button" className="bq-button" onClick={() => remove(selected.find(person => person.login === bad)?.remoteId ?? 0)}>Remove {bad}</button></div>}
+          {bad !== null && <div><button type="button" className="sh-button" onClick={() => remove(selected.find(person => person.login === bad)?.remoteId ?? 0)}>Remove {bad}</button></div>}
         </div>
       </div>}
     </div>
     <div className="cir-dialog__foot">
-      {onDelete && <button type="button" className="bq-button bq-button--ghost cir-danger" disabled={busy} onClick={onDelete}>Delete circle</button>}
+      {onDelete && <button type="button" className="sh-button sh-button--ghost cir-danger" disabled={busy} onClick={onDelete}>Delete circle</button>}
       <span className="cir-spacer" />
-      <button type="button" className="bq-button" disabled={busy} onClick={onCancel}>Cancel</button>
-      <button type="button" className="bq-button bq-button--primary" disabled={busy} onClick={save}>
-        {busy && <span className="bq-spinner is-spinning"><LoaderCircle size={14} className="bq-confirm-dialog__spinner" aria-hidden="true" /></span>}
+      <button type="button" className="sh-button" disabled={busy} onClick={onCancel}>Cancel</button>
+      <button type="button" className="sh-button sh-button--primary" disabled={busy} onClick={save}>
+        {busy && <span className="sh-spinner is-spinning"><LoaderCircle size={14} className="sh-confirm-dialog__spinner" aria-hidden="true" /></span>}
         {busy ? circle === null ? 'Creating…' : 'Saving…' : circle === null ? 'Create circle' : 'Save changes'}
       </button>
     </div>

@@ -314,7 +314,7 @@ textarea {
 }
 
 /* One compact button/input family for Home and Recent. */
-.bq-button {
+.sh-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -333,66 +333,66 @@ textarea {
   transition: background var(--motion-fast), border-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 
-.bq-button svg {
+.sh-button svg {
   width: 14px;
   height: 14px;
   flex: none;
   stroke-width: 2;
 }
 
-.bq-button:hover:not(:disabled) {
+.sh-button:hover:not(:disabled) {
   border-color: var(--border-strong);
   background: var(--control-hover);
 }
 
-.bq-button:active:not(:disabled) {
+.sh-button:active:not(:disabled) {
   background: var(--control-pressed);
   box-shadow: none;
 }
 
-.bq-button:focus-visible,
-.bq-input:focus-visible {
+.sh-button:focus-visible,
+.sh-input:focus-visible {
   outline: 2px solid var(--control-strong);
   outline-offset: 2px;
 }
 
-.bq-button:disabled {
+.sh-button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }
 
-.bq-button--ghost {
+.sh-button--ghost {
   border-color: transparent;
   background: transparent;
   box-shadow: none;
 }
 
-.bq-button--ghost:hover:not(:disabled) {
+.sh-button--ghost:hover:not(:disabled) {
   border-color: transparent;
   background: var(--control-hover);
 }
 
-.bq-button--ghost:active:not(:disabled) {
+.sh-button--ghost:active:not(:disabled) {
   background: var(--control-pressed);
 }
 
-.bq-button--primary,
-.bq-button[aria-pressed="true"] {
+.sh-button--primary,
+.sh-button[aria-pressed="true"] {
   border-color: var(--control-strong);
   background: var(--control-strong);
   color: var(--control-on-strong);
   box-shadow: none;
 }
 
-.bq-button--primary:hover:not(:disabled),
-.bq-button[aria-pressed="true"]:hover:not(:disabled),
-.bq-button--primary:active:not(:disabled),
-.bq-button[aria-pressed="true"]:active:not(:disabled) {
+.sh-button--primary:hover:not(:disabled),
+.sh-button[aria-pressed="true"]:hover:not(:disabled),
+.sh-button--primary:active:not(:disabled),
+.sh-button[aria-pressed="true"]:active:not(:disabled) {
   border-color: var(--control-strong-hover);
   background: var(--control-strong-hover);
 }
 
-.bq-button--large {
+.sh-button--large {
   height: 36px;
   padding-inline: 14px;
 }
@@ -400,7 +400,7 @@ textarea {
 /* ── Page chrome ─────────────────────────────────────────────
    A page's one-row header, its view tabs with the page's tools beside them, and a view's filter bar, in that order under
    the window's drag area. */
-.bq-page-header {
+.sh-page-header {
   position: relative;
   flex: none;
   display: flex;
@@ -409,7 +409,7 @@ textarea {
   padding: 14px 28px 0;
 }
 
-.bq-page-header__title {
+.sh-page-header__title {
   margin: 0;
   color: var(--text-1);
   font-size: 20px;
@@ -419,7 +419,7 @@ textarea {
 }
 
 /* A zero basis gives the meta line only the leftover room, so it truncates before the title does. */
-.bq-page-header__meta {
+.sh-page-header__meta {
   flex: 1 1 0;
   min-width: 0;
   display: flex;
@@ -431,7 +431,7 @@ textarea {
   white-space: nowrap;
 }
 
-.bq-page-header__actions {
+.sh-page-header__actions {
   position: relative;
   flex: none;
   display: flex;
@@ -439,7 +439,7 @@ textarea {
   gap: 2px;
 }
 
-.bq-page-tabs {
+.sh-page-tabs {
   flex: none;
   display: flex;
   align-items: flex-end;
@@ -449,13 +449,13 @@ textarea {
   border-bottom: 1px solid var(--border);
 }
 
-.bq-page-tabs__list {
+.sh-page-tabs__list {
   flex: none;
   display: flex;
   gap: 22px;
 }
 
-.bq-page-tabs__tools {
+.sh-page-tabs__tools {
   flex: 1;
   align-self: center;
   min-width: 0;
@@ -465,7 +465,7 @@ textarea {
   gap: 6px;
 }
 
-.bq-page-tabs__tab {
+.sh-page-tabs__tab {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -481,20 +481,20 @@ textarea {
   cursor: pointer;
 }
 
-.bq-page-tabs__tab:hover { color: var(--text-1); }
+.sh-page-tabs__tab:hover { color: var(--text-1); }
 
-.bq-page-tabs__tab[aria-selected="true"] {
+.sh-page-tabs__tab[aria-selected="true"] {
   border-bottom-color: var(--text-1);
   color: var(--text-1);
   font-weight: 600;
 }
 
-.bq-page-tabs__tab:focus-visible {
+.sh-page-tabs__tab:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
-.bq-page-tabs__count {
+.sh-page-tabs__count {
   box-sizing: border-box;
   min-width: 18px;
   padding: 0 6px;
@@ -507,7 +507,7 @@ textarea {
   text-align: center;
 }
 
-.bq-page-filters {
+.sh-page-filters {
   position: relative;
   flex: none;
   display: flex;
@@ -518,7 +518,7 @@ textarea {
   border-bottom: 1px solid var(--border);
 }
 
-.bq-input {
+.sh-input {
   height: 32px;
   padding: 0 10px;
   border: 1px solid var(--control-border);
@@ -530,11 +530,11 @@ textarea {
   transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 
-.bq-input:hover {
+.sh-input:hover {
   border-color: var(--border-strong);
 }
 
-.bq-input:disabled {
+.sh-input:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }
@@ -553,47 +553,47 @@ samp {
 
 /* ── Brand motion ───────────────────────────────────────── */
 
-.bq-sweep {
+.sh-sweep {
   transform-origin: 50% 50%;
-  animation: bq-spin 1.15s linear infinite;
+  animation: sh-spin 1.15s linear infinite;
 }
-.bq-slash { animation: bq-pulse 1.15s ease-in-out infinite; }
-.bq-slash-2 { animation-delay: 0.13s; }
-.bq-slash-3 { animation-delay: 0.26s; }
+.sh-slash { animation: sh-pulse 1.15s ease-in-out infinite; }
+.sh-slash-2 { animation-delay: 0.13s; }
+.sh-slash-3 { animation-delay: 0.26s; }
 
-@keyframes bq-spin { to { transform: rotate(360deg); } }
+@keyframes sh-spin { to { transform: rotate(360deg); } }
 /* Chromium rotates an <svg>'s own transform on the main thread and redraws the page every frame; the same rotation on an
    HTML box runs on the compositor. Spinning icons sit inside one of these. */
-.bq-spinner { display: inline-flex; flex: none; }
-.bq-spinner.is-spinning { animation: bq-spin 1s linear infinite; }
-@keyframes bq-pulse {
+.sh-spinner { display: inline-flex; flex: none; }
+.sh-spinner.is-spinning { animation: sh-spin 1s linear infinite; }
+@keyframes sh-pulse {
   0%, 100% { opacity: 0.32; }
   45% { opacity: 1; }
 }
 
-.bq-onboarding .bq-ring {
+.sh-onboarding .sh-ring {
   stroke-dasharray: 199.92;
   stroke-dashoffset: 199.92;
-  animation: bq-draw-ring 0.85s cubic-bezier(0.22, 0.85, 0.3, 1) 0.1s forwards;
+  animation: sh-draw-ring 0.85s cubic-bezier(0.22, 0.85, 0.3, 1) 0.1s forwards;
 }
-.bq-onboarding .bq-slash {
+.sh-onboarding .sh-slash {
   stroke-dasharray: 24.99;
   stroke-dashoffset: 24.99;
-  animation: bq-draw-slash 0.5s cubic-bezier(0.3, 0.8, 0.35, 1) forwards;
+  animation: sh-draw-slash 0.5s cubic-bezier(0.3, 0.8, 0.35, 1) forwards;
 }
-.bq-onboarding .bq-slash-1 { animation-delay: 0.5s; }
-.bq-onboarding .bq-slash-2 { animation-delay: 0.64s; }
-.bq-onboarding .bq-slash-3 { animation-delay: 0.78s; }
+.sh-onboarding .sh-slash-1 { animation-delay: 0.5s; }
+.sh-onboarding .sh-slash-2 { animation-delay: 0.64s; }
+.sh-onboarding .sh-slash-3 { animation-delay: 0.78s; }
 
-@keyframes bq-draw-ring { to { stroke-dashoffset: 0; } }
-@keyframes bq-draw-slash { to { stroke-dashoffset: 0; } }
+@keyframes sh-draw-ring { to { stroke-dashoffset: 0; } }
+@keyframes sh-draw-slash { to { stroke-dashoffset: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .bq-spinner.is-spinning,
-  .bq-sweep,
-  .bq-slash,
-  .bq-onboarding .bq-ring,
-  .bq-onboarding .bq-slash {
+  .sh-spinner.is-spinning,
+  .sh-sweep,
+  .sh-slash,
+  .sh-onboarding .sh-ring,
+  .sh-onboarding .sh-slash {
     animation: none;
     stroke-dashoffset: 0;
     opacity: 1;

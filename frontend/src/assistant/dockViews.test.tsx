@@ -75,7 +75,7 @@ describe('Running in the dock', () => {
   });
 
   const task: RunningTask = { id: 't41', workspaceId: 'w', title: 'Parallelize manifest reads', repository: 'owner/repo', kind: 'TASK', targetId: 't41', status: 'RUNNING',
-    startedAt: new Date(Date.now() - 14 * 60_000).toISOString(), expiresAt: null, pullRequestNumber: 41, branch: 'bq/parallel-reads' };
+    startedAt: new Date(Date.now() - 14 * 60_000).toISOString(), expiresAt: null, pullRequestNumber: 41, branch: 'sh/parallel-reads' };
 
   it.each([
     ['REVIEW', 'Review', 'eye'],
@@ -97,7 +97,7 @@ describe('Running in the dock', () => {
     expect(html).toContain('class="dock-run__title" title="Parallelize manifest reads"');
     expect(html).toContain('class="dock-run__now" title="Working">Working<');
     expect(html).toContain('repo#41');
-    expect(html).toContain('bq/parallel-reads');
+    expect(html).toContain('sh/parallel-reads');
     expect(html).toContain('placeholder="Message the agent…"');
     expect(html).toContain('View conversation');
     expect(html).not.toContain('assistant-card__foot');

@@ -1068,7 +1068,7 @@ function PullsContent({
             disabled={loading || syncing}
             onClick={() => { void refreshList(); }}
           >
-            <span className={`bq-spinner${syncing ? ' is-spinning' : ''}`}><RefreshIcon /></span>
+            <span className={`sh-spinner${syncing ? ' is-spinning' : ''}`}><RefreshIcon /></span>
           </button>
           <button
             className={`pulls-toolbar-button${paneShown ? ' is-active' : ''}`}
@@ -1421,7 +1421,7 @@ export function PullDetailHeader({
           {/* Refresh and Open larger stay on every view, so the diff can be zoomed without going back to the overview. */}
           <button className="tb-icon" type="button" title={refreshing ? 'Refreshing pull request…' : 'Refresh'} aria-label="Refresh pull request"
             aria-busy={refreshing} disabled={refreshing} onClick={() => { void onRefresh(); }}>
-            <span className={`bq-spinner${refreshing ? ' is-spinning' : ''}`}><RefreshIcon /></span>
+            <span className={`sh-spinner${refreshing ? ' is-spinning' : ''}`}><RefreshIcon /></span>
           </button>
           {onZoom !== undefined && zoom === undefined && <button className="tb-icon" type="button" title="Open larger · Esc returns"
             aria-label="Zoom pull request details" onClick={onZoom}><Maximize2 aria-hidden="true" /></button>}
@@ -1446,7 +1446,7 @@ export function PullDetailHeader({
         </button>}
         {agentTab}
         <span className="tb-gap" />
-        {reviewInBar && canReview && detail !== null && <SubmitReviewButton className="bq-btn is-primary" pr={pr}
+        {reviewInBar && canReview && detail !== null && <SubmitReviewButton className="sh-btn is-primary" pr={pr}
           detail={detail} review={review} onReviewChange={onReviewChange} pendingComments={pendingComments} onReviewSubmitted={onReviewSubmitted} />}
         {zoom
           ? <ZoomActions {...zoom} label="pull request details" className="tb-icon" />
@@ -1456,7 +1456,7 @@ export function PullDetailHeader({
       </div>
       {changesSelected && <div className="tb-subrow pull-detail__changes-tools">
         <div className="pull-detail__changes-toolbar" ref={onChangesToolbar} />
-        {!reviewInBar && canReview && detail !== null && <SubmitReviewButton className="bq-btn is-primary" pr={pr} detail={detail}
+        {!reviewInBar && canReview && detail !== null && <SubmitReviewButton className="sh-btn is-primary" pr={pr} detail={detail}
           review={review} onReviewChange={onReviewChange} pendingComments={pendingComments} onReviewSubmitted={onReviewSubmitted} />}
       </div>}
     </header>

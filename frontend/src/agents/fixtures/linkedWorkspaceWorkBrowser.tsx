@@ -114,13 +114,13 @@ export async function run() {
     const merged = card(view.host, '#48001');
     assert(merged.classList.contains('is-merged') && merged.textContent?.includes('Merged') === true && merged.querySelector('.fold-text') === null, 'Merged work is one line');
     const unavailable = card(view.host, 'Managed checkout is unavailable.');
-    assert(unavailable.querySelector('a.bq-btn')?.textContent === 'Open repository settings', 'Unavailable recovery link');
+    assert(unavailable.querySelector('a.sh-btn')?.textContent === 'Open repository settings', 'Unavailable recovery link');
     const finished = [...view.host.querySelectorAll<HTMLElement>('.linked-card.is-done')].find(each => each.querySelector('.linked-card__result') !== null);
     assert(finished?.querySelector('.linked-card__result strong')?.textContent === 'Finding:', 'Actual rendered Markdown result');
     [...finished.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Commands and limitations')?.click(); await settle();
     assert(finished.textContent?.includes('Limitations: no live catalog tested.'), 'Result limitations preserved');
     const needsYou = view.host.querySelector<HTMLElement>('.linked-card.is-warn');
-    assert(needsYou?.querySelector('.bq-btn.is-primary')?.textContent === 'Answer', 'Needs you makes Answer the primary action');
+    assert(needsYou?.querySelector('.sh-btn.is-primary')?.textContent === 'Answer', 'Needs you makes Answer the primary action');
     const stop = [...view.host.querySelectorAll<HTMLButtonElement>('.linked-card.is-live button')].find(button => button.textContent === 'Stop');
     assert(stop !== undefined, 'Stop action');
     stop.click(); await settle();

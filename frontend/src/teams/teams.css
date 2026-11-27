@@ -1,6 +1,6 @@
 /* ── Circles ─────────────────────────────────────────────
    A circle switcher in the page title, one work surface with four views, and a person panel beside the work. The page
-   header, tabs and filter bar are the shared bq-page-* chrome; rows and pills come from cards.css. */
+   header, tabs and filter bar are the shared sh-page-* chrome; rows and pills come from cards.css. */
 
 .cir-page { display: flex; height: 100%; min-height: 0; background: var(--surface-canvas); color: var(--text-1); font-size: 14px; line-height: 20px; }
 .cir-spacer { flex: 1; }
@@ -27,7 +27,7 @@
 .cir-link:hover { background: var(--accent-a7); }
 
 .cir-spinner { flex: none; width: 12px; height: 12px; box-sizing: border-box; border: 2px solid light-dark(#dadadb, var(--dark-border)); border-top-color: var(--accent); border-radius: 50%;
-  animation: bq-spin 0.8s linear infinite; }
+  animation: sh-spin 0.8s linear infinite; }
 
 /* A circle's avatar: a plain block of a palette color, as a rounded square or a circle. */
 .cir-avatar { flex: none; display: inline-block; width: 24px; height: 24px; border-radius: 6px; }
@@ -70,7 +70,7 @@
 .cir-people:hover { background: light-dark(rgba(31, 35, 40, 0.06), rgb(210 220 235 / 6%)); }
 .cir-avatars { display: inline-flex; margin-right: 1px; }
 .cir-avatars > .avatar { margin-right: -5px; box-shadow: 0 0 0 2px light-dark(#ffffff, var(--dark-disabled)); }
-.bq-page-header__actions .cir-add { top: 34px; right: 0; width: 330px; }
+.sh-page-header__actions .cir-add { top: 34px; right: 0; width: 330px; }
 .cir-add .pr-people-picker { position: static; width: 100%; border: 0; border-radius: 0; box-shadow: none; }
 .cir-add .pr-people-picker__list { max-height: 300px; }
 .cir-popover__foot { padding: 8px 14px; border-top: 1px solid var(--border); color: var(--text-3); font-size: 11.5px; line-height: 16px; }
@@ -98,7 +98,7 @@
   color: var(--text-1); font: inherit; font-size: 12.5px; cursor: pointer; }
 .cir-select:hover, .cir-select[aria-expanded="true"] { background: light-dark(rgba(31, 35, 40, 0.06), rgb(210 220 235 / 6%)); }
 .cir-select > svg { flex: none; color: var(--fg-muted); }
-.bq-page-filters .atn-filters { margin-left: 0; }
+.sh-page-filters .atn-filters { margin-left: 0; }
 .cir-accounts { margin: 0 6px 0 0; }
 .cir-days { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12.5px; }
 .cir-days input { width: 56px; height: 28px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--control-border); border-radius: 6px; font: inherit; font-size: 12.5px; }
@@ -123,13 +123,13 @@
 .cir-coverage__errors { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--bg-warning); color: light-dark(#633c01, var(--dark-orange));
   overflow-wrap: anywhere; }
 .cir-coverage__actions { display: flex; gap: 8px; margin-top: 12px; }
-.cir-coverage__actions .bq-button { height: 28px; }
+.cir-coverage__actions .sh-button { height: 28px; }
 
 .cir-banner { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 8px 10px 8px 12px; border: 1px solid var(--red-border); border-radius: 8px;
   background: var(--red-soft); font-size: 12.5px; }
 .cir-banner > svg { flex: none; color: var(--fg-danger); }
 .cir-banner__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.cir-banner .bq-button { height: 26px; }
+.cir-banner .sh-button { height: 26px; }
 .cir-banner.is-quiet { border-color: var(--border); background: light-dark(#f6f8fa, var(--dark-subtle)); color: var(--text-2); }
 
 /* ── Needs you and Activity ── */
@@ -156,12 +156,12 @@
 .cir-update { display: flex; align-items: center; gap: 7px; min-height: 26px; color: var(--fg-muted); font-size: 12.5px; }
 .cir-feed__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; padding: 12px 10px 0; border-top: 1px solid var(--border);
   color: var(--text-3); font-size: 12px; }
-.cir-feed__foot .bq-button { height: 28px; }
+.cir-feed__foot .sh-button { height: 28px; }
 
 .cir-empty { display: flex; flex-direction: column; align-items: center; padding: 56px 20px; text-align: center; }
 .cir-empty h2 { margin: 12px 0 0; font-size: 15px; font-weight: 600; }
 .cir-empty p { max-width: 440px; margin: 6px 0 0; color: var(--text-3); font-size: 13px; line-height: 19px; text-wrap: pretty; }
-.cir-empty > .bq-button { margin-top: 14px; }
+.cir-empty > .sh-button { margin-top: 14px; }
 .cir-empty__badge { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: light-dark(#f4f4f5, var(--dark-subtle)); color: var(--fg-muted); }
 .cir-empty__badge.is-done { background: var(--bg-success); color: var(--fg-success); }
 .cir-empty__actions { display: flex; gap: 8px; margin-top: 14px; }
@@ -290,11 +290,11 @@
 .cir-recent__text .cir-muted { color: var(--fg-muted); }
 
 /* ── Dialog ── */
-.bq-confirm-dialog.cir-dialog { width: 540px; margin: 56px auto auto; padding: 0; border-radius: 12px; overflow: hidden; }
+.sh-confirm-dialog.cir-dialog { width: 540px; margin: 56px auto auto; padding: 0; border-radius: 12px; overflow: hidden; }
 .cir-dialog[open] { display: flex; flex-direction: column; max-height: calc(100vh - 76px); }
 .cir-dialog__head { flex: none; display: flex; align-items: flex-start; gap: 12px; padding: 18px 20px 4px; }
 .cir-dialog__head .cir-stack { flex: 1; }
-.cir-dialog__head .bq-confirm-dialog__title { margin: 0; font-size: 16px; line-height: 22px; }
+.cir-dialog__head .sh-confirm-dialog__title { margin: 0; font-size: 16px; line-height: 22px; }
 .cir-dialog__head .cir-muted { margin-top: 2px; font-size: 12.5px; }
 .cir-dialog__body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; padding: 12px 20px 4px; overflow-y: auto; }
 .cir-field { display: flex; flex-direction: column; gap: 6px; color: var(--text-1); font-size: 12.5px; font-weight: 600; }
@@ -334,7 +334,7 @@
 .cir-picker__empty strong { color: var(--text-1); font-size: 13px; font-weight: 600; }
 .cir-people-note { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid light-dark(#e3e3e6, var(--dark-border)); border-radius: 8px; color: var(--text-2); font-size: 12.5px; }
 .cir-people-note > span { flex: 1; }
-.cir-people-note .bq-button { height: 28px; }
+.cir-people-note .sh-button { height: 28px; }
 .cir-suggestions { display: flex; flex-wrap: wrap; gap: 6px; font-weight: 400; }
 .cir-suggestions > .cir-muted { font-size: 11.5px; line-height: 22px; }
 .cir-suggestion { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px dashed var(--line-default); border-radius: 11px; background: var(--surface-canvas);
@@ -343,10 +343,10 @@
 .cir-alert { display: flex; gap: 10px; padding: 10px 12px; border: 1px solid var(--red-border); border-radius: 8px; background: var(--red-soft); font-size: 12.5px;
   line-height: 18px; overflow-wrap: anywhere; }
 .cir-alert > svg { flex: none; margin-top: 2px; color: var(--fg-danger); }
-.cir-alert .bq-button { height: 26px; margin-top: 8px; }
+.cir-alert .sh-button { height: 26px; margin-top: 8px; }
 .cir-dialog__foot { flex: none; display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 14px 20px 16px; border-top: 1px solid var(--border); }
-.bq-button.cir-danger { padding-inline: 10px; color: var(--fg-danger); }
-.bq-button.cir-danger:hover:not(:disabled) { background: var(--bg-danger); }
+.sh-button.cir-danger { padding-inline: 10px; color: var(--fg-danger); }
+.sh-button.cir-danger:hover:not(:disabled) { background: var(--bg-danger); }
 
 /* ── First use and loading ── */
 .cir-first { flex: 1; display: flex; align-items: flex-start; justify-content: center; padding: 96px 28px 40px; overflow-y: auto; }
@@ -358,7 +358,7 @@
 .cir-facts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0 0; padding: 0; color: var(--fg-muted); font-size: 12.5px; list-style: none; }
 .cir-facts li { display: inline-flex; align-items: center; gap: 6px; }
 .cir-facts svg { color: var(--fg-success); }
-.cir-first .bq-button--large { margin-top: 20px; }
+.cir-first .sh-button--large { margin-top: 20px; }
 .cir-first__or { margin-top: 22px; font-size: 12px; }
 .cir-templates { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .cir-template { height: 28px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 14px; background: var(--surface-canvas); color: var(--text-1); font: inherit;
@@ -368,7 +368,7 @@
 .cir-loading { padding: 28px 28px 0; }
 .cir-loading__note { display: flex; align-items: center; gap: 8px; margin: 26px 0 14px; color: var(--text-3); font-size: 12.5px; }
 .cir-skeleton { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; }
-.cir-skeleton__row { display: flex; align-items: center; gap: 12px; padding: 14px; border-top: 1px solid light-dark(#f4f4f5, var(--dark-border-muted)); animation: bq-pulse 1.4s ease-in-out infinite; }
+.cir-skeleton__row { display: flex; align-items: center; gap: 12px; padding: 14px; border-top: 1px solid light-dark(#f4f4f5, var(--dark-border-muted)); animation: sh-pulse 1.4s ease-in-out infinite; }
 .cir-skeleton__row .cir-stack { flex: 1; gap: 6px; }
 .cir-skeleton__dot { flex: none; width: 16px; height: 16px; border-radius: 50%; background: light-dark(#f0f0f2, var(--dark-subtle)); }
 .cir-skeleton__line { display: block; width: 62%; height: 10px; border-radius: 4px; background: light-dark(#f0f0f2, var(--dark-subtle)); }

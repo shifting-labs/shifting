@@ -50,7 +50,7 @@ import type {
  * already wants the user keeps it away.
  */
 function hiddenTasksKey(workspaceId: string): string {
-  return `bq.home.hiddenTasks.${workspaceId}`;
+  return `sh.home.hiddenTasks.${workspaceId}`;
 }
 
 function loadHiddenTasks(workspaceId: string): Map<string, number> {

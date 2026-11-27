@@ -138,7 +138,7 @@ export function WatchRepositoryConfirmation({ preview, topology, ready, adding, 
       <div className="modal-preview__actions">
         {adding && (
           <div className="modal__progress" role="status">
-            <span className="bq-spinner is-spinning"><LoaderCircle size={16} className="modal__spinner" aria-hidden="true" /></span>
+            <span className="sh-spinner is-spinning"><LoaderCircle size={16} className="modal__spinner" aria-hidden="true" /></span>
             <span>{preview.forkRequired ? `Creating ${fullName(preview.pushRepository)} and saving your workspace…` : 'Saving your workspace…'}</span>
           </div>
         )}
@@ -338,7 +338,7 @@ export default function AddRepoModal({ defaultProvider = 'GITHUB', initialReposi
               <div className="modal__loading" role="status">
                 {selectedRepositoryName && <div className="modal__loading-repo">{selectedRepositoryName}</div>}
                 <div className="modal__progress">
-                  <span className="bq-spinner is-spinning"><LoaderCircle size={16} className="modal__spinner" aria-hidden="true" /></span>
+                  <span className="sh-spinner is-spinning"><LoaderCircle size={16} className="modal__spinner" aria-hidden="true" /></span>
                   <span>Checking repository routing…</span>
                 </div>
               </div>

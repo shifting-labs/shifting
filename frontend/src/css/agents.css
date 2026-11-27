@@ -1854,7 +1854,7 @@
   font-weight: 600;
 }
 
-.agt-plan__step .bq-spinner.is-spinning {
+.agt-plan__step .sh-spinner.is-spinning {
   animation-duration: 2s;
 }
 
@@ -3669,7 +3669,7 @@ button:is(.agt-type-chip, .agt-type-tile) {
 }
 
 /* Above the docked composer and the chip row over it. */
-.bq-toast.is-raised {
+.sh-toast.is-raised {
   bottom: 170px;
 }
 

@@ -38,12 +38,12 @@ struct ItemSheet: View {
       HStack(spacing: 8) {
         DesignIcon(model.icon, size: 16).foregroundStyle(model.hue.color)
           .frame(width: 30, height: 30).background(model.hue.tint(0.18), in: RoundedRectangle(cornerRadius: 9))
-        Text(model.key).bqFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.tail)
+        Text(model.key).shFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg2).lineLimit(1).truncationMode(.tail)
           .frame(maxWidth: .infinity, alignment: .leading)
-        Text(model.state.0).bqFont(12.5, 22, weight: .medium, relativeTo: .caption).foregroundStyle(model.state.1.color)
+        Text(model.state.0).shFont(12.5, 22, weight: .medium, relativeTo: .caption).foregroundStyle(model.state.1.color)
           .padding(.horizontal, 9).frame(height: 22).background(model.state.1.tint(0.18), in: Capsule()).fixedSize()
         Button { dismiss() } label: {
-          DesignIcon("x", size: 20).foregroundStyle(BQ.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
+          DesignIcon("x", size: 20).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Close")
@@ -51,37 +51,37 @@ struct ItemSheet: View {
       .padding(.leading, 16).padding(.trailing, 8).padding(.top, 14)
       ScrollView {
         VStack(alignment: .leading, spacing: 14) {
-          Text(model.title).bqFont(20, 26, weight: .medium, relativeTo: .title3).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+          Text(model.title).shFont(20, 26, weight: .medium, relativeTo: .title3).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
           if !model.grid.isEmpty {
             VStack(spacing: 0) {
               ForEach(Array(model.grid.enumerated()), id: \.offset) { index, row in
                 HStack(spacing: 10) {
-                  Text(row.0).bqFont(14, 18, relativeTo: .subheadline).foregroundStyle(BQ.fg2).frame(width: 92, alignment: .leading)
+                  Text(row.0).shFont(14, 18, relativeTo: .subheadline).foregroundStyle(SH.fg2).frame(width: 92, alignment: .leading)
                   HStack(spacing: 6) {
                     if row.2 {
                       InitialAvatar(login: row.1, size: 20)
                     }
-                    Text(row.1).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1).truncationMode(.tail)
+                    Text(row.1).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(1).truncationMode(.tail)
                   }
                   .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(minHeight: 38)
                 .overlay(alignment: .top) {
                   if index > 0 {
-                    Rectangle().fill(BQ.line).frame(height: 0.5)
+                    Rectangle().fill(SH.line).frame(height: 0.5)
                   }
                 }
               }
             }
             .padding(.horizontal, 12).padding(.vertical, 2)
-            .background(BQ.page, in: RoundedRectangle(cornerRadius: 14))
+            .background(SH.page, in: RoundedRectangle(cornerRadius: 14))
           }
           if !model.description.isEmpty {
-            Text(model.description).bqFont(15, 22, relativeTo: .subheadline).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+            Text(model.description).shFont(15, 22, relativeTo: .subheadline).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
           }
           if !model.list.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-              Text(model.listTitle).bqFont(13, 17, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+              Text(model.listTitle).shFont(13, 17, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2)
               ForEach(Array(model.list.enumerated()), id: \.offset) { _, item in
                 HStack(alignment: .top, spacing: 10) {
                   if let face = item.face {
@@ -91,9 +91,9 @@ struct ItemSheet: View {
                   }
                   VStack(alignment: .leading, spacing: 2) {
                     if let head = item.head {
-                      Text(head).bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+                      Text(head).shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
                     }
-                    Text(item.text).bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(item.text).shFont(15, 21, relativeTo: .subheadline).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
                   }
                 }
               }
@@ -101,9 +101,9 @@ struct ItemSheet: View {
           }
           if state?.data == nil {
             if state?.isUnavailable == true {
-              Text(state?.message ?? String(localized: "Its Mac couldn’t show this item.")).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+              Text(state?.message ?? String(localized: "Its Mac couldn’t show this item.")).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
             } else {
-              Spinner(size: 18, color: BQ.fg2).frame(maxWidth: .infinity)
+              Spinner(size: 18, color: SH.fg2).frame(maxWidth: .infinity)
             }
           }
         }
@@ -115,14 +115,14 @@ struct ItemSheet: View {
             Text("Open in Jira")
             DesignIcon("arrow-up-right", size: 17)
           }
-          .bqFont(16, 21, weight: .medium, relativeTo: .callout).foregroundStyle(BQ.inverse)
-          .frame(maxWidth: .infinity, minHeight: 50).background(BQ.fg, in: Capsule())
+          .shFont(16, 21, weight: .medium, relativeTo: .callout).foregroundStyle(SH.inverse)
+          .frame(maxWidth: .infinity, minHeight: 50).background(SH.fg, in: Capsule())
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
       }
     }
-    .background(BQ.raised)
+    .background(SH.raised)
     .modifier(ReadPolling(addresses: query.map { [ReadAddress(macID: sheet.mac, query: $0)] } ?? []))
     .presentationDetents([.fraction(0.86), .large])
     .presentationDragIndicator(.visible)

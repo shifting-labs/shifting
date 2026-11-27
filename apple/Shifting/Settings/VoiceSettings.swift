@@ -25,8 +25,8 @@ struct VoiceSettings: View {
         VStack(alignment: .leading, spacing: 16) {
           GroupedSection {
             GroupedRow(title: String(localized: "Dictation language"), value: Self.language)
-            Toggle(isOn: $readAloud) { Text("Read replies aloud").bqFont(17, 22).foregroundStyle(BQ.fg) }
-              .tint(BQ.switchOn)
+            Toggle(isOn: $readAloud) { Text("Read replies aloud").shFont(17, 22).foregroundStyle(SH.fg) }
+              .tint(SH.switchOn)
               .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52)
               .rowSeparator()
           }
@@ -35,7 +35,7 @@ struct VoiceSettings: View {
               Button { delay = value } label: {
                 GroupedRow(title: label) { EmptyView() } trailing: {
                   if delay == value {
-                    DesignIcon("check", size: 19).foregroundStyle(BQ.brandText)
+                    DesignIcon("check", size: 19).foregroundStyle(SH.brandText)
                   }
                 }
               }
@@ -47,7 +47,7 @@ struct VoiceSettings: View {
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
       }
     }
-    .background(BQ.grouped)
+    .background(SH.grouped)
     .toolbar(.hidden, for: .navigationBar)
   }
 

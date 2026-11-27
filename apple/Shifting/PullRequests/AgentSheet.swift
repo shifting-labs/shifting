@@ -65,7 +65,7 @@ struct LinkedTaskButtons: View {
       }
       if linked.reviewer != nil {
         let state = linked.reviewing ? String(localized: "Reviewing") : linked.findings > 0 ? String(localized: "Findings") : String(localized: "No findings")
-        button("Reviewer", icon: "sparkles", tint: BQ.brandTint, color: BQ.brandText, state: state, live: linked.reviewing,
+        button("Reviewer", icon: "sparkles", tint: SH.brandTint, color: SH.brandText, state: state, live: linked.reviewing,
                count: linked.findings > 0 ? "\(linked.findings)\(linked.moreFindings ? "+" : "")" : nil) { open(.reviewer) }
       }
     }
@@ -79,24 +79,24 @@ struct LinkedTaskButtons: View {
         DesignIcon(icon, size: 19).foregroundStyle(color)
           .frame(width: 38, height: 38).background(tint, in: RoundedRectangle(cornerRadius: 11))
         VStack(alignment: .leading, spacing: 1) {
-          Text(role).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1)
+          Text(role).shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(1)
           HStack(spacing: 6) {
             if live {
               PulsingDot(color: color)
             }
             Text(state).lineLimit(1)
           }
-          .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(live ? color : BQ.fg2)
+          .shFont(13, 18, relativeTo: .footnote).foregroundStyle(live ? color : SH.fg2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         if let count {
-          Text(count).bqFont(13, 24, weight: .bold, relativeTo: .footnote).monospacedDigit().foregroundStyle(color)
+          Text(count).shFont(13, 24, weight: .bold, relativeTo: .footnote).monospacedDigit().foregroundStyle(color)
             .padding(.horizontal, 7).frame(minWidth: 24, minHeight: 24).background(tint, in: Capsule())
         }
       }
       .padding(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 10)).frame(maxWidth: .infinity, minHeight: 56)
-      .background(BQ.surface, in: RoundedRectangle(cornerRadius: 16))
-      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(BQ.line, lineWidth: 1) }
+      .background(SH.surface, in: RoundedRectangle(cornerRadius: 16))
+      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.line, lineWidth: 1) }
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -135,7 +135,7 @@ struct AgentSheet: View {
     let shown = role.flatMap(linked.task)
     VStack(spacing: 0) {
       Button { withAnimation(.easeOut(duration: 0.24)) { full.toggle() } } label: {
-        Capsule().fill(BQ.line).frame(width: 36, height: 5).frame(maxWidth: .infinity).padding(.top, 8).padding(.bottom, 4).contentShape(Rectangle())
+        Capsule().fill(SH.line).frame(width: 36, height: 5).frame(maxWidth: .infinity).padding(.top, 8).padding(.bottom, 4).contentShape(Rectangle())
       }
       .buttonStyle(.plain).accessibilityLabel(full ? "Half height" : "Full height")
       .gesture(DragGesture(minimumDistance: 12).onEnded { value in
@@ -159,7 +159,7 @@ struct AgentSheet: View {
           content(task, run: run, mac: mac, feed: feed)
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
         }
-        TaskComposer(task: task, mac: mac, run: run, backdrop: BQ.surface)
+        TaskComposer(task: task, mac: mac, run: run, backdrop: SH.surface)
           // The sheet reaches the screen's edge, so its composer gets back the home indicator's room.
           .padding(.bottom, shell.keyboardVisible ? 0 : Composer.homeIndicator)
           .disabled(!mac.online).opacity(mac.online ? 1 : 0.4)
@@ -170,7 +170,7 @@ struct AgentSheet: View {
       }
     }
     .frame(height: max(320, height - (full ? 54 : height * 0.4)))
-    .background(BQ.surface, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28))
+    .background(SH.surface, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28))
     .shadow(color: .black.opacity(0.2), radius: 15, y: -8)
     .frame(maxHeight: .infinity, alignment: .bottom)
     .ignoresSafeArea(.container, edges: .bottom)
@@ -186,12 +186,12 @@ struct AgentSheet: View {
           segment("Developer", .developer)
           segment("Reviewer", .reviewer)
         }
-        .padding(2).background(BQ.pill, in: RoundedRectangle(cornerRadius: 10))
+        .padding(2).background(SH.pill, in: RoundedRectangle(cornerRadius: 10))
         .frame(maxWidth: .infinity)
       } else {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text(role == .reviewer ? "Reviewer" : "Developer").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
-          Text(verbatim: "#\(request.number)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+          Text(role == .reviewer ? "Reviewer" : "Developer").shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.fg)
+          Text(verbatim: "#\(request.number)").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
       }
@@ -209,9 +209,9 @@ struct AgentSheet: View {
   private func segment(_ title: LocalizedStringKey, _ value: AgentRole) -> some View {
     let on = role == value
     return Button { role = value } label: {
-      Text(title).bqFont(14.5, 19, weight: on ? .semibold : .regular, relativeTo: .subheadline).foregroundStyle(on ? BQ.fg : BQ.fg2).lineLimit(1)
+      Text(title).shFont(14.5, 19, weight: on ? .semibold : .regular, relativeTo: .subheadline).foregroundStyle(on ? SH.fg : SH.fg2).lineLimit(1)
         .frame(maxWidth: .infinity, minHeight: 34)
-        .background(on ? BQ.surface : .clear, in: RoundedRectangle(cornerRadius: 8))
+        .background(on ? SH.surface : .clear, in: RoundedRectangle(cornerRadius: 8))
         .shadow(color: .black.opacity(on ? 0.12 : 0), radius: 2, y: 1)
         .contentShape(Rectangle())
     }
@@ -220,7 +220,7 @@ struct AgentSheet: View {
 
   private func circle(_ icon: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      DesignIcon(icon, size: 18).foregroundStyle(BQ.fg).frame(width: 36, height: 36).background(BQ.pill, in: Circle())
+      DesignIcon(icon, size: 18).foregroundStyle(SH.fg).frame(width: 36, height: 36).background(SH.pill, in: Circle())
     }
     .buttonStyle(.plain).accessibilityLabel(label)
   }
@@ -228,7 +228,7 @@ struct AgentSheet: View {
   @ViewBuilder private func content(_ task: TaskSummary, run: Feed.Run, mac: MacBadge, feed: Feed) -> some View {
     let look = TaskRow.look(task.status)
     VStack(alignment: .leading, spacing: 12) {
-      Text(task.title).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+      Text(task.title).shFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
       FlowRow(spacing: 8, lineSpacing: 6) {
         let finished = run.detail?.latestResult.map { Date(milliseconds: $0.updatedAt) }
         HStack(spacing: 6) {
@@ -239,32 +239,32 @@ struct AgentSheet: View {
           }
           Text(verbatim: "\(look.label) · \(Feed.span(Double(task.runSeconds(finishedAt: finished))))")
         }
-        .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(.white)
+        .shFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(.white)
         .padding(.horizontal, 12).frame(minHeight: 30).background(look.color, in: Capsule())
         HStack(spacing: 6) {
           DesignIcon(mac.icon, size: 15).foregroundStyle(mac.color)
           Text(mac.name)
           if !mac.online {
-            Circle().fill(BQ.fg3).frame(width: 7, height: 7)
+            Circle().fill(SH.fg3).frame(width: 7, height: 7)
           }
         }
-        .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-        .padding(.leading, 10).padding(.trailing, 12).frame(minHeight: 30).background(BQ.pill, in: Capsule())
-        Text(task.agent).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2).frame(minHeight: 30)
+        .shFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg)
+        .padding(.leading, 10).padding(.trailing, 12).frame(minHeight: 30).background(SH.pill, in: Capsule())
+        Text(task.agent).shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2).frame(minHeight: 30)
       }
       if !mac.online {
         HStack(spacing: 8) {
           DesignIcon("wifi-off", size: 16)
           Text("\(mac.name) offline")
         }
-        .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+        .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg2)
         .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-        .background(BQ.pill, in: RoundedRectangle(cornerRadius: 12))
+        .background(SH.pill, in: RoundedRectangle(cornerRadius: 12))
       }
       HStack(alignment: .top, spacing: 8) {
-        DesignIcon("activity", size: 16).foregroundStyle(BQ.fg2).padding(.top, 2)
+        DesignIcon("activity", size: 16).foregroundStyle(SH.fg2).padding(.top, 2)
         Text(task.status == .stopped ? String(localized: "Stopped") : task.status == .failed ? String(localized: "Failed") : run.line)
-          .bqFont(15.5, 21, relativeTo: .callout).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+          .shFont(15.5, 21, relativeTo: .callout).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
       }
       if let decision = feed.decisions.first(where: { $0.task?.id == task.id && $0.mac.id == task.macID }) {
         TaskDecisionCard(decision: decision)
@@ -277,7 +277,7 @@ struct AgentSheet: View {
         ActivityList(steps: Array(steps.prefix(4)), count: count, mac: mac)
         if count > 4 {
           Text(count - 4 == 1 ? String(localized: "1 earlier step") : String(localized: "\(count - 4) earlier steps"))
-            .bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+            .shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
         }
       }
     }

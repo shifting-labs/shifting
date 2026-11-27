@@ -39,7 +39,7 @@ const surfaces = [
   ['Recent', 'rc-menu'], ['Commits', 'cmt-root'], ['Agents', 'agt-compose'],
   ['Epics', 'epic-view__sync'], ['Memory', 'mem-head'], ['Repository context', 'rcp'],
   ['Tears of time', 'ct'], ['Settings', 'setw-btn'], ['Jira', 'jira-btn'], ['Circles', 'cir-page'],
-  ['Cards', 'card'], ['Dialogs', 'bq-confirm-dialog'], ['Browser', 'inapp-browser__toolbar'],
+  ['Cards', 'card'], ['Dialogs', 'sh-confirm-dialog'], ['Browser', 'inapp-browser__toolbar'],
 ];
 const states = ['agt-state is-running', 'agt-state is-completed', 'agt-state is-failed', 'rc-badge is-purple', 'rc-badge is-amber'];
 const style = { position: 'static', display: 'block', width: 'auto', height: 'auto', minHeight: 0, maxHeight: 'none', margin: 0, padding: 14, borderRadius: 8 } as const;
@@ -60,10 +60,10 @@ export async function mount() {
       <div><div style={{ height: 230 }}><SettingsWindow section="appearance" workspace={null} onWorkspacesChanged={() => {}} /></div>
         <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>{states.map((state, i) => <span key={state} data-contrast className={state}>{['Running', 'Completed', 'Failed', 'Merged', 'Pending'][i]}</span>)}</div>
         <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
-          <button data-contrast className="bq-button bq-button--primary">New task</button>
+          <button data-contrast className="sh-button sh-button--primary">New task</button>
           <button data-contrast className="agr-action is-primary">Submit review</button>
-          <button data-contrast className="bq-button">Cancel</button>
-          <button className="bq-button" disabled>Unavailable</button>
+          <button data-contrast className="sh-button">Cancel</button>
+          <button className="sh-button" disabled>Unavailable</button>
           <AgentMark name="Preview backend" />
         </div>
       </div>

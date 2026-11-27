@@ -49,13 +49,13 @@ struct PatchView: View {
         ScrollView {
           // Lazy: a long diff builds only the lines on screen.
           LazyVStack(alignment: .leading, spacing: 0) {
-            Text(file.path).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)
+            Text(file.path).shFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(SH.fg2).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)
             if case let .pullRequestPatch(value) = state.data, let patch = value.patch {
               let lines = Self.lines(patch)
               let placed = Self.place(threads, in: lines)
               if !placed.elsewhere.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                  Text("Comments on earlier code").bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+                  Text("Comments on earlier code").shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2)
                   ForEach(placed.elsewhere.indices, id: \.self) { index in
                     ReviewThreadCard(thread: placed.elsewhere[index], repository: file.pullRequest.repository)
                   }
@@ -87,22 +87,22 @@ struct PatchView: View {
               .onChange(of: placed.byLine.count) { reveal(lines: lines, placed: placed, scroller: scroller) }
             } else if let message = (state.data == nil ? state.message : nil) ?? unavailable(state.data) {
               VStack(spacing: 12) {
-                Text(message).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2).multilineTextAlignment(.center)
+                Text(message).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2).multilineTextAlignment(.center)
                 Button("Try again") {
                   Task {
                     await sync.release(query, macID: file.pullRequest.macID)
                     await sync.load(query, macID: file.pullRequest.macID, store: store, forceRefresh: true)
                   }
                 }
-                .buttonStyle(BQButtonStyle(fill: false))
+                .buttonStyle(SHButtonStyle(fill: false))
               }
               .frame(maxWidth: .infinity).padding(.top, 60).padding(.horizontal, 24)
             } else {
               HStack(spacing: 8) {
-                Spinner(size: 16, color: BQ.fg2)
+                Spinner(size: 16, color: SH.fg2)
                 Text("Loading the diff")
               }
-              .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity).padding(.top, 60)
+              .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).frame(maxWidth: .infinity).padding(.top, 60)
             }
           }
           .padding(.bottom, 40)
@@ -111,7 +111,7 @@ struct PatchView: View {
         .id(file.path)
       }
     }
-    .background(BQ.page)
+    .background(SH.page)
     .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: store.isPreview ? [] : [ReadAddress(macID: file.pullRequest.macID, query: query),
                                                              ReadAddress(macID: file.pullRequest.macID, query: discussion)]))
@@ -191,8 +191,8 @@ struct PatchView: View {
   @ViewBuilder private func row(_ line: Line, threads: Int, open: Bool, toggle: @escaping () -> Void) -> some View {
     switch line.kind {
     case .hunk:
-      Text(line.text).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.info)
-        .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 52).padding(.trailing, 16).padding(.vertical, 8).background(BQ.infoTint)
+      Text(line.text).shFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(SH.info)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 52).padding(.trailing, 16).padding(.vertical, 8).background(SH.infoTint)
     case .added, .removed, .context:
       let code = DiffLine(line: line, threads: threads, open: open)
       if threads > 0 {
@@ -258,22 +258,22 @@ struct DiffLine: View {
 
   var body: some View {
     HStack(alignment: .top, spacing: 8) {
-      Text(line.number.map(String.init) ?? "").foregroundStyle(BQ.fg2).frame(width: 30, alignment: .trailing)
-      Text(line.kind == .added ? "+" : line.kind == .removed ? "−" : " ").foregroundStyle(BQ.fg2).frame(width: 10)
-      Text(verbatim: line.text).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+      Text(line.number.map(String.init) ?? "").foregroundStyle(SH.fg2).frame(width: 30, alignment: .trailing)
+      Text(line.kind == .added ? "+" : line.kind == .removed ? "−" : " ").foregroundStyle(SH.fg2).frame(width: 10)
+      Text(verbatim: line.text).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
       if threads > 0 {
         // Review comments on this line: a tap shows or hides them.
         HStack(spacing: 3) {
           DesignIcon("message-square", size: 12)
           Text(verbatim: "\(threads)")
         }
-        .bqFont(12, 16, weight: .semibold, mono: false, relativeTo: .caption).foregroundStyle(open ? .white : BQ.info)
-        .padding(.horizontal, 6).frame(minHeight: 20).background(open ? BQ.info : BQ.infoTint, in: Capsule())
+        .shFont(12, 16, weight: .semibold, mono: false, relativeTo: .caption).foregroundStyle(open ? .white : SH.info)
+        .padding(.horizontal, 6).frame(minHeight: 20).background(open ? SH.info : SH.infoTint, in: Capsule())
       }
     }
-    .bqFont(13, 20, mono: true, relativeTo: .footnote)
+    .shFont(13, 20, mono: true, relativeTo: .footnote)
     .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 1)
-    .background(line.kind == .added ? BQ.okTint : line.kind == .removed ? BQ.badTint : .clear)
+    .background(line.kind == .added ? SH.okTint : line.kind == .removed ? SH.badTint : .clear)
   }
 }
 
@@ -288,19 +288,19 @@ struct ReviewThreadCard: View {
     if thread.resolved, !unfolded {
       Button { unfolded = true } label: {
         HStack(spacing: 8) {
-          DesignIcon("circle-check", size: 15).foregroundStyle(BQ.ok)
+          DesignIcon("circle-check", size: 15).foregroundStyle(SH.ok)
           Text(thread.comments.count == 1 ? String(localized: "Resolved · 1 comment") : String(localized: "Resolved · \(thread.comments.count) comments"))
-            .foregroundStyle(BQ.fg2)
+            .foregroundStyle(SH.fg2)
           if let first = thread.comments.first {
-            Text(verbatim: first.actor).foregroundStyle(BQ.fg).lineLimit(1)
+            Text(verbatim: first.actor).foregroundStyle(SH.fg).lineLimit(1)
           }
           Spacer(minLength: 0)
-          DesignIcon("chevron-down", size: 15).foregroundStyle(BQ.fg3)
+          DesignIcon("chevron-down", size: 15).foregroundStyle(SH.fg3)
         }
-        .bqFont(14, 19, relativeTo: .subheadline)
+        .shFont(14, 19, relativeTo: .subheadline)
         .padding(.horizontal, 12).frame(minHeight: 40)
-        .background(BQ.surface, in: RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
+        .background(SH.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(SH.line, lineWidth: 1) }
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
@@ -322,24 +322,24 @@ struct ReviewThreadCard: View {
           VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
               Avatar(repository: repository, login: comment.actor, size: 20)
-              (Text(comment.actor).fontWeight(.semibold).foregroundColor(BQ.fg)
-                + Text(verbatim: comment.at.map { " · \(Feed.age(Date(milliseconds: $0)))" } ?? "").foregroundColor(BQ.fg2))
-                .bqFont(14, 19, relativeTo: .subheadline).lineLimit(1)
+              (Text(comment.actor).fontWeight(.semibold).foregroundColor(SH.fg)
+                + Text(verbatim: comment.at.map { " · \(Feed.age(Date(milliseconds: $0)))" } ?? "").foregroundColor(SH.fg2))
+                .shFont(14, 19, relativeTo: .subheadline).lineLimit(1)
             }
-            MarkdownView(text: comment.body, size: 15, repository: repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+            MarkdownView(text: comment.body, size: 15, repository: repository).foregroundStyle(SH.fg).textSelection(.enabled)
           }
           .padding(.top, index == 0 ? 0 : 8)
           .overlay(alignment: .top) {
             if index > 0 {
-              Rectangle().fill(BQ.sep).frame(height: 0.5)
+              Rectangle().fill(SH.sep).frame(height: 0.5)
             }
           }
         }
       }
       .padding(12)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(BQ.surface, in: RoundedRectangle(cornerRadius: 12))
-      .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
+      .background(SH.surface, in: RoundedRectangle(cornerRadius: 12))
+      .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(SH.line, lineWidth: 1) }
     }
   }
 }

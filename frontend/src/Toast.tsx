@@ -37,10 +37,10 @@ export default function Toast({ text, onUndo, actionLabel = 'Undo', onDismiss, d
   }, [durationMs]);
 
   return createPortal(
-    <div className={`bq-toast${className === '' ? '' : ` ${className}`}`} role="status">
-      <span className="bq-toast__text">{text}</span>
+    <div className={`sh-toast${className === '' ? '' : ` ${className}`}`} role="status">
+      <span className="sh-toast__text">{text}</span>
       {onUndo && (
-        <button className="bq-toast__undo" type="button" onClick={onUndo}>{actionLabel}</button>
+        <button className="sh-toast__undo" type="button" onClick={onUndo}>{actionLabel}</button>
       )}
     </div>,
     document.body,

@@ -385,7 +385,7 @@
   border-top-color: var(--accent);
   border-radius: 50%;
   display: inline-block;
-  animation: bq-spin 1s linear infinite;
+  animation: sh-spin 1s linear infinite;
 }
 
 .rc-empty {

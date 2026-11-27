@@ -53,7 +53,7 @@ export function IssueAttachment({ source, onRefresh, refreshing = false }: {
       hover={hover}
       item={{ type: 'issue', repo: source.repo, number: source.number, title: source.title, author: null }}
       body={<MarkdownBody body={previewMarkdown(source.body) || 'No description.'} repository={source.repo} />}
-      actions={<button type="button" className="bq-button" onClick={openSource}>
+      actions={<button type="button" className="sh-button" onClick={openSource}>
         View issue <ExternalLink size={13} aria-hidden="true" />
       </button>}
     />

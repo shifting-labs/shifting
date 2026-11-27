@@ -74,7 +74,7 @@
 
 .focus-break__timer { font-variant-numeric: tabular-nums; }
 .focus-break__confirmation-time { color: var(--text-1); font-weight: 600; font-variant-numeric: tabular-nums; }
-.focus-break__dismiss.bq-button {
+.focus-break__dismiss.sh-button {
   position: fixed;
   z-index: 1;
   right: 20px;

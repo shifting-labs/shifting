@@ -56,29 +56,29 @@ struct TurnFilePage: View {
       ScrollView {
         // Lazy: a long diff builds only the lines on screen.
         LazyVStack(alignment: .leading, spacing: 0) {
-          Text(verbatim: path).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)
+          Text(verbatim: path).shFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(SH.fg2).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)
           if case let .taskTurnFile(value) = state.data {
             ForEach(Array(value.lines.enumerated()), id: \.offset) { _, line in
               if line.kind == .hunk {
-                Text(verbatim: line.text).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.info)
-                  .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 52).padding(.trailing, 16).padding(.vertical, 8).background(BQ.infoTint)
+                Text(verbatim: line.text).shFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(SH.info)
+                  .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 52).padding(.trailing, 16).padding(.vertical, 8).background(SH.infoTint)
               } else {
                 DiffLine(line: PatchView.Line(kind: line.kind == .add ? .added : line.kind == .del ? .removed : .context, number: line.number, text: line.text))
                   .accessibilityElement(children: .combine)
               }
             }
             if value.later > 0 {
-              Text("\(value.later) more lines on the Mac").bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 16).padding(.top, 12)
+              Text("\(value.later) more lines on the Mac").shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).padding(.horizontal, 16).padding(.top, 12)
             }
           } else if let message = state.data == nil ? state.message : nil {
-            Text(message).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2).multilineTextAlignment(.center)
+            Text(message).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2).multilineTextAlignment(.center)
               .frame(maxWidth: .infinity).padding(.top, 60).padding(.horizontal, 24)
           } else {
             HStack(spacing: 8) {
-              Spinner(size: 16, color: BQ.fg2)
+              Spinner(size: 16, color: SH.fg2)
               Text("Loading the diff")
             }
-            .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity).padding(.top, 60)
+            .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).frame(maxWidth: .infinity).padding(.top, 60)
           }
         }
         .padding(.bottom, 40)
@@ -86,7 +86,7 @@ struct TurnFilePage: View {
       // Another file starts at its top.
       .id(path)
     }
-    .background(BQ.page)
+    .background(SH.page)
     .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: store.isPreview ? [] : [ReadAddress(macID: route.macID, query: query)]))
   }

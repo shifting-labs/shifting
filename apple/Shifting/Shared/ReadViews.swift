@@ -122,14 +122,14 @@ struct SyncNoticeRow: View {
         .frame(width: 28, height: 28).background(look.hue.tint(0.18), in: RoundedRectangle(cornerRadius: 8))
         .padding(.top, 4)
       VStack(alignment: .leading, spacing: 1) {
-        Text(kind.title).bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-        Text(reason).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        Text(kind.title).shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg)
+        Text(reason).shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
         if let action = look.action {
           if busy {
-            Spinner(size: 16, color: BQ.fg2).frame(minHeight: 36)
+            Spinner(size: 16, color: SH.fg2).frame(minHeight: 36)
           } else {
             Button(action: act) {
-              Text(action).bqFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.brandText)
+              Text(action).shFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.brandText)
                 .padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -140,7 +140,7 @@ struct SyncNoticeRow: View {
       .padding(.top, 3)
       .frame(maxWidth: .infinity, alignment: .leading)
       Button(action: close) {
-        DesignIcon("x", size: 16).foregroundStyle(BQ.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
+        DesignIcon("x", size: 16).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityLabel(String(localized: "Close"))
@@ -222,7 +222,7 @@ struct OpenSettingsButton: View {
     Button { Self.open() } label: {
       Label { Text("Open Settings") } icon: { DesignIcon("settings", size: 15) }
     }
-    .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.brandText)
+    .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.brandText)
     .buttonStyle(.plain).frame(minHeight: 44)
   }
 

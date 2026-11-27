@@ -77,9 +77,9 @@ export default function DraftCard({ item, created, onCreated, onOpen }: {
         <span className="assistant-draft__note">{made ? 'Saved as a local Epic' : 'Creates the issue in the repository'}</span>
         <span className="assistant-spacer" />
         {/* A push whose outcome is unknown is linked or pushed again from the work item's own page. */}
-        {made && error !== null && <button type="button" className="bq-button bq-button--ghost assistant-draft__open" onClick={() => onOpen(work)}>Open work item</button>}
+        {made && error !== null && <button type="button" className="sh-button sh-button--ghost assistant-draft__open" onClick={() => onOpen(work)}>Open work item</button>}
         <button type="submit" className="assistant-button is-primary" aria-busy={busy} disabled={busy || title.trim() === ''}>
-          {busy && <span className="bq-spinner is-spinning"><LoaderCircle className="agt-spin" size={12} aria-hidden="true" /></span>}
+          {busy && <span className="sh-spinner is-spinning"><LoaderCircle className="agt-spin" size={12} aria-hidden="true" /></span>}
           {busy ? 'Creating…' : 'Create issue'}
         </button>
       </div>

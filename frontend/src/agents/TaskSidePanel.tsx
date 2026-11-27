@@ -352,7 +352,7 @@ export default function TaskSidePanel({
   const prTrailing = currentKey === null ? null : <>
     {pullRequest !== null && <button type="button" className="tb-icon" title={pullRequestDetail.loading ? 'Refreshing pull request…' : 'Refresh'} aria-label="Refresh pull request"
       aria-busy={pullRequestDetail.loading} disabled={pullRequestDetail.loading} onClick={() => { void pullRequestDetail.refresh(); }}>
-      <span className={`bq-spinner${pullRequestDetail.loading ? ' is-spinning' : ''}`}><RefreshCw aria-hidden="true" /></span>
+      <span className={`sh-spinner${pullRequestDetail.loading ? ' is-spinning' : ''}`}><RefreshCw aria-hidden="true" /></span>
     </button>}
   </>;
   const tabs = <TaskPanelBar views={views} active={tab} onSelect={key => onSelectTab(key as PanelTab)} reviewer={reviewer} extras={extras} onHidePanel={onHidePanel}
@@ -360,7 +360,7 @@ export default function TaskSidePanel({
   const reviewable = pullRequest !== null && pullRequestDetail.detail !== null && pullRequestDetail.detail.state?.toLowerCase() === 'open';
   const changesRow = <div className="tb-subrow pull-detail__changes-tools">
     <div className="pull-detail__changes-toolbar" ref={setChangesToolbar} />
-    {reviewable && pullRequestDetail.detail !== null && <SubmitReviewButton className="bq-btn is-primary" pr={pullRequest} detail={pullRequestDetail.detail}
+    {reviewable && pullRequestDetail.detail !== null && <SubmitReviewButton className="sh-btn is-primary" pr={pullRequest} detail={pullRequestDetail.detail}
       review={review} onReviewChange={updateReview} pendingComments={pullRequestPendingComments} onReviewSubmitted={pullRequestDetail.replace} />}
   </div>;
   const detail = pullRequestDetail.detail;

@@ -25,7 +25,7 @@ struct MacBadge: Identifiable, Hashable {
   let needsUpdate: Bool
   let lastContact: Date
 
-  static let palette = [BQ.color(0x1B7C83, 0x76C9C2), BQ.color(0xBC4C00, 0xF3B17B), BQ.color(0x8250DF, 0xC3A1F7)]
+  static let palette = [SH.color(0x1B7C83, 0x76C9C2), SH.color(0xBC4C00, 0xF3B17B), SH.color(0x8250DF, 0xC3A1F7)]
   /// The presence mark is refreshed every five minutes; a little longer without one means the Mac is asleep or off.
   static let awakeWindow: TimeInterval = 6 * 60
 
@@ -34,7 +34,7 @@ struct MacBadge: Identifiable, Hashable {
   }
 
   var dot: Color {
-    needsUpdate ? BQ.warn : online ? BQ.ok : BQ.fg3
+    needsUpdate ? SH.warn : online ? SH.ok : SH.fg3
   }
 
   func label(now: Date = .now) -> String {

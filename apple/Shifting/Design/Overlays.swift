@@ -108,7 +108,7 @@ struct OverlayHost<Content: View>: View {
     ZStack {
       content
       if let item = overlays.current {
-        BQ.scrim.ignoresSafeArea().onTapGesture { overlays.dismiss() }
+        SH.scrim.ignoresSafeArea().onTapGesture { overlays.dismiss() }
           .accessibilityLabel("Close").accessibilityAddTraits(.isButton)
           .transition(.opacity)
         switch item.kind {
@@ -119,7 +119,7 @@ struct OverlayHost<Content: View>: View {
           item.content.padding(8).frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(.container, edges: .bottom).transition(.move(edge: .bottom))
         case let .popover(alignment, top):
           item.content
-            .background(BQ.surface, in: RoundedRectangle(cornerRadius: 20))
+            .background(SH.surface, in: RoundedRectangle(cornerRadius: 20))
             .clipShape(RoundedRectangle(cornerRadius: 20))
             .shadow(color: .black.opacity(0.24), radius: 25, y: 18)
             .padding(.horizontal, 16).padding(.top, top)
@@ -140,15 +140,15 @@ struct OverlayHost<Content: View>: View {
           if let action = toast.action {
             Button(action: action.perform) {
               // The design's Undo colour, read on the toast's inverted fill.
-              Text(action.title).foregroundStyle(BQ.brandText).environment(\.colorScheme, scheme == .dark ? .light : .dark)
+              Text(action.title).foregroundStyle(SH.brandText).environment(\.colorScheme, scheme == .dark ? .light : .dark)
                 .fixedSize().contentShape(Rectangle().inset(by: -12))
             }
             .buttonStyle(.plain)
             .disabled(action.disabled).opacity(action.disabled ? 0.4 : 1)
           }
         }
-        .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.inverse)
-        .padding(.horizontal, 16).frame(minHeight: 40).background(BQ.fg, in: Capsule())
+        .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.inverse)
+        .padding(.horizontal, 16).frame(minHeight: 40).background(SH.fg, in: Capsule())
         .padding(.horizontal, 16)
         .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 104)
         .transition(.opacity)
@@ -168,7 +168,7 @@ private struct SheetFrame<Content: View>: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Capsule().fill(BQ.strip0).frame(width: 36, height: 5).frame(maxWidth: .infinity).accessibilityHidden(true)
+      Capsule().fill(SH.strip0).frame(width: 36, height: 5).frame(maxWidth: .infinity).accessibilityHidden(true)
       // As tall as its content, and scrolling once that passes 70 points below the top of the screen.
       ScrollView {
         VStack(alignment: .leading, spacing: 12) { content }
@@ -179,7 +179,7 @@ private struct SheetFrame<Content: View>: View {
     }
     .padding(EdgeInsets(top: 10, leading: 18, bottom: 22, trailing: 18))
     // Only the sheet casts the shadow; on the whole view every bordered row inside would cast its own.
-    .background { RoundedRectangle(cornerRadius: 32).fill(BQ.surface).shadow(color: .black.opacity(0.18), radius: 15, y: -4) }
+    .background { RoundedRectangle(cornerRadius: 32).fill(SH.surface).shadow(color: .black.opacity(0.18), radius: 15, y: -4) }
     .padding(.horizontal, 8)
     .padding(.bottom, 8)
     .padding(.top, 70)
@@ -199,7 +199,7 @@ struct SheetTitle: View {
   let text: String
 
   var body: some View {
-    Text(text).bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).accessibilityAddTraits(.isHeader)
+    Text(text).shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg).accessibilityAddTraits(.isHeader)
   }
 }
 
@@ -217,9 +217,9 @@ private struct AlertBody: View {
     VStack(spacing: 8) {
       VStack(spacing: 0) {
         VStack(spacing: 4) {
-          Text(title).bqFont(menu ? 13.5 : 15, menu ? 18 : 20, weight: menu ? .regular : .semibold, relativeTo: .subheadline).foregroundStyle(menu ? BQ.fg2 : BQ.fg)
+          Text(title).shFont(menu ? 13.5 : 15, menu ? 18 : 20, weight: menu ? .regular : .semibold, relativeTo: .subheadline).foregroundStyle(menu ? SH.fg2 : SH.fg)
           if let message {
-            Text(message).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+            Text(message).shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
           }
         }
         .multilineTextAlignment(.center)
@@ -232,31 +232,31 @@ private struct AlertBody: View {
             if let icon = action.icon {
               HStack(spacing: 12) {
                 DesignIcon(icon, size: 20)
-                Text(action.title).bqFont(18, 23, relativeTo: .body).frame(maxWidth: .infinity, alignment: .leading)
+                Text(action.title).shFont(18, 23, relativeTo: .body).frame(maxWidth: .infinity, alignment: .leading)
                 if let detail = action.detail {
-                  Text(detail).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+                  Text(detail).shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
                 }
               }
-              .foregroundStyle(action.destructive ? BQ.bad : BQ.fg)
+              .foregroundStyle(action.destructive ? SH.bad : SH.fg)
               .padding(.horizontal, 20).frame(minHeight: 56).contentShape(Rectangle())
             } else {
-              Text(action.title).bqFont(19, 24, relativeTo: .title3).foregroundStyle(action.destructive ? BQ.bad : BQ.brandText)
+              Text(action.title).shFont(19, 24, relativeTo: .title3).foregroundStyle(action.destructive ? SH.bad : SH.brandText)
                 .frame(maxWidth: .infinity, minHeight: 56).contentShape(Rectangle())
             }
           }
           .buttonStyle(.plain)
           .disabled(action.disabled).opacity(action.disabled ? 0.4 : 1)
-          .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+          .overlay(alignment: .top) { Rectangle().fill(SH.sep).frame(height: 0.5) }
         }
       }
-      .background(BQ.surface, in: RoundedRectangle(cornerRadius: 22))
+      .background(SH.surface, in: RoundedRectangle(cornerRadius: 22))
       Button(action: dismiss) {
-        Text("Cancel").bqFont(19, 24, weight: .semibold, relativeTo: .title3).foregroundStyle(BQ.brandText)
-          .frame(maxWidth: .infinity, minHeight: 56).background(BQ.surface, in: RoundedRectangle(cornerRadius: 22))
+        Text("Cancel").shFont(19, 24, weight: .semibold, relativeTo: .title3).foregroundStyle(SH.brandText)
+          .frame(maxWidth: .infinity, minHeight: 56).background(SH.surface, in: RoundedRectangle(cornerRadius: 22))
       }
       .buttonStyle(.plain)
     }
-    .foregroundStyle(BQ.fg)
+    .foregroundStyle(SH.fg)
   }
 }
 
@@ -265,10 +265,10 @@ struct MenuList: View {
   struct Option: Identifiable {
     let id: String
     var icon: String?
-    var color: Color = BQ.fg2
+    var color: Color = SH.fg2
     let label: String
     var sub: String?
-    var subColor: Color = BQ.fg2
+    var subColor: Color = SH.fg2
     let checked: Bool
     let pick: () -> Void
   }
@@ -279,19 +279,19 @@ struct MenuList: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text(title).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+      Text(title).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
         .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 6)
       ForEach(options) { option in
         Button(action: option.pick) {
           HStack(spacing: 11) {
-            DesignIcon("check", size: 18).foregroundStyle(BQ.brandText).opacity(option.checked ? 1 : 0)
+            DesignIcon("check", size: 18).foregroundStyle(SH.brandText).opacity(option.checked ? 1 : 0)
             if let icon = option.icon {
               DesignIcon(icon, size: 19).foregroundStyle(option.color)
             }
             VStack(alignment: .leading, spacing: 0) {
-              Text(option.label).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+              Text(option.label).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
               if let sub = option.sub {
-                Text(sub).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(option.subColor)
+                Text(sub).shFont(13, 18, relativeTo: .footnote).foregroundStyle(option.subColor)
               }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -308,7 +308,7 @@ struct MenuList: View {
           DesignIcon("monitor", size: 13)
           Text(footer)
         }
-        .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
         .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .rowSeparator(inset: 0)

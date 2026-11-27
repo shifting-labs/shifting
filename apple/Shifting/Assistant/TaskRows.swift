@@ -27,8 +27,8 @@ struct TasksSection: View {
     let ended = memory.openTasks.values.filter { !running.contains($0.row.taskID) }.sorted { $0.row.startedAt < $1.row.startedAt }
     if !home.rows.isEmpty || !ended.isEmpty {
       HStack(spacing: 6) {
-        Text("Tasks").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
-        Text("\(home.rows.count)").bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg2).monospacedDigit()
+        Text("Tasks").shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.fg)
+        Text("\(home.rows.count)").shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg2).monospacedDigit()
       }
       .padding(.horizontal, 2).padding(.top, 12)
       .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
@@ -58,15 +58,15 @@ struct RunningRow: View {
     Button(action: open) {
       HStack(spacing: 10) {
         Pulse(size: 16, color: Hue.amber.color)
-          .frame(width: 30, height: 30).background(BQ.color(0xF2E6C6, 0x544A30), in: RoundedRectangle(cornerRadius: 9))
+          .frame(width: 30, height: 30).background(SH.color(0xF2E6C6, 0x544A30), in: RoundedRectangle(cornerRadius: 9))
         VStack(alignment: .leading, spacing: 0) {
-          Text(row.row.title).bqFont(15.5, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1).truncationMode(.tail)
+          Text(row.row.title).shFont(15.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(1).truncationMode(.tail)
           if let step = row.row.step {
-            Text(step).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.tail)
+            Text(step).shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).lineLimit(1).truncationMode(.tail)
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        Ticker(start: Date(milliseconds: row.row.startedAt)).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        Ticker(start: Date(milliseconds: row.row.startedAt)).shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
       }
       .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 58)
       .background(HomeInk.working, in: RoundedRectangle(cornerRadius: 16))
@@ -157,19 +157,19 @@ struct RunningCard: View {
                 icon: failed ? "circle-x" : stuck ? "hourglass" : "activity", hue: failed ? .red : .amber)
         SubjectKey(subject: subject) { actions.openTask(row.row.taskID, mac: row.mac) }.frame(maxWidth: .infinity, alignment: .leading)
         if failed {
-          Text(Feed.waited(failure?.card.since.map { Date(milliseconds: $0) } ?? .now)).bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+          Text(Feed.waited(failure?.card.since.map { Date(milliseconds: $0) } ?? .now)).shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
         } else {
-          Ticker(start: Date(milliseconds: row.row.startedAt)).bqFont(13, 17, relativeTo: .footnote).foregroundStyle(Hue.amber.color)
+          Ticker(start: Date(milliseconds: row.row.startedAt)).shFont(13, 17, relativeTo: .footnote).foregroundStyle(Hue.amber.color)
         }
         Button { withAnimation(.easeOut(duration: 0.2)) { memory.openTasks[row.row.taskID] = nil } } label: {
-          DesignIcon("chevron-up", size: 17).foregroundStyle(BQ.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
+          DesignIcon("chevron-up", size: 17).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .padding(-10).padding(.leading, 4)
         .accessibilityLabel("Close")
       }
       .frame(minHeight: 24)
-      Text(stepLine(plan: plan, now: now, failed: failed, stuck: stuck)).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(2)
+      Text(stepLine(plan: plan, now: now, failed: failed, stuck: stuck)).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(2)
         .frame(maxWidth: .infinity, alignment: .leading)
       LinkChips(links: row.row.links) { actions.open($0, mac: row.mac) }
       if !plan.isEmpty {
@@ -178,10 +178,10 @@ struct RunningCard: View {
             let state = stepState(step, index: index, now: now, failed: failed, stuck: stuck)
             HStack(spacing: 8) {
               DesignIcon(state.icon, size: 15).foregroundStyle(state.hue.color)
-              Text(step.text).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(step.state == .pending && !state.current ? BQ.fg2 : BQ.fg)
+              Text(step.text).shFont(14, 19, relativeTo: .subheadline).foregroundStyle(step.state == .pending && !state.current ? SH.fg2 : SH.fg)
                 .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
               if let note = state.note {
-                Text(note).bqFont(12.5, 16, relativeTo: .caption).foregroundStyle(state.hue.color).fixedSize()
+                Text(note).shFont(12.5, 16, relativeTo: .caption).foregroundStyle(state.hue.color).fixedSize()
               }
             }
             .frame(minHeight: 28)
@@ -190,14 +190,14 @@ struct RunningCard: View {
       }
       if let lines = latest(task), !lines.isEmpty {
         VStack(alignment: .leading, spacing: 1) {
-          Text("Latest output").bqFont(12, 16, relativeTo: .caption).foregroundStyle(BQ.fg2).padding(.bottom, 3)
+          Text("Latest output").shFont(12, 16, relativeTo: .caption).foregroundStyle(SH.fg2).padding(.bottom, 3)
           ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-            Text(line.0).bqFont(12.5, 18, mono: true, relativeTo: .caption).foregroundStyle(line.1 ? Hue.red.color : BQ.fg)
+            Text(line.0).shFont(12.5, 18, mono: true, relativeTo: .caption).foregroundStyle(line.1 ? Hue.red.color : SH.fg)
               .frame(maxWidth: .infinity, alignment: .leading)
           }
         }
         .padding(.horizontal, 10).padding(.top, 7).padding(.bottom, 8)
-        .background(BQ.raised, in: RoundedRectangle(cornerRadius: 10))
+        .background(SH.raised, in: RoundedRectangle(cornerRadius: 10))
       }
       footer(task: task, failed: failed, stuck: stuck, plan: plan, now: now)
     }
@@ -240,24 +240,24 @@ struct RunningCard: View {
     VStack(spacing: 6) {
       if !failed {
         HStack(spacing: 6) {
-          TextField("Message the agent…", text: $message).bqFont(15, 20, relativeTo: .subheadline).submitLabel(.send).onSubmit { steer(turn) }
+          TextField("Message the agent…", text: $message).shFont(15, 20, relativeTo: .subheadline).submitLabel(.send).onSubmit { steer(turn) }
           if !message.trimmingCharacters(in: .whitespaces).isEmpty {
             Button { steer(turn) } label: {
-              DesignIcon("arrow-up", size: 17).foregroundStyle(BQ.inverse).frame(width: 36, height: 36).background(BQ.fg, in: Circle())
+              DesignIcon("arrow-up", size: 17).foregroundStyle(SH.inverse).frame(width: 36, height: 36).background(SH.fg, in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Send to the agent")
           }
         }
         .padding(.leading, 14).padding(.trailing, 4).frame(minHeight: 44)
-        .background(BQ.surface, in: Capsule())
+        .background(SH.surface, in: Capsule())
         .overlay { Capsule().strokeBorder(HomeInk.workingLine, lineWidth: 1) }
         if let sent {
           HStack(spacing: 6) {
             DesignIcon("check", size: 14).foregroundStyle(Hue.green.color)
             Text("Sent to the agent · \(sent) · now").lineLimit(1).truncationMode(.tail)
           }
-          .bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 4)
+          .shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).padding(.horizontal, 4)
           .frame(maxWidth: .infinity, alignment: .leading)
         }
       }
@@ -301,7 +301,7 @@ struct RunningCard: View {
       }
       HStack {
         Button { actions.openTask(row.row.taskID, mac: row.mac) } label: {
-          Text("View conversation").bqFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+          Text("View conversation").shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         Spacer(minLength: 0)
@@ -314,7 +314,7 @@ struct RunningCard: View {
                                   startedAt: .now))
             memory.openTasks[row.row.taskID] = nil
           } label: {
-            Text(failure.card.dismiss.label).bqFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.horizontal, 8).frame(minHeight: 44)
+            Text(failure.card.dismiss.label).shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).padding(.horizontal, 8).frame(minHeight: 44)
               .contentShape(Rectangle())
           }
           .buttonStyle(.plain)

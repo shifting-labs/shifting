@@ -79,7 +79,7 @@ export function Pill({ tone = 'neutral', outline = false, spinning = false, clas
 }): React.JSX.Element {
   return (
     <span className={`pill ${outline ? 'is-outline' : `is-${tone}`} ${className}`.trim()} style={style} title={title}>
-      {spinning && <span className="bq-spinner is-spinning"><LoaderCircle className="agt-spin" aria-hidden="true" /></span>}
+      {spinning && <span className="sh-spinner is-spinning"><LoaderCircle className="agt-spin" aria-hidden="true" /></span>}
       {children}
     </span>
   );

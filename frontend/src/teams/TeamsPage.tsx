@@ -307,9 +307,9 @@ export default function TeamsPage() {
   return <PullRequestWorkspaceProvider server={directory.server}><div className="cir-page">
     <main className="cir-main">
       <div className="cir-work">
-        <header className="bq-page-header">
+        <header className="sh-page-header">
           <div className="cir-anchor cir-switcher">
-            <h1 className="bq-page-header__title">
+            <h1 className="sh-page-header__title">
               <button type="button" className="cir-switcher__button" aria-haspopup="menu" aria-expanded={popover === 'switcher'}
                 title={circle?.description || 'Switch circle'} onClick={() => toggle('switcher')}>
                 <CircleIcon avatar={circle?.avatar ?? ALL_CIRCLES} size="dot" /><span className="cir-ellipsis">{title}</span>
@@ -319,7 +319,7 @@ export default function TeamsPage() {
             {popover === 'switcher' && <Switcher circles={circles} current={circle} needsOf={scoped => circleNeeds(attention.live, within(scoped)).length}
               onSelect={selectCircle} onCreate={() => openCreate('')} onClose={() => setPopover(null)} />}
           </div>
-          <div className="bq-page-header__meta">
+          <div className="sh-page-header__meta">
             <button type="button" className="cir-people" onClick={() => setTab('members')}>
               {members.length > 0 && <span className="cir-avatars">{members.slice(0, 5).map(member =>
                 <Avatar key={member.remoteId} login={member.login} avatarUrl={member.avatarUrl} size={20} />)}</span>}
@@ -330,7 +330,7 @@ export default function TeamsPage() {
               {circle.repositories.length > 0 ? circle.repositories.join(', ') : 'Any repository'}
             </span> : <span className="cir-ellipsis">{circles.length} {circles.length === 1 ? 'circle' : 'circles'}</span>}
           </div>
-          <div className="bq-page-header__actions cir-anchor">
+          <div className="sh-page-header__actions cir-anchor">
             {accounts}
             {circle ? <>
               <button type="button" className="cir-iconbtn" aria-label="Add people" title="Add people" aria-haspopup="dialog" aria-expanded={popover === 'add'} onClick={() => {
@@ -351,15 +351,15 @@ export default function TeamsPage() {
         </header>
         <ContributionCard key={directory.accountId} provider={directory.server.provider} accountId={directory.accountId} login={directory.accountLogin} />
 
-        <div className="bq-page-tabs">
-          <nav className="bq-page-tabs__list" role="tablist" aria-label="Circle views"
+        <div className="sh-page-tabs">
+          <nav className="sh-page-tabs__list" role="tablist" aria-label="Circle views"
             onKeyDown={event => arrowFocus(event, ['ArrowLeft', 'ArrowRight'], button => setTab(TABS[Number(button.dataset.index)][0]))}>
             {TABS.map(([id, label], index) => <button key={id} type="button" role="tab" data-index={index} aria-selected={tab === id} tabIndex={tab === id ? 0 : -1}
-              title={`⌘${index + 1}`} className="bq-page-tabs__tab" onClick={() => setTab(id)}>
-              {label}{counts[id] !== undefined && <span className="bq-page-tabs__count">{counts[id]}</span>}
+              title={`⌘${index + 1}`} className="sh-page-tabs__tab" onClick={() => setTab(id)}>
+              {label}{counts[id] !== undefined && <span className="sh-page-tabs__count">{counts[id]}</span>}
             </button>)}
           </nav>
-          <div className="bq-page-tabs__tools">
+          <div className="sh-page-tabs__tools">
             {tab !== 'members' && <>
               <div className="cir-anchor cir-person-select">
                 <button type="button" className="cir-select" aria-haspopup="listbox" aria-expanded={popover === 'person'} aria-label="Person" title="Filter by person"
@@ -386,7 +386,7 @@ export default function TeamsPage() {
           </div>
         </div>
 
-        {tab !== 'needs' && <div className="bq-page-filters">
+        {tab !== 'needs' && <div className="sh-page-filters">
           <div className="atn-filters" role="group" aria-label="Period">
             {PERIODS.map(value => <button key={value} type="button" aria-pressed={period === value} title={`Past ${value} days`}
               className={`atn-filter${period === value ? ' is-active' : ''}`} onClick={() => { setPeriod(value); setLimit(100); }}>{value}d</button>)}
@@ -410,8 +410,8 @@ export default function TeamsPage() {
             <TriangleAlert size={15} aria-hidden="true" />
             <span className="cir-banner__text"><span className="cir-strong">Couldn’t refresh.</span> {activity.refreshError.replace(/\.?$/, '.')} You’re seeing activity recorded {
               coverage?.lastRefreshedAt ? ago(coverage.lastRefreshedAt) : 'earlier'}.</span>
-            <button type="button" className="bq-button" onClick={refresh}>Try again</button>
-            <button type="button" className="bq-button bq-button--ghost" onClick={() => setPopover('coverage')}>Details</button>
+            <button type="button" className="sh-button" onClick={refresh}>Try again</button>
+            <button type="button" className="sh-button sh-button--ghost" onClick={() => setPopover('coverage')}>Details</button>
             <button type="button" className="cir-iconbtn" aria-label="Dismiss" title="Dismiss" onClick={activity.dismissRefreshError}><X size={14} aria-hidden="true" /></button>
           </div>}
           {activity.error && <div className="cir-banner" role="alert"><TriangleAlert size={15} aria-hidden="true" /><span className="cir-banner__text">{activity.error}</span></div>}
@@ -520,8 +520,8 @@ function CoveragePopover({ coverage, refreshError, onRefresh, onClose }: {
       Private repositories are collected only when watched and accessible to this account.</p>
     {errors.length > 0 && <div className="cir-coverage__errors">{errors.map((text, index) => <span key={index}>{text}</span>)}</div>}
     <div className="cir-coverage__actions">
-      <button type="button" className="bq-button bq-button--primary" onClick={onRefresh}>Refresh now</button>
-      <button type="button" className="bq-button" onClick={onClose}>Close</button>
+      <button type="button" className="sh-button sh-button--primary" onClick={onRefresh}>Refresh now</button>
+      <button type="button" className="sh-button" onClick={onClose}>Close</button>
     </div>
   </div>;
 }
@@ -538,7 +538,7 @@ function FirstUse({ provider, accounts, onCreate }: { provider: string; accounts
         {['Only you can see it', 'No invitations or notifications', `${provider} access stays the same`].map(fact =>
           <li key={fact}><Check size={13} strokeWidth={2.4} aria-hidden="true" />{fact}</li>)}
       </ul>
-      <button type="button" className="bq-button bq-button--primary bq-button--large" onClick={() => onCreate('')}><Plus aria-hidden="true" />Create a circle</button>
+      <button type="button" className="sh-button sh-button--primary sh-button--large" onClick={() => onCreate('')}><Plus aria-hidden="true" />Create a circle</button>
       <div className="cir-muted cir-first__or">Or start from a name</div>
       <div className="cir-templates">{TEMPLATES.map(name => <button type="button" key={name} className="cir-template" onClick={() => onCreate(name)}>{name}</button>)}</div>
     </div>

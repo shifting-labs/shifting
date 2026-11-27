@@ -132,13 +132,13 @@ function JiraWorkspaceDialog({ issue, onClose, onAssigned }: { issue: JiraIssue;
     catch (cause) { setError(errorMessage(cause)); setBusy(false); }
   };
   return <dialog ref={dialog} aria-label={`Assign workspace for ${issue.key}`} className="jira-launch jira-assignment" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-    <header><h2>Assign a workspace</h2><button type="button" className="bq-iconbtn" aria-label="Close workspace assignment" disabled={busy} onClick={onClose}><X size={18} /></button></header>
+    <header><h2>Assign a workspace</h2><button type="button" className="sh-iconbtn" aria-label="Close workspace assignment" disabled={busy} onClick={onClose}><X size={18} /></button></header>
     <p>Choose the Shifting workspace for <strong>{issue.key}</strong>. This choice is saved for this ticket.</p>
     <form onSubmit={event => { event.preventDefault(); void assign(); }}>
       <label>Workspace<select required disabled={busy || loading} value={workspaceId} onChange={event => setWorkspaceId(event.target.value)}><option value="" disabled>{loading ? 'Loading workspaces…' : 'Choose the repository for this ticket'}</option>{workspaces.map(value => <option value={value.id} key={value.id}>{value.name} · {value.monitoredOwner}/{value.monitoredRepo}</option>)}</select></label>
       {!loading && !error && workspaces.length === 0 && <p className="jira-muted">Watch a repository from Home to create a Shifting workspace, then try again.</p>}
       {error && <div className="ws-error" role="alert">{error}</div>}
-      <footer className="jira-actions"><button type="button" className="bq-button" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="bq-button bq-button--primary" disabled={busy || loading || !workspaceId || workspaceId === issue.workspace?.id}>{busy ? 'Assigning…' : 'Assign workspace'}</button></footer>
+      <footer className="jira-actions"><button type="button" className="sh-button" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="sh-button sh-button--primary" disabled={busy || loading || !workspaceId || workspaceId === issue.workspace?.id}>{busy ? 'Assigning…' : 'Assign workspace'}</button></footer>
     </form>
   </dialog>;
 }
@@ -171,7 +171,7 @@ function JiraLaunchContent({ issue, workspaceId, draft, replaces, send, onClose,
     finally { setRefreshing(false); }
   };
   return <dialog ref={dialog} aria-label={`Develop ${issue.key}`} className="jira-launch" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-    <header><h2>Develop {issue.key}</h2><span className="jira-spacer" /><button type="button" className="bq-iconbtn" aria-label="Refresh development source" title="Refresh ticket context" disabled={busy || refreshing} onClick={() => { void refresh(); }}><RefreshCw size={16} /></button><button type="button" className="bq-iconbtn" aria-label="Close development" disabled={busy} onClick={onClose}><X size={18} /></button></header>
+    <header><h2>Develop {issue.key}</h2><span className="jira-spacer" /><button type="button" className="sh-iconbtn" aria-label="Refresh development source" title="Refresh ticket context" disabled={busy || refreshing} onClick={() => { void refresh(); }}><RefreshCw size={16} /></button><button type="button" className="sh-iconbtn" aria-label="Close development" disabled={busy} onClick={onClose}><X size={18} /></button></header>
     <p>{issue.title}</p><JiraWorkspaceBadge workspace={issue.workspace} />
     <p className="jira-muted">Starting moves a To Do ticket to In Progress. When this task publishes a PR, Shifting comments on Jira with its link and approach.</p>
     {error && <div className="ws-error" role="alert">{error}</div>}
@@ -236,7 +236,7 @@ const jiraHost: JiraHost = {
   IssueActions: JiraIssueActions,
   WorkspaceDialog: JiraWorkspaceDialog,
   Launch: JiraLaunch,
-  Pin: ({ issue }) => <PinButton className="bq-iconbtn" item={{ key: `jira:${issue.cloudId}:${issue.id}`, title: issue.title, reference: issue.key, target: { kind: 'jira', ...jiraIssueLocation(issue) } }} />,
+  Pin: ({ issue }) => <PinButton className="sh-iconbtn" item={{ key: `jira:${issue.cloudId}:${issue.id}`, title: issue.title, reference: issue.key, target: { kind: 'jira', ...jiraIssueLocation(issue) } }} />,
   Markdown: MarkdownBody,
   BetterWords: BetterWordsButton,
 };

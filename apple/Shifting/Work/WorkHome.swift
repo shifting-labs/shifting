@@ -24,14 +24,14 @@ struct WorkHome: View {
     let feed = Feed(store: store, sync: sync)
     ScrollView {
       VStack(alignment: .leading, spacing: 8) {
-        Text("Work").bqFont(34, 41, weight: .bold, relativeTo: .largeTitle).foregroundStyle(BQ.fg)
+        Text("Work").shFont(34, 41, weight: .bold, relativeTo: .largeTitle).foregroundStyle(SH.fg)
           .padding(.horizontal, 4).padding(.top, 6).accessibilityAddTraits(.isHeader)
         if let line = feed.syncLine {
           HStack(spacing: 6) {
             DesignIcon(line.icon, size: 13)
             Text(line.text)
           }
-          .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 4)
+          .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).padding(.horizontal, 4)
         }
         ICloudNotice()
         if feed.isWaitingForMacs {
@@ -44,8 +44,8 @@ struct WorkHome: View {
       }
       .padding(.horizontal, 16).padding(.bottom, 88)
     }
-    .areaBar(background: BQ.grouped) { TopBar(area: .work) { EmptyView() } trailing: { MacFilterButton() } }
-    .background(BQ.grouped)
+    .areaBar(background: SH.grouped) { TopBar(area: .work) { EmptyView() } trailing: { MacFilterButton() } }
+    .background(SH.grouped)
     .toolbar(.hidden, for: .navigationBar)
     .overlay(alignment: .bottomTrailing) {
       if !feed.macs.isEmpty, !shell.keyboardVisible {
@@ -54,7 +54,7 @@ struct WorkHome: View {
             DesignIcon("plus", size: 19)
             Text("New task")
           }
-          .bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.fg)
+          .shFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(SH.fg)
           .padding(.leading, 14).padding(.trailing, 18).frame(minHeight: 48)
           .glass(in: Capsule())
         }
@@ -80,13 +80,13 @@ struct WorkHome: View {
     let needs = tasks.filter { $0.status == .needsInput }.count
     heading("My work")
     GroupedSection {
-      tile("Pull requests", icon: "git-pull-request", color: BQ.color(0x7C3AED, 0x7C3AED), count: pulls.count) {
+      tile("Pull requests", icon: "git-pull-request", color: SH.color(0x7C3AED, 0x7C3AED), count: pulls.count) {
         shell.workPath.append(PullRequestListRoute())
       }
-      tile("Issues", icon: "circle-dot", color: BQ.color(0x1F883D, 0x1F883D), count: store.workItems.filter { macs.contains($0.macID) && !$0.isClosed }.count) {
+      tile("Issues", icon: "circle-dot", color: SH.color(0x1F883D, 0x1F883D), count: store.workItems.filter { macs.contains($0.macID) && !$0.isClosed }.count) {
         shell.workPath.append(WorkListRoute.issues)
       }
-      tile("Tasks", icon: "square-terminal", color: BQ.color(0x0969DA, 0x0969DA), count: tasks.count, badge: needs) {
+      tile("Tasks", icon: "square-terminal", color: SH.color(0x0969DA, 0x0969DA), count: tasks.count, badge: needs) {
         shell.workPath.append(WorkListRoute.tasks)
       }
     }
@@ -113,16 +113,16 @@ struct WorkHome: View {
             HStack(spacing: 12) {
               Avatar(repository: repository.name, size: 30)
               VStack(alignment: .leading, spacing: 1) {
-                Text(repository.name).bqFont(17, 22).foregroundStyle(BQ.fg)
+                Text(repository.name).shFont(17, 22).foregroundStyle(SH.fg)
                 HStack(spacing: 6) {
                   Text("\(repository.provider == "GITLAB" ? "GitLab" : "GitHub") ·")
                   DesignIcon(mac.icon, size: 14).foregroundStyle(mac.color).padding(.trailing, -1)
                   Text(mac.name)
                 }
-                .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+                .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
               }
               .frame(maxWidth: .infinity, alignment: .leading)
-              DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
+              DesignIcon("chevron-right", size: 17).foregroundStyle(SH.fg3)
             }
             .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52)
             .contentShape(Rectangle()).rowSeparator()
@@ -135,7 +135,7 @@ struct WorkHome: View {
   }
 
   private func heading(_ title: LocalizedStringKey) -> some View {
-    Text(title).bqFont(22, 28, weight: .bold, relativeTo: .title2).foregroundStyle(BQ.fg)
+    Text(title).shFont(22, 28, weight: .bold, relativeTo: .title2).foregroundStyle(SH.fg)
       .padding(.horizontal, 4).padding(.top, 16).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
   }
 
@@ -143,11 +143,11 @@ struct WorkHome: View {
     Button(action: open) {
       GroupedRow(title: title, chevron: true) { IconTile(icon: icon, color: color) } trailing: {
         if badge > 0 {
-          Text(String(badge)).bqFont(13, 22, weight: .bold, relativeTo: .footnote).foregroundStyle(BQ.warn)
-            .padding(.horizontal, 7).frame(minWidth: 22, minHeight: 22).background(BQ.warnTint, in: Capsule())
+          Text(String(badge)).shFont(13, 22, weight: .bold, relativeTo: .footnote).foregroundStyle(SH.warn)
+            .padding(.horizontal, 7).frame(minWidth: 22, minHeight: 22).background(SH.warnTint, in: Capsule())
             .accessibilityLabel("\(badge) need you")
         }
-        Text(String(count)).bqFont(17, 22).monospacedDigit().foregroundStyle(BQ.fg2)
+        Text(String(count)).shFont(17, 22).monospacedDigit().foregroundStyle(SH.fg2)
       }
     }
     .buttonStyle(.plain)
@@ -165,7 +165,7 @@ struct MacFilterButton: View {
     let mac = store.selectedMacID.map { feed.mac($0) }
     let label = mac?.name ?? String(localized: "All Macs")
     Button { open(feed) } label: {
-      DesignIcon(mac?.icon ?? "layout-grid", size: 19).foregroundStyle(mac?.color ?? BQ.fg2)
+      DesignIcon(mac?.icon ?? "layout-grid", size: 19).foregroundStyle(mac?.color ?? SH.fg2)
         .frame(width: 44, height: 44).glass(in: Circle())
     }
     .buttonStyle(.plain)
@@ -176,7 +176,7 @@ struct MacFilterButton: View {
     let all = MenuList.Option(id: "all", icon: "layout-grid", label: String(localized: "All Macs"), checked: store.selectedMacID == nil) { pick(nil) }
     let macs = feed.macs.map { mac in
       MenuList.Option(id: mac.id.uuidString, icon: mac.icon, color: mac.color, label: mac.name, sub: mac.online ? nil : mac.label(),
-                      subColor: mac.needsUpdate ? BQ.warn : BQ.fg2, checked: store.selectedMacID == mac.id) { pick(mac.id) }
+                      subColor: mac.needsUpdate ? SH.warn : SH.fg2, checked: store.selectedMacID == mac.id) { pick(mac.id) }
     }
     overlays.popover(.top, top: 42) { MenuList(title: String(localized: "Show work from"), options: [all] + macs) }
   }

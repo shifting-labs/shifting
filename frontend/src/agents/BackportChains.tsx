@@ -120,7 +120,7 @@ export function BackportChainCard({ view, source = false }: { view: BackportChai
     : hops.some(item => item.status === 'running') ? ['running', 'Running'] : ['waiting', 'Queued'];
   const blocked = chain.state === 'BLOCKED' ? hops.find(item => item.currentHop) : undefined;
   const action = (text: string, icon: ReactNode, onClick: () => void) =>
-    <button type="button" className="bq-button backport-chain__action" disabled={busy} onClick={onClick}>{icon}{text}</button>;
+    <button type="button" className="sh-button backport-chain__action" disabled={busy} onClick={onClick}>{icon}{text}</button>;
   return <div className="linked-work-entry">
     {picker && <SelectRangeDialog commits={picker.commits} scope={`${repoName(picker.source)} · ${picker.source.branch}`}
       pullRequestRepo={repoName(picker.source)}

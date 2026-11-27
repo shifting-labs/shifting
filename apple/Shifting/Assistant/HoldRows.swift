@@ -44,7 +44,7 @@ struct FoldedRow: View {
             .foregroundStyle(look.hue.color)
             .frame(width: 28, height: 28).background(look.hue.tint(0.18), in: RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 0) {
-              Text(look.label).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+              Text(look.label).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
                 .frame(maxWidth: .infinity, alignment: .leading)
               HStack(spacing: 4) {
                 if let icon = look.subIcon {
@@ -52,7 +52,7 @@ struct FoldedRow: View {
                 }
                 Text(look.sub).lineLimit(1).truncationMode(.tail)
               }
-              .bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+              .shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
             }
           }
           .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -67,9 +67,9 @@ struct FoldedRow: View {
               Text("Undo")
               HoldCount(start: hold.startedAt)
             }
-            .bqFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg).monospacedDigit()
+            .shFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg).monospacedDigit()
             .padding(.horizontal, 12).frame(minHeight: 44)
-            .background(BQ.surface, in: Capsule()).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+            .background(SH.surface, in: Capsule()).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
             .contentShape(Capsule())
           }
           .buttonStyle(.plain)
@@ -77,13 +77,13 @@ struct FoldedRow: View {
           .accessibilityLabel(String(localized: "Undo \(hold.past)"))
         } else if let act = look.act {
           Button(action: act.1) {
-            Text(act.0).bqFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-              .padding(.horizontal, 14).frame(minHeight: 44).background(BQ.pill, in: Capsule()).contentShape(Capsule())
+            Text(act.0).shFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg)
+              .padding(.horizontal, 14).frame(minHeight: 44).background(SH.pill, in: Capsule()).contentShape(Capsule())
           }
           .buttonStyle(.plain)
           .fixedSize()
         } else if look.bar {
-          Text("just now").bqFont(13, 17, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.trailing, 4).fixedSize()
+          Text("just now").shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2).padding(.trailing, 4).fixedSize()
         }
       }
       if open, let detail {
@@ -94,11 +94,11 @@ struct FoldedRow: View {
     .padding(.horizontal, 10).padding(.vertical, 2)
     .background(look.wash, in: RoundedRectangle(cornerRadius: 18))
     .overlay {
-      RoundedRectangle(cornerRadius: 18).strokeBorder(BQ.line, style: look.dashed ? StrokeStyle(lineWidth: 1.5, dash: [5, 4]) : StrokeStyle(lineWidth: 1))
+      RoundedRectangle(cornerRadius: 18).strokeBorder(SH.line, style: look.dashed ? StrokeStyle(lineWidth: 1.5, dash: [5, 4]) : StrokeStyle(lineWidth: 1))
     }
     .overlay(alignment: .bottom) {
       if case let .held(hold, phase) = line, case let .lingering(at) = hold.phase, !hold.open, look.bar, phase == .idle || isSending(phase) {
-        DrainBar(start: at, duration: HomeHold.lingerFor, color: BQ.fg3)
+        DrainBar(start: at, duration: HomeHold.lingerFor, color: SH.fg3)
       } else if look.undo, case let .held(hold, _) = line {
         DrainBar(start: hold.startedAt, duration: HomeHold.holdFor, color: Hue.blue.color)
       }
@@ -166,7 +166,7 @@ struct FoldedRow: View {
     let sub: String
     var subIcon: String?
     var spinning = false
-    var wash = BQ.surface
+    var wash = SH.surface
     var dashed = true
     /// "just now" and the draining bar: the action is where it was going.
     var bar = true
@@ -309,25 +309,25 @@ struct HoldDetail: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text(detail.question).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+      Text(detail.question).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
       VStack(alignment: .leading, spacing: 4) {
         ForEach(Array(detail.options.enumerated()), id: \.offset) { index, label in
           let chosen = index == detail.chosen
           let note = chosen ? (index == detail.recommended ? String(localized: "your choice · recommended") : String(localized: "your choice"))
             : index == detail.recommended ? String(localized: "recommended") : nil
           HStack(alignment: .top, spacing: 8) {
-            DesignIcon(chosen ? "circle-check" : "circle", size: 15).foregroundStyle(chosen ? (detail.tone == .grey ? Hue.green.color : detail.tone.color) : BQ.fg3)
+            DesignIcon(chosen ? "circle-check" : "circle", size: 15).foregroundStyle(chosen ? (detail.tone == .grey ? Hue.green.color : detail.tone.color) : SH.fg3)
               .padding(.top, 2)
             VStack(alignment: .leading, spacing: 0) {
-              Text(label).bqFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(chosen ? BQ.fg : BQ.fg2)
+              Text(label).shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(chosen ? SH.fg : SH.fg2)
               if let note {
-                Text(note).bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2)
+                Text(note).shFont(12.5, 17, relativeTo: .caption).foregroundStyle(SH.fg2)
               }
             }
           }
         }
       }
-      Text(detail.by).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+      Text(detail.by).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
       LinkChips(links: detail.links) { actions.open($0, mac: Feed(store: store, sync: sync).mac(detail.mac)) }
     }
   }

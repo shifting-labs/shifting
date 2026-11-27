@@ -167,7 +167,7 @@ export async function run() {
         dismiss.dispatchEvent(enter);
         assert(!enter.defaultPrevented && view.searches() === 0, 'Browser Find must leave Enter to the cat controls');
         await window.pressBrowserModalEscape();
-        await until(() => view.host.querySelector('.bq-confirm-dialog:modal') !== null, 'Escape asks before dismissing the cat');
+        await until(() => view.host.querySelector('.sh-confirm-dialog:modal') !== null, 'Escape asks before dismissing the cat');
         assert(view.host.querySelector('.find-bar') !== null && view.backs() === 0 && view.surface() === null, 'The browser remains covered while confirmation is open');
         button('End break', view.host).click(); await settle();
         await until(() => view.host.querySelector('dialog') === null, 'Confirming dismisses the cat');
@@ -192,7 +192,7 @@ export async function run() {
         input.focus();
         await untilCatArrives(view.host);
         button('Dismiss', view.host).click(); await settle();
-        await until(() => view.host.querySelector('.bq-confirm-dialog:modal') !== null, 'Dismiss asks before ending the break');
+        await until(() => view.host.querySelector('.sh-confirm-dialog:modal') !== null, 'Dismiss asks before ending the break');
         button('End break', view.host).click(); await settle();
         await until(() => view.host.querySelector('dialog') === null, 'Confirmed dismissal ends the break');
         assert(view.surface() === 'first' && view.focusRestorations.at(-1) === false && document.activeElement === input,

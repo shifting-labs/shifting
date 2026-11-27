@@ -112,7 +112,7 @@ export function stamp(iso: string, now: number): string {
 }
 
 export function Spinner({ warn = false }: { warn?: boolean } = {}): React.JSX.Element {
-  return <span className="bq-spinner is-spinning"><LoaderCircle className={`agt-spin${warn ? ' is-warn' : ''}`} aria-hidden="true" /></span>;
+  return <span className="sh-spinner is-spinning"><LoaderCircle className={`agt-spin${warn ? ' is-warn' : ''}`} aria-hidden="true" /></span>;
 }
 
 export function Glyph({ icon: Icon, className = '' }: { icon: LucideIcon; className?: string }): React.JSX.Element {
@@ -594,7 +594,7 @@ function QuestionView({ block, questions, allow, deny, suggestion, onDecide }: {
             })}
           </div>
           <input
-            className={`bq-input agt-ask__other${(typed[question.question] ?? '').trim() === '' ? '' : ' is-picked'}`}
+            className={`sh-input agt-ask__other${(typed[question.question] ?? '').trim() === '' ? '' : ' is-picked'}`}
             placeholder="Or type your own answer"
             aria-label={`Your own answer: ${question.question}`}
             // The backend drops an answer over 8 KiB, which would send the question back unanswered.

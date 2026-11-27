@@ -176,7 +176,7 @@ export async function run(): Promise<boolean> {
     assert(row('Benchmark warm cache').textContent?.includes('after') === false, 'Unblocked work waits on nothing');
 
     button('Drop Benchmark warm cache').click(); await settle();
-    const dialog = element<HTMLDialogElement>('dialog.bq-confirm-dialog');
+    const dialog = element<HTMLDialogElement>('dialog.sh-confirm-dialog');
     assert(dialog.open && dialog.textContent?.includes('Drop "Benchmark warm cache"?') === true, 'Dropping asks for a reason first');
     changeInput(element<HTMLInputElement>('input', dialog), 'Numbers came from the cache test');
     button('Drop').click(); await settle();
@@ -355,7 +355,7 @@ export async function run(): Promise<boolean> {
     await reopen();
     assert(element('.epic-view__counts').textContent?.includes('All 2 done · ready to conclude') === true, 'Dropped work does not hold the Epic open');
     button('Conclude Epic').click(); await settle();
-    const concluding = element<HTMLDialogElement>('dialog.bq-confirm-dialog');
+    const concluding = element<HTMLDialogElement>('dialog.sh-confirm-dialog');
     const outcome = element<HTMLTextAreaElement>('textarea', concluding);
     assert(outcome.value === 'All 2 work items done:\n- Invalidate on DDL\n- Expose metrics', `The outcome starts from the done work: ${outcome.value}`);
     button('Conclude').click(); await settle();
@@ -377,9 +377,9 @@ export async function run(): Promise<boolean> {
     flushSync(() => root.render(<UnmarkProbe items={[work('x', 'Started', 'WORKING', 0), work('y', 'Only here', 'PLANNED', 1)]}
       onUnmark={() => { unmarks++; }} />));
     button('Unmark an empty Epic').click(); await wait(20);
-    assert(unmarked() === 1 && document.querySelector('dialog.bq-confirm-dialog') === null, 'An Epic without work unmarks at once');
+    assert(unmarked() === 1 && document.querySelector('dialog.sh-confirm-dialog') === null, 'An Epic without work unmarks at once');
     button('Unmark the Epic').click(); await wait(20);
-    const confirm = element<HTMLDialogElement>('dialog.bq-confirm-dialog');
+    const confirm = element<HTMLDialogElement>('dialog.sh-confirm-dialog');
     assert(confirm.textContent?.includes('2 work items leave the Epic. All work items, descriptions and task history stay') === true, `Confirm says what goes: ${confirm.textContent}`);
     assert(unmarked() === 1, 'Nothing is unmarked before the user confirms');
     button('Unmark').click(); await settle();

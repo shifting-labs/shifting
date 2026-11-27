@@ -108,7 +108,7 @@ export default function CreateEpicDialog({ workspaceId, marked, jiraConnected, o
 
   const sources: [Source, string][] = [['LOCAL', 'Local'], ['ISSUE', `${issueProvider} issue`], ...(jiraConnected ? [['JIRA', 'Jira ticket'] as [Source, string]] : [])];
   return (
-    <dialog ref={dialog} className="bq-confirm-dialog create-epic" aria-labelledby={titleId} aria-modal="true" aria-busy={creating}
+    <dialog ref={dialog} className="sh-confirm-dialog create-epic" aria-labelledby={titleId} aria-modal="true" aria-busy={creating}
       onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -116,7 +116,7 @@ export default function CreateEpicDialog({ workspaceId, marked, jiraConnected, o
       }}
       onKeyDown={(event) => event.stopPropagation()}>
       <header className="create-epic__head">
-        <h2 id={titleId} className="bq-confirm-dialog__title">Create Epic</h2>
+        <h2 id={titleId} className="sh-confirm-dialog__title">Create Epic</h2>
         <button type="button" className="create-epic__close" aria-label="Close Create Epic" title="Close (Esc)" disabled={creating} onClick={onClose}><X size={16} aria-hidden="true" /></button>
       </header>
       <div className="create-epic__tabs" role="group" aria-label="How to create the Epic">
@@ -216,11 +216,11 @@ function Talk({ workspaceId, busy, onCreate, onEdit }: {
             </div>
           );
         })}
-        {waiting && <div className="create-epic__message is-agent is-waiting" role="status"><span className="bq-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span>Thinking…</div>}
+        {waiting && <div className="create-epic__message is-agent is-waiting" role="status"><span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span>Thinking…</div>}
         {unanswered && (
           <div className="create-epic__retry" role={failure === null ? undefined : 'alert'}>
             <span>{failure ?? 'No reply yet.'}</span>
-            <button type="button" className="bq-button" disabled={busy} onClick={() => { void ask(messages); }}>Ask again</button>
+            <button type="button" className="sh-button" disabled={busy} onClick={() => { void ask(messages); }}>Ask again</button>
           </div>
         )}
         <div ref={end} />
@@ -247,8 +247,8 @@ function DraftCard({ draft, busy, onCreate, onEdit }: { draft: EpicDraftDto; bus
         <MarkdownBody body={draft.context} className="create-epic__draft-body" />
       </>}
       <div className="create-epic__actions">
-        <button type="button" className="bq-button" disabled={busy} onClick={onEdit}>Edit</button>
-        <button type="button" className="bq-button bq-button--primary" disabled={busy} onClick={onCreate}>Create Epic</button>
+        <button type="button" className="sh-button" disabled={busy} onClick={onEdit}>Edit</button>
+        <button type="button" className="sh-button sh-button--primary" disabled={busy} onClick={onCreate}>Create Epic</button>
       </div>
     </section>
   );
@@ -260,15 +260,15 @@ function LocalForm({ fields, busy, onChange, onSubmit }: { fields: EpicDraftDto;
       event.preventDefault();
       if (!busy && fields.title.trim() !== '') onSubmit();
     }}>
-      <label>Title<input className="bq-input" autoFocus required maxLength={500} placeholder="What should this Epic deliver?" value={fields.title}
+      <label>Title<input className="sh-input" autoFocus required maxLength={500} placeholder="What should this Epic deliver?" value={fields.title}
         onChange={(event) => onChange({ ...fields, title: event.target.value })} /></label>
-      <label>Description<textarea className="bq-input" rows={6} maxLength={32_000} value={fields.description} onChange={(event) => onChange({ ...fields, description: event.target.value })}
+      <label>Description<textarea className="sh-input" rows={6} maxLength={32_000} value={fields.description} onChange={(event) => onChange({ ...fields, description: event.target.value })}
         placeholder="What it delivers and why, what is in and out of scope, and how to know it is done." /></label>
-      <label>Context<textarea className="bq-input" rows={4} maxLength={32_000} value={fields.context} onChange={(event) => onChange({ ...fields, context: event.target.value })}
+      <label>Context<textarea className="sh-input" rows={4} maxLength={32_000} value={fields.context} onChange={(event) => onChange({ ...fields, context: event.target.value })}
         placeholder="Background, constraints, links and decisions that planning its work will need." /></label>
       <p className="create-epic__note"><LockKeyhole size={13} aria-hidden="true" />Stays local until you choose Push to remote.</p>
       <div className="create-epic__actions">
-        <button type="submit" className="bq-button bq-button--primary" disabled={busy || fields.title.trim() === ''}>{busy ? 'Creating…' : 'Create Epic'}</button>
+        <button type="submit" className="sh-button sh-button--primary" disabled={busy || fields.title.trim() === ''}>{busy ? 'Creating…' : 'Create Epic'}</button>
       </div>
     </form>
   );
@@ -300,7 +300,7 @@ function Picker({ workspaceId, issueProvider, source, marked, busy, onPick }: {
     <div className="create-epic__picker">
       <label className="create-epic__search">
         <Search size={14} aria-hidden="true" />
-        <input className="bq-input" autoFocus aria-label={issue ? 'Find an open issue' : 'Find a Jira ticket'} placeholder={issue ? 'Find an issue by number or title' : 'Find a ticket by key or title'}
+        <input className="sh-input" autoFocus aria-label={issue ? 'Find an open issue' : 'Find a Jira ticket'} placeholder={issue ? 'Find an issue by number or title' : 'Find a ticket by key or title'}
           value={query} onChange={(event) => setQuery(event.target.value)} />
       </label>
       <div className="create-epic__results" role="list" aria-label={issue ? 'Open issues' : 'Jira tickets'}>
@@ -310,7 +310,7 @@ function Picker({ workspaceId, issueProvider, source, marked, busy, onPick }: {
           <div role="listitem" className="create-epic__result" key={item.id}>
             <span className="create-epic__ref">{item.reference?.label}</span>
             <span className="create-epic__result-title" title={item.title}>{item.title}</span>
-            <button type="button" className="bq-button" disabled={busy} onClick={() => onPick(item)}>Mark as Epic</button>
+            <button type="button" className="sh-button" disabled={busy} onClick={() => onPick(item)}>Mark as Epic</button>
           </div>
         ))}
         {items !== null && found.length === 0 && (

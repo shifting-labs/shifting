@@ -129,8 +129,8 @@ async function openTab(label: string): Promise<void> {
   await settled();
 }
 
-const selectedTab = () => document.querySelector('.bq-page-tabs [aria-selected="true"]')?.textContent?.replace(/\d+$/, '') ?? '';
-const pageTitle = () => document.querySelector('.bq-page-header__title')?.textContent ?? '';
+const selectedTab = () => document.querySelector('.sh-page-tabs [aria-selected="true"]')?.textContent?.replace(/\d+$/, '') ?? '';
+const pageTitle = () => document.querySelector('.sh-page-header__title')?.textContent ?? '';
 
 let root: Root | null = null;
 async function dispose() { if (root) { flushSync(() => root?.unmount()); root = null; await settled(); } }
@@ -342,7 +342,7 @@ async function membersAndUndo() {
   assert(document.querySelector('.cir-table [role="listitem"] .cir-member__circles')?.textContent === 'Also in Platform team', 'Members must name a person’s other circles');
   await click('Remove bob from Trusted OSS');
   assert(f.removed[0] === bob.remoteId && document.querySelectorAll('.cir-table [role="listitem"]').length === 1, 'Removal must update the list');
-  assert(document.querySelector('.bq-toast')?.textContent?.includes('Removed bob from Trusted OSS') === true, 'Removal must say what changed');
+  assert(document.querySelector('.sh-toast')?.textContent?.includes('Removed bob from Trusted OSS') === true, 'Removal must say what changed');
   await click('Undo');
   assert(f.added.at(-1)?.remoteId === bob.remoteId && document.querySelectorAll('.cir-table [role="listitem"]').length === 2, 'Undo must re-add the stored GitHub ID');
   await click('Add people');
@@ -419,7 +419,7 @@ async function needsYou() {
   assert(comment !== null && getComputedStyle(comment).display === 'none', 'The comment must stay folded until the line is hovered');
   const words = comment.textContent?.trim().split(/\s+/) ?? [];
   assert(words.length === 100 && words[99].endsWith('…'), 'The unfolded comment must stop at a hundred words');
-  assert(document.querySelector('.bq-page-tabs [aria-selected="true"] .bq-page-tabs__count')?.textContent === '1', 'The tab must count the backlog');
+  assert(document.querySelector('.sh-page-tabs [aria-selected="true"] .sh-page-tabs__count')?.textContent === '1', 'The tab must count the backlog');
   const counts = [...(await switcher()).querySelectorAll('[role="menuitemradio"]')].map(item => `${item.getAttribute('title')}:${item.querySelector('[title$="you"]')?.textContent ?? ''}`);
   assert(counts.join() === 'All circles:1,Trusted OSS:1,Platform team:', 'The circle menu must count what needs you in each circle’s scope');
   await press('', 'Escape');

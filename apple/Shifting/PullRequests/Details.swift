@@ -31,10 +31,10 @@ struct DetailsSheet: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
-        Text("Details").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
+        Text("Details").shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg)
         Spacer()
         Button("Done") { overlays.dismiss() }
-          .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.brandText).buttonStyle(.plain).frame(minHeight: 44)
+          .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.brandText).buttonStyle(.plain).frame(minHeight: 44)
       }
       if let reviewers {
         section("Reviewers", empty: reviewers.isEmpty) {
@@ -50,24 +50,24 @@ struct DetailsSheet: View {
       section("Labels", empty: labels.isEmpty) {
         FlowRow(spacing: 6, lineSpacing: 6) {
           ForEach(labels, id: \.self) { label in
-            Text(label).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg)
-              .padding(.horizontal, 10).padding(.vertical, 3).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+            Text(label).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg)
+              .padding(.horizontal, 10).padding(.vertical, 3).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
           }
         }
         .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
       }
       section("Milestone", empty: milestone == nil) {
-        row { Text(milestone ?? "").bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg) }
+        row { Text(milestone ?? "").shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg) }
       }
       section(linkedTitle, empty: linked.isEmpty) {
         ForEach(linked, id: \.number) { item in
           Button { open?(item) } label: {
             row {
-              DesignIcon(linkedPullRequests ? "git-pull-request" : "circle-dot", size: 17).foregroundStyle(item.closed ? BQ.merged : BQ.ok)
-              Text(verbatim: "\(item.title) #\(item.number)").bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg).lineLimit(2)
+              DesignIcon(linkedPullRequests ? "git-pull-request" : "circle-dot", size: 17).foregroundStyle(item.closed ? SH.merged : SH.ok)
+              Text(verbatim: "\(item.title) #\(item.number)").shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg).lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
               if open != nil {
-                DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
+                DesignIcon("chevron-right", size: 17).foregroundStyle(SH.fg3)
               }
             }
           }
@@ -90,24 +90,24 @@ struct DetailsSheet: View {
 
   private func section(_ title: LocalizedStringKey, empty: Bool, @ViewBuilder rows: () -> some View) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text(title).textCase(.uppercase).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2).kerning(0.3)
+      Text(title).textCase(.uppercase).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2).kerning(0.3)
       VStack(spacing: 0) {
         if empty {
-          row { Text("None").bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2) }
+          row { Text("None").shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2) }
         } else {
           rows()
         }
       }
-      .background(BQ.surface)
+      .background(SH.surface)
       .clipShape(RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
     }
   }
 
   private func person(_ login: String, @ViewBuilder trailing: () -> some View) -> some View {
     row {
       Avatar(repository: repository, login: login, size: 28)
-      Text(login).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+      Text(login).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
       trailing()
     }
   }
@@ -115,7 +115,7 @@ struct DetailsSheet: View {
   private func row(@ViewBuilder content: () -> some View) -> some View {
     HStack(spacing: 10, content: content)
       .padding(.horizontal, 14).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-      .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+      .overlay(alignment: .bottom) { Rectangle().fill(SH.sep).frame(height: 0.5) }
       .contentShape(Rectangle())
   }
 }
@@ -129,33 +129,33 @@ struct CommitsSheet: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
-        Text("Commits").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
+        Text("Commits").shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg)
         Spacer()
         Button("Done") { overlays.dismiss() }
-          .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.brandText).buttonStyle(.plain).frame(minHeight: 44)
+          .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.brandText).buttonStyle(.plain).frame(minHeight: 44)
       }
       if commits.isEmpty {
-        Text("Couldn’t read the commits. Try again.").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+        Text("Couldn’t read the commits. Try again.").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
       } else {
         VStack(spacing: 0) {
           ForEach(commits, id: \.sha) { commit in
             HStack(alignment: .top, spacing: 10) {
               Avatar(repository: repository, login: commit.author, size: 24)
               VStack(alignment: .leading, spacing: 2) {
-                Text(commit.title).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(2)
+                Text(commit.title).shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(2)
                 Text([String(commit.sha.prefix(7)), commit.author, commit.at.map { Feed.age($0) }].compactMap(\.self).joined(separator: " · "))
-                  .bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2)
+                  .shFont(12.5, 17, relativeTo: .caption).foregroundStyle(SH.fg2)
               }
               .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+            .overlay(alignment: .bottom) { Rectangle().fill(SH.sep).frame(height: 0.5) }
             .accessibilityElement(children: .combine)
           }
         }
-        .background(BQ.surface)
+        .background(SH.surface)
         .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
       }
     }
   }

@@ -215,12 +215,12 @@
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 18)
       }
-      .background(BQ.page)
+      .background(SH.page)
       .onAppear(perform: setUp)
     }
 
     private func caption(_ text: String) -> some View {
-      Text(text).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.brandText).padding(.horizontal, 2).padding(.top, 12)
+      Text(text).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.brandText).padding(.horizontal, 2).padding(.top, 12)
     }
 
     /// Every card kind in queue order, with Context opened and the reply's draft in its composer.
@@ -491,7 +491,7 @@
 
     var body: some View {
       VStack(alignment: .leading, spacing: 10) {
-        Text(caption).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.brandText).padding(.horizontal, 2).padding(.top, 12)
+        Text(caption).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.brandText).padding(.horizontal, 2).padding(.top, 12)
         if ready {
           UpFront(home: home(), actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory))
         }
