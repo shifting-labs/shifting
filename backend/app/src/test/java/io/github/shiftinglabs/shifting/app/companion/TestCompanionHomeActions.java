@@ -278,7 +278,7 @@ class TestCompanionHomeActions
     }
 
     @Test
-    void restartStopsTheStuckTurnThenGoesOnAsByteQuayOnceItEnded()
+    void restartStopsTheStuckTurnThenGoesOnAsShiftingOnceItEnded()
     {
         AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
         when(turn.taskId()).thenReturn(TaskId.valueOf(TASK));

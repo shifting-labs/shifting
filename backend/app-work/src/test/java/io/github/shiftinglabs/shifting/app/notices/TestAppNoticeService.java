@@ -1067,8 +1067,8 @@ class TestAppNoticeService
             assertThat(notice.message()).isEqualTo("Nothing changed, so there is nothing to deliver.");
         });
 
-        // Asking whether ByteQuay should push names its tool, which is a question.
-        AgentTurn push = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("Should ByteQuay push the branch with "
+        // Asking whether Shifting should push names its tool, which is a question.
+        AgentTurn push = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("Should Shifting push the branch with "
                         + TaskPublicationBridge.PUSH_TOOL_NAME + "?")))
                 .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
         show(task, push);
@@ -1358,7 +1358,7 @@ class TestAppNoticeService
 
     private static TaskWorktree worktree(TaskId owner)
     {
-        return new TaskWorktree(owner, "workspace", new RepositoryIdentity("owner", "repo"), Path.of("/tmp", owner.toString()), "bytequay/task/" + owner, "a".repeat(40));
+        return new TaskWorktree(owner, "workspace", new RepositoryIdentity("owner", "repo"), Path.of("/tmp", owner.toString()), "shifting/task/" + owner, "a".repeat(40));
     }
 
     private AgentTurn turn()
@@ -1372,7 +1372,7 @@ class TestAppNoticeService
                 .markDeliveryStarted(at).running(new ProviderTurnRef("provider-" + at), Optional.empty());
     }
 
-    /** A turn ByteQuay ran after the user's {@code source} turn, ready and in its own words. */
+    /** A turn Shifting ran after the user's {@code source} turn, ready and in its own words. */
     private AgentTurn followup(AgentTurn source, DevelopmentTurnOrigin.Kind kind, String said, Instant at)
     {
         return AgentTurn.accepted(TurnId.random(), task.id(), kind + "-" + at, SETTINGS, at).withDevelopmentOrigin(new DevelopmentTurnOrigin(kind, source.id()))
@@ -1399,7 +1399,7 @@ class TestAppNoticeService
     private static PullRequest linked(boolean draft, PullRequestDetail.CiStatus checks, String state)
     {
         return new PullRequest(58, "owner/repo", 58, "Fix recovery", "author", "https://github.com/owner/repo/pull/58", NOW, NOW, PullRequest.Origin.AUTHORED,
-                ImmutableList.of(), ImmutableMap.of(), draft, null, null, null, ImmutableList.of(), checks, 0, 0, 0, state, null, null, null, null, null, "bytequay/fix-recovery",
+                ImmutableList.of(), ImmutableMap.of(), draft, null, null, null, ImmutableList.of(), checks, 0, 0, 0, state, null, null, null, null, null, "shifting/fix-recovery",
                 null, null, null, null);
     }
 

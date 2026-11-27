@@ -95,7 +95,7 @@ function pageFromRoute(hash: string): AppPage {
 }
 
 /** Whether the user left Home's Assistant dock open; it opens by default. */
-const DOCK_OPEN_KEY = 'bytequay.assistant.dock-open';
+const DOCK_OPEN_KEY = 'shifting.assistant.dock-open';
 const TASK_COMPOSER = 'textarea[aria-label="Describe a task"]';
 // A page's own composer, never one in a layer over the page or the Assistant's.
 const PAGE_COMPOSER = '.app-shell .agt-compose__input';
@@ -136,11 +136,11 @@ function AppContent() {
   const [browser, setBrowser] = useState<InAppBrowserState>({ tabs: [], activeTabId: null });
   const [browserError, setBrowserError] = useState<string | null>(null);
   const [railVisible, setRailVisible] = useState(() => {
-    try { return localStorage.getItem('bytequay.browser-rail-visible') !== 'false'; }
+    try { return localStorage.getItem('shifting.browser-rail-visible') !== 'false'; }
     catch { return true; }
   });
   const [railExpanded, setRailExpanded] = useState(() => {
-    try { return localStorage.getItem('bytequay.browser-rail-expanded') === 'true'; }
+    try { return localStorage.getItem('shifting.browser-rail-expanded') === 'true'; }
     catch { return false; }
   });
   const [assistantOpen, setAssistantOpen] = useState(false);
@@ -302,7 +302,7 @@ function AppContent() {
     let reading = 0;
     const publish = (prs: PullRequestDto[]) => {
       shown = new Map(prs.map(pr => [pr.id, pr]));
-      window.dispatchEvent(new CustomEvent('bytequay:pr-attention-updated', { detail: prs }));
+      window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', { detail: prs }));
     };
     const stopAttention = window.bridge.onPrAttentionUpdated(update => {
       const read = ++reading;
@@ -782,7 +782,7 @@ function AppContent() {
     } as CSSProperties}>
       <BrowserRail state={browser} expanded={railExpanded} error={browserError}
         onToggle={() => setRailExpanded(value => {
-          try { localStorage.setItem('bytequay.browser-rail-expanded', String(!value)); } catch { /* preference is optional */ }
+          try { localStorage.setItem('shifting.browser-rail-expanded', String(!value)); } catch { /* preference is optional */ }
           return !value;
         })}
         onApp={backToApp}
@@ -800,7 +800,7 @@ function AppContent() {
           googleConnected={Boolean(googleStatus?.snapshot)}
           browserRailVisible={railVisible}
           onToggleBrowserRail={() => setRailVisible(value => {
-            try { localStorage.setItem('bytequay.browser-rail-visible', String(!value)); } catch { /* preference is optional */ }
+            try { localStorage.setItem('shifting.browser-rail-visible', String(!value)); } catch { /* preference is optional */ }
             return !value;
           })}
           canGoBack={navigation.canGoBack}

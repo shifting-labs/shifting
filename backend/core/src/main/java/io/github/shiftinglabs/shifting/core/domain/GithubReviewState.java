@@ -22,7 +22,7 @@ package io.github.shiftinglabs.shifting.core.domain;
  * Centralising the spelling kills the magic strings the PR services
  * compared against and removes the typo risk.
  *
- * <p>Distinct from {@link ReviewVerdict}, which is ByteQuay's <em>outgoing</em>
+ * <p>Distinct from {@link ReviewVerdict}, which is Shifting's <em>outgoing</em>
  * suggested action ({@code APPROVE} / {@code REQUEST_CHANGES} / {@code COMMENT}).
  */
 public final class GithubReviewState

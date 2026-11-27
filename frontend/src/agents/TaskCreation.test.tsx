@@ -52,7 +52,7 @@ const props = {
 
 describe('asking Artifacts from Home', () => {
   const render = (draft: string, onAskArtifacts?: (question: string) => Promise<unknown>) => renderToStaticMarkup(
-    <AgentHomeView {...props} draft={draft} images={[]} onAskArtifacts={onAskArtifacts} repository="bytequay/bytequay" onOpenReview={() => {}} onShowAll={() => {}} />);
+    <AgentHomeView {...props} draft={draft} images={[]} onAskArtifacts={onAskArtifacts} repository="shifting/shifting" onOpenReview={() => {}} onShowAll={() => {}} />);
   const ask = () => Promise.resolve();
 
   it('reads only a leading @artifacts as the question', () => {
@@ -73,7 +73,7 @@ describe('asking Artifacts from Home', () => {
 
 describe.each(['Home', 'Tasks'])('first-message feedback on %s', (surface) => {
   const render = (overrides: Partial<typeof props>) => renderToStaticMarkup(surface === 'Home'
-    ? <AgentHomeView {...props} {...overrides} repository="bytequay/bytequay" onOpenReview={() => {}} onShowAll={() => {}} />
+    ? <AgentHomeView {...props} {...overrides} repository="shifting/shifting" onOpenReview={() => {}} onShowAll={() => {}} />
     : <AgentTaskList {...props} {...overrides} />);
 
   it('colors backport inline without an extra description or changing the message', () => {

@@ -117,7 +117,7 @@ public class ResultDigestService
     }
 
     /**
-     * What a finished turn reports of the work: the agent's own account, or, for a step ByteQuay ran after the user's turn that finished
+     * What a finished turn reports of the work: the agent's own account, or, for a step Shifting ran after the user's turn that finished
      * ready, such as committing or publishing it, that turn's account, since the step's own is about its plumbing. A step that could not
      * finish keeps its own account, which says why.
      */

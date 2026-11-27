@@ -1,4 +1,4 @@
-"""The lab's report on a page: what got worse, what changed against the days before and why, what changed in ByteQuay,
+"""The lab's report on a page: what got worse, what changed against the days before and why, what changed in Shifting,
 where the turn time went, and what moved after the changes you noted. `uv run digest.py` writes the same report to a file."""
 
 import argparse
@@ -20,7 +20,7 @@ FOLDER = arguments.parse_known_args()[0].folder
 st.title("Report")
 dashboard.refresh(*dashboard.arguments())
 st.caption("The report `uv run digest.py` writes, for the days picked here: what got worse, what changed against the days before and why, what changed "
-           "in ByteQuay, where the turn time went, and what moved after the changes you noted.")
+           "in Shifting, where the turn time went, and what moved after the changes you noted.")
 UNREADABLE = f"The saved turn table could not be read. Save it again with {dashboard.SAVE}"
 try:
     TABLE = saved.read(FOLDER, "turns.json")

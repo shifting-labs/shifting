@@ -62,7 +62,7 @@ public record DevelopmentResultReport(boolean readyForDelivery, Optional<String>
     }
 
     /**
-     * Whether the turn waits on the user's answer: its question, or whether ByteQuay should push or close, which names that task tool.
+     * Whether the turn waits on the user's answer: its question, or whether Shifting should push or close, which names that task tool.
      * Holding delivery asks nothing by itself, as when there is nothing to deliver, so no card or queued message waits on it.
      */
     public boolean asks()

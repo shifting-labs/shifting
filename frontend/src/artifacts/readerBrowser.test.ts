@@ -34,12 +34,12 @@ const documents = {
 };
 
 it('wraps long content and reads isolated pages continuously with a section index and independent versions', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'bytequay-artifact-reader-'));
+  const directory = await mkdtemp(join(tmpdir(), 'shifting-artifact-reader-'));
   try {
     await build({ configFile: false, logLevel: 'silent', build: { minify: false, outDir: directory, emptyOutDir: false,
       lib: { entry: resolve('src/artifactView.ts'), formats: ['cjs'], fileName: () => 'artifactView.cjs' }, rollupOptions: { external: ['electron', /^node:/] } } });
     const result = await runBrowserFixture<Record<string, unknown>>({
-      prefix: 'bytequay-reader-', entry: 'src/artifacts/fixtures/artifactsBrowser.tsx', global: 'ArtifactTests', width: 1000, height: 800,
+      prefix: 'shifting-reader-', entry: 'src/artifacts/fixtures/artifactsBrowser.tsx', global: 'ArtifactTests', width: 1000, height: 800,
       beforeReady: `const { ArtifactView } = require(${JSON.stringify(join(directory, 'artifactView.cjs'))});`,
       setup: `const documents = ${JSON.stringify(documents)};
         const target = { workspaceId: 'workspace', artifactId: 'book', pageId: 'first', pages: [
@@ -71,7 +71,7 @@ it('wraps long content and reads isolated pages continuously with a section inde
         const index = await book('[...document.querySelectorAll("#reader-index button")].map(button => button.textContent)');
         const isolated = await page('first', 'window.isolated && typeof window.bridge === "undefined" && typeof require === "undefined"');
         const noParent = await page('second', 'window.isolated');
-        await page('first', 'location.href = "bytequay-artifact://book/workspace/pages/second/"; true');
+        await page('first', 'location.href = "shifting-artifact://book/workspace/pages/second/"; true');
         await sleep(50);
         const refusedSiblingNavigation = !!frame('first');
         const layouts = [];
@@ -92,12 +92,12 @@ it('wraps long content and reads isolated pages continuously with a section inde
         // Index entries jump to heading offsets the pages report after laying out at the new width.
         const heights = () => book('[...document.querySelectorAll("iframe")].map(frame => frame.offsetHeight).join()');
         await until(async () => { const before = await heights(); await sleep(200); return before === await heights(); });
-        if (process.env.BYTEQUAY_ARTIFACT_READER_CAPTURE) {
+        if (process.env.SHIFTING_ARTIFACT_READER_CAPTURE) {
           await book('scrollTo(0,0); document.getElementById("index-toggle").click()');
           for (const theme of ['light', 'dark']) {
             nativeTheme.themeSource = theme;
             await sleep(150);
-            require('node:fs').writeFileSync(process.env.BYTEQUAY_ARTIFACT_READER_CAPTURE + '-' + theme + '.png', (await contents.capturePage()).toPNG());
+            require('node:fs').writeFileSync(process.env.SHIFTING_ARTIFACT_READER_CAPTURE + '-' + theme + '.png', (await contents.capturePage()).toPNG());
           }
           await book('document.getElementById("index-toggle").click()');
           nativeTheme.themeSource = 'light';

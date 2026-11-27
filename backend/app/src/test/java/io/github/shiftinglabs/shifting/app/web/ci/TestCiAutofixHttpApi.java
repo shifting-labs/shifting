@@ -130,7 +130,7 @@ class TestCiAutofixHttpApi
                         .header(AgentController.SESSION_HEADER, SESSION))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.workspaceId").value("workspace-1"))
-                .andExpect(jsonPath("$.repository").value("bytequay/sample"))
+                .andExpect(jsonPath("$.repository").value("shifting/sample"))
                 .andExpect(jsonPath("$.activity").value("PREPARING_AGENT"))
                 .andExpect(jsonPath("$.authorization.maxAttempts").value(3))
                 .andExpect(jsonPath("$.authorization.authorizedAt").exists())
@@ -319,7 +319,7 @@ class TestCiAutofixHttpApi
     {
         CiAutofixRun watching = run().assignAgentTask("task-1", NOW.plusSeconds(1));
 
-        CiAutofixHttpModels.RunResponse response = CiAutofixHttpModels.run(watching, Optional.empty(), Optional.of("bytequay/task/task-1"), false);
+        CiAutofixHttpModels.RunResponse response = CiAutofixHttpModels.run(watching, Optional.empty(), Optional.of("shifting/task/task-1"), false);
 
         assertThat(response.activity()).isEqualTo("WATCHING_CI");
         assertThat(response.attempts()).isEmpty();
@@ -331,10 +331,10 @@ class TestCiAutofixHttpApi
                 CiAutofixRunId.random(),
                 "never-expose-this-key",
                 new Scope(
-                        PullRequestRef.of("bytequay", "sample", 42),
-                        RepoRef.of("bytequay", "sample"),
+                        PullRequestRef.of("shifting", "sample", 42),
+                        RepoRef.of("shifting", "sample"),
                         "workspace-1",
-                        RepoRef.of("bytequay", "sample"),
+                        RepoRef.of("shifting", "sample"),
                         "author",
                         "feature",
                         "main",

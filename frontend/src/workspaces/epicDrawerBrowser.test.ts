@@ -17,7 +17,7 @@ import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
 
 it('reveals, pins and dismisses the Epic drawer at the sidebar edge without moving the page', async () => {
   expect(await runBrowserFixture<boolean>({
-    prefix: 'bytequay-epic-drawer-', entry: 'src/workspaces/fixtures/epicDrawerBrowser.tsx', global: 'EpicDrawerTests',
+    prefix: 'shifting-epic-drawer-', entry: 'src/workspaces/fixtures/epicDrawerBrowser.tsx', global: 'EpicDrawerTests',
     styles: true, charset: true, width: 1180, height: 760,
     preload: `const { contextBridge, ipcRenderer } = require('electron');
       contextBridge.exposeInMainWorld('epicInput', (event) => ipcRenderer.invoke('epic-input', event));`,

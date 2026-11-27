@@ -219,7 +219,7 @@ export default function CircleDialog({ circle, initialName = '', directory, busy
           {contributors === null && <div className="pr-people-picker__empty">Loading cached contributors…</div>}
           {contributors !== null && options.length === 0 && (contributors.length === 0
             ? <div className="cir-picker__empty"><strong>No cached contributors yet</strong>
-              <span>{contributorError ?? 'ByteQuay only searches people it has already seen in your watched repositories. Watch a repository and let it sync, or create the circle now and add people later.'}</span></div>
+              <span>{contributorError ?? 'Shifting only searches people it has already seen in your watched repositories. Watch a repository and let it sync, or create the circle now and add people later.'}</span></div>
             : <div className="cir-picker__empty"><strong>No contributors match “{query}”</strong>
               <span>Search covers usernames and display names of contributors cached across your watched repositories. It doesn’t search {providerName(server)}.</span></div>)}
         </div>

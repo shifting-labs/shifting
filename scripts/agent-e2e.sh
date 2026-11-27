@@ -50,7 +50,7 @@ fi
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 backend_root="$repository_root/backend"
-port="${BYTEQUAY_AGENT_E2E_PORT:-0}"
+port="${SHIFTING_AGENT_E2E_PORT:-0}"
 base_url=""
 temporary_directory="$(mktemp -d)"
 session_token=""
@@ -263,7 +263,7 @@ interactive_session()
     event_stream_open=true
     interactive_started=true
 
-    echo "ByteQuay $provider agent shell"
+    echo "Shifting $provider agent shell"
     echo "Task: $task_id"
     echo "Commands: /events, /backend-log, /help, /quit; Ctrl-C also quits"
     if ! read_turn_events; then
@@ -315,7 +315,7 @@ for command in curl git java jq mvn uuidgen; do
         exit 1
     }
 done
-github_token="${BYTEQUAY_AGENT_E2E_GITHUB_TOKEN:-}"
+github_token="${SHIFTING_AGENT_E2E_GITHUB_TOKEN:-}"
 if [[ -z "$github_token" ]]; then
     IFS= read -rs -p "Read-only GitHub token for $github_repository: " github_token || true
     printf '\n'
@@ -324,19 +324,19 @@ if [[ -z "$github_token" ]]; then
     echo "A read-only GitHub token is required." >&2
     exit 1
 fi
-session_token="bytequay-agent-$(uuidgen | tr '[:upper:]' '[:lower:]')"
+session_token="shifting-agent-$(uuidgen | tr '[:upper:]' '[:lower:]')"
 (
     umask 077
-    printf 'header = "X-ByteQuay-Session: %s"\n' "$session_token" > "$authenticated_curl_config"
+    printf 'header = "X-Shifting-Session: %s"\n' "$session_token" > "$authenticated_curl_config"
 )
 collect_diagnostic_secrets
-codex_executable="${BYTEQUAY_AGENT_E2E_CODEX_EXECUTABLE:-codex}"
+codex_executable="${SHIFTING_AGENT_E2E_CODEX_EXECUTABLE:-codex}"
 codex_enabled=false
-claude_executable="${BYTEQUAY_AGENT_E2E_CLAUDE_EXECUTABLE:-claude}"
+claude_executable="${SHIFTING_AGENT_E2E_CLAUDE_EXECUTABLE:-claude}"
 claude_enabled=false
-# The app's own Codex home, so the shell reuses the login ByteQuay already holds.
-codex_home="${BYTEQUAY_AGENT_E2E_CODEX_HOME:-$HOME/Library/Application Support/ByteQuay/codex-home}"
-claude_home="${BYTEQUAY_AGENT_E2E_CLAUDE_HOME:-$HOME/Library/Application Support/ByteQuay/claude-home}"
+# The app's own Codex home, so the shell reuses the login Shifting already holds.
+codex_home="${SHIFTING_AGENT_E2E_CODEX_HOME:-$HOME/Library/Application Support/Shifting/codex-home}"
+claude_home="${SHIFTING_AGENT_E2E_CLAUDE_HOME:-$HOME/Library/Application Support/Shifting/claude-home}"
 case "$provider" in
     codex)
         codex_executable="$(command -v "$codex_executable")" || {
@@ -359,7 +359,7 @@ MAVEN_OPTS="${MAVEN_OPTS:+$MAVEN_OPTS }--sun-misc-unsafe-memory-access=allow" \
 cp "$backend_root/app/target/shifting-backend.jar" "$temporary_directory/shifting-backend.jar"
 
 (
-    export BYTEQUAY_DESKTOP_SESSION_TOKEN="$session_token"
+    export SHIFTING_DESKTOP_SESSION_TOKEN="$session_token"
     # A scratch user.home moves the backend lock and credential key away from the installed
     # app. HOME stays real, so Claude still finds its login in the macOS keychain.
     exec java --enable-native-access=ALL-UNNAMED -Duser.home="$temporary_directory/home" -jar "$temporary_directory/shifting-backend.jar" \
@@ -370,15 +370,15 @@ cp "$backend_root/app/target/shifting-backend.jar" "$temporary_directory/shiftin
         --spring.datasource.hikari.maximum-pool-size=1 \
         --spring.datasource.hikari.minimum-idle=1 \
         --logging.file.name="$temporary_directory/backend.log" \
-        --bytequay.scheduling.enabled=false \
-        --bytequay.agent.runtime-root="$temporary_directory/runtime" \
-        --bytequay.workspace.root="$workspace_root" \
-        --bytequay.agent.codex-enabled="$codex_enabled" \
-        --bytequay.agent.codex-executable="$codex_executable" \
-        --bytequay.agent.codex-home="$codex_home" \
-        --bytequay.agent.claude-enabled="$claude_enabled" \
-        --bytequay.agent.claude-executable="$claude_executable" \
-        --bytequay.agent.claude-home="$claude_home"
+        --shifting.scheduling.enabled=false \
+        --shifting.agent.runtime-root="$temporary_directory/runtime" \
+        --shifting.workspace.root="$workspace_root" \
+        --shifting.agent.codex-enabled="$codex_enabled" \
+        --shifting.agent.codex-executable="$codex_executable" \
+        --shifting.agent.codex-home="$codex_home" \
+        --shifting.agent.claude-enabled="$claude_enabled" \
+        --shifting.agent.claude-executable="$claude_executable" \
+        --shifting.agent.claude-home="$claude_home"
 ) > "$process_log" 2>&1 &
 backend_pid=$!
 
@@ -446,8 +446,8 @@ if [[ "$readiness" != READY && "$readiness" != DEGRADED ]]; then
     exit 1
 fi
 
-model="${BYTEQUAY_AGENT_E2E_MODEL:-}"
-effort="${BYTEQUAY_AGENT_E2E_EFFORT:-}"
+model="${SHIFTING_AGENT_E2E_MODEL:-}"
+effort="${SHIFTING_AGENT_E2E_EFFORT:-}"
 if [[ -z "$model" ]]; then
     for _ in {1..120}; do
         model_settings="$(curl -q --config "$authenticated_curl_config" -fsS --connect-timeout 2 --max-time 30 \

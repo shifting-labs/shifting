@@ -121,19 +121,19 @@ class TestTaskToolCatalogDevelopment
                 .developments(taskId -> Optional.of(new DevelopmentResultBridge(activeTurn.get(), DevelopmentResultBridge.NAMING_INSTRUCTION, false, false,
                         Optional.of((title, branch) -> {
                             proposed.set(title + " " + branch.orElse("unchanged"));
-                            return "Renamed the task: " + title + ". " + branch.map(value -> "Proposed branch: user/bytequay/" + value + ".").orElse("Kept the current branch.");
+                            return "Renamed the task: " + title + ". " + branch.map(value -> "Proposed branch: user/shifting/" + value + ".").orElse("Kept the current branch.");
                         }))))
                 .build();
         TaskToolCatalog.SessionTools offered = catalog.forSession("task-1", FULL, NO_APPROVALS);
         Tool rename = offered.tools().stream().filter(tool -> tool.name().equals(DevelopmentResultBridge.RENAME_TASK_TOOL_NAME)).findFirst().orElseThrow();
 
         assertThat(rename.call("{\"title\":\"Convert storage time millis\",\"branch\":\"convert-storage-time-millis-to-micro\"}"))
-                .isEqualTo("Renamed the task: Convert storage time millis. Proposed branch: user/bytequay/convert-storage-time-millis-to-micro.");
+                .isEqualTo("Renamed the task: Convert storage time millis. Proposed branch: user/shifting/convert-storage-time-millis-to-micro.");
         assertThat(proposed.get()).isEqualTo("Convert storage time millis convert-storage-time-millis-to-micro");
         assertThat(rename.call("{\"title\":\"Keep the user's branch\"}")).isEqualTo("Renamed the task: Keep the user's branch. Kept the current branch.");
         assertThat(proposed.get()).isEqualTo("Keep the user's branch unchanged");
         for (String invalid : ImmutableList.of("{}", "{\"branch\":\"fix-bug\"}", "{\"title\":\" \"}", "{\"title\":\"%s\"}".formatted("x".repeat(37)),
-                "{\"title\":\"Fix\",\"branch\":\"user/bytequay/fix-bug\"}", "{\"title\":\"Fix\",\"branch\":\"../main\"}",
+                "{\"title\":\"Fix\",\"branch\":\"user/shifting/fix-bug\"}", "{\"title\":\"Fix\",\"branch\":\"../main\"}",
                 "{\"title\":\"Fix\",\"taskId\":\"other\"}", "{\"title\":\"Fix\",\"branch\":\"fix-bug\",\"taskId\":\"other\"}")) {
             assertThatThrownBy(() -> rename.call(invalid)).as(invalid).isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid rename_task arguments");
         }
@@ -146,7 +146,7 @@ class TestTaskToolCatalogDevelopment
     }
 
     @Test
-    void theDraftPullRequestIsPublishedByByteQuayAndARefusalIsReadable()
+    void theDraftPullRequestIsPublishedByShiftingAndARefusalIsReadable()
             throws Exception
     {
         List<String> published = new ArrayList<>();
@@ -154,7 +154,7 @@ class TestTaskToolCatalogDevelopment
                 .developments(taskId -> Optional.of(new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, false, Optional.empty())))
                 .draftPullRequests((taskId, title, body) -> {
                     if (title.equals("Closed window")) {
-                        throw new IllegalStateException("ByteQuay is not requesting a draft pull request for this task right now");
+                        throw new IllegalStateException("Shifting is not requesting a draft pull request for this task right now");
                     }
                     published.add(taskId + "|" + title + "|" + body);
                     return "Pushed abc; created draft pull request https://github.com/owner/repo/pull/7";
@@ -166,7 +166,7 @@ class TestTaskToolCatalogDevelopment
         assertThat(published).containsExactly("task-1|Add a thing|Why it changed");
         // A refusal reaches the agent as readable text.
         assertThatThrownBy(() -> publish.call("{\"title\":\"Closed window\",\"body\":\"Why it changed\"}"))
-                .hasMessage("Publication was refused: ByteQuay is not requesting a draft pull request for this task right now");
+                .hasMessage("Publication was refused: Shifting is not requesting a draft pull request for this task right now");
         for (String input : ImmutableList.of(
                 "{}", "{\"title\":\"Only a title\"}", "{\"body\":\"Only a body\"}",
                 "{\"title\":\"  \",\"body\":\"blank title\"}", "{\"title\":42,\"body\":\"wrong type\"}",

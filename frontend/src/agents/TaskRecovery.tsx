@@ -54,9 +54,9 @@ export function RecoveryCard({ task, turn, working, onStopServer, onMarkFailed }
         </button>
       </div>
       <div className="agt-recovery__body">
-        {automationUnfinished ? 'Automation stopped, but ByteQuay could not verify shutdown of every linked agent.' : oldProcess
-          ? 'ByteQuay could not verify shutdown of this task’s agent from before the restart.'
-          : 'The last turn ended, but ByteQuay could not verify that its agent and tools stopped.'}
+        {automationUnfinished ? 'Automation stopped, but Shifting could not verify shutdown of every linked agent.' : oldProcess
+          ? 'Shifting could not verify shutdown of this task’s agent from before the restart.'
+          : 'The last turn ended, but Shifting could not verify that its agent and tools stopped.'}
         {' Your conversation and files are kept. New messages stay blocked until shutdown is verified. '
           + 'Use Stop to check again; if verification remains blocked, follow the reported diagnostic.'}
         {turn?.terminalReason && <div className="agt-row-meta">{turn.terminalReason}</div>}
@@ -157,7 +157,7 @@ export function ProviderRecoveryCard({
       <div className="agt-recovery__body">
         {input === null
           ? failedTurn
-            ? 'The failed turn has no safely retryable input. Its delivery may be uncertain, so ByteQuay will not offer to resend it.'
+            ? 'The failed turn has no safely retryable input. Its delivery may be uncertain, so Shifting will not offer to resend it.'
             : 'This task cannot start another turn until the provider is ready. No new turn or delivery was created.'
           : keyLane
             ? 'The last turn stopped because this DeepSeek key needs attention. The task and checkout were preserved.'
@@ -166,7 +166,7 @@ export function ProviderRecoveryCard({
           <div className="agt-row-meta">
             <strong>{remedy.title}.</strong>{' '}
             {onSignIn !== undefined && command !== null && readiness === 'AUTHENTICATION_REQUIRED'
-              ? "Signing in here signs ByteQuay's own provider home in, not your personal CLI login."
+              ? "Signing in here signs Shifting's own provider home in, not your personal CLI login."
               : remedy.detail}
           </div>
         )}

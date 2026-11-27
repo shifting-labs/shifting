@@ -165,9 +165,9 @@ class TestReviewCodeService
         WorkspacePaths paths = new WorkspacePaths(directory.resolve("managed").toString());
         repository = paths.repository(WORKSPACE_ID);
         Files.createDirectories(repository);
-        Files.writeString(paths.workspace(WORKSPACE_ID).resolve(".bytequay-workspace"), WORKSPACE_ID + "\n1\n");
+        Files.writeString(paths.workspace(WORKSPACE_ID).resolve(".shifting-workspace"), WORKSPACE_ID + "\n1\n");
         git(repository, "init", "--initial-branch=main");
-        configureUser(repository, "ByteQuay Test", "test@example.invalid");
+        configureUser(repository, "Shifting Test", "test@example.invalid");
         git(repository, "config", "core.hooksPath", "/dev/null");
         git(repository, "remote", "add", "origin", ORIGIN);
         write(repository, MAIN_PATH, "production source\n");
@@ -189,7 +189,7 @@ class TestReviewCodeService
         GitCommandRunner runner = new GitCommandRunner();
         worktrees = new ManagedWorktreeService(paths, workspaceStore, runner, mock(IdeRuntimeService.class));
         TaskId taskId = TaskId.random();
-        worktree = worktrees.provision(new ProvisionWorktreeCommand(taskId, WORKSPACE_ID, RepositoryIdentity.valueOf(REPOSITORY.fullName()), head, "bytequay/task/" + taskId));
+        worktree = worktrees.provision(new ProvisionWorktreeCommand(taskId, WORKSPACE_ID, RepositoryIdentity.valueOf(REPOSITORY.fullName()), head, "shifting/task/" + taskId));
         checkout = worktree.canonicalWorktree();
 
         when(store.findReview(REVIEW_ID)).thenReturn(Optional.of(review(AgentReview.State.OPEN)));
@@ -291,8 +291,8 @@ class TestReviewCodeService
         assertThat(blame.contentHash()).isEqualTo(service.file(service.reviewHost(REVIEW_ID), MAIN_PATH).contentHash().orElseThrow());
         assertThat(blame.spans()).extracting(CodeBlame.Span::line).containsExactly(1, 2, 3);
         assertThat(blame.spans()).extracting(span -> span.commit().matches("0+")).containsExactly(false, true, false);
-        assertThat(blame.spans().getFirst().author()).isEqualTo("ByteQuay Test");
-        assertThat(blame.spans().getLast().author()).isEqualTo("ByteQuay Test");
+        assertThat(blame.spans().getFirst().author()).isEqualTo("Shifting Test");
+        assertThat(blame.spans().getLast().author()).isEqualTo("Shifting Test");
         assertThat(git(checkout, "status", "--porcelain=v1")).isEqualTo(before);
         assertThat(git(checkout, "rev-parse", "HEAD")).isEqualTo(committed);
     }
@@ -1281,7 +1281,7 @@ class TestReviewCodeService
     private static PullRequestDetail pullRequestDetail(String baseRef)
     {
         return new PullRequestDetail(1, REPOSITORY.fullName(), 7, "Task", "https://github.com/owner/repo/pull/7", "open", false, true, "clean", "owner", null, NOW, NOW, null,
-                baseRef, "bytequay/task", "head", "", ImmutableList.of(), ImmutableList.of(), null, ImmutableList.of(), 1, 1, 1, 0, PullRequestDetail.CiStatus.PASSING,
+                baseRef, "shifting/task", "head", "", ImmutableList.of(), ImmutableList.of(), null, ImmutableList.of(), 1, 1, 1, 0, PullRequestDetail.CiStatus.PASSING,
                 ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), true);
     }
 

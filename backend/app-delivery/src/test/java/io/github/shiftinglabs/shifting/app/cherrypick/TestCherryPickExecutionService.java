@@ -222,7 +222,7 @@ class TestCherryPickExecutionService
         assertThat(finished.status()).isEqualTo(Status.FINISHED);
         assertThat(finished.finishReason()).contains(FinishReason.COMPLETED);
         assertThat(finished.items()).allMatch(item -> item.result() == Result.APPLIED);
-        assertThat(finished.workspace().workBranch()).isEqualTo("contributor/bytequay/cherry-pick-main-" + finished.agentTaskId().orElseThrow().substring(0, 8));
+        assertThat(finished.workspace().workBranch()).isEqualTo("contributor/shifting/cherry-pick-main-" + finished.agentTaskId().orElseThrow().substring(0, 8));
 
         assertThat(finished.workspace().worktree()).doesNotExist();
         assertThat(git(clone, "rev-list", "--count", finished.range().initialTargetSha() + ".." + finished.workspace().workBranch()))
@@ -706,7 +706,7 @@ class TestCherryPickExecutionService
 
         assertThat(agent.prompts()).hasSize(1);
         assertThat(agent.prompts().getFirst())
-                .contains("ByteQuay has already committed")
+                .contains("Shifting has already committed")
                 .contains("git commit --fixup=")
                 .contains("Do not run git cherry-pick --continue, --skip, or --abort")
                 .contains("push, use gh or glab, or")
@@ -728,7 +728,7 @@ class TestCherryPickExecutionService
 
         CherryPickExecution finished = runToCompletion(started);
 
-        // ByteQuay cannot tell whether a resolution compiles, so it does not try.
+        // Shifting cannot tell whether a resolution compiles, so it does not try.
         // The agent owns that judgement, and one turn is all this conflict costs.
         assertThat(finished.status()).isEqualTo(Status.FINISHED);
         assertThat(item(finished, conflicting).result()).isEqualTo(Result.APPLIED);
@@ -1054,7 +1054,7 @@ class TestCherryPickExecutionService
 
         CherryPickExecution started = start(base, ImmutableList.of());
         Path worktree = started.workspace().worktree();
-        // Something outside ByteQuay commits into the work branch.
+        // Something outside Shifting commits into the work branch.
         write(worktree, "stray.txt", "stray\n");
         git(worktree, "add", "stray.txt");
         git(worktree, "commit", "--quiet", "-m", "Stray commit");
@@ -1204,7 +1204,7 @@ class TestCherryPickExecutionService
         assertThat(paused.status()).isEqualTo(Status.PAUSED);
         assertThat(paused.pauseReason()).contains(PauseReason.RECONCILIATION_MISMATCH);
         assertThat(paused.summary().orElseThrow()).contains("no cherry-pick origin line");
-        assertThat(agent.prompts().getLast()).contains("ByteQuay rejected the branch the last attempt left");
+        assertThat(agent.prompts().getLast()).contains("Shifting rejected the branch the last attempt left");
         assertThat(agent.turnsStarted()).isEqualTo(2);
     }
 

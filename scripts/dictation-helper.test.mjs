@@ -20,7 +20,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 async function fixture(t) {
-  const root = await mkdtemp(join(tmpdir(), 'bytequay-dictation-helper-test-'));
+  const root = await mkdtemp(join(tmpdir(), 'shifting-dictation-helper-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const script = join(root, 'scripts', 'dictation-helper.mjs');
   const source = join(root, 'frontend', 'dictation', 'Dictate.swift');
@@ -59,7 +59,7 @@ test('builds, reuses the helper, and rebuilds after a source or SDK change', { s
   const { source, target, run, calls } = await fixture(t);
   const built = run();
   assert.equal(built.status, 0, built.stderr);
-  assert.equal(await readFile(join(target, 'bytequay-dictate'), 'utf8'), 'helper');
+  assert.equal(await readFile(join(target, 'shifting-dictate'), 'utf8'), 'helper');
   const cached = run();
   assert.equal(cached.status, 0, cached.stderr);
   assert.match(cached.stdout, /already built/);

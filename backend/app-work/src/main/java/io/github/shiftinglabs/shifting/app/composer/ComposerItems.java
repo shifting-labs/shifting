@@ -47,7 +47,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * The pull requests, issues, Jira tickets and work items a composer's pr:, issue:, jira: and work: lists offer, and what a task's agent is
- * told about the ones a message picked. Everything is read from what ByteQuay stores; no hosting or Jira request is made here.
+ * told about the ones a message picked. Everything is read from what Shifting stores; no hosting or Jira request is made here.
  */
 @Service
 public class ComposerItems
@@ -151,7 +151,7 @@ public class ComposerItems
     }
 
     /**
-     * The message with what ByteQuay has stored for each item it picked: title, link and description. The agent cannot read Jira tickets
+     * The message with what Shifting has stored for each item it picked: title, link and description. The agent cannot read Jira tickets
      * or work items itself, and the user's message keeps only their labels. A message that picked none, or only items no longer stored, is
      * returned as it is.
      */
@@ -161,7 +161,7 @@ public class ComposerItems
         if (described.isEmpty()) {
             return message;
         }
-        return message + "\n\nThe items the message names, as ByteQuay has them stored:\n\n" + String.join("\n\n", described);
+        return message + "\n\nThe items the message names, as Shifting has them stored:\n\n" + String.join("\n\n", described);
     }
 
     private Optional<String> described(String ref)

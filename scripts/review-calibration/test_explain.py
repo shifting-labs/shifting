@@ -60,7 +60,7 @@ class TestCommits(unittest.TestCase):
         self.assertEqual([(subject, paths) for _, subject, paths in found], [("Retry rate limits", ("backend/agent-core/src/main/java/Turns.java",)), ("Shorter review rules", (REVIEW,))])
         self.assertIsNone(explain.commits(date(2026, 1, 8), date(2026, 1, 14), timezone.utc, root))  # the repository is gone: git cannot say
 
-    def test_every_part_of_the_agent_code_is_still_in_bytequay(self):
+    def test_every_part_of_the_agent_code_is_still_in_shifting(self):
         if not (explain.ROOT / "backend").is_dir():
             self.skipTest("the application's source is not beside the lab")
         for name, prefixes in explain.AREAS.items():

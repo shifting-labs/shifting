@@ -1,0 +1,16 @@
+{
+  "phoneKey" : "G2E5UICNuBm/izhiNL1HeMA+WPBHBvZ7l1C2qjpOUoI=",
+  "requestID" : "6f0c43c4-8d0f-4a51-9d64-0b6f3a2f1c11",
+  "sealed" : "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEow06gJmirO5vh14iAJQGPYdbIGl/4AgkiH+zaekqsYOFoI3NtKokyZvDNUmq4+TvzJsCiVNDSC4P5glQkip50GFWZey1qb5YXltzLXdGTze8PSgtmYWXsfiLN7YIymiJlXPZ73RI04Q9p/RugC/ae8QFk4eTntMUkn5wpK0dkTSLZHl7fVyr3SgcW6da298XDxvDQr5U93bh5QRpPSHK9SaLnfMyVKc3HEO4yQd/8UxJBapE1nkG3Ux57UsWY4KklvOGJZWTgrvHM5HD2yGbw/K8TPT5+SdMRwkLf69I9mfU/BdFfN3hVA7ZAUzQNwB+C06uBPpaAsc31uIK778DyUO++ABD6ultj8qCS3aajnOhokqZKhP5qPbxU/HiEA0e1wg=",
+  "signIns" : [ {
+    "provider" : "GITHUB",
+    "serverHost" : "github.com",
+    "login" : "sample-user",
+    "token" : "gho_sampletoken"
+  }, {
+    "provider" : "GITLAB",
+    "serverHost" : "gitlab.example.com",
+    "login" : "sample-user",
+    "token" : "glpat-sample"
+  } ]
+}

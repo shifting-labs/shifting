@@ -85,8 +85,8 @@ import static org.mockito.Mockito.verify;
 class TestDefaultAgentCompletionService
 {
     private static final Instant NOW = Instant.parse("2026-08-16T00:00:00Z");
-    private static final Path WORKTREE = Path.of("/tmp/bytequay-completion-worktree");
-    private static final RepositoryIdentity REPOSITORY = new RepositoryIdentity("bytequay", "sample");
+    private static final Path WORKTREE = Path.of("/tmp/shifting-completion-worktree");
+    private static final RepositoryIdentity REPOSITORY = new RepositoryIdentity("shifting", "sample");
     private static final AgentMetrics METRICS = new AgentMetrics(10, 2, 3, Optional.empty(), Duration.ofSeconds(4));
 
     private final AgentMetricsService metrics = mock(AgentMetricsService.class, invocation -> {
@@ -228,7 +228,7 @@ class TestDefaultAgentCompletionService
     @Test
     void completionAndCleanupUseTheBranchRecoveredWhileTheTaskIsStillIdle()
     {
-        String branch = "user/bytequay/recovered-branch";
+        String branch = "user/shifting/recovered-branch";
         List<AgentTask> preparations = new ArrayList<>();
         idleWorktreePreparation = current -> {
             assertThat(stores.findActive(current.id())).isEmpty();
@@ -256,7 +256,7 @@ class TestDefaultAgentCompletionService
         }
         TaskSessions.TaskSession session = session();
         runtimeRegistry.registerSession(taskId, session);
-        String branch = "user/bytequay/recovered-branch";
+        String branch = "user/shifting/recovered-branch";
         List<AgentTask> preparations = new ArrayList<>();
         idleWorktreePreparation = current -> {
             verify(session, atLeastOnce()).close();
@@ -280,7 +280,7 @@ class TestDefaultAgentCompletionService
     {
         TaskSessions.TaskSession session = session();
         runtimeRegistry.registerSession(taskId, session);
-        String branch = "user/bytequay/recovered-branch";
+        String branch = "user/shifting/recovered-branch";
         idleWorktreePreparation = current -> {
             verify(session, atLeastOnce()).close();
             return stores.update(current.withBranch(branch, NOW));
@@ -953,7 +953,7 @@ class TestDefaultAgentCompletionService
                 "workspace-a",
                 REPOSITORY,
                 WORKTREE.resolve(taskId.toString()),
-                "bytequay/task/" + taskId,
+                "shifting/task/" + taskId,
                 "0123456789012345678901234567890123456789");
         return created(taskId, false, title, TitleSource.USER, AgentLaneId.CODEX_CLI, worktree, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
     }
@@ -1052,7 +1052,7 @@ class TestDefaultAgentCompletionService
     private static TaskResources resources(TaskId taskId)
     {
         // Completion hands these paths to the code graph for index deletion; nothing here touches the disk.
-        Path runtime = Path.of(System.getProperty("java.io.tmpdir"), "bytequay-completion-test", taskId.toString()).toAbsolutePath().normalize();
+        Path runtime = Path.of(System.getProperty("java.io.tmpdir"), "shifting-completion-test", taskId.toString()).toAbsolutePath().normalize();
         return new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), runtime.resolve("provider").resolve("scratch"));
     }
 

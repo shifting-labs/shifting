@@ -75,7 +75,7 @@ export default function Usages({ editors, workspace }: { editors: ICodeEditorSer
         const word = target?.position && start.model.getWordAtPosition(target.position);
         if (target?.type !== MouseTargetType.CONTENT_TEXT || !target.position || !word) return;
         editor.setPosition(target.position);
-        editor.trigger('bytequay', 'editor.action.hideHover', {});
+        editor.trigger('shifting', 'editor.action.hideHover', {});
         setRequest({ id: ++sequence.current, editor, model: start.model, position: target.position, name: word.word, x: event.clientX, y: event.clientY });
       };
       element.addEventListener('mousedown', down, true); element.addEventListener('mouseup', up, true);
@@ -157,7 +157,7 @@ function UsageResults({ request, workspace, onClose }: { request: Request; works
         if (source.token.isCancellationRequested) return;
         if (!elsewhere(found)) { setDeciding(false); return; }
         request.editor.focus();
-        request.editor.trigger('bytequay', 'editor.action.revealDefinition', {});
+        request.editor.trigger('shifting', 'editor.action.revealDefinition', {});
         closeRef.current();
       });
       // The open file answers long before the project search does; the editor's own word-match fallback would list every same-named method.

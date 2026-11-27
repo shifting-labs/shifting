@@ -197,14 +197,14 @@ class TestResultDigestService
         when(details.findPullRequestDetail("owner/repo", 62)).thenReturn(Optional.of(detail(null)));
         when(pullRequests.findById(7)).thenReturn(Optional.of(row("locked")));
         assertThat(service.digest(request(Optional.empty(), Optional.of("owner/repo#62"), Optional.empty())).pull().orElseThrow().state()).isEqualTo("closed");
-        // A pull request ByteQuay never stored has nothing to show, and the host defaults to GitHub without a workspace.
+        // A pull request Shifting never stored has nothing to show, and the host defaults to GitHub without a workspace.
         ResultDigest unknown = service.digest(new ResultDigestService.Request("finished:turn", "gone", Optional.empty(), Optional.of("owner/repo#63"), Optional.empty()));
         assertThat(unknown.pull()).isEmpty();
         assertThat(unknown.host()).isEqualTo("GitHub");
     }
 
     @Test
-    void aStepByteQuayRanAfterTheUsersTurnReportsThatTurnsWork()
+    void aStepShiftingRanAfterTheUsersTurnReportsThatTurnsWork()
     {
         TurnId asked = TurnId.random();
         AgentTurn work = mock(AgentTurn.class, withSettings().mockMaker(INLINE));

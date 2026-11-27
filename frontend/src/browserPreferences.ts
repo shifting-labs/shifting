@@ -14,7 +14,7 @@
 
 export type BrowserDisplayMode = 'zoom' | 'fullscreen';
 
-const DISPLAY_MODE_KEY = 'bytequay.browser-display-mode';
+const DISPLAY_MODE_KEY = 'shifting.browser-display-mode';
 
 export function readBrowserDisplayMode(): BrowserDisplayMode {
   try {

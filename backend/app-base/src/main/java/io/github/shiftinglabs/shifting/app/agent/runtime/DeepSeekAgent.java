@@ -137,7 +137,7 @@ final class DeepSeekAgent
                     .filter(SUPPORTED_MODELS::contains)
                     .collect(toImmutableSet());
             if (listed.isEmpty()) {
-                return status(local, AgentProviderStatus.Readiness.UNSUPPORTED, "This DeepSeek key lists none of ByteQuay's supported models.");
+                return status(local, AgentProviderStatus.Readiness.UNSUPPORTED, "This DeepSeek key lists none of Shifting's supported models.");
             }
             if (model.isPresent() && !listed.contains(model.orElseThrow())) {
                 return status(local, AgentProviderStatus.Readiness.UNSUPPORTED, "This DeepSeek key does not list the selected model " + model.orElseThrow() + ".");

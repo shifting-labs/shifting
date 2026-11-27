@@ -71,7 +71,7 @@ export function DeleteWorkspaceConfirmation({
   return (
     <ConfirmDialog
       key={finalConfirmation ? 'final' : 'disclosure'}
-      title={finalConfirmation ? `Permanently delete ${repositoryName}?` : `Delete ${repositoryName} from ByteQuay?`}
+      title={finalConfirmation ? `Permanently delete ${repositoryName}?` : `Delete ${repositoryName} from Shifting?`}
       confirmLabel={busy ? 'Deleting…' : finalConfirmation ? 'Delete local data' : 'Continue'}
       confirmDisabled={finalConfirmation && confirmation !== repositoryName}
       busy={busy}
@@ -100,7 +100,7 @@ export function DeleteWorkspaceConfirmation({
         </>
       ) : (
         <>
-          <p>Delete all ByteQuay local data for this workspace, including its checkout, worktrees, task history, and settings.</p>
+          <p>Delete all Shifting local data for this workspace, including its checkout, worktrees, task history, and settings.</p>
           <p>To hide it and keep your local data, choose Unwatch instead.</p>
         </>
       )}

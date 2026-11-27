@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The rules ByteQuay ships, so the user meets rules on the first day rather than once their own history can suggest one. Each starts in
+ * The rules Shifting ships, so the user meets rules on the first day rather than once their own history can suggest one. Each starts in
  * Observe, which only records what it would have done. The app owns the text: the user can pause one, move it and activate it, but not
  * edit or remove it, and a later version's text replaces the saved one as the user's own edit would.
  */

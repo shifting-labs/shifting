@@ -1,11 +1,11 @@
-# ByteQuay design
+# Shifting design
 
-ByteQuay is a macOS desktop app for GitHub work and local coding agents. Its
+Shifting is a macOS desktop app for GitHub work and local coding agents. Its
 purpose is to keep repository context, implementation, review, and delivery in
 one workspace, so people can spend more time understanding and deciding.
 
 As agents write more code, keeping up with the details and judging the next
-change can become harder. ByteQuay lets agents build and guide while the person
+change can become harder. Shifting lets agents build and guide while the person
 chooses how deeply to explore. Any part of the work can become a discussion:
 understand the change and its assumptions, then merge with confidence.
 
@@ -95,7 +95,7 @@ phone cannot reach are not available on the phone.
 
 Remote access is enabled and paired separately for each Mac. Setup presents a
 six-digit code on the Mac for entry on the iPhone. A new verified phone request
-opens a ByteQuay approval popup even outside Settings, naming the phone and Mac
+opens a Shifting approval popup even outside Settings, naming the phone and Mac
 and offering approval or deferral. Settings retains the pending request as a
 fallback. Completed pairings reconnect without entering another code; adding a
 Mac requires its own one-time setup. Long invitation payloads and device
@@ -109,10 +109,10 @@ copies already downloaded by another device. Names can change without changing
 a computer's identity. Windows and Linux hosts are outside this companion's
 approved scope.
 
-Sync is opt-in through the user's private CloudKit database in ByteQuay's app
+Sync is opt-in through the user's private CloudKit database in Shifting's app
 container. The iPhone and paired Macs use the same iCloud account; users do not
 operate a separate cloud service. The synced content is a bounded view of local
-work and explicit commands. A Mac must be running ByteQuay and able to receive
+work and explicit commands. A Mac must be running Shifting and able to receive
 the request to execute it. The phone distinguishes unsent input, cloud delivery,
 Mac acceptance, and the operation's outcome. Cached views show their freshness;
 remote control does not promise immediate delivery or execution while a Mac is
@@ -138,14 +138,14 @@ continues to apply.
 
 ## Git hosting direction
 
-GitLab support keeps one ByteQuay workspace, review and work-item
+GitLab support keeps one Shifting workspace, review and work-item
 experience across GitHub, GitLab.com and company-operated GitLab servers. A
 workspace identifies its hosting connection. Its request page uses the provider's
 familiar pull-request or merge-request wording, while Work items retains Local,
 hosting issues and connected Jira sources. A combined global list is not required
 to add another provider.
 
-Local work, private reviews and agent tasks belong to ByteQuay. Connecting a
+Local work, private reviews and agent tasks belong to Shifting. Connecting a
 provider supplies remote context and explicitly authorized delivery operations;
 it does not create a separate task system. Shared screens disclose unavailable
 capabilities, incomplete data and partially completed writes. The
@@ -161,14 +161,14 @@ Repositories, source requests, tasks, commits, and pull requests should be easy
 to move between. A conversation and its code belong to the same work. Switching
 views should preserve useful context and unfinished input.
 
-New work created by ByteQuay starts as a private local work item, including agent
+New work created by Shifting starts as a private local work item, including agent
 follow-ups, Epic subtasks, and confirmed specification findings. GitHub issues and
 Jira tickets share its workspace view and agent reading tools. Starting development
 keeps the description, source, accepted criteria, and attempts connected. Publishing
 a local item to GitHub or Jira is a separate explicit action and preserves its local
 identity; delivering a pull request does not require publishing the item.
 
-Epics are ByteQuay's local planning groups. A user or agent can mark a local work
+Epics are Shifting's local planning groups. A user or agent can mark a local work
 item as an Epic and assign related work to it. A GitHub issue or Jira ticket can
 also provide an Epic's context; its classification and work membership remain
 local and do not change the remote issue, ticket, or hierarchy.
@@ -228,11 +228,11 @@ what was done on their behalf. Actions whose remote outcome is uncertain remain
 visible and are not silently retried.
 
 Built-in rules make the concept visible from the first day rather than after a
-month of history. They cover what ByteQuay already does unasked, Today's picks,
+month of history. They cover what Shifting already does unasked, Today's picks,
 reading what people ask, Decide for me and quiet finishes, and rule files that
 start by only watching: preparing reviews, starting on assigned issues,
 merging when ready and handing chores to a pull request's task. Each can be
-turned off. ByteQuay owns their text, so a user
+turned off. Shifting owns their text, so a user
 changes what one does by writing their own rule.
 
 Rules leave the user's growth to them. Where the user is growing, a rule that

@@ -204,8 +204,8 @@ class TestTaskDiscussionService
                 true,
                 "Released task",
                 AgentLaneId.CLAUDE_CLI,
-                new RepositoryIdentity("bytequay", "sample"),
-                Path.of("/tmp/bytequay-discussions").resolve(TASK.toString()),
+                new RepositoryIdentity("shifting", "sample"),
+                Path.of("/tmp/shifting-discussions").resolve(TASK.toString()),
                 new AgentTaskDefaults(Optional.of("opus"), Optional.empty(), AgentPermissionPolicy.AUTO),
                 NOW);
     }
@@ -218,9 +218,9 @@ class TestTaskDiscussionService
                 "Discussable task",
                 TitleSource.USER,
                 AgentLaneId.CLAUDE_CLI,
-                new TaskWorktree(TASK, "w1", new RepositoryIdentity("bytequay", "sample"),
-                        Path.of("/tmp/bytequay-discussions").resolve(TASK.toString()),
-                        "bytequay/task/" + TASK, "a".repeat(40)),
+                new TaskWorktree(TASK, "w1", new RepositoryIdentity("shifting", "sample"),
+                        Path.of("/tmp/shifting-discussions").resolve(TASK.toString()),
+                        "shifting/task/" + TASK, "a".repeat(40)),
                 new AgentTaskDefaults(Optional.of("opus"), Optional.empty(), AgentPermissionPolicy.AUTO),
                 NOW);
     }

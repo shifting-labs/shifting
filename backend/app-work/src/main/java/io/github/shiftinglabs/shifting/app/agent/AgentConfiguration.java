@@ -123,14 +123,14 @@ public class AgentConfiguration
     }
 
     @Bean
-    @ConditionalOnProperty(name = "bytequay.agent.codex-enabled", havingValue = "true")
+    @ConditionalOnProperty(name = "shifting.agent.codex-enabled", havingValue = "true")
     public CliLane codexLane(AgentProperties properties)
     {
         return new CliLane(AgentLaneId.CODEX_CLI, "Codex", _ -> LaneAgents.codex(properties, properties.codexHome()).build());
     }
 
     @Bean
-    @ConditionalOnProperty(name = "bytequay.agent.claude-enabled", havingValue = "true")
+    @ConditionalOnProperty(name = "shifting.agent.claude-enabled", havingValue = "true")
     public CliLane claudeLane(AgentProperties properties)
     {
         return new CliLane(AgentLaneId.CLAUDE_CLI, "Claude Code", setup -> LaneAgents.claude(properties, properties.claudeHome(), setup).build());
@@ -138,8 +138,8 @@ public class AgentConfiguration
 
     @Bean
     @ConditionalOnClass(name = LaneAgents.ANTIGRAVITY_BUILDER)
-    @ConditionalOnProperty(name = "bytequay.agent.antigravity-enabled", havingValue = "true")
-    public CliLane antigravityLane(AgentProperties properties, @Value("${bytequay.agent.antigravity-executable:}") String executable)
+    @ConditionalOnProperty(name = "shifting.agent.antigravity-enabled", havingValue = "true")
+    public CliLane antigravityLane(AgentProperties properties, @Value("${shifting.agent.antigravity-executable:}") String executable)
     {
         return new CliLane(AgentLaneId.ANTIGRAVITY_CLI, "Antigravity", _ -> LaneAgents.antigravity(properties, executable));
     }
@@ -154,7 +154,7 @@ public class AgentConfiguration
 
     @Bean(destroyMethod = "close")
     public AgentRuntimeRegistry agentRuntimeRegistry(AgentTaskStore taskStore, ObjectProvider<DevelopmentCiOwnership> ciOwnership, AgentReviewStore reviews,
-            @Value("${bytequay.agent.codex-process-reuse:true}") boolean processReuse)
+            @Value("${shifting.agent.codex-process-reuse:true}") boolean processReuse)
     {
         // A review run moves through several turns; a developer turn started between two of them would fail the next one.
         return new AgentRuntimeRegistry(taskStore, task -> ciOwnership.getObject().requireSourceAdmission(task), task -> reviews.findReviewByTask(task.id().toString())
@@ -184,7 +184,7 @@ public class AgentConfiguration
     @Bean(destroyMethod = "shutdownNow")
     public ScheduledExecutorService agentApprovalScheduler()
     {
-        return Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("bytequay-agent-approval").factory());
+        return Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("shifting-agent-approval").factory());
     }
 
     @Bean

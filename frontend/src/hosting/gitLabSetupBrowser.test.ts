@@ -16,5 +16,5 @@ import { testBrowserScenarios } from '../fixtures/browserScenarios';
 testBrowserScenarios([{
   name: 'manages GitLab accounts, watches projects and selects workspace accounts in Chromium',
   expected: 18, timeout: 60_000,
-  fixture: { prefix: 'bytequay-gitlab-setup-', entry: 'src/hosting/fixtures/gitLabSetupBrowser.tsx', global: 'GitLabSetupTests', styles: true },
+  fixture: { prefix: 'shifting-gitlab-setup-', entry: 'src/hosting/fixtures/gitLabSetupBrowser.tsx', global: 'GitLabSetupTests', styles: true },
 }]);

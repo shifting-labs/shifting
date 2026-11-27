@@ -37,7 +37,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * What last changed on each cached ticket, found by comparing every refreshed ticket with the one it
- * replaces. A refresh that moved a ticket's update time without changing anything ByteQuay saves is
+ * replaces. A refresh that moved a ticket's update time without changing anything Shifting saves is
  * most likely a comment, which the scheduled refresh then reads.
  */
 public class JiraActivityLog

@@ -342,7 +342,7 @@ final class ReviewContextReader
         catch (IllegalArgumentException failure) {
             throw new ReviewInvalidRequestException("history: " + bounded(Optional.ofNullable(failure.getMessage()).orElse("source unavailable"), 500));
         }
-        String provenance = "BYTEQUAY_READ selected " + sourceKind + " history; repository=" + call.review().repo() + "; number=" + number
+        String provenance = "SHIFTING_READ selected " + sourceKind + " history; repository=" + call.review().repo() + "; number=" + number
                 + "; observedState=" + read.state() + "; contentHash=" + read.contentHash() + "; readAt=" + read.readAt()
                 + "; truncated=" + read.truncated() + "; refreshFailed=" + read.refreshFailed() + "; " + read.provenance() + "; claims and applicability remain unverified.";
         // The read ran outside the review lock; a turn stopped or replaced meanwhile must not retain it.
@@ -679,7 +679,7 @@ final class ReviewContextReader
 
     private String pullRequestProvenance(ReviewToolCall call, int number, SelectedPullRequestReader.Read read)
     {
-        String provenance = "Selected pull request " + call.review().repo() + "#" + number + " read by ByteQuay at " + now()
+        String provenance = "Selected pull request " + call.review().repo() + "#" + number + " read by Shifting at " + now()
                 + "; sourceUpdatedAt=" + read.detail().updatedAt() + "; rowUpdatedAt=" + read.rowUpdatedAt().map(Instant::toString).orElse("unknown")
                 + "; cacheUpdatedAt=" + read.cacheUpdatedAt().map(Instant::toString).orElse("unknown")
                 + "; observedHeadSha=" + read.observedHeadSha().orElse("unknown")
@@ -703,7 +703,7 @@ final class ReviewContextReader
         }
         HostedIssuePreview preview = issues.preview(call.review().workspaceId(), number);
         ObjectNode node = issueNode(call, number, preview, "hosting-selected-preview",
-                "Remote " + (preview.pullRequest() ? "pull request" : "issue") + " selected preview read by ByteQuay at " + now());
+                "Remote " + (preview.pullRequest() ? "pull request" : "issue") + " selected preview read by Shifting at " + now());
         node.set("activity", objectMapper.createObjectNode().put("missing", true).put("completeness", "unavailable")
                 .put("note", "The selected issue preview does not include activity"));
         return node;

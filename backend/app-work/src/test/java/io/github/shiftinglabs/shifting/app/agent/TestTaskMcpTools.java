@@ -168,7 +168,7 @@ class TestTaskMcpTools
     {
         TaskId id = TaskId.random();
         TaskWorktree tree = new TaskWorktree(id, WORKSPACE, new RepositoryIdentity("owner", "repo"),
-                Path.of("/tmp", id.toString()), "bytequay/task/" + id, "a".repeat(40));
+                Path.of("/tmp", id.toString()), "shifting/task/" + id, "a".repeat(40));
         return AgentTask.created(id, true, Optional.empty(), "Task", TitleSource.USER, new AgentLaneId(lane), tree,
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO).withMcpServerIds(SELECTED), Instant.EPOCH);
     }

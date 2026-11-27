@@ -46,8 +46,8 @@ export async function mountPreview(settings = false) {
     mail: [
       { id: 'mail-one', threadId: 'thread-one', subject: 'Design review for next week', from: 'Maya <maya@example.com>', to: 'alex@example.com', date: 'Fri, 9 Oct 2026 09:15:00 +0800', snippet: 'Could we review the calendar integration on Monday?', body: 'Hi Alex,\n\nCould we review the calendar integration on Monday?\n\nThe agenda should show our saved events even when we’re offline. Please bring your notes on sign-in and permissions.\n\nThanks,\nMaya', unread: true },
       { id: 'mail-two', threadId: 'thread-two', subject: 'Release checklist', from: 'Sam <sam@example.com>', to: 'alex@example.com', date: 'Thu, 8 Oct 2026 16:20:00 +0800', snippet: 'The latest build is ready for review.', body: '<script>window.googleInjected = true</script><img src="https://example.test/tracker.png">Review notes', unread: false },
-      { id: 'mail-three', threadId: 'thread-three', subject: 'Re: [bytequay/bytequay] Fix flaky sign-in test (PR #42)', from: 'Maya <notifications@github.com>', to: '"bytequay/bytequay" <bytequay@noreply.github.com>', date: 'Thu, 8 Oct 2026 11:05:00 +0800', snippet: '@maya commented on this pull request.',
-        body: '@maya commented on this pull request.\n\n\n\nIn src/signIn.ts:\n\n>     }\n\n+  await settle();\n-  await sleep(500);\n\nSame cause as #40.\n\n- Wait for sign-in to finish before checking the account.\n- Keep the same signature.\n\n-Callers do not change.\n\n-- \nReply to this email directly or view it on GitHub:\nhttps://github.com/bytequay/bytequay/pull/42#discussion_r1\nYou are receiving this because you are subscribed to this thread.\n\nMessage ID: <bytequay/bytequay/pull/42/review/1@github.com>', unread: false },
+      { id: 'mail-three', threadId: 'thread-three', subject: 'Re: [shifting/shifting] Fix flaky sign-in test (PR #42)', from: 'Maya <notifications@github.com>', to: '"shifting/shifting" <shifting@noreply.github.com>', date: 'Thu, 8 Oct 2026 11:05:00 +0800', snippet: '@maya commented on this pull request.',
+        body: '@maya commented on this pull request.\n\n\n\nIn src/signIn.ts:\n\n>     }\n\n+  await settle();\n-  await sleep(500);\n\nSame cause as #40.\n\n- Wait for sign-in to finish before checking the account.\n- Keep the same signature.\n\n-Callers do not change.\n\n-- \nReply to this email directly or view it on GitHub:\nhttps://github.com/shifting/shifting/pull/42#discussion_r1\nYou are receiving this because you are subscribed to this thread.\n\nMessage ID: <shifting/shifting/pull/42/review/1@github.com>', unread: false },
     ],
     calendars: [{ id: 'primary', summary: 'Personal' }], calendarId: 'primary', timeMin: at(0, 0), timeMax: at(7, 0), calendarSavedAt: '2026-10-09T02:00:00Z',
     events: [
@@ -198,7 +198,7 @@ export async function run() {
       await mountPreview();
       const item = document.querySelectorAll<HTMLButtonElement>('.google-mail__item')[2];
       assert(item.querySelector('.google-mail__subject')?.textContent === 'Fix flaky sign-in test', 'The list drops the repository and PR from the subject');
-      assert(item.querySelector('.google-labels')?.textContent === 'bytequay/bytequay#42', 'They become labels');
+      assert(item.querySelector('.google-labels')?.textContent === 'shifting/shifting#42', 'They become labels');
       item.click(); await settle();
       assert(document.querySelector('.google-notice__head')?.textContent?.includes('@maya') === true, 'The card names who acted');
       assert(document.querySelector('.google-quote__file')?.textContent === 'src/signIn.ts', 'The quoted diff names its file');
@@ -209,9 +209,9 @@ export async function run() {
       const code = document.querySelector('.google-quote code');
       assert(code !== null && getComputedStyle(code).whiteSpace === 'pre', 'Code keeps its indentation');
       button('#40').click(); button('View on GitHub').click(); await settle();
-      assert(browserOpened[0] === 'https://github.com/bytequay/bytequay/issues/40' && browserOpened[1] === 'https://github.com/bytequay/bytequay/pull/42#discussion_r1' && opened.length === 0, 'Unwatched links open in the internal browser');
-      button('to bytequay/bytequay').click(); await settle();
-      assert(document.querySelector('.google-reader__details')?.textContent?.includes('<bytequay/bytequay/pull/42/review/1@github.com>') === true, 'Details show the message ID');
+      assert(browserOpened[0] === 'https://github.com/shifting/shifting/issues/40' && browserOpened[1] === 'https://github.com/shifting/shifting/pull/42#discussion_r1' && opened.length === 0, 'Unwatched links open in the internal browser');
+      button('to shifting/shifting').click(); await settle();
+      assert(document.querySelector('.google-reader__details')?.textContent?.includes('<shifting/shifting/pull/42/review/1@github.com>') === true, 'Details show the message ID');
       const press = (target: Element) => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true, cancelable: true }));
       press(document.querySelector('[aria-label="Search Gmail"]') ?? document.body); await settle();
       assert(document.querySelector('[aria-label="Reply to email"]') === null, 'Typing r in a field is only typing');
@@ -220,10 +220,10 @@ export async function run() {
     },
     async 'opens mail PR numbers and URLs in the watched repository zoom'() {
       await mountPreview();
-      window.bridge.listWorkspaces = async () => [{ id: 'workspace-1', monitoredOwner: 'ByteQuay', monitoredRepo: 'ByteQuay' }] as Awaited<ReturnType<Bridge['listWorkspaces']>>;
+      window.bridge.listWorkspaces = async () => [{ id: 'workspace-1', monitoredOwner: 'Shifting', monitoredRepo: 'Shifting' }] as Awaited<ReturnType<Bridge['listWorkspaces']>>;
       const message = status.snapshot?.mail[2];
       assert(message !== undefined, 'GitHub notification exists');
-      message.body = '#42 entered the merge queue. See (https://github.com/bytequay/bytequay/pull/43#discussion_r1).';
+      message.body = '#42 entered the merge queue. See (https://github.com/shifting/shifting/pull/43#discussion_r1).';
       window.dispatchEvent(new Event(GOOGLE_CHANGED)); await settle(); await settle();
       document.querySelectorAll<HTMLButtonElement>('.google-mail__item')[2].click(); await settle();
       const targets: ZoomedReference[] = [];
@@ -233,15 +233,15 @@ export async function run() {
         const number = document.querySelector<HTMLButtonElement>('.google-notice__body .google-link');
         assert(number?.textContent === '#42', 'The notification number is clickable');
         number?.click(); await settle();
-        button('https://github.com/bytequay/bytequay/pull/43#discussion_r1').click(); await settle();
+        button('https://github.com/shifting/shifting/pull/43#discussion_r1').click(); await settle();
         document.querySelector<HTMLButtonElement>('.google-reader__body > .google-labels button')?.click(); await settle();
         button('View on GitHub').click(); await settle();
-        assert(targets.length === 4 && targets.every(target => target.kind === 'pull' && target.repo === 'bytequay/bytequay'), 'Every entry point opens a PR zoom');
+        assert(targets.length === 4 && targets.every(target => target.kind === 'pull' && target.repo === 'shifting/shifting'), 'Every entry point opens a PR zoom');
         assert(targets[0].kind === 'pull' && targets[0].number === 42 && targets[1].kind === 'pull' && targets[1].number === 43, 'Numbers resolve to the intended PR');
         assert(opened.length === 0 && browserOpened.length === 0, 'Watched PRs stay in the native view');
         window.bridge.listWorkspaces = async () => [];
         number?.click(); await settle();
-        assert(browserOpened[0] === 'https://github.com/bytequay/bytequay/pull/42', 'Unwatched PR number uses the internal browser');
+        assert(browserOpened[0] === 'https://github.com/shifting/shifting/pull/42', 'Unwatched PR number uses the internal browser');
         window.bridge.openInAppBrowser = async () => { throw new Error('Browser unavailable'); };
         number?.click(); await settle();
         assert(document.querySelector('[role="alert"]')?.textContent?.includes('Browser unavailable'), 'Navigation failures remain visible');

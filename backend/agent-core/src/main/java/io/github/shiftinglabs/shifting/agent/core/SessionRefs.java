@@ -20,7 +20,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentSessionRef;
 import static com.google.common.base.Preconditions.checkArgument;
 
 /**
- * Turns a saved conversation into the agent API's {@link SessionRef} and back. ByteQuay saves the lane, the conversation's
+ * Turns a saved conversation into the agent API's {@link SessionRef} and back. Shifting saves the lane, the conversation's
  * contract version and the provider's value; the agent API names the same conversation by its provider and
  * {@code "<contract version>:<provider value>"}.
  */

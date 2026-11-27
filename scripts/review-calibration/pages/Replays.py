@@ -1,4 +1,4 @@
-"""The lab's Replays page: how each model and effort reviewed the same merged pull requests, read from ByteQuay's replays."""
+"""The lab's Replays page: how each model and effort reviewed the same merged pull requests, read from Shifting's replays."""
 
 import sqlite3
 
@@ -14,16 +14,16 @@ MONEY = st.column_config.NumberColumn(format="$%.2f")
 dashboard.start_page()
 DATABASE = dashboard.arguments()[2]
 st.title("Replays")
-st.caption("How each model and effort reviewed the same merged pull requests. Start a replay on ByteQuay's Memory page with the Review model you want to try, "
+st.caption("How each model and effort reviewed the same merged pull requests. Start a replay on Shifting's Memory page with the Review model you want to try, "
            "then change the model and replay the same pull request again. Each replay reviews once with repository memory and once without. This page reads "
-           "ByteQuay's database each time it opens.")
+           "Shifting's database each time it opens.")
 try:
     RUNS = replays.runs(DATABASE)
 except (OSError, sqlite3.Error, KeyError, TypeError, ValueError) as error:
-    st.warning(f"ByteQuay's replays could not be read: {error}")
+    st.warning(f"Shifting's replays could not be read: {error}")
     st.stop()
 if not RUNS:
-    st.info("No replay yet. Start one on ByteQuay's Memory page, under Replays.")
+    st.info("No replay yet. Start one on Shifting's Memory page, under Replays.")
     st.stop()
 NUMBERS = {row["number"]: f"#{row['number']} {row['title']}" for row in RUNS}
 PICKED = st.multiselect("Pull requests", list(NUMBERS), default=list(NUMBERS), format_func=NUMBERS.get, key="pulls")
@@ -32,7 +32,7 @@ CHOSEN = [row for row in RUNS if row["number"] in PICKED]
 st.subheader("By setup")
 st.caption("The average finished review of each setup over the pull requests picked above. Setups compare fairly only when each ran the same pull requests. "
            "Investigate is the first turn; check is validation and any evidence follow-ups. A comment counts as raised when a selected finding sits within "
-           f"{replays.NEAR_LINES} lines of it, whatever the finding says, unless you marked it otherwise in ByteQuay, so read the findings before trusting the count.")
+           f"{replays.NEAR_LINES} lines of it, whatever the finding says, unless you marked it otherwise in Shifting, so read the findings before trusting the count.")
 st.dataframe(replays.by_setup(CHOSEN), hide_index=True,
              column_config={"minutes": NUMBER, "investigate": NUMBER, "check": NUMBER, "output tokens": WHOLE, "tool calls": WHOLE, "cost": MONEY})
 

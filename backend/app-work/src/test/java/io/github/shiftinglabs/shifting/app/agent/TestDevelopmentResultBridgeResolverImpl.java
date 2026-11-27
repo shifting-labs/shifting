@@ -135,7 +135,7 @@ class TestDevelopmentResultBridgeResolverImpl
 
         AgentTask review = task(true, Optional.of(AUTOMATION));
         accept(review, Optional.of(AUTOMATION));
-        when(reviews.findReviewByTask(review.id().toString())).thenReturn(Optional.of(pullRequestReview("review", "workspace", "bytequay/sample", 1,
+        when(reviews.findReviewByTask(review.id().toString())).thenReturn(Optional.of(pullRequestReview("review", "workspace", "shifting/sample", 1,
                 review.id().toString(), review.createdAt())));
         assertThat(resolver.resolve(review.id().toString())).isEmpty();
     }
@@ -158,7 +158,7 @@ class TestDevelopmentResultBridgeResolverImpl
     {
         AgentTask task = created(
                 TaskId.random(), Optional.of("workspace"), interactive, "Development", new AgentLaneId("codex"),
-                new RepositoryIdentity("bytequay", "sample"), Path.of("/tmp/development-worktree"),
+                new RepositoryIdentity("shifting", "sample"), Path.of("/tmp/development-worktree"),
                 new AgentTaskDefaults(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO, Optional.empty(), automation), Instant.now());
         when(tasks.find(task.id())).thenReturn(Optional.of(task));
         return task;

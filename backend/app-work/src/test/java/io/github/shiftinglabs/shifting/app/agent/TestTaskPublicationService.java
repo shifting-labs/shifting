@@ -100,7 +100,7 @@ class TestTaskPublicationService
     private static final String BASE = "a".repeat(40);
     private static final String HEAD = "b".repeat(40);
     private static final String OLD = "c".repeat(40);
-    private static final String BRANCH = "contributor/bytequay/fix-ordering";
+    private static final String BRANCH = "contributor/shifting/fix-ordering";
     private static final String WHERE = "contributor/repo:" + BRANCH;
     private static final RepoRef HEAD_REPOSITORY = RepoRef.of("contributor", "repo");
     private static final RepoRef BASE_REPOSITORY = RepoRef.of("owner", "repo");

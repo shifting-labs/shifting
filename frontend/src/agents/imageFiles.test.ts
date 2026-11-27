@@ -23,7 +23,7 @@ it('rejects a selection over the remaining image count before opening files', as
 });
 
 it('accepts an image at the byte limit and refuses a larger one', async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'bytequay-images-'));
+  const directory = await mkdtemp(path.join(tmpdir(), 'shifting-images-'));
   try {
     const image = path.join(directory, 'screenshot.PNG');
     await writeFile(image, 'image');

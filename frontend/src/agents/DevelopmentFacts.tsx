@@ -14,7 +14,7 @@
 
 import type { AgentTurnDto } from '../types';
 
-/** Refining the summary needs no head: its one line says what ByteQuay asked for. */
+/** Refining the summary needs no head: its one line says what Shifting asked for. */
 export function refineSummaryRequest(turn: AgentTurnDto | null | undefined): string | null {
   return turn?.developmentOrigin?.kind === 'REFINE_SUMMARY'
     ? 'Refresh the change intention and commit explanations from the current code and commit history.' : null;
@@ -33,7 +33,7 @@ export function developmentTurnRequest(turn: AgentTurnDto | null | undefined) {
 }
 
 /**
- * ByteQuay's create-PR request is an instruction for the agent, not words the person wrote, so the
+ * Shifting's create-PR request is an instruction for the agent, not words the person wrote, so the
  * transcript shows the action instead of the prompt. Both the accepted automation and the panel
  * button now start the same backend-built turn, so its trusted origin is the only thing read here.
  * Publishing into a pull request that is already open opens nothing, so that turn says Update. The

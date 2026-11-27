@@ -109,9 +109,9 @@ import static org.mockito.Mockito.when;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "server.shutdown=immediate",
-                "bytequay.agent.desktop-session-token=test-session",
-                "bytequay.agent.runtime-root=${java.io.tmpdir}/bytequay-agent-http-${random.uuid}",
-                "bytequay.workspace.root=${java.io.tmpdir}/bytequay-agent-workspace-${random.uuid}"
+                "shifting.agent.desktop-session-token=test-session",
+                "shifting.agent.runtime-root=${java.io.tmpdir}/shifting-agent-http-${random.uuid}",
+                "shifting.workspace.root=${java.io.tmpdir}/shifting-agent-workspace-${random.uuid}"
         })
 @Import(AbstractTestAgentHttpApi.DeterministicLane.class)
 abstract class AbstractTestAgentHttpApi
@@ -152,7 +152,7 @@ abstract class AbstractTestAgentHttpApi
     }
 
     protected static final String SESSION_TOKEN = "test-session";
-    protected static final String REPOSITORY = "bytequay/agent-e2e";
+    protected static final String REPOSITORY = "shifting/agent-e2e";
     private static final String ORIGIN = "https://github.com/" + REPOSITORY + ".git";
     protected static final AtomicLong NEXT_REPOSITORY_ID = new AtomicLong(10_000);
 
@@ -258,9 +258,9 @@ abstract class AbstractTestAgentHttpApi
         long repositoryId = NEXT_REPOSITORY_ID.incrementAndGet();
         repository = workspacePaths.repository(workspaceId);
         Files.createDirectories(repository);
-        Files.writeString(workspacePaths.workspace(workspaceId).resolve(".bytequay-workspace"), workspaceId + "\n" + repositoryId + "\n");
+        Files.writeString(workspacePaths.workspace(workspaceId).resolve(".shifting-workspace"), workspaceId + "\n" + repositoryId + "\n");
         run("git", "init", "-b", "main", repository.toString());
-        configureUser(repository, "ByteQuay Test", "test@bytequay.local");
+        configureUser(repository, "Shifting Test", "test@shifting.local");
         Files.writeString(repository.resolve("README.md"), "agent e2e\n");
         run("git", "-C", repository.toString(), "add", "README.md");
         run("git", "-C", repository.toString(), "commit", "-m", "Initial commit");
@@ -268,7 +268,7 @@ abstract class AbstractTestAgentHttpApi
         run("git", "-C", repository.toString(), "update-ref", "refs/remotes/origin/main", "HEAD");
 
         Instant now = Instant.now();
-        RepoRef selected = RepoRef.of("bytequay", "agent-e2e");
+        RepoRef selected = RepoRef.of("shifting", "agent-e2e");
         useWorkspaceHosting(new Workspace(
                 workspaceId,
                 "Agent HTTP test",

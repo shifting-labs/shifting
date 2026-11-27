@@ -264,7 +264,7 @@ public final class DefaultProcessSupervisor
     {
         if (marker.descendantTrackingIncomplete() && !marker.workFinished()
                 && bootSessionId.isPresent() && marker.recoveryBootSessionId().equals(bootSessionId)) {
-            detail += ". Recovery is recorded for this boot. Restart your Mac, then reopen ByteQuay to finish recovery. Your task and worktree are kept";
+            detail += ". Recovery is recorded for this boot. Restart your Mac, then reopen Shifting to finish recovery. Your task and worktree are kept";
         }
         return result(marker, OwnedProcessRecovery.Outcome.UNVERIFIABLE, detail);
     }
@@ -581,7 +581,7 @@ public final class DefaultProcessSupervisor
                                 "-p",
                                 "-c",
                                 LAUNCHER_SCRIPT,
-                                "bytequay-launch",
+                                "shifting-launch",
                                 store.gateFile(launchId()).toString(),
                                 store.identityFile(launchId()).toString(),
                                 executable);

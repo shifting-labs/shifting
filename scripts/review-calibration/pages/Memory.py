@@ -1,4 +1,4 @@
-"""The lab's Memory page: whether the memories ByteQuay gives a turn are used, from the table `uv run memory.py --save`
+"""The lab's Memory page: whether the memories Shifting gives a turn are used, from the table `uv run memory.py --save`
 keeps."""
 
 import monitor
@@ -23,8 +23,8 @@ CHOSEN = arguments.parse_known_args()[0]
 FOLDER = CHOSEN.folder
 st.title("Memory")
 dashboard.refresh(*dashboard.arguments())
-st.caption("Whether the memories ByteQuay gives a turn are used. A turn of a repository with memories is given them at the start, and a review finding names "
-           "the memories it relied on. A memory given many times and never cited costs every turn and helps none: rewrite it or remove it on the Memory page of ByteQuay.")
+st.caption("Whether the memories Shifting gives a turn are used. A turn of a repository with memories is given them at the start, and a review finding names "
+           "the memories it relied on. A memory given many times and never cited costs every turn and helps none: rewrite it or remove it on the Memory page of Shifting.")
 try:
     MADE = saved.read(FOLDER, memory.FILE)
 except (OSError, ValueError):
@@ -38,7 +38,7 @@ try:
     TITLES = memory.titles(CHOSEN.database)
 except (OSError, sqlite3.Error):
     TITLES = {}
-    st.caption("ByteQuay's database could not be read, so memories are shown by their ids.")
+    st.caption("Shifting's database could not be read, so memories are shown by their ids.")
 MEMORIES, TURNS = MADE["memories"], MADE["turns"]
 NEVER = [one for one in MEMORIES if one["given"] and not one["cited"]]
 with st.container(horizontal=True):

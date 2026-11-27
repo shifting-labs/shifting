@@ -27,7 +27,7 @@ import static java.util.Objects.requireNonNull;
 public final class RoutedGitCommandRunner
         extends GitCommandRunner
 {
-    public static final String ROUTE_CONFIG = "bytequay.testRemoteRoute";
+    public static final String ROUTE_CONFIG = "shifting.testRemoteRoute";
 
     public static String route(Path target, String sourceUrl)
     {

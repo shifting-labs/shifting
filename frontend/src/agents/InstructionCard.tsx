@@ -50,7 +50,7 @@ export type Instruction = {
 };
 
 /**
- * Every instruction ByteQuay or the person sent the agent, as one quiet row: what it asks for and
+ * Every instruction Shifting or the person sent the agent, as one quiet row: what it asks for and
  * about what. The row unfolds to the exact prompt the agent received, with anything the request
  * carries (its private card, attachments) above it.
  */

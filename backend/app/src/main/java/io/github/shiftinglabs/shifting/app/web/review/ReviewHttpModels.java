@@ -78,7 +78,7 @@ final class ReviewHttpModels
                 projection.queuedInputIds(),
                 projection.queuePause(),
                 projection.pendingApprovals(),
-                projection.byteQuayTurnIds(),
+                projection.shiftingTurnIds(),
                 projection.draft().map(ReviewHttpModels::draft),
                 // AgentReviewService.listedPullRequests versions these fields for the list.
                 projection.pullRequest().map(pullRequest -> new PullRequestResponse(pullRequest.title(), pullRequest.state(), pullRequest.draft(), pullRequest.htmlUrl())),
@@ -226,7 +226,7 @@ final class ReviewHttpModels
             List<String> queuedInputIds,
             Optional<String> queuePause,
             int pendingApprovals,
-            List<String> byteQuayTurnIds,
+            List<String> shiftingTurnIds,
             Optional<DraftResponse> draft,
             Optional<PullRequestResponse> pullRequest,
             Optional<WorktreeSyncView> worktreeSync,

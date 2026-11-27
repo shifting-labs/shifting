@@ -617,7 +617,7 @@ function PublishWorkItem({ workspace, item, onChanged, onClose }: { workspace: W
         <MarkdownBody body={item.acceptanceCriteria || 'No description.'} repository={`${workspace.monitoredOwner}/${workspace.monitoredRepo}`} />
       </div>
       {already && <p>This item already has a {source === 'JIRA' ? 'Jira' : provider} source.</p>}
-      {pending && <p role="alert">The previous publication may have succeeded. Find the existing issue or ticket and link it below; ByteQuay will not create another copy.</p>}
+      {pending && <p role="alert">The previous publication may have succeeded. Find the existing issue or ticket and link it below; Shifting will not create another copy.</p>}
       {error && <div className="issues-error" role="alert">{error}</div>}
       <div className="pr-description-editor__actions work-items__publish-actions">
         <button type="button" className="is-primary" disabled={busy || already || pending || (source === 'JIRA' && !type)} onClick={() => void publish(false)}>

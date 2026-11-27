@@ -54,10 +54,10 @@ class TestHealthPage(unittest.TestCase):
         self.assertTrue((self.folder / app_logs.FILE).is_file())
         rows = page.dataframe[0].value
         self.assertIn("Agent statistics", rows["component"].tolist())
-        self.assertFalse((self.folder / "bytequay-055.db").exists())
+        self.assertFalse((self.folder / "shifting.db").exists())
 
     def test_analyze_now_reads_new_logs_on_each_click_and_updates_the_visible_findings(self):
-        database(self.folder / "bytequay-055.db")
+        database(self.folder / "shifting.db")
         source = self.folder / "logs" / "backend.log"
         source.parent.mkdir()
         now = datetime.now(timezone.utc).timestamp()
@@ -102,7 +102,7 @@ class TestHealthPage(unittest.TestCase):
         page = self.page()
         self.assertEqual(list(page.exception), [])
         self.assertIn("Attention needed", [row.value for row in page.warning])
-        self.assertEqual([button.label for button in page.get("link_button")], ["Investigate in ByteQuay"])
+        self.assertEqual([button.label for button in page.get("link_button")], ["Investigate in Shifting"])
         self.assertIn("What the lab saw", page.code[0].value)
         self.assertIn("Verify with the same workload", page.code[0].value)
         self.assertIn("Errors in analyzed 24 hours", [tile.label for tile in page.metric])

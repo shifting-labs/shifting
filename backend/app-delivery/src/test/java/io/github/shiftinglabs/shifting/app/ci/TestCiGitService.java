@@ -378,7 +378,7 @@ class TestCiGitService
         git(root, "init", "--bare", fork.toString());
         git(root, "init", "--bare", upstream.toString());
         git(root, "init", "-b", HEAD_REF, worktree.toString());
-        configureUser(worktree, "ByteQuay Test", "bytequay@example.com");
+        configureUser(worktree, "Shifting Test", "shifting@example.com");
         git(worktree, "remote", "add", "origin", REMOTE_URL);
         git(worktree, "remote", "add", "upstream", "https://github.com/upstream/project.git");
         git(worktree, "config", RoutedGitCommandRunner.ROUTE_CONFIG, RoutedGitCommandRunner.route(root, "https://github.com/"));
@@ -659,7 +659,7 @@ class TestCiGitService
         Files.createDirectories(root);
         git(root, "init", "--bare", remote.toString());
         git(root, "init", "-b", HEAD_REF, worktree.toString());
-        configureUser(worktree, "ByteQuay Test", "bytequay@example.com");
+        configureUser(worktree, "Shifting Test", "shifting@example.com");
         git(worktree, "remote", "add", "origin", REMOTE_URL);
         git(worktree, "config", RoutedGitCommandRunner.ROUTE_CONFIG, RoutedGitCommandRunner.route(remote, REMOTE_URL));
 
@@ -678,7 +678,7 @@ class TestCiGitService
             throws IOException
     {
         Path publisher = fixture.remote().getParent().resolve("publisher");
-        git(fixture.remote().getParent(), "clone", "--branch", "main", "--config", "user.name=ByteQuay Test", "--config", "user.email=bytequay@example.com",
+        git(fixture.remote().getParent(), "clone", "--branch", "main", "--config", "user.name=Shifting Test", "--config", "user.email=shifting@example.com",
                 fixture.remote().toString(), publisher.toString());
         write(publisher.resolve("base-next.txt"), "new base\n");
         commit(publisher, "Advance base");
@@ -688,7 +688,7 @@ class TestCiGitService
 
     private static SynchronizeCiBaseCommand synchronize(Repository fixture, String baseSha)
     {
-        return new SynchronizeCiBaseCommand(WORKSPACE_ID, fixture.worktree(), REPOSITORY, HEAD_REF, "origin", REPOSITORY, WEB_BASE, "main", baseSha, "bytequay/ci-base/test-run");
+        return new SynchronizeCiBaseCommand(WORKSPACE_ID, fixture.worktree(), REPOSITORY, HEAD_REF, "origin", REPOSITORY, WEB_BASE, "main", baseSha, "shifting/ci-base/test-run");
     }
 
     private static CiWorktreeRange inspect(Repository fixture)

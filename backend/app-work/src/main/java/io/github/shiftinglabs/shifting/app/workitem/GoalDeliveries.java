@@ -92,7 +92,7 @@ public class GoalDeliveries
         this.executor = requireNonNull(executor, "executor is null");
     }
 
-    /** Merges that happened while ByteQuay was stopped are recorded once it starts. */
+    /** Merges that happened while Shifting was stopped are recorded once it starts. */
     @EventListener(ApplicationReadyEvent.class)
     public void restore()
     {
@@ -204,7 +204,7 @@ public class GoalDeliveries
         }
     }
 
-    /** A pull request's stored detail, when ByteQuay holds one. */
+    /** A pull request's stored detail, when Shifting holds one. */
     private Optional<StoredPrDetail> stored(String key)
     {
         GoalReferenceReader.NumberedKey pull = GoalReferenceReader.NumberedKey.parse(key);

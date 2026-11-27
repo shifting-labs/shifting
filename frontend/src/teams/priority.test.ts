@@ -22,7 +22,7 @@ import type { PullRequestDto } from '../types';
 import { jiraAttentionItems } from '../jira/attention';
 import { jiraIssue } from '../jira/fixtures/jira';
 
-const circles: TeamCircle[] = [{ id: 'one', name: 'Maintainers', description: '', avatar: { color: 'gray', shape: 'square' }, repositories: ['BYTEQUAY/APP'], members: [{ remoteId: 1, login: 'Alice', name: 'Alice', avatarUrl: '' }] }];
+const circles: TeamCircle[] = [{ id: 'one', name: 'Maintainers', description: '', avatar: { color: 'gray', shape: 'square' }, repositories: ['SHIFTING/APP'], members: [{ remoteId: 1, login: 'Alice', name: 'Alice', avatarUrl: '' }] }];
 const GITHUB = { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' } as const;
 const teams = (scoped: TeamCircle[], accountLogin = 'riley'): TeamDirectory[] => [{ accountId: 1, accountLogin, server: GITHUB, circles: scoped }];
 const directories = teams(circles);
@@ -54,10 +54,10 @@ describe('private team priority', () => {
       server: { provider: 'GITLAB', webBaseUrl: 'https://gitlab.example.com', apiBaseUrl: 'https://gitlab.example.com/api/v4' } }];
     expect(teamAttentionMatch(item(1), gitlab)).toBeNull();
     const merge = item(1);
-    merge.pr = { ...merge.pr, htmlUrl: 'https://gitlab.example.com/bytequay/app/-/merge_requests/1' };
+    merge.pr = { ...merge.pr, htmlUrl: 'https://gitlab.example.com/shifting/app/-/merge_requests/1' };
     expect(teamAttentionMatch(merge, directories)).toBeNull();
     expect(teamAttentionMatch(merge, [...directories, ...gitlab])?.member.login).toBe('Alice');
-    const issue: AttentionItem = { ...item(2), type: 'issue', kind: 'assigned', pr: null, htmlUrl: 'https://gitlab.example.com/bytequay/app/-/issues/2' };
+    const issue: AttentionItem = { ...item(2), type: 'issue', kind: 'assigned', pr: null, htmlUrl: 'https://gitlab.example.com/shifting/app/-/issues/2' };
     expect(circleNeeds([issue], directories)).toEqual([]);
     expect(circleNeeds([issue], gitlab).map(need => need.action)).toEqual(['assigned']);
   });
@@ -71,7 +71,7 @@ describe('private team priority', () => {
   });
 
   it('orders overlapping circles the same and preserves source and Team-only filters', () => {
-    const issue: AttentionItem = { ...item(7), type: 'issue', kind: 'assigned', pr: null, htmlUrl: 'https://github.com/bytequay/app/issues/7' };
+    const issue: AttentionItem = { ...item(7), type: 'issue', kind: 'assigned', pr: null, htmlUrl: 'https://github.com/shifting/app/issues/7' };
     const live = [item(1, 'bob'), item(2), item(3), item(4), issue];
     const overlapping = { ...preference, directories: teams([...circles, { ...circles[0], id: 'two' }]) };
     expect(attentionCards(live, 'all', 4, overlapping, NOW)).toEqual(attentionCards(live, 'all', 4, preference, NOW));
@@ -85,7 +85,7 @@ describe('private team priority', () => {
     const issue: AttentionItem = { ...item(2, 'bob', '2026-09-28T14:00:00Z'), type: 'issue', pr: null };
     const [ticket] = jiraAttentionItems([{ ...jiraIssue, updatedAt: '2026-09-28T13:00:00Z' }]);
     const task = taskAttentionItem({ ...previewTask('workspace', '1'), updatedAt: '2026-09-28T12:00:00Z' }, null,
-      { id: 'workspace', name: '', repository: 'bytequay/app' });
+      { id: 'workspace', name: '', repository: 'shifting/app' });
     const oldApproval = { ...task, key: 'old-task', kind: 'approval' as const, updatedAt: '2026-09-01T00:00:00Z' };
     const oldTeam = item(3, 'alice', '2026-09-01T00:00:00Z');
     const selected = attentionCards([oldTeam, oldApproval, task, ticket, issue, newest], 'all', 6, preference, NOW);
@@ -110,8 +110,8 @@ describe('circle Needs you', () => {
     const updated = { ...item(2), kind: 'updated' as const };
     const recommit = { ...item(3), kind: 'commits' as const };
     const stranger = item(4, 'bob');
-    const issue: AttentionItem = { ...pullRequestItem(pr({ id: 5, number: 5, author: 'alice' })), type: 'issue', kind: 'assigned', pr: null, repo: 'bytequay/app',
-      htmlUrl: 'https://github.com/bytequay/app/issues/5' };
+    const issue: AttentionItem = { ...pullRequestItem(pr({ id: 5, number: 5, author: 'alice' })), type: 'issue', kind: 'assigned', pr: null, repo: 'shifting/app',
+      htmlUrl: 'https://github.com/shifting/app/issues/5' };
     const needs = circleNeeds([review, updated, recommit, stranger, issue], directories);
     expect(needs.map(need => [need.item.number, need.action])).toEqual([[1, 'review'], [3, 'review'], [5, 'assigned']]);
     expect(needs[0].match.member.login).toBe('Alice');

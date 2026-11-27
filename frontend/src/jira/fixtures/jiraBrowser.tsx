@@ -455,12 +455,12 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       choose(select('Workspace'), 'workspace'); await settle(); assignmentFails = true; assignButton().click();
       await until(() => assignment()?.textContent?.includes('Workspace assignment failed') ?? false);
       assert(select('Workspace').value === 'workspace' && issue.workspace === null && !assignButton().disabled, 'Failed save retains the selected workspace for retry');
-      assignButton().click(); await until(() => assignment() === null && button('Change ByteQuay workspace: Repository', pane).textContent?.includes('Repository') === true);
+      assignButton().click(); await until(() => assignment() === null && button('Change Shifting workspace: Repository', pane).textContent?.includes('Repository') === true);
       assert(document.querySelector('.jira-card[aria-label^="ENG-1007:"] .jira-workspace')?.textContent?.includes('Repository') ?? false, 'Assignment also updates the ticket card');
-      button('Change ByteQuay workspace: Repository', pane).click(); await until(() => assignment() !== null && !select('Workspace').disabled);
+      button('Change Shifting workspace: Repository', pane).click(); await until(() => assignment() !== null && !select('Workspace').disabled);
       assert(select('Workspace').value === 'workspace' && assignButton().disabled, 'Existing assignment is selected and unchanged submission is disabled');
       choose(select('Workspace'), 'other-workspace'); await settle(); assignButton().click();
-      await until(() => assignment() === null && button('Change ByteQuay workspace: Connectors', pane).textContent?.includes('Connectors') === true);
+      await until(() => assignment() === null && button('Change Shifting workspace: Connectors', pane).textContent?.includes('Connectors') === true);
       assert((issue as JiraIssue).workspace?.id === 'other-workspace' && reply.value === 'Keep my unsent reply.', 'Changing workspace preserves the ticket and comment draft');
       assert(calls.filter(call => call.name === 'assign').map(call => call.args[1]).join('|') === 'workspace|workspace|other-workspace', 'Only explicit assignment submissions save the chosen workspace');
       assert(!issue.isEpic && taskRequest === null && calls.every(call => call.name === 'assign' || (call.name === 'issues' && call.args[1] !== true)), 'Local assignment creates no Epic, task, Jira write or remote board refresh');
@@ -473,8 +473,8 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       assert(assignButton().disabled && select('Workspace').value === '', 'No workspace cannot produce an assignment');
       button('Close workspace assignment').click(); await until(() => document.querySelector('.jira-assignment') === null);
       issue = { ...issue, workspace: { id: 'workspace', name: 'Repository' }, task: { id: 'task', workspaceId: 'workspace' } };
-      button('Refresh ticket').click(); await until(() => document.querySelector('.jira-side__bytequay')?.textContent?.includes('Set by the linked development task.') ?? false);
-      const fields = element('.jira-side__bytequay', document, 'ByteQuay fields exist');
+      button('Refresh ticket').click(); await until(() => document.querySelector('.jira-side__shifting')?.textContent?.includes('Set by the linked development task.') ?? false);
+      const fields = element('.jira-side__shifting', document, 'Shifting fields exist');
       assert(fields.textContent?.includes('Workspace') && fields.textContent.includes('Repository'), 'Linked workspace remains visible in Details');
       assert(fields.querySelector('.jira-field-button') === null && !calls.some(call => call.name === 'assign'), 'A linked development task owns its read-only workspace');
       await until(() => fields.querySelector('.jira-task-line')?.textContent === 'PR #42· open', 'Details name the linked task and its pull request');
@@ -482,7 +482,7 @@ export async function run(richDescription: string): Promise<{ name: string; erro
     async 'unlinks a ticket task and starts a fresh attempt while preserving its workspace'() {
       await mountPreview();
       issue = { ...issue, workspace: { id: 'workspace', name: 'Repository' }, task: { id: 'unfinished-task', workspaceId: 'workspace' } };
-      button('Refresh ticket').click(); await until(() => document.querySelector('.jira-side__bytequay')?.textContent?.includes('Set by the linked development task.') ?? false);
+      button('Refresh ticket').click(); await until(() => document.querySelector('.jira-side__shifting')?.textContent?.includes('Set by the linked development task.') ?? false);
       const pane = element('.jira-detail', document, 'Details exist');
       const unlink = window.bridge.unlinkJiraTask;
       window.bridge.unlinkJiraTask = async () => { throw new Error('Task link changed; refresh before unlinking'); };
@@ -533,7 +533,7 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       choose(select('Workspace'), 'workspace'); await settle(); assignButton().click(); await until(() => document.querySelector('.agt-compose textarea') !== null);
       assert(calls.find(call => call.name === 'assign')?.args[1] === 'workspace', 'Explicit workspace assignment is persisted before composer opens');
       button('Close development').click(); await until(() => document.querySelector('.agt-compose') === null);
-      assert(pane.querySelector('[aria-label="Change ByteQuay workspace: Repository"]') !== null && document.querySelector('.jira-card .jira-workspace')?.textContent?.includes('Repository'), 'Composer cancellation retains workspace on detail and card');
+      assert(pane.querySelector('[aria-label="Change Shifting workspace: Repository"]') !== null && document.querySelector('.jira-card .jira-workspace')?.textContent?.includes('Repository'), 'Composer cancellation retains workspace on detail and card');
       button('Start development', pane).click(); await until(() => document.querySelector('.agt-compose textarea') !== null);
       assert(document.querySelector('dialog[aria-label^="Assign workspace"]') === null && calls.filter(call => call.name === 'assign').length === 1, 'Later development reuses the assigned workspace');
       assert(document.querySelector('.agt-issue-attachment strong')?.textContent === 'ENG-1007', 'Source stays above composer');
@@ -958,7 +958,7 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       assert(calls.find(call => call.name === 'comment')?.args[0] === improved, 'Send publishes the rewritten draft');
 
       issue = { ...issue, workspace: { id: 'workspace', name: 'Repository' } };
-      button('Refresh ticket').click(); await until(() => document.querySelector('[aria-label="Change ByteQuay workspace: Repository"]') !== null);
+      button('Refresh ticket').click(); await until(() => document.querySelector('[aria-label="Change Shifting workspace: Repository"]') !== null);
       button('Reply to Sam Rivera').click(); await settle();
       const replyForm = document.querySelector<HTMLFormElement>('.jira-reply-form'); const reply = replyForm?.querySelector('textarea');
       assert(replyForm != null && reply != null, 'Reply editor exists');

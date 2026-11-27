@@ -141,7 +141,7 @@ class TestDevelopmentFollowupCoordinator
             turns, turnStore, git, pending::add, ci, hosting, dispatch, clock, branches, reviewFixes, connections, replacements, jira, helper);
     private final TaskId taskId = TaskId.random();
     private final TaskWorktree worktree = new TaskWorktree(taskId, "workspace", new RepositoryIdentity("owner", "repo"),
-            Path.of("/tmp", taskId.toString()), "bytequay/task/" + taskId, BASE);
+            Path.of("/tmp", taskId.toString()), "shifting/task/" + taskId, BASE);
     private DevelopmentPublicationRoute route = new DevelopmentPublicationRoute(GITHUB_SERVER, new RepoRef("owner", "repo"), new RepoRef("owner", "repo"),
             "https://github.com/owner/repo.git", "origin", "main", BASE, worktree.generatedBranch(), Optional.empty());
     private AgentTask task = created(taskId, true, "Develop", TitleSource.USER, AgentLaneId.CODEX_CLI, worktree,
@@ -1106,7 +1106,7 @@ class TestDevelopmentFollowupCoordinator
         assertThat(commit).contains("accepted Auto commit setting", "only the completed task changes", "Verify ownership, branch and HEAD",
                 "stop and report any mismatch", "Preserve existing commits", "never amend, rebase, reset, or change branches",
                 "Do not discard changes", "Exclude ignored build output and credentials", "local validation limitations", "Do not push or create a pull request",
-                "readyForDelivery=false with a question", "ByteQuay controls later stages using accepted automation settings");
+                "readyForDelivery=false with a question", "Shifting controls later stages using accepted automation settings");
         assertThat(publication).contains("accepted Auto draft PR setting", "single publication of the verified revision", "Recheck branch, exact HEAD",
                 "clean staged/unstaged/untracked status (excluding ignored build output)", "no open Git operation", "Stop and report any mismatch",
                 "exactly once with title and body as tool input", "never write a body file", "its own lease", "draft PR creation or existing PR update",
@@ -1131,7 +1131,7 @@ class TestDevelopmentFollowupCoordinator
     }
 
     @Test
-    void publishIsRefusedWhenByteQuayIsNotRequestingADraftPullRequest()
+    void publishIsRefusedWhenShiftingIsNotRequestingADraftPullRequest()
     {
         assertThatThrownBy(() -> coordinator.publishDraftPullRequest(taskId.toString(), "Title", "Body"))
                 .hasMessageContaining("not requesting a draft pull request");
@@ -1338,7 +1338,7 @@ class TestDevelopmentFollowupCoordinator
     void publishesTheRenamedBranchWithoutLosingTheStartingRevision()
     {
         prepare(local(BASE, false), local(HEAD, false), DRAFT_ONLY, true);
-        TaskWorktree renamed = task.withBranch("owner/bytequay/convert-storage-time-millis-to-micro", NOW).taskWorktree().orElseThrow();
+        TaskWorktree renamed = task.withBranch("owner/shifting/convert-storage-time-millis-to-micro", NOW).taskWorktree().orElseThrow();
         when(branches.prepare(task)).thenAnswer(ignored -> {
             coordinator.branchRenamed(taskId, worktree, renamed);
             return task.withBranch(renamed.generatedBranch(), NOW);
@@ -1375,7 +1375,7 @@ class TestDevelopmentFollowupCoordinator
             history.set(history.size() - 1, noReport);
             outcome = new DevelopmentTurnCompletion(task, noReport, true, Optional.empty());
         }
-        TaskWorktree renamed = task.withBranch("owner/bytequay/name-the-investigation", NOW).taskWorktree().orElseThrow();
+        TaskWorktree renamed = task.withBranch("owner/shifting/name-the-investigation", NOW).taskWorktree().orElseThrow();
         when(branches.prepare(task)).thenAnswer(ignored -> {
             coordinator.branchRenamed(taskId, worktree, renamed);
             return task.withBranch(renamed.generatedBranch(), NOW);
@@ -1408,7 +1408,7 @@ class TestDevelopmentFollowupCoordinator
         history.set(0, source);
         outcome = new DevelopmentTurnCompletion(task, source, true, Optional.empty());
         when(turns.ownsDevelopmentContinuation(taskId, source.id())).thenReturn(true);
-        TaskWorktree renamed = task.withBranch("owner/bytequay/name-the-investigation", NOW).taskWorktree().orElseThrow();
+        TaskWorktree renamed = task.withBranch("owner/shifting/name-the-investigation", NOW).taskWorktree().orElseThrow();
         route = route.withHeadBranch(renamed.generatedBranch());
         when(git.inspectLocal(renamed, route)).thenReturn(local(BASE, false));
         when(git.inspectPublication(worktree, originalRoute)).thenThrow(new IllegalStateException("Task worktree is on another branch"));
@@ -1608,7 +1608,7 @@ class TestDevelopmentFollowupCoordinator
         String prompt = DevelopmentFollowupCoordinator.publicationPrompt(new DevelopmentBaseline(worktree, route, local(BASE, false)),
                 local(HEAD, false), Optional.of(pr(BASE, true)), true);
         assertThat(prompt).contains(DevelopmentResultBridge.PUBLISH_TOOL_NAME, "already tracks this branch",
-                "ByteQuay owns the push and the pull request", "never read or ask for credentials");
+                "Shifting owns the push and the pull request", "never read or ask for credentials");
         assertThat(prompt).contains("Never run git push, a gh or glab command");
         assertThat(prompt).doesNotContain("--force-with-lease", "pr create", "--body-file");
     }
@@ -1738,7 +1738,7 @@ class TestDevelopmentFollowupCoordinator
     {
         doAnswer(ignored -> {
             // The generated turn is the active one while the agent works, which is when it may call
-            // ByteQuay's tools; it settles only once that work is done.
+            // Shifting's tools; it settles only once that work is done.
             AgentTurn active = AgentTurn.accepted(TurnId.random(), taskId, "generated-" + kind, source.settings().orElseThrow(), NOW)
                     .withDevelopmentOrigin(origin(kind))
                     .markDeliveryStarted(NOW).running(new ProviderTurnRef("generated-" + kind), Optional.empty());

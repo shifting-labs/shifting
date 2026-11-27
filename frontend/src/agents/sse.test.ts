@@ -271,7 +271,7 @@ describe('a renderer consuming the bridge', () => {
     expect(pushes.map((event) => event.sequence)).toEqual([1, 2]);
     // Nothing the renderer touched carries a base URL, a port, or the session header.
     const seen = JSON.stringify({ bridgeKeys: Object.keys(bridge), pushes });
-    expect(seen).not.toContain('X-ByteQuay-Session');
+    expect(seen).not.toContain('X-Shifting-Session');
     expect(seen).not.toContain('127.0.0.1');
   });
 });

@@ -28,7 +28,7 @@ final class LauncherExitWatch
 
     static void watchLauncher()
     {
-        long launcherPid = Long.getLong("bytequay.launcher-pid", 0);
+        long launcherPid = Long.getLong("shifting.launcher-pid", 0);
         if (launcherPid == 0) {
             return;
         }

@@ -109,7 +109,7 @@ class TestSqliteCiAutofixStore
     static void configureDatabase(DynamicPropertyRegistry registry)
     {
         // Match production startup: create fresh tables and their unique indexes through schema update.
-        registerSqliteProperties(registry, newDatabaseUrl("bytequay-ci-autofix-store-") + "?foreign_keys=ON", "update");
+        registerSqliteProperties(registry, newDatabaseUrl("shifting-ci-autofix-store-") + "?foreign_keys=ON", "update");
     }
 
     @ParameterizedTest
@@ -276,7 +276,7 @@ class TestSqliteCiAutofixStore
         assertThat(store.findByActiveBranch(first.scope().workspaceId(), "upstream/sample", "feature")).isEmpty();
         assertThat(entityManager.createQuery("select r.forkRepositoryOwner from CiAutofixRunEntity r where r.id = :id", String.class)
                 .setParameter("id", first.id().toString()).getSingleResult()).isEqualTo("author");
-        assertThat(first.scope().physicalRepository()).isEqualTo(RepoRef.of("bytequay", "physical"));
+        assertThat(first.scope().physicalRepository()).isEqualTo(RepoRef.of("shifting", "physical"));
         assertThatThrownBy(() -> store.insert(newRun("same-fork-head", "feature", PullRequestRef.of("another-upstream", "sample", 2), fork, NOW)))
                 .isInstanceOf(CiAutofixConflictException.class);
     }
@@ -386,8 +386,8 @@ class TestSqliteCiAutofixStore
         CiAutofixRun prototype = newRun("owned", "owned-feature", NOW);
         Scope scope = prototype.scope();
         TaskId parent = TaskId.random();
-        TaskWorktree checkout = new TaskWorktree(parent, scope.workspaceId(), new RepositoryIdentity("bytequay", "physical"), Path.of("/tmp/ci-store").resolve(parent.toString()),
-                "bytequay/task/" + parent, HEAD);
+        TaskWorktree checkout = new TaskWorktree(parent, scope.workspaceId(), new RepositoryIdentity("shifting", "physical"), Path.of("/tmp/ci-store").resolve(parent.toString()),
+                "shifting/task/" + parent, HEAD);
         TaskId repair = TaskId.random();
         taskStore.insert(created(parent, true, "Development", TitleSource.USER, AgentLaneId.CODEX_CLI, checkout, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW));
         taskStore.insert(created(repair, false, "CI Autofix", TitleSource.USER, AgentLaneId.CODEX_CLI, checkout,
@@ -399,11 +399,11 @@ class TestSqliteCiAutofixStore
         store.insert(owned);
         CiAutofixRun standalone = newRun("standalone", "standalone-feature", NOW.plusSeconds(1));
         store.insert(standalone);
-        BranchRebase rebase = rebases.createOrGet(BranchRebase.create(BranchRebaseId.random(), "owned-rebase", repair.toString(), RepoRef.of("bytequay", "physical"),
+        BranchRebase rebase = rebases.createOrGet(BranchRebase.create(BranchRebaseId.random(), "owned-rebase", repair.toString(), RepoRef.of("shifting", "physical"),
                 checkout.canonicalWorktree(), "owned-feature", "main", HEAD, BASE, NOW));
 
         assertThat(store.listByParentTaskId(parent.toString())).containsExactly(owned);
-        assertThat(store.findByActiveBranch(scope.workspaceId(), "BYTEQUAY/SAMPLE", "owned-feature")).contains(owned);
+        assertThat(store.findByActiveBranch(scope.workspaceId(), "SHIFTING/SAMPLE", "owned-feature")).contains(owned);
         List<CiAutofixRunId> polled = store.listNonFinishedIds(Optional.empty(), 10);
         assertThat(polled).containsExactlyInAnyOrder(owned.id(), standalone.id());
         assertThat(store.listNonFinishedIds(Optional.empty(), 1)).containsExactly(polled.getFirst());
@@ -415,13 +415,13 @@ class TestSqliteCiAutofixStore
         CiAutofixRun terminal = store.update(owned.finish(FinishReason.CANCELLED, "Source deleted local child", NOW.plusSeconds(2)));
         assertThat(terminal.agentTaskId()).isEmpty();
         assertThat(store.listByParentTaskId(parent.toString())).containsExactly(terminal);
-        assertThat(store.findByActiveBranch(scope.workspaceId(), "bytequay/sample", "owned-feature")).isEmpty();
+        assertThat(store.findByActiveBranch(scope.workspaceId(), "shifting/sample", "owned-feature")).isEmpty();
         assertThat(rebases.listIndependentlyRunning(10)).doesNotContain(rebase);
     }
 
     private static CiAutofixRun newRun(String key, String headRef, Instant now)
     {
-        return newRun(key, headRef, PullRequestRef.of("bytequay", "sample", 7), now);
+        return newRun(key, headRef, PullRequestRef.of("shifting", "sample", 7), now);
     }
 
     private static CiAutofixRun newRun(String key, String headRef, PullRequestRef pullRequest, Instant now)
@@ -434,7 +434,7 @@ class TestSqliteCiAutofixStore
         return CiAutofixRun.create(
                 CiAutofixRunId.random(),
                 key,
-                new Scope(pullRequest, headRepository, "workspace-" + key, RepoRef.of("bytequay", "physical"), "author", headRef, "main", "codex", Optional.empty()),
+                new Scope(pullRequest, headRepository, "workspace-" + key, RepoRef.of("shifting", "physical"), "author", headRef, "main", "codex", Optional.empty()),
                 HEAD,
                 HEAD,
                 BASE,

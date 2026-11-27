@@ -64,7 +64,7 @@ import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.cut;
 import static java.util.Objects.requireNonNull;
 
-/** Reads only ByteQuay's durable source, work items and local caches; it has no hosting client or credentials. */
+/** Reads only Shifting's durable source, work items and local caches; it has no hosting client or credentials. */
 @Component
 public class IssueContextBridgeResolverImpl
         implements BridgeResolver<IssueContextBridge>
@@ -141,7 +141,7 @@ public class IssueContextBridgeResolverImpl
     {
         WorkItem item = taskWork(taskId).orElseThrow(() -> new AgentConflictException("This task no longer has readable work-item context."));
         ObjectNode result = objectMapper.createObjectNode();
-        result.put("source", "ByteQuay local data only; no remote request was made.");
+        result.put("source", "Shifting local data only; no remote request was made.");
         addWorkContext(result, item);
         return result.toString();
     }
@@ -153,7 +153,7 @@ public class IssueContextBridgeResolverImpl
         item.epicId().ifPresent(ignored -> result.set("epic", epic(item)));
     }
 
-    /** The Epic as ByteQuay keeps it: its local description or cached source, source children, and its work in the user's order. */
+    /** The Epic as Shifting keeps it: its local description or cached source, source children, and its work in the user's order. */
     private ObjectNode epic(WorkItem current)
     {
         String epicId = current.epicId().orElseThrow();
@@ -221,7 +221,7 @@ public class IssueContextBridgeResolverImpl
         JiraIssueTask link = jiraScope(taskId).orElseThrow(() -> new AgentConflictException("This task no longer has readable Jira context."));
         Optional<JiraIssue> cached = cachedJira(link);
         ObjectNode result = objectMapper.createObjectNode();
-        result.put("source", "ByteQuay local data only; no remote request was made.");
+        result.put("source", "Shifting local data only; no remote request was made.");
         result.put("warning", "The accepted Jira assignment is retained independently of current cached metadata. Missing or stale cache data does not imply completion.");
         result.set("acceptedIssue", objectMapper.valueToTree(link.source()));
         result.put("instructions", link.instructions());
@@ -281,7 +281,7 @@ public class IssueContextBridgeResolverImpl
                 .filter(issue -> issue.id() == link.source().issueId());
         Optional<RepositoryIssueDetail> detail = workspace.flatMap(value -> details.find(workspaces, value, link.source().number()));
         ObjectNode result = objectMapper.createObjectNode();
-        result.put("source", "ByteQuay local data only; no remote request was made.");
+        result.put("source", "Shifting local data only; no remote request was made.");
         result.put("warning", "Accepted issue text is the saved assignment. Cached metadata and timeline may be stale; "
                 + "missing data does not mean the issue is closed or has no activity.");
         result.set("acceptedIssue", objectMapper.valueToTree(link.source()));

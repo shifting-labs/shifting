@@ -82,7 +82,7 @@ async function mergesOnlyOnceWithoutOpening(): Promise<void> {
   const view = mount([work([pull])]);
   let refreshed = 0;
   const onRefresh = () => { refreshed++; };
-  window.addEventListener('bytequay:pr-attention-updated', onRefresh);
+  window.addEventListener('shifting:pr-attention-updated', onRefresh);
   try {
     const merge = button('Merge owner/repository #42', view.host);
     assert(merge.textContent?.trim() === 'Merge · no conflicts' && merge.getBoundingClientRect().width > 0, 'The merge action is a visible button');
@@ -99,7 +99,7 @@ async function mergesOnlyOnceWithoutOpening(): Promise<void> {
     assert(merge.disabled && merge.textContent?.trim() === 'Merge requested', 'A successful merge cannot be submitted again');
     assert(calls.filter(call => call.operation === 'refresh').length === 2, 'The remote state is refreshed before and after the merge');
   }
-  finally { window.removeEventListener('bytequay:pr-attention-updated', onRefresh); view.dispose(); }
+  finally { window.removeEventListener('shifting:pr-attention-updated', onRefresh); view.dispose(); }
 }
 
 async function refusesChangedOrBlockedPullsAndRetries(): Promise<void> {
@@ -147,7 +147,7 @@ async function queuesIndividualPullsThroughTheirAccounts(): Promise<void> {
   ], true);
   const opened: Event[] = [];
   const onOpen = (event: Event) => opened.push(event);
-  window.addEventListener('bytequay:zoom-reference', onOpen);
+  window.addEventListener('shifting:zoom-reference', onOpen);
   try {
     const buttons = [...view.host.querySelectorAll<HTMLButtonElement>('.mw-merge')];
     assert(buttons.length === 2, 'Only the two open pull requests on active ready work offer merge buttons');
@@ -167,7 +167,7 @@ async function queuesIndividualPullsThroughTheirAccounts(): Promise<void> {
     assert(opened.length === 0, 'All my work also merges in place');
     await settle();
   }
-  finally { window.removeEventListener('bytequay:zoom-reference', onOpen); view.dispose(); }
+  finally { window.removeEventListener('shifting:zoom-reference', onOpen); view.dispose(); }
 }
 
 async function loadsAndMergesSeparateCardsIndependently(): Promise<void> {

@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TestSqliteAgentReviewStoreUpgrade
         extends AbstractTestSqliteStore
 {
-    private static final String DATABASE_URL = newDatabaseUrl("bytequay-agent-review-upgrade-");
+    private static final String DATABASE_URL = newDatabaseUrl("shifting-agent-review-upgrade-");
     private static final Instant NOW = Instant.parse("2026-11-01T00:00:00Z");
     private static final String HEAD_SHA = "3".repeat(40);
 

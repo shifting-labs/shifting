@@ -67,7 +67,7 @@ function setup() {
   return { host, read, open, reveal, window };
 }
 beforeEach(() => {
-  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'bytequay-notice-host-'));
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-notice-host-'));
   desktop.handlers.clear(); desktop.views.length = 0; vi.stubGlobal('MAIN_WINDOW_VITE_DEV_SERVER_URL', 'http://localhost:5173');
   desktop.notifications.length = 0; desktop.badge.mockClear(); desktop.beep.mockClear(); desktop.refuse = false;
 });
@@ -481,7 +481,7 @@ it('still alerts, on macOS too, while the Assistant panel is open but the user i
   read.mockResolvedValue([notice]); await host.refresh();
   expect(desktop.notifications).toHaveLength(1);
   expect(desktop.handlers.get('notices:read')?.(owner)).toMatchObject({ popupIds: [notice.id] });
-  // Back in ByteQuay, the open panel shows it, so it leaves the alerts.
+  // Back in Shifting, the open panel shows it, so it leaves the alerts.
   focused.mockReturnValue(true); window.emit('focus'); await host.refresh();
   expect(desktop.handlers.get('notices:read')?.(owner)).toMatchObject({ popupIds: [] });
   host.stop();

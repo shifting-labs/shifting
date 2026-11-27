@@ -31,7 +31,7 @@ export async function repositoryAvatar(owner: unknown, refresh: unknown = false)
 
 async function readAvatar(owner: string, refresh: boolean): Promise<string | null> {
   const response = await fetch(`${backendBase()}/api/avatars/repositories/${owner}?refresh=${refresh}`, {
-    headers: { 'X-ByteQuay-Session': sessionToken() }, signal: AbortSignal.timeout(30_000),
+    headers: { 'X-Shifting-Session': sessionToken() }, signal: AbortSignal.timeout(30_000),
   });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Avatar read failed (${response.status})`);

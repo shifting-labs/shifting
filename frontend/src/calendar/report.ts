@@ -114,7 +114,7 @@ export function savedAt(at: string, now: Date): string {
   return now.getTime() - date.getTime() < 6 * 86_400_000 ? `${WEEKDAY[date.getDay()]} ${time(date)}` : dayMonth(date);
 }
 
-const OPEN_REPORT = 'bytequay:open-week-report';
+const OPEN_REPORT = 'shifting:open-week-report';
 let asked: string | null = null;
 
 /** Opens the Calendar at a week, with its report beside it. */

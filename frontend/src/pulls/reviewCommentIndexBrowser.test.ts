@@ -27,7 +27,7 @@ it('bounds previews to 20 words or 240 characters without splitting Unicode char
 
 it('indexes human and agent comments in PR and Summary, opening the right filtered discussion', async () => {
   const results = await runBrowserFixture<ScenarioResult[]>({
-    prefix: 'bytequay-comment-index-', entry: 'src/pulls/fixtures/reviewCommentIndexBrowser.tsx',
+    prefix: 'shifting-comment-index-', entry: 'src/pulls/fixtures/reviewCommentIndexBrowser.tsx',
     global: 'ReviewCommentIndexTests', styles: true, width: 1000, height: 800,
   });
   expect(results).toHaveLength(4);

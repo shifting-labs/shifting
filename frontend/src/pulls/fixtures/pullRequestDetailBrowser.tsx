@@ -81,7 +81,7 @@ export async function run(): Promise<string> {
     calls[index].answer.resolve({ full: true, detail: { ...cached, title: 'Refreshed PR', ciStatus }, status: null });
     await settle();
   };
-  const activity = (version: number) => window.dispatchEvent(new CustomEvent('bytequay:pr-attention-updated', {
+  const activity = (version: number) => window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', {
     detail: [{ id: cached.id, repo: cached.repo, number: 7, updatedAt: cached.updatedAt, activityAt: String(version), ciStatus: 'PENDING',
       commentCount: version, headPushedAt: null, reviewDecision: null } as PullRequestDto],
   }));

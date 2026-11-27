@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""How much a person had to step in to get the agent's work done, and how its turns ended. Read from ByteQuay's task
+"""How much a person had to step in to get the agent's work done, and how its turns ended. Read from Shifting's task
 logs and, read-only, from its database: names, counts and times, never a message, a command or a path. `--save` keeps
 the table for the dashboard's Tuning page."""
 
@@ -30,8 +30,8 @@ HICCUPS = {"RATE_LIMITED": "rateLimits", "RETRYING": "retries", "INTERRUPTED": "
 STEPS = {"followUps": "another message", "queued": "a message queued while it worked", "steers": "a message into a running turn",
          "answered": "an approval answered", "cancels": "a turn stopped"}
 SIZES = (("1", 1), ("2", 2), ("3 to 4", 4), ("5 to 8", 8), ("9 or more", float("inf")))  # messages a task needed
-# ByteQuay's own tools are loaded only when the agent asks for them; these calls look them up instead of doing work.
-LOOKUPS = ("bytequay_list_tools", "bytequay_get_tool", "ToolSearch")
+# Shifting's own tools are loaded only when the agent asks for them; these calls look them up instead of doing work.
+LOOKUPS = ("shifting_list_tools", "shifting_get_tool", "ToolSearch")
 TOP_TOOLS = 8  # the tools in the chart of which call follows which
 ENDINGS = ("COMPLETED", "CANCELLED", "INTERRUPTED", "FAILED")
 
@@ -62,7 +62,7 @@ def turns_of(task, events):
 
 def path(calls):
     """What one turn's calls, in the order they started, say about its path: the calls of each tool, which call followed
-    which, the longest run of one call in a row, and the lookups of ByteQuay's own tools with the seconds they took."""
+    which, the longest run of one call in a row, and the lookups of Shifting's own tools with the seconds they took."""
     names = [name for name, _ in calls]
     longest, run = None, 0
     for at, name in enumerate(names):
@@ -233,7 +233,7 @@ def setups_table(turns):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", type=Path, default=activity.RUNTIME, help="Folder with one sub-folder per task, each holding an events.jsonl")
-    parser.add_argument("--database", type=Path, help="ByteQuay's database, read without writing (default: beside the runtime folder)")
+    parser.add_argument("--database", type=Path, help="Shifting's database, read without writing (default: beside the runtime folder)")
     parser.add_argument("--save", type=Path, nargs="?", const=saved.FOLDER, metavar="FOLDER", help="Also save the table as tuning.json for the dashboard")
     args = parser.parse_args()
     made = table(args.runtime, args.database or args.runtime.parent / monitor.DATABASE.name, datetime.now(timezone.utc))

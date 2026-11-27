@@ -116,11 +116,11 @@ export default function InAppBrowser({ tab, fullScreen, railExpanded, error, onE
 
   return (
     <div className={`inapp-browser-overlay${zoomed ? ' is-zoomed' : ''}`}>
-      {zoomed && <button type="button" className="inapp-browser__backdrop" aria-label="Back to ByteQuay" onClick={onBack} />}
+      {zoomed && <button type="button" className="inapp-browser__backdrop" aria-label="Back to Shifting" onClick={onBack} />}
     <section className="inapp-browser" role="dialog" aria-label={tab.title || 'Web browser'}>
       <div className="inapp-browser__toolbar">
         {!zoomed && !fullScreen && <WindowControls />}
-        <button type="button" className="inapp-browser__back-to-app" onClick={onBack} title="Return to ByteQuay and keep your pages open">
+        <button type="button" className="inapp-browser__back-to-app" onClick={onBack} title="Return to Shifting and keep your pages open">
           <ArrowLeft size={16} aria-hidden="true" /> Back to app
         </button>
         <div className="inapp-browser__nav" role="group" aria-label="In-app browser navigation">

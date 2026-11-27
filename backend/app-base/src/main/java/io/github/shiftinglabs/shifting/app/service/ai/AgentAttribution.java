@@ -35,7 +35,7 @@ import static io.github.shiftinglabs.shifting.app.utils.ContextText.unfence;
 /**
  * Removes AI-authorship declarations from pull-request text an agent wrote.
  *
- * <p>Pull requests from ByteQuay never declare an agent or model as their author, even when the
+ * <p>Pull requests from Shifting never declare an agent or model as their author, even when the
  * repository's AGENTS.md, contributing guide, or template asks for an AI disclosure. Prompts say
  * so too, but a model may still follow the repository's rule, so published text passes through here.
  */

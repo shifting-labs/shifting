@@ -423,7 +423,7 @@ class TestAssistantContext
         assertThat(work.path("state").asText()).isEqualTo("planned");
         assertThat(work.path("blocked").asBoolean()).isTrue();
         assertThat(keys(named(tool, "lookup", "task:" + TASK.id()).path("entries").path(0))).isEqualTo(ImmutableSet.of("ref", "title", "state", "waitingFor"));
-        // Something ByteQuay holds nothing about reads as an empty page, not as an error to repair.
+        // Something Shifting holds nothing about reads as an empty page, not as an error to repair.
         assertThat(named(tool, "lookup", "pr:owner/repository#1").path("entries")).isEmpty();
 
         JsonNode result = named(tool, "result", "task:" + FINISHED.id()).path("entries").path(0);
@@ -573,7 +573,7 @@ class TestAssistantContext
         assertThat(error(tool, "{\"kind\":\"tasks\",\"page\":-1}")).contains("non-negative");
         assertThat(error(tool, "not json")).isEqualTo("arguments are not JSON");
         when(running.current()).thenThrow(new IllegalStateException("database is locked"));
-        assertThat(error(tool, "{\"kind\":\"running\"}")).isEqualTo("ByteQuay could not read that now: database is locked");
+        assertThat(error(tool, "{\"kind\":\"running\"}")).isEqualTo("Shifting could not read that now: database is locked");
         assertThat(context.served()).isEmpty();
     }
 

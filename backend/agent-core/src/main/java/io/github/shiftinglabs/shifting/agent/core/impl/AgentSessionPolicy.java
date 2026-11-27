@@ -52,7 +52,7 @@ import static java.util.Objects.requireNonNull;
 final class AgentSessionPolicy
 {
     static final String CODE_QUERY_INSTRUCTIONS = """
-            ByteQuay provides code_query for Java, Go and Rust in this task's own working copy. \
+            Shifting provides code_query for Java, Go and Rust in this task's own working copy. \
             It shares the IDE's language services. Use SYMBOLS for a name search, DOCUMENT_SYMBOLS \
             for an outline, or DEFINITIONS, REFERENCES, IMPLEMENTATIONS, INCOMING_CALLS and \
             OUTGOING_CALLS at a source position. DIAGNOSTICS reads currently published diagnostics; \
@@ -101,7 +101,7 @@ final class AgentSessionPolicy
                 && full && !review && settings.permissionPolicy() == AgentPermissionPolicy.AUTO
                 && task.sessionReference().stream().anyMatch(SessionRefs::usesLegacyCodexTools);
         AgentPermissionScope base = new AgentPermissionScope(settings.permissionPolicy(), access, review, full && taskTools.issueBound(taskId));
-        // ByteQuay's command rules lead the agent's instructions and tell Claude's own reviewer what to refuse.
+        // Shifting's command rules lead the agent's instructions and tell Claude's own reviewer what to refuse.
         AgentPermissionScope scope = AgentCommandPolicy.apply(base
                 // Development and CI repair download dependencies while they build; a cherry-pick never needs the network.
                 .withNetwork(network)
@@ -122,7 +122,7 @@ final class AgentSessionPolicy
                 .withNoSubagents(antigravity || legacyMcp || settings.permissionPolicy().unattended() || review && (!base.reviewReads() || !taskTools.reviewChildContext(taskId)))
                 // A private review's helpers only read, so every finding it reports is the reviewer's own.
                 .withReadOnlySubagents(review)
-                // Antigravity delegates command approval to ByteQuay for attended turns.
+                // Antigravity delegates command approval to Shifting for attended turns.
                 .withApproveEveryCommand(cherryPick || antigravity && full && !settings.permissionPolicy().unattended())
                 // A repair's automatic approval reviewer must not widen an unattended sandbox, so it is fixed at launch.
                 .withFixedSandbox(settings.permissionPolicy() == AgentPermissionPolicy.CI_AUTOFIX)
@@ -130,7 +130,7 @@ final class AgentSessionPolicy
                 .withCommits(full && !review)
                 // A private review's experiments each ask before they change the checkout.
                 .withApproveEveryEdit(review && (full || !antigravity)));
-        // ByteQuay's own follow-up turns get the same tools, so they keep the user's session; selected MCP tools refuse to run in them.
+        // Shifting's own follow-up turns get the same tools, so they keep the user's session; selected MCP tools refuse to run in them.
         TaskToolCatalog.SessionTools offered = taskTools.forSession(task, scope, approvals);
         // App Server cannot add a root-only tool to a Codex conversation that started without one; it waits for the next conversation.
         // A session whose subagents only read resumes such a conversation alone instead, so its root-only tools stay.
@@ -192,11 +192,11 @@ final class AgentSessionPolicy
 
                     Accepted development delivery for this turn:
                     Commit finished development work: %s. Auto draft PR: %s. Auto CI fix: %s. Auto-Review fix: %s. Auto-merge: %s.
-                    Merging is ByteQuay's own step after its delay; never merge, enqueue or enable auto-merge on the pull request yourself.
+                    Merging is Shifting's own step after its delay; never merge, enqueue or enable auto-merge on the pull request yourself.
                     Normal development commits finished task work in focused commits using the repository's commit
                     conventions, after resolving user decisions. No commit message carries an attribution,
                     co-authorship, or generated-with trailer. A publication-only assignment must not create commits.
-                    ByteQuay requests push and draft creation in a separate scoped follow-up. Do not publish during
+                    Shifting requests push and draft creation in a separate scoped follow-up. Do not publish during
                     this development turn unless the user's request explicitly asks you to. Auto CI fix selects the
                     later bounded CI service; it does not authorize an agent to start its own unattended loop.
                     The accepted settings alone control subsequent delivery, including ready promotion after Auto CI fix.

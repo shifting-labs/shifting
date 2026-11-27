@@ -15,7 +15,7 @@ import { expect, it } from 'vitest';
 import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
 
 it('shows one alert at a time, answers approvals in the Assistant panel, closes with ×, and keeps viewed tasks quiet', async () => {
-  const result = await runBrowserFixture<{ passed: boolean }>({ prefix: 'bytequay-notices-', entry: 'src/notices/fixtures/noticeBrowser.tsx',
+  const result = await runBrowserFixture<{ passed: boolean }>({ prefix: 'shifting-notices-', entry: 'src/notices/fixtures/noticeBrowser.tsx',
     global: 'NoticeTests', styles: true, width: 340, height: 620 });
   expect(result.passed).toBe(true);
 }, deadline(30_000));

@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 
 # A folder of the lab's own, beside the application's data and not inside it.
-FOLDER = Path.home() / "Library/Application Support/ByteQuay Lab"
+FOLDER = Path.home() / "Library/Application Support/Shifting Lab"
 
 
 def stamp(moment):

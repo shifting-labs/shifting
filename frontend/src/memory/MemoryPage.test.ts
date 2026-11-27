@@ -17,7 +17,7 @@ import { buildBrowserFixture, deadline, type ScenarioResult } from '../fixtures/
 let fixture: Awaited<ReturnType<typeof buildBrowserFixture>>;
 beforeAll(async () => {
   fixture = await buildBrowserFixture({
-    prefix: 'bytequay-Memory-', entry: 'src/memory/fixtures/memoryPageBrowser.tsx', global: 'MemoryPageTests', styles: true, width: 1100, height: 750,
+    prefix: 'shifting-Memory-', entry: 'src/memory/fixtures/memoryPageBrowser.tsx', global: 'MemoryPageTests', styles: true, width: 1100, height: 750,
   });
 }, deadline(30_000));
 afterAll(() => fixture?.dispose());

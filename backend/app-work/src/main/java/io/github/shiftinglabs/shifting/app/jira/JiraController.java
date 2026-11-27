@@ -233,7 +233,7 @@ public class JiraController
         return jira.epic(connectionId, cloudId, issueId, request.isEpic());
     }
 
-    /** Each ticket with the last change ByteQuay saw on it, which its card names. */
+    /** Each ticket with the last change Shifting saw on it, which its card names. */
     @GetMapping("/attention")
     public List<AttentionTicket> attention()
     {

@@ -145,7 +145,7 @@ import {
   waitForBackendReady,
 } from './backendProcess';
 
-declare const __BYTEQUAY_PASSKEY_KEYCHAIN_GROUP__: string;
+declare const __SHIFTING_PASSKEY_KEYCHAIN_GROUP__: string;
 
 // The app can outlive the terminal that launched it; a closed logging pipe
 // must not crash the main process when Electron reports an IPC rejection.
@@ -153,7 +153,7 @@ const ignoreOutputError = (): void => undefined;
 process.stdout.on('error', ignoreOutputError);
 process.stderr.on('error', ignoreOutputError);
 
-app.setName('ByteQuay');
+app.setName('Shifting');
 app.commandLine.appendSwitch('js-flags', '--max-old-space-size=1024');
 // Chromium sizes each session's HTTP cache from free disk space, and the GitHub browser's grew past a gigabyte; this caps every session.
 app.commandLine.appendSwitch('disk-cache-size', String(512 * 1024 * 1024));
@@ -206,7 +206,7 @@ function disableNativePrNotifications(error: unknown): void {
   if (nativePrNotificationsDisabled) return;
   // Platform support does not imply permission: unsigned macOS builds also pass isSupported().
   nativePrNotificationsDisabled = true;
-  console.warn('Native PR notifications paused until restart; PR updates remain available in ByteQuay. '
+  console.warn('Native PR notifications paused until restart; PR updates remain available in Shifting. '
     + 'On macOS, use a signed build and allow notifications in System Settings.', error);
 }
 
@@ -407,8 +407,8 @@ function iconPath(): string | null {
 
 function configureApplication(): void {
   // Touch ID passkeys need a keychain group that only a release's provisioning profile grants; development builds have none.
-  if (process.platform === 'darwin' && typeof __BYTEQUAY_PASSKEY_KEYCHAIN_GROUP__ === 'string' && __BYTEQUAY_PASSKEY_KEYCHAIN_GROUP__) {
-    try { app.configureWebAuthn({ touchID: { keychainAccessGroup: __BYTEQUAY_PASSKEY_KEYCHAIN_GROUP__ } }); }
+  if (process.platform === 'darwin' && typeof __SHIFTING_PASSKEY_KEYCHAIN_GROUP__ === 'string' && __SHIFTING_PASSKEY_KEYCHAIN_GROUP__) {
+    try { app.configureWebAuthn({ touchID: { keychainAccessGroup: __SHIFTING_PASSKEY_KEYCHAIN_GROUP__ } }); }
     catch (error) { console.warn('Unable to turn on passkeys', error); }
   }
   const icon = iconPath();
@@ -417,10 +417,10 @@ function configureApplication(): void {
     if (!image.isEmpty()) app.dock.setIcon(image);
   }
   const about: Electron.AboutPanelOptionsOptions = {
-    applicationName: 'ByteQuay',
+    applicationName: 'Shifting',
     applicationVersion: app.getVersion(),
     copyright: '© 2026 Jian Chen — Apache License 2.0',
-    website: 'https://github.com/shifting-labs/bytequay',
+    website: 'https://github.com/shifting-labs/shifting',
   };
   if (icon) about.iconPath = icon;
   app.setAboutPanelOptions(about);
@@ -438,7 +438,7 @@ function configureApplication(): void {
     }));
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       {
-        label: 'ByteQuay',
+        label: 'Shifting',
         submenu: [
           { role: 'about' },
           { type: 'separator' },
@@ -608,7 +608,7 @@ function taskUrl(taskId: string, path = '', query?: Record<string, string>): str
 }
 
 function agentHeaders(): Record<string, string> {
-  return { 'X-ByteQuay-Session': sessionToken() };
+  return { 'X-Shifting-Session': sessionToken() };
 }
 
 /** Always declares a JSON body, so a FormData or raw-bytes upload must build its own init. */
@@ -638,8 +638,8 @@ const codeTerminals = new CodeTerminals((launch, cols, rows) => spawnPty(
 ));
 
 const dictationHelper = app.isPackaged
-  ? path.join(process.resourcesPath, 'dictation', 'bytequay-dictate')
-  : path.join(app.getAppPath(), 'vendor', 'dictation', 'bytequay-dictate');
+  ? path.join(process.resourcesPath, 'dictation', 'shifting-dictate')
+  : path.join(app.getAppPath(), 'vendor', 'dictation', 'shifting-dictate');
 const dictation = new Dictation({
   // A development build without the macOS 26 SDK has no helper; Voice then reports it unavailable.
   helper: process.platform === 'darwin' && fs.existsSync(dictationHelper) ? dictationHelper : null,
@@ -656,14 +656,14 @@ const dictation = new Dictation({
 });
 dictation.clearRecordings();
 
-const companionApp = !app.isPackaged && process.env.BYTEQUAY_COMPANION_HELPER_APP
-  ? path.resolve(process.env.BYTEQUAY_COMPANION_HELPER_APP)
-  : path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'vendor'), 'companion', 'ByteQuayMacHelper.app');
-const companionExecutable = path.join(companionApp, 'Contents', 'MacOS', 'ByteQuayMacHelper');
+const companionApp = !app.isPackaged && process.env.SHIFTING_COMPANION_HELPER_APP
+  ? path.resolve(process.env.SHIFTING_COMPANION_HELPER_APP)
+  : path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'vendor'), 'companion', 'ShiftingMacHelper.app');
+const companionExecutable = path.join(companionApp, 'Contents', 'MacOS', 'ShiftingMacHelper');
 function enabledCompanionHelper(): string | null {
   if (process.platform !== 'darwin' || !fs.existsSync(companionExecutable)) return null;
   try {
-    const enabled = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :ByteQuayCloudKitEnabled', path.join(companionApp, 'Contents', 'Info.plist')],
+    const enabled = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :ShiftingCloudKitEnabled', path.join(companionApp, 'Contents', 'Info.plist')],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim();
     return enabled === 'YES' ? companionExecutable : null;
   }
@@ -679,7 +679,7 @@ const companion = new CompanionHost({
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('companion:changed', value);
     void pairingApproval.update(value).catch(() => console.warn('Could not show iPhone approval. Use Settings → iPhone access.'));
   },
-  // Read once per launch: the model doesn't change while ByteQuay runs.
+  // Read once per launch: the model doesn't change while Shifting runs.
   mac: () => macFacts ??= new Promise(resolve => execFile('/usr/sbin/system_profiler', ['SPHardwareDataType', '-json'], { timeout: 10_000 },
     (_failure, report) => resolve({ model: hardwareModel(String(report ?? '')), version: app.getVersion() }))),
   openTask: (workspaceId, taskId) => {
@@ -751,7 +751,7 @@ function registerIpc(): void {
   for (const action of ['read', 'install'] as const) {
     ipcMain.handle(`app:update-${action}`, event => {
       if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) {
-        throw new Error('Updates can only be started from ByteQuay.');
+        throw new Error('Updates can only be started from Shifting.');
       }
       return action === 'read' ? appUpdater.read() : appUpdater.install();
     });
@@ -1347,7 +1347,7 @@ function registerIpc(): void {
       jsonInit('POST', { expectedVersion, body, event, headSha })).then(result => parseReviewDraft(result.draft)));
   ipcMain.handle('agent:providers:refresh', () =>
     backendJson(`${backendBase()}/agent/providers/status`, {
-      headers: { 'X-ByteQuay-Session': sessionToken() },
+      headers: { 'X-Shifting-Session': sessionToken() },
     }).then(parseAgentProviderStatuses));
   ipcMain.handle('cherrypick:execution:start', (_event, request: CherryPickExecutionRequest) => {
     const { workspaceId, ...body } = request;
@@ -1358,7 +1358,7 @@ function registerIpc(): void {
   });
   ipcMain.handle('cherrypick:execution:get', (_event, executionId: string) =>
     backendJson(`${backendBase()}/api/cherry-pick-ranges/executions/${encodeURIComponent(executionId)}`, {
-      headers: { 'X-ByteQuay-Session': sessionToken() },
+      headers: { 'X-Shifting-Session': sessionToken() },
     }));
   ipcMain.handle('cherrypick:execution:message', (_event, executionId: string, message: string) =>
     backendJson(`${backendBase()}/api/cherry-pick-ranges/executions/${encodeURIComponent(executionId)}/messages`,
@@ -1367,22 +1367,22 @@ function registerIpc(): void {
     const url = workspaceUrl(workspaceId, `/cherry-pick/executions/${encodeURIComponent(executionId)}/cancel`);
     return backendJson(url, {
       method: 'POST',
-      headers: { 'X-ByteQuay-Session': sessionToken() },
+      headers: { 'X-Shifting-Session': sessionToken() },
     });
   });
   const executionAction = (executionId: string, action: string, body?: unknown) =>
     backendJson(`${backendBase()}/api/cherry-pick-ranges/executions/${encodeURIComponent(executionId)}/${action}`,
-      body === undefined ? { method: 'POST', headers: { 'X-ByteQuay-Session': sessionToken() } } : jsonInit('POST', body));
+      body === undefined ? { method: 'POST', headers: { 'X-Shifting-Session': sessionToken() } } : jsonInit('POST', body));
   ipcMain.handle('cherrypick:execution:pause', (_event, executionId: string) => executionAction(executionId, 'pause'));
   ipcMain.handle('cherrypick:execution:resume', (_event, executionId: string) => executionAction(executionId, 'resume'));
   ipcMain.handle('cherrypick:execution:squash', (_event, executionId: string, expectedHead: string) =>
     executionAction(executionId, 'squash', { expectedHead }));
   ipcMain.handle('cherrypick:execution:list', (_event, limit: number) =>
-    backendJson(`${backendBase()}/api/cherry-pick-ranges/executions?${new URLSearchParams({ limit: String(limit) })}`, { headers: { 'X-ByteQuay-Session': sessionToken() } }));
+    backendJson(`${backendBase()}/api/cherry-pick-ranges/executions?${new URLSearchParams({ limit: String(limit) })}`, { headers: { 'X-Shifting-Session': sessionToken() } }));
   // Local checkout browsing for the workspace Commits tab. Only the workspace
   // ID crosses IPC; the backend owns and resolves the managed checkout path.
   const gitGet = (workspaceId: string, endpoint: string, params: Record<string, string>) =>
-    backendJson(`${workspaceUrl(workspaceId, `/git/${endpoint}`)}${Object.keys(params).length ? `?${new URLSearchParams(params)}` : ''}`, { headers: { 'X-ByteQuay-Session': sessionToken() } });
+    backendJson(`${workspaceUrl(workspaceId, `/git/${endpoint}`)}${Object.keys(params).length ? `?${new URLSearchParams(params)}` : ''}`, { headers: { 'X-Shifting-Session': sessionToken() } });
   const gitPost = (workspaceId: string, endpoint: string, body: unknown, timeoutMs = 120_000) =>
     backendJson(workspaceUrl(workspaceId, `/git/${endpoint}`), {
       ...jsonInit('POST', body),
@@ -1564,7 +1564,7 @@ function registerIpc(): void {
     }).then(parseModelSettings));
   const mcpServersUrl = (event: Electron.IpcMainInvokeEvent) => {
     if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) {
-      throw new Error('MCP servers can only be managed from ByteQuay.');
+      throw new Error('MCP servers can only be managed from Shifting.');
     }
     return `${backendBase()}/api/settings/mcp-servers`;
   };
@@ -2384,7 +2384,7 @@ function registerIpc(): void {
     if (/^https?:/i.test(url)) await shell.openExternal(url);
   });
   ipcMain.handle('lab:open', async event => {
-    if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error('Lab can only be opened from ByteQuay.');
+    if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error('Lab can only be opened from Shifting.');
     const address = await openLab();
     const existing = browserTabs.getState().tabs.find(tab => labPage(tab.url) !== null);
     if (!existing) return address;
@@ -2395,7 +2395,7 @@ function registerIpc(): void {
   registerBrowserTabIpc(browserTabs, () => mainWindow);
   registerFocusBreakBackground(() => mainWindow);
   appNotices.register();
-  // ⌥Space from any app opens the ⌘J Assistant, bringing ByteQuay forward first; while ByteQuay is in front it is ⌘J. It stays off while
+  // ⌥Space from any app opens the ⌘J Assistant, bringing Shifting forward first; while Shifting is in front it is ⌘J. It stays off while
   // another app, such as another assistant, holds the key.
   if (!globalShortcut.register('Alt+Space', () => { void openAssistantAnywhere(); })) console.warn('Another app holds Alt+Space; it opens no Assistant');
   ideViews.register();

@@ -62,8 +62,8 @@ function base(status: string, finishReason?: string): CherryPickExecution {
   return {
     executionId: `exec-${status}-${finishReason ?? ''}`,
     workspaceId: 'workspace-1',
-    repository: 'bytequay/fork',
-    workBranch: 'bytequay/cp-1',
+    repository: 'shifting/fork',
+    workBranch: 'shifting/cp-1',
     localTargetBranch: 'master',
     targetBranch: 'master',
     status,

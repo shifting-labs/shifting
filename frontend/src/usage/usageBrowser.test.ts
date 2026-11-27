@@ -16,13 +16,13 @@ import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
 
 it('opens usage on demand, switches accounts, handles missing limits and supports Escape in both themes', async () => {
   const results = await runBrowserFixture<{ abovePace: boolean; belowPace: boolean; unavailable: boolean; apiAlias: boolean; closed: boolean }>({
-    prefix: 'bytequay-usage-', entry: 'src/usage/usageBrowser.tsx', global: 'UsageTests', styles: true, width: 700, height: 600,
+    prefix: 'shifting-usage-', entry: 'src/usage/usageBrowser.tsx', global: 'UsageTests', styles: true, width: 700, height: 600,
     setup: "require('electron').nativeTheme.themeSource = 'light';",
     body: `const results = await window.webContents.executeJavaScript('UsageTests.run()');
-      if (process.env.BYTEQUAY_USAGE_CAPTURE) require('fs').writeFileSync(process.env.BYTEQUAY_USAGE_CAPTURE + '-light.png', (await window.webContents.capturePage()).toPNG());
+      if (process.env.SHIFTING_USAGE_CAPTURE) require('fs').writeFileSync(process.env.SHIFTING_USAGE_CAPTURE + '-light.png', (await window.webContents.capturePage()).toPNG());
       require('electron').nativeTheme.themeSource = 'dark';
       await window.webContents.executeJavaScript('UsageTests.checkLayout()');
-      if (process.env.BYTEQUAY_USAGE_CAPTURE) require('fs').writeFileSync(process.env.BYTEQUAY_USAGE_CAPTURE + '-dark.png', (await window.webContents.capturePage()).toPNG());
+      if (process.env.SHIFTING_USAGE_CAPTURE) require('fs').writeFileSync(process.env.SHIFTING_USAGE_CAPTURE + '-dark.png', (await window.webContents.capturePage()).toPNG());
       window.setSize(360, 600);
       await untilWidth(360);
       await window.webContents.executeJavaScript('UsageTests.checkLayout()');

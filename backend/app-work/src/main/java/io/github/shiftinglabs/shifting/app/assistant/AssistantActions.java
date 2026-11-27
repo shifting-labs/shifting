@@ -649,7 +649,7 @@ class AssistantActions
             catch (RuntimeException failure) {
                 // The service's own rules said no, such as an item that cannot start now; the user reads why, without an HTTP status.
                 String said = failure instanceof ResponseStatusException status ? status.getReason() : failure.getMessage();
-                String reason = clip(Optional.ofNullable(said).filter(text -> !text.isBlank()).orElse("ByteQuay could not do that"), REASON);
+                String reason = clip(Optional.ofNullable(said).filter(text -> !text.isBlank()).orElse("Shifting could not do that"), REASON);
                 result = new Result(reason, new AssistantReceipt(request.operation(), Outcome.FAILED, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                         Optional.empty(), Optional.empty()), Optional.empty());
             }

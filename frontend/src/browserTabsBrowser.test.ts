@@ -23,7 +23,7 @@ import { deadline } from './fixtures/browserFixture';
 import { electronFixtureLifecycle } from './fixtures/electronFixtureLifecycle';
 
 it('protects real page drafts, searches native page content and creates empty pages without loading a website', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'bytequay-browser-tabs-'));
+  const directory = await mkdtemp(join(tmpdir(), 'shifting-browser-tabs-'));
   const timeout = deadline(30_000);
   try {
     await build({ entryPoints: [resolve('src/browserTabs.ts')], outfile: join(directory, 'browserTabs.cjs'), bundle: true,

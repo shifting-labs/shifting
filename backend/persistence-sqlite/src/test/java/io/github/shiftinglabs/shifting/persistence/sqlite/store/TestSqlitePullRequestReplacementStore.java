@@ -104,7 +104,7 @@ class TestSqlitePullRequestReplacementStore
     void deletesTheReceiptWithItsTask()
     {
         AgentTask task = created(TaskId.random(), Optional.of("workspace"), true, "Replace PR", AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("owner", "repo"), Path.of("/tmp/bytequay-replacement-worktree"), AgentPermissionPolicy.AUTO, Instant.EPOCH);
+                new RepositoryIdentity("owner", "repo"), Path.of("/tmp/shifting-replacement-worktree"), AgentPermissionPolicy.AUTO, Instant.EPOCH);
         tasks.insert(task);
         replacements.save(replacement(task.id().toString()).started());
         entities.clear();

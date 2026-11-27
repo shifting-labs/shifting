@@ -118,7 +118,7 @@ public class GoalReferenceReader
         Workspace workspace = requireWorkspace(workspaces, workspaceId);
         String canonical = canonical(kind, key);
         GoalItemView view = new Resolver(workspace).find(kind, canonical)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ByteQuay has not stored this item. Refresh it first."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Shifting has not stored this item. Refresh it first."));
         String identity = switch (kind) {
             case ISSUE -> {
                 NumberedKey ref = NumberedKey.parse(canonical);

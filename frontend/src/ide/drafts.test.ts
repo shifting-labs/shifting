@@ -16,7 +16,7 @@ import { restoreSourceDrafts, sourceDrafts, trackSourceDrafts } from './drafts';
 import type { IdeRuntime } from './runtime';
 
 const store = new Map<string, string>();
-const key = 'bytequay.ide.sourceDrafts';
+const key = 'shifting.ide.sourceDrafts';
 beforeEach(() => { store.clear(); vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => store.set(key, value) }); });
 function fixture(text: string) {
   const document = { uri: { scheme: 'vscode-remote', path: '/task/main.go', toString() { return `vscode-remote://fixture${this.path}`; } },
@@ -208,7 +208,7 @@ describe('IDE draft recovery', () => {
     await restoreSourceDrafts(runtime, conflict);
     expect(conflict).toHaveBeenCalledWith(draft);
     expect(sourceDrafts(localStorage)).toEqual([]);
-    expect(sourceDrafts(localStorage, 'bytequay.ide.recoveredDrafts')).toEqual([draft]);
+    expect(sourceDrafts(localStorage, 'shifting.ide.recoveredDrafts')).toEqual([draft]);
   });
   it('retains a restored draft still dirty in the native model when the extension API reports clean', async () => {
     const draft = { path: 'main.go', base: 'base', text: 'draft' };

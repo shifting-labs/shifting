@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 
 import static java.util.Objects.requireNonNull;
 
-/** Resolves ByteQuay-owned repository and worktree paths from a trusted workspace ID. */
+/** Resolves Shifting-owned repository and worktree paths from a trusted workspace ID. */
 @Component
 public final class WorkspacePaths
 {
@@ -31,7 +31,7 @@ public final class WorkspacePaths
 
     private final Path root;
 
-    public WorkspacePaths(@Value("${bytequay.workspace.root:${java.io.tmpdir}/bytequay-workspaces}") String root)
+    public WorkspacePaths(@Value("${shifting.workspace.root:${java.io.tmpdir}/shifting-workspaces}") String root)
     {
         this.root = Path.of(requireNonNull(root, "root is null")).toAbsolutePath().normalize();
     }

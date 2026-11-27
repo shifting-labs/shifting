@@ -20,7 +20,7 @@ it('renders native theme previews and plays them unless reduced motion is reques
     playback: number[];
     layouts: { width: number; permissions: number }[];
   }>({
-    prefix: 'bytequay-feature-preview-', entry: 'src/onboarding/fixtures/featurePreviewBrowser.tsx', global: 'FeaturePreviewTests',
+    prefix: 'shifting-feature-preview-', entry: 'src/onboarding/fixtures/featurePreviewBrowser.tsx', global: 'FeaturePreviewTests',
     styles: true, width: 1180, height: 860, timeoutMs: 30_000,
     body: `
       await window.webContents.executeJavaScript('FeaturePreviewTests.mount()');

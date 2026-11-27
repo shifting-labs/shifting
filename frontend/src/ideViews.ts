@@ -33,7 +33,7 @@ import type { IdeConnection, IdeContext, IdeEvent, IdeReply, IdeRequest, IdeStat
 declare const IDE_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 
 // Electron caches compiled code only for http(s) unless a scheme asks; without it every editor recompiles the whole workbench.
-protocol.registerSchemesAsPrivileged([{ scheme: 'bytequay-ide', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, codeCache: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: 'shifting-ide', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, codeCache: true } }]);
 
 type Editor = {
   id: string;
@@ -303,7 +303,7 @@ export class IdeViews {
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           editor.pending.delete(requestId);
-          reject(new Error('The ByteQuay action timed out; check its result before retrying'));
+          reject(new Error('The Shifting action timed out; check its result before retrying'));
         }, 120_000);
         editor.pending.set(requestId, { resolve, reject, timer });
         this.window()?.webContents.send('ide:request', { id: editor.id, requestId, method: String(method), args } satisfies IdeRequest);
@@ -386,8 +386,8 @@ export class IdeViews {
           if (request.method === 'GET' && isGitHubAvatar(url)) {
             return await contents.session.fetch(url.href, { bypassCustomProtocolHandlers: true, credentials: 'omit' });
           }
-          const isApp = url.protocol === 'bytequay-ide:' && url.hostname === 'app';
-          if (!isApp && url.hostname !== 'ide-assets.bytequay.invalid') return new Response('Forbidden', { status: 403 });
+          const isApp = url.protocol === 'shifting-ide:' && url.hostname === 'app';
+          if (!isApp && url.hostname !== 'ide-assets.shifting.invalid') return new Response('Forbidden', { status: 403 });
           const target = await realpath(isApp ? path.join(dist, decodeURIComponent(url.pathname)) : decodeURIComponent(url.pathname));
           const roots = isApp ? [await realpath(dist)] : resources;
           if (!roots.some(root => target.startsWith(root + path.sep))) return new Response('Forbidden', { status: 403 });
@@ -396,10 +396,10 @@ export class IdeViews {
         catch { return new Response('Not found', { status: 404 }); }
       };
       const session = contents.session;
-      for (const scheme of ['bytequay-ide', 'https']) {
+      for (const scheme of ['shifting-ide', 'https']) {
         if (await session.protocol.isProtocolHandled(scheme)) session.protocol.unhandle(scheme);
       }
-      session.protocol.handle('bytequay-ide', serve);
+      session.protocol.handle('shifting-ide', serve);
       session.protocol.handle('https', serve);
       session.setPermissionRequestHandler((requester, permission, callback) => callback(requester === contents && permission === 'clipboard-sanitized-write'));
       session.setPermissionCheckHandler((requester, permission) => requester === contents && permission === 'clipboard-sanitized-write');
@@ -407,8 +407,8 @@ export class IdeViews {
       session.webRequest.onBeforeRequest((details, callback) => {
         const url = new URL(details.url);
         const local = ['http:', 'ws:'].includes(url.protocol) && (url.host === connection.authority || url.host === dev?.host);
-        const resource = url.protocol === 'https:' && url.hostname === 'ide-assets.bytequay.invalid';
-        callback({ cancel: !local && !resource && !isGitHubAvatar(url) && !['bytequay-ide:', 'data:', 'blob:'].includes(url.protocol) });
+        const resource = url.protocol === 'https:' && url.hostname === 'ide-assets.shifting.invalid';
+        callback({ cancel: !local && !resource && !isGitHubAvatar(url) && !['shifting-ide:', 'data:', 'blob:'].includes(url.protocol) });
       });
       contents.setWindowOpenHandler(() => ({ action: 'deny' }));
       contents.on('will-navigate', event => event.preventDefault());
@@ -421,7 +421,7 @@ export class IdeViews {
       // Unattached native views can stall initialization before agent queries become ready.
       view.setBounds({ x: 0, y: 0, width: 1000, height: 700 });
       this.owner().contentView.addChildView(view);
-      await contents.loadURL(dev ? new URL('ide/index.html', dev).href : 'bytequay-ide://app/ide/index.html');
+      await contents.loadURL(dev ? new URL('ide/index.html', dev).href : 'shifting-ide://app/ide/index.html');
       return id;
     }
     catch (error) {

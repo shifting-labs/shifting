@@ -5,28 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="The high-level design of ByteQuay: a local-first macOS app with explicit GitHub actions and worktree-scoped agent tasks."
+      content="The high-level design of Shifting: a local-first macOS app with explicit GitHub actions and worktree-scoped agent tasks."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Design — ByteQuay" />
-    <meta property="og:description" content="The high-level design of ByteQuay: a local-first macOS app with explicit GitHub actions and worktree-scoped agent tasks." />
-    <meta property="og:image" content="https://shifting-labs.github.io/bytequay/assets/app-development.jpg" />
+    <meta property="og:title" content="Design — Shifting" />
+    <meta property="og:description" content="The high-level design of Shifting: a local-first macOS app with explicit GitHub actions and worktree-scoped agent tasks." />
+    <meta property="og:image" content="https://shifting-labs.github.io/shifting/assets/app-development.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#000000" />
-    <title>Design — ByteQuay</title>
+    <title>Design — Shifting</title>
     <link rel="icon" href="assets/logo.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="style.css?v=geist" />
   </head>
   <body class="doc-page">
     <a class="skip" href="#main">Skip to content</a>
     <header class="header">
-      <a class="brand" href="index.html" aria-label="ByteQuay home"
-        ><img src="assets/logo.svg" width="34" height="34" alt="" />ByteQuay</a
+      <a class="brand" href="index.html" aria-label="Shifting home"
+        ><img src="assets/logo.svg" width="34" height="34" alt="" />Shifting</a
       >
       <nav aria-label="Main navigation">
         <a href="lab.html">Lab</a><a href="documentation.html">Docs</a
         ><a href="design.html" aria-current="page">Design</a
-        ><a class="nav-source" href="https://github.com/shifting-labs/bytequay">GitHub</a>
+        ><a class="nav-source" href="https://github.com/shifting-labs/shifting">GitHub</a>
       </nav>
     </header>
     <main id="main" class="wrap">
@@ -34,7 +34,7 @@
         <p class="eyebrow">The design</p>
         <h1>Local foundations. Clear boundaries.</h1>
         <p class="lede">
-          How ByteQuay connects GitHub review and local agent work without
+          How Shifting connects GitHub review and local agent work without
           turning the desktop app into a remote execution service.
         </p>
       </div>
@@ -53,9 +53,9 @@
             <p class="eyebrow">01 / Product intent</p>
             <h2>Keep the work and its purpose together.</h2>
             <p>
-              ByteQuay connects repository context, development, review, and
+              Shifting connects repository context, development, review, and
               delivery in one macOS workspace. As agents write more code,
-              ByteQuay helps people keep their understanding: explore the
+              Shifting helps people keep their understanding: explore the
               details they need, discuss the work and its assumptions, and merge
               with confidence.
             </p>
@@ -68,7 +68,7 @@
               For everyday usage, explore the
               <a href="documentation.html">feature guides</a>. The high-level
               <a
-                href="https://github.com/shifting-labs/bytequay/blob/main/docs/design.md"
+                href="https://github.com/shifting-labs/shifting/blob/main/docs/design.md"
                 >product design</a
               >
               describes the durable intent behind the experience.
@@ -104,7 +104,7 @@
             <p>
               The
               <a
-                href="https://github.com/shifting-labs/bytequay/blob/main/docs/architecture.md"
+                href="https://github.com/shifting-labs/shifting/blob/main/docs/architecture.md"
                 >architecture document</a
               >
               explains module responsibilities, data ownership, runtime
@@ -116,7 +116,7 @@
             <h2>Local work. Deliberate actions.</h2>
             <ul class="boundary-list">
               <li>
-                <strong>Local app data.</strong> ByteQuay stores all app data on
+                <strong>Local app data.</strong> Shifting stores all app data on
                 the Mac, including conversations, reviews, settings, and working
                 copies. The backend listens on localhost.
               </li>
@@ -174,14 +174,14 @@
     </main>
     <footer class="footer wrap">
       <a class="brand" href="index.html"
-        ><img src="assets/logo.svg" width="26" height="26" alt="" />ByteQuay</a
+        ><img src="assets/logo.svg" width="26" height="26" alt="" />Shifting</a
       >
       <p>Review is all you need.</p>
       <nav aria-label="Footer navigation">
         <a href="lab.html">Lab</a><a href="documentation.html">Docs</a
         ><a href="index.html#get-started">Get started</a
-        ><a href="https://github.com/shifting-labs/bytequay">Source</a
-        ><a href="https://github.com/shifting-labs/bytequay/blob/main/LICENSE"
+        ><a href="https://github.com/shifting-labs/shifting">Source</a
+        ><a href="https://github.com/shifting-labs/shifting/blob/main/LICENSE"
           >Apache 2.0</a
         >
       </nav>

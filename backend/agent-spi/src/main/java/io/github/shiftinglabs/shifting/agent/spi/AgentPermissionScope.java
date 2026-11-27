@@ -50,8 +50,8 @@ public record AgentPermissionScope(
         boolean readOnlySubagents, List<Path> writableRoots, List<String> unsandboxedCommands, List<String> unixSockets, String standingInstructions,
         List<String> reviewerContext, List<String> reviewerRules, boolean reviewSandboxedCommands, boolean approveEveryEdit)
 {
-    // This one key opens every credential ByteQuay saves; no session, attended or not, has a reason to read it.
-    public static final String CREDENTIAL_KEY = "~/Library/Application Support/ByteQuay/credentials.key";
+    // This one key opens every credential Shifting saves; no session, attended or not, has a reason to read it.
+    public static final String CREDENTIAL_KEY = "~/Library/Application Support/Shifting/credentials.key";
     private static final List<String> LOGIN_FILES = ImmutableList.of("~/.config/gh", "~/.git-credentials", "~/.netrc", "~/.ssh");
     /** Remote writes and credential commands an attended review refuses outright while it reads the network. */
     private static final List<String> REVIEW_REMOTE_WRITES = ImmutableList.of(
@@ -70,7 +70,7 @@ public record AgentPermissionScope(
         this(policy, access, review, false);
     }
 
-    /** A scope with every setting the session must be given off; ByteQuay turns on the ones a session gets. */
+    /** A scope with every setting the session must be given off; Shifting turns on the ones a session gets. */
     public AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected)
     {
         this(policy, access, review, publicationProtected, false, false, false, false, false, false, false, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), "",
@@ -123,7 +123,7 @@ public record AgentPermissionScope(
     }
 
     /**
-     * Commands the session refuses outright, by prefix. A deny list must never default open, so ByteQuay derives it
+     * Commands the session refuses outright, by prefix. A deny list must never default open, so Shifting derives it
      * for every scope here instead of leaving it to whoever builds one.
      * ponytail: prefixes catch only the plain command form; {@link ReviewBridge#deniedReason} at the approval boundary
      * and the providers' own command review cover the rest, such as a gh api request with a write method.

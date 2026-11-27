@@ -99,7 +99,7 @@ export default function GoogleChat({ profile, email, context, onContext }: { pro
         <span className="google-chat__key"><KeyRound size={20} aria-hidden="true" /></span>
         <strong>{setup?.configured ? 'Install Gemini CLI' : 'Connect Gemini'}</strong>
         <p role={setupError ? 'alert' : 'status'}>{setupError || (setup?.configured ? 'Install Gemini CLI to use the assistant.'
-          : 'Add a Gemini API key to ask about your mail and calendar. The key stays in your Keychain; conversations clear when ByteQuay quits.')}</p>
+          : 'Add a Gemini API key to ask about your mail and calendar. The key stays in your Keychain; conversations clear when Shifting quits.')}</p>
         <a className="google-primary-btn" href={settingsUrl}><KeyRound size={13} aria-hidden="true" />{setup && !setup.configured ? 'Add API key' : 'Open Gemini settings'}</a>
       </div> : <div className="google-chat__intro">
         <p>Ask about urgent mail, a booking reply, or your schedule. Gemini can search live Google data beyond the items shown here, and asks before it changes anything.</p>
@@ -126,7 +126,7 @@ export default function GoogleChat({ profile, email, context, onContext }: { pro
         header={context && <div className="google-chat__context"><span>{context.kind === 'event' ? <CalendarDays size={12} aria-hidden="true" /> : <Mail size={12} aria-hidden="true" />}<span>{context.label}</span>
           <button type="button" aria-label="Remove context" title="Remove context" disabled={pending} onClick={() => onContext(null)}><X size={11} /></button></span></div>}>
         <span className="google-chat__private"><Lock size={12} aria-hidden="true" />Private</span>
-        {!busy && <small>· Cleared when ByteQuay quits</small>}
+        {!busy && <small>· Cleared when Shifting quits</small>}
         <span className="google-spacer" />
         {busy && <><span className="bq-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={14} aria-label="Gemini is responding" /></span><button type="button" className="google-chat__stop" disabled={pending} onClick={stop}><Square size={11} aria-hidden="true" />Stop</button></>}
       </Composer>

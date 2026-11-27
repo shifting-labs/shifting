@@ -139,7 +139,7 @@ public final class TaskSessions
         return new SessionPlan(options.build(), setup, key);
     }
 
-    /** ByteQuay's deny lists name home folders as {@code ~}; the agent API takes absolute paths. */
+    /** Shifting's deny lists name home folders as {@code ~}; the agent API takes absolute paths. */
     private static Path expanded(String path, Map<String, String> environment)
     {
         if (!path.equals("~") && !path.startsWith("~/")) {
@@ -149,7 +149,7 @@ public final class TaskSessions
         return Path.of(home + path.substring(1));
     }
 
-    /** Asks ByteQuay's handler, whose stage is withdrawn when the agent stops waiting. */
+    /** Asks Shifting's handler, whose stage is withdrawn when the agent stops waiting. */
     private static ApprovalHandler approvals(AgentApprovalHandler handler)
     {
         return approval -> asked(handler, ApiApprovals.request(approval, Instant.now()), ApiApprovals::decision);
@@ -237,7 +237,7 @@ public final class TaskSessions
     }
 
     /**
-     * ByteQuay's result for an API turn. The agent API reports a result once the turn's process has stopped, or once it could not show
+     * Shifting's result for an API turn. The agent API reports a result once the turn's process has stopped, or once it could not show
      * it stopped, when it leaves the working directory unconfirmed.
      */
     static AgentTurnResult result(TurnResult result, boolean cancelled, boolean quiescent)
@@ -310,7 +310,7 @@ public final class TaskSessions
             reusable = false;
         }
 
-        /** The conversation ByteQuay saves, once the provider has saved it. */
+        /** The conversation Shifting saves, once the provider has saved it. */
         public Optional<AgentSessionRef> reference()
         {
             return session.ref().map(ref -> SessionRefs.saved(lane, ref));
@@ -363,7 +363,7 @@ public final class TaskSessions
         @Override
         public CompletionStage<AgentTurnResult> completion()
         {
-            // Only ByteQuay's own stop is a cancellation; a closed session interrupts the turn.
+            // Only Shifting's own stop is a cancellation; a closed session interrupts the turn.
             return turn.result().thenApply(result -> result(result, cancelled, session.quiescent()));
         }
 

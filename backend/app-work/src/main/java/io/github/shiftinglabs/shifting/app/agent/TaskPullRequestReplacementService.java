@@ -241,7 +241,7 @@ public class TaskPullRequestReplacementService
             String progress = saved.completed() ? "The PR replacement completed; reconnecting CI needs attention. "
                     : saved.replacementNumber().map(number -> "Replacement PR #" + number + " was recorded. ").orElse("The previous PR was kept. ");
             throw new IllegalStateException(progress + "Replacement needs attention: " + failure.getMessage()
-                    + ". Call replace_task_pull_request again with branch " + approved.branch() + " to check and finish the saved operation in ByteQuay.", failure);
+                    + ". Call replace_task_pull_request again with branch " + approved.branch() + " to check and finish the saved operation in Shifting.", failure);
         }
     }
 

@@ -45,7 +45,7 @@ class TestCalls(unittest.TestCase):
     def test_each_call_is_the_step_of_the_running_total_and_what_the_call_before_it_ran_is_named(self):
         # Codex logs a call's tokens after the commands and tools the call started: what started before them is what it ran.
         made = context.calls([asked(0), command("rg -n secret src", "c1", state="STARTED", second=12), command("rg -n secret src", "c1", second=13),
-                              tool("bytequay/review_get_context", "c2", second=13), usage("a", 100, 10, second=14),
+                              tool("shifting/review_get_context", "c2", second=13), usage("a", 100, 10, second=14),
                               command("./mvnw -o test", "c3", state="STARTED", second=30), command("sleep 1", "c4", child=True, second=31), usage("a", 260, 30, second=31),
                               usage("a", 260, 30, second=32), command("./mvnw -o test", "c3", second=90), usage("a", 500, 40, second=100),
                               asked(200, "b"), usage("b", 50, 5, second=203)])

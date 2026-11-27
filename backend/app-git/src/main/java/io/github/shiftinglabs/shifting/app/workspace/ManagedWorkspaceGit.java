@@ -45,14 +45,14 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.app.git.command.RepositoryUrls.isPlainHttps;
 import static java.util.Objects.requireNonNull;
 
-/** Performs filesystem and Git operations inside a ByteQuay-owned workspace checkout. */
+/** Performs filesystem and Git operations inside a Shifting-owned workspace checkout. */
 @Component
 public class ManagedWorkspaceGit
 {
     private static final Logger log = LoggerFactory.getLogger(ManagedWorkspaceGit.class);
     private static final Duration NETWORK_TIMEOUT = Duration.ofMinutes(10);
     private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(30);
-    static final String OWNERSHIP_FILE = ".bytequay-workspace";
+    static final String OWNERSHIP_FILE = ".shifting-workspace";
 
     private final WorkspacePaths paths;
     private final GitCommandRunner git;
@@ -89,7 +89,7 @@ public class ManagedWorkspaceGit
         return fetchConfiguredRemotes(current, repository, environment);
     }
 
-    /** Pushes one retained ByteQuay task branch to the persisted {@code origin} without force. */
+    /** Pushes one retained Shifting task branch to the persisted {@code origin} without force. */
     public void pushBranch(Workspace workspace, String branch, String expectedSha)
     {
         Path repository = requireBranchAt(workspace, branch, expectedSha);
@@ -102,7 +102,7 @@ public class ManagedWorkspaceGit
         requireGitSuccess(pushed, "push generated branch to origin");
     }
 
-    /** Replaces one ByteQuay task branch on {@code origin} only while it still points at {@code leaseSha}. */
+    /** Replaces one Shifting task branch on {@code origin} only while it still points at {@code leaseSha}. */
     public void replaceBranch(Workspace workspace, String branch, String expectedSha, String leaseSha)
     {
         requireNonNull(leaseSha, "leaseSha is null");
@@ -116,7 +116,7 @@ public class ManagedWorkspaceGit
         requireGitSuccess(pushed, "replace generated branch on origin");
     }
 
-    /** Deletes one ByteQuay task branch from {@code origin} only while it still points at {@code leaseSha}. */
+    /** Deletes one Shifting task branch from {@code origin} only while it still points at {@code leaseSha}. */
     public void deleteBranch(Workspace workspace, String branch, String leaseSha)
     {
         requireNonNull(branch, "branch is null");

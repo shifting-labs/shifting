@@ -17,7 +17,7 @@ import { buildBrowserFixture, deadline } from '../fixtures/browserFixture';
 let fixture: Awaited<ReturnType<typeof buildBrowserFixture>>;
 beforeAll(async () => {
   fixture = await buildBrowserFixture({
-    prefix: 'bytequay-metadataPicker-', entry: 'src/pulls/fixtures/metadataPickerBrowser.tsx', global: 'MetadataPickerTests', styles: true,
+    prefix: 'shifting-metadataPicker-', entry: 'src/pulls/fixtures/metadataPickerBrowser.tsx', global: 'MetadataPickerTests', styles: true,
   });
 }, deadline(30_000));
 afterAll(() => fixture?.dispose());

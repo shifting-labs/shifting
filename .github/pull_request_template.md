@@ -1,4 +1,4 @@
-<!-- Thank you for improving ByteQuay. Provide enough context for a reviewer who has not been living in this part of the app. -->
+<!-- Thank you for improving Shifting. Provide enough context for a reviewer who has not been living in this part of the app. -->
 
 ## Description
 

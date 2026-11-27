@@ -21,7 +21,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 @Configuration
 @EnableScheduling
-@ConditionalOnProperty(name = "bytequay.scheduling.enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = "shifting.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class SchedulingConfig
 {
     @Bean

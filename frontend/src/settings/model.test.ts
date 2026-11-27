@@ -55,22 +55,22 @@ describe('provider remedies', () => {
     expect(laneLabel('codex-account-work')).toBe('Codex');
     expect(providerStatusLabel('AUTHENTICATION_REQUIRED', false, 'codex-account-work').label).toBe('Account needs attention');
     expect(providerRemedy('AUTHENTICATION_REQUIRED', 'codex-account-work')).toMatchObject({ kind: 'login', title: 'Check the Codex account', command: null });
-    expect(providerRemedy('CLI_MISSING', 'codex-account-work')).toMatchObject({ title: 'Reinstall ByteQuay', command: null });
+    expect(providerRemedy('CLI_MISSING', 'codex-account-work')).toMatchObject({ title: 'Reinstall Shifting', command: null });
   });
 
   it('asks for a reinstall when the bundled Codex is gone, offers Claude Code\'s install, and requires the provider profile for sign-in', () => {
     expect(providerRemedy('CLI_MISSING').kind).toBe('install');
-    expect(providerRemedy('CLI_MISSING')).toMatchObject({ title: 'Reinstall ByteQuay', command: null });
-    expect(providerRemedy('CLI_MISSING', 'deepseek-key-work')).toMatchObject({ title: 'Reinstall ByteQuay', command: null });
+    expect(providerRemedy('CLI_MISSING')).toMatchObject({ title: 'Reinstall Shifting', command: null });
+    expect(providerRemedy('CLI_MISSING', 'deepseek-key-work')).toMatchObject({ title: 'Reinstall Shifting', command: null });
     expect(providerRemedy('CLI_MISSING', 'claude').command).toBe('npm install -g @anthropic-ai/claude-code');
     expect(providerRemedy('CLI_MISSING', 'claude-account-work').command).toBe('npm install -g @anthropic-ai/claude-code');
     for (const lane of ['codex', 'claude', 'claude-account-work']) {
       const remedy = providerRemedy('AUTHENTICATION_REQUIRED', lane);
       expect(remedy.kind).toBe('login');
-      expect(remedy.detail).toContain('ByteQuay profile');
+      expect(remedy.detail).toContain('Shifting profile');
       expect(remedyCommand({ signInCommand: null }, remedy)).toBeNull();
-      const signInCommand = lane === 'codex' ? "CODEX_HOME='/bytequay/codex-home' codex login"
-        : "CLAUDE_CONFIG_DIR='/bytequay/claude-home' claude auth login";
+      const signInCommand = lane === 'codex' ? "CODEX_HOME='/shifting/codex-home' codex login"
+        : "CLAUDE_CONFIG_DIR='/shifting/claude-home' claude auth login";
       expect(remedyCommand({ signInCommand }, remedy)).toBe(signInCommand);
     }
   });

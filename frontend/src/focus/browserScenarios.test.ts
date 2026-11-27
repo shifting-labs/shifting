@@ -16,7 +16,7 @@ import { testBrowserScenarios } from '../fixtures/browserScenarios';
 testBrowserScenarios([{
   name: 'shows selectable focus breaks and preserves work underneath', expected: 20, timeout: 45_000,
   fixture: {
-    prefix: 'bytequay-focus-breaks-', entry: 'src/focus/fixtures/focusBreaksBrowser.tsx', global: 'FocusBreakTests', styles: true, width: 1120, height: 760, timeoutMs: 40_000,
+    prefix: 'shifting-focus-breaks-', entry: 'src/focus/fixtures/focusBreaksBrowser.tsx', global: 'FocusBreakTests', styles: true, width: 1120, height: 760, timeoutMs: 40_000,
     preload: "const {contextBridge,ipcRenderer}=require('electron'); contextBridge.exposeInMainWorld('pressEscape',()=>ipcRenderer.invoke('test:escape')); contextBridge.exposeInMainWorld('clickPoint',(x,y)=>ipcRenderer.invoke('test:click',x,y)); contextBridge.exposeInMainWorld('setReducedMotion',reduced=>ipcRenderer.invoke('test:motion',reduced));",
     setup: `
       ipcMain.handle('test:escape', event => { event.sender.sendInputEvent({type:'keyDown',keyCode:'Escape'}); event.sender.sendInputEvent({type:'keyUp',keyCode:'Escape'}); });

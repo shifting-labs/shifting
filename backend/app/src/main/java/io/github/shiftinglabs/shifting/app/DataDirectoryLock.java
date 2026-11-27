@@ -67,7 +67,7 @@ final class DataDirectoryLock
             String holder = readHolder(channel).orElse("unknown");
             // Spring has not configured logging yet, and Electron shows the backend's
             // stderr tail in its startup-failure dialog.
-            System.err.printf("Another ByteQuay backend (pid %s) is already using %s.%nQuit it before starting ByteQuay again.%n", holder, directory);
+            System.err.printf("Another Shifting backend (pid %s) is already using %s.%nQuit it before starting Shifting again.%n", holder, directory);
             channel.close();
             return false;
         }

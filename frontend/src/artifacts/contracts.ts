@@ -15,7 +15,7 @@ import type { AgentHistoryPageDto, AgentPendingApprovalDto } from '../types';
 import { parseAgentPendingApprovals } from '../agents/events';
 import { count, flag, list, object, oneOf, optionalText, text } from '../pulls/wireParse';
 
-/** A conversation; its title becomes its first page's title once there is one. `story` marks a story ByteQuay drafted from finished work. */
+/** A conversation; its title becomes its first page's title once there is one. `story` marks a story Shifting drafted from finished work. */
 export type ArtifactDto = { id: string; title: string; working: boolean; updatedAt: string; story: ArtifactStoryDto | null };
 
 /** The finished work a story page tells: its items, the first leading, and whether the user kept the draft. */

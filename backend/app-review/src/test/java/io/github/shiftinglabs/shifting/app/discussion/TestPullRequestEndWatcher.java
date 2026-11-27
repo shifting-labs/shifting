@@ -268,7 +268,7 @@ class TestPullRequestEndWatcher
     private static AgentTask task(boolean interactive)
     {
         TaskId id = TaskId.random();
-        TaskWorktree worktree = new TaskWorktree(id, "w1", new RepositoryIdentity("owner", "repo"), Path.of("/managed/worktrees", id.toString()), "bytequay/task/" + id,
+        TaskWorktree worktree = new TaskWorktree(id, "w1", new RepositoryIdentity("owner", "repo"), Path.of("/managed/worktrees", id.toString()), "shifting/task/" + id,
                 "a".repeat(40));
         return created(id, interactive, "Task", TitleSource.USER, AgentLaneId.CLAUDE_CLI, worktree, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO),
                 CREATED);

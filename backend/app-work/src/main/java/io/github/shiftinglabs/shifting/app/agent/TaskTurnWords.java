@@ -37,7 +37,7 @@ import static java.util.Objects.requireNonNull;
 /**
  * Whether words an agent quotes are the user's own request in a development task's current turn, so the action they ask for needs no
  * card: they name the action, are part of a message the user sent in that turn, and are not something it says not to do. A turn
- * ByteQuay started itself, or one whose message wraps an issue's, a ticket's or a pull request's own text, never authorizes.
+ * Shifting started itself, or one whose message wraps an issue's, a ticket's or a pull request's own text, never authorizes.
  */
 @Component
 public class TaskTurnWords

@@ -33,7 +33,7 @@ class TestLoginShellEnvironment
     private Path directory;
 
     @Test
-    void readsTheLoginShellOnceWithoutByteQuayVariables()
+    void readsTheLoginShellOnceWithoutShiftingVariables()
             throws IOException
     {
         Path probes = directory.resolve("probes");
@@ -43,11 +43,11 @@ class TestLoginShellEnvironment
                 echo probe >> '%s'
                 printf 'Welcome back\\n'
                 export FROM_PROFILE=yes
-                export BYTEQUAY_FROM_PROFILE=leak
+                export SHIFTING_FROM_PROFILE=leak
                 exec /usr/bin/env -0
                 """.formatted(probes));
         LoginShellEnvironment environment = new LoginShellEnvironment(
-                ImmutableMap.of("SHELL", shell.toString(), "PATH", "/usr/bin:/bin", "BYTEQUAY_SESSION_TOKEN", "secret", "HOME", directory.toString()),
+                ImmutableMap.of("SHELL", shell.toString(), "PATH", "/usr/bin:/bin", "SHIFTING_SESSION_TOKEN", "secret", "HOME", directory.toString()),
                 directory.resolve("no-java-home"));
 
         Map<String, String> login = environment.get();
@@ -56,7 +56,7 @@ class TestLoginShellEnvironment
                 .containsEntry("LANG", "en_US.UTF-8")
                 .containsEntry("PATH", "/usr/bin:/bin")
                 .containsEntry("HOME", directory.toString());
-        assertThat(login.keySet()).noneMatch(name -> name.startsWith("BYTEQUAY_"));
+        assertThat(login.keySet()).noneMatch(name -> name.startsWith("SHIFTING_"));
         assertThat(environment.get()).isSameAs(login);
         assertThat(Files.readAllLines(probes)).hasSize(1);
     }

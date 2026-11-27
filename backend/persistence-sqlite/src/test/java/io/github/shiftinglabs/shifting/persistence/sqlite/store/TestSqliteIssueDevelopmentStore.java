@@ -69,7 +69,7 @@ class TestSqliteIssueDevelopmentStore
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry)
     {
-        registerSqliteProperties(registry, newDatabaseUrl("bytequay-issue-development-") + "?foreign_keys=ON", "create-drop");
+        registerSqliteProperties(registry, newDatabaseUrl("shifting-issue-development-") + "?foreign_keys=ON", "create-drop");
     }
 
     @Test
@@ -264,7 +264,7 @@ class TestSqliteIssueDevelopmentStore
     private static AgentTask agentTask()
     {
         return created(TaskId.random(), Optional.of("workspace-1"), true, "Issue development", AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("owner", "repo"), Path.of("/tmp/bytequay-issue-worktree"), AgentPermissionPolicy.AUTO, NOW);
+                new RepositoryIdentity("owner", "repo"), Path.of("/tmp/shifting-issue-worktree"), AgentPermissionPolicy.AUTO, NOW);
     }
 
     private static RepositoryIssue issue(int number, String assignee)

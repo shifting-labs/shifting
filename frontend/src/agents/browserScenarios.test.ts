@@ -18,7 +18,7 @@ testBrowserScenarios([
     name: 'preserves accepted automation and continuation admission in Chromium',
     expected: 23, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-development-automation-',
+      prefix: 'shifting-development-automation-',
       entry: 'src/agents/fixtures/developmentAutomationBrowser.tsx',
       global: 'DevelopmentAutomationTests',
       styles: true,
@@ -28,7 +28,7 @@ testBrowserScenarios([
     name: 'offers to discuss a passage in Chromium whichever way it was selected',
     expected: 12, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-discussion-selection-',
+      prefix: 'shifting-discussion-selection-',
       entry: 'src/agents/fixtures/selectionBrowser.tsx',
       global: 'SelectionTests',
       styles: true,
@@ -42,7 +42,7 @@ testBrowserScenarios([
     name: 'preserves task reading position in Chromium while paging and following',
     expected: 15, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-history-scroll-',
+      prefix: 'shifting-history-scroll-',
       entry: 'src/agents/fixtures/historyScrollBrowser.tsx',
       global: 'HistoryScrollTests',
       styles: true,
@@ -60,21 +60,21 @@ testBrowserScenarios([
   {
     name: 'switches between the pull requests around a task in a narrow panel',
     expected: 1, timeout: 30_000,
-    fixture: { prefix: 'bytequay-related-prs-',
+    fixture: { prefix: 'shifting-related-prs-',
       entry: 'src/agents/fixtures/relatedPullRequestsBrowser.tsx', global: 'RelatedPullRequestsTests', styles: true, charset: true,
       width: 800, height: 900 },
   },
   {
     name: 'shows linked work by state with source, destination, revision and guarded Stop',
     expected: 1, timeout: 30_000,
-    fixture: { prefix: 'bytequay-linked-',
+    fixture: { prefix: 'shifting-linked-',
       entry: 'src/agents/fixtures/linkedWorkspaceWorkBrowser.tsx', global: 'LinkedWorkspaceWorkTests', styles: true, charset: true,
       width: 1100, height: 950 },
   },
   {
     name: 'serializes workspace polling and recovers failed reads without discarding reviews',
     expected: 1, timeout: 30_000,
-    fixture: { prefix: 'bytequay-work-poll-',
+    fixture: { prefix: 'shifting-work-poll-',
       entry: 'src/agents/fixtures/workspaceWorkBrowser.tsx', global: 'WorkspaceWorkTests' },
   },
 ]);

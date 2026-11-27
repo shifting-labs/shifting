@@ -108,7 +108,7 @@ export async function resolveGitHubReference(reference: GitHubReference): Promis
   }
 }
 
-export const ZOOM_REFERENCE = 'bytequay:zoom-reference';
+export const ZOOM_REFERENCE = 'shifting:zoom-reference';
 
 export type ZoomedReference =
   | { kind: 'work'; workspaceId: string; itemId: string }

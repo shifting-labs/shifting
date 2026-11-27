@@ -63,7 +63,7 @@ import static java.util.Comparator.comparing;
 import static java.util.Objects.requireNonNull;
 
 /**
- * The status update the user sends their team each week: lists read from what ByteQuay keeps, and two or three sentences the Assistant
+ * The status update the user sends their team each week: lists read from what Shifting keeps, and two or three sentences the Assistant
  * drafts on the user's model, which the user edits before copying. Each week keeps the report last saved for it; nothing is ever sent.
  */
 @Service
@@ -152,7 +152,7 @@ public class WeeklyReports
     }
 
     /**
-     * Drafts the week's report afresh, replacing the one saved before: the lists now, read from what ByteQuay keeps, then the summary on the
+     * Drafts the week's report afresh, replacing the one saved before: the lists now, read from what Shifting keeps, then the summary on the
      * Assistant's model, which keeps going after the page closes.
      */
     public synchronized Report write(LocalDate week)

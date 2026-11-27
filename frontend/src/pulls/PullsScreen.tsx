@@ -559,8 +559,8 @@ function PullsContent({
       if (singlePullRequest || !discovered) return;
       void loadList();
     };
-    window.addEventListener('bytequay:pr-attention-updated', updateAttention);
-    return () => window.removeEventListener('bytequay:pr-attention-updated', updateAttention);
+    window.addEventListener('shifting:pr-attention-updated', updateAttention);
+    return () => window.removeEventListener('shifting:pr-attention-updated', updateAttention);
   }, [loadList, reconcileSelectedRow, scopedRepository, scopedWorkspaceId, singlePullRequest]);
 
   const refreshList = async () => {
@@ -955,7 +955,7 @@ function PullsContent({
     try {
       const updated = await bridge.setPrMonitored(row.id, !row.monitored);
       setPrs(current => current.map(pr => pr.id === updated.id ? updated : pr));
-      window.dispatchEvent(new CustomEvent('bytequay:pr-monitor-changed'));
+      window.dispatchEvent(new CustomEvent('shifting:pr-monitor-changed'));
     }
     catch (failure) {
       setMonitorError(`Could not ${row.monitored ? 'stop monitoring' : 'monitor'} ${row.repo} #${row.num}. ${errorMessage(failure)}`);

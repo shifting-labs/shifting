@@ -82,7 +82,7 @@ public final class WorkspaceException
 
     public static WorkspaceException forkConfirmationRequired()
     {
-        return new WorkspaceException("FORK_CONFIRMATION_REQUIRED", HttpStatus.BAD_REQUEST, "Allow ByteQuay to create your fork before watching this repository.", false);
+        return new WorkspaceException("FORK_CONFIRMATION_REQUIRED", HttpStatus.BAD_REQUEST, "Allow Shifting to create your fork before watching this repository.", false);
     }
 
     public static WorkspaceException repositoryNotReady()
@@ -125,7 +125,7 @@ public final class WorkspaceException
         return new WorkspaceException(
                 "WORKSPACE_PUSH_NOT_WRITABLE", HttpStatus.FORBIDDEN,
                 "The selected repository is read-only for the connected account. "
-                        + "Grant write access or watch a writable fork; ByteQuay will not choose another remote.",
+                        + "Grant write access or watch a writable fork; Shifting will not choose another remote.",
                 false);
     }
 

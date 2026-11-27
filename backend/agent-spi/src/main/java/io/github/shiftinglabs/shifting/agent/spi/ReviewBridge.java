@@ -26,7 +26,7 @@ import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 /**
  * The fixed review capability a private review session exposes to its root agent.
  *
- * <p>The tools are ByteQuay's local reporting and context operations; the instruction is the
+ * <p>The tools are Shifting's local reporting and context operations; the instruction is the
  * managed review policy for the provider's system or developer channel. Both are delivered on
  * every session open, initial or resumed, and never through a repository file. A local review
  * without a report uses the same policy with no reporting tools.
@@ -97,7 +97,7 @@ public record ReviewBridge(List<Tool> tools, String instruction)
             return Optional.of("Private review experiments must remain uncommitted; leave local review before committing or changing Git history");
         }
         return REMOTE_WRITE.matcher(command).find()
-                ? Optional.of("Review sessions cannot push, post to the pull request, or read credentials; publication is a ByteQuay user action")
+                ? Optional.of("Review sessions cannot push, post to the pull request, or read credentials; publication is a Shifting user action")
                 : Optional.empty();
     }
 }

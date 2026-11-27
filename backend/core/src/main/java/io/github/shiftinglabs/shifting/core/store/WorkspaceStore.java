@@ -39,7 +39,7 @@ public interface WorkspaceStore
     /** Checks every durable workflow associated with the workspace, without a recent-history limit. */
     boolean hasActiveWorkflows(String workspaceId);
 
-    /** Finds a workspace by its ByteQuay-owned identifier. */
+    /** Finds a workspace by its Shifting-owned identifier. */
     Optional<Workspace> findById(String workspaceId);
 
     /** Finds a workspace by the selected repository's stable remote identifier. */

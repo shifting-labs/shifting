@@ -40,7 +40,7 @@ public interface AgentTaskStore
     void insert(AgentTask task);
 
     /**
-     * Finds a task by its ByteQuay identifier.
+     * Finds a task by its Shifting identifier.
      *
      * @param taskId task identifier
      * @return stored task, or empty when absent

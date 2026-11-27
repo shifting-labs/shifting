@@ -35,7 +35,7 @@ public record PullRequestCiBridge(
             pull request checks or failed CI logs. Call without arguments for the current pull request,
             head revision, checks, and failed job identities. Supply only a returned failed jobId to read
             its error log. Its failureNotes are failure messages the hosting provider attached to the job, such as a
-            lost runner; they can explain a failure the log never shows. ByteQuay caches the complete credential-redacted raw log before selecting
+            lost runner; they can explain a failure the log never shows. Shifting caches the complete credential-redacted raw log before selecting
             diagnostic blocks. When no diagnostic keywords or stack traces match, the result is explicitly
             only the last 32 KiB. If that tail or any excerpt is insufficient, call read_ci_raw_log with the
             returned rawLogId as logId. It reads the cached file without downloading again. Start at offset 0 and pass

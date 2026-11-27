@@ -74,8 +74,8 @@ class TestDataDirectoryLock
     void resetKeepsTheDatabaseAndItsWalTogetherInOneBackup()
             throws Exception
     {
-        Path database = Files.writeString(directory.resolve("bytequay-fixture.db"), "db");
-        Path wal = Files.writeString(directory.resolve("bytequay-fixture.db-wal"), "wal");
+        Path database = Files.writeString(directory.resolve("shifting-fixture.db"), "db");
+        Path wal = Files.writeString(directory.resolve("shifting-fixture.db-wal"), "wal");
         Path settings = Files.writeString(directory.resolve("other-settings"), "settings");
 
         ShiftingApplication.backUpDatabases(directory);

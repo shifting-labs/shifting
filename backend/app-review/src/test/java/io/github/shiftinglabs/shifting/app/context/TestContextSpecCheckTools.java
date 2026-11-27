@@ -211,7 +211,7 @@ class TestContextSpecCheckTools
                 1,
                 RepoRef.of("owner", "repository"),
                 SHA,
-                "bytequay/check",
+                "shifting/check",
                 "codex",
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO),
                 Instant.EPOCH,

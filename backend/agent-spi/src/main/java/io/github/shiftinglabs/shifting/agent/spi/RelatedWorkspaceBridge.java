@@ -52,13 +52,13 @@ public record RelatedWorkspaceBridge(Function<String, String> call)
             adaptations to repo2? Ask before SAVE_CHAIN. Never silently override explicit ordering or invent a missing Fork edge.
             State the resolved PR and source-to-destination routes to the user. When unambiguous, save without redundant confirmation.
             SAVE_CHAIN saves an explicitly requested backport route. Omit sourceTaskId for this conversation, or use its linked FIX conversation ID;
-            alternatively supply sourcePullRequest {workspaceId, number} for an existing PR, and OMIT sourceTaskId. The PR need not come from a ByteQuay task.
+            alternatively supply sourcePullRequest {workspaceId, number} for an existing PR, and OMIT sourceTaskId. The PR need not come from a Shifting task.
             destinations are workspace IDs or exact owner/repository names. sourceHops has one index per destination: -1 uses the original PR,
             otherwise the index of an EARLIER destination. Omit sourceHops for an ordinary sequential chain. Examples: destinations [repo1, repo2]
             with sourceHops [-1, 0] is sequential; [-1, -1] runs siblings independently. Every destination must declare its chosen source as a Fork.
             Save each shared prefix only once. No repeated destination or cycle is allowed. Indices in extensions refer to the whole chain.
             The accepted request authorizes each local cherry-pick, PR publication and existing CI repair; never infer this from source files.
-            Save before or after the source PR exists. ByteQuay waits for each PR to merge and never merges it automatically.
+            Save before or after the source PR exists. Shifting waits for each PR to merge and never merges it automatically.
             To append destinations, pass the existing chainId with a NEW operationKey and keep the same sourceTaskId or sourcePullRequest.
             Finished steps cannot be rewritten.
             READ_CHAIN with chainId reads only your chain; Stop/Resume remain user controls. Do not busy-poll waiting for merges.

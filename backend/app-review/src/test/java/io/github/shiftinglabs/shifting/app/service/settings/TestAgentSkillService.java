@@ -57,7 +57,7 @@ class TestAgentSkillService
         assertThat(service.list()).isEmpty();
         assertThat(store.get("agent.skills")).isEmpty();
         String system = service.instructions();
-        assertThat(system).contains("# ByteQuay agent behavior", "## Pull-request review", "internal\nimplementation details");
+        assertThat(system).contains("# Shifting agent behavior", "## Pull-request review", "internal\nimplementation details");
         assertThat(system).contains("## Parallel exploration", "only where they help", "Poor fit: reading", "Never: writing", "does not offer subagents explores directly");
         assertThat(system).contains("only purpose and commit explanations", "design", "implementation", "```suggestion", "RIGHT-side line range");
         assertThat(system).contains("short, complete sentences", "usually 1–2 short sentences", "usually 1–3 short sentences",
@@ -68,8 +68,8 @@ class TestAgentSkillService
         assertThat(service.list()).isEmpty();
         assertThat(store.get("agent.skills")).isEmpty();
 
-        service.remove("bytequay-system");
-        assertThatThrownBy(() -> service.update("bytequay-system", "Disabled", "Replacement", GLOBAL, false)).isInstanceOf(IllegalArgumentException.class);
+        service.remove("shifting-system");
+        assertThatThrownBy(() -> service.update("shifting-system", "Disabled", "Replacement", GLOBAL, false)).isInstanceOf(IllegalArgumentException.class);
         AgentSkillService restarted = new AgentSkillService(store, mapper, reviews);
         assertThat(restarted.list()).isEmpty();
         assertThat(restarted.instructions()).isEqualTo(system);
@@ -82,7 +82,7 @@ class TestAgentSkillService
         String saved = store.get("agent.skills").orElseThrow();
         AgentSkillService restarted = new AgentSkillService(store, mapper, reviews);
         assertThat(restarted.list()).containsExactly(skill);
-        assertThat(restarted.instructions()).contains("# ByteQuay agent behavior", "Use the project terminology.");
+        assertThat(restarted.instructions()).contains("# Shifting agent behavior", "Use the project terminology.");
         assertThat(store.get("agent.skills")).contains(saved);
     }
 
@@ -102,14 +102,14 @@ class TestAgentSkillService
     {
         AgentTask task = task(lane, interactive, permission);
         String instructions = service.instructions(task);
-        assertThat(instructions).contains("# ByteQuay agent behavior");
+        assertThat(instructions).contains("# Shifting agent behavior");
         if (development) {
-            assertThat(instructions).contains("# ByteQuay development rules");
+            assertThat(instructions).contains("# Shifting development rules");
         }
         else {
             assertThat(instructions).isEqualTo(service.instructions());
         }
-        assertThat(service.instructions()).doesNotContain("# ByteQuay development rules");
+        assertThat(service.instructions()).doesNotContain("# Shifting development rules");
         assertThat(service.list()).isEmpty();
         assertThat(store.get("agent.skills")).isEmpty();
     }
@@ -120,17 +120,17 @@ class TestAgentSkillService
         AgentTask task = task("codex", true, AUTO);
         String development = service.instructions(task);
         AgentSkill custom = service.add("Team style", "Use the project terminology.", GLOBAL, true).getFirst();
-        assertThat(service.instructions(task)).containsSubsequence("# ByteQuay agent behavior", "# ByteQuay development rules", "## Team style");
-        assertThat(service.instructions()).contains("Use the project terminology.").doesNotContain("# ByteQuay development rules");
+        assertThat(service.instructions(task)).containsSubsequence("# Shifting agent behavior", "# Shifting development rules", "## Team style");
+        assertThat(service.instructions()).contains("Use the project terminology.").doesNotContain("# Shifting development rules");
 
         service.update(custom.id(), custom.name(), custom.instructions(), GLOBAL, false);
         assertThat(service.instructions(task)).isEqualTo(development);
         service.remove(custom.id());
-        service.remove("bytequay-development");
-        assertThatThrownBy(() -> service.update("bytequay-development", "Override", "Replacement", GLOBAL, false)).isInstanceOf(IllegalArgumentException.class);
+        service.remove("shifting-development");
+        assertThatThrownBy(() -> service.update("shifting-development", "Override", "Replacement", GLOBAL, false)).isInstanceOf(IllegalArgumentException.class);
         AgentSkillService restarted = new AgentSkillService(store, mapper, reviews);
         assertThat(restarted.instructions(task)).isEqualTo(development);
-        assertThat(restarted.instructions()).doesNotContain("# ByteQuay development rules");
+        assertThat(restarted.instructions()).doesNotContain("# Shifting development rules");
         assertThat(restarted.list()).isEmpty();
     }
 
@@ -141,15 +141,15 @@ class TestAgentSkillService
         AgentSkill custom = service.add("  Team style  ", "Use the project terminology.", GLOBAL, true).getFirst();
         AgentSkill other = service.add("Another preference", "Give useful examples.", GLOBAL, true).getLast();
         assertThat(custom.name()).isEqualTo("Team style");
-        assertThat(service.instructions()).containsSubsequence("# ByteQuay agent behavior", "## Team style", "## Another preference");
+        assertThat(service.instructions()).containsSubsequence("# Shifting agent behavior", "## Team style", "## Another preference");
 
         service.update(custom.id(), "Team terminology", "Use concise terminology.", GLOBAL, false);
         String disabled = new AgentSkillService(store, mapper, reviews).instructions();
-        assertThat(disabled).contains("# ByteQuay agent behavior", "Give useful examples.").doesNotContain("Use the project terminology.", "Use concise terminology.");
+        assertThat(disabled).contains("# Shifting agent behavior", "Give useful examples.").doesNotContain("Use the project terminology.", "Use concise terminology.");
         assertThat(system).doesNotContain("Use the project terminology.");
 
         service.update(custom.id(), "Team terminology", "Use concise terminology.", GLOBAL, true);
-        assertThat(service.instructions()).containsSubsequence("# ByteQuay agent behavior", "## Team terminology", "Use concise terminology.", "## Another preference");
+        assertThat(service.instructions()).containsSubsequence("# Shifting agent behavior", "## Team terminology", "Use concise terminology.", "## Another preference");
         service.remove(custom.id());
         service.remove(other.id());
         assertThat(new AgentSkillService(store, mapper, reviews).instructions()).isEqualTo(system);
@@ -205,10 +205,10 @@ class TestAgentSkillService
                 .doesNotContain("## Review first", "## Review second");
         assertThat(service.instructions(review))
                 .containsSubsequence("## Global first", "## Global second", "## Review first", "## Review second")
-                .doesNotContain("## Dev first", "## Dev second", "# ByteQuay development rules", "# ByteQuay review rules");
+                .doesNotContain("## Dev first", "## Dev second", "# Shifting development rules", "# Shifting review rules");
         for (String generic : ImmutableList.of(service.instructions(), service.instructions(task(lane, false, AUTO)))) {
             assertThat(generic).contains("scope: GLOBAL").containsSubsequence("## Global first", "## Global second")
-                    .doesNotContain("## Dev first", "## Dev second", "## Review first", "## Review second", "# ByteQuay development rules");
+                    .doesNotContain("## Dev first", "## Dev second", "## Review first", "## Review second", "# Shifting development rules");
         }
         assertThat(service.list()).extracting(AgentSkill::name)
                 .containsExactly("Dev first", "Review first", "Global first", "Dev second", "Global second", "Review second");
@@ -224,10 +224,10 @@ class TestAgentSkillService
         AgentReview review = review(task);
         when(reviews.findReviewByTask(task.id().toString())).thenReturn(Optional.of(review));
         assertThat(service.instructions(task)).contains("scope: REVIEW", "Only for review.")
-                .doesNotContain("Only for development.", "# ByteQuay development rules");
+                .doesNotContain("Only for development.", "# Shifting development rules");
 
         when(reviews.findReviewByTask(task.id().toString())).thenReturn(Optional.of(review.closed(Instant.EPOCH)));
-        assertThat(service.instructions(task)).contains("scope: DEVELOPMENT", "Only for development.", "# ByteQuay development rules")
+        assertThat(service.instructions(task)).contains("scope: DEVELOPMENT", "Only for development.", "# Shifting development rules")
                 .doesNotContain("Only for review.");
     }
 

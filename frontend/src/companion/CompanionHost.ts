@@ -24,7 +24,7 @@ const QUICK_WINDOW = 120_000;
 // After these the saved pairing can't be used: access turns off, and the phone pairs again.
 const RESET_CODES = new Set(['accountChanged', 'identityChanged']);
 
-/** What Settings shows about this Mac: its model, such as MacBook Pro, when macOS reports one, and the running ByteQuay version. */
+/** What Settings shows about this Mac: its model, such as MacBook Pro, when macOS reports one, and the running Shifting version. */
 export interface MacFacts { model: string | null; version: string }
 
 /** The model name in `system_profiler SPHardwareDataType -json` output, such as MacBook Pro; null when it isn't there. */

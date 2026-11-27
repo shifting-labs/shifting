@@ -73,7 +73,7 @@ class TestDefaultAgentMetricsService
                 false,
                 "Task",
                 AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("bytequay", "sample"),
+                new RepositoryIdentity("shifting", "sample"),
                 Path.of("/tmp/worktree"),
                 AgentPermissionPolicy.AUTO,
                 NOW);
@@ -192,8 +192,8 @@ class TestDefaultAgentMetricsService
         List<AgentEventEnvelope> events = ImmutableList.of(
                 event(1, turn, new AgentEventPayload.ToolActivity("Read", ActivityState.STARTED, "reading", Optional.empty(), Optional.empty())),
                 event(2, turn, new AgentEventPayload.ToolActivity("Read", ActivityState.COMPLETED, "read", Optional.empty(), Optional.empty())),
-                event(3, turn, new AgentEventPayload.ToolActivity("mcp__bytequay__code_query", ActivityState.COMPLETED, "query", Optional.of(1200L), Optional.empty())),
-                event(4, turn, new AgentEventPayload.ToolActivity("bytequay/code_query", ActivityState.FAILED, "query", Optional.of(300L), Optional.empty())),
+                event(3, turn, new AgentEventPayload.ToolActivity("mcp__shifting__code_query", ActivityState.COMPLETED, "query", Optional.of(1200L), Optional.empty())),
+                event(4, turn, new AgentEventPayload.ToolActivity("shifting/code_query", ActivityState.FAILED, "query", Optional.of(300L), Optional.empty())),
                 event(5, turn, new AgentEventPayload.CommandActivity(
                         ActivityState.COMPLETED,
                         ImmutableList.of("rg", "cleanup"),

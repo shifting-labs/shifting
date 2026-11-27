@@ -21,7 +21,7 @@ export default function LabPage({ onOpen }: { onOpen: () => Promise<void> }) {
   return (
     <div className="setw-page">
       <h1>Lab</h1>
-      <p className="setw-footnote">Check ByteQuay's health and find ways to improve it. Use Analyze now in the Lab whenever you want to run the analysis again.</p>
+      <p className="setw-footnote">Check Shifting's health and find ways to improve it. Use Analyze now in the Lab whenever you want to run the analysis again.</p>
       {error !== null && <div className="setw-error" role="alert">Could not open the Lab: {error}</div>}
       <SettingsCard>
         <SettingsRow title="Show the Lab" subtitle="Adds a Lab shortcut to the sidebar.">
@@ -30,7 +30,7 @@ export default function LabPage({ onOpen }: { onOpen: () => Promise<void> }) {
         <SettingsRow
           title="Open Lab"
           subtitle={opening
-            ? <span role="status">Analyzing local logs and agent activity, then starting the dashboard. This may take a few minutes. You can keep using ByteQuay.</span>
+            ? <span role="status">Analyzing local logs and agent activity, then starting the dashboard. This may take a few minutes. You can keep using Shifting.</span>
             : 'Analyzes existing logs, resource measurements, and agent activity on this Mac. Starting Lab may take a few minutes.'}
         >
           <button

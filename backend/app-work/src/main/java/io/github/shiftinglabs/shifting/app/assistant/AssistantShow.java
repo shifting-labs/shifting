@@ -52,7 +52,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * The {@code assistant_show} tool: what the assistant shows the user. A list names refs the user could see, on screen or handed out in the
- * conversation, and the panel draws each from ByteQuay's own data, so the assistant never writes a row. An open goes to a page, a
+ * conversation, and the panel draws each from Shifting's own data, so the assistant never writes a row. An open goes to a page, a
  * repository or such an item only on the user's own words, and leaves a receipt either way. A draft is a new issue the user
  * edits and creates as an Epic with a click.
  */
@@ -66,7 +66,7 @@ class AssistantShow
     private static final int DRAFT_BODY = 8000;
     /** The longest preference an offer or its answer keeps: one sentence. */
     static final int PREFERENCE_TEXT = 500;
-    /** What a list can draw: the items ByteQuay keeps, not the cards and repositories a message may also name. */
+    /** What a list can draw: the items Shifting keeps, not the cards and repositories a message may also name. */
     private static final Set<Kind> LISTED = ImmutableSet.of(Kind.PR, Kind.ISSUE, Kind.JIRA, Kind.TASK, Kind.REVIEW, Kind.WORK, Kind.EPIC);
     private static final Map<String, AssistantList.Style> STYLES = ImmutableMap.of(
             "rows", AssistantList.Style.ROWS,
@@ -237,7 +237,7 @@ class AssistantShow
         // Where it opens and what it is called come from the stores now, not from what the assistant was told.
         Optional<AssistantRow> row = Optional.ofNullable(rows.rows(ImmutableList.of(named)).get(named));
         if (row.isEmpty()) {
-            return receipt(message, items, "That isn't in ByteQuay any more", AssistantReceipt.refused(Operation.OPEN, Optional.empty()), words);
+            return receipt(message, items, "That isn't in Shifting any more", AssistantReceipt.refused(Operation.OPEN, Optional.empty()), words);
         }
         return receipt(message, items, "Opened “" + clip(row.orElseThrow().title(), TITLE) + "”", AssistantReceipt.done(Operation.OPEN, Optional.of(row.orElseThrow().target())),
                 words);

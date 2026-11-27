@@ -256,7 +256,7 @@ public class RuleWork
 
     private static RuleRun uncertainReview(RuleRun run)
     {
-        return (run.work().isPresent() ? run : run.skip("The review may have started before ByteQuay stopped; inspect the pull request before retrying"))
+        return (run.work().isPresent() ? run : run.skip("The review may have started before Shifting stopped; inspect the pull request before retrying"))
                 .finished(UNKNOWN);
     }
 

@@ -291,7 +291,7 @@ public class GitCommandRunner
      * Reports whether {@code fromSha..toSha} adds no conflict marker.
      *
      * <p>Only leftover conflict markers may fail this check. Whitespace the source author wrote is
-     * copied faithfully, and a repository's own {@code core.whitespace} must not change what ByteQuay accepts.
+     * copied faithfully, and a repository's own {@code core.whitespace} must not change what Shifting accepts.
      */
     public boolean withoutConflictMarkers(Path worktree, String fromSha, String toSha)
     {
@@ -357,7 +357,7 @@ public class GitCommandRunner
     public Result patchId(Path repository, String patch)
     {
         try {
-            Path input = Files.createTempFile("bytequay-patch-id-", ".diff");
+            Path input = Files.createTempFile("shifting-patch-id-", ".diff");
             try {
                 Files.writeString(input, patch, StandardCharsets.UTF_8);
                 return execute(new ProcessBuilder(executable, "-C", repository.toString(), "patch-id", "--verbatim")
@@ -406,7 +406,7 @@ public class GitCommandRunner
         try {
             // Privileged mode skips BASH_ENV and imported shell functions; argv and stdin stay literal.
             builder.command(ImmutableList.<String>builder()
-                    .add("/bin/bash", "--noprofile", "--norc", "-p", "-c", COMMAND_LAUNCHER, "bytequay-command")
+                    .add("/bin/bash", "--noprofile", "--norc", "-p", "-c", COMMAND_LAUNCHER, "shifting-command")
                     .addAll(builder.command()).build());
             builder.redirectErrorStream(!separateErrors);
             process = builder.start();
@@ -450,7 +450,7 @@ public class GitCommandRunner
     private static CompletableFuture<CapturedOutput> drain(InputStream input, int maximumBytes)
     {
         CompletableFuture<CapturedOutput> captured = new CompletableFuture<>();
-        Thread.ofVirtual().name("bytequay-command-output").start(() -> {
+        Thread.ofVirtual().name("shifting-command-output").start(() -> {
             try {
                 captured.complete(capture(input, maximumBytes));
             }

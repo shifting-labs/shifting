@@ -676,7 +676,7 @@ public class CompanionHomeReader
                 ImmutableList.of(fact), options, ImmutableList.of(), Optional.empty());
     }
 
-    /** Stops the stuck turn and, once it has stopped, sends the task ByteQuay's own short follow-up saying why. */
+    /** Stops the stuck turn and, once it has stopped, sends the task Shifting's own short follow-up saying why. */
     private static Option restart(String taskId, String turnId, String why)
     {
         return new Option("restart", "Restart from the last step", "Restarting", Optional.empty(), false, Optional.of(restarted(taskId, turnId, why)));
@@ -733,7 +733,7 @@ public class CompanionHomeReader
                 pull.map(CompanionHomeReader::pullFacts).orElse(ImmutableList.of()), options, context, Optional.empty());
     }
 
-    /** Fix the failing checks through the task, in the words the Mac's Let ByteQuay fix CI sends, or run them again. */
+    /** Fix the failing checks through the task, in the words the Mac's Let Shifting fix CI sends, or run them again. */
     private List<Option> checkOptions(AppNotice notice, ResultDigest.Pull pull)
     {
         List<ResultDigest.Check> failing = failing(pull);

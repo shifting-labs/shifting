@@ -71,8 +71,8 @@ public final class WorkspaceRootMove
         int query = file.indexOf('?');
         // Only the folder beside the database it rewrites, so a run on a database of its own never moves the app's data.
         Path legacy = Path.of(query < 0 ? file : file.substring(0, query)).toAbsolutePath().getParent().resolve("workspaces");
-        Path root = Path.of(environment.getRequiredProperty("bytequay.workspace.root")).toAbsolutePath().normalize();
-        Path ideProfiles = Path.of(environment.getRequiredProperty("bytequay.agent.runtime-root")).resolve("ide");
+        Path root = Path.of(environment.getRequiredProperty("shifting.workspace.root")).toAbsolutePath().normalize();
+        Path ideProfiles = Path.of(environment.getRequiredProperty("shifting.agent.runtime-root")).resolve("ide");
         try {
             move(legacy, root, url, ideProfiles, new GitCommandRunner());
         }

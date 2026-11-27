@@ -53,7 +53,7 @@ public class CompanionSignIns
 {
     static final int MAX_SEALED = 8192;
     private static final int MAX_ACCOUNTS = 16;
-    private static final String INFO = "ByteQuay.signIn.v1\n";
+    private static final String INFO = "Shifting.signIn.v1\n";
     private static final SecureRandom RANDOM = new SecureRandom();
 
     record SignIn(String provider, String serverHost, String login, String token) {}

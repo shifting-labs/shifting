@@ -51,7 +51,7 @@ function mount(initial: InAppBrowserTab) {
     inAppNavigate: async (id, url) => { navigated.push([id, url]); render({ ...tab, url, title: 'Docs' }); },
   } satisfies Partial<Bridge>;
   window.bridge = bridge as unknown as Bridge;
-  window.localStorage.setItem('bytequay.browser-display-mode', 'fullscreen');
+  window.localStorage.setItem('shifting.browser-display-mode', 'fullscreen');
   render(tab);
   return {
     render, dispose: fixture.dispose, searches, stopped, navigated,

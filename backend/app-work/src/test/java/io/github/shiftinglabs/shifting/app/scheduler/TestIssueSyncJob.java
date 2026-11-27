@@ -81,7 +81,7 @@ class TestIssueSyncJob
                 "https://github.com/" + repository.fullName() + ".git",
                 Optional.empty(),
                 Optional.empty(),
-                "/tmp/bytequay-issue-sync/" + id,
+                "/tmp/shifting-issue-sync/" + id,
                 Optional.of(now),
                 Optional.of(now),
                 0,

@@ -53,7 +53,7 @@ class TestTaskPullRequestEditBridgeResolver
             Duration.ofMinutes(10), ImmutableList.of(), Optional.empty(), Optional.empty());
     private final TaskId id = TaskId.random();
     private final TaskWorktree worktree = new TaskWorktree(id, "workspace", new RepositoryIdentity("owner", "repo"), Path.of("/tmp", id.toString()),
-            "bytequay/task/" + id, "a".repeat(40));
+            "shifting/task/" + id, "a".repeat(40));
     private final AgentTask task = created(id, true, "Fix ordering", TitleSource.USER, AgentLaneId.CODEX_CLI, worktree,
             AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), Instant.EPOCH);
     private final AgentTurn turn = AgentTurn.accepted(TurnId.random(), id, "description", SETTINGS, Instant.EPOCH);

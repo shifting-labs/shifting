@@ -48,7 +48,7 @@ public final class GitTestSupport
             throws IOException
     {
         git(root.getParent(), "init", "--quiet", "-b", "main", root.toString());
-        configureUser(root, "ByteQuay Test", "bytequay@example.com");
+        configureUser(root, "Shifting Test", "shifting@example.com");
         return root.toRealPath();
     }
 
@@ -63,7 +63,7 @@ public final class GitTestSupport
             throws IOException
     {
         git(root.getParent(), "clone", "--quiet", "--origin", "upstream",
-                "--config", "user.name=ByteQuay Test", "--config", "user.email=bytequay@example.com", source.toString(), root.toString());
+                "--config", "user.name=Shifting Test", "--config", "user.email=shifting@example.com", source.toString(), root.toString());
         return root.toRealPath();
     }
 

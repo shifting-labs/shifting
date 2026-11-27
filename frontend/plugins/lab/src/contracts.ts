@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-/** A task the dashboard asks ByteQuay to open in a repository's task composer, for the user to read and send. */
+/** A task the dashboard asks Shifting to open in a repository's task composer, for the user to read and send. */
 export type LabTask = { repository: string; text: string };
 
 export type LabBridge = { openLab: () => Promise<string>; onLabTask: (callback: (task: LabTask) => void) => () => void };

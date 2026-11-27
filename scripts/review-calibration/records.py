@@ -1,4 +1,4 @@
-"""What ByteQuay's own database records about each turn and each review run: model, effort, tokens, cost, how it ended,
+"""What Shifting's own database records about each turn and each review run: model, effort, tokens, cost, how it ended,
 the setup it ran with, and what became of a review's findings. Opened read-only."""
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ QUERY = """
            turn.input_tokens, turn.cached_input_tokens, turn.output_tokens, turn.cost, turn.tool_calls, turn.context_compactions,
            turn.lane_id, task.repository_owner, task.repository_name, turn.setup_fingerprint
     FROM agent_turn turn LEFT JOIN agent_task task ON task.id = turn.task_id"""
-SETUP = "setup_fingerprint"  # only a database ByteQuay made while it saved a turn's setup has this column
+SETUP = "setup_fingerprint"  # only a database Shifting made while it saved a turn's setup has this column
 RUNS = """
     SELECT run.id, run.review_id, review.repo, run.state, run.created_at, run.ended_at, run.completion_repair_used, run.turn_ids_json
     FROM agent_review_run run LEFT JOIN agent_review review ON review.id = run.review_id"""
@@ -35,7 +35,7 @@ FINDINGS = """
     SELECT finding.run_id, finding.state, finding.severity
     FROM agent_review_finding finding"""
 TOKENS = ("inputTokens", "cachedInputTokens", "outputTokens")
-# ByteQuay stores on a Codex turn and on a Claude turn the tokens and the cost of that turn alone. For any other provider
+# Shifting stores on a Codex turn and on a Claude turn the tokens and the cost of that turn alone. For any other provider
 # the lab cannot tell what the stored amounts count, so it shows neither.
 OWN = {"claude", "codex"}
 

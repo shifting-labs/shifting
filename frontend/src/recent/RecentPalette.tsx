@@ -26,7 +26,7 @@ type Scope = 'ALL' | RecentWordHitDto['kind'];
 const ITEM_LIMIT = 10;
 // The backend's cap. Scope counts come from this one fetch, so they top out here.
 const WORD_LIMIT = 50;
-const SEARCHES_KEY = 'bytequay.recent.searches';
+const SEARCHES_KEY = 'shifting.recent.searches';
 
 const SCOPES: Array<[Scope, string]> = [
   ['ALL', 'All'],

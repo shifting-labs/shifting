@@ -16,7 +16,7 @@ import { deadline, runBrowserFixture, type ScenarioResult } from '../fixtures/br
 
 it('updates agent features after setup and focus without probing the CLI repeatedly', async () => {
   const results = await runBrowserFixture<ScenarioResult[]>({
-    prefix: 'bytequay-agent-availability-', entry: 'src/agents/fixtures/availabilityBrowser.tsx', global: 'AvailabilityTests',
+    prefix: 'shifting-agent-availability-', entry: 'src/agents/fixtures/availabilityBrowser.tsx', global: 'AvailabilityTests',
   });
   expect(results.filter(result => result.error)).toEqual([]);
 }, deadline(30_000));

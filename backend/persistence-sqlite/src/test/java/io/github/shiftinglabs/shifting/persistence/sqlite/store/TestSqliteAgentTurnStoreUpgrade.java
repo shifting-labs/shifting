@@ -47,7 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TestSqliteAgentTurnStoreUpgrade
         extends AbstractTestSqliteStore
 {
-    private static final String DATABASE_URL = newDatabaseUrl("bytequay-agent-turn-upgrade-");
+    private static final String DATABASE_URL = newDatabaseUrl("shifting-agent-turn-upgrade-");
     private static final TaskId TASK_ID = TaskId.random();
     private static final TurnId USER_TURN_ID = TurnId.random();
     private static final Instant CREATED_AT = Instant.parse("2026-08-16T00:00:00Z");
@@ -72,7 +72,7 @@ class TestSqliteAgentTurnStoreUpgrade
     void retainsTurnsAndPersistsEveryOriginAfterSchemaUpdate()
     {
         AgentTask task = created(TASK_ID, Optional.empty(), false, "Agent task", AgentLaneId.CODEX_CLI, new RepositoryIdentity("owner", "repo"),
-                Path.of("/tmp/bytequay-worktree"), AgentPermissionPolicy.AUTO, CREATED_AT);
+                Path.of("/tmp/shifting-worktree"), AgentPermissionPolicy.AUTO, CREATED_AT);
         tasks.insert(task);
         AgentTurn userTurn = turns.find(USER_TURN_ID).orElseThrow();
         assertThat(userTurn.state()).isEqualTo(TurnState.COMPLETED);

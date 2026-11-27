@@ -19,7 +19,7 @@ export default function ErrorDetails({ message, className = '' }: { message: str
     let version: string | null = null;
     try { version = (await window.bridge.getAppVersion()).version; }
     catch { /* The original failure can still be copied when app details are unavailable. */ }
-    return version ? `ByteQuay ${version}\n\n${message}` : message;
+    return version ? `Shifting ${version}\n\n${message}` : message;
   };
   return <div className={`error-details ${className}`}>
     <div className="error-details__message" role="alert">{message}</div>

@@ -12,8 +12,8 @@ from uuid import UUID
 app = Path(sys.argv[1])
 with (app / "Contents/Info.plist").open("rb") as source:
     info = plistlib.load(source)
-assert info.get("ByteQuayCloudKitEnabled") == "NO", "Use a CloudKit-disabled build"
-executable = app / "Contents/MacOS/ByteQuayMacHelper"
+assert info.get("ShiftingCloudKitEnabled") == "NO", "Use a CloudKit-disabled build"
+executable = app / "Contents/MacOS/ShiftingMacHelper"
 frame_bytes = 512 * 1024
 control_bytes = 64 * 1024
 request_id = "aaaaaaaa-0000-4000-8000-000000000001"
@@ -70,7 +70,7 @@ receipt = {
     "result": None,
 }
 publish = request("publishReceipts", {"state": state, "receipts": [receipt]})
-fixture = Path(__file__).resolve().parents[1] / "Packages/ByteQuaySync/Tests/ByteQuaySyncTests/Fixtures/remote-request.json"
+fixture = Path(__file__).resolve().parents[1] / "Packages/ShiftingSync/Tests/ShiftingSyncTests/Fixtures/remote-request.json"
 read_interest = {
     "version": 1, "requestID": request_id.upper(), "grantID": request_id.upper(),
     "phoneID": request_id.upper(), "destinationMacID": request_id.upper(),

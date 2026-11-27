@@ -19,7 +19,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
-/** Retained hosting identities selected for an existing workspace; repository IDs are ByteQuay-owned. */
+/** Retained hosting identities selected for an existing workspace; repository IDs are Shifting-owned. */
 public record WorkspaceHostingBinding(String workspaceId, long accountId, long selectedRepositoryId, Optional<Long> upstreamRepositoryId)
 {
     public WorkspaceHostingBinding

@@ -1333,7 +1333,7 @@ export function AgentTaskList({
           onCancel={() => setConfirm(null)}
         >
           <p>
-            This permanently removes everything ByteQuay stored for {confirm.length === 1 ? `“${confirm[0].title}”` : 'these tasks'}.
+            This permanently removes everything Shifting stored for {confirm.length === 1 ? `“${confirm[0].title}”` : 'these tasks'}.
             Remote branches and pull requests are not touched.
           </p>
           <ul className="agt-del-list">

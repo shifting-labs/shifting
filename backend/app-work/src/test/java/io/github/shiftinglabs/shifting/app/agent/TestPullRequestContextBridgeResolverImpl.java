@@ -69,7 +69,7 @@ class TestPullRequestContextBridgeResolverImpl
     void setUp()
     {
         AgentTask task = created(id, true, "PR task", TitleSource.USER, AgentLaneId.CODEX_CLI,
-                new TaskWorktree(id, "workspace", RepositoryIdentity.valueOf("owner/repo"), Path.of("/tmp", id.toString()), "bytequay/task/" + id, "a".repeat(40)),
+                new TaskWorktree(id, "workspace", RepositoryIdentity.valueOf("owner/repo"), Path.of("/tmp", id.toString()), "shifting/task/" + id, "a".repeat(40)),
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), Instant.EPOCH);
         when(tasks.find(id)).thenReturn(Optional.of(task));
         when(assignments.findByTaskId(id.toString())).thenReturn(Optional.of(new PullRequestTask(id.toString(), "workspace", "owner/repo", 7, snapshot)));

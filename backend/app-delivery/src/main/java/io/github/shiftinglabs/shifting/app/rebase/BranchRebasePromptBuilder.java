@@ -43,14 +43,14 @@ final class BranchRebasePromptBuilder
         return prompt.append("""
 
                 Read all current conflicts with git status and git diff --name-only --diff-filter=U.
-                Resolve them all, stage the complete result and leave the rebase open for ByteQuay.
+                Resolve them all, stage the complete result and leave the rebase open for Shifting.
                 Touch no unrelated files; leave no unrelated tracked or untracked changes.
 
                 Do not run git rebase --continue, --skip, or --abort. Do not
                 commit, amend, cherry-pick, reset, push, use gh or glab, or write
                 to GitHub or GitLab.
 
-                Your final message is for the user. ByteQuay inspects Git and decides.
+                Your final message is for the user. Shifting inspects Git and decides.
                 """).toString();
     }
 }

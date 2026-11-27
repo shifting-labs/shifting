@@ -44,7 +44,7 @@ signing, provisioning, CloudKit configuration, or agent execution.
 - The shared Mac selector uses an icon at accessibility text sizes, with its
   complete spoken label and a 44-point target, so Assistant navigation remains
   reachable.
-- Debug-only fixture hooks in `CompanionAppDelegate` and `ByteQuayApp` exercise
+- Debug-only fixture hooks in `CompanionAppDelegate` and `ShiftingApp` exercise
   real signature validation, read decoding, and production screens against an
   in-memory cloud. They show a persistent fixture/no-remote-execution label.
 
@@ -83,7 +83,7 @@ signed CloudKit evidence.
 ## Verification
 
 - SwiftFormat 0.64.6: all Apple sources pass lint.
-- ByteQuaySync: 74 package tests pass.
+- ShiftingSync: 74 package tests pass.
 - Desktop transport: 41 focused tests pass; scoped ESLint and full TypeScript
   checking pass.
 - Native helper: unsigned consumer build and all 43 protocol checks pass.
@@ -92,8 +92,8 @@ signed CloudKit evidence.
   replacement-grant invalidation, malformed scopes, bounds, and structured
   proposal/result decoding.
 
-All unsigned native commands explicitly set `BYTEQUAY_CLOUDKIT_ENABLED=NO`.
-The dedicated simulator is `ByteQuay Assistant UI`
+All unsigned native commands explicitly set `SHIFTING_CLOUDKIT_ENABLED=NO`.
+The dedicated simulator is `Shifting Assistant UI`
 (`SIMULATOR-UDID`); the shared signed simulator was not used.
 The backend uses an isolated Maven repository to avoid other worktrees' installs.
 
@@ -118,14 +118,14 @@ The composer remains bound to its Mac when opened as a large-text sheet.
 Projection/contracts commit: `aa4dba8ab004b5914f5a74699a2fba2c16098133`.
 
 
-- `apple/ByteQuay/Model/AssistantReference.swift`
-- `apple/ByteQuay/Model/CompanionAssistantReadData.swift`
-- `apple/ByteQuay/Model/CompanionReadData.swift`
-- `apple/ByteQuay/Model/CompanionReadService.swift`
-- `apple/ByteQuayTests/AssistantPresentationTests.swift`
-- `apple/ByteQuayTests/CompanionReadServiceTests.swift`
-- `apple/Packages/ByteQuaySync/Sources/ByteQuaySync/ReadQuery.swift`
-- `apple/Packages/ByteQuaySync/Tests/ByteQuaySyncTests/ReadSyncTests.swift`
+- `apple/Shifting/Model/AssistantReference.swift`
+- `apple/Shifting/Model/CompanionAssistantReadData.swift`
+- `apple/Shifting/Model/CompanionReadData.swift`
+- `apple/Shifting/Model/CompanionReadService.swift`
+- `apple/ShiftingTests/AssistantPresentationTests.swift`
+- `apple/ShiftingTests/CompanionReadServiceTests.swift`
+- `apple/Packages/ShiftingSync/Sources/ShiftingSync/ReadQuery.swift`
+- `apple/Packages/ShiftingSync/Tests/ShiftingSyncTests/ReadSyncTests.swift`
 - `backend/app-work/src/main/java/io/github/shiftinglabs/shifting/app/assistant/AssistantService.java`
 - `backend/app/src/main/java/io/github/shiftinglabs/shifting/app/companion/CompanionAssistantContract.java`
 - `backend/app/src/main/java/io/github/shiftinglabs/shifting/app/companion/CompanionAssistantController.java`
@@ -146,30 +146,30 @@ Projection/contracts commit: `aa4dba8ab004b5914f5a74699a2fba2c16098133`.
 UI/presentation step (the second commit in this branch):
 
 - `apple/ASSISTANT_UI_HANDOFF.md`
-- `apple/ByteQuay/Assistant/AssistantView.swift`
-- `apple/ByteQuay/Assistant/AssistantTodayView.swift`
-- `apple/ByteQuay/Assistant/AssistantMessageView.swift`
-- `apple/ByteQuay/Assistant/AssistantReferenceView.swift`
-- `apple/ByteQuay/Assistant/AssistantUIFixture.swift`
-- `apple/ByteQuay/ByteQuayApp.swift`
-- `apple/ByteQuay/CompanionAppDelegate.swift`
-- `apple/ByteQuay/Shared/CompanionStyle.swift`
-- `apple/ByteQuayUITests/AssistantUITests.swift`
+- `apple/Shifting/Assistant/AssistantView.swift`
+- `apple/Shifting/Assistant/AssistantTodayView.swift`
+- `apple/Shifting/Assistant/AssistantMessageView.swift`
+- `apple/Shifting/Assistant/AssistantReferenceView.swift`
+- `apple/Shifting/Assistant/AssistantUIFixture.swift`
+- `apple/Shifting/ShiftingApp.swift`
+- `apple/Shifting/CompanionAppDelegate.swift`
+- `apple/Shifting/Shared/CompanionStyle.swift`
+- `apple/ShiftingUITests/AssistantUITests.swift`
 
 ## Local verification evidence
 
 All screenshots are from the dedicated unsigned simulator and visibly identify
 fixture content. No capture establishes live remote execution.
 
-- [Light Today](/private/tmp/bytequay-assistant-ui-evidence/light-today.png)
-- [Dark Today, accessibility XXXL](/private/tmp/bytequay-assistant-ui-evidence/dark-today-large.png)
-- [Dark proposal, accessibility XXXL](/private/tmp/bytequay-assistant-ui-evidence/dark-proposal-large.png)
-- [Dark result, accessibility XXXL](/private/tmp/bytequay-assistant-ui-evidence/dark-result-large.png)
-- [Dark composer, accessibility XXXL](/private/tmp/bytequay-assistant-ui-evidence/dark-composer-large.png)
-- [Offline cached cards](/private/tmp/bytequay-assistant-ui-evidence/offline.png)
+- [Light Today](/private/tmp/shifting-assistant-ui-evidence/light-today.png)
+- [Dark Today, accessibility XXXL](/private/tmp/shifting-assistant-ui-evidence/dark-today-large.png)
+- [Dark proposal, accessibility XXXL](/private/tmp/shifting-assistant-ui-evidence/dark-proposal-large.png)
+- [Dark result, accessibility XXXL](/private/tmp/shifting-assistant-ui-evidence/dark-result-large.png)
+- [Dark composer, accessibility XXXL](/private/tmp/shifting-assistant-ui-evidence/dark-composer-large.png)
+- [Offline cached cards](/private/tmp/shifting-assistant-ui-evidence/offline.png)
 
 The final regression result bundle is
-`/private/tmp/bytequay-assistant-final-tests`; the final focused conversation
-layout log is `/private/tmp/bytequay-assistant-layout-final.log`. Backend logs
-are `/private/tmp/bytequay-assistant-verify-unrestricted.log` and
-`/private/tmp/bytequay-assistant-final-app.log`.
+`/private/tmp/shifting-assistant-final-tests`; the final focused conversation
+layout log is `/private/tmp/shifting-assistant-layout-final.log`. Backend logs
+are `/private/tmp/shifting-assistant-verify-unrestricted.log` and
+`/private/tmp/shifting-assistant-final-app.log`.

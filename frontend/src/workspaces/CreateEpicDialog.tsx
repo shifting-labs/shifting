@@ -318,7 +318,7 @@ function Picker({ workspaceId, issueProvider, source, marked, busy, onPick }: {
             : 'No Jira ticket in this workspace can become an Epic. Assign a ticket to this workspace in Jira first.'}</p>
         )}
       </div>
-      <p className="create-epic__note"><LockKeyhole size={13} aria-hidden="true" />The Epic is local to ByteQuay; the {issue ? `issue on ${issueProvider}` : 'ticket in Jira'} stays unchanged.</p>
+      <p className="create-epic__note"><LockKeyhole size={13} aria-hidden="true" />The Epic is local to Shifting; the {issue ? `issue on ${issueProvider}` : 'ticket in Jira'} stays unchanged.</p>
     </div>
   );
 }

@@ -20,7 +20,7 @@ import java.util.Set;
  *
  * <p>Completion stores the final summary and deletion deadline without changing
  * the filesystem. The caller persists its own terminal result before requesting
- * idempotent worktree removal. Runtime cleanup removes ByteQuay-owned resources
+ * idempotent worktree removal. Runtime cleanup removes Shifting-owned resources
  * only after the deadline; a cleanup failure must not change terminal facts.
  */
 public interface AgentCompletionService
@@ -89,7 +89,7 @@ public interface AgentCompletionService
     void cleanup(TaskId taskId);
 
     /**
-     * Removes a task and everything ByteQuay keeps for it: rows, event log, blobs, checkout, and
+     * Removes a task and everything Shifting keeps for it: rows, event log, blobs, checkout, and
      * the generated branch.
      *
      * <p>The checkout and branch go first, so a refused Git operation leaves the task whole and

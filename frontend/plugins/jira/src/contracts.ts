@@ -20,7 +20,7 @@ export type JiraBoard = { id: number; name: string; type: string };
 export type JiraSprint = { id: number; name: string; state: string; startDate: string | null; endDate: string | null };
 export type JiraUser = { accountId: string; displayName: string; avatarUrl: string | null };
 export type JiraStatus = { id: string; name: string; category: string };
-/** The last change ByteQuay saw on a cached ticket; a status or field change names no actor. */
+/** The last change Shifting saw on a cached ticket; a status or field change names no actor. */
 export type JiraActivity = {
   kind: 'STATUS_CHANGED' | 'COMMENTED' | 'FIELDS_CHANGED';
   at: string;
@@ -123,7 +123,7 @@ export function jiraIssueKey(value: string): string | null {
 export function jiraIssueLocation(issue: JiraIssue): JiraLocation {
   return { connectionId: issue.connectionId, cloudId: issue.cloudId, issueId: issue.id };
 }
-export const JIRA_CHANGED = 'bytequay:jira-changed';
+export const JIRA_CHANGED = 'shifting:jira-changed';
 export function notifyJiraChanged(): void { window.dispatchEvent(new Event(JIRA_CHANGED)); }
 
 /** Whether any Jira account is connected with a site to read, which is when Jira shows up at all. */

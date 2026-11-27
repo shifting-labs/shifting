@@ -18,7 +18,7 @@ testBrowserScenarios([
     name: 'configures a review before starting without changing global settings',
     expected: 5, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-review-start-', entry: 'src/pulls/agent-review/fixtures/reviewStartBrowser.tsx', global: 'ReviewStartTests',
+      prefix: 'shifting-review-start-', entry: 'src/pulls/agent-review/fixtures/reviewStartBrowser.tsx', global: 'ReviewStartTests',
       styles: true, charset: true, width: 900, height: 800,
     },
   },
@@ -26,14 +26,14 @@ testBrowserScenarios([
     name: 'changes the next review provider and model in the shared conversation composer',
     expected: 1, timeout: 120_000,
     fixture: {
-      prefix: 'bytequay-review-model-', entry: 'src/pulls/agent-review/fixtures/reviewModelBrowser.tsx', global: 'ReviewModelTests', timeoutMs: 60_000,
+      prefix: 'shifting-review-model-', entry: 'src/pulls/agent-review/fixtures/reviewModelBrowser.tsx', global: 'ReviewModelTests', timeoutMs: 60_000,
     },
   },
   {
     name: 'edits and removes whole-PR findings from the durable review summary in Chromium',
     expected: 1, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-review-summary-',
+      prefix: 'shifting-review-summary-',
       entry: 'src/pulls/agent-review/fixtures/reviewSummaryBrowser.tsx',
       global: 'ReviewSummaryTests',
       charset: true,
@@ -43,7 +43,7 @@ testBrowserScenarios([
     name: 'recovers stale review controls without losing or resending the draft in Chromium',
     expected: 15, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-review-turn-recovery-',
+      prefix: 'shifting-review-turn-recovery-',
       entry: 'src/pulls/agent-review/fixtures/reviewTurnRecoveryBrowser.tsx',
       global: 'ReviewTurnRecoveryTests',
     },
@@ -51,26 +51,26 @@ testBrowserScenarios([
   {
     name: 'keeps the compact Summary interactive and readable at narrow widths',
     expected: 1, timeout: 30_000,
-    fixture: { prefix: 'bytequay-summary-layout-',
+    fixture: { prefix: 'shifting-summary-layout-',
       entry: 'src/pulls/agent-review/fixtures/summaryLayoutBrowser.tsx', global: 'SummaryLayout', styles: true, charset: true, width: 1200, height: 1000 },
   },
   {
     name: 'polls a running review for new history events only in Chromium',
     expected: 1, timeout: 30_000,
-    fixture: { prefix: 'bytequay-review-history-poll-',
+    fixture: { prefix: 'shifting-review-history-poll-',
       entry: 'src/pulls/agent-review/fixtures/reviewHistoryPollBrowser.tsx', global: 'ReviewHistoryPoll' },
   },
   {
     name: 'refreshes explanations independently and preserves the prior text until success in Chromium',
     expected: 1, timeout: 30_000,
-    fixture: { prefix: 'bytequay-summary-refresh-',
+    fixture: { prefix: 'shifting-summary-refresh-',
       entry: 'src/pulls/agent-review/fixtures/summaryRefreshBrowser.tsx', global: 'SummaryRefresh', styles: true, charset: true },
   },
   {
     name: 'preserves tabs for review questions and reports update results in Chromium',
     expected: 9, timeout: 120_000,
     fixture: {
-      prefix: 'bytequay-update-review-',
+      prefix: 'shifting-update-review-',
       entry: 'src/pulls/agent-review/fixtures/updateReviewBrowser.tsx',
       global: 'UpdateReviewTests',
       timeoutMs: 60_000,
@@ -79,7 +79,7 @@ testBrowserScenarios([
   {
     name: 'reviews local work, routes questions and fixes, and inspects changing worktree history in Chromium',
     expected: 8, timeout: 30_000,
-    fixture: { prefix: 'bytequay-workbench-',
+    fixture: { prefix: 'shifting-workbench-',
       entry: 'src/pulls/agent-review/fixtures/workbenchBrowser.tsx', global: 'WorkbenchTests', styles: true, charset: true, width: 700, height: 800 },
   },
 ]);

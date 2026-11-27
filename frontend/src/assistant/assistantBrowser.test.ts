@@ -14,11 +14,11 @@
 import { expect, it } from 'vitest';
 import { runBrowserFixture, deadline, type ScenarioResult } from '../fixtures/browserFixture';
 
-const SCREENSHOTS = process.env.BYTEQUAY_ASSISTANT_SCREENSHOTS !== undefined;
+const SCREENSHOTS = process.env.SHIFTING_ASSISTANT_SCREENSHOTS !== undefined;
 
 it('floats the Assistant over the page, opens one view per pill, answers decisions, shows running tasks and results, edits a finding before posting it, queues a message while it answers, opens My work, sends what is on screen, draws lists, follows opens, completes tasks, creates drafted Epics, acts on review findings by words, keeps a conversation per topic, reports what its tasks raised, stops a turn that looks stuck, asks a turn’s question with its answers, suggests what to send next, sends straight to a card’s agent and recaps the day and the week', async () => {
   const results = await runBrowserFixture<ScenarioResult[]>({
-    prefix: 'bytequay-assistant-',
+    prefix: 'shifting-assistant-',
     entry: 'src/assistant/fixtures/assistantBrowser.tsx',
     global: 'AssistantTests',
     styles: true,
@@ -27,7 +27,7 @@ it('floats the Assistant over the page, opens one view per pill, answers decisio
     timeoutMs: SCREENSHOTS ? 90_000 : undefined,
     body: `
       const results = await window.webContents.executeJavaScript('AssistantTests.run()');
-      const screenshots = process.env.BYTEQUAY_ASSISTANT_SCREENSHOTS;
+      const screenshots = process.env.SHIFTING_ASSISTANT_SCREENSHOTS;
       if (screenshots) {
         const { mkdir, writeFile } = require('node:fs/promises');
         const { join } = require('node:path');

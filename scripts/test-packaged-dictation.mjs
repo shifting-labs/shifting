@@ -20,8 +20,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const app = resolve(process.argv[2] ?? join(root, 'frontend', 'out', `ByteQuay-${process.platform}-${process.arch}`, 'ByteQuay.app'));
-const helper = join(app, 'Contents', 'Resources', 'dictation', 'bytequay-dictate');
+const app = resolve(process.argv[2] ?? join(root, 'frontend', 'out', `Shifting-${process.platform}-${process.arch}`, 'Shifting.app'));
+const helper = join(app, 'Contents', 'Resources', 'dictation', 'shifting-dictate');
 const run = (file, args, options = {}) => execFileSync(file, args, { encoding: 'utf8', ...options }).trim();
 
 await access(helper, constants.X_OK);
@@ -31,7 +31,7 @@ assert.match(run('/usr/bin/plutil', ['-extract', 'NSMicrophoneUsageDescription',
 
 const macos = run('/usr/bin/sw_vers', ['-productVersion']);
 if (Number.parseInt(macos, 10) >= 26) {
-  const empty = await mkdtemp(join(tmpdir(), 'bytequay-packaged-dictation-'));
+  const empty = await mkdtemp(join(tmpdir(), 'shifting-packaged-dictation-'));
   try {
     const check = JSON.parse(run(helper, ['check'], { env: { PATH: empty, HOME: empty } }));
     assert.equal(check.type, 'check');

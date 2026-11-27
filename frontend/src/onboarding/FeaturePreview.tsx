@@ -31,7 +31,7 @@ const CAPTIONS: Record<PreviewFeature, string> = {
 export default function FeaturePreview({ feature }: { feature: PreviewFeature }) {
   const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   return <figure className={`setup-preview${playing ? ' is-playing' : ''}`}>
-    <div className="setup-preview-bar"><span><i /><i /><i /></span><span>ByteQuay · example workspace</span></div>
+    <div className="setup-preview-bar"><span><i /><i /><i /></span><span>Shifting · example workspace</span></div>
     {feature === 'today' ? <div className="setup-today" role="img" aria-label="Today preview: review a pull request, answer a teammate, and inspect passing checks">
       <h3><Sun size={17} /> Today <span>3 things to look at</span></h3>
       <p>One review is ready, and a teammate is waiting for your answer.</p>

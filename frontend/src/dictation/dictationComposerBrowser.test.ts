@@ -16,7 +16,7 @@ import { deadline, runBrowserFixture, type ScenarioResult } from '../fixtures/br
 
 it('dictates into the shared composer in Chromium', async () => {
   const result = await runBrowserFixture<ScenarioResult[]>({
-    prefix: 'bytequay-dictation-composer-', entry: 'src/dictation/fixtures/dictationComposerBrowser.tsx', global: 'DictationComposerTests',
+    prefix: 'shifting-dictation-composer-', entry: 'src/dictation/fixtures/dictationComposerBrowser.tsx', global: 'DictationComposerTests',
     styles: true, charset: true, width: 760, height: 600,
   });
   expect(result).toHaveLength(14);

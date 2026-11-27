@@ -32,7 +32,7 @@ export function usePullRequestEpic(workspaceId: string | undefined, repo: string
     void Promise.resolve().then(async () => {
       const items = await window.bridge.listUnifiedWorkItems(workspaceId);
       const pull = `${repo.toLowerCase()}#${number}`;
-      // Epic work names its pull request once ByteQuay follows it; before that, and only then, the task that opened it tells.
+      // Epic work names its pull request once Shifting follows it; before that, and only then, the task that opened it tells.
       const delivering = items.find(item => item.work?.epicId && item.work.links.some(link => link.kind === 'PULL_REQUEST' && link.key === pull));
       const task = delivering === undefined ? await window.bridge.findPullRequestTask(workspaceId, repo, number) : null;
       const source = delivering !== undefined ? findWorkItem(items, { itemId: delivering.id }) : task === null ? null : findWorkItem(items, { taskId: task.taskId });

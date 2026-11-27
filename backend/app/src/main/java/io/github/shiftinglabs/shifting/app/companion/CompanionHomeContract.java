@@ -267,7 +267,7 @@ public final class CompanionHomeContract
     /**
      * Stops a stuck turn, then goes on with the task once it has stopped.
      *
-     * @param words ByteQuay's own follow-up, which says why it restarted
+     * @param words Shifting's own follow-up, which says why it restarted
      */
     public record Restart(String taskId, String turnId, String words)
             implements Act {}

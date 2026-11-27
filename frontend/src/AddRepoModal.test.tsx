@@ -76,7 +76,7 @@ describe('watch repository fork consent', () => {
   it('discloses the exact fork and upstream without creating anything on preview or Back', () => {
     const { html, onWatch, onBack, back, confirm } = confirmation();
 
-    expect(html).toContain('Allow ByteQuay to create octocat/repository as your personal fork of owner/repository?');
+    expect(html).toContain('Allow Shifting to create octocat/repository as your personal fork of owner/repository?');
     expect(html).toContain('>Create fork and watch</button>');
     expect(html).toContain('<span>Followed for updates</span><b>owner/repository</b>');
     expect(html).toContain('<span>Work branches push to</span><b>octocat/repository</b>');
@@ -139,7 +139,7 @@ describe('watch repository fork consent', () => {
       pullRequestBase: fork,
     });
 
-    expect(html).toContain('ByteQuay will clone octocat/repository directly, follow its commits, issues and pull requests, and publish work branches to this repository.');
+    expect(html).toContain('Shifting will clone octocat/repository directly, follow its commits, issues and pull requests, and publish work branches to this repository.');
     expect(html).not.toContain('Personal fork');
     expect(html).toContain('Direct clone requires write permission');
     confirm.props.onClick?.({} as MouseEvent<HTMLButtonElement>);
@@ -171,7 +171,7 @@ describe('watch repository fork consent', () => {
 
 it('preserves watch progress on background clicks and keeps explicit cancellation in Chromium', async () => {
   const results = await runBrowserFixture<string[]>({
-    prefix: 'bytequay-watch-progress-',
+    prefix: 'shifting-watch-progress-',
     entry: 'src/fixtures/watchRepositoryBrowser.tsx',
     global: 'WatchRepositoryTests',
     styles: true,

@@ -224,7 +224,7 @@ public class ReviewTaskObserver
     /** Whether the investigation has just saved discovery, which may hold new candidates for the checker. Never throws. */
     static boolean recordsDiscovery(AgentEventEnvelope item)
     {
-        // Claude names the tool mcp__bytequay__review_record_discovery and Codex review_record_discovery; a hook before the call carries the name too.
+        // Claude names the tool mcp__shifting__review_record_discovery and Codex review_record_discovery; a hook before the call carries the name too.
         return item.payload() instanceof AgentEventPayload.ToolActivity tool && tool.state() == ActivityState.COMPLETED && !tool.name().startsWith("hook/")
                 && (tool.name().equals(DISCOVERY_TOOL) || tool.name().endsWith("__" + DISCOVERY_TOOL));
     }

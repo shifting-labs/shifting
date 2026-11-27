@@ -21,7 +21,7 @@ import { createAgentStreamReceiver } from './agents/sse';
 import type { AgentStreamMessage, Bridge } from './types';
 import { observeNoticeOcclusion } from './notices/occlusion';
 
-ipcRenderer.on('github:account-changed', () => window.dispatchEvent(new Event('bytequay:github-account-changed')));
+ipcRenderer.on('github:account-changed', () => window.dispatchEvent(new Event('shifting:github-account-changed')));
 
 
 /**

@@ -544,7 +544,7 @@ class TestBranchRebaseService
     {
         TaskId otherId = TaskId.random();
         Path otherCheckout = Files.createDirectories(temporaryDirectory.resolve(otherId.toString()));
-        TaskWorktree other = new TaskWorktree(otherId, "workspace-1", REPOSITORY_ID, otherCheckout, "bytequay/task/" + otherId, "a".repeat(40));
+        TaskWorktree other = new TaskWorktree(otherId, "workspace-1", REPOSITORY_ID, otherCheckout, "shifting/task/" + otherId, "a".repeat(40));
         when(tasks.get(otherId)).thenReturn(created(otherId, false, "Other", TitleSource.USER, AgentLaneId.CLAUDE_CLI, other,
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.CI_AUTOFIX), NOW));
         cleanDivergence();
@@ -629,7 +629,7 @@ class TestBranchRebaseService
 
     private String workBranch()
     {
-        return "bytequay/task/" + taskId;
+        return "shifting/task/" + taskId;
     }
 
     private record Tips(String original, String base) {}

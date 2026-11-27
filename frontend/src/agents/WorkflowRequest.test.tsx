@@ -64,8 +64,8 @@ it('keeps unknown helper prompts readable and rejects unknown workflow kinds', (
 });
 
 it('shows the answer the Assistant sent for the user as its own row, with a way to mark it wrong', () => {
-  const prompt = ['ByteQuay · Decided for the user: Rebase now', 'Your question: The fix is merged on main. Rebase onto it now?',
-    'The user handed this decision to ByteQuay\'s Assistant, which answered it from the user\'s own requests in this task: You asked to make the check pass.',
+  const prompt = ['Shifting · Decided for the user: Rebase now', 'Your question: The fix is merged on main. Rebase onto it now?',
+    'The user handed this decision to Shifting\'s Assistant, which answered it from the user\'s own requests in this task: You asked to make the check pass.',
     'Go on with that answer only.'].join('\n');
   const durable = parseAgentTurn({ ...contracts.turn, workflowRequest: 'ASSISTANT_CONTINUATION' });
   expect(assistantAnswer(durable, prompt)).toEqual({ answer: 'Rebase now', because: 'You asked to make the check pass.' });
@@ -77,7 +77,7 @@ it('shows the answer the Assistant sent for the user as its own row, with a way 
 
   // A typed lookalike, or another continuation of the Assistant's, stays a message.
   expect(assistantAnswer(base, prompt)).toBeNull();
-  expect(assistantAnswer(durable, 'ByteQuay · Complete the original request')).toBeNull();
-  expect(render(durable, [{ id: 'other', text: 'ByteQuay · Complete the original request', attachments: [], delivery: 'TURN', at: '' }]))
+  expect(assistantAnswer(durable, 'Shifting · Complete the original request')).toBeNull();
+  expect(render(durable, [{ id: 'other', text: 'Shifting · Complete the original request', attachments: [], delivery: 'TURN', at: '' }]))
     .toContain('agt-user__bubble');
 });

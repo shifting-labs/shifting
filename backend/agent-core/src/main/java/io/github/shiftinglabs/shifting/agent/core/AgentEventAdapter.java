@@ -28,7 +28,7 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Turns one turn's agent events into task-log events, the way the task view and ByteQuay's readers take them: a command's output in
+ * Turns one turn's agent events into task-log events, the way the task view and Shifting's readers take them: a command's output in
  * the pieces it printed, and a whole message marked whole by its event id. Use one adapter per turn, from one thread at a time.
  */
 public final class AgentEventAdapter
@@ -42,7 +42,7 @@ public final class AgentEventAdapter
     private final Map<String, Integer> printed = new HashMap<>();
 
     /**
-     * @return the log event, or empty for {@link AgentEvent.Started}, since ByteQuay logs a turn's start itself
+     * @return the log event, or empty for {@link AgentEvent.Started}, since Shifting logs a turn's start itself
      */
     public Optional<CanonicalEvent> adapt(AgentEvent event)
     {

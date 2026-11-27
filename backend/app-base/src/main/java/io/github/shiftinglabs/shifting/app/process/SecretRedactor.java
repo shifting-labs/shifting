@@ -22,7 +22,7 @@ import java.util.Map;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
-/** Replaces known credential environment values before diagnostics or logs leave ByteQuay. */
+/** Replaces known credential environment values before diagnostics or logs leave Shifting. */
 public final class SecretRedactor
 {
     private static final String REPLACEMENT = "[REDACTED]";

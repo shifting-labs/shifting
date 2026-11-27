@@ -52,7 +52,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * What people said on a pull request, for the assistant's {@code discussion} read: reviews with their verdict and text, inline comments
- * with where they are and their replies, and conversation comments, newest first, from the detail ByteQuay stored. It never waits on the
+ * with where they are and their replies, and conversation comments, newest first, from the detail Shifting stored. It never waits on the
  * host: a stored copy older than the pull request's latest activity says so, and is refreshed in the background for a later read.
  */
 @Component
@@ -80,7 +80,7 @@ class AssistantDiscussion
         this.executor = requireNonNull(executor, "executor is null");
     }
 
-    /** One page of what was said, newest first; an empty page for a pull request ByteQuay does not hold. */
+    /** One page of what was said, newest first; an empty page for a pull request Shifting does not hold. */
     AssistantReader.Page read(String ref, int page)
     {
         checkArgument(AgendaRefs.kind(ref) == AgendaRefs.Kind.PR, "discussion reads a pr: ref");
@@ -97,8 +97,8 @@ class AssistantDiscussion
         Optional<String> note = Optional.empty();
         if (detail.isEmpty() || asOf.isEmpty() || activity.filter(at -> at.isAfter(asOf.orElseThrow())).isPresent()) {
             refresh(pr);
-            note = Optional.of(detail.isEmpty() ? "ByteQuay has not read this pull request's discussion yet; it is reading it now"
-                    : "Newer activity is not in this copy yet; ByteQuay is reading it again");
+            note = Optional.of(detail.isEmpty() ? "Shifting has not read this pull request's discussion yet; it is reading it now"
+                    : "Newer activity is not in this copy yet; Shifting is reading it again");
         }
         List<Entry> said = detail.map(AssistantDiscussion::entries).orElse(ImmutableList.of());
         int from = Math.min(said.size(), page * AgendaPages.PAGE);
@@ -187,7 +187,7 @@ class AssistantDiscussion
     /**
      * A pull request's discussion as the assistant reads it.
      *
-     * @param asOf when ByteQuay last read the discussion from the host; empty before it ever did
+     * @param asOf when Shifting last read the discussion from the host; empty before it ever did
      * @param note why the copy may miss what was said lately, when it may
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)

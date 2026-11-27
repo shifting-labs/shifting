@@ -89,7 +89,7 @@ beforeEach(() => {
   electron.handlers.clear();
   electron.showMessageBoxSync.mockReset().mockReturnValue(0);
   lab.resolve.mockReset().mockImplementation(async (url: string) => url);
-  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'bytequay-browser-test-'));
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-browser-test-'));
   file = path.join(directory, 'browser-tabs.json');
   sender = { mainFrame: {}, send: vi.fn(), focus: vi.fn(), getZoomFactor: vi.fn().mockReturnValue(1), isDestroyed: () => false };
   contentView = { addChildView: vi.fn(), removeChildView: vi.fn() };

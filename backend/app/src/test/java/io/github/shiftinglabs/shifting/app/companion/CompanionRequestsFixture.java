@@ -115,7 +115,7 @@ final class CompanionRequestsFixture
     static byte[] fixture(String name)
             throws Exception
     {
-        return Files.readAllBytes(Path.of(System.getProperty("basedir"), "../../apple/Packages/ByteQuaySync/Tests/ByteQuaySyncTests/Fixtures", name));
+        return Files.readAllBytes(Path.of(System.getProperty("basedir"), "../../apple/Packages/ShiftingSync/Tests/ShiftingSyncTests/Fixtures", name));
     }
 
     static SignedRequest golden()
@@ -133,7 +133,7 @@ final class CompanionRequestsFixture
         Signature signer = Signature.getInstance("SHA256withECDSA");
         ECPrivateKeySpec key = new ECPrivateKeySpec(new BigInteger("11".repeat(32), 16), parameters.getParameterSpec(ECParameterSpec.class));
         signer.initSign(KeyFactory.getInstance("EC").generatePrivate(key));
-        signer.update("ByteQuay.remoteRequest.v1\n".getBytes(StandardCharsets.UTF_8));
+        signer.update("Shifting.remoteRequest.v1\n".getBytes(StandardCharsets.UTF_8));
         signer.update(payload);
         return new SignedRequest(Base64.getEncoder().encodeToString(payload), Base64.getEncoder().encodeToString(signer.sign()));
     }

@@ -3,20 +3,20 @@
 <plist version="1.0">
 <dict>
 	<key>aps-environment</key>
-	<string>$(BYTEQUAY_APS_ENVIRONMENT)</string>
+	<string>$(SHIFTING_APS_ENVIRONMENT)</string>
 	<key>com.apple.developer.icloud-container-identifiers</key>
 	<array>
-		<string>iCloud.io.github.shifting-labs.bytequay</string>
+		<string>iCloud.io.github.shifting-labs.shifting</string>
 	</array>
 	<key>com.apple.developer.icloud-services</key>
 	<array>
 		<string>CloudKit</string>
 	</array>
 	<key>com.apple.developer.icloud-container-environment</key>
-	<string>$(BYTEQUAY_CLOUDKIT_ENVIRONMENT)</string>
+	<string>$(SHIFTING_CLOUDKIT_ENVIRONMENT)</string>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.io.github.shifting-labs.bytequay</string>
+		<string>group.io.github.shifting-labs.shifting</string>
 	</array>
 </dict>
 </plist>

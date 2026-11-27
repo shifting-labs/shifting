@@ -112,7 +112,7 @@ class TestRuleText
         assertRefused(STORAGE_REVIEW.replace("does: review", "does: review\nmode: auto"), "Remove the mode line");
         assertRefused(STORAGE_REVIEW.replace("does: review", "does: review\npriority: high"), "Unknown header line \"priority\"");
         assertRefused(STORAGE_REVIEW.replace("does: review", "does: review\ndoes: task"), "two \"does\" lines");
-        assertRefused(STORAGE_REVIEW.replace("pull-request-updated", "pull-request-opened"), "\"when: pull-request-opened\" is not one ByteQuay knows");
+        assertRefused(STORAGE_REVIEW.replace("pull-request-updated", "pull-request-opened"), "\"when: pull-request-opened\" is not one Shifting knows");
         assertRefused(STORAGE_REVIEW.replace("does: review", "does: rebase"), "can do review, task, not rebase");
         assertRefused(STORAGE_REVIEW.replace("agrees-when: reviewed", "agrees-when: started-task"), "agrees when reviewed, not started-task");
         assertRefused(STORAGE_REVIEW.replace("acme/warehouse", "warehouse"), "owner/repo, not \"warehouse\"");

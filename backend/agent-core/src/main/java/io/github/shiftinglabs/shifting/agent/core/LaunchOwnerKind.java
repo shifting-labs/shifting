@@ -14,7 +14,7 @@
 package io.github.shiftinglabs.shifting.agent.core;
 
 /**
- * The ByteQuay runtime role that owns a supervised process, saved with each launch.
+ * The Shifting runtime role that owns a supervised process, saved with each launch.
  *
  * <p>Only {@code IDE} launches now; builds up to v0.5.6 also recorded the agent roles, which
  * startup recovery still reads. The values are saved with a CHECK constraint, so none may go.

@@ -26,7 +26,7 @@ it('reads the existing local cache separately while a shared owner refresh is pe
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(await repositoryAvatar('owner')).toBe('data:image/png;base64,b2xk');
   expect(fetch).toHaveBeenLastCalledWith('http://127.0.0.1:12345/api/avatars/repositories/owner?refresh=false',
-    expect.objectContaining({ headers: { 'X-ByteQuay-Session': 'desktop-only-token' } }));
+    expect.objectContaining({ headers: { 'X-Shifting-Session': 'desktop-only-token' } }));
   fresh.resolve(new Response('new', { headers: { 'content-type': 'image/png' } }));
   expect(await Promise.all([first, second])).toEqual(['data:image/png;base64,bmV3', 'data:image/png;base64,bmV3']);
 });

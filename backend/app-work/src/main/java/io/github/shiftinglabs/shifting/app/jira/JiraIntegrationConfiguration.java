@@ -37,7 +37,7 @@ public class JiraIntegrationConfiguration
     }
 
     @Bean
-    DefaultJiraConnections jiraConnections(JiraConnectionStore store, JiraCache cache, ObjectMapper mapper, @Value("${bytequay.jira.auth-url:}") String authUrl)
+    DefaultJiraConnections jiraConnections(JiraConnectionStore store, JiraCache cache, ObjectMapper mapper, @Value("${shifting.jira.auth-url:}") String authUrl)
     {
         return new DefaultJiraConnections(store, cache, new JiraHttpClient(mapper), authUrl);
     }

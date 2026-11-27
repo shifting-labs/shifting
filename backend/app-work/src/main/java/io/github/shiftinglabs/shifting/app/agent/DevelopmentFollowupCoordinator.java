@@ -548,7 +548,7 @@ public class DevelopmentFollowupCoordinator
     static String summaryPrompt(DevelopmentBaseline baseline, DevelopmentLocalFacts local)
     {
         return """
-                ByteQuay · Refining summary
+                Shifting · Refining summary
                 Refresh this task's private Review & Learning cards from the final code and actual commits.
                 Worktree: %s. Branch: %s. Expected HEAD: %s. Frozen comparison base: %s.
 
@@ -592,7 +592,7 @@ public class DevelopmentFollowupCoordinator
     static String commitPrompt(DevelopmentBaseline baseline, DevelopmentLocalFacts local)
     {
         return """
-                ByteQuay · Auto commit
+                Shifting · Auto commit
                 The accepted Auto commit setting authorizes committing only the completed task changes.
                 Worktree: %s. Branch: %s. Expected starting HEAD: %s.
 
@@ -604,7 +604,7 @@ public class DevelopmentFollowupCoordinator
                 Do not push or create a pull request in this turn.
 
                 Call report_development_result before ending: readyForDelivery=false with a question if a user decision
-                remains, and ask it in the final response; otherwise report readiness. ByteQuay controls later stages using accepted automation settings.
+                remains, and ask it in the final response; otherwise report readiness. Shifting controls later stages using accepted automation settings.
                 """.formatted(quote(baseline.worktree().canonicalWorktree().toString()), quote(baseline.worktree().generatedBranch()), local.headSha());
     }
 
@@ -630,7 +630,7 @@ public class DevelopmentFollowupCoordinator
         checkArgument(!title.isBlank(), "The pull request title is blank");
         TaskId id = TaskId.valueOf(taskId);
         PendingPublication window = publications.get(id);
-        checkState(window != null, "ByteQuay is not requesting a draft pull request for this task right now");
+        checkState(window != null, "Shifting is not requesting a draft pull request for this task right now");
         // A window outlives the manual turn it was opened for, so identity is checked here rather
         // than by removing it: only a publication turn may spend one.
         checkState(turnStore.findActive(id)
@@ -638,7 +638,7 @@ public class DevelopmentFollowupCoordinator
                         .flatMap(AgentTurn::developmentOrigin)
                         .filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.CREATE_DRAFT_PR)
                         .isPresent(),
-                "This turn is not ByteQuay's draft pull request request");
+                "This turn is not Shifting's draft pull request request");
         AgentTask task = window.task();
         String cleanTitle = AgentAttribution.strip(title);
         checkArgument(!cleanTitle.isBlank(), "The pull request title is only an attribution");
@@ -721,11 +721,11 @@ public class DevelopmentFollowupCoordinator
                 .map(pr -> "Pull request " + pr.url() + " already tracks this branch; publishing updates it and creates no second one.")
                 .orElse("No pull request tracked this branch at verification.");
         return """
-                ByteQuay · Create draft PR
+                Shifting · Create draft PR
                 The accepted Auto draft PR setting authorizes this single publication of the verified revision.
                 Worktree: %s. Branch: %s. Exact clean HEAD to publish: %s.
                 Base repository/branch: %s / %s. Push repository/branch: %s / %s.
-                publicPublication: %s (ByteQuay-verified visibility of the push repository and PR target).
+                publicPublication: %s (Shifting-verified visibility of the push repository and PR target).
                 %s
 
                 Use this flag; do not look up repository visibility through GitHub, GitLab, gh, browsers or APIs.
@@ -740,7 +740,7 @@ public class DevelopmentFollowupCoordinator
                 and no open Git operation. Stop and report any mismatch.
                 Do not commit, edit code, amend, rebase, reset, switch branches, or run an independent CI repair loop.
                 Call %s exactly once with title and body as tool input; never write a body file.
-                ByteQuay owns the push and the pull request: exact HEAD, its own lease, draft PR creation or existing PR update.
+                Shifting owns the push and the pull request: exact HEAD, its own lease, draft PR creation or existing PR update.
                 Never run git push, a gh or glab command, or other remote writes; never read or ask for credentials.
 
                 For publicPublication=true, sanitize title/body against private sources using *** or synthetic examples.

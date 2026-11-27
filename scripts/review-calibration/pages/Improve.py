@@ -141,6 +141,6 @@ FOLDER = dashboard.arguments()[0]
 st.title("Improve")
 st.caption("One improvement: the lab's agent writes a version of how the reviewer works and one of what an expert of the repository knows "
            "from the runs on the tuning cases, tries both on them, merges what their runs support, and runs the merged version on the "
-           "unseen cases beside the rules as they stand. Making a version the rules ByteQuay ships is your step.")
+           "unseen cases beside the rules as they stand. Making a version the rules Shifting ships is your step.")
 improving(FOLDER)
 history(FOLDER)

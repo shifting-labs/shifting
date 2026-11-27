@@ -368,7 +368,7 @@ public class CherryPickExecutionService
                 yield recoverEmptySkip(journalled);
             }
             case STOPPED_CONFLICT -> commitConflictSnapshot(execution, before);
-            case STOPPED_RESOLVED -> pause(execution, PauseReason.UNSAFE_GIT_STATE, "A conflict was staged outside ByteQuay before its index stages were recorded");
+            case STOPPED_RESOLVED -> pause(execution, PauseReason.UNSAFE_GIT_STATE, "A conflict was staged outside Shifting before its index stages were recorded");
             case UNSAFE -> pause(execution, PauseReason.UNSAFE_GIT_STATE, before.diagnostics().isBlank() ? "Unexpected Git state" : before.diagnostics());
         };
     }
@@ -416,7 +416,7 @@ public class CherryPickExecutionService
      *
      * <p>Because a single operation carries a single source commit, the check is
      * the direct one: HEAD is exactly one new child of the expected parent, and
-     * that child records the source commit ByteQuay asked for. Anything else,
+     * that child records the source commit Shifting asked for. Anything else,
      * including a second commit, pauses.
      */
     private CherryPickExecution reconcile(CherryPickExecution execution, String expectedHead, SequenceState after)
@@ -618,7 +618,7 @@ public class CherryPickExecutionService
                 .withJournal(journal(ActionType.AGENT_TURN, Optional.of(sourceSha), state.head()), clock.instant()));
     }
 
-    /** Starts one narrow agent turn after ByteQuay has committed snapshot C. */
+    /** Starts one narrow agent turn after Shifting has committed snapshot C. */
     private CherryPickExecution startAgentTurn(CherryPickExecution execution, String conflictCommit, Optional<String> fixupCommit, Optional<String> userNote)
     {
         String sourceSha = execution.journal().orElseThrow().sourceSha().orElseThrow();

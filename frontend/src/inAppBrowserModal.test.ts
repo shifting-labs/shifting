@@ -18,7 +18,7 @@ testBrowserScenarios([{
   expected: 4,
   timeout: 40_000,
   fixture: {
-    prefix: 'bytequay-browser-modal-', entry: 'src/fixtures/inAppBrowserModal.tsx', global: 'browserModalFixture', timeoutMs: 35_000,
+    prefix: 'shifting-browser-modal-', entry: 'src/fixtures/inAppBrowserModal.tsx', global: 'browserModalFixture', timeoutMs: 35_000,
     preload: "const {contextBridge,ipcRenderer}=require('electron'); contextBridge.exposeInMainWorld('pressBrowserModalEscape',()=>ipcRenderer.invoke('test:escape'));",
     setup: "ipcMain.handle('test:escape', event => { event.sender.sendInputEvent({type:'keyDown',keyCode:'Escape'}); event.sender.sendInputEvent({type:'keyUp',keyCode:'Escape'}); });",
     body: `window.webContents.debugger.attach('1.3');

@@ -18,7 +18,7 @@ import { browserBounds } from './browserTabs';
 import { parseArtifactTarget, type ArtifactReaderTarget, type ArtifactTarget } from './artifacts/contracts';
 import { artifactReader, artifactReaderPage } from './artifacts/reader';
 
-const SCHEME = 'bytequay-artifact';
+const SCHEME = 'shifting-artifact';
 
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true } }]);
 
@@ -27,7 +27,7 @@ const ID = /^[a-z0-9-]{1,64}$/;
 // Inline scripts and styles only: a page brings everything it needs and reaches nothing.
 const POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'";
 
-/** The page base every page links as `theme.css`, so it matches ByteQuay and follows its light or dark choice. */
+/** The page base every page links as `theme.css`, so it matches Shifting and follows its light or dark choice. */
 export const ARTIFACT_THEME = theme;
 
 /** Each artifact is its own origin, so one page cannot read another page's storage. */
@@ -154,13 +154,13 @@ export class ArtifactView {
   private create(): WebContentsView {
     // No preload and no persist: prefix: the page gets no bridge, and nothing it stores outlives the app.
     const view = new WebContentsView({ webPreferences: {
-      partition: 'bytequay-artifacts', sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: false, navigateOnDragDrop: false,
+      partition: 'shifting-artifacts', sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: false, navigateOnDragDrop: false,
     } });
     const contents = view.webContents;
     const session = contents.session;
     if (!session.protocol.isProtocolHandled(SCHEME)) {
       session.protocol.handle(SCHEME, request => this.serve(request));
-      session.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !/^(bytequay-artifact|data|blob):/.test(details.url) }));
+      session.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !/^(shifting-artifact|data|blob):/.test(details.url) }));
       session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
       session.setPermissionCheckHandler(() => false);
       session.on('will-download', event => event.preventDefault());

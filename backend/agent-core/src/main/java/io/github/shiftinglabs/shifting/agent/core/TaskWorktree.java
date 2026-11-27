@@ -20,7 +20,7 @@ import static io.github.shiftinglabs.shifting.core.domain.Checks.checkSha;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
-/** Immutable ownership facts for one verified ByteQuay-generated worktree. */
+/** Immutable ownership facts for one verified Shifting-generated worktree. */
 public record TaskWorktree(TaskId taskId, String workspaceId, RepositoryIdentity physicalRepository, Path canonicalWorktree, String generatedBranch, String startCommit)
 {
     public TaskWorktree
@@ -43,6 +43,6 @@ public record TaskWorktree(TaskId taskId, String workspaceId, RepositoryIdentity
     {
         requireNonNull(taskId, "taskId is null");
         checkText(branch, "branch");
-        checkArgument(branch.equals("bytequay/task/" + taskId) || TaskBranches.matches(branch), "branch is not a safe generated name");
+        checkArgument(branch.equals("shifting/task/" + taskId) || TaskBranches.matches(branch), "branch is not a safe generated name");
     }
 }

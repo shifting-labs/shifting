@@ -188,7 +188,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         await mount(true);
         assert(button('Start review', host).disabled, 'The initial unavailable global default is blocked');
         providers = PROVIDERS;
-        window.dispatchEvent(new Event('bytequay:models-changed'));
+        window.dispatchEvent(new Event('shifting:models-changed'));
         await until(() => !button('Start review', host).disabled, 'Refreshed readiness unlocks Start review');
         await click('Start review');
         selection(GLOBAL_SELECTION);

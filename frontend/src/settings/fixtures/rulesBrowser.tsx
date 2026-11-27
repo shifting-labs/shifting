@@ -61,7 +61,7 @@ function saved(id: string, text: string, paused = false): AgentRuleDto {
     suggestable: false, answeredSince: 0 };
 }
 
-/** A rule ByteQuay ships, as the backend lists it. */
+/** A rule Shifting ships, as the backend lists it. */
 function shipped(id: string, name: string, event: AgentRuleEvent, action: AgentRuleAction, agreement: AgentRuleAgreement): AgentRuleDto {
   const text = `---\nname: ${name}\nwhen: ${event}\ndoes: ${action}\nagrees-when: ${agreement}\n---\nDo it well.`;
   return { ...saved(id, text), builtIn: true, rule: { ...read(text), name, event, action, agreement, repositories: [] } };

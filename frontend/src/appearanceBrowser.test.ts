@@ -17,7 +17,7 @@ import { runBrowserFixture, deadline } from './fixtures/browserFixture';
 
 it('switches every app surface, status and terminal through Appearance and follows the native scheme', async () => {
   const results = await runBrowserFixture<{ dark: boolean; checked: number }[]>({
-    prefix: 'bytequay-appearance-', entry: 'src/fixtures/appearanceBrowser.tsx', global: 'AppearanceTests', styles: true, charset: true,
+    prefix: 'shifting-appearance-', entry: 'src/fixtures/appearanceBrowser.tsx', global: 'AppearanceTests', styles: true, charset: true,
     width: 1440, height: 1100,
     preload: "require('electron').contextBridge.exposeInMainWorld('appearance', { set: source => require('electron').ipcRenderer.invoke('appearance:set', source) });",
     setup: "ipcMain.handle('appearance:set', (_event, source) => { nativeTheme.themeSource = source; });",
@@ -27,7 +27,7 @@ it('switches every app surface, status and terminal through Appearance and follo
         await window.webContents.executeJavaScript('AppearanceTests.choose(' + JSON.stringify(mode) + ')');
         const expected = mode === 'Dark' || (mode === 'System' && nativeTheme.shouldUseDarkColors);
         results.push(await window.webContents.executeJavaScript('AppearanceTests.check(' + expected + ')'));
-        if (process.env.BYTEQUAY_THEME_CAPTURE) require('fs').writeFileSync(process.env.BYTEQUAY_THEME_CAPTURE + '-' + mode + '.png', (await window.webContents.capturePage()).toPNG());
+        if (process.env.SHIFTING_THEME_CAPTURE) require('fs').writeFileSync(process.env.SHIFTING_THEME_CAPTURE + '-' + mode + '.png', (await window.webContents.capturePage()).toPNG());
       }`,
   });
   expect(results).toHaveLength(3);

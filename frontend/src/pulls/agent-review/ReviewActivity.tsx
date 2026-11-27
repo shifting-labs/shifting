@@ -171,7 +171,7 @@ export default function ReviewActivity({
       })} onOpenReview={onOpenReview}
       connection={connection} running={running} activeTurn={review.activeTurn} waiting={waiting} pendingMessage={visiblePendingMessage}
       activityChoice={activityChoice} turnChoice={turnChoice} pendingApprovals={pendingApprovals}
-      generatedTurnIds={new Set(review.byteQuayTurnIds)} label="Review agent conversation"
+      generatedTurnIds={new Set(review.shiftingTurnIds)} label="Review agent conversation"
       onToggleTurn={(id, open) => setTurnChoice(choices => ({ ...choices, [id]: open }))}
       agentLabels={agentLabels} onOpenAgent={conversationPanel !== undefined && review.task.nestedAgents ? openSubagent : undefined}
       onToggleActivity={toggleActivity}

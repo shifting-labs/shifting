@@ -158,7 +158,7 @@ final class CiAutofixE2eHarness
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String workspaceId = "ci-e2e-" + name + "-" + suffix;
         long number = NEXT_PR_ID.incrementAndGet();
-        PullRequestRef pullRequest = PullRequestRef.of("bytequay", name + "-" + suffix, toIntExact(number));
+        PullRequestRef pullRequest = PullRequestRef.of("shifting", name + "-" + suffix, toIntExact(number));
         E2eGitRepository repository = E2eGitRepository.create(workspacePaths.workspace(workspaceId), pullRequest);
         seedWorkspace(workspaceId, name, number, repository);
         long prId = seedPullRequest(number, repository);
@@ -453,7 +453,7 @@ final class CiAutofixE2eHarness
         credentials.save(account.id(), "test-token", HostingCredential.Source.TOKEN);
         workspaces.createHosted(workspace, account.id(), hosted.id(), Optional.empty());
         try {
-            Files.writeString(workspacePaths.workspace(workspaceId).resolve(".bytequay-workspace"), workspaceId + "\n" + repositoryId + "\n");
+            Files.writeString(workspacePaths.workspace(workspaceId).resolve(".shifting-workspace"), workspaceId + "\n" + repositoryId + "\n");
         }
         catch (IOException e) {
             throw new IllegalStateException("Cannot create E2E workspace ownership marker", e);

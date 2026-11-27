@@ -34,7 +34,7 @@ import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 /**
- * What the user acknowledged or snoozed in Needs attention, kept in ByteQuay so every build and the assistant see the same marks. The
+ * What the user acknowledged or snoozed in Needs attention, kept in Shifting so every build and the assistant see the same marks. The
  * list owns a mark's shape; the assistant only adds marks the way the row's own buttons do.
  */
 @Service

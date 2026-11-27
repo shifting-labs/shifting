@@ -22,7 +22,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const app = resolve(process.argv[2] ?? join(root, 'frontend', 'out', `ByteQuay-${process.platform}-${process.arch}`, 'ByteQuay.app'));
+const app = resolve(process.argv[2] ?? join(root, 'frontend', 'out', `Shifting-${process.platform}-${process.arch}`, 'Shifting.app'));
 const resources = join(app, 'Contents', 'Resources');
 const manifest = JSON.parse(await readFile(join(resources, 'ide', 'runtimeManifest.json'), 'utf8'));
 const extension = manifest.extensions.find(entry => entry.id === 'redhat.java');
@@ -35,7 +35,7 @@ await access(join(javaHome, 'legal', 'java.base', 'LICENSE'));
 const server = join(extensionRoot, 'server');
 const launchers = (await readdir(join(server, 'plugins'))).filter(name => /^org\.eclipse\.equinox\.launcher_[^/]+\.jar$/.test(name));
 assert.equal(launchers.length, 1, 'The Java language server must have one launcher');
-const temporary = await mkdtemp(join(tmpdir(), 'bytequay-packaged-ide-'));
+const temporary = await mkdtemp(join(tmpdir(), 'shifting-packaged-ide-'));
 let child;
 let timer;
 try {

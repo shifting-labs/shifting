@@ -81,7 +81,7 @@ class TestAgentCleanupRecovery
     private static final Instant NOW = Instant.parse("2026-09-01T00:00:00Z");
     private final TaskId taskId = TaskId.random();
     private final TaskWorktree worktree = new TaskWorktree(taskId, "workspace", new RepositoryIdentity("owner", "repo"),
-            Path.of("/tmp", taskId.toString()), "bytequay/task/" + taskId, "a".repeat(40));
+            Path.of("/tmp", taskId.toString()), "shifting/task/" + taskId, "a".repeat(40));
     private final AtomicReference<AgentTask> task = new AtomicReference<>(created(taskId, true, "Recovered task", TitleSource.USER,
             AgentLaneId.CODEX_CLI, worktree, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW)
             .claimWorktreeMutation(WorktreeMutationClaim.recovery("old-provider", NOW), NOW));

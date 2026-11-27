@@ -18,7 +18,7 @@ import { buildBrowserFixture, deadline, type ScenarioResult } from '../fixtures/
 let fixture: Awaited<ReturnType<typeof buildBrowserFixture>>;
 beforeAll(async () => {
   fixture = await buildBrowserFixture({
-    prefix: 'bytequay-pendingReview-', entry: 'src/pulls/fixtures/pendingReviewBrowser.tsx', global: 'PendingReviewTests', styles: true,
+    prefix: 'shifting-pendingReview-', entry: 'src/pulls/fixtures/pendingReviewBrowser.tsx', global: 'PendingReviewTests', styles: true,
   });
 }, deadline(30_000));
 afterAll(() => fixture?.dispose());

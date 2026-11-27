@@ -22,7 +22,7 @@ const { pathToFileURL } = require('node:url');
 
 app.on('window-all-closed', () => {});
 (async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'bytequay-jira-browser-'));
+  const directory = await mkdtemp(join(tmpdir(), 'shifting-jira-browser-'));
   app.setPath('userData', join(directory, 'chromium'));
   await app.whenReady();
   const { createBroker, readConfig } = await import(pathToFileURL(join(__dirname, 'broker.mjs')));

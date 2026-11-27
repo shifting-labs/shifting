@@ -154,7 +154,7 @@ export function CardRow({ strip, state, tip, verdict, source, rule, subject, sid
 }
 
 /**
- * A held action inside its card: what ByteQuay is about to do, the seconds left, Undo, and a line draining along the bottom. With reduced
+ * A held action inside its card: what Shifting is about to do, the seconds left, Undo, and a line draining along the bottom. With reduced
  * motion the line steps down each second instead (upfront.css).
  */
 export function HoldStatus({ label, left, onUndo }: Holding) {
@@ -162,8 +162,8 @@ export function HoldStatus({ label, left, onUndo }: Holding) {
     <div className="hold-status" role="status">
       <Clock size={14} className="hold-status__icon" aria-hidden="true" />
       <span className="hold-status__label" title={label}>{label}</span>
-      <span className="hold-status__note">ByteQuay acts in {left}s</span>
-      <button type="button" className="hold-status__undo" title="Cancel it before ByteQuay acts" onClick={onUndo}><Undo2 size={13} aria-hidden="true" />Undo {left}s</button>
+      <span className="hold-status__note">Shifting acts in {left}s</span>
+      <button type="button" className="hold-status__undo" title="Cancel it before Shifting acts" onClick={onUndo}><Undo2 size={13} aria-hidden="true" />Undo {left}s</button>
       <span className="hold-status__bar" aria-hidden="true" style={{ '--left': `${left / (HOLD_MS / 1000) * 100}%` } as CSSProperties}><span /></span>
     </div>
   );
@@ -538,8 +538,8 @@ export function ReplyBox({ onSend, onCancel }: { onSend: (text: string, key: str
 
 /** The words an offer sends: the step the result left to the user, named so the task's own tool may do it at once. */
 export const OFFERED: Record<'PUSH' | 'CLOSE', { label: string; words: string; icon: LucideIcon }> = {
-  PUSH: { label: 'Let ByteQuay push it', words: "Push this task's committed branch with push_task_branch.", icon: Upload },
-  CLOSE: { label: 'Let ByteQuay close it', words: "Close this task's pull request with close_task_pull_request.", icon: XCircle },
+  PUSH: { label: 'Let Shifting push it', words: "Push this task's committed branch with push_task_branch.", icon: Upload },
+  CLOSE: { label: 'Let Shifting close it', words: "Close this task's pull request with close_task_pull_request.", icon: XCircle },
 };
 
 /** The commits a task made on its branch, read from its checkout once, for an offer that pushes them. */

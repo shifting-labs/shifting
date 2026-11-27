@@ -24,7 +24,7 @@ const STORM = 40;
 /** Counts the updates one reload causes when every updated module asks to be invalidated, as React Refresh does. */
 async function updatesAfterReload(plugins: Plugin[]): Promise<number> {
   // Vite serves only files under its root, and resolves the temporary directory's symlink first.
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'bytequay-hmr-')));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'shifting-hmr-')));
   await writeFile(join(root, 'a.ts'), "import './b.ts';\nif (import.meta.hot) import.meta.hot.accept();\n");
   await writeFile(join(root, 'b.ts'), "import './a.ts';\nif (import.meta.hot) import.meta.hot.accept();\n");
   const server = await createServer({

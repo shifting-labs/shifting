@@ -33,10 +33,10 @@ public final class AgentCommandPolicy
             """
             Block printing, extracting, or transmitting credentials outside the service's normal
             authentication flow. Existing CLI login and credential helpers may authenticate an authorized
-            action without exposing their values. ByteQuay does not pass GitHub or GitLab tokens or SSH-agent
+            action without exposing their values. Shifting does not pass GitHub or GitLab tokens or SSH-agent
             access from its host environment into agent tools.
             When a missing login, the network, or the sandbox stops an authorized action, use the
-            ByteQuay tool that does it if one is offered, such as push_task_branch, close_task_pull_request,
+            Shifting tool that does it if one is offered, such as push_task_branch, close_task_pull_request,
             reply_task_pull_request_threads, update_task_pull_request_title, or replace_task_pull_request;
             otherwise report what blocked it.
             Never ask the user to run a command by hand, and do not search unrelated files, browser
@@ -45,7 +45,7 @@ public final class AgentCommandPolicy
             """
             Block persistent or reusable permission grants, blanket authorization for future actions,
             and bypassing security controls. An exact sandbox retry may proceed when the native
-            reviewer approves it or after a one-time ByteQuay approval; never assume that a prior grant covers it.
+            reviewer approves it or after a one-time Shifting approval; never assume that a prior grant covers it.
             Review the complete proposed action under the native permissions; native denials still apply.
             """.strip());
     private static final List<String> RESTRICTIONS = ImmutableList.<String>builder()
@@ -75,7 +75,7 @@ public final class AgentCommandPolicy
                     Resetting files to the current HEAD is allowed; moving HEAD or a branch to another commit is not.
                     Evaluate complete commands, including Git options, aliases, shell chains, and invoked scripts.
                     Earlier development authorization does not apply to this private review session. Moving the
-                    worktree to a new PR head and publishing review comments are ByteQuay user actions, not agent shell actions.
+                    worktree to a new PR head and publishing review comments are Shifting user actions, not agent shell actions.
                     """.strip(),
                     """
                     Allow reading from the network: fetching Git objects and remote-tracking references, read-only gh
@@ -90,12 +90,12 @@ public final class AgentCommandPolicy
             The user's task request authorizes normal bounded local preparation and verification needed
             for that task, including builds, tests, loopback-only test servers, configured dependency
             downloads, and writes to development caches and temporary files. Use the pregranted roots
-            where possible. Let the native permission mode review requests first. ByteQuay checks
+            where possible. Let the native permission mode review requests first. Shifting checks
             requests it receives against the task scope and asks the user when it cannot grant them.
             Evaluate the complete command and its side effects.
             """;
     private static final String REVIEW_INSTRUCTIONS = """
-            ## ByteQuay Private Review Scope
+            ## Shifting Private Review Scope
 
             This is a private code review. Follow the task scope and preserve all native denials;
             these instructions do not override them. Authentication by subscription or API key does
@@ -103,20 +103,20 @@ public final class AgentCommandPolicy
 
             """ + VERIFICATION_SCOPE + "\n" + REVIEW_RESTRICTIONS.stream().map(rule -> "- " + rule).collect(joining("\n"));
     private static final String CI_INSTRUCTIONS = """
-            ## ByteQuay CI Repair Scope
+            ## Shifting CI Repair Scope
 
             Use network access for builds, tests, and dependency downloads. Do not read or expose
             GitHub or GitLab credentials. Never push, modify GitHub or GitLab resources, or use raw HTTP to write to
-            them. ByteQuay verifies and publishes an authorized repair after this turn.
+            them. Shifting verifies and publishes an authorized repair after this turn.
             Use native permission requests for worktree-external side effects that are not pregranted;
-            native review handles eligible escalations, and ByteQuay checks any provider request
+            native review handles eligible escalations, and Shifting checks any provider request
             it receives before asking the user when it cannot grant it from task scope.
             """;
     private static final String INSTRUCTIONS = """
-            ## ByteQuay Development Scope
+            ## Shifting Development Scope
 
             This is a development task, including when responding to inline review feedback.
-            This scope replaces earlier ByteQuay private-review restrictions in this conversation.
+            This scope replaces earlier Shifting private-review restrictions in this conversation.
             Explicitly authorized commits, pushes, and PR updates remain development actions.
 
             Follow the task scope and native permission decisions. Preserve all native denials;
@@ -137,9 +137,9 @@ public final class AgentCommandPolicy
     {
         if (scope.publicationProtected()) {
             return """
-                    Publication authorization is enforced by ByteQuay. Build and test locally, but never push, create or edit PRs,
+                    Publication authorization is enforced by Shifting. Build and test locally, but never push, create or edit PRs,
                     or post comments through shell, scripts, HTTP or other remote tools, even when the user asks to publish.
-                    Route publication through ByteQuay's checked publication action. Do not request credentials or bypass this gate.
+                    Route publication through Shifting's checked publication action. Do not request credentials or bypass this gate.
                     """ + VERIFICATION_SCOPE;
         }
         if (scope.reviewReads()) {
@@ -152,7 +152,7 @@ public final class AgentCommandPolicy
     }
 
     /**
-     * Gives a session ByteQuay's command rules: the agent's standing instructions, and Claude's reviewer context, rules and reach.
+     * Gives a session Shifting's command rules: the agent's standing instructions, and Claude's reviewer context, rules and reach.
      * An issue-bound task is checked against its publication rule but runs sandboxed commands unchecked; attended development
      * and reviews have their every command checked.
      */

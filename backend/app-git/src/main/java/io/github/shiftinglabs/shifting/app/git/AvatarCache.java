@@ -72,7 +72,7 @@ public class AvatarCache
     private final Striped<Lock> refreshLocks = Striped.lock(64);
 
     @Autowired
-    public AvatarCache(@Value("${bytequay.avatar-cache.root:${java.io.tmpdir}/bytequay-avatars}") String root)
+    public AvatarCache(@Value("${shifting.avatar-cache.root:${java.io.tmpdir}/shifting-avatars}") String root)
     {
         this(Path.of(root), HttpClient.newBuilder()
                 .connectTimeout(TIMEOUT)

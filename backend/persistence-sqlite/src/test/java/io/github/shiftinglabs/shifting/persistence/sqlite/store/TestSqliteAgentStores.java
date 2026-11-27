@@ -145,7 +145,7 @@ class TestSqliteAgentStores
     static void configureDatabase(DynamicPropertyRegistry registry)
     {
         // Match production startup: create fresh tables and their unique indexes through schema update.
-        registerSqliteProperties(registry, newDatabaseUrl("bytequay-agent-store-") + "?foreign_keys=ON", "update");
+        registerSqliteProperties(registry, newDatabaseUrl("shifting-agent-store-") + "?foreign_keys=ON", "update");
     }
 
     @Test
@@ -158,9 +158,9 @@ class TestSqliteAgentStores
         TaskWorktree worktree = new TaskWorktree(
                 taskId,
                 "workspace-a",
-                new RepositoryIdentity("bytequay", "sample"),
-                Path.of("/tmp/bytequay-worktrees").resolve(taskId.toString()),
-                "bytequay/task/" + taskId,
+                new RepositoryIdentity("shifting", "sample"),
+                Path.of("/tmp/shifting-worktrees").resolve(taskId.toString()),
+                "shifting/task/" + taskId,
                 "0123456789012345678901234567890123456789");
         // Ignored build output leaves a completed worktree dirty without uncommitted work.
         WorktreeSnapshot snapshot = new WorktreeSnapshot(worktree, "1123456789012345678901234567890123456789", true, false, false);
@@ -308,8 +308,8 @@ class TestSqliteAgentStores
                         false,
                         "Legacy workflow task",
                         AgentLaneId.CODEX_CLI,
-                        new RepositoryIdentity("bytequay", "sample"),
-                        Path.of("/tmp/bytequay-legacy-workflow"),
+                        new RepositoryIdentity("shifting", "sample"),
+                        Path.of("/tmp/shifting-legacy-workflow"),
                         AgentPermissionPolicy.CI_AUTOFIX,
                         terminalAt)
                 .fail("legacy workflow finished", terminalAt, terminalAt.plus(Duration.ofDays(7)));
@@ -424,13 +424,13 @@ class TestSqliteAgentStores
     {
         Instant now = Instant.parse("2026-08-16T00:00:00Z");
         TaskId taskId = TaskId.random();
-        RepositoryIdentity repository = new RepositoryIdentity("bytequay", "sample");
+        RepositoryIdentity repository = new RepositoryIdentity("shifting", "sample");
         TaskWorktree worktree = new TaskWorktree(
                 taskId,
                 "workspace-a",
                 repository,
-                Path.of("/tmp/bytequay-worktrees").resolve(taskId.toString()),
-                "bytequay/task/" + taskId,
+                Path.of("/tmp/shifting-worktrees").resolve(taskId.toString()),
+                "shifting/task/" + taskId,
                 "0123456789abcdef0123456789abcdef01234567");
         AgentTask task = AgentTask.created(
                 taskId,
@@ -1221,9 +1221,9 @@ class TestSqliteAgentStores
         TaskWorktree worktree = new TaskWorktree(
                 taskId,
                 "workspace-a",
-                new RepositoryIdentity("bytequay", "sample"),
-                Path.of("/tmp/bytequay-worktrees").resolve(taskId.toString()),
-                "bytequay/task/" + taskId,
+                new RepositoryIdentity("shifting", "sample"),
+                Path.of("/tmp/shifting-worktrees").resolve(taskId.toString()),
+                "shifting/task/" + taskId,
                 "0123456789012345678901234567890123456789");
         return created(taskId, false, "Agent task", TitleSource.USER, AgentLaneId.CODEX_CLI, worktree, AgentTaskDefaults.forPermission(permissionPolicy), now);
     }
@@ -1236,8 +1236,8 @@ class TestSqliteAgentStores
                 interactive,
                 "Agent task",
                 AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("bytequay", "sample"),
-                Path.of("/tmp/bytequay-worktree"),
+                new RepositoryIdentity("shifting", "sample"),
+                Path.of("/tmp/shifting-worktree"),
                 new AgentTaskDefaults(Optional.of("model"), Optional.of("medium"), AgentPermissionPolicy.AUTO),
                 now);
     }
@@ -1245,7 +1245,7 @@ class TestSqliteAgentStores
     private static AgentTask completedTask(TaskId id, String workspaceId, boolean interactive, RepositoryIdentity repository, Instant now)
     {
         return created(id, Optional.of(workspaceId), interactive, "Task conclusion", AgentLaneId.CODEX_CLI, repository,
-                        Path.of("/tmp/bytequay-worktree"), AgentPermissionPolicy.AUTO, now)
+                        Path.of("/tmp/shifting-worktree"), AgentPermissionPolicy.AUTO, now)
                 .complete(new TaskSummary("Retained agent conclusion", Optional.empty(), AgentMetrics.empty(), Optional.empty(),
                         ImmutableList.of()), now, now.plus(Duration.ofDays(7)));
     }

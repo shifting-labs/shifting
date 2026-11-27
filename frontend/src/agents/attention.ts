@@ -68,7 +68,7 @@ export function taskCardState(task: AgentTaskDto, activity: AgentTaskActivityDto
 
 /**
  * The message a task card quotes. A task's generated first request reads as the request it stands
- * for, never as the prompt ByteQuay wrote for the provider.
+ * for, never as the prompt Shifting wrote for the provider.
  */
 export function taskLastMessage(task: AgentTaskDto, activity: AgentTaskActivityDto | null): AgentTaskActivityDto['lastMessage'] {
   const message = activity?.lastMessage ?? null;

@@ -47,9 +47,9 @@ class TestCompanionController
         CompanionPairingService pairing = mock(CompanionPairingService.class);
         MockMvc mvc = mvc(pairing, readyAgentServingGate());
         mvc.perform(get("/agent/companion/state")).andExpect(status().isUnauthorized());
-        mvc.perform(post("/agent/companion/disable").header("X-ByteQuay-Session", "session").header("Origin", "https://example.com"))
+        mvc.perform(post("/agent/companion/disable").header("X-Shifting-Session", "session").header("Origin", "https://example.com"))
                 .andExpect(status().isForbidden());
-        mvc(pairing, new AgentServingGate()).perform(get("/agent/companion/state").header("X-ByteQuay-Session", "session"))
+        mvc(pairing, new AgentServingGate()).perform(get("/agent/companion/state").header("X-Shifting-Session", "session"))
                 .andExpect(status().isServiceUnavailable());
         verifyNoInteractions(pairing);
     }
@@ -63,9 +63,9 @@ class TestCompanionController
         Approval approval = new Approval("aaaaaaaa-0000-0000-0000-000000000001", "aaaaaaaa-0000-0000-0000-000000000002");
         when(pairing.approve(approval)).thenReturn(State.empty());
         MockMvc mvc = mvc(pairing, readyAgentServingGate());
-        mvc.perform(get("/agent/companion/state").header("X-ByteQuay-Session", "session"))
+        mvc.perform(get("/agent/companion/state").header("X-Shifting-Session", "session"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false)).andExpect(jsonPath("$.macID").isEmpty());
-        mvc.perform(post("/agent/companion/approve").header("X-ByteQuay-Session", "session").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/agent/companion/approve").header("X-Shifting-Session", "session").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"invitationID\":\"AAAAAAAA-0000-0000-0000-000000000001\",\"claimID\":\"AAAAAAAA-0000-0000-0000-000000000002\"}"))
                 .andExpect(status().isOk());
         verify(pairing).approve(approval);

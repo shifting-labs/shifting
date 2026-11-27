@@ -202,7 +202,7 @@ class AssistantPullRequests
     }
 
     /**
-     * Approves it as its card's Approve does: through an empty review draft, bound to the head commit ByteQuay held when the user asked, so
+     * Approves it as its card's Approve does: through an empty review draft, bound to the head commit Shifting held when the user asked, so
      * commits that arrived since are never approved unseen.
      */
     AssistantWork.Done approve(String ref, WriteGuard guard)
@@ -336,7 +336,7 @@ class AssistantPullRequests
     AssistantWork.Done renameBranch(String ref, String branch)
     {
         checkArgument(branch.length() <= 200 && BRANCH.matcher(branch).matches() && !branch.contains("..") && !branch.endsWith(".lock"),
-                "“%s” isn't a branch name ByteQuay can use", branch);
+                "“%s” isn't a branch name Shifting can use", branch);
         Found found = resolve(ref);
         checkState(tasks.find(found.workspace().id(), found.repo(), found.number()).isEmpty(),
                 "A task follows this pull request; ask the task to move it, so the task follows the new one");
@@ -401,7 +401,7 @@ class AssistantPullRequests
     {
         AgendaRefs.Numbered numbered = AgendaRefs.numbered(ref).orElseThrow(() -> new IllegalArgumentException("That pull request ref is not valid"));
         long id = pullRequests.findIdByRepoAndNumber(numbered.repo(), numbered.number())
-                .orElseThrow(() -> new IllegalArgumentException("ByteQuay no longer holds that pull request"));
+                .orElseThrow(() -> new IllegalArgumentException("Shifting no longer holds that pull request"));
         Workspace workspace = pullRequests.findHostingIdentity(id).flatMap(identity -> workspaces.findByHostingRepositoryId(identity.repositoryId()))
                 .filter(found -> workspaces.isWatched(found.id())).orElseThrow(() -> new IllegalArgumentException("That pull request's repository is not watched"));
         return new Found(id, numbered.repo(), numbered.number(), workspace, service.prepareRead(workspace.id(), numbered.repo(), numbered.number()));
@@ -420,7 +420,7 @@ class AssistantPullRequests
         return pr;
     }
 
-    /** It open, at the head commit ByteQuay held before reading it again, so commits that arrived since are never acted on unseen. */
+    /** It open, at the head commit Shifting held before reading it again, so commits that arrived since are never acted on unseen. */
     private Read openAsSeen(Found found)
     {
         Optional<String> seen = details.find(found.id()).map(stored -> stored.raw().headSha()).filter(head -> head != null && !head.isBlank());

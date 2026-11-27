@@ -20,9 +20,9 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { errorMessage } from './errorMessage';
 
-declare const __BYTEQUAY_JIRA_AUTH_URL__: string;
+declare const __SHIFTING_JIRA_AUTH_URL__: string;
 
-const PORT_MESSAGE = 'BYTEQUAY_BACKEND_PORT=';
+const PORT_MESSAGE = 'SHIFTING_BACKEND_PORT=';
 
 /**
  * Shared secret for the backend's agent, CI Autofix, and cherry-pick endpoints.
@@ -32,9 +32,9 @@ const PORT_MESSAGE = 'BYTEQUAY_BACKEND_PORT=';
  * GitHub view from reaching those endpoints.
  */
 const desktopSessionToken =
-  process.env.BYTEQUAY_DESKTOP_SESSION_TOKEN || randomBytes(32).toString('hex');
+  process.env.SHIFTING_DESKTOP_SESSION_TOKEN || randomBytes(32).toString('hex');
 
-/** Value for the backend's `X-ByteQuay-Session` header. */
+/** Value for the backend's `X-Shifting-Session` header. */
 export function sessionToken(): string {
   return desktopSessionToken;
 }
@@ -45,19 +45,19 @@ let readinessFailure: string | null = null;
 let reported = false;
 let stderrTail = '';
 let stopping = false;
-let backendUrl: string | null = app.isPackaged ? null : portUrl(process.env.BYTEQUAY_BACKEND_PORT ?? '9527');
+let backendUrl: string | null = app.isPackaged ? null : portUrl(process.env.SHIFTING_BACKEND_PORT ?? '9527');
 
 function portUrl(value: string): string {
   const port = Number(value);
   if (!/^\d{1,5}$/.test(value) || port < 1 || port > 65535) {
-    throw new Error(`Invalid ByteQuay backend port: ${value}`);
+    throw new Error(`Invalid Shifting backend port: ${value}`);
   }
   return `http://127.0.0.1:${port}`;
 }
 
 export function backendBase(): string {
   if (failure) throw new Error(failure);
-  if (!backendUrl) throw new Error(readinessFailure ?? 'The ByteQuay backend has not reported its port yet.');
+  if (!backendUrl) throw new Error(readinessFailure ?? 'The Shifting backend has not reported its port yet.');
   return backendUrl;
 }
 
@@ -73,7 +73,7 @@ const FALLBACK_BIN_DIRS = [
   '/usr/local/bin',
 ];
 
-const PATH_MARKER = '__BYTEQUAY_PATH__';
+const PATH_MARKER = '__SHIFTING_PATH__';
 
 /**
  * A Finder-launched .app inherits a bare PATH (/usr/bin:/bin:/usr/sbin:/sbin),
@@ -125,7 +125,7 @@ export function spawnBackend(): void {
   const jar = path.join(process.resourcesPath, 'shifting-backend.jar');
   const java = path.join(process.resourcesPath, 'jre', 'bin', 'java');
   if (!existsSync(java)) {
-    failure = 'ByteQuay’s bundled Java runtime is missing. Reinstall ByteQuay from the release package.';
+    failure = 'Shifting’s bundled Java runtime is missing. Reinstall Shifting from the release package.';
     return;
   }
   // App-wide RAM budget is ~8 GB; the backend gets ~2 GB of that ceiling.
@@ -156,18 +156,18 @@ export function spawnBackend(): void {
     '-XX:GCTimeRatio=4',
     '-XX:ParallelGCThreads=4',
     '-XX:ConcGCThreads=1',
-    `-Dbytequay.launcher-pid=${process.pid}`,
+    `-Dshifting.launcher-pid=${process.pid}`,
   ];
   child = spawn(java, [...jvmArgs, '-jar', jar], {
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: false,
     env: {
       ...process.env,
-      BYTEQUAY_DESKTOP_SESSION_TOKEN: desktopSessionToken,
-      BYTEQUAY_JIRA_AUTH_URL: process.env.BYTEQUAY_JIRA_AUTH_URL ?? (typeof __BYTEQUAY_JIRA_AUTH_URL__ === 'string' ? __BYTEQUAY_JIRA_AUTH_URL__ : ''),
-      BYTEQUAY_IDE_HOME: path.join(process.resourcesPath, 'ide'),
+      SHIFTING_DESKTOP_SESSION_TOKEN: desktopSessionToken,
+      SHIFTING_JIRA_AUTH_URL: process.env.SHIFTING_JIRA_AUTH_URL ?? (typeof __SHIFTING_JIRA_AUTH_URL__ === 'string' ? __SHIFTING_JIRA_AUTH_URL__ : ''),
+      SHIFTING_IDE_HOME: path.join(process.resourcesPath, 'ide'),
       // Every Codex lane runs the Codex this release carries, never one on the PATH.
-      BYTEQUAY_CODEX_EXECUTABLE: path.join(process.resourcesPath, 'codex', 'bin', 'codex'),
+      SHIFTING_CODEX_EXECUTABLE: path.join(process.resourcesPath, 'codex', 'bin', 'codex'),
     },
   });
   if (child.stdout) {
@@ -182,7 +182,7 @@ export function spawnBackend(): void {
       }
     });
   }
-  // The backend logs to ~/Library/Logs/ByteQuay/backend.log once Spring is up;
+  // The backend logs to ~/Library/Logs/Shifting/backend.log once Spring is up;
   // this tail only exists to explain crashes that happen before that.
   child.stderr?.on('data', (chunk: Buffer) => {
     stderrTail = (stderrTail + chunk.toString()).slice(-4000);
@@ -193,7 +193,7 @@ export function spawnBackend(): void {
       console.warn('Could not signal the local backend to stop', e);
       return;
     }
-    failure = `Could not start ByteQuay’s bundled Java runtime. Reinstall ByteQuay from the release package.\n\n${e.message}`;
+    failure = `Could not start Shifting’s bundled Java runtime. Reinstall Shifting from the release package.\n\n${e.message}`;
     backendUrl = null;
     child = null;
   });
@@ -201,7 +201,7 @@ export function spawnBackend(): void {
     console.log(`[backend] exited with code ${code}`);
     backendUrl = null;
     if (!stopping) {
-      failure ??= `The ByteQuay backend exited with ${signal ? `signal ${signal}` : `code ${code}`}.\n\n${stderrTail.trim()}`;
+      failure ??= `The Shifting backend exited with ${signal ? `signal ${signal}` : `code ${code}`}.\n\n${stderrTail.trim()}`;
       reportBackendFailure();
     }
     child = null;
@@ -213,7 +213,7 @@ export function reportBackendFailure(): void {
   const message = failure ?? readinessFailure;
   if (reported || !message) return;
   reported = true;
-  dialog.showErrorBox('ByteQuay backend is not running', message);
+  dialog.showErrorBox('Shifting backend is not running', message);
 }
 
 export function killBackend(): void {
@@ -254,7 +254,7 @@ export async function waitForBackendReady(timeoutMs = 30_000): Promise<boolean> 
         const res = await fetch(`${address}/hello`, {
           signal: AbortSignal.timeout(Math.max(1, Math.min(1000, deadline - Date.now()))),
         });
-        if (res.ok && await res.text() === 'ByteQuay-backend ok' && !failure && backendUrl === address) {
+        if (res.ok && await res.text() === 'Shifting-backend ok' && !failure && backendUrl === address) {
           readinessFailure = null;
           reported = false;
           return true;
@@ -265,8 +265,8 @@ export async function waitForBackendReady(timeoutMs = 30_000): Promise<boolean> 
     }
     await new Promise((r) => setTimeout(r, 300));
   }
-  readinessFailure = `The ByteQuay backend ${backendUrl ? `did not answer on ${backendUrl}` : 'did not report its port'}`
+  readinessFailure = `The Shifting backend ${backendUrl ? `did not answer on ${backendUrl}` : 'did not report its port'}`
     + ` within ${Math.round(timeoutMs / 1000)}s.`
-    + '\n\nSee ~/Library/Logs/ByteQuay/backend.log.';
+    + '\n\nSee ~/Library/Logs/Shifting/backend.log.';
   return false;
 }

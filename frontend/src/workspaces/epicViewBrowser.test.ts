@@ -17,6 +17,6 @@ import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
 
 it('adds, orders, decides and removes an Epic\'s work in its view and asks before unmarking an Epic with work', async () => {
   expect(await runBrowserFixture<boolean>({
-    prefix: 'bytequay-epic-view-', entry: 'src/workspaces/fixtures/epicViewBrowser.tsx', global: 'EpicViewTests', styles: true, charset: true, width: 1180, height: 900,
+    prefix: 'shifting-epic-view-', entry: 'src/workspaces/fixtures/epicViewBrowser.tsx', global: 'EpicViewTests', styles: true, charset: true, width: 1180, height: 900,
   })).toBe(true);
 }, deadline(30_000));

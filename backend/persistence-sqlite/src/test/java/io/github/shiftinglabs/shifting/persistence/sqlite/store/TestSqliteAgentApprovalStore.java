@@ -83,7 +83,7 @@ class TestSqliteAgentApprovalStore
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry)
     {
-        registerSqliteProperties(registry, newDatabaseUrl("bytequay-agent-approval-") + "?foreign_keys=ON", "create-drop");
+        registerSqliteProperties(registry, newDatabaseUrl("shifting-agent-approval-") + "?foreign_keys=ON", "create-drop");
     }
 
     @BeforeEach
@@ -321,8 +321,8 @@ class TestSqliteAgentApprovalStore
                 false,
                 "Approval task",
                 AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("bytequay", "sample"),
-                Path.of("/tmp/bytequay-approval-" + taskId),
+                new RepositoryIdentity("shifting", "sample"),
+                Path.of("/tmp/shifting-approval-" + taskId),
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO),
                 NOW);
     }

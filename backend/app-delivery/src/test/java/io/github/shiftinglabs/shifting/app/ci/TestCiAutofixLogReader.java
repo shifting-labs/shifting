@@ -174,15 +174,15 @@ class TestCiAutofixLogReader
     private static CiHeadSnapshot snapshot()
     {
         return new CiHeadSnapshot(
-                PullRequestRef.of("bytequay", "sample", 1),
+                PullRequestRef.of("shifting", "sample", 1),
                 true,
                 "author",
-                RepoRef.of("bytequay", "sample"),
+                RepoRef.of("shifting", "sample"),
                 "feature",
                 HEAD_SHA,
                 "main",
                 "b".repeat(40),
-                "https://github.com/bytequay/sample/pull/1",
+                "https://github.com/shifting/sample/pull/1",
                 ImmutableList.of(workflow(100, 1, 30), workflow(200, 31, 52)));
     }
 
@@ -190,8 +190,8 @@ class TestCiAutofixLogReader
     private static HostingTarget target()
     {
         HostingInstance instance = new HostingInstance(1, GITLAB, URI.create("https://gitlab.example.com"), URI.create("https://gitlab.example.com/api/v4"));
-        URI url = URI.create("https://gitlab.example.com/bytequay/sample");
-        return new HostingTarget(new HostingAccess(instance, "token"), new HostingRepository(2, instance.id(), "42", "bytequay/sample", url, url, Optional.empty(),
+        URI url = URI.create("https://gitlab.example.com/shifting/sample");
+        return new HostingTarget(new HostingAccess(instance, "token"), new HostingRepository(2, instance.id(), "42", "shifting/sample", url, url, Optional.empty(),
                 Optional.of("main")));
     }
 

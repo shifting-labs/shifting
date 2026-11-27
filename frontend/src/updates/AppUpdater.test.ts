@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
 }));
 vi.mock('electron', () => ({ app: mocks.app, autoUpdater: mocks.native, dialog: { showMessageBox: mocks.confirm } }));
-const manifest = (version = '0.6.0') => ({ version, name: version, url: `${RELEASES_URL}/download/v${version}/ByteQuay-darwin-arm64-${version}.zip`,
+const manifest = (version = '0.6.0') => ({ version, name: version, url: `${RELEASES_URL}/download/v${version}/Shifting-darwin-arm64-${version}.zip`,
   sha256: 'a'.repeat(64), size: 1024 });
 let events: EventEmitter;
 let fetcher = vi.fn<[], Promise<Response>>();
@@ -31,7 +31,7 @@ let running = vi.fn<[], Promise<boolean>>();
 let shutdown = vi.fn<[], Promise<void>>();
 beforeEach(() => {
   vi.useFakeTimers(); vi.clearAllMocks();
-  vi.stubGlobal('__BYTEQUAY_SIGNED_RELEASE__', true);
+  vi.stubGlobal('__SHIFTING_SIGNED_RELEASE__', true);
   vi.stubGlobal('process', { ...process, platform: 'darwin', arch: 'arm64', mas: false });
   mocks.app.isPackaged = true;
   mocks.confirm.mockResolvedValue({ response: 1 });
@@ -67,7 +67,7 @@ it('rejects foreign downloads, a wrong architecture, absent checksums, and an in
 });
 it.each(['development', 'unsigned', 'linux', 'mas'])('does not check from %s builds', async mode => {
   if (mode === 'development') mocks.app.isPackaged = false;
-  if (mode === 'unsigned') vi.stubGlobal('__BYTEQUAY_SIGNED_RELEASE__', false);
+  if (mode === 'unsigned') vi.stubGlobal('__SHIFTING_SIGNED_RELEASE__', false);
   if (mode === 'linux') vi.stubGlobal('process', { ...process, platform: 'linux' });
   if (mode === 'mas') vi.stubGlobal('process', { ...process, mas: true });
   await start(); await updater.install();

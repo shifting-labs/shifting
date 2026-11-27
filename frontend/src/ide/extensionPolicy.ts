@@ -64,10 +64,10 @@ export class ExtensionPolicy implements IWorkbenchExtensionEnablementService {
   canChangeWorkspaceEnablement(): boolean { return false; }
 
   async setEnablement(): Promise<boolean[]> {
-    throw new Error('ByteQuay extensions are managed with the IDE runtime bundle.');
+    throw new Error('Shifting extensions are managed with the IDE runtime bundle.');
   }
 
   async updateExtensionsEnablementsWhenWorkspaceTrustChanges(): Promise<void> {
-    // Runtime ownership is enforced by ByteQuay; workspace settings cannot change the installed extension set.
+    // Runtime ownership is enforced by Shifting; workspace settings cannot change the installed extension set.
   }
 }

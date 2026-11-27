@@ -154,7 +154,7 @@ function toolLabel(name: string): string {
   return name.replace(/^mcp__.+?__/, '');
 }
 
-/** The line a ByteQuay tool's JSON result gives for what it did, such as "Read Foo.java · lines 1–40". */
+/** The line a Shifting tool's JSON result gives for what it did, such as "Read Foo.java · lines 1–40". */
 function activityLine(summary: string): string | null {
   if (!summary.startsWith('{')) return null;
   try {
@@ -366,7 +366,7 @@ function RememberedRow({ memory }: { memory: { updated: boolean; id: string; tex
 function ToolRows({ member }: { member: ToolMember }): React.JSX.Element {
   const remembered = rememberedMemory(member);
   if (remembered !== null) return <RememberedRow memory={remembered} />;
-  // A ByteQuay tool says what the call read or saved; the tool's name stays on hover.
+  // A Shifting tool says what the call read or saved; the tool's name stays on hover.
   const label = member.description ?? toolLabel(member.name);
   const title = member.description === null ? undefined : toolLabel(member.name);
   const summary = member.summary === member.name || member.summary === toolLabel(member.name) ? '' : member.summary;
@@ -912,7 +912,7 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
   const opening = turn.users[0];
   // Development follow-up and CI repair prompts open with these lines. They only delay the message; the
   // durable turn alone decides between card and bubble, so a typed lookalike still shows as sent.
-  const openingPending = durableTurnsLoading && durable === undefined && turn.turnId !== null && /^(?:ByteQuay · |Verified current CI context:\n)/.test(opening?.text ?? '');
+  const openingPending = durableTurnsLoading && durable === undefined && turn.turnId !== null && /^(?:Shifting · |Verified current CI context:\n)/.test(opening?.text ?? '');
   const refineRequest = opening?.delivery === 'TURN' ? refineSummaryRequest(durable) : null;
   const developmentRequest = opening?.delivery === 'TURN' ? developmentTurnRequest(durable) ?? workflowRequest(durable, opening.text) : null;
   const request = opening?.delivery === 'TURN' ? draftPullRequestRequest(durable, opening, generatedBranch) : null;
@@ -981,7 +981,7 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
                 taskId={durable?.taskId} attachments={files}>
                 <div className="agt-user__bubble">
                   {generatedRequest && startsTurn && (
-                    <div className="agt-user__attribution">ByteQuay · Review request</div>
+                    <div className="agt-user__attribution">Shifting · Review request</div>
                   )}
                   {files}
                   <div><PickedText text={user.text} plain={part => linkIssueNumbers(part, repository)} /></div>
@@ -1279,7 +1279,7 @@ export function AgentConversation({
   repository?: string | null;
   durableTurns: Record<string, AgentTurnDto>;
   /**
-   * Only a turn's durable record says ByteQuay generated its request, so until that record arrives
+   * Only a turn's durable record says Shifting generated its request, so until that record arrives
    * a generated-looking opening message waits rather than showing the raw prompt the card replaces.
    */
   durableTurnsLoading?: boolean;

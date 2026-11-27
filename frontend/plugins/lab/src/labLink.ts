@@ -16,9 +16,9 @@ import type { LabHost, LabTask } from './contracts';
 
 export type LabLink = { enabled: boolean };
 
-export const LAB_LINK_CHANGED = 'bytequay:lab-link-changed';
+export const LAB_LINK_CHANGED = 'shifting:lab-link-changed';
 
-const STORAGE_KEY = 'bytequay.lab-link';
+const STORAGE_KEY = 'shifting.lab-link';
 
 function stored(): string | null {
   try { return window.localStorage.getItem(STORAGE_KEY); }

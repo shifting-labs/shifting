@@ -15,9 +15,9 @@ done
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Use a version such as 1.0.0' >&2; exit 1; }
 
 umask 077
-certificate="$RUNNER_TEMP/bytequay-distribution.p12"
-profile="$RUNNER_TEMP/bytequay-iphone.mobileprovision"
-details="$RUNNER_TEMP/bytequay-iphone-profile.plist"
+certificate="$RUNNER_TEMP/shifting-distribution.p12"
+profile="$RUNNER_TEMP/shifting-iphone.mobileprovision"
+details="$RUNNER_TEMP/shifting-iphone-profile.plist"
 trap 'rm -f "$certificate" "$profile" "$details"' EXIT
 printf '%s' "$APPLE_DISTRIBUTION_P12_BASE64" | base64 --decode > "$certificate"
 printf '%s' "$APPLE_API_KEY_P8" > "$UPLOAD_KEY"
@@ -54,13 +54,13 @@ install_profile() {
   done
 }
 
-install_profile "$IPHONE_APP_STORE_PROFILE_BASE64" io.github.shifting-labs.bytequay.iphone
+install_profile "$IPHONE_APP_STORE_PROFILE_BASE64" io.github.shifting-labs.shifting.iphone
 [ "$(plutil -extract Entitlements.aps-environment raw -o - "$details")" = production ] \
   || { echo 'The App Store profile does not grant production push' >&2; exit 1; }
 app_profile=$profile_name
-install_profile "$IPHONE_NOTIFICATION_SERVICE_PROFILE_BASE64" io.github.shifting-labs.bytequay.iphone.notification-service
+install_profile "$IPHONE_NOTIFICATION_SERVICE_PROFILE_BASE64" io.github.shifting-labs.shifting.iphone.notification-service
 service_profile=$profile_name
-install_profile "$IPHONE_NOTIFICATION_CONTENT_PROFILE_BASE64" io.github.shifting-labs.bytequay.iphone.notification-content
+install_profile "$IPHONE_NOTIFICATION_CONTENT_PROFILE_BASE64" io.github.shifting-labs.shifting.iphone.notification-content
 content_profile=$profile_name
 
 # Project-level settings reach the app and its extensions but not the Swift packages, which take no profile. Each
@@ -69,10 +69,10 @@ cat > apple/Local.xcconfig <<EOF
 DEVELOPMENT_TEAM = $APPLE_TEAM_ID
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = Apple Distribution
-PROVISIONING_PROFILE_SPECIFIER = \$(BYTEQUAY_PROFILE_\$(TARGET_NAME))
-BYTEQUAY_PROFILE_ByteQuay = $app_profile
-BYTEQUAY_PROFILE_ByteQuayNotificationService = $service_profile
-BYTEQUAY_PROFILE_ByteQuayNotificationContent = $content_profile
+PROVISIONING_PROFILE_SPECIFIER = \$(SHIFTING_PROFILE_\$(TARGET_NAME))
+SHIFTING_PROFILE_Shifting = $app_profile
+SHIFTING_PROFILE_ShiftingNotificationService = $service_profile
+SHIFTING_PROFILE_ShiftingNotificationContent = $content_profile
 OTHER_CODE_SIGN_FLAGS = --keychain $IPHONE_SIGNING_KEYCHAIN
 EOF
 {

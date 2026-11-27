@@ -32,8 +32,8 @@ import static java.util.Objects.requireNonNull;
  * What a provider session runs with.
  *
  * @param asksUser whether the agent may ask the user a question with choices (Claude's {@code AskUserQuestion}); each question reaches the
- * {@code approvals}, and the user's answers ride back on the allow. ByteQuay decides it: someone must be there to answer
- * @param scope what the session may do: its access and the settings ByteQuay chose for it
+ * {@code approvals}, and the user's answers ride back on the allow. Shifting decides it: someone must be there to answer
+ * @param scope what the session may do: its access and the settings Shifting chose for it
  */
 public record AgentSessionContext(
         Path worktree,

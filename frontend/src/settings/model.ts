@@ -142,13 +142,13 @@ export function providerRemedy(readiness: AgentProviderReadiness, laneId = INTER
         return { kind: 'install', title: 'Install Antigravity CLI', detail: 'Make sure agy is on your PATH, then choose Check.', command: null };
       }
       return laneId === 'claude' || isClaudeAccount(laneId)
-        ? { kind: 'install', title: 'Install the CLI', detail: 'ByteQuay runs the Claude Code you install; it does not install one for you.', command: CLAUDE_INSTALL_COMMAND }
-        : { kind: 'install', title: 'Reinstall ByteQuay', detail: 'ByteQuay carries its own Codex, and this copy of it is missing or damaged.', command: null };
+        ? { kind: 'install', title: 'Install the CLI', detail: 'Shifting runs the Claude Code you install; it does not install one for you.', command: CLAUDE_INSTALL_COMMAND }
+        : { kind: 'install', title: 'Reinstall Shifting', detail: 'Shifting carries its own Codex, and this copy of it is missing or damaged.', command: null };
     case 'AUTHENTICATION_REQUIRED':
       return {
         kind: 'login',
         title: 'Sign in',
-        detail: 'Open settings and choose Sign in for this provider to reconnect its ByteQuay profile.',
+        detail: 'Open settings and choose Sign in for this provider to reconnect its Shifting profile.',
         command: null,
       };
     case 'UNSUPPORTED':

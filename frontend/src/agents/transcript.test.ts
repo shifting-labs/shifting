@@ -278,7 +278,7 @@ describe('projecting the transcript', () => {
     expect(activitySummary([
       { kind: 'tool', id: 'g', name: 'Web search', state: 'COMPLETED', summary: 'Opened https://example.com/spec', durationMs: null, description: null },
       { kind: 'tool', id: 'h', name: 'WebFetch', state: 'COMPLETED', summary: 'https://example.com/spec', durationMs: null, description: null },
-      { kind: 'tool', id: 'i', name: 'bytequay/review_get_context', state: 'COMPLETED', summary: '', durationMs: null, description: 'Read diff · TableSnapshot.java' },
+      { kind: 'tool', id: 'i', name: 'shifting/review_get_context', state: 'COMPLETED', summary: '', durationMs: null, description: 'Read diff · TableSnapshot.java' },
     ])).toBe('Searched the web 2 times and used 1 tool');
   });
 
@@ -485,9 +485,9 @@ describe('bounded transcript windows', () => {
 
   it('keeps the line a tool gave its call when its completion updates the started row', () => {
     const turn = projectTranscript([
-      event('tool', { name: 'bytequay/review_get_context', state: 'STARTED', summary: 'bytequay/review_get_context', durationMs: null, description: null },
+      event('tool', { name: 'shifting/review_get_context', state: 'STARTED', summary: 'shifting/review_get_context', durationMs: null, description: null },
         { itemId: 'context' }),
-      event('tool', { name: 'bytequay/review_get_context', state: 'COMPLETED', summary: '', durationMs: 5,
+      event('tool', { name: 'shifting/review_get_context', state: 'COMPLETED', summary: '', durationMs: 5,
         description: 'Read diff · TableSnapshot.java' }, { itemId: 'context' }),
     ], null, {}, false)[0];
     expect((turn.blocks[0] as ActivityBlock).members).toMatchObject([
@@ -607,12 +607,12 @@ describe('remembered memories', () => {
     description });
 
   it('reads a saved or updated memory from the line both providers carry', () => {
-    expect(rememberedMemory(tool('mcp__bytequay__repository_memory', 'Remembered m23 · Keep refactors in their own commits.')))
+    expect(rememberedMemory(tool('mcp__shifting__repository_memory', 'Remembered m23 · Keep refactors in their own commits.')))
       .toEqual({ updated: false, id: 'm23', text: 'Keep refactors in their own commits.' });
-    expect(rememberedMemory(tool('bytequay/repository_memory', 'Updated m4 · Run core tests with `./mvnw -pl core test`.')))
+    expect(rememberedMemory(tool('shifting/repository_memory', 'Updated m4 · Run core tests with `./mvnw -pl core test`.')))
       .toEqual({ updated: true, id: 'm4', text: 'Run core tests with `./mvnw -pl core test`.' });
-    expect(rememberedMemory(tool('bytequay/repository_memory', 'Read memory m4'))).toBeNull();
-    expect(rememberedMemory(tool('mcp__bytequay__review_get_context', 'Remembered m4 · x'))).toBeNull();
-    expect(rememberedMemory(tool('mcp__bytequay__repository_memory', null))).toBeNull();
+    expect(rememberedMemory(tool('shifting/repository_memory', 'Read memory m4'))).toBeNull();
+    expect(rememberedMemory(tool('mcp__shifting__review_get_context', 'Remembered m4 · x'))).toBeNull();
+    expect(rememberedMemory(tool('mcp__shifting__repository_memory', null))).toBeNull();
   });
 });

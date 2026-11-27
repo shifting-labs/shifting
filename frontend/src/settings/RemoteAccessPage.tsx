@@ -47,7 +47,7 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
   return <div className="setw-page">
     <h1>iPhone access</h1>
     {value.message !== null && <div className={value.availability === 'error' ? 'setw-error' : 'setw-row-empty'} role={value.availability === 'error' ? 'alert' : 'status'}>{value.message}</div>}
-    <SettingsCard footer={unavailable ? <div className="setw-foot-row"><span>This build cannot connect to iCloud. Use a signed ByteQuay companion build.</span></div> : undefined}>
+    <SettingsCard footer={unavailable ? <div className="setw-foot-row"><span>This build cannot connect to iCloud. Use a signed Shifting companion build.</span></div> : undefined}>
       <SettingsRow title="Allow iPhone access" subtitle="Paired iPhones can see and answer this Mac’s work. The work still runs on this Mac. Off also stops the Wi-Fi link.">
         <Toggle label="Allow iPhone access" on={value.enabled} disabled={!value.enabled && (busy || unavailable || !name.trim())}
           onChange={enabled => act(enabled ? 'enable' : 'disable')} />
@@ -61,11 +61,11 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
         <button type="button" className="setw-btn" disabled={busy || unavailable} onClick={() => act('check')}>Check connection</button>
       </SettingsRow>
       {value.contentBytes !== null && <SettingsRow title="Synced storage" subtitle={value.contentBytes > 100_000_000
-        ? 'More than 100 MB was found, which points to a problem. ByteQuay removed copies it can rebuild.' : undefined}>
+        ? 'More than 100 MB was found, which points to a problem. Shifting removed copies it can rebuild.' : undefined}>
         <span className="setw-row-value">{Math.round(value.contentBytes / 1_000_000)} MB in iCloud</span>
       </SettingsRow>}
       {value.enabled && <SettingsRow title="Wi-Fi link" subtitle={value.localNetworkDenied
-        ? <span className="setw-link-note is-warn"><TriangleAlert size={13} aria-hidden />Local Network is off for ByteQuay, so iPhones reach this Mac only through iCloud</span>
+        ? <span className="setw-link-note is-warn"><TriangleAlert size={13} aria-hidden />Local Network is off for Shifting, so iPhones reach this Mac only through iCloud</span>
         : 'iPhones on the same Wi-Fi connect directly; elsewhere they use iCloud'}>
         {value.localNetworkDenied && <button type="button" className="setw-btn" onClick={openLocalNetwork}>Open Privacy Settings…</button>}
       </SettingsRow>}

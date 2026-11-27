@@ -69,7 +69,7 @@ import '../css/assistant.css';
 const BREAK_MS = 15 * 60_000;
 
 /** The dock's width on Home, which the user drags between these bounds; Home narrows to make room. */
-const DOCK_WIDTH_KEY = 'bytequay.assistant.dock-width';
+const DOCK_WIDTH_KEY = 'shifting.assistant.dock-width';
 const DOCK_MIN = 420;
 const DOCK_MAX = 760;
 const DOCK_DEFAULT = 540;

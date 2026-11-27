@@ -88,7 +88,7 @@ final class AssistantContext
                                 + "them, such as a review result's open findings), screen (the page the user is on), lookup (one pull "
                                 + "request, task, review or work item by its ref, with a review's open findings), result (what a task or review said last and "
                                 + "how its latest turn ended), discussion (what reviewers and others said on a pull request by its pr: ref, newest first: "
-                                + "reviews, inline threads with their replies, and comments, as of when ByteQuay last read them), "
+                                + "reviews, inline threads with their replies, and comments, as of when Shifting last read them), "
                                 + "search (stored pull requests, issues, Jira tickets, tasks, work items and Epics by query), "
                                 + "start_options (repositories, agents and automation for a new task), "
                                 + "areas (the parts of repositories the user worked in over the last 14 days: each one's name, percent of their work, trend, "
@@ -104,7 +104,7 @@ final class AssistantContext
                         + "work:id. For activity: an area such as owner/repo:plugin/storage, or a repository such as owner/repo"),
                 "query", ImmutableMap.of("type", "string", "description", "For search: words every matching title holds, or a number such as 31402 or a key "
                         + "such as ICE-7")), "kind");
-        return ReviewTool.of(NAME, "Read the user's day in ByteQuay as it is now: what moved, what runs and waits, what is on screen, how a task can start, and any "
+        return ReviewTool.of(NAME, "Read the user's day in Shifting as it is now: what moved, what runs and waits, what is on screen, how a task can start, and any "
                         + "stored item by its title, number or key. Read-only.",
                 schema, this::call).forSubagents();
     }
@@ -176,7 +176,7 @@ final class AssistantContext
         }
         catch (RuntimeException failure) {
             // A store that cannot be read narrows the answer to this call; the conversation goes on.
-            return error("ByteQuay could not read that now: " + Optional.ofNullable(failure.getMessage()).orElse(failure.getClass().getSimpleName()));
+            return error("Shifting could not read that now: " + Optional.ofNullable(failure.getMessage()).orElse(failure.getClass().getSimpleName()));
         }
     }
 

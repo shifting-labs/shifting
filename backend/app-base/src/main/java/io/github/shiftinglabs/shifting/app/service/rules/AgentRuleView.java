@@ -28,7 +28,7 @@ import static java.util.Objects.requireNonNull;
  *
  * @param keptObserving when the user last kept it observing or moved it down
  * @param edited suggestions the user kept only after changing them
- * @param builtIn whether ByteQuay ships it, so its text is fixed and it can be paused but not removed
+ * @param builtIn whether Shifting ships it, so its text is fixed and it can be paused but not removed
  * @param suggestable whether the user may pick Suggest: the rule can suggest at all and, while it watches, its record earned it
  * @param answeredSince the runs answered since it last moved down or was kept watching, which count toward that record
  */

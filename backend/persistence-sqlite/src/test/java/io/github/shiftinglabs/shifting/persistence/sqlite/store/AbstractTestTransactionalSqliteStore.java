@@ -23,6 +23,6 @@ abstract class AbstractTestTransactionalSqliteStore
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry)
     {
-        registerSqliteProperties(registry, newDatabaseUrl("bytequay-transactional-store-") + "?foreign_keys=ON", "create-drop");
+        registerSqliteProperties(registry, newDatabaseUrl("shifting-transactional-store-") + "?foreign_keys=ON", "create-drop");
     }
 }

@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 async function fixture(t) {
-  const root = await mkdtemp(join(tmpdir(), 'bytequay-java-runtime-test-'));
+  const root = await mkdtemp(join(tmpdir(), 'shifting-java-runtime-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const script = join(root, 'scripts', 'java-runtime.mjs');
   const javaHome = join(root, 'jdk with spaces');

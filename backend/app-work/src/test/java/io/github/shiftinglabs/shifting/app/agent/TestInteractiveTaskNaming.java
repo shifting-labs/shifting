@@ -72,7 +72,7 @@ class TestInteractiveTaskNaming
     private final Queue<Runnable> queued = new ArrayDeque<>();
     private final TaskId id = TaskId.random();
     private final TaskWorktree worktree = new TaskWorktree(id, "workspace", new RepositoryIdentity("owner", "repo"),
-            Path.of("/tmp", id.toString()), "user/bytequay/provisional-12345678", "a".repeat(40));
+            Path.of("/tmp", id.toString()), "user/shifting/provisional-12345678", "a".repeat(40));
     private final AtomicReference<AgentTask> current = new AtomicReference<>(created(id, true, "Fix messages", TitleSource.PROVISIONAL,
             AgentLaneId.CODEX_CLI, worktree, DEFAULTS, NOW));
 

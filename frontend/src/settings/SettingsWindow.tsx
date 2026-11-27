@@ -80,7 +80,7 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
   modelScopeRef.current = modelWorkspaceId;
   const [modelsScope, setModelsScope] = useState<string | undefined>(undefined);
   const [models, setModels] = useState<ModelSettingsDto | null>(null);
-  useEffect(() => { if (models !== null) window.dispatchEvent(new Event('bytequay:models-changed')); }, [models]);
+  useEffect(() => { if (models !== null) window.dispatchEvent(new Event('shifting:models-changed')); }, [models]);
   const [checking, setChecking] = useState(false);
   const checkedAt = models?.checkedAt ? clock(new Date(models.checkedAt)) : null;
   const modelRequest = useRef(0);
@@ -194,7 +194,7 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
       .then(value => {
         if (workspaceRef.current !== id || request !== workspaceRequest.current) return;
         setWsSettings(value);
-        window.dispatchEvent(new Event('bytequay:models-changed'));
+        window.dispatchEvent(new Event('shifting:models-changed'));
       })
       .catch(failure => { if (workspaceRef.current === id && request === workspaceRequest.current) report(failure); });
   }, [report]);
@@ -404,7 +404,7 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
               onClearRecent={() => {
                 setClearing(true);
                 window.bridge.clearRecent()
-                  .then(() => window.dispatchEvent(new Event('bytequay:recent-cleared')))
+                  .then(() => window.dispatchEvent(new Event('shifting:recent-cleared')))
                   .catch(report)
                   .finally(() => setClearing(false));
               }}

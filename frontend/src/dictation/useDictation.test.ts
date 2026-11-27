@@ -97,7 +97,7 @@ describe('a composer dictation view', () => {
       kind: 'notice', text: 'The translation isn’t downloaded yet.', settings: true,
     });
     expect(startFailure('model-missing')).toBe('The speech model isn’t downloaded yet.');
-    expect(startFailure('microphone-denied')).toBe('ByteQuay can’t use the microphone.');
+    expect(startFailure('microphone-denied')).toBe('Shifting can’t use the microphone.');
     expect(startFailure('failed')).toBe('Dictation couldn’t start.');
   });
 

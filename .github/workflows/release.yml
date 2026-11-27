@@ -40,8 +40,8 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 90
     env:
-      BYTEQUAY_SIGN_RELEASE: '1'
-      BYTEQUAY_NOTARY_PROFILE: bytequay-release
+      SHIFTING_SIGN_RELEASE: '1'
+      SHIFTING_NOTARY_PROFILE: shifting-release
       APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
 
@@ -70,11 +70,11 @@ jobs:
 
       - name: Import signing and notarization credentials
         env:
-          BYTEQUAY_SIGNING_KEYCHAIN: ${{ runner.temp }}/bytequay-signing.keychain-db
+          SHIFTING_SIGNING_KEYCHAIN: ${{ runner.temp }}/shifting-signing.keychain-db
           APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          BYTEQUAY_HELPER_PROFILE_BASE64: ${{ secrets.BYTEQUAY_HELPER_PROFILE_BASE64 }}
-          BYTEQUAY_APP_PROFILE_BASE64: ${{ secrets.BYTEQUAY_APP_PROFILE_BASE64 }}
+          SHIFTING_HELPER_PROFILE_BASE64: ${{ secrets.SHIFTING_HELPER_PROFILE_BASE64 }}
+          SHIFTING_APP_PROFILE_BASE64: ${{ secrets.SHIFTING_APP_PROFILE_BASE64 }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
@@ -85,7 +85,7 @@ jobs:
       - name: Build Mac installers (DMG + ZIP)
         working-directory: frontend
         env:
-          BYTEQUAY_JIRA_AUTH_URL: ${{ vars.BYTEQUAY_JIRA_AUTH_URL }}
+          SHIFTING_JIRA_AUTH_URL: ${{ vars.SHIFTING_JIRA_AUTH_URL }}
           # The bundles build in one Node process that peaks near 4.7 GB; the runner's default
           # 2 GB heap aborts it, and Forge still exits 0 with an incomplete app.
           NODE_OPTIONS: --max-old-space-size=6144
@@ -142,8 +142,8 @@ jobs:
       - name: Remove signing credentials
         if: always()
         run: |
-          if [ -f "$RUNNER_TEMP/bytequay-signing.keychain-db" ]; then
-            security delete-keychain "$RUNNER_TEMP/bytequay-signing.keychain-db"
+          if [ -f "$RUNNER_TEMP/shifting-signing.keychain-db" ]; then
+            security delete-keychain "$RUNNER_TEMP/shifting-signing.keychain-db"
           fi
-          rm -f "$RUNNER_TEMP/bytequay-certificate.p12" "$RUNNER_TEMP/bytequay-api-key.p8" "$RUNNER_TEMP/DeveloperIDG2CA.cer" \
-            "$RUNNER_TEMP/bytequay-helper.provisionprofile"
+          rm -f "$RUNNER_TEMP/shifting-certificate.p12" "$RUNNER_TEMP/shifting-api-key.p8" "$RUNNER_TEMP/DeveloperIDG2CA.cer" \
+            "$RUNNER_TEMP/shifting-helper.provisionprofile"

@@ -42,7 +42,7 @@ export async function approvePull(repo: string, number: number, head: string | n
 export async function mergePull(repo: string, number: number, head: string | null, route?: PullRequestRoute): Promise<void> {
   const bridge = route === undefined ? window.bridge : routedPullRequestBridge(window.bridge, route);
   const stored = await bridge.findStoredPullRequest(repo, number);
-  if (stored === null) throw new Error('ByteQuay no longer holds this pull request.');
+  if (stored === null) throw new Error('Shifting no longer holds this pull request.');
   await bridge.refreshPullRequestDetailByRef(repo, number);
   const detail = await bridge.fetchPullRequestDetailByRef(repo, number);
   if (!head || detail.headSha !== head) throw new Error('New commits arrived after this card was drawn. Open the pull request to check them.');

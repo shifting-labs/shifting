@@ -79,7 +79,7 @@ const ideaKeys = [
 
 export function resolveIdeTheme(preference: string): string {
   return preference === 'Follow app'
-    ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'ByteQuay Darcula' : 'ByteQuay IDEA Light')
+    ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'Shifting Darcula' : 'Shifting IDEA Light')
     : preference;
 }
 
@@ -89,8 +89,8 @@ export async function startRuntime(connection: IdeConnection, container: HTMLEle
   installEditorActions();
   window.MonacoEnvironment = { getWorker: (_id, label) => label === 'TextMateWorker' ? new TextmateWorker() : new EditorWorker() };
   const workspace = URI.from({ scheme: 'vscode-remote', authority: connection.authority, path: connection.root });
-  const theme = resolveIdeTheme(localStorage.getItem('bytequay.ide.theme') ?? 'Follow app');
-  document.documentElement.style.colorScheme = ['ByteQuay Darcula', 'GitHub Dark'].includes(theme) ? 'dark' : 'light';
+  const theme = resolveIdeTheme(localStorage.getItem('shifting.ide.theme') ?? 'Follow app');
+  document.documentElement.style.colorScheme = ['Shifting Darcula', 'GitHub Dark'].includes(theme) ? 'dark' : 'light';
   await initUserConfiguration(JSON.stringify({
     'workbench.colorTheme': theme,
     'workbench.activityBar.location': 'hidden', 'workbench.statusBar.visible': false,
@@ -121,13 +121,13 @@ export async function startRuntime(connection: IdeConnection, container: HTMLEle
     'terminal.integrated.hideOnStartup': 'whenEmpty',
     'git.enabled': false, 'scm.graph.pageSize': 100, 'terminal.integrated.enablePersistentSessions': false,
   }));
-  await initUserKeybindings(JSON.stringify(localStorage.getItem('bytequay.ide.keymap') === 'VS Code' ? assistantKeys : ideaKeys));
+  await initUserKeybindings(JSON.stringify(localStorage.getItem('shifting.ide.keymap') === 'VS Code' ? assistantKeys : ideaKeys));
   const extension = registerExtension({
-    name: 'workbench', publisher: 'bytequay', version: '1.0.0', engines: { vscode: '*' }, enabledApiProposals: ['scmHistoryProvider'],
+    name: 'workbench', publisher: 'shifting', version: '1.0.0', engines: { vscode: '*' }, enabledApiProposals: ['scmHistoryProvider'],
     contributes: { themes: [
       // Keep the stored light-theme identifier stable when changing its display name.
-      { id: 'ByteQuay IDEA Light', label: light.name, uiTheme: 'vs', path: './ideaLight.json' },
-      { id: 'ByteQuay Darcula', label: 'ByteQuay Darcula', uiTheme: 'vs-dark', path: './darcula.json' },
+      { id: 'Shifting IDEA Light', label: light.name, uiTheme: 'vs', path: './ideaLight.json' },
+      { id: 'Shifting Darcula', label: 'Shifting Darcula', uiTheme: 'vs-dark', path: './darcula.json' },
       { id: github.name, label: github.name, uiTheme: 'vs', path: './githubLight.json' },
       { id: githubDark.name, label: githubDark.name, uiTheme: 'vs-dark', path: './githubDark.json' },
     ] },
@@ -139,7 +139,7 @@ export async function startRuntime(connection: IdeConnection, container: HTMLEle
   const versions = Object.fromEntries([
     ...manifest.extensions.map(item => [item.id, item.version]),
     ...['theme-defaults', 'java', 'go', 'rust', 'javascript'].map(name => [`vscode.${name}`, '10.0.0']),
-    ['bytequay.workbench', '1.0.0'],
+    ['shifting.workbench', '1.0.0'],
   ]);
   await initialize({
     [IWorkbenchExtensionEnablementService.toString()]: new SyncDescriptor(ExtensionPolicy, [versions]),
@@ -147,7 +147,7 @@ export async function startRuntime(connection: IdeConnection, container: HTMLEle
     ...getLanguages(), ...getExplorer(), ...getTesting(), ...getDebug(), ...getTerminal(), ...getTasks(), ...getSearch(), ...getScm(),
     ...getRemote({ scanRemoteExtensions: true }), ...getStatus(),
   }, container, {
-    resourceUriProvider: uri => URI.from({ scheme: 'https', authority: 'ide-assets.bytequay.invalid', path: uri.path }),
+    resourceUriProvider: uri => URI.from({ scheme: 'https', authority: 'ide-assets.shifting.invalid', path: uri.path }),
     remoteAuthority: connection.authority, connectionToken: connection.connectionToken,
     productConfiguration: { commit: connection.commit, quality: 'stable' },
     // The server port changes on restart; language indexes belong to the worktree, not that connection.
@@ -159,7 +159,7 @@ export async function startRuntime(connection: IdeConnection, container: HTMLEle
   const views = await getService(IViewDescriptorService);
   for (const id of ['workbench.view.extension.test', 'workbench.view.debug']) {
     const view = views.getViewContainerById(id);
-    if (view) views.moveViewContainerToLocation(view, 1, undefined, 'ByteQuay');
+    if (view) views.moveViewContainerToLocation(view, 1, undefined, 'Shifting');
   }
   const editors = await getService(ICodeEditorService);
   installHeaderFolding(editors);

@@ -588,7 +588,7 @@ class TestAssistantFollowing
     }
 
     @Test
-    void aStepLeftToTheUserByHandIsABlockerThatByteQuayOffersToDo()
+    void aStepLeftToTheUserByHandIsABlockerThatShiftingOffersToDo()
     {
         answering(handedBack("Run git push to publish the branch", "PUSH"));
         when(publication.offered(TASK)).thenReturn(Optional.of(task));
@@ -602,7 +602,7 @@ class TestAssistantFollowing
     }
 
     @Test
-    void aHandedBackStepByteQuayCannotDoStillInterruptsWithoutAnOffer()
+    void aHandedBackStepShiftingCannotDoStillInterruptsWithoutAnOffer()
     {
         answering(handedBack("Close the pull request with gh", "CLOSE"));
         when(publication.offered(TASK)).thenReturn(Optional.empty());

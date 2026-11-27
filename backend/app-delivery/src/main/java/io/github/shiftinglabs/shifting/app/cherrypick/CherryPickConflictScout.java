@@ -41,7 +41,7 @@ import static java.util.Objects.requireNonNull;
 class CherryPickConflictScout
 {
     private static final Logger log = LoggerFactory.getLogger(CherryPickConflictScout.class);
-    private static final List<String> IDENTITY = ImmutableList.of("-c", "user.name=ByteQuay Preview", "-c", "user.email=preview@bytequay.invalid");
+    private static final List<String> IDENTITY = ImmutableList.of("-c", "user.name=Shifting Preview", "-c", "user.email=preview@shifting.invalid");
 
     private final GitCommandRunner git;
 
@@ -67,7 +67,7 @@ class CherryPickConflictScout
             return ImmutableMap.of();
         }
         Path worktree = repository.resolve(".git")
-                .resolve("bytequay-preview-" + UUID.randomUUID());
+                .resolve("shifting-preview-" + UUID.randomUUID());
         Result created = git.run(repository, "worktree", "add", "--detach", "--quiet", worktree.toString(), targetSha);
         if (!created.successful()) {
             log.debug("Cherry-pick conflict preview unavailable: {}", created.output());

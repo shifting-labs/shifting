@@ -152,7 +152,7 @@ export type WorkItemDto = {
 export type CreateWorkItem = Pick<WorkItemDto, 'id' | 'title' | 'kind' | 'acceptanceCriteria' | 'completionRule' | 'epicId'>;
 /** Work an Epic took in, and the other Epic it left, if any. */
 export type EpicJoinDto = { item: WorkItemDto; movedFrom: string | null };
-/** A provider's child issue or Jira child ticket an Epic's source reports, as ByteQuay last read it. */
+/** A provider's child issue or Jira child ticket an Epic's source reports, as Shifting last read it. */
 export type EpicChildDto = { identity: string; kind: 'ISSUE' | 'JIRA'; key: string; label: string; title: string; status: string; closed: boolean; url: string | null };
 /** Work the Development model proposed for an Epic, waiting until the user accepts or dismisses it. */
 export type EpicProposalDto = {

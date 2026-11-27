@@ -19,7 +19,7 @@ import { runBrowserFixture, deadline, type ScenarioResult } from '../fixtures/br
 it('assigns Jira workspaces, opens ticket modals and starts a source-bound task in Chromium', async () => {
   const richDescription = readFileSync('../backend/plugins/jira/src/test/resources/jira/rich-description.md', 'utf8');
   const results = await runBrowserFixture<ScenarioResult[]>({
-    prefix: 'bytequay-jira-', entry: 'src/jira/fixtures/jiraBrowser.tsx', global: 'JiraTests', styles: true, charset: true, width: 1280, height: 920,
+    prefix: 'shifting-jira-', entry: 'src/jira/fixtures/jiraBrowser.tsx', global: 'JiraTests', styles: true, charset: true, width: 1280, height: 920,
     setup: `
       window.webContents.on('console-message', details => {
         if (details.message.startsWith('input:')) window.webContents.sendInputEvent(JSON.parse(details.message.slice('input:'.length)));

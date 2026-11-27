@@ -241,11 +241,11 @@ class TestJiraService
         JiraIssue issue = ticketIssue("connection");
         cache.write("connection.cloud.issue.1001", issue);
         cache.write("other.cloud.issue.1001", ticketIssue("other"));
-        when(workspaces.findById("workspace")).thenReturn(Optional.of(workspace("workspace", "ByteQuay")));
-        assertThatThrownBy(() -> jira.epic("connection", "cloud", "1001", true)).hasMessageContaining("Assign a ByteQuay workspace");
+        when(workspaces.findById("workspace")).thenReturn(Optional.of(workspace("workspace", "Shifting")));
+        assertThatThrownBy(() -> jira.epic("connection", "cloud", "1001", true)).hasMessageContaining("Assign a Shifting workspace");
         assertThatThrownBy(() -> jira.assignWorkspace("connection", "cloud", "1001", "missing")).hasMessageContaining("missing");
         assertThat(jira.assignWorkspace("connection", "cloud", "1001", "workspace").issue().workspace())
-                .contains(new JiraDtos.WorkspaceLink("workspace", "ByteQuay"));
+                .contains(new JiraDtos.WorkspaceLink("workspace", "Shifting"));
         assertThat(jira.epic("connection", "cloud", "1001", true).issue().isEpic()).isTrue();
         assertThat(jira.assignedWorkspace("cloud", "1001")).contains("workspace");
         assertThat(jira.workspaceIssues("workspace", false).issues()).extracting(JiraIssue::id).containsExactly("1001");
@@ -253,12 +253,12 @@ class TestJiraService
         assertThat(jira.epic("connection", "cloud", "1001", false).issue().isEpic()).isFalse();
         verify(workService).releaseEpic("workspace", "JIRA:5:cloud:1001");
         verifyNoInteractions(remote);
-        assertThat(jira.refreshIssue("connection", "cloud", "1001").workspace()).contains(new JiraDtos.WorkspaceLink("workspace", "ByteQuay"));
+        assertThat(jira.refreshIssue("connection", "cloud", "1001").workspace()).contains(new JiraDtos.WorkspaceLink("workspace", "Shifting"));
         JiraCache reopenedCache = new JiraCache(settings, mapper);
         JiraIssueContextImpl reopenedContext = new JiraIssueContextImpl(new JiraCache(settings, mapper), tasks, workspaces, workItems, recent);
         try (JiraClient reopenedClient = new JiraIntegrationConfiguration().jiraClient(remote, reopenedCache, new JiraActivityLog(reopenedCache), reopenedContext)) {
             JiraService reopened = new JiraService(reopenedClient, reopenedContext, tasks, workspaces, settingsProvider, workItems, work, reopenedCache);
-            assertThat(reopened.issue("other", "cloud", "1001").workspace()).contains(new JiraDtos.WorkspaceLink("workspace", "ByteQuay"));
+            assertThat(reopened.issue("other", "cloud", "1001").workspace()).contains(new JiraDtos.WorkspaceLink("workspace", "Shifting"));
             when(workspaces.findById("workspace")).thenReturn(Optional.of(workspace("workspace", "Renamed")));
             assertThat(reopened.issue("other", "cloud", "1001").workspace()).contains(new JiraDtos.WorkspaceLink("workspace", "Renamed"));
             when(workspaces.findById("workspace")).thenReturn(Optional.empty());
@@ -301,11 +301,11 @@ class TestJiraService
         JiraIssue issue = ticketIssue("connection");
         cache.write("connection.cloud.issue.1001", issue);
         cache.write("workspace.cloud.1001", "old-workspace");
-        when(workspaces.findById("workspace")).thenReturn(Optional.of(workspace("workspace", "ByteQuay")));
+        when(workspaces.findById("workspace")).thenReturn(Optional.of(workspace("workspace", "Shifting")));
         when(workspaces.findById("other-workspace")).thenReturn(Optional.of(workspace("other-workspace", "Other")));
         JiraIssueSource source = new JiraIssueSource("connection", "cloud", "1001", issue.key(), issue.url(), issue.title(), issue.body(), issue.updatedAt());
         when(tasks.findBySource("cloud", "1001")).thenReturn(Optional.of(new JiraIssueTask("task", "workspace", source, "Implement", UPDATED)));
-        assertThat(jira.issue("connection", "cloud", "1001").workspace()).contains(new JiraDtos.WorkspaceLink("workspace", "ByteQuay"));
+        assertThat(jira.issue("connection", "cloud", "1001").workspace()).contains(new JiraDtos.WorkspaceLink("workspace", "Shifting"));
         assertThatThrownBy(() -> jira.assignWorkspace("connection", "cloud", "1001", "other-workspace")).hasMessageContaining("another workspace");
         assertThat(jira.assignWorkspace("connection", "cloud", "1001", "workspace").issue().task()).contains(new JiraDtos.TaskLink("task", "workspace"));
         verifyNoInteractions(remote);
@@ -317,7 +317,7 @@ class TestJiraService
     {
         JiraIssue issue = ticketIssue("connection");
         cache.write("connection.cloud.issue.1001", issue);
-        when(workspaces.findById("workspace")).thenReturn(Optional.of(workspace("workspace", "ByteQuay")));
+        when(workspaces.findById("workspace")).thenReturn(Optional.of(workspace("workspace", "Shifting")));
         when(workspaces.findById("other-workspace")).thenReturn(Optional.of(workspace("other-workspace", "Other")));
         WorkItem owner = new WorkItem("work", "workspace", issue.title(), WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY,
                 WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), UPDATED, UPDATED, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0,
@@ -326,8 +326,8 @@ class TestJiraService
         assertThat(jira.assignedWorkspace("cloud", "1001")).contains("workspace");
         // Publication already binds the workspace; no separate ticket assignment is needed.
         assertThatThrownBy(() -> jira.assignWorkspace("connection", "cloud", "1001", "other-workspace")).hasMessageContaining("work item belongs to another workspace");
-        assertThat(jira.issue("connection", "cloud", "1001").workspace()).contains(new JiraDtos.WorkspaceLink("workspace", "ByteQuay"));
-        assertThat(jira.assignWorkspace("connection", "cloud", "1001", "workspace").issue().workspace()).contains(new JiraDtos.WorkspaceLink("workspace", "ByteQuay"));
+        assertThat(jira.issue("connection", "cloud", "1001").workspace()).contains(new JiraDtos.WorkspaceLink("workspace", "Shifting"));
+        assertThat(jira.assignWorkspace("connection", "cloud", "1001", "workspace").issue().workspace()).contains(new JiraDtos.WorkspaceLink("workspace", "Shifting"));
         verifyNoInteractions(remote);
     }
 
@@ -421,7 +421,7 @@ class TestJiraService
     @Test
     void convertsJiraActionsAndCommentsToRecentItems()
     {
-        JiraIssue issue = ticketIssue("connection").withMetadata(false, Optional.empty(), Optional.of(new JiraDtos.WorkspaceLink("workspace", "ByteQuay")));
+        JiraIssue issue = ticketIssue("connection").withMetadata(false, Optional.empty(), Optional.of(new JiraDtos.WorkspaceLink("workspace", "Shifting")));
         RecentItem item = new RecentItem(RecentItemType.JIRA, "jira:cloud:1001", Optional.empty(), "A ticket", Optional.empty(), Optional.of("workspace"),
                 Optional.of("https://example.atlassian.net/browse/ENG-7"), false, Optional.empty(), Optional.of("ENG-7 · example.atlassian.net"));
 
@@ -468,9 +468,9 @@ class TestJiraService
 
     private static Workspace workspace(String id, String name)
     {
-        RepoRef repository = new RepoRef("bytequay", "bytequay");
+        RepoRef repository = new RepoRef("shifting", "shifting");
         return new Workspace(id, name, 1, repository, Optional.empty(), Optional.empty(), 1, repository, Workspace.Topology.DIRECT,
-                "main", "https://github.com/bytequay/bytequay.git", Optional.empty(), Optional.empty(), "/tmp/bytequay", Optional.empty(), Optional.empty(), 0, UPDATED, UPDATED,
+                "main", "https://github.com/shifting/shifting.git", Optional.empty(), Optional.empty(), "/tmp/shifting", Optional.empty(), Optional.empty(), 0, UPDATED, UPDATED,
                 HostingServer.GITHUB_COM);
     }
 

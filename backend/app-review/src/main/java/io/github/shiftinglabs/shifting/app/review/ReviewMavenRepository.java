@@ -61,7 +61,7 @@ final class ReviewMavenRepository
     }
 
     // ponytail: java.io.tmpdir is private to the user on macOS, and both providers' sandboxes may write it without a new
-    // grant. Use a per-user directory instead if ByteQuay ever runs where the temporary directory is a shared /tmp.
+    // grant. Use a per-user directory instead if Shifting ever runs where the temporary directory is a shared /tmp.
     private static Path root(String reviewId)
     {
         checkArgument(NAME.matcher(reviewId).matches(), "reviewId is not a plain identifier");
@@ -73,6 +73,6 @@ final class ReviewMavenRepository
         catch (IOException unresolved) {
             temporary = temporary.toAbsolutePath();
         }
-        return temporary.resolve("bytequay-review-m2").resolve(reviewId);
+        return temporary.resolve("shifting-review-m2").resolve(reviewId);
     }
 }

@@ -129,7 +129,7 @@ class TestDevelopmentBranchService
         // Send only recovers committed rename intent; an optional proposal stays deferred while the process is warm.
         assertThat(service.recover(currentTask.get())).isEqualTo(currentTask.get());
         assertThatThrownBy(() -> service.prepare(currentTask.get())).isInstanceOf(AgentConflictException.class).hasMessageContaining("must stop");
-        when(journal.read(id)).thenReturn(Optional.of(new DevelopmentBranchRename(worktree.generatedBranch(), "user/bytequay/renamed", worktree.startCommit())));
+        when(journal.read(id)).thenReturn(Optional.of(new DevelopmentBranchRename(worktree.generatedBranch(), "user/shifting/renamed", worktree.startCommit())));
         assertThatThrownBy(() -> service.recover(currentTask.get())).isInstanceOf(AgentConflictException.class).hasMessageContaining("must stop");
         verifyNoInteractions(git);
         runtime.close();
@@ -139,7 +139,7 @@ class TestDevelopmentBranchService
     @Test
     void defersTheRenameUntilProviderShutdownWithoutLosingTaskOrCheckoutState()
     {
-        String branch = "contributor/bytequay/" + SUFFIX;
+        String branch = "contributor/shifting/" + SUFFIX;
         AgentTask updated = task.releaseWorktreeMutation(task.worktreeMutationClaim().orElseThrow(), NOW).withBranch(branch, NOW);
         when(git.renameBranch(any(), eq(branch), any(), any())).thenAnswer(call -> {
             Consumer<DevelopmentBranchRename> intent = call.getArgument(2);
@@ -176,7 +176,7 @@ class TestDevelopmentBranchService
         service.propose(id, "helper-finishes-after-the-agent-name");
         service.prepare(currentTask.get());
 
-        verify(git).renameBranch(any(), eq("contributor/bytequay/" + SUFFIX), any(), any());
+        verify(git).renameBranch(any(), eq("contributor/shifting/" + SUFFIX), any(), any());
     }
 
     @Test
@@ -200,7 +200,7 @@ class TestDevelopmentBranchService
     {
         service.propose(id, SUFFIX);
         finishTurn(TurnState.COMPLETED);
-        DevelopmentBranchRename intent = new DevelopmentBranchRename(worktree.generatedBranch(), "contributor/bytequay/" + SUFFIX, worktree.startCommit());
+        DevelopmentBranchRename intent = new DevelopmentBranchRename(worktree.generatedBranch(), "contributor/shifting/" + SUFFIX, worktree.startCommit());
         IllegalStateException failure = new IllegalStateException("Persistence result unknown");
         when(git.renameBranch(any(), any(), any(), any())).thenAnswer(call -> {
             Consumer<DevelopmentBranchRename> recordIntent = call.getArgument(2);
@@ -278,7 +278,7 @@ class TestDevelopmentBranchService
     void recoveryReturnsTheFreshTaskBeforeTheNextWriterCanUseIt()
     {
         finishTurn(TurnState.COMPLETED);
-        String branch = "contributor/bytequay/" + SUFFIX;
+        String branch = "contributor/shifting/" + SUFFIX;
         DevelopmentBranchRename intent = new DevelopmentBranchRename(worktree.generatedBranch(), branch, worktree.startCommit());
         TaskWorktree renamed = currentTask.get().withBranch(branch, NOW).taskWorktree().orElseThrow();
         when(journal.read(id)).thenReturn(Optional.of(intent));
@@ -315,14 +315,14 @@ class TestDevelopmentBranchService
         when(turns.list(id)).thenReturn(ImmutableList.of(first, turn));
 
         assertThat(service.hasInitialBranch(currentTask.get())).isTrue();
-        assertThat(service.rename(id, turnId, SUFFIX)).contains("Recorded proposed branch", "contributor/bytequay/" + SUFFIX);
+        assertThat(service.rename(id, turnId, SUFFIX)).contains("Recorded proposed branch", "contributor/shifting/" + SUFFIX);
         verifyNoInteractions(git, followups);
     }
 
     @Test
     void keepsABranchThatAlreadyHasItsOwnName()
     {
-        String named = "contributor/bytequay/fix-message-display";
+        String named = "contributor/shifting/fix-message-display";
         currentTask.set(task.withBranch(named, NOW));
 
         assertThat(service.hasInitialBranch(currentTask.get())).isFalse();

@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TestSqliteCiAutofixStoreUpgrade
         extends AbstractTestSqliteStore
 {
-    private static final String DATABASE_PATH = Path.of(System.getProperty("java.io.tmpdir"), "bytequay-ci-autofix-upgrade-" + UUID.randomUUID() + ".db").toString();
+    private static final String DATABASE_PATH = Path.of(System.getProperty("java.io.tmpdir"), "shifting-ci-autofix-upgrade-" + UUID.randomUUID() + ".db").toString();
     private static final Instant NOW = Instant.parse("2026-10-18T00:00:00Z");
 
     @Autowired
@@ -78,12 +78,12 @@ class TestSqliteCiAutofixStoreUpgrade
 
     private static CiAutofixRun newRun()
     {
-        PullRequestRef pullRequest = PullRequestRef.of("bytequay", "sample", 7);
+        PullRequestRef pullRequest = PullRequestRef.of("shifting", "sample", 7);
         String key = "upgrade-" + UUID.randomUUID();
         return CiAutofixRun.create(
                 CiAutofixRunId.random(),
                 key,
-                new Scope(pullRequest, RepoRef.of("bytequay", "sample"), "workspace", RepoRef.of("bytequay", "physical"), "author", key, "main", "codex", Optional.empty()),
+                new Scope(pullRequest, RepoRef.of("shifting", "sample"), "workspace", RepoRef.of("shifting", "physical"), "author", key, "main", "codex", Optional.empty()),
                 "a".repeat(40),
                 "a".repeat(40),
                 "b".repeat(40),

@@ -1375,7 +1375,7 @@ public class AgentReviewService
     {
         Instant now = Instant.now(clock);
         snapshot.worktreeTreeSha().ifPresent(tree -> browse.require(tasks.get(TaskId.valueOf(review.taskId())).worktree(),
-                "update-ref", "refs/bytequay/review-trees/" + tree, tree));
+                "update-ref", "refs/shifting/review-trees/" + tree, tree));
         return store.insertRun(new ReviewRun(
                 UUID.randomUUID().toString(), review.id(), ordinal, scope, snapshot.baseRef(), snapshot.baseSha(), snapshot.mergeBaseSha(),
                 snapshot.headSha(), snapshot.worktreeTreeSha(), priorHead,

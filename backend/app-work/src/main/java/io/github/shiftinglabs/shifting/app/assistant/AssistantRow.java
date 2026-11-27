@@ -19,7 +19,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 /**
- * One ref of a list the assistant showed, as the panel draws it, read from what ByteQuay stores whenever the day is read. Its facts are
+ * One ref of a list the assistant showed, as the panel draws it, read from what Shifting stores whenever the day is read. Its facts are
  * icons and counts by kind: a pull request's checks, approvals and time; a task's agent, phase and since; an issue's or ticket's key,
  * status and time; a work item's Epic and state; an Epic's done and total.
  *

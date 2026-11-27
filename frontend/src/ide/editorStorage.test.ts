@@ -21,11 +21,11 @@ let root = '';
 afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
 async function layout(): Promise<{ userData: string; profile: string }> {
-  root = await mkdtemp(path.join(os.tmpdir(), 'bytequay-editor-storage-'));
+  root = await mkdtemp(path.join(os.tmpdir(), 'shifting-editor-storage-'));
   const userData = path.join(root, 'user-data');
   const profiles = path.join(root, 'agent-runtime', 'ide');
   for (const task of ['open-task', 'kept-task']) await mkdir(path.join(profiles, task, 'abc123'), { recursive: true });
-  for (const name of ['bytequay-ide-open-task', 'bytequay-ide-kept-task', 'bytequay-ide-gone-task', 'inapp-browser']) {
+  for (const name of ['shifting-ide-open-task', 'shifting-ide-kept-task', 'shifting-ide-gone-task', 'inapp-browser']) {
     await mkdir(path.join(userData, 'Partitions', name, 'Cache'), { recursive: true });
   }
   return { userData, profile: path.join(profiles, 'open-task', 'abc123') };
@@ -34,8 +34,8 @@ async function layout(): Promise<{ userData: string; profile: string }> {
 it('removes only the editor storage of tasks whose IDE profile is gone', async () => {
   const { userData, profile } = await layout();
   await removeForgottenEditorStorage(userData, profile, 'open-task');
-  expect((await readdir(path.join(userData, 'Partitions'))).sort()).toEqual(['bytequay-ide-kept-task', 'bytequay-ide-open-task', 'inapp-browser']);
-  expect(editorPartition('open-task')).toBe('persist:bytequay-ide-open-task');
+  expect((await readdir(path.join(userData, 'Partitions'))).sort()).toEqual(['inapp-browser', 'shifting-ide-kept-task', 'shifting-ide-open-task']);
+  expect(editorPartition('open-task')).toBe('persist:shifting-ide-open-task');
 });
 
 it('removes nothing when the profile path is not laid out as expected', async () => {

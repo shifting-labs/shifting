@@ -140,7 +140,7 @@ public final class RuleText
     private static <T> T choice(String value, T[] choices, Function<T, String> key, String line)
     {
         return Arrays.stream(choices).filter(choice -> key.apply(choice).equals(value)).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("\"%s: %s\" is not one ByteQuay knows; use one of %s".formatted(line, value,
+                .orElseThrow(() -> new IllegalArgumentException("\"%s: %s\" is not one Shifting knows; use one of %s".formatted(line, value,
                         keys(ImmutableList.copyOf(choices), key))));
     }
 

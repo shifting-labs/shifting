@@ -165,7 +165,7 @@ public class PullRequestTaskService
             checkArgument(authored || confirmedOtherAuthor, "Pull request author changed; reload before assigning an agent");
             String baseRef = Optional.ofNullable(detail.baseRef()).orElseThrow(() -> new AgentConflictException("Pull request base is unavailable"));
             String remote = workspace.pullRequestRemote();
-            String ref = "refs/bytequay/assigned-pr/" + number;
+            String ref = "refs/shifting/assigned-pr/" + number;
             requireGit(git.run(workspace.repository(), Duration.ofMinutes(2),
                     credentials.gitAuthenticationEnvironment(workspaceId, ImmutableList.of(selected.repository().httpCloneUrl().toString())),
                     ImmutableList.of("fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", remote,

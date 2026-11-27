@@ -16,8 +16,8 @@ import { getCached, setCached } from '../dataCache';
 import type { TeamDirectory } from './types';
 import { errorMessage } from '../errorMessage';
 
-export const TEAMS_CHANGED = 'bytequay:teams-changed';
-export const GITHUB_ACCOUNT_CHANGED = 'bytequay:github-account-changed';
+export const TEAMS_CHANGED = 'shifting:teams-changed';
+export const GITHUB_ACCOUNT_CHANGED = 'shifting:github-account-changed';
 const CACHE_KEY = 'teams:directories';
 /** One directory per hosting account; null until the first read answers. */
 type TeamsState = { directories: TeamDirectory[] | null; loading: boolean; error: string | null };

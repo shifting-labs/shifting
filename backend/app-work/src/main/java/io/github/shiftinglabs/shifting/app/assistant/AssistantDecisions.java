@@ -218,7 +218,7 @@ public class AssistantDecisions
         Optional<AgentTask> task = tasks.find(request.taskId()).filter(AgentTask::interactive);
         Optional<AgentTurn> turn = turns.find(request.turnId());
         Kind kind = kind(request.providerRequest());
-        if (task.isEmpty() || turn.isEmpty() || startedByByteQuay(turn.orElseThrow()) && !carriesOutAnswer(turn.orElseThrow(), kind)) {
+        if (task.isEmpty() || turn.isEmpty() || startedByShifting(turn.orElseThrow()) && !carriesOutAnswer(turn.orElseThrow(), kind)) {
             return;
         }
         Read read = read(task.orElseThrow(), turn.orElseThrow(), request, kind);
@@ -234,7 +234,7 @@ public class AssistantDecisions
             AgentTurn turn = completion.turn();
             Optional<DevelopmentQuestion> question = turn.developmentResult().filter(DevelopmentResultReport::asks).flatMap(DevelopmentResultReport::question)
                     .filter(asked -> !asked.options().isEmpty());
-            if (question.isEmpty() || turn.state() != TurnState.COMPLETED || !completion.task().interactive() || startedByByteQuay(turn) || !enabled()) {
+            if (question.isEmpty() || turn.state() != TurnState.COMPLETED || !completion.task().interactive() || startedByShifting(turn) || !enabled()) {
                 return;
             }
             notices.holdQuestion(turn.id());
@@ -373,7 +373,7 @@ public class AssistantDecisions
             List<AgentTurn> all = turns.list(TaskId.valueOf(taskId)).stream().sorted(comparing(AgentTurn::createdAt)).toList();
             for (DelegatedPick pick : asked) {
                 TurnId askedId = TurnId.valueOf(pick.approvalId().substring(QUESTION.length()));
-                all.stream().dropWhile(turn -> !turn.id().equals(askedId)).skip(1).filter(turn -> !startedByByteQuay(turn)).findFirst()
+                all.stream().dropWhile(turn -> !turn.id().equals(askedId)).skip(1).filter(turn -> !startedByShifting(turn)).findFirst()
                         .map(turn -> Duration.between(pick.at(), turn.createdAt())).filter(wait -> !wait.isNegative())
                         .ifPresent(wait -> waits.computeIfAbsent(pick.kind(), ignored -> new ArrayList<>()).add(wait));
             }
@@ -446,7 +446,7 @@ public class AssistantDecisions
                         TurnId askedId = TurnId.valueOf(pick.approvalId().substring(QUESTION.length()));
                         List<String> options = all.stream().filter(turn -> turn.id().equals(askedId)).findFirst().flatMap(AgentTurn::developmentResult)
                                 .flatMap(DevelopmentResultReport::question).map(DevelopmentQuestion::options).orElse(ImmutableList.of());
-                        all.stream().dropWhile(turn -> !turn.id().equals(askedId)).skip(1).filter(turn -> !startedByByteQuay(turn)).findFirst()
+                        all.stream().dropWhile(turn -> !turn.id().equals(askedId)).skip(1).filter(turn -> !startedByShifting(turn)).findFirst()
                                 .map(turn -> said.get(turn.id())).map(AssistantDecisions::plain)
                                 .flatMap(reply -> options.stream().filter(option -> plain(option).equals(reply)).findFirst())
                                 .ifPresent(chosen -> replies.put(pick.approvalId(), chosen));
@@ -598,13 +598,13 @@ public class AssistantDecisions
         };
     }
 
-    // Turns ByteQuay started itself carry its own words or other people's, never a request of the user's.
-    private static boolean startedByByteQuay(AgentTurn turn)
+    // Turns Shifting started itself carry its own words or other people's, never a request of the user's.
+    private static boolean startedByShifting(AgentTurn turn)
     {
         return turn.developmentOrigin().isPresent() || ReviewFixTurns.isFixTurn(turn) || turn.idempotencyKey().startsWith(AgentTurn.ASSISTANT_CONTINUATION_PREFIX);
     }
 
-    // The one card read in a turn ByteQuay started: the description edit in the turn that went on with the Assistant's own answer to update
+    // The one card read in a turn Shifting started: the description edit in the turn that went on with the Assistant's own answer to update
     // the task's pull request, which carries out that same decision. The one executor thread saves that answer before it reads the card.
     private boolean carriesOutAnswer(AgentTurn turn, Kind kind)
     {
@@ -689,17 +689,17 @@ public class AssistantDecisions
         return textOnly.answer(lane, model, effort, prompt, instructions, failure, READ_TIME);
     }
 
-    // Only the user's own words count as theirs: turns ByteQuay started carry its prompts, including the Assistant's own answers.
+    // Only the user's own words count as theirs: turns Shifting started carry its prompts, including the Assistant's own answers.
     private String conversation(AgentTask task)
     {
-        Set<TurnId> byteQuays = turns.list(task.id()).stream().filter(AssistantDecisions::startedByByteQuay).map(AgentTurn::id).collect(toImmutableSet());
+        Set<TurnId> shiftingTurns = turns.list(task.id()).stream().filter(AssistantDecisions::startedByShifting).map(AgentTurn::id).collect(toImmutableSet());
         StringBuilder user = new StringBuilder();
         StringBuilder agent = new StringBuilder();
         // Every turn's words and final answer from the log's index, newest first, however long the task ran.
         List<AgentEventEnvelope> events = logs.readMarked(task.id(), EnumSet.of(LogMark.USER, LogMark.ANSWER));
         for (AgentEventEnvelope event : events.reversed()) {
             switch (event.payload()) {
-                case AgentEventPayload.UserMessage message when event.turnId().filter(byteQuays::contains).isEmpty() -> append(user, message.text(), USER_CHARACTERS);
+                case AgentEventPayload.UserMessage message when event.turnId().filter(shiftingTurns::contains).isEmpty() -> append(user, message.text(), USER_CHARACTERS);
                 case AgentEventPayload.AssistantMessage message -> append(agent, message.text(), AGENT_CHARACTERS);
                 default -> {}
             }

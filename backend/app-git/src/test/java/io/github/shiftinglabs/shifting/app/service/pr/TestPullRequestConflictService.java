@@ -109,7 +109,7 @@ class TestPullRequestConflictService
             throws IOException
     {
         command("init", "--quiet", "-b", "main");
-        configureUser(repository, "ByteQuay Test", "test@example.com");
+        configureUser(repository, "Shifting Test", "test@example.com");
         Workspace workspace = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
         when(workspace.id()).thenReturn("workspace");
         when(workspace.monitoredRepository()).thenReturn(REPO);

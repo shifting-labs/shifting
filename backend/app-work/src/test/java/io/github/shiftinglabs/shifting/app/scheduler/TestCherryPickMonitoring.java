@@ -88,8 +88,8 @@ class TestCherryPickMonitoring
                         false,
                         "Cherry-pick",
                         AgentLaneId.CODEX_CLI,
-                        new RepositoryIdentity("bytequay", "sample"),
-                        Path.of("/tmp/bytequay-cherry-pick-monitor"),
+                        new RepositoryIdentity("shifting", "sample"),
+                        Path.of("/tmp/shifting-cherry-pick-monitor"),
                         AgentPermissionPolicy.CHERRY_PICK,
                         NOW)
                 .fail("finished", NOW.plusSeconds(1), NOW.plus(Duration.ofDays(7)));
@@ -99,8 +99,8 @@ class TestCherryPickMonitoring
                         false,
                         "Cherry-pick",
                         AgentLaneId.CODEX_CLI,
-                        new RepositoryIdentity("bytequay", "sample"),
-                        Path.of("/tmp/bytequay-orphaned-cherry-pick-monitor"),
+                        new RepositoryIdentity("shifting", "sample"),
+                        Path.of("/tmp/shifting-orphaned-cherry-pick-monitor"),
                         AgentPermissionPolicy.CHERRY_PICK,
                         NOW.minusSeconds(1))
                 .fail("finished", NOW, NOW.plus(Duration.ofDays(7)));
@@ -130,8 +130,8 @@ class TestCherryPickMonitoring
                 false,
                 "Cherry-pick",
                 AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("bytequay", "sample"),
-                Path.of("/tmp/bytequay-cherry-pick-live-monitor"),
+                new RepositoryIdentity("shifting", "sample"),
+                Path.of("/tmp/shifting-cherry-pick-live-monitor"),
                 AgentPermissionPolicy.CHERRY_PICK,
                 NOW.plusSeconds(updatedAfterSeconds));
         CherryPickExecutionId executionId = CherryPickExecutionId.random();
@@ -162,14 +162,14 @@ class TestCherryPickMonitoring
                         "idempotency-key",
                         new Workspace(
                                 "workspace-id",
-                                RepoRef.of("bytequay", "sample"),
-                                RepoRef.of("bytequay", "sample"),
+                                RepoRef.of("shifting", "sample"),
+                                RepoRef.of("shifting", "sample"),
                                 "origin",
                                 "origin",
                                 "main",
                                 "origin-main",
-                                "bytequay/task/monitor",
-                                Path.of("/tmp/bytequay-cherry-pick-monitor"),
+                                "shifting/task/monitor",
+                                Path.of("/tmp/shifting-cherry-pick-monitor"),
                                 "codex", Optional.empty(), Optional.empty(), Optional.empty()),
                         Optional.empty(),
                         new Range("1111111111111111111111111111111111111111", "2222222222222222222222222222222222222222", "3333333333333333333333333333333333333333"),

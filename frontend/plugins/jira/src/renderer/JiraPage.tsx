@@ -75,7 +75,7 @@ export default function JiraPage() {
   };
   return <div className="setw-page jira-settings">
     <h1><JiraIcon size={26} />Jira</h1>
-    <p className="jira-settings__intro">Connect your Atlassian accounts to see sprint tickets, update fields, and start development in ByteQuay.</p>
+    <p className="jira-settings__intro">Connect your Atlassian accounts to see sprint tickets, update fields, and start development in Shifting.</p>
     {error && <div className="setw-error" role="alert">{error}<button type="button" className="setw-link" onClick={load}>Retry</button></div>}
     <div className="setw-section jira-settings__toolbar"><span className="setw-section-title">Accounts</span>{configured && <button type="button" className="setw-btn" disabled={busy !== null || tokenForm !== null} onClick={() => { void signIn(); }}>{busy === 'add' ? 'Opening sign-in…' : 'Sign in with browser'}</button>}<button type="button" className="setw-btn-primary" disabled={busy !== null || tokenForm !== null} onClick={() => { setError(null); setTokenForm('new'); }}><Plus size={14} />Add account</button></div>
     {tokenForm !== null && <JiraTokenForm key={tokenForm === 'new' ? 'new' : tokenForm.id} connection={tokenForm === 'new' ? null : tokenForm} busy={busy !== null} onSave={saveToken} onCancel={() => setTokenForm(null)} />}
@@ -177,8 +177,8 @@ function JiraAccountCard({ connection, busy, onChanged, onReconnect, onRemove }:
         <div className="jira-account__actions">{connection.authorizationUrl && <button type="button" className="setw-btn" onClick={() => { void host.openExternal(connection.authorizationUrl ?? '').catch(cause => setPollError(message(cause))); }}>Reopen sign-in <ExternalLink size={13} /></button>}{paused && <button type="button" className="setw-btn" disabled={checking || busy} onClick={() => { void check(); }}>Check status</button>}</div>
       </div>}
       {connection.duplicateOf && <div className="jira-account__notice"><Badge tone="warn">Already connected</Badge> This account and these sites are also connected in another row. Keep the connection you already use, or remove this additional one.</div>}
-      {(connection.error || pollError) && <div className="jira-account__error" role="alert">{connection.error ?? pollError}{pending && pollError && !paused && ' ByteQuay will check again automatically.'}</div>}
-      {confirmRemove && <div className="jira-account__remove"><p>Remove this Jira account from ByteQuay? Existing tasks and their saved ticket context will remain.</p><div><button type="button" className="setw-btn is-danger" disabled={busy || checking} onClick={onRemove}>Remove connection</button><button type="button" className="setw-btn" disabled={busy || checking} onClick={() => setConfirmRemove(false)}>Keep connection</button></div></div>}
+      {(connection.error || pollError) && <div className="jira-account__error" role="alert">{connection.error ?? pollError}{pending && pollError && !paused && ' Shifting will check again automatically.'}</div>}
+      {confirmRemove && <div className="jira-account__remove"><p>Remove this Jira account from Shifting? Existing tasks and their saved ticket context will remain.</p><div><button type="button" className="setw-btn is-danger" disabled={busy || checking} onClick={onRemove}>Remove connection</button><button type="button" className="setw-btn" disabled={busy || checking} onClick={() => setConfirmRemove(false)}>Keep connection</button></div></div>}
     </SettingsCard>
   </section>;
 }

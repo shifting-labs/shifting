@@ -21,7 +21,7 @@ import { relatedWorkspaceRoute, workspaceHasReadableCode } from './model';
 import { errorMessage } from '../errorMessage';
 import '../css/related-workspaces.css';
 
-const changed = 'bytequay:relationships-changed';
+const changed = 'shifting:relationships-changed';
 
 export function useRelationships(workspaceId: string) {
   const [data, setData] = useState<WorkspaceRelationshipsDto & { workspaces: WorkspaceDto[] } | null>(null);

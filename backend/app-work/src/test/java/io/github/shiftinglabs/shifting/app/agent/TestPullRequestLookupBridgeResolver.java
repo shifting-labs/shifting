@@ -73,7 +73,7 @@ class TestPullRequestLookupBridgeResolver
     private static final String SHA = "a".repeat(40);
     private final TaskId id = TaskId.random();
     private final TaskWorktree worktree = new TaskWorktree(id, "workspace", RepositoryIdentity.valueOf("owner/repo"),
-            Path.of("/tmp", id.toString()), "bytequay/task/" + id, SHA);
+            Path.of("/tmp", id.toString()), "shifting/task/" + id, SHA);
     private final AgentTask task = created(id, true, "Fix ordering", TitleSource.USER, AgentLaneId.CODEX_CLI, worktree,
             AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), Instant.EPOCH);
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);

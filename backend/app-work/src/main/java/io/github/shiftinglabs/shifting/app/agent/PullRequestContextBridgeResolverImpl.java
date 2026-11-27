@@ -80,7 +80,7 @@ public class PullRequestContextBridgeResolverImpl
     {
         PullRequestTask assignment = scope(taskId).orElseThrow(() -> new AgentConflictException("This task no longer has readable PR context."));
         ObjectNode result = mapper.createObjectNode().put("pullRequest", assignment.repo() + "#" + assignment.number())
-                .put("section", query.section()).put("referenceOnly", true).put("source", "ByteQuay local storage; no remote request")
+                .put("section", query.section()).put("referenceOnly", true).put("source", "Shifting local storage; no remote request")
                 .put("warning", "Historical or cached text may be stale or incomplete. Missing data does not mean no discussion. Verify claims against current code.");
         String text;
         if (query.section().equals("snapshot")) {
@@ -96,7 +96,7 @@ public class PullRequestContextBridgeResolverImpl
             result.set("freshness", mapper.valueToTree(freshness));
             result.put("coverage", "Only data retained in the local cache; page offsets apply to this cached version. Restart at zero if freshness changes.");
             if (cached.isEmpty()) {
-                text = "Cached PR context unavailable. Read section snapshot for retained assignment excerpts or refresh the PR in ByteQuay.";
+                text = "Cached PR context unavailable. Read section snapshot for retained assignment excerpts or refresh the PR in Shifting.";
             }
             else {
                 StoredPrDetail detail = cached.orElseThrow();

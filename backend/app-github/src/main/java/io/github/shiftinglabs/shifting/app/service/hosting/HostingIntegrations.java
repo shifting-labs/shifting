@@ -79,6 +79,6 @@ public class HostingIntegrations
         return candidates.stream()
                 .filter(integration -> version.isEmpty() || integration.since().filter(since -> !version.orElseThrow().isAtLeast(since)).isEmpty())
                 .findFirst()
-                .orElseThrow(() -> new HostingFailure(UNAVAILABLE, "This hosting server's release (" + version.orElseThrow() + ") is older than ByteQuay supports"));
+                .orElseThrow(() -> new HostingFailure(UNAVAILABLE, "This hosting server's release (" + version.orElseThrow() + ") is older than Shifting supports"));
     }
 }

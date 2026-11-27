@@ -202,7 +202,7 @@ final class CherryPickBranch
     Optional<String> moveTo(Path worktree, String expectedHead, String revision)
     {
         if (!revision(worktree, "HEAD").filter(expectedHead::equals).isPresent() || !clean(worktree)) {
-            return Optional.of("The worktree changed before ByteQuay could follow the pull request");
+            return Optional.of("The worktree changed before Shifting could follow the pull request");
         }
         if (!git.run(worktree, "cat-file", "-e", revision + "^{commit}").successful()) {
             return Optional.of("The pull request head " + abbreviate(revision) + " is not in the workspace clone");

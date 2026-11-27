@@ -124,7 +124,7 @@ export type AgentEventEnvelope =
     state: typeof ACTIVITY_STATES[number];
     summary: string;
     durationMs: number | null;
-    /** The line a ByteQuay tool returned about what the call read or saved. */
+    /** The line a Shifting tool returned about what the call read or saved. */
     description: string | null;
   }>
   | AgentEvent<'approval_requested', {

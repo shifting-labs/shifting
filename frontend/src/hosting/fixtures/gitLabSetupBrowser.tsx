@@ -78,7 +78,7 @@ export async function run() {
         clipboardFails = false;
         button('Copy error details', view.host).click();
         await until(() => copied.length === 1, 'Copy retry did not finish');
-        assert(copied[0] === `ByteQuay 0.5.3\n\n${message}`, 'Copied diagnostics lost version, status, endpoint, time or request ID');
+        assert(copied[0] === `Shifting 0.5.3\n\n${message}`, 'Copied diagnostics lost version, status, endpoint, time or request ID');
         assert(!view.host.textContent?.includes('Could not copy. Try again.'), 'Successful copy retained its failure');
         versionFails = true;
         element<HTMLButtonElement>('.pr-copy-button', view.host).click();
@@ -197,7 +197,7 @@ export async function run() {
           changeInput(server, webBaseUrl); await settle(); button('Create access token', view.host).click(); await settle();
           const target = new URL(opened.at(-1) ?? '');
           assert(`${target.origin}${target.pathname}` === `${webBaseUrl.replace(/\/+$/, '')}/-/user_settings/personal_access_tokens`, 'Token page lost the selected server');
-          assert(target.searchParams.get('name') === 'ByteQuay' && target.searchParams.get('scopes') === 'api', 'Token name or scopes differ');
+          assert(target.searchParams.get('name') === 'Shifting' && target.searchParams.get('scopes') === 'api', 'Token name or scopes differ');
         }
         button('Page not found? Open the older token page', view.host).click(); await settle();
         assert(new URL(opened.at(-1) ?? '').pathname === '/tools/-/profile/personal_access_tokens', 'Older token page lost the selected server');

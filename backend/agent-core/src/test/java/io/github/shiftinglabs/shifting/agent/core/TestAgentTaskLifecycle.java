@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TestAgentTaskLifecycle
 {
     private static final Instant CREATED_AT = Instant.parse("2026-08-16T00:00:00Z");
-    private static final Path WORKTREE = Path.of("/tmp/bytequay-worktree");
+    private static final Path WORKTREE = Path.of("/tmp/shifting-worktree");
 
     @Test
     void openTaskCanComplete()
@@ -98,9 +98,9 @@ class TestAgentTaskLifecycle
                 new TaskWorktree(
                         taskId,
                         "workspace-1",
-                        new RepositoryIdentity("bytequay", "bytequay"),
+                        new RepositoryIdentity("shifting", "shifting"),
                         Path.of("/worktrees").resolve(taskId.toString()),
-                        "bytequay/task/" + taskId,
+                        "shifting/task/" + taskId,
                         "0123456789012345678901234567890123456789"),
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO),
                 CREATED_AT);
@@ -124,7 +124,7 @@ class TestAgentTaskLifecycle
                 true,
                 "Interactive task",
                 AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("bytequay", "bytequay"),
+                new RepositoryIdentity("shifting", "shifting"),
                 WORKTREE,
                 AgentPermissionPolicy.AUTO,
                 CREATED_AT))
@@ -154,7 +154,7 @@ class TestAgentTaskLifecycle
                 false,
                 "Implement agent service",
                 AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("bytequay", "bytequay"),
+                new RepositoryIdentity("shifting", "shifting"),
                 WORKTREE,
                 AgentPermissionPolicy.AUTO,
                 CREATED_AT);
@@ -166,9 +166,9 @@ class TestAgentTaskLifecycle
         TaskWorktree worktree = new TaskWorktree(
                 taskId,
                 "workspace-a",
-                new RepositoryIdentity("bytequay", "bytequay"),
+                new RepositoryIdentity("shifting", "shifting"),
                 WORKTREE.resolve(taskId.toString()),
-                "bytequay/task/" + taskId,
+                "shifting/task/" + taskId,
                 "0123456789012345678901234567890123456789");
         return new TaskSummary(
                 "Implemented the requested change.",

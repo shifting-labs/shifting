@@ -64,7 +64,7 @@ export default function ShortcutsPage() {
     <SettingsCard>
       <SettingsRow title="Mac keyboard" subtitle="⌘ Command · ⌥ Option · ⇧ Shift · ⌃ Control" />
     </SettingsCard>
-    <h2 className="setw-section">Across ByteQuay</h2>
+    <h2 className="setw-section">Across Shifting</h2>
     <SettingsCard>
       {APP_NAVIGATION_SHORTCUTS.map(shortcut => <SettingsRow key={shortcut.page} title={shortcut.label}
         subtitle={shortcut.page === 'settings' ? 'Opens repository settings when you are in a workspace.'

@@ -12,7 +12,7 @@ import zlib
 import saved
 
 FILE = "app-health.json"
-LOGS = Path.home() / "Library/Logs/ByteQuay"
+LOGS = Path.home() / "Library/Logs/Shifting"
 REACH = 86400
 MAX_FILES, MAX_BYTES = 8, 4 * 1024 * 1024
 HEADER = re.compile(r"^(\d{4}-\d\d-\d\d[T ][\d:.]+(?:Z|[+-]\d\d:\d\d)?)\s+(TRACE|DEBUG|INFO|WARN|ERROR)\s+(\d+)\s+.*?\s(\S+)\s+:\s?(.*)$")

@@ -156,7 +156,7 @@ public class ReviewFixService
         Set<Long> seen = handled.stream().map(ReviewFixReply::commentId).collect(toImmutableSet());
         Map<Long, Long> rounds = handled.stream().collect(groupingBy(ReviewFixReply::rootCommentId, counting()));
         List<ReviewThreadItem> candidates = comments.openThreads(pr.repo(), pr.number()).stream()
-                // ByteQuay's own replies come from the author's account, so they never start another round.
+                // Shifting's own replies come from the author's account, so they never start another round.
                 .filter(thread -> !thread.latest().author().equalsIgnoreCase(pr.author()))
                 .filter(thread -> thread.latest().createdAt().filter(at -> !at.isBefore(task.createdAt())).isPresent())
                 .filter(thread -> !seen.contains(thread.latestCommentId()))

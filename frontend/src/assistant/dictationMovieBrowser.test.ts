@@ -17,7 +17,7 @@ import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
 /** Plays one story; with a folder it writes each dark 2x frame there, plus holds.json with each frame's hold. */
 function play(story: 'start' | 'agent', frames: string | undefined) {
   return runBrowserFixture<[string, number][]>({
-    prefix: 'bytequay-dictation-movie-',
+    prefix: 'shifting-dictation-movie-',
     entry: 'src/assistant/fixtures/dictationMovieBrowser.tsx',
     global: 'DictationMovie',
     styles: true,
@@ -44,9 +44,9 @@ function play(story: 'start' | 'agent', frames: string | undefined) {
 }
 
 it('talks to the Assistant to start a task, then asks it to open the running task', async () => {
-  expect(await play('start', process.env.BYTEQUAY_DICTATION_FRAMES)).toHaveLength(26);
+  expect(await play('start', process.env.SHIFTING_DICTATION_FRAMES)).toHaveLength(26);
 }, deadline(60_000));
 
 it('carries a task in one conversation from the ask to its result and the next step on its pull request', async () => {
-  expect(await play('agent', process.env.BYTEQUAY_AGENT_MOVIE_FRAMES)).toHaveLength(25);
+  expect(await play('agent', process.env.SHIFTING_AGENT_MOVIE_FRAMES)).toHaveLength(25);
 }, deadline(60_000));

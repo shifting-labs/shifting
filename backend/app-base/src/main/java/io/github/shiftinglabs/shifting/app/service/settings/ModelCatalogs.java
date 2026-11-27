@@ -47,7 +47,7 @@ import static java.util.Objects.requireNonNull;
  * refreshes probe each available driver ({@code model/list} for Codex) and rewrite its catalog row;
  * Claude Code cannot enumerate models, so its row is seeded with the CLI
  * aliases ({@code opus}, {@code fable}, ...). The isolated DeepSeek key lane
- * uses ByteQuay's fixed two-model catalog. Model ids are the values providers
+ * uses Shifting's fixed two-model catalog. Model ids are the values providers
  * accept on session start; display names resolve through the catalog.
  */
 @Service
@@ -181,7 +181,7 @@ public class ModelCatalogs
             }
             String id = status.laneId().value();
             if (id.startsWith(DEEPSEEK_KEY_PREFIX)) {
-                // Its two-model catalog is ByteQuay-owned and needs no App Server probe per saved key.
+                // Its two-model catalog is Shifting-owned and needs no App Server probe per saved key.
                 continue;
             }
             if (onlyMissing && storedCatalog(id).isPresent()) {

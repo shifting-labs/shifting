@@ -26,11 +26,11 @@ class TestFrames(unittest.TestCase):
         self.assertEqual(frames["turns"]["setting"].tolist()[:2] + frames["turns"]["setting"].tolist()[3:], ["gpt-6-astra · max", "gpt-6-astra · medium", "opus · high"])
         self.assertTrue(pandas.isna(frames["turns"]["setting"][2]) and pandas.isna(frames["turns"]["inputTokens"][2]))  # not in the database: nothing is made up
         self.assertEqual(frames["turns"][["provider", "repository", "inputTokens", "cachedInputTokens", "outputTokens", "cost", "toolCalls", "compactions"]].values.tolist()[3],
-                         ["claude", "bytequay/bytequay", 50000, 40000, 2000, 1.5, 12, 1])
+                         ["claude", "shifting/shifting", 50000, 40000, 2000, 1.5, 12, 1])
         # Each logged turn's parts add up to the turn, so no second is lost or counted twice on the way into the charts.
         self.assertEqual(frames["parts"].groupby("turn")["seconds"].sum().tolist(), frames["turns"]["seconds"].tolist()[:3])
         self.assertEqual(frames["parts"][frames["parts"]["turn"] == 0][["state", "part", "seconds"]].values.tolist(),
-                         [[MODEL, "model silent", 358], [TOOL, "tests and builds", 120], [TOOL, "ByteQuay tools", 60], [YOU, "waiting for you", 60], [MODEL, "model writing", 2]])
+                         [[MODEL, "model silent", 358], [TOOL, "tests and builds", 120], [TOOL, "Shifting tools", 60], [YOU, "waiting for you", 60], [MODEL, "model writing", 2]])
         self.assertEqual(frames["programs"].values.tolist(), [[0, "maven", 120, 1], [1, "npm", 120, 1], [2, "git", 40, 1]])
         self.assertEqual(frames["after"][frames["after"]["turn"] == 1].values.tolist(), [[1, "at the start of a turn", 20, 1], [1, "after tests and builds", 160, 1]])
 
@@ -68,7 +68,7 @@ class TestRows(unittest.TestCase):
 
     def test_parts_of_a_state_come_longest_first_without_those_that_would_print_as_zero(self):
         self.assertEqual(charts.part_rows(made()["parts"], TOOL),
-                         [("tests and builds", 240, None), ("ByteQuay tools", 60, None), ("other shell commands", 40, None), ("reading and searching files", 20, None)])
+                         [("tests and builds", 240, None), ("Shifting tools", 60, None), ("other shell commands", 40, None), ("reading and searching files", 20, None)])
         self.assertEqual(charts.part_rows(made()["parts"], MODEL), [("model silent", 598, None)])  # two seconds of writing would print as 0.0 minutes
         self.assertLess(2, activity.SHOWN)
 
@@ -81,7 +81,7 @@ class TestRows(unittest.TestCase):
     def test_model_time_is_listed_by_what_just_finished_with_how_often(self):
         self.assertEqual(charts.model_rows(made()["after"]),
                          [("after you answered", 330, 1), ("after tests and builds", 170, 2), ("after other shell commands", 60, 1), ("at the start of a turn", 30, 2),
-                          ("after ByteQuay tools", 10, 1)])
+                          ("after Shifting tools", 10, 1)])
 
     def test_share_of_nothing_is_zero(self):
         self.assertEqual((charts.share(1, 4), charts.share(1, 0)), (25, 0))
@@ -110,7 +110,7 @@ class TestFigures(unittest.TestCase):
         inner = dict(zip(rings.ids, rings.values))
         self.assertEqual(list(rings.ids[:3]), charts.STATES)
         self.assertEqual({part: parent for part, parent in zip(rings.ids, rings.parents) if parent},
-                         {f"{MODEL}/model silent": MODEL, f"{TOOL}/tests and builds": TOOL, f"{TOOL}/ByteQuay tools": TOOL, f"{TOOL}/other shell commands": TOOL,
+                         {f"{MODEL}/model silent": MODEL, f"{TOOL}/tests and builds": TOOL, f"{TOOL}/Shifting tools": TOOL, f"{TOOL}/other shell commands": TOOL,
                           f"{TOOL}/reading and searching files": TOOL, f"{YOU}/waiting for you": YOU})
         for state in charts.STATES:
             self.assertLessEqual(sum(length for part, length in inner.items() if part.startswith(state + "/")), inner[state])
@@ -288,7 +288,7 @@ class TestCalls(unittest.TestCase):
         second_day = charts.calls_of(found, charts.within(frames, date(2026, 1, 2), date(2026, 1, 2))["turns"])
         self.assertEqual((second_day["calls"]["name"].tolist(), second_day["reasons"]["program"].tolist()), (["npm", "git", "Read"], ["npm"]))
         self.assertTrue(charts.calls_of(found, charts.within(frames, date(2026, 1, 1), date(2026, 1, 1))["turns"])["reasons"].empty)
-        self.assertEqual(found["hops"].values.tolist(), [[0, "tests and builds", "ByteQuay tools", "long step", 1, 10], [0, "tests and builds", "reading and searching files", "long step", 1, 10],
+        self.assertEqual(found["hops"].values.tolist(), [[0, "tests and builds", "Shifting tools", "long step", 1, 10], [0, "tests and builds", "reading and searching files", "long step", 1, 10],
                                                          [2, "other shell commands", "reading and searching files", "long step", 2, 70]])
         self.assertEqual((second_day["hops"]["turn"].tolist(), found["repeats"].empty), ([2], True))
         self.assertTrue(charts.calls_of(found, charts.only(frames, ~frames["turns"]["logged"])["turns"])["calls"].empty)  # a turn without a log has no calls
@@ -386,8 +386,8 @@ class TestCalls(unittest.TestCase):
             charts.call_frames(later)
 
     def test_every_kind_of_gap_is_listed_in_its_order_and_drawn_with_the_short_hops_standing_out(self):
-        hops = pandas.DataFrame([(0, "ByteQuay tools", "ByteQuay tools", "short hop", 3, 12.0), (1, "other shell commands", "ByteQuay tools", "short hop", 2, 42.0),
-                                 (1, "ByteQuay tools", "ByteQuay tools", "short hop", 4, 18.0), (0, "tests and builds", "ByteQuay tools", "long step", 1, 120.0)],
+        hops = pandas.DataFrame([(0, "Shifting tools", "Shifting tools", "short hop", 3, 12.0), (1, "other shell commands", "Shifting tools", "short hop", 2, 42.0),
+                                 (1, "Shifting tools", "Shifting tools", "short hop", 4, 18.0), (0, "tests and builds", "Shifting tools", "long step", 1, 120.0)],
                                 columns=["turn", "from", "to", "gap", "times", "seconds"])
         self.assertEqual(charts.gap_rows(hops), [("in one answer", 0, 0), ("short hop", 9, 72), ("long step", 1, 120)])  # a kind with no call is still there, as zero
         for mode, colors in charts.COLORS.items():
@@ -395,11 +395,11 @@ class TestCalls(unittest.TestCase):
         bars = charts.gaps_figure(hops, 600).data[0]
         self.assertEqual((list(bars.y), list(bars.x), list(bars.text)), (["in one answer", "short hop", "long step"], [0, 1.2, 2],
                                                                         ["0 calls · 0.0 min · 0.0% of turn time", "9 calls · 1.2 min · 12.0% of turn time", "1 calls · 2.0 min · 20.0% of turn time"]))
-        # The pairs with the most time in short hops: the two pairs of ByteQuay tools add up to more calls, and the shell to more time, which is what counts.
-        self.assertEqual(charts.hop_pairs_table(hops), [{"after": "other shell commands", "the call": "ByteQuay tools", "times": 2, "minutes": 0.7},
-                                                        {"after": "ByteQuay tools", "the call": "ByteQuay tools", "times": 7, "minutes": 0.5}])
-        tie = pandas.DataFrame([(0, "subagents", "ByteQuay tools", "short hop", 1, 5.0), (0, "ByteQuay tools", "subagents", "short hop", 1, 5.0)], columns=hops.columns)
-        self.assertEqual([row["after"] for row in charts.hop_pairs_table(tie)], ["ByteQuay tools", "subagents"])  # as much time each: by name
+        # The pairs with the most time in short hops: the two pairs of Shifting tools add up to more calls, and the shell to more time, which is what counts.
+        self.assertEqual(charts.hop_pairs_table(hops), [{"after": "other shell commands", "the call": "Shifting tools", "times": 2, "minutes": 0.7},
+                                                        {"after": "Shifting tools", "the call": "Shifting tools", "times": 7, "minutes": 0.5}])
+        tie = pandas.DataFrame([(0, "subagents", "Shifting tools", "short hop", 1, 5.0), (0, "Shifting tools", "subagents", "short hop", 1, 5.0)], columns=hops.columns)
+        self.assertEqual([row["after"] for row in charts.hop_pairs_table(tie)], ["Shifting tools", "subagents"])  # as much time each: by name
         self.assertEqual((len(charts.hop_pairs_table(hops, top=1)), charts.hop_pairs_table(hops, kind="long step")[0]["after"]), (1, "tests and builds"))
 
     def test_repeats_are_added_up_by_program_with_what_a_cache_could_have_answered_apart(self):

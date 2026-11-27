@@ -49,7 +49,8 @@ class TestWorkspaceConnector
         assertThat(process.waitFor(5, TimeUnit.SECONDS)).isTrue();
         assertThat(process.exitValue()).isZero();
         assertThat(new String(process.getInputStream().readAllBytes(), UTF_8))
-                .contains("com.bytequay.google." + profile, "profile/workspace-server/dist", "userinfo.email", "no-key", "installed-keytar").doesNotContain("must-not-inherit");
+                .contains("io.github.shifting-labs.shifting.google." + profile, "profile/workspace-server/dist", "userinfo.email", "no-key", "installed-keytar")
+                .doesNotContain("must-not-inherit");
         assertThat(Files.readString(entry)).isEqualTo(original);
         Files.writeString(entry, "console.log('unsupported')");
         Process unsupported = builder.start();
@@ -61,8 +62,8 @@ class TestWorkspaceConnector
     void resolvesDesktopCommandsWithoutPassingDesktopOrModelSecrets()
             throws Exception
     {
-        ProcessBuilder command = WorkspaceConnector.command(ImmutableList.of("sh", "-c", "printf '%s|%s|%s' \"$BYTEQUAY_DESKTOP_SESSION_TOKEN\" \"$OPENAI_API_KEY\" \"$PATH\""),
-                ImmutableMap.of("PATH", "/usr/bin:/bin", "BYTEQUAY_DESKTOP_SESSION_TOKEN", "desktop-secret", "OPENAI_API_KEY", "model-secret"));
+        ProcessBuilder command = WorkspaceConnector.command(ImmutableList.of("sh", "-c", "printf '%s|%s|%s' \"$SHIFTING_DESKTOP_SESSION_TOKEN\" \"$OPENAI_API_KEY\" \"$PATH\""),
+                ImmutableMap.of("PATH", "/usr/bin:/bin", "SHIFTING_DESKTOP_SESSION_TOKEN", "desktop-secret", "OPENAI_API_KEY", "model-secret"));
         assertThat(command.command().getFirst()).startsWith("/");
         Process process = command.start();
         assertThat(process.waitFor(2, TimeUnit.SECONDS)).isTrue();

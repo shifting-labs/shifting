@@ -39,9 +39,9 @@ class TestGitHubPullRequestIdentity
 {
     private static final RepoRef BASE = RepoRef.of("acme", "project");
     private static final RepoRef HEAD = RepoRef.of("alice", "project");
-    private static final String BRANCH = "bytequay/task/test";
+    private static final String BRANCH = "shifting/task/test";
     private static final String SHA = "a".repeat(40);
-    private static final String FIRST_PAGE = "https://api.github.test/repos/acme/project/pulls?state=all&head=alice%3Abytequay%2Ftask%2Ftest&per_page=100&page=1";
+    private static final String FIRST_PAGE = "https://api.github.test/repos/acme/project/pulls?state=all&head=alice%3Ashifting%2Ftask%2Ftest&per_page=100&page=1";
 
     private final GitHubPullRequestReadClient client = new GitHubPullRequestReadClient(restClient, graphQlClient);
 

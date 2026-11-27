@@ -17,7 +17,7 @@ import { buildBrowserFixture, deadline, type ScenarioResult } from '../fixtures/
 let fixture: Awaited<ReturnType<typeof buildBrowserFixture>>;
 beforeAll(async () => {
   fixture = await buildBrowserFixture({
-    prefix: 'bytequay-composer-performance-', entry: 'src/agents/fixtures/composerPerformanceBrowser.tsx',
+    prefix: 'shifting-composer-performance-', entry: 'src/agents/fixtures/composerPerformanceBrowser.tsx',
     global: 'ComposerPerformanceTests', styles: true, width: 900, height: 700,
   });
 }, deadline(45_000));

@@ -1,6 +1,6 @@
 # Jira authentication broker
 
-Standalone Node 24 service for ByteQuay's single Atlassian OAuth 2.0 (3LO)
+Standalone Node 24 service for Shifting's single Atlassian OAuth 2.0 (3LO)
 integration. It holds the application secret and rotating refresh tokens;
 the desktop backend receives short-lived access tokens. There are no npm
 dependencies, Jira request proxies, webhooks, or tenant-write endpoints.
@@ -15,7 +15,7 @@ Enable sharing for distribution. Configure the callback to exactly
 `https://YOUR-BROKER-HOST/oauth/callback` and enable the scopes listed below.
 Add the User Identity API's `read:me` permission so the service can bind each
 authorization to its actual Atlassian account. Register this application once
-for ByteQuay; individual desktop users sign in and consent to that application.
+for Shifting; individual desktop users sign in and consent to that application.
 An administrator may need to approve the app for a customer's site.
 
 Provide these environment variables through the deployment's secret store:
@@ -23,7 +23,7 @@ Provide these environment variables through the deployment's secret store:
 | Variable | Value |
 | --- | --- |
 | `ATLASSIAN_CLIENT_ID` | The integration's client ID |
-| `ATLASSIAN_CLIENT_SECRET` | The integration's secret, never shipped in ByteQuay |
+| `ATLASSIAN_CLIENT_SECRET` | The integration's secret, never shipped in Shifting |
 | `JIRA_AUTH_PUBLIC_URL` | HTTPS origin, such as `https://jira-auth.example.com`, with no path |
 | `JIRA_AUTH_ENCRYPTION_KEY` | Base64-encoded random 32-byte key; generate with `openssl rand -base64 32` |
 | `JIRA_AUTH_DATA_DIR` | Persistent private directory outside the checkout |
@@ -70,7 +70,7 @@ The Dockerfile runs the dependency-free service as a non-root user. Build from
 the repository root:
 
 ```bash
-docker build -t bytequay-jira-auth services/jira-auth
+docker build -t shifting-jira-auth services/jira-auth
 ```
 
 Supply the variables above through the host's secret manager. On a single
@@ -82,13 +82,13 @@ an operator-provided bind mount needs matching ownership. Run only one replica.
 For a reverse proxy running on the same host:
 
 ```bash
-docker run --detach --name bytequay-jira-auth --restart unless-stopped \
+docker run --detach --name shifting-jira-auth --restart unless-stopped \
   --stop-timeout 60 \
-  --env-file /srv/bytequay/jira-auth.env \
-  --mount type=volume,source=bytequay-jira-auth,target=/data \
+  --env-file /srv/shifting/jira-auth.env \
+  --mount type=volume,source=shifting-jira-auth,target=/data \
   --publish 127.0.0.1:8080:8080 \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
-  bytequay-jira-auth
+  shifting-jira-auth
 ```
 
 The public hostname must resolve to the TLS proxy and match
@@ -102,7 +102,7 @@ jira-auth.example.com {
 }
 ```
 
-The domain above is a placeholder, not an existing ByteQuay service. Keep
+The domain above is a placeholder, not an existing Shifting service. Keep
 request/access logging disabled for these paths, including proxy error logging
 that might include callback query strings. Only the proxy should reach port
 8080; setting a header does not authenticate a publicly exposed backend.
@@ -117,15 +117,15 @@ Set the public service origin when building the Electron app:
 
 ```bash
 cd frontend
-BYTEQUAY_JIRA_AUTH_URL=https://jira-auth.example.com npm run package
+SHIFTING_JIRA_AUTH_URL=https://jira-auth.example.com npm run package
 ```
 
 The URL is public configuration. OAuth client secrets and refresh tokens must
 never be build variables for the desktop. GitHub release builds use the
-repository variable `BYTEQUAY_JIRA_AUTH_URL`; configure it after the service is
+repository variable `SHIFTING_JIRA_AUTH_URL`; configure it after the service is
 deployed. A runtime variable of the same name overrides the packaged origin.
 For a separately launched development backend, set that variable on the JVM
-process (Spring property `bytequay.jira.auth-url`).
+process (Spring property `shifting.jira.auth-url`).
 
 Without an origin, the desktop reports sign-in as unavailable. Settings does
 not ask ordinary users to enter a broker URL. Existing connections retain their
@@ -134,20 +134,20 @@ new-connection configuration.
 
 ## Desktop contract
 
-Call `/v1/*` from ByteQuay's backend. Requests carrying browser `Origin` or
+Call `/v1/*` from Shifting's backend. Requests carrying browser `Origin` or
 `Sec-Fetch-Site` headers are rejected. JSON requests use
 `Content-Type: application/json`; responses have `Cache-Control: no-store`.
 
 1. `POST /v1/connections` with `{}` returns HTTP 201:
    `{ id, pairingToken, pairingCode, authorizationUrl }`.
    Store the bearer pairing token in the desktop's protected credential store.
-   Show the eight-character pairing code in ByteQuay, and open the URL in the
+   Show the eight-character pairing code in Shifting, and open the URL in the
    user's browser. Never put the pairing token/code into a URL.
 2. The user enters that code on the broker page, then grants access on
    Atlassian. The ten-minute, one-use state is bound to this connection and an
    HttpOnly, SameSite=Lax, Secure browser cookie. A copied consent link alone
    cannot finish pairing. Users should enter only the code shown by their own
-   ByteQuay application, never a code sent by someone else.
+   Shifting application, never a code sent by someone else.
 3. `GET /v1/connections/{id}` with `Authorization: Bearer PAIRING_TOKEN`
    returns `{ id, state, sites, account, error? }`. State is `pending`,
    `connected`, or `error`. Account is null while pending, including during
@@ -170,7 +170,7 @@ Call `/v1/*` from ByteQuay's backend. Requests carrying browser `Origin` or
    and credential, but retains saved issue context and task links. Retained
    context does not authorize further Jira requests.
    Already-issued access tokens can remain valid until expiry. To revoke the
-   Atlassian grant itself, the user can remove ByteQuay in their Atlassian
+   Atlassian grant itself, the user can remove Shifting in their Atlassian
    account's Connected apps settings; this endpoint does not claim remote
    grant revocation.
 
@@ -193,7 +193,7 @@ not interpret a connected state with an error as successful reauthorization.
 
 Account identity and tokens are not deduplicated across desktop pairing
 credentials. In particular, two grants belonging to the same Atlassian account
-may authorize different sites. Local ByteQuay connection management identifies
+may authorize different sites. Local Shifting connection management identifies
 equivalent account/site sets without copying, merging or revoking their grants.
 
 Non-success API responses are `{ code, error }`. HTTP 400 means malformed

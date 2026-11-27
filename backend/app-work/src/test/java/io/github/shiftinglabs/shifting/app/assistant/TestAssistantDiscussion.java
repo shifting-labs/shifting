@@ -131,7 +131,7 @@ class TestAssistantDiscussion
         JsonNode read = mapper.valueToTree(discussions.read(REF, 0).body());
         discussions.read(REF, 0);
 
-        assertThat(read.path("note").asText()).isEqualTo("Newer activity is not in this copy yet; ByteQuay is reading it again");
+        assertThat(read.path("note").asText()).isEqualTo("Newer activity is not in this copy yet; Shifting is reading it again");
         assertThat(read.path("entries")).hasSize(1);
         // The answer never waits for the host: the refresh is queued, once while it runs.
         verify(service, never()).warmDetail(anyString(), anyInt(), any());
@@ -151,7 +151,7 @@ class TestAssistantDiscussion
 
         JsonNode read = mapper.valueToTree(discussions.read(REF, 0).body());
 
-        assertThat(read.path("note").asText()).isEqualTo("ByteQuay has not read this pull request's discussion yet; it is reading it now");
+        assertThat(read.path("note").asText()).isEqualTo("Shifting has not read this pull request's discussion yet; it is reading it now");
         assertThat(read.has("entries")).isFalse();
         assertThat(queued).hasSize(1);
     }

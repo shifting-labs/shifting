@@ -21,7 +21,7 @@ import static java.util.Objects.requireNonNull;
  * One provider's implementations of every remote hosting port, for the servers of that provider from {@code since} on.
  *
  * @param since the oldest server release these implementations need; empty serves any release, including one not yet known
- * @param capabilities what ByteQuay supports through these implementations beyond the shared ports
+ * @param capabilities what Shifting supports through these implementations beyond the shared ports
  */
 public record HostingIntegration(
         HostingProvider provider,

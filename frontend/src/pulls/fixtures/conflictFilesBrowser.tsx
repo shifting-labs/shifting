@@ -117,7 +117,7 @@ export async function run(): Promise<string> {
     assert(turns[1].taskId === 'new-task' && turns[1].message.includes('- src/A.java\n- src/B.java\n'), 'The new task gets the request');
     assert(host.querySelector('.merge-box__launch') === null && host.textContent?.includes('Sent to the developer') === true, 'The choice folds once sent');
 
-    // Someone else's PR without a developer task: ByteQuay never pushes to their branch, so the row says so.
+    // Someone else's PR without a developer task: Shifting never pushes to their branch, so the row says so.
     render(11, { workspaceId: 'ws', developerTask: null, authored: false });
     await settle();
     const fixButton = [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Fix conflicts');

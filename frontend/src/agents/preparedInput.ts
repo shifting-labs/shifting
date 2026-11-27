@@ -15,7 +15,7 @@ import { useEffect, useRef } from 'react';
 import type { AgentAttachmentDto } from '../types';
 
 const pending = new Map<string, { text: string; attachments: AgentAttachmentDto[] }>();
-const CHANGED = 'bytequay:prepared-agent-input';
+const CHANGED = 'shifting:prepared-agent-input';
 
 /** Local draft handoff only. The existing composer retains its explicit Send/Queue/Steer actions. */
 export function prepareAgentInput(taskId: string, text: string, attachments: AgentAttachmentDto[] = []): void {

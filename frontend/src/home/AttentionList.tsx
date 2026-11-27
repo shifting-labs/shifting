@@ -55,12 +55,12 @@ const MENU_ROW = 34;
 const FILTERS: AttentionFilter[] = ['all', 'pr', 'issue', 'jira', 'task'];
 /** Home lists only what others ask of you; tickets and tasks, being your own work, are in My work. */
 const HOME_FILTERS: AttentionFilter[] = ['all', 'pr', 'issue'];
-const OPEN_ONLY_KEY = 'bytequay.attention.openOnly';
+const OPEN_ONLY_KEY = 'shifting.attention.openOnly';
 const MY_PR_PREVIEW_LIMIT = 2;
 const MORE_STEP = 10;
 /** A look away shorter than this keeps the visit, so a glance at another window does not clear what is new. */
 const AWAY_MS = 60_000;
-const LOOKED_KEY = 'bytequay.attention.looked.';
+const LOOKED_KEY = 'shifting.attention.looked.';
 
 function loadOpenOnly(): boolean {
   try { return window.localStorage.getItem(OPEN_ONLY_KEY) === 'true'; } catch { return false; }

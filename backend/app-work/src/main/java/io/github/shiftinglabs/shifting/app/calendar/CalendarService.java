@@ -67,7 +67,7 @@ import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.groupingBy;
 
 /**
- * Any span of days as the Calendar page shows it, read from what ByteQuay already keeps: what the user finished, what other people
+ * Any span of days as the Calendar page shows it, read from what Shifting already keeps: what the user finished, what other people
  * did on the user's own changes, and a past day's recap. Only today asks the host again, so today counts what Done counted.
  */
 @Service

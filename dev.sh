@@ -97,7 +97,7 @@ wait_for_backend() {
       port="$(<"$backend_runtime_dir/port")"
       if [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( port <= 65535 )); then
         if response="$(curl -fsS --noproxy '*' --max-time 1 "http://127.0.0.1:$port/hello" 2>/dev/null)" \
-            && [[ "$response" == "ByteQuay-backend ok" ]]; then
+            && [[ "$response" == "Shifting-backend ok" ]]; then
           backend_port="$port"
           return 0
         fi
@@ -120,20 +120,20 @@ if ! command -v npm >/dev/null 2>&1; then
   exit 1
 fi
 
-SESSION_DIRECTORY="$HOME/Library/Application Support/ByteQuay"
+SESSION_DIRECTORY="$HOME/Library/Application Support/Shifting"
 SESSION_TOKEN_FILE="$SESSION_DIRECTORY/desktop-session-token"
-session_token="${BYTEQUAY_DESKTOP_SESSION_TOKEN:-}"
+session_token="${SHIFTING_DESKTOP_SESSION_TOKEN:-}"
 if [[ -z "$session_token" ]]; then
   session_token="$(/usr/bin/uuidgen | tr -d '-')$(/usr/bin/uuidgen | tr -d '-')"
 fi
-export BYTEQUAY_DESKTOP_SESSION_TOKEN="$session_token"
+export SHIFTING_DESKTOP_SESSION_TOKEN="$session_token"
 
 if [[ ! -d "$ROOT/frontend/node_modules" ]]; then
   echo "[dev] frontend/node_modules missing — running 'npm install' first..."
   ( cd "$ROOT/frontend" && npm install )
 fi
 
-export BYTEQUAY_IDE_HOME="$ROOT/frontend/vendor/ide"
+export SHIFTING_IDE_HOME="$ROOT/frontend/vendor/ide"
 
 echo "[dev] building backend..."
 # Keep compilation outside the readiness timeout and show Maven's progress.
@@ -168,14 +168,14 @@ echo "[dev] starting backend (Spring Boot prefers :9527, then an available OS-as
 JVM_ARGS=(--enable-native-access=ALL-UNNAMED -Xmx2000m -Xms64m -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=128m -XX:+ExitOnOutOfMemoryError
     -XX:G1PeriodicGCInterval=60000 -XX:-G1PeriodicGCInvokesConcurrent -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:GCTimeRatio=4 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1)
 if [[ "$reset_data" == true ]]; then
-  JVM_ARGS+=(-Dbytequay.dev.reset-data=true)
+  JVM_ARGS+=(-Dshifting.dev.reset-data=true)
 fi
 # Maven replaces the target JAR during later builds. Keep the running JVM's
 # lazy-loaded classes on an unchanged copy until this dev session exits.
 backend_runtime_dir="$(mktemp -d "${TMPDIR:-/tmp}/shifting-backend.XXXXXX")" || exit 1
 ( cd "$ROOT/backend" \
     && cp app/target/shifting-backend.jar "$backend_runtime_dir/shifting-backend.jar" \
-    && BYTEQUAY_BACKEND_PORT_FILE="$backend_runtime_dir/port" exec /usr/bin/perl -MPOSIX -e \
+    && SHIFTING_BACKEND_PORT_FILE="$backend_runtime_dir/port" exec /usr/bin/perl -MPOSIX -e \
         '$SIG{$_} = "DEFAULT" for qw(INT QUIT); setsid; exec @ARGV or die "$ARGV[0]: $!\n"' \
         java "${JVM_ARGS[@]}" -jar "$backend_runtime_dir/shifting-backend.jar" ) &
 backend_pid=$!
@@ -187,7 +187,7 @@ fi
 mkdir -p "$SESSION_DIRECTORY" || exit 1
 (umask 077 && printf '%s\n' "$session_token" > "$SESSION_TOKEN_FILE") || exit 1
 chmod 600 "$SESSION_TOKEN_FILE" || exit 1
-export BYTEQUAY_BACKEND_PORT="$backend_port"
+export SHIFTING_BACKEND_PORT="$backend_port"
 echo "[dev] backend ready at http://127.0.0.1:$backend_port"
 
 echo "[dev] starting frontend (Electron + Vite)..."

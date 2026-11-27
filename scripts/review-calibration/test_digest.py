@@ -35,13 +35,13 @@ def turn(day, seconds, logged=True, task="aaaa-1111", model="gpt-6-astra", effor
             "approvals": [{"kind": kind, "outcome": outcome, "seconds": length} for kind, outcome, length in approvals], "notices": notices or {}}
 
 
-# The week before: one turn with a log and one that only ByteQuay recorded. This week: three turns with a log, one of them unknown to ByteQuay.
+# The week before: one turn with a log and one that only Shifting recorded. This week: three turns with a log, one of them unknown to Shifting.
 TURNS = [
     turn(2, 600, tokens=(1000, 400, 10), groups={"model silent": 400, "tests and builds": 150, "waiting for you": 50},
          after={"at the start of a turn": (100, 1), "after tests and builds": (300, 2)}, programs={"maven": (150, 1)}, long_runs=[("maven", 150)],
          approvals=[("command", "expired", 50)], notices={"retry": 2}),
     turn(3, 300, logged=False, task="cccc-3333", model="opus", effort="high", tokens=(3000, 3000, 30), cost=2.0),
-    turn(9, 300, tokens=(2000, 1500, 20), groups={"model silent": 240, "ByteQuay tools": 60}, after={"at the start of a turn": (40, 1), "after ByteQuay tools": (200, 10)}),
+    turn(9, 300, tokens=(2000, 1500, 20), groups={"model silent": 240, "Shifting tools": 60}, after={"at the start of a turn": (40, 1), "after Shifting tools": (200, 10)}),
     turn(10, 960, tokens=(6000, 4500, 60), groups={"model silent": 480, "other shell commands": 480}, after={"at the start of a turn": (60, 1), "after other shell commands": (420, 4)},
          programs={"git": (480, 12)}, long_runs=[("git", 60), ("git", 40)], notices={"rate limit: allowed warning": 3, "rate limit: rejected": 1, "retry": 1}),
     turn(14, 100, task="bbbb-2222", model=None, groups={"model silent": 90, "reading and searching files": 10}, after={"at the start of a turn": (90, 1)}),
@@ -74,7 +74,7 @@ class TestReport(unittest.TestCase):
     def test_week_report_sets_these_days_against_the_seven_before(self):
         text, last = digest.report(TABLE, REVIEWS, [], "week", zone=timezone.utc)
         self.assertEqual(last, date(2026, 1, 14))  # saved on the 15th, so the 14th is the last day that had ended
-        self.assertEqual(text.splitlines()[:5], ["# ByteQuay lab report: 8 Jan to 14 Jan 2026", "",
+        self.assertEqual(text.splitlines()[:5], ["# Shifting lab report: 8 Jan to 14 Jan 2026", "",
                                                  "Against the 7 days before. From the tables saved 2026-01-15 03:00. Days are in your own time zone.", "",
                                                  "Before, 1 of 2 turns have a log. How the time was spent, long commands, questions and notices are known for those turns only."])
         self.assertEqual(rows(text, "## What changed"), {
@@ -96,11 +96,11 @@ class TestReport(unittest.TestCase):
     def test_time_is_ranked_by_what_took_the_most_with_its_share_before(self):
         text = report()
         found = rows(text, "## Where the time went")
-        self.assertEqual(list(found), ["", "Tool, other shell commands", "Model, after other shell commands", "Model, after ByteQuay tools", "Model, at the start of a turn",
-                                       "Tool, ByteQuay tools", "Tool, reading and searching files"])
+        self.assertEqual(list(found), ["", "Tool, other shell commands", "Model, after other shell commands", "Model, after Shifting tools", "Model, at the start of a turn",
+                                       "Tool, Shifting tools", "Tool, reading and searching files"])
         self.assertEqual(found[""], ["Time", "Share", "Share before", "Times", "Each"])
         self.assertEqual(found["Tool, other shell commands"], ["8.0 min", "35%", "-", "", ""])  # nothing like it the week before; a tool wait has no count
-        self.assertEqual(found["Model, after ByteQuay tools"], ["3.3 min", "15%", "-", "10", "20 s"])
+        self.assertEqual(found["Model, after Shifting tools"], ["3.3 min", "15%", "-", "10", "20 s"])
         self.assertEqual(found["Model, at the start of a turn"], ["3.2 min", "14%", "17%", "3", "63 s"])
         self.assertIn("\nShell time by program: git 8 min in 12 runs.\n", text)
         with_question = rows(report(ending=date(2026, 1, 7)), "## Where the time went")
@@ -116,11 +116,11 @@ class TestReport(unittest.TestCase):
         self.assertEqual(found, {"": ["Turns", "Turns before", "Typical turn", "Completed", "Typical tokens in"], "gpt-6-astra · max": ["2", "1", "10.5 min", "100%", "4.0 K"]})
         before = rows(report(ending=date(2026, 1, 7)), "## Models and effort")
         self.assertEqual((before["gpt-6-astra · max"], before["opus · high"]), (["1", "0", "10.0 min", "100%", "1.0 K"], ["1", "0", "5.0 min", "100%", "3.0 K"]))
-        self.assertIn("ByteQuay's records hold no turn for these days.", report(ending=date(2026, 1, 30)))
+        self.assertIn("Shifting's records hold no turn for these days.", report(ending=date(2026, 1, 30)))
 
     def test_day_report_sets_one_day_against_the_day_before(self):
         text = report(kind="day", ending=date(2026, 1, 10))
-        self.assertEqual(text.splitlines()[:3], ["# ByteQuay lab report: 10 Jan 2026", "", "Against the day before. From the tables saved 2026-01-15 03:00. Days are in your own time zone."])
+        self.assertEqual(text.splitlines()[:3], ["# Shifting lab report: 10 Jan 2026", "", "Against the day before. From the tables saved 2026-01-15 03:00. Days are in your own time zone."])
         found = rows(text, "## What changed")
         self.assertEqual((found["Agent time"], found["Turns"], found["Typical turn"]), (["0.1 h", "0.3 h", "+220%"], ["1", "1", "same"], ["5.0 min", "16.0 min", "+220%"]))
 
@@ -139,7 +139,7 @@ class TestReport(unittest.TestCase):
         text = report(logs_only)
         self.assertIn("\nModel, effort, tokens and cost were not saved: the database is not there.\n", text)
         self.assertEqual((rows(text, "## What changed")["Tokens in"], rows(text, "## What changed")["Recorded cost"]), (["-", "-", ""], ["-", "-", ""]))
-        self.assertIn("ByteQuay's records hold no turn for these days.", text)
+        self.assertIn("Shifting's records hold no turn for these days.", text)
         for reviews, said in [(None, f"No reviews are saved yet. Save them with {SAVE}"), ({}, f"The saved reviews could not be read and are left out. Save them again with {SAVE}"),
                               ({**REVIEWS, "findings": [{"run": 7, "state": "open", "severity": None}]}, f"The saved reviews could not be read and are left out. Save them again with {SAVE}")]:
             text = report(reviews=reviews)
@@ -218,7 +218,7 @@ class TestFair(unittest.TestCase):
         self.assertEqual(rows(report(turns={**TABLE, "turns": made}, reviews=None), "## What changed")["Turns completed"][1], "50%")
         self.assertEqual(digest.measures(digest.charts.frames({**TABLE, "turns": made}), None)["Turns completed"].value(), 50.0)
 
-    def test_what_changed_in_bytequay_names_new_setups_and_the_commits_by_where_they_landed(self):
+    def test_what_changed_in_shifting_names_new_setups_and_the_commits_by_where_they_landed(self):
         made = [{**turn(day, 600, task=f"t-{day}"), "setup": setup}
                 for day, setup in ((2, "aaaaaaaa-11111111"), (9, "aaaaaaaa-11111111"), (10, "bbbbbbbb-11111111"), (11, "bbbbbbbb-22222222"), (12, None))]
         codex = "backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/codex/CodexCliDriver.java"
@@ -227,11 +227,11 @@ class TestFair(unittest.TestCase):
         asked = []
         text = report(turns={**TABLE, "turns": made}, reviews=None, commits=lambda first, last: asked.append((first, last)) or found)
         self.assertEqual(asked, [(date(2026, 1, 8), date(2026, 1, 14))])
-        self.assertEqual(text.split("## What changed in ByteQuay\n\n", 1)[1].split("\n\n", 1)[0].splitlines(), [
+        self.assertEqual(text.split("## What changed in Shifting\n\n", 1)[1].split("\n\n", 1)[0].splitlines(), [
             # each half is set against every setup that ran before, also in the days before these
             "- Setups that first ran these days: `bbbbbbbb-11111111` (new instructions, 1 turn), `bbbbbbbb-22222222` (new tools, 1 turn).",
             "- 3 commits reached the agent code these days:", '  - the Codex lane: 3, the latest "Retry rate limits"', '  - reviews: 1, the latest "Shorter review rules"'])
-        self.assertEqual(report().split("## What changed in ByteQuay\n\n", 1)[1].split("\n\n", 1)[0].splitlines(),
+        self.assertEqual(report().split("## What changed in Shifting\n\n", 1)[1].split("\n\n", 1)[0].splitlines(),
                          ["- No saved turn names its setup yet.", "- The commits to the agent code were not read."])
         self.assertIn("\n- No commit reached the agent code these days.\n", report(commits=lambda first, last: []))
 
@@ -259,7 +259,7 @@ class TestNotedChanges(unittest.TestCase):
             "": ["7 days before (2 turns)", "6 days since (3 turns)", "Change", "Clear?"],
             "Typical turn": ["7.5 min", "5.0 min", "-33%", few], "Turns completed": ["100%", "100%", "same", few],
             "The model is working": ["67%", "60%", "-7 points", few], "Waiting for a tool to finish": ["25%", "40%", "+15 points", few], "Waiting for you": ["8%", "0%", "-8 points", few],
-            "Model time after a ByteQuay tool call": ["-", "20 s", "", few], "Model time at the start of a turn": ["100 s", "63 s", "-37%", few],
+            "Model time after a Shifting tool call": ["-", "20 s", "", few], "Model time at the start of a turn": ["100 s", "63 s", "-37%", few],
             "Long command minutes in an agent hour": ["15.0 min", "4.4 min", "-71%", few], "Questions to you in an agent hour": ["6.0", "0.0", "-100%", few],
             "Typical tokens in a turn": ["2.0 K", "4.0 K", "+100%", few], "Share of review runs asked again": ["100%", "50%", "-50 points", few]})
         self.assertNotIn("None in the last", text)
@@ -330,7 +330,7 @@ class TestCommandLine(unittest.TestCase):
         self.assertEqual(week.stdout, kept.read_text() + f"\nSaved to {kept}\n")
         self.assertEqual(kept.read_text(), report(commits=explain.commits))  # with the commits git gives for those days
         day = self.script("--day", "--ending", "2026-01-10")
-        self.assertEqual((day.returncode, day.stdout.splitlines()[0]), (0, "# ByteQuay lab report: 10 Jan 2026"))
+        self.assertEqual((day.returncode, day.stdout.splitlines()[0]), (0, "# Shifting lab report: 10 Jan 2026"))
         self.assertEqual(sorted(path.name for path in (self.folder / "reports").iterdir()), ["day-2026-01-10.md", "week-2026-01-14.md"])  # no half-written file is left
         self.assertEqual(self.script("--week", "--ending", "2026-01-14").stdout, week.stdout)
 
@@ -395,7 +395,7 @@ class TestPage(unittest.TestCase):
         self.save("reviews.json", json.dumps(REVIEWS))
         page = self.page()
         self.assertEqual((list(page.exception), [note.value for note in page.warning]), ([], []))
-        self.assertTrue(page.subheader[0].value.startswith("ByteQuay lab report: "), page.subheader[0].value)
+        self.assertTrue(page.subheader[0].value.startswith("Shifting lab report: "), page.subheader[0].value)
         body = page.markdown[0].value
         self.assertIn("Against the 7 days before.", body)
         self.assertIn("\n## Why it moved\n", body)

@@ -82,7 +82,7 @@ final class GitLabPermissionReader
                     "The required api permission is granted. Access to each project still depends on this account's membership and server policy.");
         }
         return new HostingPermissions(MISSING, granted, "GitLab granted " + (granted.isEmpty() ? "no permissions" : String.join(", ", granted)) +
-                "; ByteQuay requires api. Reconnect and authorize api, or use a personal access token with api selected.");
+                "; Shifting requires api. Reconnect and authorize api, or use a personal access token with api selected.");
     }
 
     private static HostingPermissions unavailable(String detail)

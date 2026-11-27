@@ -970,7 +970,7 @@ class TestReviewTools
                 "review_reply",
                 "review_withdraw_finding",
                 "review_finish");
-        try (InputStream resource = ReviewPrompts.class.getResourceAsStream("/agent-skills/bytequay-review.md")) {
+        try (InputStream resource = ReviewPrompts.class.getResourceAsStream("/agent-skills/shifting-review.md")) {
             assertThat(resource).isNotNull();
             String policy = new String(resource.readAllBytes(), UTF_8).strip();
             assertThat(policy).isNotBlank();
@@ -997,7 +997,7 @@ class TestReviewTools
         assertThat(finish.description()).contains("at most 8 refs", "SUPPORTED must include every ref cited by its saved finding");
         Tool finding = bridge.tools().stream().filter(tool -> tool.name().equals("review_save_finding")).findFirst().orElseThrow();
         assertThat(finding.description()).contains("Polish before saving", "Retain full reproduction code, commands and output in captured evidence",
-                "Put the example in walkthrough, which the user reads in ByteQuay and is never posted");
+                "Put the example in walkthrough, which the user reads in Shifting and is never posted");
         assertThat(finding.description()).contains("A Question: title, without severity, is the last resort", "select at most 20 final comments in review_finish");
         assertThat(finding.description()).contains("at most 8 decisive evidence entries", "reuse their refs in this candidate's SUPPORTED assessment");
         assertContextToolSchema();
@@ -2113,7 +2113,7 @@ class TestReviewTools
         assertThat(result.path("contentHash").asText()).isEqualTo(read.contentHash());
         ReviewEvidence evidence = store.findRun(RUN_ID).orElseThrow().evidence().get(result.path("evidenceRef").asText());
         assertThat(evidence.excerpt()).isEqualTo(excerpt);
-        assertThat(evidence.provenance()).contains("BYTEQUAY_READ", read.provenance());
+        assertThat(evidence.provenance()).contains("SHIFTING_READ", read.provenance());
         assertThat(store.runUpdates()).isEqualTo(writes + 1);
     }
 
@@ -3009,7 +3009,7 @@ class TestReviewTools
         return check.buildOrThrow();
     }
 
-    /** What ByteQuay mirrors for a Maven command of the agent: the commit and local paths it started on. */
+    /** What Shifting mirrors for a Maven command of the agent: the commit and local paths it started on. */
     private static LocalRun localRun(AgentEventEnvelope command, String headSha, String... localPaths)
     {
         return LocalRun.mirrored("run-" + command.eventId(), TASK_ID, WORKSPACE_ID, 1, Optional.of("TestWidget"), Optional.empty(), "mvn -Dtest=TestWidget test",
@@ -3021,7 +3021,7 @@ class TestReviewTools
     void theAssignmentNamesAPrivateMavenRepositoryForTheReviewedHead()
     {
         JsonNode repository = call("review_get_context", ImmutableMap.of("kind", "assignment")).path("mavenRepository");
-        assertThat(repository.path("local").asText()).endsWith("/bytequay-review-m2/" + REVIEW_ID + "/" + HEAD_SHA.substring(0, 12));
+        assertThat(repository.path("local").asText()).endsWith("/shifting-review-m2/" + REVIEW_ID + "/" + HEAD_SHA.substring(0, 12));
         assertThat(repository.path("sharedTail").asText()).endsWith("/.m2/repository");
         assertThat(call("review_get_context", ImmutableMap.of("kind", "scope")).at("/assignment/mavenRepository")).isEqualTo(repository);
     }

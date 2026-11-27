@@ -109,7 +109,7 @@ export async function openReviewComment(runtime: IdeRuntime, target: ReviewComme
     || runtime.saves.isDirty(local);
   const historical = revision !== null && (revision !== files?.revision || dirty);
   const resource = historical
-    ? runtime.workspace.with({ scheme: 'bytequay-git', authority: '', path: '/' + target.path, query: JSON.stringify({ revision }) })
+    ? runtime.workspace.with({ scheme: 'shifting-git', authority: '', path: '/' + target.path, query: JSON.stringify({ revision }) })
     : local;
   const selection = target.end === null ? undefined : new runtime.api.Range((target.start ?? target.end) - 1, 0, target.end - 1, 0);
   const editor = await runtime.api.window.showTextDocument(runtime.api.Uri.parse(resource.toString()), { preview: false, selection });

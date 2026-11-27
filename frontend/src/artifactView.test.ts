@@ -68,7 +68,7 @@ it('reopens a page after Electron clears its destroyed web contents, and tolerat
   expect(desktop.removeChildView).toHaveBeenCalledOnce();
   await artifacts.show(target, bounds);
   expect(desktop.contents).toHaveLength(2);
-  expect(desktop.contents[1].loadURL).toHaveBeenCalledWith('bytequay-artifact://artifact/workspace/');
+  expect(desktop.contents[1].loadURL).toHaveBeenCalledWith('shifting-artifact://artifact/workspace/');
   desktop.contents[1].close();
   expect(() => artifacts.releaseWindow()).not.toThrow();
 });
@@ -126,9 +126,9 @@ it('takes the page the reader moved to while a requested page loaded', async () 
   const loading = artifacts.show({ ...target, pageId: 'another-page' }, bounds);
   await vi.waitFor(() => expect(contents.executeJavaScript).toHaveBeenCalledOnce());
   // The reader shows the requested page, then the user picks the first one again before the load settles.
-  contents.emit('did-navigate-in-page', {}, 'bytequay-artifact://artifact/workspace/#page', true);
+  contents.emit('did-navigate-in-page', {}, 'shifting-artifact://artifact/workspace/#page', true);
   expect(window.webContents.send).not.toHaveBeenCalled();
-  vi.mocked(contents.getURL).mockReturnValue('bytequay-artifact://artifact/workspace/#page');
+  vi.mocked(contents.getURL).mockReturnValue('shifting-artifact://artifact/workspace/#page');
   finishLoad();
   await loading;
   await vi.waitFor(() => expect(window.webContents.send).toHaveBeenCalledWith('artifacts:reading', { workspaceId: 'workspace', artifactId: 'artifact', pageId: 'page' }));

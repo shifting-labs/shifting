@@ -249,7 +249,7 @@ class TestAssistantShow
         assertRefused(show(message("open #1"), "{\"op\":\"open\",\"ref\":\"pr:owner/repository#1\",\"words\":\"open #1\"}"), "That isn't on screen", "open #1");
         // Handed out earlier today, but no longer in any store.
         assertRefused(show(message("open the work item"), "{\"op\":\"open\",\"ref\":\"work:w22\",\"words\":\"open the work item\"}"),
-                "That isn't in ByteQuay any more", "open the work item");
+                "That isn't in Shifting any more", "open the work item");
 
         assertThat(error(show(message(), "{\"op\":\"open\",\"ref\":\"" + PULL + "\",\"page\":\"home\",\"words\":\"waiting\"}")))
                 .isEqualTo("open takes a ref or a page");

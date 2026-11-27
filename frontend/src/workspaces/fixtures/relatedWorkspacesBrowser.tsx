@@ -58,13 +58,13 @@ export function mount() {
   const root = createRoot(host);
   flushSync(() => root.render(<main className="setw-page" style={{ flex: 1 }}><h1>Repository</h1><RelatedWorkspaceSettings workspace={repository} /></main>));
   return { host, reject: (value: boolean) => { reject = value; },
-    missingCheckout: () => { links = [{ workspaceId: 'iceberg', kind: 'DEPENDENCY', backportByDefault: false, guidance: 'Keep this', unavailableReason: 'Managed checkout missing' }]; window.dispatchEvent(new Event('bytequay:relationships-changed')); },
-    unavailable: () => { links = [{ workspaceId: 'missing', kind: 'FORK', backportByDefault: false, guidance: 'Saved guidance' }]; window.dispatchEvent(new Event('bytequay:relationships-changed')); },
+    missingCheckout: () => { links = [{ workspaceId: 'iceberg', kind: 'DEPENDENCY', backportByDefault: false, guidance: 'Keep this', unavailableReason: 'Managed checkout missing' }]; window.dispatchEvent(new Event('shifting:relationships-changed')); },
+    unavailable: () => { links = [{ workspaceId: 'missing', kind: 'FORK', backportByDefault: false, guidance: 'Saved guidance' }]; window.dispatchEvent(new Event('shifting:relationships-changed')); },
     downstream: () => {
       links = [];
       incoming = [{ workspaceId: 'iceberg', position: 'DOWNSTREAM', remote: null, unavailableReason: null }];
       line = [{ workspaceId: 'repo', parentWorkspaceId: null }, { workspaceId: 'iceberg', parentWorkspaceId: 'repo' }];
-      window.dispatchEvent(new Event('bytequay:relationships-changed'));
+      window.dispatchEvent(new Event('shifting:relationships-changed'));
     },
     close: () => { flushSync(() => root.unmount()); host.remove(); } };
 }

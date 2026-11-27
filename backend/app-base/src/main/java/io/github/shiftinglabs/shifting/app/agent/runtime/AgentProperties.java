@@ -22,7 +22,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
-@ConfigurationProperties("bytequay.agent")
+@ConfigurationProperties("shifting.agent")
 public record AgentProperties(
         Path runtimeRoot,
         Duration maximumTurnRuntime,

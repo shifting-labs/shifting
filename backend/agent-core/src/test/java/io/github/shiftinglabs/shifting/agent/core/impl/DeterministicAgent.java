@@ -210,13 +210,13 @@ final class DeterministicAgent
         return agent.opened();
     }
 
-    /** Each session's conversation, as ByteQuay saves it. */
+    /** Each session's conversation, as Shifting saves it. */
     List<AgentSessionRef> openedReferences()
     {
         return agent.sessions().stream().map(session -> SessionRefs.saved(laneId, session.reference())).collect(toImmutableList());
     }
 
-    /** The saved conversation the last session resumed, as ByteQuay saves it. */
+    /** The saved conversation the last session resumed, as Shifting saves it. */
     Optional<AgentSessionRef> resumed()
     {
         return resumed(agent.opened().getLast());

@@ -397,7 +397,7 @@ public class RelatedWorkspaceWork
 
     private static String message(Link link)
     {
-        return "ByteQuay related-work request: " + link.request().purpose() + "\n\n" + link.request().question()
+        return "Shifting related-work request: " + link.request().purpose() + "\n\n" + link.request().question()
                 + link.request().commit().map(commit -> "\n\nInvestigate exactly " + commit
                         + ". Do not switch to another revision. PR, CI and review-summary automation are off.").orElse("")
                 + "\n\nAnswer with the tested revision, finding and test outcomes."

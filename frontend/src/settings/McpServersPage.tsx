@@ -108,7 +108,7 @@ export default function McpServersPage({ workspaces, currentWorkspaceId, onUse }
       onSave={async input => { apply(await window.bridge.saveMcpServer(editing === 'new' ? null : editing.id, input)); setEditing(null); }} />}
     {removing && <Dialog title={`Remove ${removing.name}?`} confirmLabel="Remove server" confirmDisabled={busy}
       onCancel={() => setRemoving(null)} onConfirm={() => { const id = removing.id; setRemoving(null); void run(async () => apply(await window.bridge.removeMcpServer(id))); }}>
-      <p>This removes the connection and its saved credentials from ByteQuay.</p>
+      <p>This removes the connection and its saved credentials from Shifting.</p>
     </Dialog>}
     {using && <Dialog title={`Use ${using.name} in composer`} confirmLabel="Open composer" confirmDisabled={!repo} onCancel={() => setUsing(null)} onConfirm={() => { onUse?.(repo, using.id); setUsing(null); }}>
       <label className="setw-field-label" htmlFor="mcp-use-repo">Repository</label>

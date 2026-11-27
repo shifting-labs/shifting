@@ -34,7 +34,7 @@ import static io.github.shiftinglabs.shifting.app.discussion.ReviewCommentReader
 
 /**
  * What a review saved, as the premise a private thread it hosts starts from. A review reports through its tools, which the
- * task history leaves out, so its conversation alone would carry little but ByteQuay's review requests.
+ * task history leaves out, so its conversation alone would carry little but Shifting's review requests.
  */
 final class ReviewPremise
 {

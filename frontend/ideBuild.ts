@@ -17,7 +17,7 @@ import { join } from 'node:path';
 /** Keep VS Code's file decoding but replace its LGPL charset guesser with the pinned MIT implementation. */
 export function encodingDetector(): Plugin {
   return {
-    name: 'bytequay-encoding-detector',
+    name: 'shifting-encoding-detector',
     enforce: 'pre',
     resolveId(source) {
       if (source === 'jschardet') return join(__dirname, 'src/ide/encodingDetector.ts');
@@ -28,7 +28,7 @@ export function encodingDetector(): Plugin {
 /** Vite 5 incorrectly projects named exports before TextMate unwraps its dynamic import's `main` namespace. */
 export function textmateImports(): Plugin {
   return {
-    name: 'bytequay-textmate-imports',
+    name: 'shifting-textmate-imports',
     enforce: 'pre',
     transform(code, id) {
       if (!id.includes('@codingame/monaco-vscode-textmate-service-override/')) return;

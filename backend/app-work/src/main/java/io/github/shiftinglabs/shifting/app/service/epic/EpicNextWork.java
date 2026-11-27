@@ -56,7 +56,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * Picks the Epic work to start next once a pull request of an Epic's work merges: the one piece of ready work as it is, or the development
- * model's choice, without tools, among several. A pick waits in memory as a notice on the merged work's task until ByteQuay restarts; nothing
+ * model's choice, without tools, among several. A pick waits in memory as a notice on the merged work's task until Shifting restarts; nothing
  * starts until the user starts it.
  */
 @Component

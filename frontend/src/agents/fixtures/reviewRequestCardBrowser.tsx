@@ -142,9 +142,9 @@ export async function fixRequest(delivery = 'TURN', snapshot = false) {
 }
 
 export async function generatedPrompt(kind: 'AUTO_COMMIT' | 'REFINE_SUMMARY' | 'CREATE_DRAFT_PR' = 'REFINE_SUMMARY', snapshot = false, existing = false) {
-  const branch = 'developer/bytequay/' + 'completed-change-'.repeat(15);
+  const branch = 'developer/shifting/' + 'completed-change-'.repeat(15);
   const title = kind === 'AUTO_COMMIT' ? 'Auto commit' : kind === 'REFINE_SUMMARY' ? 'Refining summary' : 'Create draft PR';
-  const prompt = `ByteQuay · ${title}\nWorktree: '/private/worktree'. Branch: '${branch}'. Expected HEAD: abc1234.\n`
+  const prompt = `Shifting · ${title}\nWorktree: '/private/worktree'. Branch: '${branch}'. Expected HEAD: abc1234.\n`
     + "Base repository/branch: upstream/repo / 'release'. Push repository: developer/repo.\n"
     + (existing ? 'Pull request https://github.com/upstream/repo/pull/12 already tracks this branch; publishing updates it and creates no second one.\n' : '')
     + (snapshot ? '## Saved instructions\n\n' + 'Historical follow-up context. '.repeat(1500) : 'Inspect the current code and Git state. Follow the accepted authorization.');
@@ -181,7 +181,7 @@ export async function generatedReview(snapshot = false) {
   const review = reviewFixture();
   const prompt = snapshot ? 'Saved review instructions.\n' + 'Historical evidence '.repeat(1500)
     : 'Review the frozen head. Read review_get_context kind assignment and scope.';
-  const requests = reviewRequests({ ...review, byteQuayTurnIds: [turn.id], messages: [], runs: [{ ...review.runs[0], turnIds: [turn.id] }] });
+  const requests = reviewRequests({ ...review, shiftingTurnIds: [turn.id], messages: [], runs: [{ ...review.runs[0], turnIds: [turn.id] }] });
   flushSync(() => root.render(<TurnView key={`${innerWidth}:${snapshot}`}
     turn={{ turnId: turn.id, ordinal: 1, blocks: [], answer: null, startedAt: null, endedAt: null, outcome: null,
       users: [{ id: 'generated-review', text: prompt, attachments: [], delivery: 'TURN', at: '' }] }}

@@ -73,7 +73,7 @@ import static java.util.stream.Collectors.joining;
 
 /**
  * The {@code assistant_rules} tool, which a conversation carries once the user asks it for rules with {@code @rules}. It reads the user's
- * own work of the last 30 days from what ByteQuay stored, with the rules they saved, and offers a rule file, checked as Check rule
+ * own work of the last 30 days from what Shifting stored, with the rules they saved, and offers a rule file, checked as Check rule
  * checks it, as a card in the conversation. Only the user's click saves the rule, which then starts in Observe.
  */
 @Component
@@ -111,7 +111,7 @@ class AssistantRules
             2. Find work they repeat that a rule could take over and no saved rule covers.
             3. Offer each, at most %d, with assistant_rules op offer: the rule file, and in "why" one line of the data behind it, such as
                "You reviewed 9 of the 11 pull requests that touched src/storage". When the offer says what is wrong, fix the file and offer it again.
-            4. Then say in a few lines what you offered, or that nothing repeats enough yet, and name ideas that need an event ByteQuay does
+            4. Then say in a few lines what you offered, or that nothing repeats enough yet, and name ideas that need an event Shifting does
                not watch.
             Offering saves nothing: the user saves a rule from its card, and a saved rule starts at Watch, where it only records what it would have done.
             A rule file is a header between two lines of three dashes, then the rule's instructions in plain words:
@@ -238,7 +238,7 @@ class AssistantRules
         return reply("done", "Showed “" + rule.name() + "”; nothing is saved until the user chooses Save");
     }
 
-    /** The user's own work of the last 30 days, newest first, read from what ByteQuay stored; nothing here asks GitHub. */
+    /** The user's own work of the last 30 days, newest first, read from what Shifting stored; nothing here asks GitHub. */
     History history()
     {
         Instant since = clock.instant().minus(WINDOW);
@@ -333,7 +333,7 @@ class AssistantRules
         return pr.reviewRequestedAt() != null && !pr.reviewRequestedAt().isBefore(since);
     }
 
-    // Merging in ByteQuay stamps the review time too, which is not a review.
+    // Merging in Shifting stamps the review time too, which is not a review.
     private static Optional<Instant> reviewed(PullRequest pr, Instant since)
     {
         return Optional.ofNullable(pr.reviewedAt()).filter(at -> !at.isBefore(since) && pr.handledAction() != HandledAction.MERGED);
@@ -383,7 +383,7 @@ class AssistantRules
     /**
      * A pull request whose review was asked of the user, or that they reviewed.
      *
-     * @param folders where it changes files, two folders deep, most changed first; empty when ByteQuay has not stored its files
+     * @param folders where it changes files, two folders deep, most changed first; empty when Shifting has not stored its files
      * @param answer how they reviewed it, such as approved
      */
     record Review(String pullRequest, String title, Optional<String> author, List<String> labels, Optional<List<String>> folders, boolean asked,

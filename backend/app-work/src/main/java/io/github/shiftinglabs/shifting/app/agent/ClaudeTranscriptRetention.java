@@ -40,7 +40,7 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.util.Objects.requireNonNull;
 
 @Component
-@ConditionalOnProperty(name = "bytequay.agent.claude-enabled", havingValue = "true")
+@ConditionalOnProperty(name = "shifting.agent.claude-enabled", havingValue = "true")
 final class ClaudeTranscriptRetention
 {
     private static final Logger log = LoggerFactory.getLogger(ClaudeTranscriptRetention.class);

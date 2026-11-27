@@ -240,7 +240,7 @@ function MergeWorkPull({ pr, multiple }: { pr: WorkPr; multiple: boolean }) {
       if (!active) return;
       if (!refresh.full || !refresh.detail.headSha) throw new Error('Could not load the latest commit. Try again.');
       setLoadedHead(refresh.detail.headSha);
-      window.dispatchEvent(new Event('bytequay:pr-attention-updated'));
+      window.dispatchEvent(new Event('shifting:pr-attention-updated'));
     }).catch(cause => { if (active) setHeadError(errorMessage(cause)); });
     return () => { active = false; };
   }, [pr.repo, pr.number, row?.headSha, route, headAttempt]);
@@ -262,7 +262,7 @@ function MergeWorkPull({ pr, multiple }: { pr: WorkPr; multiple: boolean }) {
     }
     // A refresh failure must not turn an accepted merge into a retryable write.
     await window.bridge.refreshPullRequestDetailByRef(pr.repo, pr.number, undefined, undefined, route).catch(() => {});
-    window.dispatchEvent(new Event('bytequay:pr-attention-updated'));
+    window.dispatchEvent(new Event('shifting:pr-attention-updated'));
   };
   return (
     <div className="mw-merge-action" onClick={event => event.stopPropagation()}>

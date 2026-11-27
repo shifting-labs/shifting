@@ -80,7 +80,7 @@ final class ReviewSnapshots
         String baseRef = Optional.ofNullable(detail.baseRef()).orElseThrow(() -> new ReviewConflictException("The pull request base branch is unknown"));
         String remote = workspace.pullRequestRemote();
         Path repositoryPath = workspace.repository();
-        String headRef = "refs/bytequay/review/" + number;
+        String headRef = "refs/shifting/review/" + number;
         GitCommandRunner.Result fetched = git.run(repositoryPath, Duration.ofMinutes(2),
                 credentials.gitAuthenticationEnvironment(workspace.workspaceId(), ImmutableList.of(route.repository().httpCloneUrl().toString())), ImmutableList.of(
                 "fetch",

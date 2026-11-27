@@ -17,7 +17,7 @@ export type MemoryKindFilter = 'ALL' | MemoryKind;
 export type MemorySourceFilter = 'ANY' | 'PR' | 'USER' | 'TASK' | 'PAGE';
 
 /** Every page that changes memory tells the sidebar count to re-read it. */
-export const MEMORY_CHANGED = 'bytequay:memory-changed';
+export const MEMORY_CHANGED = 'shifting:memory-changed';
 
 export const KIND_LABEL: Record<MemoryKind, { one: string; many: string }> = { RULE: { one: 'Rule', many: 'Rules' }, RECIPE: { one: 'Recipe', many: 'Recipes' },
   SPEC: { one: 'Spec', many: 'Specs' } };

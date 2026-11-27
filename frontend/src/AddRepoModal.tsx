@@ -56,15 +56,15 @@ function summaryFor(preview: WatchRepositoryPreviewDto): string {
   const upstream = fullName(preview.monitoredRepository);
   const push = fullName(preview.pushRepository);
   if (preview.forkRequired) {
-    return `Allow ByteQuay to create ${push} as your personal fork of ${upstream}?`
-      + ` ByteQuay will follow ${upstream} for commits, issues and pull requests,`
+    return `Allow Shifting to create ${push} as your personal fork of ${upstream}?`
+      + ` Shifting will follow ${upstream} for commits, issues and pull requests,`
       + ` and publish your work branches to ${push}.`;
   }
   if (preview.topology === 'FORK') {
-    return `ByteQuay will reuse your existing personal fork ${push} for work branches`
+    return `Shifting will reuse your existing personal fork ${push} for work branches`
       + ` and follow ${upstream} for commits, issues and pull requests.`;
   }
-  return `ByteQuay will clone ${upstream} directly, follow its commits, issues and pull requests, and publish work branches to this repository.`;
+  return `Shifting will clone ${upstream} directly, follow its commits, issues and pull requests, and publish work branches to this repository.`;
 }
 
 export function WatchRepositoryConfirmation({ preview, topology, ready, adding, onTopologyChange, onBack, onWatch, onOpenWorkspace }: {

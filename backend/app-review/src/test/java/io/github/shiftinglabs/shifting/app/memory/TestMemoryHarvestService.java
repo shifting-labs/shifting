@@ -238,7 +238,7 @@ class TestMemoryHarvestService
                 1,
                 REPOSITORY,
                 HEAD,
-                "bytequay/learn",
+                "shifting/learn",
                 "codex",
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO),
                 NOW,

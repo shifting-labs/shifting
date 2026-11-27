@@ -14,8 +14,8 @@
 import type { ModelProviderDto, SetupStep } from '../types';
 import { providerRemedy } from '../settings/model';
 
-export const SETUP_CHANGED = 'bytequay:setup-changed';
-export const OPEN_SETUP = 'bytequay:open-setup';
+export const SETUP_CHANGED = 'shifting:setup-changed';
+export const OPEN_SETUP = 'shifting:open-setup';
 export const SETUP_STEPS: { id: Exclude<SetupStep, 'COMPLETE'>; label: string; title: string; description: string }[] = [
   { id: 'APPEARANCE', label: 'Appearance', title: 'Make yourself at home', description: 'Choose the appearance you like. You can change everything here later in Settings.' },
   { id: 'GITHUB', label: 'Code hosting', title: 'Connect your code hosting', description: 'Connect GitHub, GitLab.com or your company’s GitLab server.' },

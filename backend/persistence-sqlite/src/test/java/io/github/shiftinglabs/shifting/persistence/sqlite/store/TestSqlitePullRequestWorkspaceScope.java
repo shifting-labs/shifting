@@ -619,7 +619,7 @@ class TestSqlitePullRequestWorkspaceScope
     @Test
     void findsThePullRequestsOnOneHeadBranch()
     {
-        String branch = "bytequay/task/0f1e2d3c-0000-4000-8000-000000000001";
+        String branch = "shifting/task/0f1e2d3c-0000-4000-8000-000000000001";
         saveRepositoryPage(ImmutableList.of(
                 pullRequest(301, "Owner/Project", 301, branch),
                 pullRequest(302, "Owner/Project", 302, branch),
@@ -629,7 +629,7 @@ class TestSqlitePullRequestWorkspaceScope
         assertThat(store.findByHeadRef("owner/project", branch))
                 .extracting(PullRequest::number)
                 .containsExactly(302, 301);
-        assertThat(store.findByHeadRef("owner/project", "bytequay/task/none")).isEmpty();
+        assertThat(store.findByHeadRef("owner/project", "shifting/task/none")).isEmpty();
     }
 
     /** Discovery stores the summary under its repository and shows it on the dashboard. */

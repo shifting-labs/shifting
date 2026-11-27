@@ -19,8 +19,8 @@ import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:f
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const HELPER_ID = 'io.github.shifting-labs.bytequay.companion-helper';
-const CONTAINER = 'iCloud.io.github.shifting-labs.bytequay';
+const HELPER_ID = 'io.github.shifting-labs.shifting.companion-helper';
+const CONTAINER = 'iCloud.io.github.shifting-labs.shifting';
 
 /**
  * With a team, the helper is signed for development and reaches iCloud; without one it is unsigned with iCloud off.
@@ -28,23 +28,23 @@ const CONTAINER = 'iCloud.io.github.shifting-labs.bytequay';
  */
 export function buildArguments(root, arch, derived, team = null, release = false) {
   if (!['arm64', 'x86_64'].includes(arch)) throw new Error('Unsupported companion helper architecture');
-  const common = ['build', '-project', join(root, 'apple', 'ByteQuay.xcodeproj'), '-scheme', 'ByteQuayMacHelper', '-configuration', release ? 'Release' : 'Debug',
+  const common = ['build', '-project', join(root, 'apple', 'Shifting.xcodeproj'), '-scheme', 'ShiftingMacHelper', '-configuration', release ? 'Release' : 'Debug',
     '-destination', 'generic/platform=macOS', '-derivedDataPath', derived, `ARCHS=${arch}`, 'ONLY_ACTIVE_ARCH=NO'];
-  if (release) return [...common, 'CODE_SIGNING_ALLOWED=NO', 'BYTEQUAY_CLOUDKIT_ENABLED=YES'];
-  return team === null ? [...common, 'CODE_SIGNING_ALLOWED=NO', 'BYTEQUAY_CLOUDKIT_ENABLED=NO']
-    : [...common, '-allowProvisioningUpdates', '-allowProvisioningDeviceRegistration', 'BYTEQUAY_CLOUDKIT_ENABLED=YES'];
+  if (release) return [...common, 'CODE_SIGNING_ALLOWED=NO', 'SHIFTING_CLOUDKIT_ENABLED=YES'];
+  return team === null ? [...common, 'CODE_SIGNING_ALLOWED=NO', 'SHIFTING_CLOUDKIT_ENABLED=NO']
+    : [...common, '-allowProvisioningUpdates', '-allowProvisioningDeviceRegistration', 'SHIFTING_CLOUDKIT_ENABLED=YES'];
 }
 
 /** A signed release ships a Production helper, so everything that signs it is required. */
 export function releaseSigning(env) {
-  if (env.BYTEQUAY_SIGN_RELEASE !== '1') return null;
+  if (env.SHIFTING_SIGN_RELEASE !== '1') return null;
   const required = name => {
     const value = env[name]?.trim();
     if (!value) throw new Error(`A signed release needs ${name} to sign the iPhone companion helper.`);
     return value;
   };
-  return { identity: required('APPLE_SIGNING_IDENTITY'), team: required('APPLE_TEAM_ID'), keychain: required('BYTEQUAY_SIGNING_KEYCHAIN'),
-    profile: required('BYTEQUAY_HELPER_PROFILE') };
+  return { identity: required('APPLE_SIGNING_IDENTITY'), team: required('APPLE_TEAM_ID'), keychain: required('SHIFTING_SIGNING_KEYCHAIN'),
+    profile: required('SHIFTING_HELPER_PROFILE') };
 }
 
 /** A Developer ID profile for this team's helper that grants its iCloud container and push. */
@@ -78,16 +78,16 @@ export function releaseEntitlements(base, team) {
 
 /** The development team in apple/Local.xcconfig. A release is never signed with a development iCloud helper. */
 export async function developmentTeam(root, env) {
-  if (env.BYTEQUAY_SIGN_RELEASE === '1') return null;
+  if (env.SHIFTING_SIGN_RELEASE === '1') return null;
   const local = await readFile(join(root, 'apple', 'Local.xcconfig'), 'utf8').catch(() => '');
   return local.match(/^\s*DEVELOPMENT_TEAM\s*=\s*([A-Z0-9]{10})\s*$/m)?.[1] ?? null;
 }
 
 export function prebuiltApp(env) {
-  const selected = env.BYTEQUAY_COMPANION_HELPER_APP?.trim();
+  const selected = env.SHIFTING_COMPANION_HELPER_APP?.trim();
   if (!selected) return null;
-  if (env.BYTEQUAY_SIGN_RELEASE === '1') throw new Error('A signed release builds its own Production helper; unset BYTEQUAY_COMPANION_HELPER_APP.');
-  if (!selected.endsWith('.app')) throw new Error('BYTEQUAY_COMPANION_HELPER_APP must name the complete signed .app');
+  if (env.SHIFTING_SIGN_RELEASE === '1') throw new Error('A signed release builds its own Production helper; unset SHIFTING_COMPANION_HELPER_APP.');
+  if (!selected.endsWith('.app')) throw new Error('SHIFTING_COMPANION_HELPER_APP must name the complete signed .app');
   return resolve(selected);
 }
 
@@ -106,7 +106,7 @@ export async function prepareCompanion(root, platform, optional, env = process.e
   if (arch === undefined) throw new Error(`The companion helper builds only for macOS, not ${platform}`);
   const vendor = join(root, 'frontend', 'vendor');
   const target = join(vendor, 'companion');
-  const appName = 'ByteQuayMacHelper.app';
+  const appName = 'ShiftingMacHelper.app';
   const supplied = prebuiltApp(env);
   const signing = releaseSigning(env);
   const team = supplied === null ? await developmentTeam(root, env) : null;
@@ -127,7 +127,7 @@ export async function prepareCompanion(root, platform, optional, env = process.e
       return;
     }
     const hash = createHash('sha256').update(platform).update(version).update(team === null ? 'unsigned-cloudkit-disabled-v1' : `signed-cloudkit-${team}-v1`);
-    for (const folder of ['ByteQuayMacHelper', 'Packages/ByteQuaySync', 'ByteQuay.xcodeproj', 'Config']) await sourceDigest(join(root, 'apple', folder), hash);
+    for (const folder of ['ShiftingMacHelper', 'Packages/ShiftingSync', 'Shifting.xcodeproj', 'Config']) await sourceDigest(join(root, 'apple', folder), hash);
     marker = signing === null ? hash.digest('hex') : undefined;
     if (marker !== undefined && await readFile(join(target, '.manifest'), 'utf8').catch(() => '') === marker && existsSync(join(target, appName))) {
       console.log(`companion-helper: current ${team === null ? 'unsigned' : 'signed'} helper already built`);
@@ -136,10 +136,10 @@ export async function prepareCompanion(root, platform, optional, env = process.e
   }
   else {
     const plist = join(supplied, 'Contents', 'Info.plist');
-    if (run('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', plist]).trim() !== 'io.github.shifting-labs.bytequay.companion-helper'
-      || run('/usr/libexec/PlistBuddy', ['-c', 'Print :ByteQuayCloudKitEnabled', plist]).trim() !== 'YES') throw new Error('The supplied app is not a CloudKit-enabled ByteQuay helper.');
+    if (run('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', plist]).trim() !== 'io.github.shifting-labs.shifting.companion-helper'
+      || run('/usr/libexec/PlistBuddy', ['-c', 'Print :ShiftingCloudKitEnabled', plist]).trim() !== 'YES') throw new Error('The supplied app is not a CloudKit-enabled Shifting helper.');
     run('/usr/bin/codesign', ['--verify', '--strict', supplied]);
-    run('/usr/bin/lipo', [join(supplied, 'Contents', 'MacOS', 'ByteQuayMacHelper'), '-verify_arch', arch]);
+    run('/usr/bin/lipo', [join(supplied, 'Contents', 'MacOS', 'ShiftingMacHelper'), '-verify_arch', arch]);
   }
   const staging = await mkdtemp(join(vendor, '.companion-'));
   try {

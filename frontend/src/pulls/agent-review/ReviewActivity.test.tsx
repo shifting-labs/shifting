@@ -175,14 +175,14 @@ describe('the unified review conversation', () => {
     expect(pending(-1_000)).not.toContain('agt-appr__left');
   });
 
-  it('attributes the generated request without attributing the user’s steer to ByteQuay', () => {
+  it('attributes the generated request without attributing the user’s steer to Shifting', () => {
     const first = events[0];
     if (first.type !== 'user_message') throw new Error('Missing user fixture');
     const steered: AgentEventEnvelope = { ...first, eventId: 'steered-input', sequence: 3,
       payload: { ...first.payload, text: 'Also check cancellation', deliveryKind: 'STEER' } };
     const html = render({ events: [...props.events, steered] });
     expect(html.match(/agt-instruction__action">Review pull request/g)).toHaveLength(1);
-    expect(html).not.toContain('ByteQuay · Review request');
+    expect(html).not.toContain('Shifting · Review request');
     expect(html).toMatch(/<pre>[^<]*Review the authentication change/);
     expect(html).toContain('Also check cancellation');
     expect(html).toContain('Steered into the running turn');

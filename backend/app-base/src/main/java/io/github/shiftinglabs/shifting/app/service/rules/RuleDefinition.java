@@ -68,7 +68,7 @@ public record RuleDefinition(
     }
 
     /**
-     * Whether ByteQuay can do this rule's work in Suggest today: a review, or a task for an issue, which cannot push. Rebases, backports and
+     * Whether Shifting can do this rule's work in Suggest today: a review, or a task for an issue, which cannot push. Rebases, backports and
      * tasks for pull requests keep observing until each has a step that stops before publishing.
      */
     public boolean suggests()
@@ -76,7 +76,7 @@ public record RuleDefinition(
         return action == Action.REVIEW || action == Action.TASK && event == Event.ISSUE_ASSIGNED;
     }
 
-    /** An event ByteQuay matches in code, with the jobs and the agreeing actions that fit it. */
+    /** An event Shifting matches in code, with the jobs and the agreeing actions that fit it. */
     public enum Event
     {
         REVIEW_REQUESTED(true, ImmutableSet.of(Action.REVIEW, Action.TASK), ImmutableSet.of(Agreement.REVIEWED)),
@@ -122,7 +122,7 @@ public record RuleDefinition(
         }
     }
 
-    /** The job a rule does, each through a flow ByteQuay already has. */
+    /** The job a rule does, each through a flow Shifting already has. */
     public enum Action
     {
         REVIEW,

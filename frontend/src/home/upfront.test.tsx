@@ -206,8 +206,8 @@ describe('Hold and linger', () => {
     const html = renderToStaticMarkup(<HoldStatus label="Sending: Only the recent tables" left={3} onUndo={() => {}} />);
     expect(html).toContain('role="status"');
     expect(html).toContain('title="Sending: Only the recent tables">Sending: Only the recent tables<');
-    expect(html).toMatch(/ByteQuay acts in (<!-- -->)?3(<!-- -->)?s/);
-    expect(html).toContain('title="Cancel it before ByteQuay acts"');
+    expect(html).toMatch(/Shifting acts in (<!-- -->)?3(<!-- -->)?s/);
+    expect(html).toContain('title="Cancel it before Shifting acts"');
     expect(html).toMatch(/Undo (<!-- -->)?3(<!-- -->)?s/);
     expect(html).toContain('--left:60%');
   });

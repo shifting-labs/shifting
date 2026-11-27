@@ -53,8 +53,8 @@ public final class TaskNamingService
               Omit search filters and workflow details such as open, without-pr, no-pr, and assigned-to-me.
               For research-only requests with no known defect, use find, check, or trace and the known subject.
               Do not invent a specific defect, component, or promised fix that the request does not supply.
-              Return only the descriptive suffix; the app prepends the authenticated username/bytequay/ prefix.
-              No username, repository name, bytequay prefix, slash, random ID, or hash suffix in your response.
+              Return only the descriptive suffix; the app prepends the authenticated username/shifting/ prefix.
+              No username, repository name, shifting prefix, slash, random ID, or hash suffix in your response.
             - Keep meaningful component identifiers. Omit issue/ticket numbers unless the user explicitly asks to include them.
             - Prefer the user's specific requested change over a broad issue title. Read the issue body for intent.
             - Examples:

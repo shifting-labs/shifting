@@ -22,7 +22,7 @@ import static java.util.Objects.requireNonNull;
 /**
  * The publication reservation and result of one draft item. A reservation is taken atomically
  * before the send so no other route can send the item; a known result records the remote ids
- * ByteQuay could establish, and an uncertain one waits for reconciliation rather than a resend.
+ * Shifting could establish, and an uncertain one waits for reconciliation rather than a resend.
  */
 public record ReviewPublication(String attemptId, State state, OptionalLong remoteReviewId, OptionalLong remoteCommentId, Optional<String> url, Instant at)
 {

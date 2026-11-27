@@ -639,7 +639,7 @@ class TestPullRequestRefreshControllers
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value("retired-id"))
                 .andExpect(jsonPath("$[0].selectedRepositoryId").value(100))
-                .andExpect(jsonPath("$[0].localRepositoryPath").value("/tmp/bytequay-workspaces/retired-id/repository"));
+                .andExpect(jsonPath("$[0].localRepositoryPath").value("/tmp/shifting-workspaces/retired-id/repository"));
         mvc.perform(get("/api/workspaces"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
@@ -722,7 +722,7 @@ class TestPullRequestRefreshControllers
     {
         return new WorkspaceSummary(id, "owner/repo", repositoryId, "owner", "repo", null, null, null,
                 repositoryId, "owner", "repo", Topology.DIRECT, "main", null,
-                "/tmp/bytequay-workspaces/" + id + "/repository", NOW, NOW, 0, HostingServer.GITHUB_COM, HostingCapabilities.ALL);
+                "/tmp/shifting-workspaces/" + id + "/repository", NOW, NOW, 0, HostingServer.GITHUB_COM, HostingCapabilities.ALL);
     }
 
     private static PullRequestDetail detail()

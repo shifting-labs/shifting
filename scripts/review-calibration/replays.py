@@ -1,11 +1,11 @@
-"""How each setup reviewed the same merged pull requests: ByteQuay's replays, read from its database without writing."""
+"""How each setup reviewed the same merged pull requests: Shifting's replays, read from its database without writing."""
 
 import json
 from statistics import mean
 
 import records
 
-NEAR_LINES = 3  # as ByteQuay's replays match a finding to a maintainer comment
+NEAR_LINES = 3  # as Shifting's replays match a finding to a maintainer comment
 QUERIES = (
     "SELECT setting_value FROM app_settings WHERE setting_key LIKE 'workspace.reviewReplays.%'",
     "SELECT run.review_id, run.state, run.created_at, run.ended_at, run.steps_json, run.turn_ids_json FROM agent_review_run run "
@@ -20,7 +20,7 @@ QUERIES = (
 
 def runs(database):
     """One row per replayed review, the newest replay first: its pull request, setup, minutes, tokens, the findings it
-    selected, and which maintainer comments it raised. A comment is raised as ByteQuay's Replays decide it: a finding on
+    selected, and which maintainer comments it raised. A comment is raised as Shifting's Replays decide it: a finding on
     the same file and side within a few lines, unless the user marked it otherwise there."""
     stored, run_rows, turn_rows, finding_rows = records.rows(database, *QUERIES)
     latest = {review: row for review, *row in run_rows}  # ordered by ordinal, so the last run of a review stays

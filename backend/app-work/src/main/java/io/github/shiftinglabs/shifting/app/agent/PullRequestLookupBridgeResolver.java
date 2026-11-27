@@ -125,7 +125,7 @@ public class PullRequestLookupBridgeResolver
         }
         catch (RuntimeException failure) {
             // Provider exceptions may contain authenticated URLs, response bodies or credentials.
-            return unavailable("ByteQuay could not read these pull requests through the task workspace account. Check the repository and request, then try again.");
+            return unavailable("Shifting could not read these pull requests through the task workspace account. Check the repository and request, then try again.");
         }
     }
 

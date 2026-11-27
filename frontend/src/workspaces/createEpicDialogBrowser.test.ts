@@ -17,7 +17,7 @@ import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
 
 it('creates an Epic by talking it through, by hand, or from a GitHub or GitLab issue or Jira ticket', async () => {
   expect(await runBrowserFixture<boolean>({
-    prefix: 'bytequay-create-epic-', entry: 'src/workspaces/fixtures/createEpicDialogBrowser.tsx', global: 'CreateEpicDialogTests',
+    prefix: 'shifting-create-epic-', entry: 'src/workspaces/fixtures/createEpicDialogBrowser.tsx', global: 'CreateEpicDialogTests',
     styles: true, charset: true, width: 1180, height: 900,
   })).toBe(true);
 }, deadline(30_000));

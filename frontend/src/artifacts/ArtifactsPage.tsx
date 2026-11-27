@@ -39,7 +39,7 @@ const MAX_EVENTS = 1000;
 
 // A conversation another page asked to show, which Artifacts opens the next time it shows that workspace, or at once if it is showing.
 let started: { workspaceId: string; id: string; view: ArtifactViewDto | null } | null = null;
-const OPEN_ARTIFACT = 'bytequay:open-artifact';
+const OPEN_ARTIFACT = 'shifting:open-artifact';
 
 /** Shows a conversation in its workspace's Artifacts; `view` is what a page that just started it already has. */
 export function openArtifact(workspaceId: string, id: string, view: ArtifactViewDto | null = null): void {
@@ -101,7 +101,7 @@ function ConversationList({ workspaceId, onOpen }: { workspaceId: string; onOpen
                 {artifact.story === null ? <FileText size={15} className="artifacts-row__icon" aria-hidden="true" />
                   : <BookOpen size={15} className="artifacts-row__icon" aria-label="Story" />}
                 <span className="artifacts-row__title">{artifact.title}</span>
-                {artifact.story?.state === 'DRAFT' && <span className="artifacts-row__draft" title="A story ByteQuay drafted from your finished work; open it to keep or discard it">
+                {artifact.story?.state === 'DRAFT' && <span className="artifacts-row__draft" title="A story Shifting drafted from your finished work; open it to keep or discard it">
                   Draft
                 </span>}
                 {artifact.working && <span className="artifacts-row__working" title="Answering"><span className="bq-spinner is-spinning"><LoaderCircle size={13} className="artifacts-spin" aria-label="Answering" /></span></span>}
@@ -274,7 +274,7 @@ function Conversation({ workspaceId, artifactId, initial, onBack }: {
       {view?.artifact.story?.state === 'DRAFT' && (
         <div className="artifacts-story" role="group" aria-label="Story draft">
           <BookOpen size={14} className="artifacts-story__icon" aria-hidden="true" />
-          <span className="artifacts-story__text" title="ByteQuay drafted this story from your finished work. Keep it, discard it, or ask below for a change.">
+          <span className="artifacts-story__text" title="Shifting drafted this story from your finished work. Keep it, discard it, or ask below for a change.">
             Story draft from your finished work
           </span>
           <button type="button" className="artifacts-button is-accent" onClick={() => decideStory(true)}>Keep</button>

@@ -183,7 +183,7 @@
 @keyframes upfront-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @keyframes upfront-linger { 0%, 94% { opacity: 1; } 100% { opacity: 0; } }
 
-/* A held action inside its card, in place of the footer: what ByteQuay is about to do, the seconds left, Undo, and a draining line. */
+/* A held action inside its card, in place of the footer: what Shifting is about to do, the seconds left, Undo, and a draining line. */
 .hold-status {
   position: relative;
   display: flex;

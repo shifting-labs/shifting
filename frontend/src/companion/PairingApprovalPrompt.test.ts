@@ -44,7 +44,7 @@ function fixture() {
   return { time, window, getWindow, approve, prompt, view };
 }
 
-it('raises ByteQuay and names both devices, without requiring Settings or a retained invitation code', async () => {
+it('raises Shifting and names both devices, without requiring Settings or a retained invitation code', async () => {
   const { prompt, view, window } = fixture();
   await prompt.update(view);
   expect(window.restore).toHaveBeenCalledOnce();
@@ -52,8 +52,8 @@ it('raises ByteQuay and names both devices, without requiring Settings or a reta
   expect(window.focus).toHaveBeenCalledOnce();
   expect(native.focus).toHaveBeenCalledWith({ steal: true });
   expect(native.showMessageBox).toHaveBeenCalledWith(window, {
-    type: 'question', title: 'ByteQuay', message: 'Approve Alex’s iPhone?',
-    detail: 'Connect this iPhone to “Studio Mac” with ByteQuay. Only approve the iPhone you are pairing.',
+    type: 'question', title: 'Shifting', message: 'Approve Alex’s iPhone?',
+    detail: 'Connect this iPhone to “Studio Mac” with Shifting. Only approve the iPhone you are pairing.',
     buttons: ['Approve iPhone', 'Not now'], defaultId: 1, cancelId: 1, noLink: true,
   });
   expect(window.focus.mock.invocationCallOrder[0]).toBeLessThan(native.showMessageBox.mock.invocationCallOrder[0]);

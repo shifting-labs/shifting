@@ -78,9 +78,9 @@ class TestReviewExperiments
         WorkspacePaths paths = new WorkspacePaths(directory.resolve("managed").toString());
         repository = paths.repository(WORKSPACE_ID);
         Files.createDirectories(repository);
-        Files.writeString(paths.workspace(WORKSPACE_ID).resolve(".bytequay-workspace"), WORKSPACE_ID + "\n1\n");
+        Files.writeString(paths.workspace(WORKSPACE_ID).resolve(".shifting-workspace"), WORKSPACE_ID + "\n1\n");
         git(repository, "init", "--initial-branch=main");
-        configureUser(repository, "ByteQuay Test", "test@example.invalid");
+        configureUser(repository, "Shifting Test", "test@example.invalid");
         git(repository, "config", "core.hooksPath", "/dev/null");
         git(repository, "remote", "add", "origin", ORIGIN);
         Files.writeString(repository.resolve("Code.java"), "original source\n");
@@ -100,7 +100,7 @@ class TestReviewExperiments
         when(store.findById(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
         worktrees = new ManagedWorktreeService(paths, store, git, mock(WorktreeProcesses.class));
         TaskId taskId = TaskId.random();
-        worktree = worktrees.provision(new ProvisionWorktreeCommand(taskId, WORKSPACE_ID, RepositoryIdentity.valueOf(REPOSITORY.fullName()), base, "bytequay/task/" + taskId));
+        worktree = worktrees.provision(new ProvisionWorktreeCommand(taskId, WORKSPACE_ID, RepositoryIdentity.valueOf(REPOSITORY.fullName()), base, "shifting/task/" + taskId));
         experiments = new ReviewExperiments(git, worktrees);
     }
 
@@ -509,7 +509,7 @@ class TestReviewExperiments
 
     private void saveInterruptedExperiment()
     {
-        git(worktree.canonicalWorktree(), "stash", "push", "--include-untracked", "--message", "bytequay-review-experiment:" + worktree.taskId() + ":sync:interrupted");
+        git(worktree.canonicalWorktree(), "stash", "push", "--include-untracked", "--message", "shifting-review-experiment:" + worktree.taskId() + ":sync:interrupted");
     }
 
     private void makeConflictingTarget()

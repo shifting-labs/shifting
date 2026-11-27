@@ -45,7 +45,7 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.stream.Collectors.joining;
 
 /**
- * Turns the agent API's approvals and questions into the requests ByteQuay saves and shows as cards, and their decisions back. ByteQuay
+ * Turns the agent API's approvals and questions into the requests Shifting saves and shows as cards, and their decisions back. Shifting
  * reads what its rules may allow from the request itself: a read-only GitHub command, or the hosts a command or web fetch reaches.
  */
 public final class ApiApprovals
@@ -59,7 +59,7 @@ public final class ApiApprovals
     public static ProviderApprovalRequest request(Approval approval, Instant requestedAt)
     {
         ProviderAgentEventSource source = source(approval.source());
-        // ByteQuay grants nothing session-wide itself; an allow is for this request.
+        // Shifting grants nothing session-wide itself; an allow is for this request.
         List<ProviderApprovalRequest.Decision> decisions = approval.choices().stream()
                 .map(kind -> kind == Decision.Kind.DENY ? ProviderApprovalRequest.Decision.DENY : ProviderApprovalRequest.Decision.ALLOW_ONCE)
                 .distinct()

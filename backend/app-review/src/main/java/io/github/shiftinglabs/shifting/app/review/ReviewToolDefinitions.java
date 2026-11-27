@@ -116,7 +116,7 @@ final class ReviewToolDefinitions
                         + "First save changeMap and contextEvidenceRefs including a frozen source read with empty candidates and perspectives. "
                         + "Candidates and assessments require a map saved by an earlier checkpoint. "
                         + "Later checkpoints retain the map when both fields are omitted, or replace it when both are supplied. "
-                        + "The assigned parent records child discoveries with attributedSource; ByteQuay assigns stable candidate numbers and origin. "
+                        + "The assigned parent records child discoveries with attributedSource; Shifting assigns stable candidate numbers and origin. "
                         + "Candidates append and cannot be replaced. Assess all BEHAVIOR, INTERACTIONS, and DESIGN perspectives before sealing.",
                 object(ImmutableMap.of(
                         "operationKey", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", MAX_KEY),
@@ -179,7 +179,7 @@ final class ReviewToolDefinitions
                         + "Write it as a teammate would comment: lead with the request, a question or the change you want, within the first two sentences, "
                         + "and do not hedge it; then explain why in plain connected sentences. "
                         + "Preserve the trigger, consequence and uncertainty. "
-                        + "Put the example in walkthrough, which the user reads in ByteQuay and is never posted: one concrete input followed through the code "
+                        + "Put the example in walkthrough, which the user reads in Shifting and is never posted: one concrete input followed through the code "
                         + "step by step, each step as path:line with the code in a fenced block and the value it holds, then where the actual result differs "
                         + "from the expected one, whether that was executed or traced from source, and the fixed code. Every finding about lines needs one, apart from a Nit:. "
                         + "Retain full reproduction code, commands and output in captured evidence. When the request changes code, show the expected code: "
@@ -264,7 +264,7 @@ final class ReviewToolDefinitions
     {
         return ReviewTool.of("review_finish",
                 "Seal this validation assignment. Assess every candidate as SUPPORTED, REJECTED, NEEDS_EVIDENCE, or UNRESOLVED. "
-                        + "NEEDS_EVIDENCE requires a specific question, check, and resolving criterion; ByteQuay schedules the evidence turn. "
+                        + "NEEDS_EVIDENCE requires a specific question, check, and resolving criterion; Shifting schedules the evidence turn. "
                         + "SUPPORTED binds a saved findingId and findingRevision. "
                         + "Each candidate's evidenceRefs allows at most " + MAX_EVIDENCE + " refs; SUPPORTED must include every ref cited by its saved finding. "
                         + "Use the same small decisive evidence set for the finding and its assessment. "

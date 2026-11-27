@@ -81,7 +81,7 @@ class TestGitCommandRunner
     void failsOnlyOnLeftoverMarkersNotOnWhitespaceTheAuthorWrote()
             throws IOException
     {
-        configureUser(repository, "ByteQuay Test", "bytequay@example.com");
+        configureUser(repository, "Shifting Test", "shifting@example.com");
         GitTestSupport.write(repository, "file.txt", "one\n");
         GitTestSupport.commit(repository, "Base");
         String before = GitTestSupport.head(repository);
@@ -102,7 +102,7 @@ class TestGitCommandRunner
     void resolvesRevisionsAndAnswersAncestryWithoutThrowing()
             throws IOException
     {
-        configureUser(repository, "ByteQuay Test", "bytequay@example.com");
+        configureUser(repository, "Shifting Test", "shifting@example.com");
         String base = GitTestSupport.commitFile(repository, "file.txt", "one\n", "Base");
         String tip = GitTestSupport.commitFile(repository, "file.txt", "two\n", "Tip");
 
@@ -194,7 +194,7 @@ class TestGitCommandRunner
     void stopsHooksAndTheirChildrenBeforeReturningFromTimeoutOrInterruption(boolean interrupt)
             throws Exception
     {
-        configureUser(repository, "ByteQuay Test", "bytequay@example.com");
+        configureUser(repository, "Shifting Test", "shifting@example.com");
         git(repository, "-c", "core.hooksPath=/dev/null", "commit", "--allow-empty", "-m", "Base");
         Path hook = repository.resolve(".git/hooks/post-checkout");
         Files.writeString(hook, """

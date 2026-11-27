@@ -14,7 +14,7 @@
 package io.github.shiftinglabs.shifting.core.hosting;
 
 /**
- * What ByteQuay supports for a provider beyond the shared hosting ports; the UI hides the rest and the backend refuses it.
+ * What Shifting supports for a provider beyond the shared hosting ports; the UI hides the rest and the backend refuses it.
  *
  * @param requestChanges a review can request changes
  * @param multiLineComments a review comment can cover several lines

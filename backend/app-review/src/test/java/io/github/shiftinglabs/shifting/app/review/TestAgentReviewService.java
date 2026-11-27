@@ -187,7 +187,7 @@ class TestAgentReviewService
     private static final String SECOND_COMMIT = "d4e5f60123456789abcdef0123456789abcdef01";
     private static final String BASE_SHA = "1111111111111111111111111111111111111111";
     private static final String MERGE_BASE = "2222222222222222222222222222222222222222";
-    private static final Path REPOSITORY = Path.of("/tmp/bytequay/owner-repo");
+    private static final Path REPOSITORY = Path.of("/tmp/shifting/owner-repo");
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final AgentLaneId LANE = new AgentLaneId("codex");
@@ -330,7 +330,7 @@ class TestAgentReviewService
     void truncatedPullRequestRevisionCannotStartAReview(String revision)
     {
         switch (revision) {
-            case "head" -> when(fixture.git.run(REPOSITORY, "rev-parse", "--verify", "refs/bytequay/review/" + NUMBER + "^{commit}"))
+            case "head" -> when(fixture.git.run(REPOSITORY, "rev-parse", "--verify", "refs/shifting/review/" + NUMBER + "^{commit}"))
                     .thenReturn(new GitCommandRunner.Result(0, HEAD, true));
             case "base" -> when(fixture.git.run(REPOSITORY, "rev-parse", "--verify", "refs/remotes/origin/main^{commit}"))
                     .thenReturn(new GitCommandRunner.Result(0, BASE_SHA, true));
@@ -710,8 +710,8 @@ class TestAgentReviewService
     private static AgentTask developmentSource(String startCommit)
     {
         TaskId id = TaskId.valueOf("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
-        TaskWorktree worktree = new TaskWorktree(id, WORKSPACE, new RepositoryIdentity("owner", "repo"), Path.of("/tmp/bytequay/worktrees").resolve(id.toString()),
-                "bytequay/task/" + id, startCommit);
+        TaskWorktree worktree = new TaskWorktree(id, WORKSPACE, new RepositoryIdentity("owner", "repo"), Path.of("/tmp/shifting/worktrees").resolve(id.toString()),
+                "shifting/task/" + id, startCommit);
         return created(id, true, "Handle missing configuration", TitleSource.USER, LANE, worktree, DEFAULTS, NOW);
     }
 
@@ -750,7 +750,7 @@ class TestAgentReviewService
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void startCreatesOneTaskAndOneRunningRunDrivenByAByteQuayRequest(boolean children)
+    void startCreatesOneTaskAndOneRunningRunDrivenByAShiftingRequest(boolean children)
     {
         when(fixture.lanes.capabilities(LANE)).thenReturn(new AgentCapabilities(true, children, true, ImmutableSet.of(AgentPermissionPolicy.AUTO), ImmutableSet.of("text/plain")));
 
@@ -764,16 +764,16 @@ class TestAgentReviewService
         assertThat(projection.runs()).hasSize(1);
         assertThat(projection.runs().getFirst().state()).isEqualTo(ReviewRun.State.RUNNING);
         assertThat(projection.runs().getFirst().scope()).isEqualTo(ReviewRun.Scope.FULL);
-        assertThat(projection.byteQuayTurnIds()).containsExactly(TURN_ONE.toString());
+        assertThat(projection.shiftingTurnIds()).containsExactly(TURN_ONE.toString());
 
         ArgumentCaptor<CreateAgentTaskCommand> created = ArgumentCaptor.forClass(CreateAgentTaskCommand.class);
         verify(fixture.tasks, times(1)).create(created.capture());
         assertThat(created.getValue().workspaceId()).isEqualTo(WORKSPACE);
         assertThat(created.getValue().startCommit()).isEqualTo(HEAD);
         assertThat(created.getValue().title()).isEqualTo("Review owner/repo#7");
-        assertThat(created.getValue().generatedBranch()).isEqualTo("octocat/bytequay/review-owner-repo-7-" + created.getValue().taskId().toString().substring(0, 8));
+        assertThat(created.getValue().generatedBranch()).isEqualTo("octocat/shifting/review-owner-repo-7-" + created.getValue().taskId().toString().substring(0, 8));
 
-        // The review request is written by ByteQuay, so the transcript must not attribute it to the user.
+        // The review request is written by Shifting, so the transcript must not attribute it to the user.
         ArgumentCaptor<StartAgentTurnCommand> started = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
         verify(fixture.turns, times(1)).start(started.capture());
         assertThat(started.getValue().message())
@@ -921,7 +921,7 @@ class TestAgentReviewService
         when(fixture.pullRequests.findHeadSha(route)).thenReturn(Optional.of(HEAD), Optional.of(NEW_HEAD));
         when(fixture.pullRequests.requestHeadRef(route)).thenReturn("refs/merge-requests/7/head");
         when(fixture.credentials.gitAuthenticationEnvironment(WORKSPACE, ImmutableList.of(repository.httpCloneUrl().toString()))).thenReturn(authentication);
-        when(fixture.git.run(REPOSITORY, "rev-parse", "--verify", "refs/bytequay/review/7^{commit}")).thenReturn(ok(NEW_HEAD));
+        when(fixture.git.run(REPOSITORY, "rev-parse", "--verify", "refs/shifting/review/7^{commit}")).thenReturn(ok(NEW_HEAD));
         when(fixture.git.run(REPOSITORY, "merge-base", NEW_HEAD, BASE_SHA)).thenReturn(ok(MERGE_BASE));
         when(fixture.git.run(REPOSITORY, "log", "--reverse", "--format=%H%x1f%an%x1f%s", MERGE_BASE + ".." + NEW_HEAD))
                 .thenReturn(ok(NEW_HEAD + FIELD + "Alice" + FIELD + "Fix the parser\n"));
@@ -937,10 +937,10 @@ class TestAgentReviewService
         verify(fixture.tasks).prepare(command.capture());
         assertThat(command.getValue().workspaceId()).isEqualTo(WORKSPACE);
         assertThat(command.getValue().startCommit()).isEqualTo(NEW_HEAD);
-        assertThat(command.getValue().generatedBranch()).startsWith("first.last_name/bytequay/");
+        assertThat(command.getValue().generatedBranch()).startsWith("first.last_name/shifting/");
         verify(fixture.git).run(REPOSITORY, Duration.ofMinutes(2), authentication, ImmutableList.of(
                 "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "origin",
-                "+refs/merge-requests/7/head:refs/bytequay/review/7", "+refs/heads/main:refs/remotes/origin/main"));
+                "+refs/merge-requests/7/head:refs/shifting/review/7", "+refs/heads/main:refs/remotes/origin/main"));
         verify(fixture.credentials).gitAuthenticationEnvironment(WORKSPACE, ImmutableList.of(repository.httpCloneUrl().toString()));
         verify(fixture.refresh).refreshAllDetail(route);
         verify(fixture.pullRequests).getValidatedPullRequestDiffFiles(route, NEW_HEAD);
@@ -1091,7 +1091,7 @@ class TestAgentReviewService
         assertThat(resumed.review().followUpPaused()).isFalse();
         assertThat(fixture.store.listRuns(reviewId)).extracting(ReviewRun::state)
                 .containsExactly(ReviewRun.State.RUNNING);
-        assertThat(resumed.byteQuayTurnIds()).containsExactly(TURN_ONE.toString());
+        assertThat(resumed.shiftingTurnIds()).containsExactly(TURN_ONE.toString());
         verify(fixture.tasks, times(1)).create(any(CreateAgentTaskCommand.class));
         verify(fixture.turns, times(1)).start(any(StartAgentTurnCommand.class));
     }
@@ -2598,7 +2598,7 @@ class TestAgentReviewService
         assertThat(fixture.store.findReview(reviewId).orElseThrow().latestCompletedRunId()).contains(baseline.id());
 
         when(fixture.pullRequests.findHeadSha(fixture.route)).thenReturn(Optional.of(NEW_HEAD));
-        when(fixture.git.run(REPOSITORY, "rev-parse", "--verify", "refs/bytequay/review/" + NUMBER + "^{commit}")).thenReturn(ok(NEW_HEAD));
+        when(fixture.git.run(REPOSITORY, "rev-parse", "--verify", "refs/shifting/review/" + NUMBER + "^{commit}")).thenReturn(ok(NEW_HEAD));
         when(fixture.git.run(REPOSITORY, "merge-base", NEW_HEAD, BASE_SHA)).thenReturn(ok(MERGE_BASE));
         when(fixture.git.run(REPOSITORY, "log", "--reverse", "--format=%H%x1f%an%x1f%s", MERGE_BASE + ".." + NEW_HEAD))
                 .thenReturn(ok(NEW_HEAD + FIELD + "Alice" + FIELD + "Address review\n"));
@@ -3306,7 +3306,7 @@ class TestAgentReviewService
         verify(fixture.credentials, atLeastOnce()).gitAuthenticationEnvironment(WORKSPACE, ImmutableList.of(fixture.route.repository().httpCloneUrl().toString()));
         String headRef = (gitLab ? "refs/merge-requests/" : "refs/pull/") + NUMBER + "/head";
         verify(fixture.git, atLeastOnce()).run(eq(REPOSITORY), eq(Duration.ofMinutes(2)), anyMap(), argThat(arguments ->
-                arguments.contains("+" + headRef + ":refs/bytequay/review/" + NUMBER)));
+                arguments.contains("+" + headRef + ":refs/shifting/review/" + NUMBER)));
     }
 
     @ParameterizedTest
@@ -3819,7 +3819,7 @@ class TestAgentReviewService
     private static void pushHead(Fixture fixture, String head)
     {
         when(fixture.pullRequests.findHeadSha(fixture.route)).thenReturn(Optional.of(head));
-        when(fixture.git.run(REPOSITORY, "rev-parse", "--verify", "refs/bytequay/review/" + NUMBER + "^{commit}")).thenReturn(ok(head));
+        when(fixture.git.run(REPOSITORY, "rev-parse", "--verify", "refs/shifting/review/" + NUMBER + "^{commit}")).thenReturn(ok(head));
         when(fixture.git.run(REPOSITORY, "merge-base", head, BASE_SHA)).thenReturn(ok(MERGE_BASE));
         when(fixture.git.run(REPOSITORY, "log", "--reverse", "--format=%H%x1f%an%x1f%s", MERGE_BASE + ".." + head))
                 .thenReturn(ok(head + FIELD + "Alice" + FIELD + "Fix the parser\n"));
@@ -3841,8 +3841,8 @@ class TestAgentReviewService
                 TASK_ID,
                 WORKSPACE,
                 new RepositoryIdentity("owner", "repo"),
-                Path.of("/tmp/bytequay/worktrees").resolve(TASK_ID.toString()),
-                "bytequay/task/" + TASK_ID,
+                Path.of("/tmp/shifting/worktrees").resolve(TASK_ID.toString()),
+                "shifting/task/" + TASK_ID,
                 HEAD);
     }
 
@@ -4213,7 +4213,7 @@ class TestAgentReviewService
             when(git.run(eq(REPOSITORY), eq(Duration.ofMinutes(2)), anyMap(), anyList())).thenReturn(ok(""));
             // No range can be compared unless a test supplies it, so a new head is a different change by default.
             when(git.runLocalBoundedStdout(eq(REPOSITORY), any(Duration.class), anyInt(), anyList())).thenReturn(new GitCommandRunner.Result(128, "", false));
-            when(git.run(REPOSITORY, "rev-parse", "--verify", "refs/bytequay/review/" + NUMBER + "^{commit}")).thenReturn(ok(HEAD));
+            when(git.run(REPOSITORY, "rev-parse", "--verify", "refs/shifting/review/" + NUMBER + "^{commit}")).thenReturn(ok(HEAD));
             when(git.run(REPOSITORY, "rev-parse", "--verify", "refs/remotes/origin/main^{commit}")).thenReturn(ok(BASE_SHA));
             when(git.run(REPOSITORY, "merge-base", HEAD, BASE_SHA)).thenReturn(ok(MERGE_BASE));
             when(git.run(REPOSITORY, "log", "--reverse", "--format=%H%x1f%an%x1f%s", MERGE_BASE + ".." + HEAD))

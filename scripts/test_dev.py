@@ -11,7 +11,7 @@ import unittest
 
 class TestDevLauncher(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(prefix="bytequay-dev-test-")
+        temporary = tempfile.TemporaryDirectory(prefix="shifting-dev-test-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         (self.root / "bin").mkdir()
@@ -21,28 +21,28 @@ class TestDevLauncher(unittest.TestCase):
         source = Path(__file__).resolve().parents[1] / "dev.sh"
         # Keep the real launcher, but put its session token in the test directory.
         (self.root / "dev.sh").write_text(source.read_text().replace(
-            'SESSION_DIRECTORY="$HOME/Library/Application Support/ByteQuay"',
-            'SESSION_DIRECTORY="$BYTEQUAY_TEST_ROOT/data"',
+            'SESSION_DIRECTORY="$HOME/Library/Application Support/Shifting"',
+            'SESSION_DIRECTORY="$SHIFTING_TEST_ROOT/data"',
         ))
         self.env = {
             **os.environ,
             "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}",
-            "BYTEQUAY_TEST_ROOT": str(self.root),
-            "BYTEQUAY_DESKTOP_SESSION_TOKEN": "dev-launcher-test",
+            "SHIFTING_TEST_ROOT": str(self.root),
+            "SHIFTING_DESKTOP_SESSION_TOKEN": "dev-launcher-test",
         }
         self.command("node", "exit 0")
         self.command("mvn", '''
-echo $$ > "$BYTEQUAY_TEST_ROOT/build.pid"
-sleep "${BYTEQUAY_TEST_BUILD_DELAY:-0}"
-exit "${BYTEQUAY_TEST_BUILD_STATUS:-0}"
+echo $$ > "$SHIFTING_TEST_ROOT/build.pid"
+sleep "${SHIFTING_TEST_BUILD_DELAY:-0}"
+exit "${SHIFTING_TEST_BUILD_STATUS:-0}"
 ''')
         self.command("java", '''
-printf '%s\n' "$@" > "$BYTEQUAY_TEST_ROOT/java.args"
-echo 19527 > "$BYTEQUAY_BACKEND_PORT_FILE"
+printf '%s\n' "$@" > "$SHIFTING_TEST_ROOT/java.args"
+echo 19527 > "$SHIFTING_BACKEND_PORT_FILE"
 echo "test backend started"
 exec sleep 120
 ''')
-        self.command("curl", "echo ByteQuay-backend ok")
+        self.command("curl", "echo Shifting-backend ok")
         self.command("npm", "echo 'test frontend started'")
 
     def command(self, name, body):
@@ -74,14 +74,14 @@ exec sleep 120
         self.assertEqual(source.count("SECONDS + 60"), 1)
         # Keep the build longer than readiness allows without waiting a minute.
         launcher.write_text(source.replace("SECONDS + 60", "SECONDS + 2"))
-        process = self.start(BYTEQUAY_TEST_BUILD_DELAY="3")
+        process = self.start(SHIFTING_TEST_BUILD_DELAY="3")
         output, _ = process.communicate(timeout=15)
         self.assertEqual(process.returncode, 0, output)
         self.assertIn("[dev] backend ready at http://127.0.0.1:19527", output)
         self.assertIn("test frontend started", output)
 
     def test_failed_build_does_not_start_backend(self):
-        process = self.start(BYTEQUAY_TEST_BUILD_STATUS="1")
+        process = self.start(SHIFTING_TEST_BUILD_STATUS="1")
         output, _ = process.communicate(timeout=15)
         self.assertEqual(process.returncode, 1, output)
         self.assertIn("[dev] error: backend build failed", output)
@@ -91,18 +91,18 @@ exec sleep 120
     def test_reset_is_forwarded_to_java_without_touching_the_database(self):
         data = self.root / "data"
         data.mkdir()
-        database = data / "bytequay-fixture.db"
+        database = data / "shifting-fixture.db"
         database.write_text("fixture database")
 
         process = self.start("--reset-data")
         output, _ = process.communicate(timeout=15)
 
         self.assertEqual(process.returncode, 0, output)
-        self.assertIn("-Dbytequay.dev.reset-data=true", (self.root / "java.args").read_text().splitlines())
+        self.assertIn("-Dshifting.dev.reset-data=true", (self.root / "java.args").read_text().splitlines())
         self.assertEqual(database.read_text(), "fixture database")
 
     def test_interrupt_stops_build(self):
-        process = self.start(BYTEQUAY_TEST_BUILD_DELAY="120")
+        process = self.start(SHIFTING_TEST_BUILD_DELAY="120")
         pid_file = self.root / "build.pid"
         deadline = time.monotonic() + 10
         while not pid_file.exists() and time.monotonic() < deadline:

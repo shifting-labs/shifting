@@ -19,12 +19,12 @@ import { join } from 'node:path';
 import { ignoreSigningResource, macSigningConfig, passkeyKeychainGroup } from './forge.signing';
 
 const env = {
-  BYTEQUAY_SIGN_RELEASE: '1',
+  SHIFTING_SIGN_RELEASE: '1',
   APPLE_SIGNING_IDENTITY: 'Developer ID Application: Example (EXAMPLE123)',
-  BYTEQUAY_SIGNING_KEYCHAIN: '/tmp/signing.keychain-db',
-  BYTEQUAY_NOTARY_PROFILE: 'release',
+  SHIFTING_SIGNING_KEYCHAIN: '/tmp/signing.keychain-db',
+  SHIFTING_NOTARY_PROFILE: 'release',
   APPLE_TEAM_ID: 'EXAMPLE123',
-  BYTEQUAY_APP_PROFILE: '/tmp/app.provisionprofile',
+  SHIFTING_APP_PROFILE: '/tmp/app.provisionprofile',
 };
 
 describe('release signing', () => {
@@ -32,7 +32,7 @@ describe('release signing', () => {
     expect(macSigningConfig({})).toEqual({});
   });
 
-  it.each(['APPLE_SIGNING_IDENTITY', 'BYTEQUAY_SIGNING_KEYCHAIN', 'BYTEQUAY_NOTARY_PROFILE', 'APPLE_TEAM_ID', 'BYTEQUAY_APP_PROFILE'])('fails closed without %s', name => {
+  it.each(['APPLE_SIGNING_IDENTITY', 'SHIFTING_SIGNING_KEYCHAIN', 'SHIFTING_NOTARY_PROFILE', 'APPLE_TEAM_ID', 'SHIFTING_APP_PROFILE'])('fails closed without %s', name => {
     expect(() => macSigningConfig({ ...env, [name]: '' })).toThrow(name);
   });
 
@@ -53,30 +53,30 @@ describe('release signing', () => {
 
   it('uses the same isolated keychain for signing and notarization', () => {
     const config = macSigningConfig(env);
-    expect(config?.osxSign).toMatchObject({ identity: env.APPLE_SIGNING_IDENTITY, keychain: env.BYTEQUAY_SIGNING_KEYCHAIN });
-    expect(config?.osxNotarize).toEqual({ keychain: env.BYTEQUAY_SIGNING_KEYCHAIN, keychainProfile: 'release' });
+    expect(config?.osxSign).toMatchObject({ identity: env.APPLE_SIGNING_IDENTITY, keychain: env.SHIFTING_SIGNING_KEYCHAIN });
+    expect(config?.osxNotarize).toEqual({ keychain: env.SHIFTING_SIGNING_KEYCHAIN, keychainProfile: 'release' });
     const sign = config?.osxSign;
     if (!sign || typeof sign !== 'object') throw new Error('Signing must be enabled');
-    expect(sign.optionsForFile?.('/ByteQuay.app/Contents/Resources/jre/bin/java').entitlements).toMatch(/entitlements-java.plist$/);
-    expect(sign.optionsForFile?.('/ByteQuay.app/Contents/Resources/lab/python/bin/python3').entitlements).toMatch(/entitlements-python.plist$/);
-    expect(sign.optionsForFile?.('/ByteQuay.app/Contents/Frameworks/ByteQuay Helper.app')).toEqual({});
+    expect(sign.optionsForFile?.('/Shifting.app/Contents/Resources/jre/bin/java').entitlements).toMatch(/entitlements-java.plist$/);
+    expect(sign.optionsForFile?.('/Shifting.app/Contents/Resources/lab/python/bin/python3').entitlements).toMatch(/entitlements-python.plist$/);
+    expect(sign.optionsForFile?.('/Shifting.app/Contents/Frameworks/Shifting Helper.app')).toEqual({});
   });
 
   it('entitles only a signed app to the passkey keychain group its embedded profile grants', () => {
     expect(passkeyKeychainGroup({})).toBe('');
-    expect(passkeyKeychainGroup(env)).toBe('EXAMPLE123.io.github.shifting-labs.bytequay.webauthn');
+    expect(passkeyKeychainGroup(env)).toBe('EXAMPLE123.io.github.shifting-labs.shifting.webauthn');
     expect(() => macSigningConfig({ ...env, APPLE_TEAM_ID: 'example' })).toThrow('10-character team identifier');
     const sign = macSigningConfig(env)?.osxSign;
     if (!sign || typeof sign !== 'object') throw new Error('Signing must be enabled');
-    expect(sign.provisioningProfile).toBe(env.BYTEQUAY_APP_PROFILE);
+    expect(sign.provisioningProfile).toBe(env.SHIFTING_APP_PROFILE);
     expect(sign.preEmbedProvisioningProfile).not.toBe(false);
-    const entitlements = readFileSync(sign.optionsForFile?.('/out/ByteQuay.app').entitlements as string, 'utf8');
+    const entitlements = readFileSync(sign.optionsForFile?.('/out/Shifting.app').entitlements as string, 'utf8');
     const keys = (plist: string) => [...plist.matchAll(/<key>([^<]+)<\/key>/g)].map(match => match[1]);
     const defaults = readFileSync(require.resolve('@electron/osx-sign/entitlements/default.darwin.plist'), 'utf8');
     expect(keys(entitlements)).toEqual([...keys(defaults), 'com.apple.application-identifier', 'com.apple.developer.team-identifier', 'keychain-access-groups']);
-    expect(entitlements).toContain('<string>EXAMPLE123.io.github.shifting-labs.bytequay</string>');
-    expect(entitlements).toContain('<array><string>EXAMPLE123.io.github.shifting-labs.bytequay.webauthn</string></array>');
-    expect(spawnSync('/usr/bin/plutil', ['-lint', sign.optionsForFile?.('/out/ByteQuay.app').entitlements as string]).status).toBe(0);
+    expect(entitlements).toContain('<string>EXAMPLE123.io.github.shifting-labs.shifting</string>');
+    expect(entitlements).toContain('<array><string>EXAMPLE123.io.github.shifting-labs.shifting.webauthn</string></array>');
+    expect(spawnSync('/usr/bin/plutil', ['-lint', sign.optionsForFile?.('/out/Shifting.app').entitlements as string]).status).toBe(0);
   });
 });
 
@@ -87,7 +87,7 @@ describe('native code selection', () => {
   });
 
   it('signs native helpers and libraries, but not binary resources or symlink aliases', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'bytequay-signing-test-'));
+    const directory = mkdtempSync(join(tmpdir(), 'shifting-signing-test-'));
     directories.push(directory);
     for (const [name, bytes, ignored] of [
       ['java', 'cffaedfe00000001', false],
@@ -101,7 +101,7 @@ describe('native code selection', () => {
       writeFileSync(path, Buffer.from(bytes, 'hex'));
       expect(ignoreSigningResource(path), name).toBe(ignored);
     }
-    const app = join(directory, 'ByteQuay.app');
+    const app = join(directory, 'Shifting.app');
     mkdirSync(app);
     expect(ignoreSigningResource(app)).toBe(false);
     expect(ignoreSigningResource(directory)).toBe(true);
@@ -111,21 +111,21 @@ describe('native code selection', () => {
   });
 
   it('leaves the bundled Codex as OpenAI signed it', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'bytequay-signing-test-'));
+    const directory = mkdtempSync(join(tmpdir(), 'shifting-signing-test-'));
     directories.push(directory);
-    const codex = join(directory, 'ByteQuay.app', 'Contents', 'Resources', 'codex', 'bin');
+    const codex = join(directory, 'Shifting.app', 'Contents', 'Resources', 'codex', 'bin');
     mkdirSync(codex, { recursive: true });
     writeFileSync(join(codex, 'codex'), Buffer.from('cffaedfe00000001', 'hex'));
     expect(ignoreSigningResource(join(codex, 'codex'))).toBe(true);
   });
 
   it('leaves the iPhone helper with the signature that carries its iCloud entitlements', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'bytequay-signing-test-'));
+    const directory = mkdtempSync(join(tmpdir(), 'shifting-signing-test-'));
     directories.push(directory);
-    const helper = join(directory, 'ByteQuay.app', 'Contents', 'Resources', 'companion', 'ByteQuayMacHelper.app');
+    const helper = join(directory, 'Shifting.app', 'Contents', 'Resources', 'companion', 'ShiftingMacHelper.app');
     mkdirSync(join(helper, 'Contents', 'MacOS'), { recursive: true });
-    writeFileSync(join(helper, 'Contents', 'MacOS', 'ByteQuayMacHelper'), Buffer.from('cffaedfe00000001', 'hex'));
+    writeFileSync(join(helper, 'Contents', 'MacOS', 'ShiftingMacHelper'), Buffer.from('cffaedfe00000001', 'hex'));
     expect(ignoreSigningResource(helper)).toBe(true);
-    expect(ignoreSigningResource(join(helper, 'Contents', 'MacOS', 'ByteQuayMacHelper'))).toBe(true);
+    expect(ignoreSigningResource(join(helper, 'Contents', 'MacOS', 'ShiftingMacHelper'))).toBe(true);
   });
 });

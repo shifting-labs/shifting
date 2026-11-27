@@ -14,12 +14,12 @@
 import { expect, it } from 'vitest';
 import { runBrowserFixture, deadline, type ScenarioResult } from '../fixtures/browserFixture';
 
-const SCREENSHOTS = process.env.BYTEQUAY_TODAY_SCREENSHOTS !== undefined;
+const SCREENSHOTS = process.env.SHIFTING_TODAY_SCREENSHOTS !== undefined;
 const PREVIEW_WIDTH = 1000;
 
 it('draws, marks, starts and explains the Today picks in Chromium', async () => {
   const results = await runBrowserFixture<ScenarioResult[]>({
-    prefix: 'bytequay-today-',
+    prefix: 'shifting-today-',
     entry: 'src/home/fixtures/todayBrowser.tsx',
     global: 'TodayTests',
     styles: true,
@@ -35,7 +35,7 @@ it('draws, marks, starts and explains the Today picks in Chromium', async () => 
         await untilWidth(width);
         results.push(...await window.webContents.executeJavaScript('TodayTests.workspaceTodayFits(' + minimumWidth + ', ' + besidePage + ')'));
       }
-      const screenshots = process.env.BYTEQUAY_TODAY_SCREENSHOTS;
+      const screenshots = process.env.SHIFTING_TODAY_SCREENSHOTS;
       if (screenshots) {
         window.setSize(${PREVIEW_WIDTH}, 900);
         await untilWidth(${PREVIEW_WIDTH});

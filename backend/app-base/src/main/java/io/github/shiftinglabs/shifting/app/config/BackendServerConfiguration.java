@@ -43,12 +43,12 @@ public class BackendServerConfiguration
         if (port <= 0) {
             return;
         }
-        String portFile = environment.getProperty("bytequay.backend.port-file", "");
+        String portFile = environment.getProperty("shifting.backend.port-file", "");
         if (!portFile.isBlank()) {
             Files.writeString(Path.of(portFile), port + "\n");
         }
         // The desktop launcher consumes this exact stdout line; normal log formatting is not a protocol.
-        System.out.println("BYTEQUAY_BACKEND_PORT=" + port);
+        System.out.println("SHIFTING_BACKEND_PORT=" + port);
         System.out.flush();
     }
 }

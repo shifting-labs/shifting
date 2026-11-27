@@ -222,7 +222,7 @@ class TestInteractiveAgentHttpContract
                 true,
                 "Legacy task",
                 AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("bytequay", "repository"),
+                new RepositoryIdentity("shifting", "repository"),
                 temporaryDirectory.toAbsolutePath(),
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO),
                 now)

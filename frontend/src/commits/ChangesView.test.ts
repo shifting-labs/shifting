@@ -16,6 +16,6 @@ import { deadline, runBrowserFixture } from '../fixtures/browserFixture';
 
 it('locks the submitted commit message until the commit succeeds or fails', async () => {
   expect(await runBrowserFixture<string>({
-    prefix: 'bytequay-commit-draft-', entry: 'src/commits/fixtures/commitDraftBrowser.tsx', global: 'CommitDraftTests',
+    prefix: 'shifting-commit-draft-', entry: 'src/commits/fixtures/commitDraftBrowser.tsx', global: 'CommitDraftTests',
   })).toBe('Commit messages survive delayed writes and failures');
 }, deadline(40_000));

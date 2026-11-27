@@ -343,7 +343,7 @@ class TestDevelopmentCiOwnership
     {
         TaskId id = TaskId.random();
         TaskWorktree worktree = new TaskWorktree(id, "workspace", new RepositoryIdentity(repository.owner(), repository.repo()),
-                Path.of("/tmp/ci-ownership").resolve(id.toString()), "bytequay/task/" + id, HEAD);
+                Path.of("/tmp/ci-ownership").resolve(id.toString()), "shifting/task/" + id, HEAD);
         return created(id, true, "Development", TitleSource.USER, AgentLaneId.CLAUDE_CLI, worktree, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
     }
 

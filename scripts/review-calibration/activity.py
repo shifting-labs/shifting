@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Show where the wall-clock time of ByteQuay agent turns goes, read from the task event logs."""
+"""Show where the wall-clock time of Shifting agent turns goes, read from the task event logs."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ HOW_IT_ENDED = ("state", "exitCode", "output")  # what the end of a command or t
 # ponytail: a command line is named after one program, so a search behind another program's pipe is not seen here.
 SEARCHES = {"rg", "grep"}
 MOST_FAILED = 3  # names listed under commands and under tools in the table of calls
-NOT_CALLS = ("Automatic approval", "Context compaction")  # ByteQuay and the provider run these by themselves; the agent does not choose them
+NOT_CALLS = ("Automatic approval", "Context compaction")  # Shifting and the provider run these by themselves; the agent does not choose them
 ONE_ANSWER = 0.5  # seconds; a call that follows this closely was asked for in the same model answer
 SHORT_HOP = 10  # seconds; a gap below this is the model reading one result and asking for the next call
 GAPS = ("in one answer", "short hop", "long step")
@@ -47,11 +47,11 @@ REASONS = tuple((label, re.compile(words)) for label, words in (
 RATE_LIMIT = re.compile(r"rate limit: (\w+)")
 SILENT = "model silent"
 
-YOU, BUILDS, SHELL, READING, BYTEQUAY, SUBAGENTS, COMPACTION, OTHER_TOOLS, WRITING = (
-    "waiting for you", "tests and builds", "other shell commands", "reading and searching files", "ByteQuay tools", "subagents", "context compaction",
+YOU, BUILDS, SHELL, READING, SHIFTING, SUBAGENTS, COMPACTION, OTHER_TOOLS, WRITING = (
+    "waiting for you", "tests and builds", "other shell commands", "reading and searching files", "Shifting tools", "subagents", "context compaction",
     "other tools", "model writing")
 # When several things run at once, each second is counted under the first of these that is running.
-ORDER = [YOU, BUILDS, SHELL, READING, BYTEQUAY, SUBAGENTS, COMPACTION, OTHER_TOOLS, WRITING]
+ORDER = [YOU, BUILDS, SHELL, READING, SHIFTING, SUBAGENTS, COMPACTION, OTHER_TOOLS, WRITING]
 
 BUILD_PROGRAMS = {"maven", "gradle", "npm", "make", "cargo", "go", "javac", "pytest"}
 SAME_PROGRAM = {"mvn": "maven", "mvnw": "maven", "gradlew": "gradle", "npx": "npm", "pnpm": "npm", "yarn": "npm", "vitest": "npm", "tsc": "npm", "eslint": "npm",
@@ -67,12 +67,12 @@ SETTING = re.compile(r"[A-Za-z_]\w*=")
 PLAIN_NAME = re.compile(r"[A-Za-z][\w.+-]{0,19}")
 READ_TOOLS = {"Read", "Grep", "Glob", "LS", "NotebookRead", "code_query", "codegraph_explore"}
 SUBAGENT_TOOLS = {"Task", "Agent", "TaskOutput", "TaskStop", "SubagentHandback", "wait"}
-BYTEQUAY_TOOL = re.compile(r"review_|repository_|report_|bytequay_|work_item|read_pull_request|read_issue|propose_ci|create_draft_pull_request|\w+_local_review")
+SHIFTING_TOOL = re.compile(r"review_|repository_|report_|shifting_|work_item|read_pull_request|read_issue|propose_ci|create_draft_pull_request|\w+_local_review")
 # Every second of a turn is in exactly one of these three states.
 STATES = (("The model is working", (SILENT, WRITING)),
-          ("Waiting for a tool to finish", (BUILDS, SHELL, READING, BYTEQUAY, SUBAGENTS, COMPACTION, OTHER_TOOLS)),
+          ("Waiting for a tool to finish", (BUILDS, SHELL, READING, SHIFTING, SUBAGENTS, COMPACTION, OTHER_TOOLS)),
           ("Waiting for you", (YOU,)))
-RUNTIME = Path.home() / "Library/Application Support/ByteQuay/agent-runtime"
+RUNTIME = Path.home() / "Library/Application Support/Shifting/agent-runtime"
 
 
 @dataclass(frozen=True)
@@ -241,7 +241,7 @@ def program(text):
 
 
 def tool_name(name):
-    """A tool's name without its server: mcp__bytequay__review_finish and bytequay/review_finish are both review_finish."""
+    """A tool's name without its server: mcp__shifting__review_finish and shifting/review_finish are both review_finish."""
     return name.rsplit("__", 1)[-1].rsplit("/", 1)[-1]
 
 
@@ -249,7 +249,7 @@ def call_name(item):
     """The name a command or tool call is counted under, or None for an item that is not a call the agent chose."""
     if item.kind == "command":
         return program(command_text(item.detail))
-    # A permission hook guards a call and is not one, and neither is a step ByteQuay or the provider takes by itself.
+    # A permission hook guards a call and is not one, and neither is a step Shifting or the provider takes by itself.
     if item.kind == "tool" and not item.detail["name"].startswith("hook/") and item.detail["name"] not in NOT_CALLS:
         return tool_name(item.detail["name"])
     return None
@@ -335,8 +335,8 @@ def group_of(item):
         return COMPACTION
     if plain == "Bash":
         return SHELL
-    if "bytequay" in name or BYTEQUAY_TOOL.match(plain):
-        return BYTEQUAY
+    if "shifting" in name or SHIFTING_TOOL.match(plain):
+        return SHIFTING
     return OTHER_TOOLS
 
 
@@ -690,7 +690,7 @@ def main():
     parser.add_argument("--task", help="Only the task whose id starts with this, with a timeline of its long stretches")
     parser.add_argument("--since", help="Only turns that started on or after this day, YYYY-MM-DD in UTC")
     parser.add_argument("--save", type=Path, nargs="?", const=saved.FOLDER, metavar="FOLDER", help="Also save the numbers for the dashboard")
-    parser.add_argument("--database", type=Path, help="ByteQuay's database, read only when saving and never written; by default the one beside the runtime folder")
+    parser.add_argument("--database", type=Path, help="Shifting's database, read only when saving and never written; by default the one beside the runtime folder")
     args = parser.parse_args()
     if args.task and not re.fullmatch(r"[0-9a-fA-F-]+", args.task):
         parser.error("--task takes the start of a task id: letters a to f, digits and dashes")

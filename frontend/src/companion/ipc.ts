@@ -23,7 +23,7 @@ export function registerCompanionIpc(ipc: Pick<IpcMain, 'handle'>, window: () =>
     ipc.handle(`companion:${operation}`, (event, ...args: unknown[]) => {
       const owner = window();
       if (!owner || owner.isDestroyed() || event.sender !== owner.webContents || event.senderFrame !== owner.webContents.mainFrame) {
-        throw new Error('iPhone access can only be changed from ByteQuay.');
+        throw new Error('iPhone access can only be changed from Shifting.');
       }
       return run(...args);
     });

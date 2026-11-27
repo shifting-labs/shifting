@@ -188,10 +188,10 @@ class TestGroups(unittest.TestCase):
                 self.assertEqual(activity.group_of(made), expected)
 
     def test_tools_are_sorted_by_name_whatever_server_prefix_they_carry(self):
-        for name, expected in [("Read", activity.READING), ("Grep", activity.READING), ("bytequay/codegraph_explore", activity.READING),
-                               ("mcp__bytequay__review_get_context", activity.BYTEQUAY), ("bytequay/review_save_finding", activity.BYTEQUAY),
-                               ("review_finish", activity.BYTEQUAY), ("repository_memory", activity.BYTEQUAY), ("list_local_review_comments", activity.BYTEQUAY),
-                               ("work_items", activity.BYTEQUAY), ("hook/PreToolUse:mcp__bytequay__review_get_context", activity.OTHER_TOOLS),
+        for name, expected in [("Read", activity.READING), ("Grep", activity.READING), ("shifting/codegraph_explore", activity.READING),
+                               ("mcp__shifting__review_get_context", activity.SHIFTING), ("shifting/review_save_finding", activity.SHIFTING),
+                               ("review_finish", activity.SHIFTING), ("repository_memory", activity.SHIFTING), ("list_local_review_comments", activity.SHIFTING),
+                               ("work_items", activity.SHIFTING), ("hook/PreToolUse:mcp__shifting__review_get_context", activity.OTHER_TOOLS),
                                ("Task", activity.SUBAGENTS), ("SubagentHandback", activity.SUBAGENTS), ("Context compaction", activity.COMPACTION),
                                ("AskUserQuestion", activity.YOU), ("Bash", activity.SHELL), ("Edit", activity.OTHER_TOOLS), ("Web search", activity.OTHER_TOOLS),
                                ("codex/list_mcp_resources", activity.OTHER_TOOLS), ("another_server/some_tool", activity.OTHER_TOOLS)]:
@@ -203,11 +203,11 @@ class TestGroups(unittest.TestCase):
         self.assertEqual(activity.group_of(activity.Item("text", "t1", 0, 1, {})), activity.WRITING)
 
     def test_real_rules_and_order_cut_a_turn_where_a_build_outranks_a_read(self):
-        events = in_order(turn(0, 100), tool(10, 60, "Read", item="a"), command(20, 40, "cd repo && ./mvnw test"), tool(70, 80, "mcp__bytequay__review_finish"))
+        events = in_order(turn(0, 100), tool(10, 60, "Read", item="a"), command(20, 40, "cd repo && ./mvnw test"), tool(70, 80, "mcp__shifting__review_finish"))
         windows, finished, _ = activity.items(events)
         made = [(round(one.end - one.start), one.group) for one in activity.stretches(windows, finished, activity.group_of, activity.ORDER)]
         self.assertEqual(made, [(10, activity.SILENT), (10, activity.READING), (20, activity.BUILDS), (20, activity.READING), (10, activity.SILENT),
-                                (10, activity.BYTEQUAY), (20, activity.SILENT)])
+                                (10, activity.SHIFTING), (20, activity.SILENT)])
 
 
 def pieces(*seconds_since_start):
@@ -218,9 +218,9 @@ def approval(start, end, name="p1"):
     return [event(start, "approval_requested", approvalId=name, detail="rm -rf /Users/someone/secret-project"), event(end, "approval_resolved", approvalId=name, outcome="ALLOWED")]
 
 
-# One ten-minute turn: a Maven run with a file read inside it, a ByteQuay tool, a wait for approval, then a little visible text.
+# One ten-minute turn: a Maven run with a file read inside it, a Shifting tool, a wait for approval, then a little visible text.
 TEN_MINUTES = in_order(turn(0, 600), command(10, 130, "cd /Users/someone/secret-project && ./mvnw -Dpassword=hunter2 test", item="c1"),
-                       tool(20, 80, "Read", item="r1"), tool(140, 200, "mcp__bytequay__review_get_context", item="b1"), approval(210, 270), pieces(300, 301, 302))
+                       tool(20, 80, "Read", item="r1"), tool(140, 200, "mcp__shifting__review_get_context", item="b1"), approval(210, 270), pieces(300, 301, 302))
 
 
 class Logs(unittest.TestCase):
@@ -243,7 +243,7 @@ class TestMeasure(Logs):
         total = activity.measure([self.log("aaaa", TEN_MINUTES)])
         self.assertEqual((total.tasks, total.turns, total.seconds), (1, 1, 600))
         self.assertEqual({group: length for group, length in total.groups.items() if length},
-                         {activity.SILENT: 358, activity.WRITING: 2, activity.BUILDS: 120, activity.BYTEQUAY: 60, activity.YOU: 60})
+                         {activity.SILENT: 358, activity.WRITING: 2, activity.BUILDS: 120, activity.SHIFTING: 60, activity.YOU: 60})
         by_state = {state: sum(total.groups[group] for group in groups) for state, groups in activity.STATES}
         self.assertEqual(by_state, {"The model is working": 360, "Waiting for a tool to finish": 180, "Waiting for you": 60})
         self.assertEqual(sum(by_state.values()), total.seconds)
@@ -255,9 +255,9 @@ class TestMeasure(Logs):
 
     def test_model_time_is_counted_under_what_just_finished(self):
         total = activity.measure([self.log("aaaa", TEN_MINUTES)])
-        self.assertEqual(dict(total.after), {"at the start of a turn": 10, "after tests and builds": 10, "after ByteQuay tools": 10, "after you answered": 330})
+        self.assertEqual(dict(total.after), {"at the start of a turn": 10, "after tests and builds": 10, "after Shifting tools": 10, "after you answered": 330})
         # Silent, writing and silent again after the approval are one stretch of model time.
-        self.assertEqual(dict(total.after_times), {"at the start of a turn": 1, "after tests and builds": 1, "after ByteQuay tools": 1, "after you answered": 1})
+        self.assertEqual(dict(total.after_times), {"at the start of a turn": 1, "after tests and builds": 1, "after Shifting tools": 1, "after you answered": 1})
 
     def test_shell_time_by_program_sums_every_run_and_only_the_part_inside_its_turn(self):
         total = activity.measure([self.log("aaaa", turn(0, 100), command(-20, 30, "git fetch", item="g1"), command(40, 50, "git status", item="g2"),
@@ -309,7 +309,7 @@ class TestCalls(Logs):
                          {("command", "rg"): (3, 1, 1), ("command", "grep"): (1, 0, 1), ("command", "git"): (1, 1, 0)})
 
     def test_tool_is_named_without_its_server_and_neither_a_permission_hook_nor_a_step_nobody_chose_is_a_call(self):
-        made = self.calls(tool(10, 20, "mcp__bytequay__review_finish", item="a"), tool(30, 40, "bytequay/review_finish", item="b", ended="FAILED"),
+        made = self.calls(tool(10, 20, "mcp__shifting__review_finish", item="a"), tool(30, 40, "shifting/review_finish", item="b", ended="FAILED"),
                           tool(50, 60, "hook/PreToolUse:Bash", item="h", ended="FAILED"), tool(70, 75, "Automatic approval", item="p"), tool(80, 90, "Context compaction", item="k"))
         self.assertEqual(made, {("tool", "review_finish"): {"runs": 2, "failed": 1, "noMatch": 0, "seconds": 20, "characters": 0}})
 
@@ -370,7 +370,7 @@ class TestCalls(Logs):
         log = self.log("aaaa", turn(0, 600), failing(10, "./mvnw test", "a"), failing(20, "./mvnw test", "b"), failing(30, "./mvnw test", "c"), failing(40, "git push", "d"),
                        failing(50, "git pull", "e"), failing(60, "python3 run.py", "f"), failing(70, "curl https://internal.example.invalid/private", "g"), command(80, 81, "ls", item="h"),
                        command(90, 91, "rg needle", item="i", ended="FAILED", code=1), command(92, 93, "git status", item="j"), command(94, 95, "grep needle x", item="m", ended="FAILED", code=1),
-                       tool(100, 110, "Read", item="k"), tool(120, 130, "mcp__bytequay__review_finish", item="l", ended="FAILED"))
+                       tool(100, 110, "Read", item="k"), tool(120, 130, "mcp__shifting__review_finish", item="l", ended="FAILED"))
         printed = activity.render(activity.measure([log])).splitlines()
         start = printed.index(f"{'Calls and how they ended':<46}{'calls':>9}{'failed':>9}{'share':>9}")
         # Maven failed most, then git, then curl before python by name. A fourth name and a name that never failed are not listed.
@@ -392,14 +392,14 @@ class TestHops(Logs):
             turn(0, 200), command(10, 12, "git status", item="a"),
             tool(12.2, 14, "Read", item="b"), tool(12.3, 13, "Grep", item="c"),  # asked for together with the one before
             command(20, 100, "./mvnw test", item="d"),  # six seconds after the last result
-            tool(30, 31, "mcp__bytequay__review_get_context", item="e"),  # Maven was still running, so this counts from its start
+            tool(30, 31, "mcp__shifting__review_get_context", item="e"),  # Maven was still running, so this counts from its start
             tool(31.3, 32, "Read", item="f"),
             approval(40, 70), tool(69.9, 70.1, "hook/PreToolUse:Bash", item="h"), command(70.2, 72, "git push", item="g"),  # the hook is not something the model saw
             tool(75, 90, "Context compaction", item="k"), tool(95, 96, "Read", item="i"),  # nor is a compaction the model did not ask for
             pieces(150, 151)))
         made = [(before, called, round(length, 3)) for before, called, length in activity.hops(finished)]
         self.assertEqual(made, [(activity.SHELL, activity.READING, 0.2), (activity.READING, activity.READING, 0.1), (activity.READING, activity.BUILDS, 6),
-                                (activity.BUILDS, activity.BYTEQUAY, 10), (activity.BYTEQUAY, activity.READING, 0.3), (activity.YOU, activity.SHELL, 0.2),
+                                (activity.BUILDS, activity.SHIFTING, 10), (activity.SHIFTING, activity.READING, 0.3), (activity.YOU, activity.SHELL, 0.2),
                                 (activity.SHELL, activity.READING, 23)])
 
     def test_a_call_of_no_time_counts_from_what_came_before_it_and_not_from_itself(self):
@@ -495,7 +495,7 @@ class TestBusyTurn(Logs):
         turn_of_twenty_minutes = in_order(
             turn(0, 1200), command(10, 130, "cd /Users/someone/secret-project && ./mvnw -Dpassword=hunter2 test", item="c1", ended="FAILED", code=1, output=PRINTED),
             tool(20, 80, "Read", item="r1"),
-            tool(140, 200, "mcp__bytequay__review_get_context", item="b1"), approval(210, 270), pieces(300, 301, 302), command(400, 430, "git status", item="g1"),
+            tool(140, 200, "mcp__shifting__review_get_context", item="b1"), approval(210, 270), pieces(300, 301, 302), command(400, 430, "git status", item="g1"),
             command(440, 450, "ls", item="l1"), command(460, 470, "gh pr view 1", item="h1"), tool(500, 520, "Read", item="r2"), tool(505, 530, "Grep", item="r3"),
             tool(600, 700, "Task", item="s1"), tool(720, 760, "Context compaction", item="k1"),
             [event(800, "command", item="never", state="STARTED", argv=["./mvnw verify"], durationMs=None)])
@@ -593,7 +593,7 @@ class TestTurns(Logs):
                 ("aaaa-1111", "t2"): {**blank, "start": day, "seconds": 299, "outcome": "cancelled", "provider": "codex", "model": "gpt-6-astra", "effort": "medium",
                                       "repository": "owner/repository", "inputTokens": 200000, "cachedInputTokens": 150000, "outputTokens": 1000, "toolCalls": 8, "compactions": 0},
                 ("cccc-3333", "t9"): {**blank, "start": day + 7200, "seconds": 240, "outcome": "completed", "provider": "claude", "model": "opus", "effort": "high",
-                                      "repository": "bytequay/bytequay", "inputTokens": 50000, "cachedInputTokens": 40000, "outputTokens": 2000, "cost": 1.5, "toolCalls": 12,
+                                      "repository": "shifting/shifting", "inputTokens": 50000, "cachedInputTokens": 40000, "outputTokens": 2000, "cost": 1.5, "toolCalls": 12,
                                       "compactions": 1}}
 
     def test_turn_table_has_one_row_per_turn_and_is_the_example_the_dashboard_tests_read(self):
@@ -604,7 +604,7 @@ class TestTurns(Logs):
                          [("aaaa-1111", "2026-01-01T00:00:00Z", 600, True, "completed"), ("aaaa-1111", "2026-01-02T00:00:00Z", 300, True, "cancelled"),
                           ("bbbb-2222", "2026-01-02T01:00:00Z", 120, True, "no end mark"), ("cccc-3333", "2026-01-02T02:00:00Z", 240, False, "completed")])
         first = made["turns"][0]
-        self.assertEqual(first["groups"], {"model silent": 358, "tests and builds": 120, "ByteQuay tools": 60, "waiting for you": 60, "model writing": 2})
+        self.assertEqual(first["groups"], {"model silent": 358, "tests and builds": 120, "Shifting tools": 60, "waiting for you": 60, "model writing": 2})
         self.assertEqual(first["programs"], {"maven": {"seconds": 120, "runs": 1}})
         self.assertEqual(first["after"]["after you answered"], {"seconds": 330, "times": 1})
         self.assertEqual((first["parallel"], first["mostAtOnce"], first["unfinished"]), (60, 2, 0))
@@ -695,7 +695,7 @@ class TestTurns(Logs):
 
 class TestReviewTable(Logs):
     def test_review_table_is_what_the_database_holds_and_the_example_the_dashboard_tests_read(self):
-        path = reviewed(self.runtime.parent / "bytequay-055.db")
+        path = reviewed(self.runtime.parent / "shifting.db")
         made = activity.review_table(activity.records.reviews(path, activity.records.read(path)), WHEN)
         matches_example(self, "saved-reviews.json", made)
         self.assertEqual((made["version"], made["savedAt"], made["since"], made["task"], len(made["runs"]), len(made["findings"])), (1, "2026-01-02T03:04:05Z", None, None, 3, 4))
@@ -757,7 +757,7 @@ class TestCommandLine(Logs):
 
     def test_save_adds_what_the_database_beside_the_runtime_folder_knows_and_never_changes_it(self):
         self.log("aaaa-1111", TEN_MINUTES)
-        beside = database(self.runtime.parent / "bytequay-055.db", tasks=[("aaaa-1111", "codex", "owner", "repository"), ("zzzz-9999", "claude", "o", "n")], turns=[
+        beside = database(self.runtime.parent / "shifting.db", tasks=[("aaaa-1111", "codex", "owner", "repository"), ("zzzz-9999", "claude", "o", "n")], turns=[
             ("aaaa-1111", "t1", at(0), 600_000, None, "gpt-6-astra", "Max", "COMPLETED", 900, 800, 40, None, 7, 0),
             ("zzzz-9999", "t1", at(50), 30_000, None, "opus", "high", "FAILED", 100, 0, 10, 0.25, 1, 0)])
         before = beside.read_bytes()
@@ -784,7 +784,7 @@ class TestCommandLine(Logs):
     def test_save_writes_the_review_runs_and_findings_under_the_same_choices_as_the_turn_table(self):
         self.log("aaaa-0001", turn(0, 60, "t1"))
         self.log("bbbb-0002", turn(3 * 3600, 3 * 3600 + 60, "u1"))
-        reviewed(self.runtime.parent / "bytequay-055.db")
+        reviewed(self.runtime.parent / "shifting.db")
         folder = self.runtime.parent / "saved"
         everything = self.run_script("--save", str(folder))
         self.assertEqual((everything.returncode, everything.stderr), (0, ""))

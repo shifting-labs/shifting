@@ -22,7 +22,7 @@ import test from 'node:test';
 const FILES = { 'bin/codex': 'codex', 'bin/codex-code-mode-host': 'host', 'codex-path/rg': 'rg' };
 
 async function fixture(t) {
-  const root = await mkdtemp(join(tmpdir(), 'bytequay-codex-bundle-test-'));
+  const root = await mkdtemp(join(tmpdir(), 'shifting-codex-bundle-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const scripts = join(root, 'scripts');
   await mkdir(scripts);

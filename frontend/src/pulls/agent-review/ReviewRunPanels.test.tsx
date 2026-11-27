@@ -30,7 +30,7 @@ function tool(sequence: number, turnId: string, state: string, itemId: string, d
     schemaVersion: 2, eventId: `event-${sequence}`, sequence, taskId: 'task-1', turnId,
     source: { providerThreadId: null, parentProviderThreadId: null, logicalAgentPath: null, providerTurnId: null, providerItemId: itemId, providerEventId: null },
     occurredAt: `2026-09-06T16:04:0${sequence}Z`, type: 'tool',
-    payload: { name: 'mcp__bytequay__review_get_context', state, summary: '', durationMs: null, description },
+    payload: { name: 'mcp__shifting__review_get_context', state, summary: '', durationMs: null, description },
   } as AgentEventEnvelope;
 }
 

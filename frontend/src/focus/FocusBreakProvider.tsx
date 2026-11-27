@@ -111,7 +111,7 @@ export function FocusBreakProvider({ children }: { children: ReactNode }) {
       window.localStorage.setItem(FOCUS_PREFERENCES_KEY, JSON.stringify(parsed));
       setError(null);
     }
-    catch { setError('Could not save focus breaks. These settings will last until you close ByteQuay.'); }
+    catch { setError('Could not save focus breaks. These settings will last until you close Shifting.'); }
     setPreferences(parsed);
     if (parsed.enabled !== preferences.enabled || parsed.workMinutes !== preferences.workMinutes || parsed.breakMinutes !== preferences.breakMinutes) {
       setClock(startClock('focus', parsed.workMinutes, Date.now()));

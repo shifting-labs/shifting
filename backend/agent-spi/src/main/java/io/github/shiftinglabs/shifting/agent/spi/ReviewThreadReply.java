@@ -18,7 +18,7 @@ import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 
 /**
  * The agent's answer to one review comment it was asked to fix: the reply for the reviewer and whether its change
- * addresses the comment. ByteQuay, not the agent, posts it.
+ * addresses the comment. Shifting, not the agent, posts it.
  */
 public record ReviewThreadReply(long commentId, String body, boolean fixed)
 {

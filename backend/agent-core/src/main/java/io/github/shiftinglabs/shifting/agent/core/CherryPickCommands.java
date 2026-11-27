@@ -38,7 +38,7 @@ public final class CherryPickCommands
     private CherryPickCommands() {}
 
     /**
-     * ByteQuay's answer to every approval a cherry-pick's agent asks for. A cherry-pick runs unattended, so nothing becomes a card:
+     * Shifting's answer to every approval a cherry-pick's agent asks for. A cherry-pick runs unattended, so nothing becomes a card:
      * only a sandboxed command this rule allows runs, and extra permissions, network and edits outside the session's folders never do.
      */
     public static CompletionStage<ProviderApprovalDecision> decide(ProviderApprovalRequest request, Duration timeout)

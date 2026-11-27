@@ -54,7 +54,7 @@ class TestLauncherExitWatch
         Path output = directory.resolve("backend.log");
         Process backend = new ProcessBuilder(
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-Dbytequay.launcher-pid=" + launcher.pid(), "-Duser.home=" + directory,
+                "-Dshifting.launcher-pid=" + launcher.pid(), "-Duser.home=" + directory,
                 "-cp", System.getProperty("java.class.path"), ShiftingApplication.class.getName())
                 .redirectErrorStream(true).redirectOutput(output.toFile()).start();
         try {

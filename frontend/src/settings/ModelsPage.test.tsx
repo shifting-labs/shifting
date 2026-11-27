@@ -98,7 +98,7 @@ describe('models page', () => {
   );
 
   it.each(['global', 'workspace'])('offers sign-in only for an unauthenticated lane on the %s page', surface => {
-    const command = 'CLAUDE_CONFIG_DIR="/homes/ByteQuay/claude-home" claude auth login';
+    const command = 'CLAUDE_CONFIG_DIR="/homes/Shifting/claude-home" claude auth login';
     const blocked: ModelSettingsDto = {
       ...SETTINGS,
       providers: [
@@ -122,7 +122,7 @@ describe('models page', () => {
     expect(render()).not.toContain('>Sign in<');
   });
 
-  it('shows the upgrade command for a CLI below the minimum, since ByteQuay never upgrades it', () => {
+  it('shows the upgrade command for a CLI below the minimum, since Shifting never upgrades it', () => {
     const diagnostic = 'Codex CLI 0.150.0 is below the minimum version 0.159.3. Run npm install --global @openai/codex@0.159.3';
     const outdated = { ...SETTINGS, providers: [{ ...SETTINGS.providers[0], readiness: 'UNSUPPORTED' as const, version: '0.150.0', diagnostic }] };
     const html = renderToStaticMarkup(<ModelsPage settings={outdated} checking={false} error={null}

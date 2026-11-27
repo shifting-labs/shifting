@@ -91,7 +91,7 @@ export async function mount() {
   assert(screen !== null, 'Terminal host must mount');
   terminal.open(screen);
   followTerminalTheme(terminal);
-  terminal.write('ByteQuay terminal  \x1b[32m✓ All checks passed\x1b[0m\r\n\x1b[34msrc/cache.ts\x1b[0m  \x1b[33m1 warning\x1b[0m');
+  terminal.write('Shifting terminal  \x1b[32m✓ All checks passed\x1b[0m\r\n\x1b[34msrc/cache.ts\x1b[0m  \x1b[33m1 warning\x1b[0m');
   return true;
 }
 

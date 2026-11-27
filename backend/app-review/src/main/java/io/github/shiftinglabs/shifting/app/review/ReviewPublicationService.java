@@ -70,7 +70,7 @@ import static java.util.Objects.requireNonNull;
  * The user's local pending review for one pull request, and the only path from it to the remote.
  *
  * <p>Nothing here publishes by itself: every send is one explicit user action that revalidates the
- * pull request and the exact saved item payload before ByteQuay's hosting
+ * pull request and the exact saved item payload before Shifting's hosting
  * write path is called.
  */
 @Service

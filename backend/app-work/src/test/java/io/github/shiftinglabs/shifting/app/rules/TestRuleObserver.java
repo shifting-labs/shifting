@@ -318,7 +318,7 @@ class TestRuleObserver
     }
 
     @Test
-    void anIssueAssignedToYouWhileByteQuayWatchesAgreesWhenATaskStarts()
+    void anIssueAssignedToYouWhileShiftingWatchesAgreesWhenATaskStarts()
     {
         String id = rule("""
                 when: issue-assigned
@@ -343,7 +343,7 @@ class TestRuleObserver
     }
 
     @Test
-    void yourPullRequestFallingBehindWhileByteQuayWatchesAgreesWhenTheBranchMoves()
+    void yourPullRequestFallingBehindWhileShiftingWatchesAgreesWhenTheBranchMoves()
     {
         String id = rule("""
                 when: pull-request-behind
@@ -501,7 +501,7 @@ class TestRuleObserver
     }
 
     @Test
-    void aSuggestionStillStartingWhenByteQuayStoppedIsSetAsideAndOthersTakeTheirWorksVerdict()
+    void aSuggestionStillStartingWhenShiftingStoppedIsSetAsideAndOthersTakeTheirWorksVerdict()
     {
         String id = suggesting("""
                 when: review-requested
@@ -520,7 +520,7 @@ class TestRuleObserver
 
         tick(Duration.ofMinutes(2));
         assertThat(rules.record(id)).filteredOn(RuleRun::suggestion).extracting(RuleRun::key, RuleRun::verdict, run -> run.skipped().orElse(""))
-                .containsExactlyInAnyOrder(tuple("pr:31:requested:0", PENDING, "ByteQuay stopped before the work started"), tuple("pr:32:requested:0", EDITED, ""),
+                .containsExactlyInAnyOrder(tuple("pr:31:requested:0", PENDING, "Shifting stopped before the work started"), tuple("pr:32:requested:0", EDITED, ""),
                         tuple("pr:33:requested:0", PENDING, ""));
         tick(Duration.ofDays(3));
         assertThat(rules.record(id)).filteredOn(run -> run.key().equals("pr:33:requested:0")).singleElement().extracting(RuleRun::verdict).isEqualTo(DISAGREED);
@@ -613,7 +613,7 @@ class TestRuleObserver
     {
         RepoRef repository = RepoRef.of("acme", "warehouse");
         return new Workspace("ws1", "Warehouse", 1, repository, Optional.empty(), Optional.empty(), 1, repository, Topology.DIRECT, "main",
-                "https://github.com/acme/warehouse.git", Optional.empty(), Optional.empty(), "/tmp/bytequay-rules/ws1", Optional.of(SAVED), Optional.of(SAVED), 0,
+                "https://github.com/acme/warehouse.git", Optional.empty(), Optional.empty(), "/tmp/shifting-rules/ws1", Optional.of(SAVED), Optional.of(SAVED), 0,
                 SAVED, SAVED, HostingServer.GITHUB_COM);
     }
 

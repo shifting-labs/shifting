@@ -74,7 +74,7 @@ def frames(table, zone=None):
                               "unfinished": [int(row["unfinished"]) for row in rows], **{name: [row[name] for row in rows] for name in activity.FACTS}})
     # A turn is compared under its model and effort together; one the database does not know has neither.
     turns["setting"] = [None if row["model"] is None else f"{row['model']} · {row['effort'] or 'no effort'}" for row in rows]
-    # A table saved before the lab kept a turn's setup has none, as a turn from before ByteQuay named setups.
+    # A table saved before the lab kept a turn's setup has none, as a turn from before Shifting named setups.
     turns["setup"] = [row.get("setup") for row in rows]
     # A part this version does not know fails here, so a table saved by another version is refused and never drawn short.
     parts = pandas.DataFrame([(number, STATE_OF[part], part, float(length)) for number, row in enumerate(rows) for part, length in row["groups"].items()],
@@ -799,7 +799,7 @@ def severity_figure(findings, mode="light"):
 
 
 def review_settings_table(runs, findings):
-    """One row for every model and effort that reviewed: its runs, how many of them ByteQuay had to ask again for a complete report, its findings and what
+    """One row for every model and effort that reviewed: its runs, how many of them Shifting had to ask again for a complete report, its findings and what
     became of them. A run whose turns the database lost is "not recorded"."""
     rows = []
     for name, group in runs.assign(setting=runs["setting"].fillna("not recorded")).groupby("setting"):

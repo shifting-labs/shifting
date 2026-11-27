@@ -454,7 +454,7 @@ public class ReviewTools
         ReviewInvestigation investigation = new ReviewInvestigation(draft.changeMap(), files, draft.contextEvidenceRefs(), candidates,
                 ImmutableList.of(), answers, verification, draft.perspectives(), testCheck);
         ObjectNode result = objectMapper.createObjectNode().put("status", "accepted").put("candidates", candidates.size()).put("investigationStep", step.number())
-                .put("next", "End this investigation turn; ByteQuay will start a separate validation turn");
+                .put("next", "End this investigation turn; Shifting will start a separate validation turn");
         ReviewRun updated = call.run().withInvestigation(investigation, now()).replaceCurrentStep(step.withInvestigation(investigation), now());
         store.updateRun(replay.recordedOn(updated, result, now()));
         return result;
@@ -501,7 +501,7 @@ public class ReviewTools
     }
 
     /**
-     * Compares the two cited runs with the working copy ByteQuay recorded when each Maven command started: the first ran the
+     * Compares the two cited runs with the working copy Shifting recorded when each Maven command started: the first ran the
      * reviewed head with the change's code unmodified, and the second ran with some file of the change altered. Test names
      * are guessed from paths, so only the first comparison leaves them out. A command with no such record is accepted.
      */
@@ -526,7 +526,7 @@ public class ReviewTools
         });
     }
 
-    /** The record mirrored for a cited command, when ByteQuay saw that command start. */
+    /** The record mirrored for a cited command, when Shifting saw that command start. */
     private static Optional<LocalRun> started(List<LocalRun> mirrored, String ref)
     {
         Optional<String> eventId = Optional.of(ref).filter(value -> value.startsWith(COMMAND_EVIDENCE_REF)).map(value -> value.substring(COMMAND_EVIDENCE_REF.length()));
@@ -877,7 +877,7 @@ public class ReviewTools
                 .orElseThrow(() -> new ReviewInvalidRequestException("validation: only the assigned review turn can report completion"));
         List<String> warnings = arguments.has("warnings") ? warnings(call, arguments) : ImmutableList.of();
         ReviewCoverage coverage = new ReviewCoverage(complete.asBoolean(), omissions, warnings, now());
-        ObjectNode result = objectMapper.createObjectNode().put("status", "accepted").put("next", "End this turn; ByteQuay decides the next assignment");
+        ObjectNode result = objectMapper.createObjectNode().put("status", "accepted").put("next", "End this turn; Shifting decides the next assignment");
         // An inaccessible initial scope can stop without inventing an investigation or a validation result.
         int maxCandidates = candidateLimit(call.run());
         if (step.kind() != VALIDATE) {
@@ -908,7 +908,7 @@ public class ReviewTools
             }
             ReviewCandidateValidation.Outcome outcome = choice(item, "outcome", ReviewCandidateValidation.Outcome.class, "SUPPORTED, REJECTED, NEEDS_EVIDENCE, or UNRESOLVED");
             if (ReviewValidationPolicy.settlesNewCandidate(investigation, candidate, outcome)) {
-                throw new ReviewInvalidRequestException("newCandidates: new hypotheses require NEEDS_EVIDENCE so ByteQuay can assign investigation");
+                throw new ReviewInvalidRequestException("newCandidates: new hypotheses require NEEDS_EVIDENCE so Shifting can assign investigation");
             }
             List<String> refs = evidenceRefs(call, item, "evidenceRefs", MAX_EVIDENCE);
             if (outcome != UNRESOLVED && refs.isEmpty()) {
@@ -1002,7 +1002,7 @@ public class ReviewTools
 
     /**
      * The verdicts this report gives on the threads the user started, each stored with its thread's place and opening words.
-     * A complete review owes one for every thread ByteQuay lists; when the pull request cannot be read, none can be checked or kept.
+     * A complete review owes one for every thread Shifting lists; when the pull request cannot be read, none can be checked or kept.
      */
     private List<ReviewThreadVerdict> threadVerdicts(ReviewToolCall call, boolean complete)
     {
@@ -1082,7 +1082,7 @@ public class ReviewTools
     private static void writable(ReviewToolCall call)
     {
         if (call.step().filter(ReviewStep::sealed).isPresent() || (call.run().active() && call.run().coverage().isPresent())) {
-            throw new ReviewConflictException("assignment: the result is sealed; end this turn and wait for ByteQuay");
+            throw new ReviewConflictException("assignment: the result is sealed; end this turn and wait for Shifting");
         }
         if (call.run().active() && call.step().isEmpty()) {
             throw new ReviewConflictException("assignment: this discussion cannot change the running review report");

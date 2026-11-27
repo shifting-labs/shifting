@@ -63,7 +63,7 @@ const SCROLLBACK_LIMIT = 256 * 1024;
 export function terminalEnvironment(base: NodeJS.ProcessEnv, claudeConfigDirectory: string | null = null): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(base)) {
-    if (value === undefined || key.startsWith('BYTEQUAY_')) continue;
+    if (value === undefined || key.startsWith('SHIFTING_')) continue;
     // An inherited API token must not override the task's Claude login.
     if (claudeConfigDirectory !== null && (key.startsWith('ANTHROPIC_') || key === 'CLAUDE_CODE_OAUTH_TOKEN')) continue;
     env[key] = value;

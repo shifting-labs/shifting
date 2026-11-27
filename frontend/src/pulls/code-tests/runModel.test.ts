@@ -60,7 +60,7 @@ describe('run presentation', () => {
 
   it('names an agent command by its test selectors, or its module and goals', () => {
     expect(commandLabel('./mvnw -B --no-transfer-progress -pl plugin/snowflake -am -Dtest=TestSnowflakeConfig,TestSnowflakePlugin '
-      + '-Dsurefire.failIfNoSpecifiedTests=false test > /tmp/bytequay-26519-unit.log 2>&1; result=$?; tail -n 70 /tmp/bytequay-26519-unit.log; exit "$result"'))
+      + '-Dsurefire.failIfNoSpecifiedTests=false test > /tmp/shifting-26519-unit.log 2>&1; result=$?; tail -n 70 /tmp/shifting-26519-unit.log; exit "$result"'))
       .toBe('TestSnowflakeConfig, TestSnowflakePlugin');
     expect(commandLabel("./mvnw -o -pl plugin/catalog '-Dtest=com.example.iceberg.TestRepositoryRestCatalog#testReview*' -DsurefireEnablePreview= compiler:testCompile surefire:test"))
       .toBe('TestRepositoryRestCatalog#testReview* · compiler:testCompile surefire:test');

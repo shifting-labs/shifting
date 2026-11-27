@@ -22,64 +22,64 @@ import { buildArguments, checkHelperProfile, developmentTeam, prebuiltApp, prepa
 test('builds unsigned with iCloud disabled and never provisions an account', () => {
   const args = buildArguments('/source with spaces', 'arm64', '/tmp/build');
   assert.ok(args.includes('CODE_SIGNING_ALLOWED=NO'));
-  assert.ok(args.includes('BYTEQUAY_CLOUDKIT_ENABLED=NO'));
+  assert.ok(args.includes('SHIFTING_CLOUDKIT_ENABLED=NO'));
   assert.ok(args.includes('ARCHS=arm64'));
-  assert.ok(args.includes('/source with spaces/apple/ByteQuay.xcodeproj'));
+  assert.ok(args.includes('/source with spaces/apple/Shifting.xcodeproj'));
   assert.ok(!args.some(value => /Provision|Registration/.test(value)));
   assert.throws(() => buildArguments('/source', 'unknown', '/tmp/build'));
 });
 
 test('a configured team builds a signed helper that reaches iCloud, never for a release', async t => {
   const args = buildArguments('/source', 'arm64', '/tmp/build', 'ABCDE12345');
-  assert.ok(args.includes('BYTEQUAY_CLOUDKIT_ENABLED=YES') && args.includes('-allowProvisioningUpdates'));
+  assert.ok(args.includes('SHIFTING_CLOUDKIT_ENABLED=YES') && args.includes('-allowProvisioningUpdates'));
   assert.ok(!args.includes('CODE_SIGNING_ALLOWED=NO'));
-  const root = await mkdtemp(join(tmpdir(), 'bytequay-companion-team-test-'));
+  const root = await mkdtemp(join(tmpdir(), 'shifting-companion-team-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   assert.equal(await developmentTeam(root, {}), null);
   await mkdir(join(root, 'apple'));
   await writeFile(join(root, 'apple', 'Local.xcconfig'), '// Personal signing\nDEVELOPMENT_TEAM = ABCDE12345\n');
   assert.equal(await developmentTeam(root, {}), 'ABCDE12345');
-  assert.equal(await developmentTeam(root, { BYTEQUAY_SIGN_RELEASE: '1' }), null);
+  assert.equal(await developmentTeam(root, { SHIFTING_SIGN_RELEASE: '1' }), null);
 });
 
 test('requires an explicit complete app and rejects development helper release packaging', () => {
   assert.equal(prebuiltApp({}), null);
-  assert.equal(prebuiltApp({ BYTEQUAY_COMPANION_HELPER_APP: '/tmp/Signed Helper.app' }), '/tmp/Signed Helper.app');
-  assert.throws(() => prebuiltApp({ BYTEQUAY_COMPANION_HELPER_APP: '/tmp/Helper' }), /complete signed/);
-  assert.throws(() => prebuiltApp({ BYTEQUAY_COMPANION_HELPER_APP: '/tmp/Helper.app', BYTEQUAY_SIGN_RELEASE: '1' }), /builds its own Production helper/);
+  assert.equal(prebuiltApp({ SHIFTING_COMPANION_HELPER_APP: '/tmp/Signed Helper.app' }), '/tmp/Signed Helper.app');
+  assert.throws(() => prebuiltApp({ SHIFTING_COMPANION_HELPER_APP: '/tmp/Helper' }), /complete signed/);
+  assert.throws(() => prebuiltApp({ SHIFTING_COMPANION_HELPER_APP: '/tmp/Helper.app', SHIFTING_SIGN_RELEASE: '1' }), /builds its own Production helper/);
 });
 
 test('a signed release builds the Production helper unsigned and requires everything that signs it', () => {
   const args = buildArguments('/source', 'arm64', '/tmp/build', null, true);
   assert.equal(args[args.indexOf('-configuration') + 1], 'Release');
-  assert.ok(args.includes('CODE_SIGNING_ALLOWED=NO') && args.includes('BYTEQUAY_CLOUDKIT_ENABLED=YES'));
+  assert.ok(args.includes('CODE_SIGNING_ALLOWED=NO') && args.includes('SHIFTING_CLOUDKIT_ENABLED=YES'));
   assert.ok(!args.some(value => /Provision|Registration/.test(value)));
   assert.equal(releaseSigning({}), null);
-  const env = { BYTEQUAY_SIGN_RELEASE: '1', APPLE_SIGNING_IDENTITY: 'Developer ID Application: Example (ABCDE12345)', APPLE_TEAM_ID: 'ABCDE12345',
-    BYTEQUAY_SIGNING_KEYCHAIN: '/tmp/release.keychain-db', BYTEQUAY_HELPER_PROFILE: '/tmp/helper.provisionprofile' };
-  assert.deepEqual(releaseSigning(env), { identity: env.APPLE_SIGNING_IDENTITY, team: 'ABCDE12345', keychain: env.BYTEQUAY_SIGNING_KEYCHAIN, profile: env.BYTEQUAY_HELPER_PROFILE });
-  assert.throws(() => releaseSigning({ ...env, BYTEQUAY_HELPER_PROFILE: ' ' }), /BYTEQUAY_HELPER_PROFILE/);
+  const env = { SHIFTING_SIGN_RELEASE: '1', APPLE_SIGNING_IDENTITY: 'Developer ID Application: Example (ABCDE12345)', APPLE_TEAM_ID: 'ABCDE12345',
+    SHIFTING_SIGNING_KEYCHAIN: '/tmp/release.keychain-db', SHIFTING_HELPER_PROFILE: '/tmp/helper.provisionprofile' };
+  assert.deepEqual(releaseSigning(env), { identity: env.APPLE_SIGNING_IDENTITY, team: 'ABCDE12345', keychain: env.SHIFTING_SIGNING_KEYCHAIN, profile: env.SHIFTING_HELPER_PROFILE });
+  assert.throws(() => releaseSigning({ ...env, SHIFTING_HELPER_PROFILE: ' ' }), /SHIFTING_HELPER_PROFILE/);
 });
 
 test('accepts only this team\'s Developer ID helper profile with iCloud and push', () => {
   const now = new Date('2026-11-13T00:00:00Z');
   const profile = { TeamIdentifier: ['ABCDE12345'], ProvisionsAllDevices: true, ExpirationDate: '2027-11-13T00:00:00Z',
-    Entitlements: { 'com.apple.application-identifier': 'ABCDE12345.io.github.shifting-labs.bytequay.companion-helper', 'com.apple.developer.aps-environment': 'production',
-      'com.apple.developer.icloud-container-identifiers': ['iCloud.io.github.shifting-labs.bytequay'] } };
+    Entitlements: { 'com.apple.application-identifier': 'ABCDE12345.io.github.shifting-labs.shifting.companion-helper', 'com.apple.developer.aps-environment': 'production',
+      'com.apple.developer.icloud-container-identifiers': ['iCloud.io.github.shifting-labs.shifting'] } };
   checkHelperProfile(profile, 'ABCDE12345', now);
   const granted = profile.Entitlements;
   for (const [change, reason] of [
     [{ TeamIdentifier: ['OTHER12345'] }, /team ABCDE12345/],
-    [{ Entitlements: { ...granted, 'com.apple.application-identifier': 'ABCDE12345.com.bytequay.other' } }, /io.github.shifting-labs.bytequay.companion-helper/],
+    [{ Entitlements: { ...granted, 'com.apple.application-identifier': 'ABCDE12345.com.shifting.other' } }, /io.github.shifting-labs.shifting.companion-helper/],
     [{ ProvisionsAllDevices: undefined }, /Developer ID/],
-    [{ Entitlements: { ...granted, 'com.apple.developer.icloud-container-identifiers': [] } }, /iCloud.io.github.shifting-labs.bytequay/],
+    [{ Entitlements: { ...granted, 'com.apple.developer.icloud-container-identifiers': [] } }, /iCloud.io.github.shifting-labs.shifting/],
     [{ Entitlements: { ...granted, 'com.apple.developer.aps-environment': 'development' } }, /push/],
     [{ ExpirationDate: '2026-11-12T00:00:00Z' }, /expired/],
   ]) assert.throws(() => checkHelperProfile({ ...profile, ...change }, 'ABCDE12345', now), reason);
 });
 
 test('reads a profile that holds dates and certificate data', { skip: process.platform !== 'darwin' }, async t => {
-  const folder = await mkdtemp(join(tmpdir(), 'bytequay-profile-test-'));
+  const folder = await mkdtemp(join(tmpdir(), 'shifting-profile-test-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
   const file = join(folder, 'profile.plist');
   await writeFile(file, `<?xml version="1.0" encoding="UTF-8"?>
@@ -88,9 +88,9 @@ test('reads a profile that holds dates and certificate data', { skip: process.pl
 <key>CreationDate</key><date>2026-11-14T02:17:26Z</date>
 <key>DeveloperCertificates</key><array><data>AAEC</data></array>
 <key>Entitlements</key><dict>
-<key>com.apple.application-identifier</key><string>ABCDE12345.io.github.shifting-labs.bytequay.companion-helper</string>
+<key>com.apple.application-identifier</key><string>ABCDE12345.io.github.shifting-labs.shifting.companion-helper</string>
 <key>com.apple.developer.aps-environment</key><string>production</string>
-<key>com.apple.developer.icloud-container-identifiers</key><array><string>iCloud.io.github.shifting-labs.bytequay</string></array>
+<key>com.apple.developer.icloud-container-identifiers</key><array><string>iCloud.io.github.shifting-labs.shifting</string></array>
 </dict>
 <key>ExpirationDate</key><date>2044-11-09T02:17:26Z</date>
 <key>ProvisionsAllDevices</key><true/>
@@ -106,19 +106,19 @@ test('reads a profile that holds dates and certificate data', { skip: process.pl
 
 test('signs the helper for Production iCloud and push under the team\'s identifiers', () => {
   const base = { 'com.apple.security.app-sandbox': true, 'com.apple.developer.aps-environment': 'development',
-    'com.apple.developer.icloud-container-environment': '$(BYTEQUAY_CLOUDKIT_ENVIRONMENT)' };
+    'com.apple.developer.icloud-container-environment': '$(SHIFTING_CLOUDKIT_ENVIRONMENT)' };
   assert.deepEqual(releaseEntitlements(base, 'ABCDE12345'), { 'com.apple.security.app-sandbox': true, 'com.apple.developer.aps-environment': 'production',
-    'com.apple.developer.icloud-container-environment': 'Production', 'com.apple.application-identifier': 'ABCDE12345.io.github.shifting-labs.bytequay.companion-helper',
+    'com.apple.developer.icloud-container-environment': 'Production', 'com.apple.application-identifier': 'ABCDE12345.io.github.shifting-labs.shifting.companion-helper',
     'com.apple.developer.team-identifier': 'ABCDE12345' });
 });
 
 async function fixture(t) {
-  const root = await mkdtemp(join(tmpdir(), 'bytequay-companion-build-test-'));
+  const root = await mkdtemp(join(tmpdir(), 'shifting-companion-build-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const tools = join(root, 'tools');
   await mkdir(tools);
-  for (const folder of ['ByteQuayMacHelper', 'Packages/ByteQuaySync', 'ByteQuay.xcodeproj', 'Config']) await mkdir(join(root, 'apple', folder), { recursive: true });
-  const source = join(root, 'apple', 'ByteQuayMacHelper', 'Helper.swift');
+  for (const folder of ['ShiftingMacHelper', 'Packages/ShiftingSync', 'Shifting.xcodeproj', 'Config']) await mkdir(join(root, 'apple', folder), { recursive: true });
+  const source = join(root, 'apple', 'ShiftingMacHelper', 'Helper.swift');
   await writeFile(source, 'print("fixture")');
   await writeFile(join(tools, 'xcodebuild'), `#!${process.execPath}
 const fs = require('node:fs');
@@ -128,7 +128,7 @@ if (process.env.FAKE_XCODE_MISSING) process.exit(1);
 if (args[0] === '-version') { console.log('Xcode fixture'); process.exit(0); }
 fs.appendFileSync(path.join(process.env.FAKE_ROOT, 'calls'), JSON.stringify(args) + '\\n');
 if (process.env.FAKE_BUILD_FAILURE) process.exit(1);
-const app = path.join(args[args.indexOf('-derivedDataPath') + 1], 'Build', 'Products', 'Debug', 'ByteQuayMacHelper.app');
+const app = path.join(args[args.indexOf('-derivedDataPath') + 1], 'Build', 'Products', 'Debug', 'ShiftingMacHelper.app');
 fs.mkdirSync(path.join(app, 'Contents'), { recursive: true });
 fs.writeFileSync(path.join(app, 'Contents', 'Info.plist'), 'unsigned fixture');
 `, { mode: 0o755 });
@@ -158,14 +158,14 @@ test('a team signs the build, keeps it apart from unsigned builds, and stops wit
   await prepareCompanion(root, 'darwin-arm64', true, env);
   assert.notEqual(await readFile(join(target, '.manifest'), 'utf8'), unsigned);
   const calls = (await readFile(join(root, 'calls'), 'utf8')).trim().split('\n').map(line => JSON.parse(line));
-  assert.ok(calls.at(-1).includes('BYTEQUAY_CLOUDKIT_ENABLED=YES'));
+  assert.ok(calls.at(-1).includes('SHIFTING_CLOUDKIT_ENABLED=YES'));
   await writeFile(join(root, 'apple', 'Local.xcconfig'), 'DEVELOPMENT_TEAM = FGHIJ67890\n');
   await assert.rejects(prepareCompanion(root, 'darwin-arm64', true, { ...env, FAKE_BUILD_FAILURE: '1' }), /Xcode → Settings → Accounts/);
 });
 
 test('missing optional Xcode removes a stale signed helper instead of silently retaining access', { skip: process.platform !== 'darwin' }, async t => {
   const { root, env, target } = await fixture(t);
-  await mkdir(join(target, 'ByteQuayMacHelper.app'), { recursive: true });
+  await mkdir(join(target, 'ShiftingMacHelper.app'), { recursive: true });
   await prepareCompanion(root, 'darwin-arm64', true, { ...env, FAKE_XCODE_MISSING: '1' });
   assert.deepEqual(await readdir(target), []);
   await assert.rejects(prepareCompanion(root, 'darwin-arm64', false, { ...env, FAKE_XCODE_MISSING: '1' }), /requires full Xcode/);

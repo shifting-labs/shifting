@@ -17,5 +17,5 @@ testBrowserScenarios([{
   name: 'resizes panes and releases drag state on mouseup, blur, and unmount',
   expected: 4,
   timeout: 30_000,
-  fixture: { prefix: 'bytequay-resizable-pane-', entry: 'src/fixtures/resizablePaneBrowser.tsx', global: 'resizablePaneFixture' },
+  fixture: { prefix: 'shifting-resizable-pane-', entry: 'src/fixtures/resizablePaneBrowser.tsx', global: 'resizablePaneFixture' },
 }]);

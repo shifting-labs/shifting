@@ -45,7 +45,7 @@ export function FocusBreakSettings() {
           <button type="button" className="setw-btn" onClick={togglePause}>{paused ? 'Resume timer' : 'Pause timer'}</button>
           <button type="button" className="setw-btn" onClick={startBreak}>Take a break now</button>
         </SettingsRow>}
-        <div className="setw-foot-row"><span>Enabling reminders or changing times starts a fresh focus session. Focus time pauses while ByteQuay is hidden. Agents keep running during breaks.</span></div>
+        <div className="setw-foot-row"><span>Enabling reminders or changing times starts a fresh focus session. Focus time pauses while Shifting is hidden. Agents keep running during breaks.</span></div>
       </SettingsCard>
     </>
   );

@@ -333,7 +333,7 @@ public final class DefaultAgentTurnService
         synchronized (runtimeRegistry.taskLock(taskId)) {
             AgentTurn asked = turnStore.require(askedTurnId);
             checkArgument(asked.taskId().equals(taskId), "The question belongs to another task");
-            // One automatic answer per request: a question from ByteQuay's own turns, this answer's included, waits for the user.
+            // One automatic answer per request: a question from Shifting's own turns, this answer's included, waits for the user.
             checkArgument(asked.developmentOrigin().isEmpty() && !asked.idempotencyKey().startsWith(AgentTurn.ASSISTANT_CONTINUATION_PREFIX),
                     "Only a question from the user's own request is answered for them");
             String key = AgentTurn.ASSISTANT_CONTINUATION_PREFIX + asked.id();
@@ -356,9 +356,9 @@ public final class DefaultAgentTurnService
             AgentTurnSettings settings = asked.settings().orElseThrow();
             task = requireReady(task, settings);
             String message = """
-                    ByteQuay · Decided for the user: %s
+                    Shifting · Decided for the user: %s
                     Your question: %s
-                    The user handed this decision to ByteQuay's Assistant, which answered it from the user's own requests in this task: %s
+                    The user handed this decision to Shifting's Assistant, which answered it from the user's own requests in this task: %s
                     Go on with that answer only. Existing permissions, active rules and frozen delivery settings still apply. Any other
                     decision, a security risk or an uncertain outcome still needs the user.
                     """.formatted(answer, question.text(), because);
@@ -406,7 +406,7 @@ public final class DefaultAgentTurnService
                     .orElseThrow(() -> new AgentConflictException("The original request is unavailable"));
             List<AgentAttachment> attachments = readAttachments(taskId, settings.attachments());
             String message = """
-                    ByteQuay · Complete the original request
+                    Shifting · Complete the original request
                     The Assistant found routine local work still needed to meet the original request below.
                     This is the one automatic completion attempt for that request. Inspect the existing result, finish only
                     missing local implementation or verification within that request, and report the observed outcome.
@@ -414,7 +414,7 @@ public final class DefaultAgentTurnService
                     criteria from this conversation. Existing permissions, active rules and frozen delivery settings still apply.
                     Do not expand scope, infer an approval, bypass a refusal, or retry an uncertain external operation.
                     A missing material decision, security risk, held publication or uncertain outcome needs the user's attention.
-                    ByteQuay owns delivery through the existing accepted automation; do not perform new remote actions yourself.
+                    Shifting owns delivery through the existing accepted automation; do not perform new remote actions yourself.
 
                     Original accepted request:
                     %s

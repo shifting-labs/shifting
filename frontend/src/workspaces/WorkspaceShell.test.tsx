@@ -65,7 +65,7 @@ describe('watched repository workspace UI', () => {
       workspace={workspace('FORK')}
     />);
 
-    expect(app).not.toContain('BYTEQUAY');
+    expect(app).not.toContain('SHIFTING');
     expect(app).toMatch(/aria-label="Global navigation">.*aria-label="Home".*aria-label="Recent".*<\/nav><nav .*aria-label="Application navigation"/);
     expect(workspaceSidebar).toMatch(/aria-label="Global navigation">.*aria-label="Home".*aria-label="Recent".*<\/nav><button type="button" class="app-sidebar__ws-head"/);
     expect(app).toContain('class="app-sidebar__item is-active" aria-label="Home"');
@@ -83,7 +83,7 @@ describe('watched repository workspace UI', () => {
         hostingServer: { provider: 'GITLAB', webBaseUrl: 'https://gitlab.example.com', apiBaseUrl: 'https://gitlab.example.com/api/v4' },
         lastCodeSyncAt: null,
       })} />);
-    // "Pull request" is ByteQuay's word on every provider, as the request pages say.
+    // "Pull request" is Shifting's word on every provider, as the request pages say.
     expect(html).toContain('aria-label="Pull requests" aria-current="page"');
     expect(html).not.toContain('Merge requests');
     expect(html).not.toMatch(/aria-label="Pull requests"[^>]*disabled/);

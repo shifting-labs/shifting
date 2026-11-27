@@ -47,7 +47,7 @@ import static java.util.Objects.requireNonNull;
 /**
  * Offers the memory tool to development tasks and reviews whose workspace has memory on for them. Spec checks and other restricted runs
  * get none. The tool searches, reads, reports, and remembers: a rule resting on the user's words in the turn, or a recipe resting on a
- * command that passed in the task, both bound by ByteQuay, never named by the agent. Agents never change a memory the user owns. A
+ * command that passed in the task, both bound by Shifting, never named by the agent. Agents never change a memory the user owns. A
  * replay with memory sees only what it could have known and neither reports nor remembers, since it reviews code that has since changed.
  */
 @Component

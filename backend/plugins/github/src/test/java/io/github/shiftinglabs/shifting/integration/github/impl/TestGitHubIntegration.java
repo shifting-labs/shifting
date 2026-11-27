@@ -70,14 +70,14 @@ import static org.mockito.Mockito.mock;
 
 class TestGitHubIntegration
 {
-    private static final String METADATA_PATH = "/api/v3/repos/bytequay/bytequay/pulls/7";
+    private static final String METADATA_PATH = "/api/v3/repos/shifting/shifting/pulls/7";
     private static final String REPOSITORY_RESPONSE = """
-            {"id":42,"full_name":"bytequay/bytequay","html_url":"https://github.example/bytequay/bytequay",
-            "clone_url":"https://github.example/bytequay/bytequay.git","ssh_url":"git@github.example:bytequay/bytequay.git","default_branch":"main"}
+            {"id":42,"full_name":"shifting/shifting","html_url":"https://github.example/shifting/shifting",
+            "clone_url":"https://github.example/shifting/shifting.git","ssh_url":"git@github.example:shifting/shifting.git","default_branch":"main"}
             """;
     private static final String PULL_REQUEST = """
             {
-              "id": 1007, "number": 7, "title": "Preserve request context", "html_url": "https://github.example/bytequay/bytequay/pull/7",
+              "id": 1007, "number": 7, "title": "Preserve request context", "html_url": "https://github.example/shifting/shifting/pull/7",
               "state": "open", "user": {"login": "alice", "avatar_url": "https://avatars.example/alice", "node_id": "ignored"},
               "created_at": "2026-10-01T10:00:00Z", "updated_at": "2026-10-02T10:00:00Z", "body": "Details", "draft": true,
               "labels": [{"name": "bug", "color": "ff0000", "id": 1}], "assignees": [{"login": "bob"}],
@@ -106,8 +106,8 @@ class TestGitHubIntegration
         URI base = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
         URI webBase = URI.create("https://github.example");
         access = new HostingAccess(new HostingInstance(1, HostingProvider.GITHUB, webBase, base.resolve("/api/v3")), "private-token");
-        repository = new HostingRepository(2, 1, "42", "bytequay/bytequay", webBase.resolve("/bytequay/bytequay"),
-                webBase.resolve("/bytequay/bytequay.git"), Optional.empty(), Optional.of("main"));
+        repository = new HostingRepository(2, 1, "42", "shifting/shifting", webBase.resolve("/shifting/shifting"),
+                webBase.resolve("/shifting/shifting.git"), Optional.empty(), Optional.of("main"));
     }
 
     private HostingTarget target()
@@ -141,16 +141,16 @@ class TestGitHubIntegration
     void readsAccountAndRepositoryThroughTheConfiguredApiBase()
     {
         serve("/api/v3/user", 200, "{\"id\":123,\"login\":\"alice\"}", ImmutableMap.of());
-        serve("/api/v3/repos/bytequay/bytequay", 200, REPOSITORY_RESPONSE, ImmutableMap.of());
+        serve("/api/v3/repos/shifting/shifting", 200, REPOSITORY_RESPONSE, ImmutableMap.of());
 
         assertThat(integration.accounts().verify(access).remoteId()).isEqualTo("123");
         assertThat(request.get().path()).isEqualTo("/api/v3/user");
         assertThat(request.get().authorization()).isEqualTo("Bearer private-token");
-        RemoteHostingRepository found = integration.repositories().findByPath(access, "bytequay/bytequay");
+        RemoteHostingRepository found = integration.repositories().findByPath(access, "shifting/shifting");
         assertThat(found.remoteId()).isEqualTo("42");
-        assertThat(found.fullPath()).isEqualTo("bytequay/bytequay");
+        assertThat(found.fullPath()).isEqualTo("shifting/shifting");
         assertThat(found.defaultBranch()).contains("main");
-        assertThat(request.get().path()).isEqualTo("/api/v3/repos/bytequay/bytequay");
+        assertThat(request.get().path()).isEqualTo("/api/v3/repos/shifting/shifting");
     }
 
     @Test
@@ -172,18 +172,18 @@ class TestGitHubIntegration
     @Test
     void searchResolvesQualifiedPathsAndReturnsNoMatchForMissingRepositories()
     {
-        serve("/api/v3/repos/bytequay/bytequay", 200, REPOSITORY_RESPONSE, ImmutableMap.of());
+        serve("/api/v3/repos/shifting/shifting", 200, REPOSITORY_RESPONSE, ImmutableMap.of());
         serve("/api/v3/repos/owner/missing", 404, "{}", ImmutableMap.of());
 
-        assertThat(integration.repositories().search(access, "bytequay/bytequay", 30)).hasSize(1);
-        assertThat(request.get().path()).isEqualTo("/api/v3/repos/bytequay/bytequay");
+        assertThat(integration.repositories().search(access, "shifting/shifting", 30)).hasSize(1);
+        assertThat(request.get().path()).isEqualTo("/api/v3/repos/shifting/shifting");
         assertThat(integration.repositories().search(access, "owner/missing", 30)).isEmpty();
     }
 
     @Test
     void resolvesARenamedRepositoryByIdUnderTheConfiguredApiPrefix()
     {
-        serve("/api/v3/repositories/42", 200, REPOSITORY_RESPONSE.replace("bytequay/bytequay", "new-owner/new-name"), ImmutableMap.of());
+        serve("/api/v3/repositories/42", 200, REPOSITORY_RESPONSE.replace("shifting/shifting", "new-owner/new-name"), ImmutableMap.of());
 
         RemoteHostingRepository found = integration.repositories().findById(access, "42");
 
@@ -205,10 +205,10 @@ class TestGitHubIntegration
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "\"id\":42|\"id\":43",
-            "\"full_name\":\"bytequay/bytequay\"|\"full_name\":\"other/repository\"",
-            "https://github.example/bytequay/bytequay\"|https://other.example/bytequay/bytequay\"",
-            "https://github.example/bytequay/bytequay.git|https://other.example/bytequay/bytequay.git",
-            "https://github.example/bytequay/bytequay.git|https://github.example/other/repository.git"
+            "\"full_name\":\"shifting/shifting\"|\"full_name\":\"other/repository\"",
+            "https://github.example/shifting/shifting\"|https://other.example/shifting/shifting\"",
+            "https://github.example/shifting/shifting.git|https://other.example/shifting/shifting.git",
+            "https://github.example/shifting/shifting.git|https://github.example/other/repository.git"
     })
     void rejectsRepositoryIdentityAndCoordinateMismatches(String original, String replacement)
     {
@@ -238,14 +238,14 @@ class TestGitHubIntegration
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "\"id\":42|\"id\":\"42\"", "\"id\":42|\"id\":42.5", "\"id\":42|\"id\":true", "\"id\":42|\"id\":null",
-            "\"full_name\":\"bytequay/bytequay\"|\"full_name\":42", "\"html_url\":\"https://github.example/bytequay/bytequay\"|\"html_url\":false",
-            "\"ssh_url\":\"git@github.example:bytequay/bytequay.git\"|\"ssh_url\":42", "\"default_branch\":\"main\"|\"default_branch\":[]"
+            "\"full_name\":\"shifting/shifting\"|\"full_name\":42", "\"html_url\":\"https://github.example/shifting/shifting\"|\"html_url\":false",
+            "\"ssh_url\":\"git@github.example:shifting/shifting.git\"|\"ssh_url\":42", "\"default_branch\":\"main\"|\"default_branch\":[]"
     })
     void rejectsMalformedRepositoryScalarTypes(String original, String replacement)
     {
-        serve("/api/v3/repos/bytequay/bytequay", 200, REPOSITORY_RESPONSE.replace(original, replacement), ImmutableMap.of());
+        serve("/api/v3/repos/shifting/shifting", 200, REPOSITORY_RESPONSE.replace(original, replacement), ImmutableMap.of());
 
-        assertThatThrownBy(() -> integration.repositories().findByPath(access, "bytequay/bytequay"))
+        assertThatThrownBy(() -> integration.repositories().findByPath(access, "shifting/shifting"))
                 .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(INVALID_RESPONSE)).hasNoCause();
     }
 
@@ -253,12 +253,12 @@ class TestGitHubIntegration
     void preservesUnknownFieldsAndAbsentOptionalRepositoryCoordinates()
     {
         serve("/api/v3/user", 200, "{\"id\":123,\"login\":\"alice\",\"future_metadata\":{\"enabled\":true}}", ImmutableMap.of());
-        serve("/api/v3/repos/bytequay/bytequay", 200, REPOSITORY_RESPONSE
-                .replace("\"ssh_url\":\"git@github.example:bytequay/bytequay.git\"", "\"ssh_url\":null")
+        serve("/api/v3/repos/shifting/shifting", 200, REPOSITORY_RESPONSE
+                .replace("\"ssh_url\":\"git@github.example:shifting/shifting.git\"", "\"ssh_url\":null")
                 .replace("\"default_branch\":\"main\"", "\"default_branch\":\"\""), ImmutableMap.of());
 
         assertThat(integration.accounts().verify(access).login()).isEqualTo("alice");
-        RemoteHostingRepository found = integration.repositories().findByPath(access, "bytequay/bytequay");
+        RemoteHostingRepository found = integration.repositories().findByPath(access, "shifting/shifting");
         assertThat(found.sshCloneUrl()).isEmpty();
         assertThat(found.defaultBranch()).isEmpty();
     }
@@ -289,13 +289,13 @@ class TestGitHubIntegration
         assertThat(fetched.pullRequest()).hasValueSatisfying(value -> {
             assertThat(value.remoteId()).isEqualTo(1007);
             assertThat(value.number()).isEqualTo(7);
-            assertThat(value.repo()).isEqualTo("bytequay/bytequay");
+            assertThat(value.repo()).isEqualTo("shifting/shifting");
             assertThat(value.author()).isEqualTo("alice");
             assertThat(value.createdAt()).isEqualTo(Instant.parse("2026-10-01T10:00:00Z"));
             assertThat(value.updatedAt()).isEqualTo(Instant.parse("2026-10-02T10:00:00Z"));
             assertThat(value.labels()).containsExactly("bug");
             assertThat(value.labelColors()).containsEntry("bug", "ff0000");
-            assertThat(value.requestedReviewers()).containsExactly("charlie", "bytequay/maintainers");
+            assertThat(value.requestedReviewers()).containsExactly("charlie", "shifting/maintainers");
             assertThat(value.draft()).isTrue();
             assertThat(value.mergeable()).isNull();
         });
@@ -305,7 +305,7 @@ class TestGitHubIntegration
             assertThat(value.authorAvatarUrl()).isEqualTo("https://avatars.example/alice");
             assertThat(value.assignees()).containsExactly("bob");
             assertThat(value.milestone()).isEqualTo("Release");
-            assertThat(value.requestedReviewers()).containsExactly("charlie", "bytequay/maintainers");
+            assertThat(value.requestedReviewers()).containsExactly("charlie", "shifting/maintainers");
             assertThat(value.requestedReviewerCount()).isEqualTo(2);
             assertThat(value.headSha()).isEqualTo("head-sha");
             assertThat(value.headRef()).isEqualTo("feature");
@@ -320,7 +320,7 @@ class TestGitHubIntegration
     @Test
     void listsUpdatedPullRequestsWithProviderPagination()
     {
-        String path = "/api/v3/repos/bytequay/bytequay/pulls";
+        String path = "/api/v3/repos/shifting/shifting/pulls";
         serve(path, 200, "[" + PULL_REQUEST + "]", ImmutableMap.of("Link", "<https://github.example/unused?page=2>; rel=\"next\""));
 
         PullRequestListPage first = integration.pullRequests().list(target(), true, 1, 1);
@@ -329,12 +329,12 @@ class TestGitHubIntegration
         assertThat(first.items()).singleElement().satisfies(item -> {
             assertThat(item.number()).isEqualTo(7);
             assertThat(item.remoteId()).isEqualTo(1007);
-            assertThat(item.repo()).isEqualTo("bytequay/bytequay");
+            assertThat(item.repo()).isEqualTo("shifting/shifting");
             assertThat(item.title()).isEqualTo("Preserve request context");
             assertThat(item.author()).isEqualTo("alice");
             assertThat(item.updatedAt()).isEqualTo(Instant.parse("2026-10-02T10:00:00Z"));
             assertThat(item.labels()).containsExactly("bug");
-            assertThat(item.requestedReviewers()).containsExactly("charlie", "bytequay/maintainers");
+            assertThat(item.requestedReviewers()).containsExactly("charlie", "shifting/maintainers");
             assertThat(item.draft()).isTrue();
         });
         assertThat(request.get().path()).isEqualTo(path);
@@ -360,7 +360,7 @@ class TestGitHubIntegration
     @Test
     void acceptsAnEmptyRepositoryList()
     {
-        serve("/api/v3/repos/bytequay/bytequay/pulls", 200, "[]", ImmutableMap.of());
+        serve("/api/v3/repos/shifting/shifting/pulls", 200, "[]", ImmutableMap.of());
 
         PullRequestListPage page = integration.pullRequests().list(target(), false, 1, 100);
 
@@ -372,7 +372,7 @@ class TestGitHubIntegration
     @ValueSource(strings = {"{}", "null", "[null]", "[{\"id\":0}]"})
     void rejectsMalformedPullRequestLists(String body)
     {
-        serve("/api/v3/repos/bytequay/bytequay/pulls", 200, body, ImmutableMap.of());
+        serve("/api/v3/repos/shifting/shifting/pulls", 200, body, ImmutableMap.of());
 
         assertThatThrownBy(() -> integration.pullRequests().list(target(), false, 1, 100))
                 .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(INVALID_RESPONSE));
@@ -381,7 +381,7 @@ class TestGitHubIntegration
     @Test
     void rejectsListItemsFromAnotherRepository()
     {
-        serve("/api/v3/repos/bytequay/bytequay/pulls", 200, "[" + PULL_REQUEST.replace("\"id\": 42", "\"id\": 43") + "]", ImmutableMap.of());
+        serve("/api/v3/repos/shifting/shifting/pulls", 200, "[" + PULL_REQUEST.replace("\"id\": 42", "\"id\": 43") + "]", ImmutableMap.of());
 
         assertThatThrownBy(() -> integration.pullRequests().list(target(), false, 1, 100))
                 .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(INVALID_RESPONSE));
@@ -436,7 +436,7 @@ class TestGitHubIntegration
         serve(METADATA_PATH, 200, """
                 {"id":1007,"number":7,"title":"Merged","state":"closed","user":null,
                 "draft":false,
-                "html_url":"https://github.example/bytequay/bytequay/pull/7",
+                "html_url":"https://github.example/shifting/shifting/pull/7",
                 "created_at":"2026-10-01T10:00:00Z","updated_at":"2026-10-02T10:00:00Z","base":{"repo":{"id":42}},
                 "closed_at":"2026-10-02T10:00:00Z","merged_at":"2026-10-02T10:00:00Z"}
                 """, ImmutableMap.of());

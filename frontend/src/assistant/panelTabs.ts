@@ -52,7 +52,7 @@ export function panelTabsAfter(tabs: PanelTabs, event: PanelTabEvent): PanelTabs
   }
 }
 
-const KEY = 'bytequay.assistant.panel';
+const KEY = 'shifting.assistant.panel';
 
 /** A fixed tab comes back with the panel; a pick that was not fixed lasts while the panel shows, so the panel opens on its default. */
 function stored(): PanelTabs {

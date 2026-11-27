@@ -93,7 +93,7 @@ export async function verifyFileAppearance() {
     const split = native.querySelector<HTMLElement>('[aria-label^="Split Editor"]');
     assert(split !== null && split.getClientRects().length > 0, 'The split-editor action remains available');
     assert(!tabs()[0].classList.contains('ide-test-tab') && tabs()[1].classList.contains('ide-test-tab'), 'Same-named main/test files have different colors');
-    for (const [name, dark] of [['ByteQuay IDEA Light', false], ['ByteQuay Darcula', true], ['GitHub Light', false], ['GitHub Dark', true]] as const) {
+    for (const [name, dark] of [['Shifting IDEA Light', false], ['Shifting Darcula', true], ['GitHub Light', false], ['GitHub Dark', true]] as const) {
       host.classList.toggle('is-dark', dark); host.style.colorScheme = dark ? 'dark' : 'light';
       host.dataset.theme = name;
       const palette = (await theme.getColorThemes()).find(item => item.settingsId === name);

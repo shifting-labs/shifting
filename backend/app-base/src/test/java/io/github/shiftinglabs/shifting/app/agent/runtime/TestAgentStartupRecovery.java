@@ -837,7 +837,7 @@ class TestAgentStartupRecovery
         when(taskStore.listLive()).thenReturn(ImmutableList.of(task, other));
         Path worktree = task.worktree();
         LaneAgents lanes = mock(LaneAgents.class);
-        when(lanes.unconfirmedDirectories()).thenReturn(ImmutableSet.of(worktree, Path.of("/tmp/bytequay-recovery-scratch")));
+        when(lanes.unconfirmedDirectories()).thenReturn(ImmutableSet.of(worktree, Path.of("/tmp/shifting-recovery-scratch")));
 
         new AgentStartupRecovery(outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, servingGate, launchStore(), taskStore, turnStore,
                 mock(AgentTurnService.class), lanes).afterSingletonsInstantiated();
@@ -938,8 +938,8 @@ class TestAgentStartupRecovery
                 false,
                 "Recovered task",
                 AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("bytequay", "sample"),
-                Path.of("/tmp/bytequay-recovery-" + taskId),
+                new RepositoryIdentity("shifting", "sample"),
+                Path.of("/tmp/shifting-recovery-" + taskId),
                 AgentPermissionPolicy.AUTO,
                 Instant.parse("2026-09-01T00:00:00Z"));
     }

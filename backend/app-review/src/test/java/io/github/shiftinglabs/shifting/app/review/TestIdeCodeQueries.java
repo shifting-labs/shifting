@@ -71,7 +71,7 @@ class TestIdeCodeQueries
         Files.writeString(root.resolve("main.go"), "package main\nfunc caller() {}\n");
         run("add", "main.go");
         run("-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "commit", "-m", "Fixture");
-        worktree = new TaskWorktree(id, "workspace", RepositoryIdentity.valueOf("acme/project"), root, "bytequay/task/" + id, run("rev-parse", "HEAD").strip());
+        worktree = new TaskWorktree(id, "workspace", RepositoryIdentity.valueOf("acme/project"), root, "shifting/task/" + id, run("rev-parse", "HEAD").strip());
         WorktreeService ownership = mock(WorktreeService.class);
         when(ownership.ownedCheckout(worktree)).thenReturn(root);
         IdeRuntimeService runtime = mock(IdeRuntimeService.class);

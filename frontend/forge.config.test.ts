@@ -20,7 +20,7 @@ vi.mock('node:child_process', async importOriginal => ({
   ...await importOriginal<typeof import('node:child_process')>(), execFileSync: vi.fn(), execSync: vi.fn(),
 }));
 it('names the app under the project, beside its iPhone app and helper', () => {
-  expect(config.packagerConfig?.appBundleId).toBe('io.github.shifting-labs.bytequay');
+  expect(config.packagerConfig?.appBundleId).toBe('io.github.shifting-labs.shifting');
 });
 
 it('builds the current backend for packaging and skips it during desktop startup', async () => {
@@ -49,14 +49,14 @@ it('builds the dictation helper when it can, requires it in a package, and ships
   expect(execFileSync).toHaveBeenCalledWith(...helper());
   expect(config.packagerConfig?.extraResource).toContain(join(__dirname, 'vendor', 'dictation'));
   expect(config.packagerConfig?.extendInfo).toMatchObject({ NSMicrophoneUsageDescription: expect.stringContaining('dictation'),
-    NSLocalNetworkUsageDescription: expect.stringContaining('iPhone'), NSBonjourServices: ['_bytequay._tcp'] });
+    NSLocalNetworkUsageDescription: expect.stringContaining('iPhone'), NSBonjourServices: ['_shifting._tcp'] });
 });
 
 it('bundles the recorded Codex in packages, from a local install when one is named', async () => {
   const prePackage = config.hooks?.prePackage;
   if (typeof prePackage !== 'function') throw new Error('Missing packaging hook');
   vi.mocked(execFileSync).mockClear();
-  vi.stubEnv('BYTEQUAY_CODEX_FROM', '/opt/codex/vendor');
+  vi.stubEnv('SHIFTING_CODEX_FROM', '/opt/codex/vendor');
   try {
     await prePackage(config as Parameters<typeof prePackage>[0], 'darwin', 'arm64');
   } finally {

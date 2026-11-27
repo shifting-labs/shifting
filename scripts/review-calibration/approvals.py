@@ -1,4 +1,4 @@
-"""Read the approvals ByteQuay asked you for from the task event logs and test allow rules against them, for the
+"""Read the approvals Shifting asked you for from the task event logs and test allow rules against them, for the
 dashboard's Approvals tab: what was asked and how long you waited, which asks the rules would have answered, and what
 they would have let through. Nothing is saved."""
 
@@ -17,7 +17,7 @@ UNSANDBOXED = "Runs outside Claude's filesystem sandbox"
 STOPPED = ("INTERRUPTED", "TASK_FAILED")
 STOPPED_WITHIN = 5  # seconds; a turn stopped this soon after an ask ran out was ended by it
 AUTOMATIC = "Automatic approval"  # Codex's own reviewer, which answers some requests before any card is shown
-# Claude's own rule shape, the one ByteQuay already writes for the commands a review may not run.
+# Claude's own rule shape, the one Shifting already writes for the commands a review may not run.
 RULE = re.compile(r"Bash\((?P<words>[^()]+?)(?P<prefix>:\*)?\)")
 # Command or process substitution runs more than the words of its line say, so no rule covers a line that has one.
 HIDDEN = re.compile(r"\$\(|`|<\(|>\(")

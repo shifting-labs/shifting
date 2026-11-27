@@ -73,7 +73,7 @@ import static io.github.shiftinglabs.shifting.core.domain.Failures.message;
 import static java.util.Objects.requireNonNull;
 
 /**
- * ByteQuay's own tools and instructions for a task's provider session, from what the task's bridges find.
+ * Shifting's own tools and instructions for a task's provider session, from what the task's bridges find.
  *
  * <p>Each tool resolves its bridge again on every call, so a task whose source context changed or went away
  * answers for its current state rather than the state when its session started.
@@ -134,7 +134,7 @@ public final class TaskToolCatalog
             Never include local execution details: commands, test runs or counts, pass/fail results, build or
             validation outcomes, logs or environment limitations. Omit these even if already present, including
             in a test-plan section; report them only in the task conversation.
-            This saves a proposal. ByteQuay applies it after the turn and verifies a new check. It grants no
+            This saves a proposal. Shifting applies it after the turn and verifies a new check. It grants no
             shell/API write access. Do not rerun the old event yourself.
             """;
     private static final String CI_DESCRIPTION_PROPOSAL_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
@@ -145,7 +145,7 @@ public final class TaskToolCatalog
             Request one failed-job rerun only after diagnosing evidence of a flaky test or transient infrastructure failure.
             Supply a current failed jobId and a reason citing that evidence. A clean worktree or inability to reproduce
             does not establish flakiness. Repair deterministic failures such as description validation, compilation or
-            reproducible assertions instead. This saves an assessment for ByteQuay to consider after the turn, without
+            reproducible assertions instead. This saves an assessment for Shifting to consider after the turn, without
             directly rerunning anything. Each accepted request allows one rerun of that workflow's failed jobs.
             After a failed rerun, diagnose the new evidence and repair the cause; explain any unrepairable blocker.
             """;
@@ -205,8 +205,8 @@ public final class TaskToolCatalog
             "branch", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 255), "words", WORDS), "branch"));
     private static final String REPLACEMENT_ARGUMENTS =
             "replace_task_pull_request requires a non-empty branch of at most 255 characters, and optionally the user's words";
-    private static final String PUSH_DESCRIPTION = "Push this task's committed branch with ByteQuay's credentials. "
-            + "Runs at once on the user's own words in this turn; when the task's automation publishes pull requests, ByteQuay pushes after the turn "
+    private static final String PUSH_DESCRIPTION = "Push this task's committed branch with Shifting's credentials. "
+            + "Runs at once on the user's own words in this turn; when the task's automation publishes pull requests, Shifting pushes after the turn "
             + "instead of asking; else waits for an in-app Allow once / Deny approval; root agent only";
     private static final String CLOSE_DESCRIPTION = "Close this task's own open pull request, keeping its branch. "
             + "Runs at once on the user's own words in this turn, else waits for an in-app Allow once / Deny approval; root agent only";
@@ -247,7 +247,7 @@ public final class TaskToolCatalog
     private static final int MAXIMUM_DRAFT_TITLE_CHARACTERS = 256;
     private static final int MAXIMUM_DRAFT_BODY_CHARACTERS = 60_000;
     private static final String DRAFT_PULL_REQUEST_DESCRIPTION =
-            "Publish this task's verified revision as a draft pull request; ByteQuay owns the push and the pull request";
+            "Publish this task's verified revision as a draft pull request; Shifting owns the push and the pull request";
     private static final String DRAFT_PULL_REQUEST_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
             "title", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", MAXIMUM_DRAFT_TITLE_CHARACTERS),
             "body", ImmutableMap.of("type", "string", "maxLength", MAXIMUM_DRAFT_BODY_CHARACTERS)), "title", "body"));
@@ -353,13 +353,13 @@ public final class TaskToolCatalog
         return reviews.resolve(taskId).flatMap(review -> review.tool("review_get_context")).filter(Tool::subagents).isPresent();
     }
 
-    /** Whether ByteQuay runs this task as a review. */
+    /** Whether Shifting runs this task as a review. */
     public boolean review(String taskId)
     {
         return reviews.resolve(taskId).isPresent();
     }
 
-    /** Whether this task is bound to an issue or ticket, so ByteQuay protects its publication. */
+    /** Whether this task is bound to an issue or ticket, so Shifting protects its publication. */
     public boolean issueBound(String taskId)
     {
         return issueContexts.resolve(taskId).isPresent();
@@ -418,7 +418,7 @@ public final class TaskToolCatalog
         });
         google.ifPresent(ignored -> instructions.add(GoogleWorkspaceBridge.INSTRUCTION));
         boolean ciRepair = scope.policy() == AgentPermissionPolicy.CI_AUTOFIX;
-        // Only a turn that may read remotes, or whose publication ByteQuay owns, needs its pull request's CI; checking costs a lookup.
+        // Only a turn that may read remotes, or whose publication Shifting owns, needs its pull request's CI; checking costs a lookup.
         Optional<PullRequestCiBridge> ci = ciRepair || scope.githubCommands() || scope.publicationProtected() ? pullRequestChecks.resolve(taskId) : Optional.empty();
         ci.ifPresent(bridge -> {
             tools.add(pullRequestCiTool(taskId));
@@ -821,7 +821,7 @@ public final class TaskToolCatalog
         });
     }
 
-    // Root-only, like every write ByteQuay makes for the user: a child reports to the root instead.
+    // Root-only, like every write Shifting makes for the user: a child reports to the root instead.
     private static Tool replacementTool(TaskPullRequestReplacementBridge bridge, AgentApprovalHandler approvals)
     {
         return Tool.withSchema(TaskPullRequestReplacementBridge.TOOL_NAME, REPLACEMENT_DESCRIPTION, REPLACEMENT_SCHEMA, arguments -> {
@@ -1141,7 +1141,7 @@ public final class TaskToolCatalog
     /**
      * What a task's session gets from the catalog.
      *
-     * @param tools ByteQuay's tools for the session
+     * @param tools Shifting's tools for the session
      * @param instructions their guidance for the session's instructions; empty when there is none
      */
     public record SessionTools(List<Tool> tools, String instructions)

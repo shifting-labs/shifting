@@ -16,7 +16,7 @@ import { deadline, runBrowserFixture, type ScenarioResult } from './fixtures/bro
 
 it('keeps browser Find and new-page controls usable', async () => {
   const results = await runBrowserFixture<ScenarioResult[]>({
-    prefix: 'bytequay-browser-controls-', entry: 'src/fixtures/inAppBrowserControls.tsx', global: 'BrowserControls',
+    prefix: 'shifting-browser-controls-', entry: 'src/fixtures/inAppBrowserControls.tsx', global: 'BrowserControls',
     styles: true, width: 1100, height: 800,
   });
   expect(results).toHaveLength(2);

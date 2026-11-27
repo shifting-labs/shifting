@@ -210,8 +210,8 @@ export default function RecentPage({ active = true, onOpenRow }: {
       setRefreshing(false);
       if (active) void load(null, true);
     };
-    window.addEventListener('bytequay:recent-cleared', clear);
-    return () => window.removeEventListener('bytequay:recent-cleared', clear);
+    window.addEventListener('shifting:recent-cleared', clear);
+    return () => window.removeEventListener('shifting:recent-cleared', clear);
   }, [active, load]);
 
   // Page a day at a time as the bottom comes into view, and end-cap rather

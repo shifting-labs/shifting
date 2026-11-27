@@ -275,7 +275,7 @@ class TestCherryPickExecution
                 "master",
                 "fork-master",
                 "bump-477-478-a7",
-                Path.of("/tmp/bytequay-cherry-pick"),
+                Path.of("/tmp/shifting-cherry-pick"),
                 "claude", Optional.empty(), Optional.empty(), Optional.empty());
     }
 

@@ -204,7 +204,7 @@ class TestWorkspaceRepositoryService
         RemoteSourceStore remotes = remoteSources();
         List<Runnable> queued = new ArrayList<>();
         WorkspaceRepositoryService service = new WorkspaceRepositoryService(store, remotes, gitHub, credentials, connections,
-                Clock.fixed(NOW, ZoneOffset.UTC), new WorkspacePaths("/tmp/bytequay-workspaces"), provisioning, metadata, refresh, bothProviders(), queued::add);
+                Clock.fixed(NOW, ZoneOffset.UTC), new WorkspacePaths("/tmp/shifting-workspaces"), provisioning, metadata, refresh, bothProviders(), queued::add);
         Workspace retired = watch(service, 100);
         Workspace watched = watch(service, 200);
         service.unwatch(retired.id());
@@ -250,7 +250,7 @@ class TestWorkspaceRepositoryService
         PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
         List<Runnable> queued = new ArrayList<>();
         WorkspaceRepositoryService service = new WorkspaceRepositoryService(store, remoteSources(), gitHub, credentials, connections,
-                Clock.fixed(NOW, ZoneOffset.UTC), new WorkspacePaths("/tmp/bytequay-workspaces"), provisioning, metadata, refresh, bothProviders(), queued::add);
+                Clock.fixed(NOW, ZoneOffset.UTC), new WorkspacePaths("/tmp/shifting-workspaces"), provisioning, metadata, refresh, bothProviders(), queued::add);
         Workspace workspace = watch(service, 100);
         service.unwatch(workspace.id());
 
@@ -282,7 +282,7 @@ class TestWorkspaceRepositoryService
         });
 
         assertThat(service.requireReadyRepository(unsynced.id()).repository())
-                .isEqualTo(Path.of("/tmp/bytequay-workspaces", unsynced.id(), "repository"));
+                .isEqualTo(Path.of("/tmp/shifting-workspaces", unsynced.id(), "repository"));
         verify(provisioning).synchronizeCode(unsynced.id());
     }
 
@@ -297,7 +297,7 @@ class TestWorkspaceRepositoryService
         assertThatThrownBy(() -> service.requireLocalRepository(unsynced.id())).isInstanceOf(WorkspaceException.class);
         Workspace synced = store.save(unsynced.withCodeSyncAt(Optional.of(NOW), NOW));
         assertThat(service.requireLocalRepository(synced.id()).repository())
-                .isEqualTo(Path.of("/tmp/bytequay-workspaces", synced.id(), "repository"));
+                .isEqualTo(Path.of("/tmp/shifting-workspaces", synced.id(), "repository"));
         verifyNoInteractions(provisioning, gitHub);
     }
 
@@ -311,7 +311,7 @@ class TestWorkspaceRepositoryService
                 .withCodeSyncAt(Optional.of(NOW), NOW));
 
         assertThat(service.requireReadyRepository(synced.id()).repository())
-                .isEqualTo(Path.of("/tmp/bytequay-workspaces", synced.id(), "repository"));
+                .isEqualTo(Path.of("/tmp/shifting-workspaces", synced.id(), "repository"));
     }
 
     @Test
@@ -328,7 +328,7 @@ class TestWorkspaceRepositoryService
                 credentials,
                 connections,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                new WorkspacePaths("/tmp/bytequay-workspaces"),
+                new WorkspacePaths("/tmp/shifting-workspaces"),
                 provisioning,
                 metadata,
                 mock(PullRequestRefreshService.class),
@@ -359,7 +359,7 @@ class TestWorkspaceRepositoryService
         List<Runnable> queued = new ArrayList<>();
         AtomicBoolean reject = new AtomicBoolean(rejectInitially);
         WorkspaceRepositoryService service = new WorkspaceRepositoryService(store, remoteSources(), gitHub, credentials, connections,
-                Clock.fixed(NOW, ZoneOffset.UTC), new WorkspacePaths("/tmp/bytequay-workspaces"), provisioning, metadata,
+                Clock.fixed(NOW, ZoneOffset.UTC), new WorkspacePaths("/tmp/shifting-workspaces"), provisioning, metadata,
                 mock(PullRequestRefreshService.class), bothProviders(), task -> {
                     if (reject.get()) {
                         throw new RejectedExecutionException("executor unavailable");
@@ -395,7 +395,7 @@ class TestWorkspaceRepositoryService
                 credentials,
                 connections,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                new WorkspacePaths("/tmp/bytequay-workspaces"),
+                new WorkspacePaths("/tmp/shifting-workspaces"),
                 provisioning,
                 metadata,
                 mock(PullRequestRefreshService.class),
@@ -440,7 +440,7 @@ class TestWorkspaceRepositoryService
                 credentials,
                 connections,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                new WorkspacePaths("/tmp/bytequay-workspaces"),
+                new WorkspacePaths("/tmp/shifting-workspaces"),
                 provisioning,
                 mock(WorkspaceMetadataService.class),
                 pullRequestRefresh,
@@ -465,7 +465,7 @@ class TestWorkspaceRepositoryService
         doAnswer(invocation -> held.add(((ReentrantLock) WorkspaceOperationLocks.get(invocation.getArgument(0))).isHeldByCurrentThread()))
                 .when(pullRequestRefresh).refreshWorkspace(anyString());
         WorkspaceRepositoryService service = new WorkspaceRepositoryService(store, remoteSources(), gitHub, credentials, connections,
-                Clock.fixed(NOW, ZoneOffset.UTC), new WorkspacePaths("/tmp/bytequay-workspaces"), provisioning, metadata, pullRequestRefresh, bothProviders(), Runnable::run);
+                Clock.fixed(NOW, ZoneOffset.UTC), new WorkspacePaths("/tmp/shifting-workspaces"), provisioning, metadata, pullRequestRefresh, bothProviders(), Runnable::run);
 
         service.requestSync(watch(service, 100).id());
 
@@ -489,7 +489,7 @@ class TestWorkspaceRepositoryService
                 store,
                 gitHub,
                 provisioning,
-                new WorkspacePaths("/tmp/bytequay-workspaces"));
+                new WorkspacePaths("/tmp/shifting-workspaces"));
     }
 
     private static WorkspaceRepositoryService service(
@@ -682,7 +682,7 @@ class TestWorkspaceRepositoryService
         Workspace original = new Workspace("original-workspace", "upstream/project", 300, RepoRef.of("upstream", "project"),
                 Optional.empty(), Optional.empty(), 300, RepoRef.of("upstream", "project"), Topology.DIRECT,
                 "main", "https://github.com/upstream/project.git", Optional.empty(), Optional.empty(),
-                "/tmp/bytequay-workspaces/original-workspace/repository", Optional.of(NOW), Optional.of(NOW), 0, NOW, NOW, HostingServer.GITHUB_COM);
+                "/tmp/shifting-workspaces/original-workspace/repository", Optional.of(NOW), Optional.of(NOW), 0, NOW, NOW, HostingServer.GITHUB_COM);
         store.save(original);
         UserRepo upstream = direct(300, "upstream");
         when(gitHub.fetchRepository("token", 300L)).thenReturn(Optional.of(upstream));

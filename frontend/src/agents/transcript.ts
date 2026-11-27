@@ -662,7 +662,7 @@ function activityCounts(members: ActivityMember[]): ActivityCounts {
  */
 const REMEMBERED = /^(Remembered|Updated) (m[1-9][0-9]*) · (.+)$/;
 
-/** A memory tool call that saved or updated a memory, read from the line ByteQuay gave its row, which both providers carry. */
+/** A memory tool call that saved or updated a memory, read from the line Shifting gave its row, which both providers carry. */
 export function rememberedMemory(member: ToolMember): { updated: boolean; id: string; text: string } | null {
   if (!member.name.endsWith('repository_memory')) return null;
   const match = REMEMBERED.exec(member.description ?? '');

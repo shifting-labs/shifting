@@ -38,9 +38,9 @@ final class CiAutofixPromptBuilder
             question.
             For description failures or evidence of a flaky/transient failure, read and follow the
             propose_ci_description or request_ci_rerun tool guidance. These only save requests for
-            ByteQuay to apply after the turn; they grant no direct remote write permission.
+            Shifting to apply after the turn; they grant no direct remote write permission.
 
-            ByteQuay prepared this branch on the exact base above. Do not fetch, update, or rebase
+            Shifting prepared this branch on the exact base above. Do not fetch, update, or rebase
             onto the target branch. Commit repairs as "fixup! <target subject>" immediately after
             their target, combining with any existing fixup for that target. No attribution,
             co-authorship or generated-with trailers. Check the complete PR history: preserve authored
@@ -52,7 +52,7 @@ final class CiAutofixPromptBuilder
             issue/Jira/local details out of public changes, use synthetic test data and *** in quoted traces.
             Complete privacy cleanup as part of the repair, preserve published history, and rerun affected checks.
 
-            Never push, post comments, approve, merge, or call a hosting write API. ByteQuay verifies
+            Never push, post comments, approve, merge, or call a hosting write API. Shifting verifies
             the repository and performs authorized publication. Briefly report the cause, repair,
             local checks and unresolved blockers to the user. Your final answer is not parsed for
             success, Git validity or next actions.

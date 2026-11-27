@@ -101,7 +101,7 @@ export default function LineChanges({ runtime, uri, file }: { runtime: IdeRuntim
       markers = lineChangeMarkers(file.lineChanges, model.getLineCount());
       decorations = model.deltaDecorations(decorations, markers.map((marker, index) => ({
         range: { startLineNumber: marker.start, endLineNumber: marker.end, startColumn: 1, endColumn: 1 },
-        options: { description: 'ByteQuay line change', isWholeLine: true,
+        options: { description: 'Shifting line change', isWholeLine: true,
           linesDecorationsClassName: `${marker.className} ide-line-change-${index}`, linesDecorationsTooltip: `${marker.title} · Click to show change` },
       })));
     };
@@ -124,7 +124,7 @@ export default function LineChanges({ runtime, uri, file }: { runtime: IdeRuntim
       event.preventDefault(); event.stopPropagation(); show(index, editor.getTargetAtClientPoint(event.clientX, event.clientY)?.position?.lineNumber);
     };
     const action = monaco.addEditorAction({
-      id: 'bytequay.showLineChange', label: 'Show Saved Change at Cursor', contextMenuGroupId: 'navigation',
+      id: 'shifting.showLineChange', label: 'Show Saved Change at Cursor', contextMenuGroupId: 'navigation',
       run: current => {
         if (current !== editor) return;
         const line = current.getPosition()?.lineNumber;
@@ -132,7 +132,7 @@ export default function LineChanges({ runtime, uri, file }: { runtime: IdeRuntim
         if (index >= 0) show(index, line);
       },
     });
-    const palette = MenuRegistry.appendMenuItem(MenuId.CommandPalette, { command: { id: 'bytequay.showLineChange', title: 'Show Saved Change at Cursor' } });
+    const palette = MenuRegistry.appendMenuItem(MenuId.CommandPalette, { command: { id: 'shifting.showLineChange', title: 'Show Saved Change at Cursor' } });
     element.addEventListener('mousedown', clicked, true);
     update();
     const changed = model.onDidChangeContent(update);

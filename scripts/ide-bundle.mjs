@@ -24,7 +24,7 @@ const manifestText = await readFile(join(root, 'frontend/src/ide/runtimeManifest
 const manifest = JSON.parse(manifestText);
 const platform = process.argv[2] ?? `${process.platform}-${process.arch}`;
 const server = manifest.server[platform];
-if (!server) throw new Error(`No pinned ByteQuay IDE runtime for ${platform}`);
+if (!server) throw new Error(`No pinned Shifting IDE runtime for ${platform}`);
 
 const vendor = join(root, 'frontend/vendor');
 const target = join(vendor, 'ide');

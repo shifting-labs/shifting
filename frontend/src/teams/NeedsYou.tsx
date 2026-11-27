@@ -68,11 +68,11 @@ export function useLiveAttention(accountLogin: string | undefined) {
     };
     changed();
     const stop = window.bridge.onPullRequestsSynced(changed);
-    window.addEventListener('bytequay:pr-attention-updated', syncPrs);
+    window.addEventListener('shifting:pr-attention-updated', syncPrs);
     window.addEventListener(ISSUE_DEVELOPMENT_CHANGED, issuesChanged);
     return () => {
       active = false; generation++; stop();
-      window.removeEventListener('bytequay:pr-attention-updated', syncPrs);
+      window.removeEventListener('shifting:pr-attention-updated', syncPrs);
       window.removeEventListener(ISSUE_DEVELOPMENT_CHANGED, issuesChanged);
     };
   }, [accountLogin]);

@@ -20,7 +20,7 @@ import { Emitter } from '@codingame/monaco-vscode-api/vscode/vs/base/common/even
 import type { URI } from '@codingame/monaco-vscode-api/vscode/vs/base/common/uri';
 import type { IdeConnection } from './contracts';
 
-/** Keep VS Code's encoding and stale-buffer check; ByteQuay owns the final compare-and-write under its operation claim. */
+/** Keep VS Code's encoding and stale-buffer check; Shifting owns the final compare-and-write under its operation claim. */
 export async function coordinateSaves(connection: IdeConnection) {
   const files = await getService(IFileService);
   const textFiles = await getService(ITextFileService);

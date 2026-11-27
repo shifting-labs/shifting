@@ -61,7 +61,7 @@ export type GoogleChatState = {
   approval: { id: string; title: string; detail: string; options: { id: string; label: string }[] } | null;
 };
 
-export const GOOGLE_CHANGED = 'bytequay:google-changed';
+export const GOOGLE_CHANGED = 'shifting:google-changed';
 
 function trustedLink(raw: string, hosts: string[]): string | null {
   try {

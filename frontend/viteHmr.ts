@@ -23,7 +23,7 @@ type HotModule = ModuleNode & { lastHMRInvalidationReceived?: boolean };
  */
 export function invalidateOnce(): Plugin {
   return {
-    name: 'bytequay-invalidate-once',
+    name: 'shifting-invalidate-once',
     apply: 'serve',
     configureServer({ moduleGraph }) {
       const invalidateModule = moduleGraph.invalidateModule.bind(moduleGraph);

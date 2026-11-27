@@ -17,6 +17,6 @@ testBrowserScenarios([
   {
     name: 'drafts, edits, saves, copies and writes a weekly report again from its sheet in Chromium',
     expected: 5, timeout: 30_000,
-    fixture: { prefix: 'bytequay-report-sheet-', entry: 'src/calendar/fixtures/reportSheetBrowser.tsx', global: 'ReportSheetTests', styles: true, width: 900, height: 700 },
+    fixture: { prefix: 'shifting-report-sheet-', entry: 'src/calendar/fixtures/reportSheetBrowser.tsx', global: 'ReportSheetTests', styles: true, width: 900, height: 700 },
   },
 ]);

@@ -18,7 +18,7 @@ import { expect, it } from 'vitest';
 import { buildBrowserFixture, deadline, runBrowserFixture } from './browserFixture';
 
 it('reuses a bundle while isolating browser state and cleaning up successful and failed runs', async () => {
-  const source = await mkdtemp(join(tmpdir(), 'bytequay-fixture-source-'));
+  const source = await mkdtemp(join(tmpdir(), 'shifting-fixture-source-'));
   let fixture: Awaited<ReturnType<typeof buildBrowserFixture>> | undefined;
   try {
     const entry = join(source, 'renderer.js');
@@ -28,7 +28,7 @@ it('reuses a bundle while isolating browser state and cleaning up successful and
         localStorage.setItem('previous', 'seen');
         return { runs: ++runs, previous };
       }`);
-    fixture = await buildBrowserFixture({ prefix: 'bytequay-fixture-reuse-', entry, global: 'Fixture',
+    fixture = await buildBrowserFixture({ prefix: 'shifting-fixture-reuse-', entry, global: 'Fixture',
       body: `const results = { profile: app.getPath('userData'), value: await window.webContents.executeJavaScript('Fixture.run()') };` });
     // A second build would now fail; every run must use the already-built bundle.
     await rm(entry);
@@ -51,7 +51,7 @@ it('reuses a bundle while isolating browser state and cleaning up successful and
 }, deadline(20_000));
 
 it('removes an incomplete bundle when compilation fails', async () => {
-  const source = await mkdtemp(join(tmpdir(), 'bytequay-fixture-invalid-'));
+  const source = await mkdtemp(join(tmpdir(), 'shifting-fixture-invalid-'));
   try {
     const entry = join(source, 'invalid.js');
     await writeFile(entry, 'export function broken(');
@@ -62,11 +62,11 @@ it('removes an incomplete bundle when compilation fails', async () => {
 });
 
 it('returns complete results larger than the stdout pipe buffer', async () => {
-  const source = await mkdtemp(join(tmpdir(), 'bytequay-fixture-output-'));
+  const source = await mkdtemp(join(tmpdir(), 'shifting-fixture-output-'));
   try {
     const entry = join(source, 'renderer.js');
     await writeFile(entry, 'export function run() { return "result".repeat(100_000); }');
-    expect(await runBrowserFixture<string>({ prefix: 'bytequay-fixture-output-app-', entry, global: 'Fixture' })).toBe('result'.repeat(100_000));
+    expect(await runBrowserFixture<string>({ prefix: 'shifting-fixture-output-app-', entry, global: 'Fixture' })).toBe('result'.repeat(100_000));
   }
   finally { await rm(source, { recursive: true, force: true }); }
 }, deadline(20_000));

@@ -182,7 +182,7 @@ public record ContextSpecCheck(
     }
 
     /**
-     * One gap the check turn found. Its test, reason and draft come from the reproduction turn; ByteQuay took the test command's exit
+     * One gap the check turn found. Its test, reason and draft come from the reproduction turn; Shifting took the test command's exit
      * code and output from the provider's recorded events, not from the agent.
      */
     public record Candidate(
@@ -242,7 +242,7 @@ public record ContextSpecCheck(
         }
     }
 
-    /** The reproducing test as ByteQuay recorded it: the file, the command the provider ran, its exit code and the end of its output. */
+    /** The reproducing test as Shifting recorded it: the file, the command the provider ran, its exit code and the end of its output. */
     public record Test(String path, String command, int exitCode, String output, String source)
     {
         public static final int MAX_OUTPUT_BYTES = 8 * 1024;

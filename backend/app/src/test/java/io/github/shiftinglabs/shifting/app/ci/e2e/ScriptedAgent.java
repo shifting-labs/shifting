@@ -162,7 +162,7 @@ final class ScriptedAgent
         StartedAction started = takeAction(script, worktree, turn.input(), options.instructions().orElse(""));
         AgentAction action = started.action();
         calls.put(turn, started.call());
-        // The agent reaches ByteQuay only through the session's tools, as a provider does.
+        // The agent reaches Shifting only through the session's tools, as a provider does.
         action.memoryQuery().ifPresent(query -> recordMemoryRead(new MemoryRead(script.pullRequest(), Optional.of(query),
                 call(turn, CI_MEMORY_TOOL, "{\"query\": " + quoted(query) + "}"))));
         action.action().run(worktree);
@@ -198,9 +198,9 @@ final class ScriptedAgent
                             Optional.empty(),
                             "",
                             ImmutableList.of()));
-            // The report tool's completed root call, named as a provider names a ByteQuay tool, with the receipt the tool returns for this turn.
+            // The report tool's completed root call, named as a provider names a Shifting tool, with the receipt the tool returns for this turn.
             String receipt = call(turn, DevelopmentResultBridge.TOOL_NAME, arguments(new DevelopmentResultReport(true, Optional.empty(), learningSummary)));
-            turn.emit(new AgentEvent.ToolCall(Source.root(), "report-" + UUID.randomUUID(), "bytequay/" + DevelopmentResultBridge.TOOL_NAME,
+            turn.emit(new AgentEvent.ToolCall(Source.root(), "report-" + UUID.randomUUID(), "shifting/" + DevelopmentResultBridge.TOOL_NAME,
                     AgentEvent.Activity.COMPLETED, Optional.of(DevelopmentResultBridge.TOOL_NAME), Optional.empty(), Optional.of(receipt)));
         }
         turn.finish(action.result());

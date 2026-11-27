@@ -24,7 +24,7 @@ import type { AssistantSummaryDto } from '../types';
 import { CONVERSATIONS_EVENT, SUGGESTION, localDay, newShortcut, openAssistant, takesSuggestion } from './model';
 import '../css/assistant.css';
 
-const ASYNC_KEY = 'bytequay.assistant.async';
+const ASYNC_KEY = 'shifting.assistant.async';
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 function storedAsync(): boolean {

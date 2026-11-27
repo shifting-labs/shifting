@@ -280,7 +280,7 @@ textarea.jira-field { width: 100%; height: auto; padding: 6px 8px; line-height: 
 .jira-side__head { display: flex; align-items: center; margin-bottom: 12px; }
 .jira-detail .jira-side__head h3 { margin: 0; color: light-dark(#656d76, var(--dark-muted)); font-size: 11.5px; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase; }
 .jira-side__head .jira-add { height: 24px; margin-right: -6px; padding: 0 6px; }
-.jira-side__bytequay { padding-top: 22px; border-top: 1px solid light-dark(#e3e3e6, var(--dark-border)); }
+.jira-side__shifting { padding-top: 22px; border-top: 1px solid light-dark(#e3e3e6, var(--dark-border)); }
 .jira-fields { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; row-gap: 13px; font-size: 13px; }
 .jira-fields__label { color: var(--fg-muted); }
 .jira-fields__person { display: flex; align-items: center; gap: 7px; min-width: 0; }

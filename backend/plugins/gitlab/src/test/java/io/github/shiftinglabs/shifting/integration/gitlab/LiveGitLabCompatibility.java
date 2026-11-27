@@ -110,10 +110,10 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /**
  * Calls every hosting port of the real GitLab integration against a live server and reports which calls work, through the implementation
  * the app would pick from the server's release. It writes comments, threads, reactions, labels, approvals, a branch, a merge request and an
- * issue, so point it only at a disposable project, or set {@code BYTEQUAY_GITLAB_LIVE_READ_ONLY=true} to make only the reads. Skipped unless
- * {@code BYTEQUAY_GITLAB_LIVE_URL} and {@code BYTEQUAY_GITLAB_LIVE_TOKEN} are set; surefire's default includes leave it out of normal builds.
+ * issue, so point it only at a disposable project, or set {@code SHIFTING_GITLAB_LIVE_READ_ONLY=true} to make only the reads. Skipped unless
+ * {@code SHIFTING_GITLAB_LIVE_URL} and {@code SHIFTING_GITLAB_LIVE_TOKEN} are set; surefire's default includes leave it out of normal builds.
  *
- * <p>Fixtures, all in {@code BYTEQUAY_GITLAB_LIVE_PROJECT}: {@code _MR} a small open request with a text diff and a discussion, {@code _BIG_MR}
+ * <p>Fixtures, all in {@code SHIFTING_GITLAB_LIVE_PROJECT}: {@code _MR} a small open request with a text diff and a discussion, {@code _BIG_MR}
  * one past the server's diff limits, {@code _CI_MR} one whose head pipeline failed on a configuration error, optional {@code _JOB_MR} one whose
  * pipeline has jobs, {@code _ISSUE} an issue, optional {@code _REVIEWER} another login. {@code _OUT} names the report file.
  */
@@ -121,7 +121,7 @@ class LiveGitLabCompatibility
 {
     private static final Pattern HUNK = Pattern.compile("^@@ -\\d+(?:,\\d+)? \\+(\\d+)(?:,\\d+)? @@.*");
     private static final String STALE_SHA = "0".repeat(40);
-    private static final String PROBE_LABEL = "bytequay-probe";
+    private static final String PROBE_LABEL = "shifting-probe";
     private static final String GRAPHQL = "/api/graphql";
     private static final String FAILURE_REASON_AND_ERRORS = """
             query($path: ID!, $iid: String!) {
@@ -203,20 +203,20 @@ class LiveGitLabCompatibility
     void probeServer()
             throws IOException
     {
-        Optional<String> url = env("BYTEQUAY_GITLAB_LIVE_URL");
-        Optional<String> secret = env("BYTEQUAY_GITLAB_LIVE_TOKEN");
-        assumeTrue(url.isPresent() && secret.isPresent(), "Set BYTEQUAY_GITLAB_LIVE_URL and BYTEQUAY_GITLAB_LIVE_TOKEN to probe a live GitLab server");
+        Optional<String> url = env("SHIFTING_GITLAB_LIVE_URL");
+        Optional<String> secret = env("SHIFTING_GITLAB_LIVE_TOKEN");
+        assumeTrue(url.isPresent() && secret.isPresent(), "Set SHIFTING_GITLAB_LIVE_URL and SHIFTING_GITLAB_LIVE_TOKEN to probe a live GitLab server");
         web = url.orElseThrow().replaceFirst("/+$", "");
         token = secret.orElseThrow();
-        project = required("BYTEQUAY_GITLAB_LIVE_PROJECT");
-        mr = Integer.parseInt(required("BYTEQUAY_GITLAB_LIVE_MR"));
-        bigMr = Integer.parseInt(required("BYTEQUAY_GITLAB_LIVE_BIG_MR"));
-        ciMr = Integer.parseInt(required("BYTEQUAY_GITLAB_LIVE_CI_MR"));
-        jobMr = env("BYTEQUAY_GITLAB_LIVE_JOB_MR").map(Integer::parseInt);
-        issue = Integer.parseInt(required("BYTEQUAY_GITLAB_LIVE_ISSUE"));
-        reviewer = env("BYTEQUAY_GITLAB_LIVE_REVIEWER");
+        project = required("SHIFTING_GITLAB_LIVE_PROJECT");
+        mr = Integer.parseInt(required("SHIFTING_GITLAB_LIVE_MR"));
+        bigMr = Integer.parseInt(required("SHIFTING_GITLAB_LIVE_BIG_MR"));
+        ciMr = Integer.parseInt(required("SHIFTING_GITLAB_LIVE_CI_MR"));
+        jobMr = env("SHIFTING_GITLAB_LIVE_JOB_MR").map(Integer::parseInt);
+        issue = Integer.parseInt(required("SHIFTING_GITLAB_LIVE_ISSUE"));
+        reviewer = env("SHIFTING_GITLAB_LIVE_REVIEWER");
         // A read-only run changes nothing on the server, for checking a server whose data is not disposable.
-        readOnly = env("BYTEQUAY_GITLAB_LIVE_READ_ONLY").map(Boolean::parseBoolean).orElse(false);
+        readOnly = env("SHIFTING_GITLAB_LIVE_READ_ONLY").map(Boolean::parseBoolean).orElse(false);
         // Production passes Spring Boot's auto-configured mapper: the Jackson modules on the class path, unknown fields ignored, ISO dates.
         mapper = JsonMapper.builder()
                 .findAndAddModules()
@@ -258,7 +258,7 @@ class LiveGitLabCompatibility
                 issues();
             }
             finally {
-                report(env("BYTEQUAY_GITLAB_LIVE_OUT"));
+                report(env("SHIFTING_GITLAB_LIVE_OUT"));
             }
         }
     }
@@ -397,7 +397,7 @@ class LiveGitLabCompatibility
         TeamActivityReader team = gitlab.team();
         TeamIdentity identity = new TeamIdentity(viewerId, login, ImmutableMap.of(viewerId, login));
         probe("team.person(" + login + ")", () -> team.person(access, login));
-        probe("team.person(reviewer " + reviewer.orElse("?") + ")", () -> team.person(access, need(reviewer, "BYTEQUAY_GITLAB_LIVE_REVIEWER is not set")));
+        probe("team.person(reviewer " + reviewer.orElse("?") + ")", () -> team.person(access, need(reviewer, "SHIFTING_GITLAB_LIVE_REVIEWER is not set")));
         probe("team.personActivity(" + login + ")", () -> team.personActivity(access, login, identity));
         probe("team.repositoryActivity(" + project + ", offset 0)", () -> team.repositoryActivity(access, project, identity, 0, (_, _) -> Optional.empty()));
     }
@@ -411,7 +411,7 @@ class LiveGitLabCompatibility
             pipeline(jobMr.orElseThrow());
         }
         else {
-            skip("ci.* and contents.readCheckLog on a request with jobs", "BYTEQUAY_GITLAB_LIVE_JOB_MR is not set");
+            skip("ci.* and contents.readCheckLog on a request with jobs", "SHIFTING_GITLAB_LIVE_JOB_MR is not set");
         }
     }
 
@@ -454,9 +454,9 @@ class LiveGitLabCompatibility
             throws IOException
     {
         PullRequestWriter writer = gitlab.writer();
-        Optional<Long> note = probe("writer.comment(!" + mr + ")", () -> writer.comment(target, mr, "ByteQuay probe comment " + stamp)).map(PrTimelineEvent::remoteId);
+        Optional<Long> note = probe("writer.comment(!" + mr + ")", () -> writer.comment(target, mr, "Shifting probe comment " + stamp)).map(PrTimelineEvent::remoteId);
         act("writer.editComment(!" + mr + ", ISSUE_COMMENT note)",
-                () -> writer.editComment(target, mr, CommentTarget.ISSUE_COMMENT, need(note, "comment failed"), "ByteQuay probe comment, edited " + stamp));
+                () -> writer.editComment(target, mr, CommentTarget.ISSUE_COMMENT, need(note, "comment failed"), "Shifting probe comment, edited " + stamp));
         for (String pass : ImmutableList.of("add", "remove")) {
             probe("writer.toggleReaction(!" + mr + ", note, +1, " + pass + ")",
                     () -> writer.toggleReaction(target, mr, CommentTarget.ISSUE_COMMENT, need(note, "comment failed"), Reaction.THUMBS_UP, pass.equals("remove")));
@@ -467,15 +467,15 @@ class LiveGitLabCompatibility
         Optional<DiffLine> line = smallDiff.flatMap(LiveGitLabCompatibility::firstAddedLine);
         String where = line.map(found -> found.path() + ":" + found.line()).orElse("?");
         Optional<Long> created = probe("writer.createReviewComment(!" + mr + ", " + where + " RIGHT)",
-                () -> writer.createReviewComment(target, mr, inline(need(line, "the diff has no added line"), "ByteQuay probe line comment " + stamp))).map(PrTimelineEvent::remoteId);
+                () -> writer.createReviewComment(target, mr, inline(need(line, "the diff has no added line"), "Shifting probe line comment " + stamp))).map(PrTimelineEvent::remoteId);
         // Without a new thread, the request's own discussion stands in.
         Optional<Long> thread = created.or(() -> existingThread);
         probe("writer.createReviewComment(!" + mr + ", reply to thread " + thread.orElse(0L) + ")", () -> writer.createReviewComment(target, mr,
-                new InlineReviewComment(line.map(DiffLine::path).orElse(""), "ByteQuay probe reply " + stamp, 0, "RIGHT", null, null, null,
+                new InlineReviewComment(line.map(DiffLine::path).orElse(""), "Shifting probe reply " + stamp, 0, "RIGHT", null, null, null,
                         OptionalLong.of(need(thread, "no thread to reply to")))));
-        act("writer.replyToReviewComment(!" + mr + ", thread)", () -> writer.replyToReviewComment(target, mr, need(thread, "no thread"), "ByteQuay probe reply 2 " + stamp));
+        act("writer.replyToReviewComment(!" + mr + ", thread)", () -> writer.replyToReviewComment(target, mr, need(thread, "no thread"), "Shifting probe reply 2 " + stamp));
         act("writer.editComment(!" + mr + ", REVIEW_COMMENT thread root)",
-                () -> writer.editComment(target, mr, CommentTarget.REVIEW_COMMENT, need(thread, "no thread"), "ByteQuay probe line comment, edited " + stamp));
+                () -> writer.editComment(target, mr, CommentTarget.REVIEW_COMMENT, need(thread, "no thread"), "Shifting probe line comment, edited " + stamp));
         act("writer.resolveThread(!" + mr + ", thread, resolved)", () -> writer.resolveThread(target, mr, need(thread, "no thread"), true));
         act("writer.resolveThread(!" + mr + ", thread, unresolved)", () -> writer.resolveThread(target, mr, need(thread, "no thread"), false));
 
@@ -483,7 +483,7 @@ class LiveGitLabCompatibility
         act("writer.updateTitle(!" + mr + ", \"Draft: \" + title)", () -> writer.updateTitle(target, mr, "Draft: " + need(detail, "fetch failed").title()));
         act("writer.markReady(!" + mr + ")", () -> writer.markReady(target, mr));
         act("writer.updateDescription(!" + mr + ", with a probe line)",
-                () -> writer.updateDescription(target, mr, need(description, "description failed") + "\n\nByteQuay probe " + stamp));
+                () -> writer.updateDescription(target, mr, need(description, "description failed") + "\n\nShifting probe " + stamp));
         act("writer.updateDescription(!" + mr + ", original)", () -> writer.updateDescription(target, mr, need(description, "description failed")));
         act("writer.updateMetadata(!" + mr + ", [" + login + "], labels + " + PROBE_LABEL + ")", () -> writer.updateMetadata(target, mr, Optional.of(ImmutableList.of(login)),
                 Optional.of(ImmutableSet.<String>builder().addAll(need(detail, "fetch failed").labels()).add(PROBE_LABEL).build().asList())));
@@ -491,7 +491,7 @@ class LiveGitLabCompatibility
         act("writer.updateReviewer(!" + mr + ", " + other + ", requested)", () -> writer.updateReviewer(target, mr, other, true));
         act("writer.updateReviewer(!" + mr + ", " + other + ", removed)", () -> writer.updateReviewer(target, mr, other, false));
         probe("writer.submitReview(!" + mr + ", COMMENT, body + line comment at " + where + ")", () -> writer.submitReview(target, mr, ReviewVerdict.COMMENT,
-                "ByteQuay probe review " + stamp, ImmutableList.of(inline(need(line, "the diff has no added line"), "ByteQuay probe review line " + stamp)),
+                "Shifting probe review " + stamp, ImmutableList.of(inline(need(line, "the diff has no added line"), "Shifting probe review line " + stamp)),
                 need(head(mr), "fetch failed")));
         probe("writer.submitReview(!" + mr + ", APPROVE)", () -> writer.submitReview(target, mr, ReviewVerdict.APPROVE, "", ImmutableList.of(), need(head(mr), "fetch failed")));
         probe("writer.merge(!" + mr + ", DEFAULT, stale sha: expect a conflict)", () -> writer.merge(target, mr, MergeStrategy.DEFAULT, STALE_SHA));
@@ -503,13 +503,13 @@ class LiveGitLabCompatibility
         probe("writer.hasMergeQueue(" + base + ")", () -> writer.hasMergeQueue(target, base));
 
         // The port opens a request from an existing branch; GitLab's commit API makes one without git.
-        String branch = "bytequay-probe-" + Instant.now().getEpochSecond();
-        String commit = mapper.writeValueAsString(ImmutableMap.of("branch", branch, "start_branch", base, "commit_message", "ByteQuay probe branch",
-                "actions", ImmutableList.of(ImmutableMap.of("action", "create", "file_path", "bytequay-probe/" + branch + ".txt", "content", stamp + "\n"))));
+        String branch = "shifting-probe-" + Instant.now().getEpochSecond();
+        String commit = mapper.writeValueAsString(ImmutableMap.of("branch", branch, "start_branch", base, "commit_message", "Shifting probe branch",
+                "actions", ImmutableList.of(ImmutableMap.of("action", "create", "file_path", "shifting-probe/" + branch + ".txt", "content", stamp + "\n"))));
         exchange("http POST repository/commits: branch " + branch + " for writer.create", "POST",
                 "/api/v4/projects/" + target.repository().remoteId() + "/repository/commits", Optional.of(commit));
         Optional<CreatedPullRequest> request = probe("writer.create(" + branch + " -> " + base + ", draft)",
-                () -> writer.create(target, repoRef(project), branch, base, "ByteQuay probe " + stamp, "Opened by the GitLab compatibility probe", true));
+                () -> writer.create(target, repoRef(project), branch, base, "Shifting probe " + stamp, "Opened by the GitLab compatibility probe", true));
         probe("contents.identitiesByHead(" + project + ", " + branch + ")", () -> gitlab.contents().identitiesByHead(target, repoRef(project), branch));
         act("writer.markReady(new request)", () -> writer.markReady(target, need(request, "create failed").number()));
         act("writer.close(new request)", () -> writer.close(target, need(request, "create failed").number()));
@@ -532,10 +532,10 @@ class LiveGitLabCompatibility
             skip("issues.create and its writes", "read-only run");
             return;
         }
-        Optional<HostedIssueSource> created = probe("issues.create()", () -> issues.create(target, "ByteQuay probe issue " + stamp, "Opened by the GitLab compatibility probe"));
+        Optional<HostedIssueSource> created = probe("issues.create()", () -> issues.create(target, "Shifting probe issue " + stamp, "Opened by the GitLab compatibility probe"));
         int scratch = created.map(HostedIssueSource::number).orElse(issue);
         String which = "#" + scratch + (created.isPresent() ? ", new" : ", the fixture: create failed");
-        probe("issues.comment(" + which + ")", () -> issues.comment(target, scratch, "ByteQuay probe issue comment " + stamp));
+        probe("issues.comment(" + which + ")", () -> issues.comment(target, scratch, "Shifting probe issue comment " + stamp));
         probe("issues.updateMetadata(" + which + ", [" + login + "], [" + PROBE_LABEL + "])",
                 () -> issues.updateMetadata(target, scratch, ImmutableList.of(login), ImmutableList.of(PROBE_LABEL)));
         probe("issues.updateType(" + which + ", incident)", () -> issues.updateType(target, scratch, "incident"));

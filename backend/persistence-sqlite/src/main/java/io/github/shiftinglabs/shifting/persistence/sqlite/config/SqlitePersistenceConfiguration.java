@@ -63,7 +63,7 @@ public class SqlitePersistenceConfiguration
     HikariDataSource readDataSource(DataSourceProperties properties)
     {
         HikariDataSource readers = properties.initializeDataSourceBuilder().type(HikariDataSource.class).build();
-        readers.setPoolName("ByteQuayReadPool");
+        readers.setPoolName("ShiftingReadPool");
         readers.setMaximumPoolSize(READERS);
         readers.setMinimumIdle(1);
         readers.setConnectionInitSql("PRAGMA query_only = 1");

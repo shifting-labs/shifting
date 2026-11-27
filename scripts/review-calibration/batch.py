@@ -31,8 +31,8 @@ PROVIDERS = ("codex", "claude", "agent")  # agent: the lab's own agent on DeepSe
 ENDED = ("completed", "failed", "timed_out", "incomplete_output")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # a setting and a case become folder names
 ROUND = re.compile(r".+_rep(\d+)")
-KEYCHAIN = "ByteQuay Lab DeepSeek"  # the Keychain item that keeps the judge's key
-AGENT = "com.bytequay.lab"  # the one LaunchAgent the lab keeps
+KEYCHAIN = "Shifting Lab DeepSeek"  # the Keychain item that keeps the judge's key
+AGENT = "io.github.shifting-labs.shifting.lab"  # the one LaunchAgent the lab keeps
 EVERY = {"day": timedelta(days=1), "week": timedelta(weeks=1)}
 EARLY = timedelta(hours=12)  # the nightly look comes at about the same hour each night, so a round is due a little before its time is full
 

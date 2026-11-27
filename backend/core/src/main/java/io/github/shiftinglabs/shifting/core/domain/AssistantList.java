@@ -22,7 +22,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * What a list in the assistant's conversation shows: the style the assistant picked first, and its refs in its order. It keeps no row
- * text; the panel reads each ref's row from ByteQuay's own data whenever it draws the day, so the list stays current and a title stays
+ * text; the panel reads each ref's row from Shifting's own data whenever it draws the day, so the list stays current and a title stays
  * data.
  */
 public record AssistantList(Style style, List<String> refs)

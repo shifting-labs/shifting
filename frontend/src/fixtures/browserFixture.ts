@@ -28,7 +28,7 @@ export type ScenarioResult = { name: string; error?: string };
 export const deadline = (milliseconds: number): number => milliseconds * (process.env.CI ? 3 : 1);
 
 export type BrowserFixture = {
-  /** Temporary directory prefix, e.g. `bytequay-recent-loading-`. */
+  /** Temporary directory prefix, e.g. `shifting-recent-loading-`. */
   prefix: string;
   /** Fixture entry module, relative to the frontend package root. */
   entry: string;
@@ -97,7 +97,7 @@ async function runBuiltFixture<T>(fixture: BrowserFixture, bundle: string): Prom
     const preload = fixture.preload === undefined ? '' : `, preload: ${JSON.stringify(join(directory, 'preload.cjs'))}`;
     const network = fixture.blockNetwork === false ? ''
       : "window.webContents.session.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (_details, callback) => callback({ cancel: true }));";
-    const exitMarker = `bytequay-fixture-exit-${randomUUID()}:`;
+    const exitMarker = `shifting-fixture-exit-${randomUUID()}:`;
     await writeFile(join(directory, 'main.cjs'), `
       const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron');
       ${electronFixtureLifecycle(timeout)}

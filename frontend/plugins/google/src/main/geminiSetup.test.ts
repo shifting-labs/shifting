@@ -84,14 +84,14 @@ it('provides credentials only to the native chat process without writing a launc
   expect(JSON.stringify(mocks.execFile.mock.calls.map(call => call.slice(0, 3)))).not.toContain(secret);
 });
 
-it('refuses to launch without a key or CLI and removes only the ByteQuay key', async () => {
+it('refuses to launch without a key or CLI and removes only the Shifting key', async () => {
   await expect(terminal().credentials()).rejects.toThrow('Save a Gemini API key');
   stored = secret; mocks.access.mockRejectedValue(new Error('missing'));
   await expect(terminal().credentials()).rejects.toThrow('Install Gemini CLI');
   expect(mocks.writeFile).not.toHaveBeenCalled();
   expect(await terminal().remove()).toEqual({ configured: false, installed: false });
   expect(mocks.execFile.mock.calls.find(call => call[1][0] === 'delete-generic-password')?.[1])
-    .toEqual(['delete-generic-password', '-s', 'com.bytequay.gemini', '-a', 'gemini-api-key']);
+    .toEqual(['delete-generic-password', '-s', 'io.github.shifting-labs.shifting.gemini', '-a', 'gemini-api-key']);
 });
 
 it('does not expose subprocess output when launching fails', async () => {

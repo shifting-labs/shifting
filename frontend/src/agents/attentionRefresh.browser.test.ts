@@ -16,6 +16,6 @@ import { deadline, runBrowserFixture } from '../fixtures/browserFixture';
 
 it('shares five-second task activity refreshes between the page and sidebar through visibility and workspace changes', async () => {
   expect(await runBrowserFixture<boolean>({
-    prefix: 'bytequay-task-attention-', entry: 'src/agents/fixtures/attentionRefreshBrowser.tsx', global: 'TaskAttentionRefreshTests',
+    prefix: 'shifting-task-attention-', entry: 'src/agents/fixtures/attentionRefreshBrowser.tsx', global: 'TaskAttentionRefreshTests',
   })).toBe(true);
 }, deadline(30_000));

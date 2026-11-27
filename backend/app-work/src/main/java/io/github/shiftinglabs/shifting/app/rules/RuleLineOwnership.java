@@ -64,7 +64,7 @@ public class RuleLineOwnership
         checkState(Files.isDirectory(repository), "The watched repository is not available locally");
         checkState(head.matches("[0-9a-f]{40,64}"), "The pull request head is unknown");
         checkState(baseBranch != null && git.run(repository, "check-ref-format", "refs/heads/" + baseBranch).successful(), "The base branch is invalid");
-        String prefix = "refs/bytequay/rules/" + route.number();
+        String prefix = "refs/shifting/rules/" + route.number();
         String url = route.repository().httpCloneUrl().toString();
         GitCommandRunner.Result fetched = git.run(repository, Duration.ofMinutes(2), credentials.gitAuthenticationEnvironment(workspace.id(), ImmutableList.of(url)),
                 ImmutableList.of("fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", url,

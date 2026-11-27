@@ -410,7 +410,7 @@ export default function AppSidebar({
         {lab.enabled && row({
           key: 'lab',
           label: 'Lab',
-          title: labLaunch.opening ? 'Analyzing local data and starting Lab. This may take a few minutes. You can keep using ByteQuay.' : 'Open the lab dashboard',
+          title: labLaunch.opening ? 'Analyzing local data and starting Lab. This may take a few minutes. You can keep using Shifting.' : 'Open the lab dashboard',
           icon: labLaunch.opening ? <span className="bq-spinner is-spinning"><LoaderCircle size={16} /></span> : <LabIcon />,
           active: false,
           disabled: labLaunch.opening,

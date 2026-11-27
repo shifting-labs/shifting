@@ -140,7 +140,7 @@ class TestContextBuildStore
                 1,
                 REPOSITORY,
                 SHA,
-                "bytequay/task",
+                "shifting/task",
                 "codex",
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO),
                 Instant.EPOCH,

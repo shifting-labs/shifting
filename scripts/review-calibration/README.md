@@ -1,11 +1,11 @@
-# ByteQuay Lab
+# Shifting Lab
 
-The Lab is ByteQuay's internal Insights feature. It measures how the app and
+The Lab is Shifting's internal Insights feature. It measures how the app and
 its agents work: where turn time goes, which tools and commands they call and
 how often those fail, what each model and effort costs, how well reviews hold
 up, how much a person had to step in, and what the app takes from this Mac.
 A change to the product is chosen from these numbers and then checked against
-them. The Lab reads ByteQuay's task logs and database without writing, keeps
+them. The Lab reads Shifting's task logs and database without writing, keeps
 its results in its own folder, and serves its dashboard to this machine only.
 The desktop app bundles its Python runtime and dependencies. **Settings →
 Integrations → Lab → Open Lab** refreshes the statistics and starts or reuses
@@ -21,7 +21,7 @@ development and controlled experiments.
 The landing view combines the last day's existing backend logs with recent
 resource samples. **Agent activity** opens the existing turn and review tools.
 **Analyze now** at the top of Lab and **Open Lab** analyze
-`~/Library/Logs/ByteQuay/backend.log` and retained `backend.log*` rotations
+`~/Library/Logs/Shifting/backend.log` and retained `backend.log*` rotations
 read-only. Development can select another
 log folder with `desktop.py --logs PATH` or `dashboard.py --logs PATH`.
 
@@ -39,7 +39,7 @@ brief with evidence, a source location and a verification measurement. They do
 not execute fixes. Missing records preserve the last agent snapshots and mark
 them stale while still opening the health page. **Start resource monitoring**
 is an explicit opt-in for the current dashboard session. Closing the last Lab tab
-or quitting ByteQuay stops the sampler and its helpers; **Processes** can stop it
+or quitting Shifting stops the sampler and its helpers; **Processes** can stop it
 sooner. Reopening Lab leaves monitoring off. Memory and open-file growth comparisons use one app/backend process session
 with a stable observed workload. Detached descendants remain counted after
 their parent exits, provided the monitor observed them beforehand. Neither
@@ -52,7 +52,7 @@ measure UI responsiveness or external-service availability.
 with the Codex command line or, with `--provider claude`, the Claude one, or
 with `--provider agent` the lab's own agent (see below). Use
 it to inspect whether a policy elicits useful hypotheses before running a
-production review comparison. It does not exercise ByteQuay's reporting
+production review comparison. It does not exercise Shifting's reporting
 tools, child agents, validation turns, final selection, or persistence. It cannot
 establish that the complete review workflow has improved.
 
@@ -74,13 +74,13 @@ answer shape. It starts inside the frozen input with no customization, no
 saved session and no connected servers, and with only the tools that read and
 search files, kept to that directory. It also uses the existing login, and
 nothing a parent Claude session leaves in the environment reaches it. The
-invocation does not change ByteQuay settings,
+invocation does not change Shifting settings,
 reset a database, or write to GitHub. A hard wall-clock timeout kills the provider
 process group. An interrupted or failed arm has no discovery score.
 
 ## Freeze and run
 
-Before changing policy, save the old `ReviewPrompts.java` and `bytequay-review.md`
+Before changing policy, save the old `ReviewPrompts.java` and `shifting-review.md`
 outside the checkout. Record the exact source commit and hashes with them. Keep
 that manifest beside the results; do not reconstruct a baseline from memory.
 `run.py` compares the policy resource only. Its identical discovery-only wrapper
@@ -99,19 +99,19 @@ Review configuration; both arguments are required. The harness ignores user
 configuration, so it cannot infer those settings. Replace `TEST_TIMEOUT_SECONDS`
 with the explicit wall-clock budget for this experiment. This timeout belongs
 only to the harness. Production turns have no time limit unless
-`bytequay.agent.maximum-turn-runtime` is set, and these runs do not change it.
+`shifting.agent.maximum-turn-runtime` is set, and these runs do not change it.
 
 ```sh
 python3 scripts/review-calibration/run.py \
   --repo /path/to/source --base BASE_SHA --head HEAD_SHA \
-  --policy /path/to/frozen-baseline/bytequay-review.md \
+  --policy /path/to/frozen-baseline/shifting-review.md \
   --context /path/to/frozen-context.md --output /tmp/review-baseline-run1 \
   --model CONFIGURED_REVIEW_MODEL --reasoning CONFIGURED_REVIEW_EFFORT \
   --timeout TEST_TIMEOUT_SECONDS
 
 python3 scripts/review-calibration/run.py \
   --repo /path/to/source --base BASE_SHA --head HEAD_SHA \
-  --policy backend/app-review/src/main/resources/agent-skills/bytequay-review.md \
+  --policy backend/app-review/src/main/resources/agent-skills/shifting-review.md \
   --context /path/to/frozen-context.md --output /tmp/review-proposed-run1 \
   --model CONFIGURED_REVIEW_MODEL --reasoning CONFIGURED_REVIEW_EFFORT \
   --timeout TEST_TIMEOUT_SECONDS
@@ -282,7 +282,7 @@ end, and runs nothing twice. A writing that hands nothing in ends the
 improvement; carried on, that writing starts over under a new number. One
 improvement of a small setting takes about 36 Codex runs, some three hours two
 at a time, and about $1.50 of DeepSeek for three writings and the judge. Making
-a version the rules ByteQuay ships is a person's step.
+a version the rules Shifting ships is a person's step.
 
 The dashboard's Improve page does the same with buttons. It starts an
 improvement from an experiment of tuning cases, one of unseen cases and a
@@ -381,7 +381,7 @@ FOLDER/experiments/NAME/plan.json              what to compare
 FOLDER/experiments/NAME/SETTING/CASE_repN/     one run, as run.py leaves it
 ```
 
-`FOLDER` is the lab's own folder, `~/Library/Application Support/ByteQuay Lab`,
+`FOLDER` is the lab's own folder, `~/Library/Application Support/Shifting Lab`,
 unless `--folder` names another. A plan names the cases, where the clone of
 each repository is, and the settings. A setting is a provider (`codex`,
 `claude`, or `agent`: the lab's own agent on DeepSeek, which records the effort
@@ -467,7 +467,7 @@ Every round counts in the comparison, so it grows firmer week by week, and
 the runs of each round stay apart in the list of scored runs.
 
 The lab keeps the schedule itself: `schedule.json` in its folder, and one
-LaunchAgent, `~/Library/LaunchAgents/com.bytequay.lab.plist`, which it writes,
+LaunchAgent, `~/Library/LaunchAgents/io.github.shifting-labs.shifting.lab.plist`, which it writes,
 loads and removes. Every night at three the agent runs `batch.py --due`, which
 starts the rounds that are due, one after another; a night the Mac slept
 through counts when it wakes. What they say goes to `schedule.log` in the
@@ -482,25 +482,25 @@ uv run monitor.py --start
 uv run monitor.py --stop
 ```
 
-`monitor.py` watches what ByteQuay takes from this Mac. With no option it
+`monitor.py` watches what Shifting takes from this Mac. With no option it
 prints how every part stands now. Dashboard buttons start a session sampler that
 stops when the dashboard closes, including on a crash, and never installs a login
 job. For deliberate unattended monitoring from the command line, `--start` keeps a sampler running from then
 on, at every login and whenever it stops, as a second LaunchAgent the lab
-writes and removes (`com.bytequay.lab.monitor`); `--stop` ends it.
+writes and removes (`io.github.shifting-labs.shifting.lab.monitor`); `--stop` ends it.
 
 Every fifteen seconds the sampler notes the processes, memory, CPU, threads and
 open files of each part of the app: the Electron app's main process, its
 windows, its GPU process and its other helpers; the Java backend; the agent
 command lines the backend starts; and the commands they run. It knows the app
-by its program, the packaged ByteQuay or Electron started from a ByteQuay
+by its program, the packaged Shifting or Electron started from a Shifting
 checkout with `.` (a browser test's Electron runs a script of its own), and the
 backend by `shifting-backend.jar`, and it counts everything they started. A
 process's program and arguments only tell the parts apart and are not kept.
 They are read again whenever a process turns into another program: `dev.sh`
 starts the backend as a copy of itself that copies the built JAR and then
 becomes Java, with the same process id. It also counts, read-only from
-ByteQuay's database, the turns running, the open tasks and the inputs waiting
+Shifting's database, the turns running, the open tasks and the inputs waiting
 in their queues, with the states the backend itself counts as running and
 waiting (a test reads them from its source).
 
@@ -564,13 +564,13 @@ threads and open files typically, at the peak and now, with the Mac's totals,
 the agent turns and the limits (the backend's heap limit and whether it stops
 when that runs out, read from its command line, and the disk's free space); a
 series of one amount of one part, or of the Mac, per hour, optionally from the
-samples when no turn ran; the Mac's busiest moments with what ByteQuay took of
+samples when no turn ran; the Mac's busiest moments with what Shifting took of
 them; and the disk by owner with its growth, what Clean up would delete and
 the old database copies it deletes when its box is ticked.
 The agent hands in a summary and at most eight suggestions, each with a risk
 (high, medium or low), the numbers behind it, what to do, where, the number to
 watch, and how it is carried out: by Clean up, or as a fix at one of the places
-in ByteQuay the agent is told about (`PLACES`: the backend's JVM flags in
+in Shifting the agent is told about (`PLACES`: the backend's JVM flags in
 `dev.sh` and `backendProcess.ts`, what a finished task removes in
 `DefaultAgentCompletionService`). A risk neither can act on, or one that only
 says to watch a number, is left out, and a fix names a place only when changing
@@ -599,7 +599,7 @@ with those states and days, never a path, a command, a task's title or a
 reason typed for a mark; it ends after 20 model calls or ten minutes.
 
 A risk with a fix has the same brief and **Fix it** as a suggestion (see
-Suggestions): it opens a ByteQuay task for the change, a task on it says so on
+Suggestions): it opens a Shifting task for the change, a task on it says so on
 the card, and completing that task notes the change, which the looks after it
 then check. Both pages note completed tasks, whichever is opened first.
 
@@ -610,7 +610,7 @@ same list and `uv run cleanup.py --apply` deletes it. The old database copies
 go only when asked for: with `--with-copies`, or on the page when its box is
 ticked, as they are the only way back to an older database. On the page, Clean up
 asks you to confirm, then starts `cleanup.py --apply` apart from the page and
-shows how far it got. This is the only place the lab writes to ByteQuay's data
+shows how far it got. This is the only place the lab writes to Shifting's data
 folder, and only once you confirm. A worktree goes through git
 (`git worktree remove`, never with `--force`), which keeps one with changes not
 committed or files it does not track; its branch stays in the repository, so
@@ -646,7 +646,7 @@ flow can be checked against them. From the task logs it counts, for every
 turn, the messages that started a turn, waited in the queue or went into a
 running turn (steering), the approvals a person answered and the ones that ran
 out or were cancelled, and the rate limits, retries and interruptions. From
-ByteQuay's database, read without writing, it adds what started each turn
+Shifting's database, read without writing, it adds what started each turn
 (a person or an automation such as a draft pull request), whether someone
 asked it to stop, how it ended, and each task's state and repository. A turn's
 terminal reason is free text and is not read; the database leaves its failure
@@ -666,8 +666,8 @@ ended, with those whose ending is not known hatched.
 
 "Tool paths" follows the calls of every turn in the order they started, by
 the name a call is counted under in the Tools tab: the calls in all and per
-turn, the lookups of ByteQuay's own tools (`bytequay_list_tools`,
-`bytequay_get_tool` and `ToolSearch` find a tool and do no work), and the most
+turn, the lookups of Shifting's own tools (`shifting_list_tools`,
+`shifting_get_tool` and `ToolSearch` find a tool and do no work), and the most
 times one call followed itself within a turn. A grid of the most called tools
 counts which call came straight before which, so a loop shows on its
 diagonal; its shades go by the tens, as a few pairs run to thousands. A table
@@ -676,9 +676,9 @@ of a typical and of the busiest turn, and the share of its calls that came
 straight after a call to itself. A table saved before paths were counted asks
 to be saved again.
 
-"Setups" lists every setup the turns ran with. ByteQuay names it for every
+"Setups" lists every setup the turns ran with. Shifting names it for every
 turn it starts: two halves, such as `3fa9c1d2-91be07aa`, the first from
-ByteQuay's own instructions for the provider session (its command scope, plan
+Shifting's own instructions for the provider session (its command scope, plan
 guidance and tool guidance, without the task's own context such as its pull
 request) and the second from the tools it was given. Each kind of session,
 such as a development task or a read-only discussion, has a setup of its own.
@@ -686,7 +686,7 @@ A change to either half gives a new name, and Changed says which half no
 earlier turn had. Each setup shows when it first ran, its turns, the share completed, the
 typical minutes and calls of a turn, and the steering or stops and the rate
 limits for every 100 turns, so a change can be judged by the turns before and
-after it. Turns from before ByteQuay named setups have none.
+after it. Turns from before Shifting named setups have none.
 
 ## Context
 
@@ -697,7 +697,7 @@ uv run context.py --save
 
 `context.py` measures how the context of an agent turn grows from one model
 call to the next, what fills it, and what a call's time goes with, from the
-task logs. ByteQuay logs the tokens a Codex turn has spent after every model
+task logs. Shifting logs the tokens a Codex turn has spent after every model
 call as a running total, and the step from one total to the next is what that
 call was sent (the whole context) and what it wrote. Codex logs a call's
 tokens after the commands and tools the call started, so what started before
@@ -734,7 +734,7 @@ uv run memory.py
 uv run memory.py --save
 ```
 
-`memory.py` asks whether repository memory helps. ByteQuay gives a turn the
+`memory.py` asks whether repository memory helps. Shifting gives a turn the
 memories of its repository, and counts for each memory the turns it was given
 to and the review findings that cite it. `memory.py` reads those records
 read-only from the database: how often each memory was given and cited, the
@@ -750,13 +750,13 @@ helps a finding hold up.
 ## Replays
 
 The dashboard's Replays page sets models and efforts against each other on the
-same merged pull requests. Start a replay on ByteQuay's Memory page, change the
+same merged pull requests. Start a replay on Shifting's Memory page, change the
 Review model in Settings, and replay the same pull request again; the page
 shows each setup's average minutes (the first turn and the checks after it),
 output tokens, tool calls, cost and findings, and for one pull request every
-review with the maintainer comments it raised. `replays.py` reads ByteQuay's
+review with the maintainer comments it raised. `replays.py` reads Shifting's
 replays, runs, turns and findings read-only each time the page opens and saves
-nothing. A comment counts as raised as ByteQuay's Replays count it: a selected
+nothing. A comment counts as raised as Shifting's Replays count it: a selected
 finding within a few lines on the same file and side, unless the user marked it
 otherwise. That match ignores what a finding says, so read the findings before
 trusting the count.
@@ -794,11 +794,11 @@ before results were kept asks to be saved again.
 
 ## Agent activity
 
-`activity.py` shows where the wall-clock time of ByteQuay agent turns goes. It
+`activity.py` shows where the wall-clock time of Shifting agent turns goes. It
 reads the task event logs under
-`~/Library/Application Support/ByteQuay/agent-runtime`, or `--runtime DIR`,
+`~/Library/Application Support/Shifting/agent-runtime`, or `--runtime DIR`,
 and changes nothing. Its tables come from the logs alone; only `--save` also
-reads ByteQuay's database, as described below. It needs only the standard
+reads Shifting's database, as described below. It needs only the standard
 library.
 
 ```sh
@@ -813,7 +813,7 @@ user's approval or answer. The first table gives each state and its parts in
 minutes and as a share of turn time, so the three states add up to 100%. When
 several things run at once, a second is counted once, under the first running
 group in a fixed order: the user, tests and builds, other shell commands,
-reading and searching files, ByteQuay tools, subagents, context compaction,
+reading and searching files, Shifting tools, subagents, context compaction,
 other tools, then the model. A line under the tables says for how long two or
 more tools ran at once.
 
@@ -837,7 +837,7 @@ by its name without its server. A search with `rg` or `grep` that ends with
 exit code 1 found nothing: it is counted on a line of its own and not as
 failed. A command line is named after one program, so a search behind another
 program's pipe is not seen as one. A test run that fails counts as failed,
-also when the test was meant to fail. ByteQuay's permission hooks and
+also when the test was meant to fail. Shifting's permission hooks and
 automatic approvals and the provider's context compactions are not calls the
 agent chose and are left out.
 
@@ -853,7 +853,7 @@ message text.
 `report.py` and `activity.py` take `--save`. Besides printing, each then writes
 its numbers as JSON. `report.py` writes `scores.json` into the experiment it
 read. `activity.py` writes `turns.json` and `reviews.json` into
-`~/Library/Application Support/ByteQuay Lab`, or into the folder named after
+`~/Library/Application Support/Shifting Lab`, or into the folder named after
 `--save`. The folder is the lab's own. A new result replaces the earlier one in
 one step. While the monitor runs, it saves `turns.json`, `reviews.json` and
 `tuning.json` every hour by itself. Nothing is saved when no run or turn was found, so an empty filter
@@ -893,27 +893,27 @@ message and what it learned are text and stay unread.
 Both files hold names, counts and times and nothing else: no command
 arguments, no paths and no message text.
 
-For the turn table `activity.py` also reads ByteQuay's own database,
-`bytequay-055.db` beside the runtime folder or `--database PATH`. `records.py`
+For the turn table `activity.py` also reads Shifting's own database,
+`shifting.db` beside the runtime folder or `--database PATH`. `records.py`
 opens it read-only and takes, for each turn, its model, effort, provider,
 repository name, tokens, cost, tool calls, how it ended and the name of the
 setup it ran with, and no title, prompt or other text. A database from before
-ByteQuay named setups has none. A turn in both the log and the database gets these facts
+Shifting named setups has none. A turn in both the log and the database gets these facts
 in its row. A turn only in the log has none of them. A turn only in the
 database gets a row without a time split, because its log is gone. When the
 database is missing or has another shape, the table is saved from the logs
 alone and says why.
 
-`reviews.json` holds the reviews ByteQuay itself ran, from the same database
+`reviews.json` holds the reviews Shifting itself ran, from the same database
 and under the same `--since` and `--task`: one row for every review run with
-its repository, its start, its length, how it ended, whether ByteQuay had to
+its repository, its start, its length, how it ended, whether Shifting had to
 ask again for a complete report, and the model, effort, tokens and cost of
 its own turns; and one row for every finding with the run that raised it,
 how it stands (open, resolved or withdrawn) and its severity. A finding's
 title, its text and the reason given for its state are never read.
 `fixture/saved-reviews.json` is a small example.
 
-ByteQuay stores on a Codex turn and on a Claude turn the tokens and the cost
+Shifting stores on a Codex turn and on a Claude turn the tokens and the cost
 of that turn alone, and `records.py` saves them as they are. For any other
 provider the lab cannot tell what the stored amounts count and saves neither
 tokens nor cost. A test reads the
@@ -942,8 +942,8 @@ and every tab follows except Suggestions, which picks its own days, and
 Approvals, which follows the days only.
 
 The Suggestions tab comes first. It lists what `suggest.py` suggests changing
-in ByteQuay for the last 7, 14 or 28 days or every day, the most time each
-could save first, each with the numbers seen, what to do, where in ByteQuay,
+in Shifting for the last 7, 14 or 28 days or every day, the most time each
+could save first, each with the numbers seen, what to do, where in Shifting,
 and the number to watch. "I made this change" notes the change in
 `changes.json` under the suggestion's title, as `digest.py --note` does; from
 then on the suggestion shows its number in the seven days before that day and
@@ -1031,13 +1031,13 @@ prices of its own. The table gives each model and effort its tokens, its
 dollars, how they are known, the typical dollars of a turn, and the dollars
 of a completed turn, which also carries the turns that did not complete.
 
-The Reviews tab has two halves. The first is about the reviews ByteQuay ran:
+The Reviews tab has two halves. The first is about the reviews Shifting ran:
 what became of their findings, how the runs ended, how many findings a run
 raised, the findings of each severity, and a table by model and effort. A
 finding is resolved when the user or a development agent marked it done, and
 withdrawn when the reviewer took it back; "held up" is the resolved share of
 those two, and an open finding is not decided yet. "Asked again" counts the
-runs whose report was not complete, so ByteQuay asked the reviewer once more.
+runs whose report was not complete, so Shifting asked the reviewer once more.
 Different pull requests were reviewed under each model, so this too shows
 what happened and is not a fair test. The tab says so when the reviews were
 saved at another time than the turns. The second half is about experiments:
@@ -1055,7 +1055,7 @@ network, so the page then shows one line saying how to start it and nothing
 else. A saved file that is missing, cut off or in another shape is named as
 such and never drawn as zeros.
 
-ByteQuay's **Open Lab** first runs `desktop.py --folder FOLDER --runtime
+Shifting's **Open Lab** first runs `desktop.py --folder FOLDER --runtime
 RUNTIME --database DATABASE` to refresh all five snapshots, then starts
 `dashboard.py` on an available loopback port. Concurrent opens share the work;
 later opens refresh the data and reload the existing dashboard page. Refresh
@@ -1104,13 +1104,13 @@ that got dearer.
 
 "Better or worse" sets the numbers that do not grow with the amount of work
 against the days before: the typical turn, the share of turns completed, how
-the time was spent, model time at the start of a turn and after a ByteQuay
+the time was spent, model time at the start of a turn and after a Shifting
 tool, long commands and questions in an agent hour, tokens in a turn, and
 review runs asked again. Its "Clear?" column says whether each moved beyond
 chance (see Ranges), in the unit of the Change column. It compares like with
 like: each model and effort with three tasks or more on both sides, weighed
 by its turns, so a week that ran more turns on a slower model is not read as
-ByteQuay getting slower. It says better or worse where one way is plainly
+Shifting getting slower. It says better or worse where one way is plainly
 better (more turns completed; less waiting for you, model time, long
 commands, questions, tokens and runs asked again), yes for a clear move of a
 number such as the typical turn, and too few tasks when no model and effort
@@ -1118,7 +1118,7 @@ has three on both sides. With ten numbers, about one report in five flags one
 as worse by chance alone, so read a single flag as a lead and the same flag in
 the next report as a finding.
 
-"What changed in ByteQuay" lists the setups that first ran these days, each
+"What changed in Shifting" lists the setups that first ran these days, each
 with the half of its name that no earlier setup had, and the commits that
 reached the agent code, by where they landed (instructions and context, tools
 and approvals, each lane, turns and tasks, reviews) with the latest of each.
@@ -1128,7 +1128,7 @@ by what had just finished, each kind of waiting for a tool, and waiting for
 the reader, each with its share before, and for the model how often it
 happened and how long each time took. "Models and effort" lists the settings
 with the most turns. "Changes you noted" is for checking a change made to
-ByteQuay: note what you changed with `--note`, and for four weeks each report
+Shifting: note what you changed with `--note`, and for four weeks each report
 sets the days since that day against the seven before it, by the numbers of
 "Better or worse", with the same Clear? column. The notes are kept in
 `changes.json` in the folder and can be edited by hand.
@@ -1140,14 +1140,14 @@ again from today's tables, so a log removed since then is missing from them.
 ## Approval rules
 
 `approvals.py` reads the task logs and tests allow rules against the approval
-cards ByteQuay showed you, for the dashboard's Approvals tab. Without rules it lists what was asked by provider
+cards Shifting showed you, for the dashboard's Approvals tab. Without rules it lists what was asked by provider
 and kind, how long you waited, how many asks ran out, and how many of those
 ended their turn: a Codex command that runs out stops its turn, while Claude
 carries on. Then come the rules the asked commands would need, each with how
 many asks need it and how many it answers by itself, and what Codex's own
 reviewer answered without a card.
 
-A rule has Claude's own shape, the one ByteQuay already writes for what a
+A rule has Claude's own shape, the one Shifting already writes for what a
 review may not run: `Bash(words:*)` covers a command that starts with those
 words, `Bash(words)` only that command. It matches the way Claude's rules do:
 every command of a line, cut at `&&`, `||`, `;`, `|`, `&` and new lines, must
@@ -1168,7 +1168,7 @@ subcommand and flags, and stops at a path, a value, a number or quoted text.
 ## Suggestions
 
 `suggest.py` turns what the lab measured into a list of changes to make in
-ByteQuay, shown in the dashboard's Suggestions tab. Each suggestion says what was seen, what to do, where in ByteQuay to
+Shifting, shown in the dashboard's Suggestions tab. Each suggestion says what was seen, what to do, where in Shifting to
 do it (a file and a name in it, or a place in the app), how many minutes a
 week it could save at most, and the number to watch once the change is made.
 The list is ranked by those minutes, and one that could save less than two
@@ -1187,14 +1187,14 @@ Each suggestion comes from a rule with its limits as named constants:
   a timeout), with how much more often under one provider than another; a
   failing test or a compile error is the work itself and suggests nothing;
 - a first model step of a turn that takes long, turn after turn;
-- short hops from one ByteQuay tool result to the next ByteQuay call;
+- short hops from one Shifting tool result to the next Shifting call;
 - long single runs of one program;
-- review runs ByteQuay had to ask again for a complete report.
+- review runs Shifting had to ask again for a complete report.
 
 The minutes are an upper bound, and what they count is said in each
 suggestion. The list shows what happened, not a measured cause: check a change
 by noting it, in the dashboard or with `digest.py --note`, and watching its
-number. A test checks that every file a suggestion names is still in ByteQuay
+number. A test checks that every file a suggestion names is still in Shifting
 and still holds the name it points to.
 
 The number to watch comes with its range, and once a change is noted the
@@ -1202,10 +1202,10 @@ dashboard says whether the change helped, made it worse or is not clear yet,
 comparing like with like (see Ranges). Every number a suggestion watches is
 better lower.
 
-Each suggestion also has a brief for a ByteQuay task: the same text, the places
+Each suggestion also has a brief for a Shifting task: the same text, the places
 to change, the number to watch, and a last line `Lab suggestion: <title>`. On
-the page ByteQuay starts (Open Lab), **Fix it** opens that brief in the task
-box of the watched repository `bytequay/bytequay`, where you read and send it.
+the page Shifting starts (Open Lab), **Fix it** opens that brief in the task
+box of the watched repository `shifting/shifting`, where you read and send it.
 While that task is open the suggestion says a task is on it. When the task is
 completed, the dashboard notes the change on that day by itself, so its number
 is checked as if you had pressed "I made this change". The lab finds the task

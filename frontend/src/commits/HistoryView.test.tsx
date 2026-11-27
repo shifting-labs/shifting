@@ -23,7 +23,7 @@ import HistoryView, { nextCommitRenderLimit } from './HistoryView';
 describe('workspace commit history', () => {
   it('clears the previous commit diff when the next read fails and recovers after refresh', async () => {
     expect(await runBrowserFixture<string>({
-      prefix: 'bytequay-history-diff-', entry: 'src/commits/fixtures/historyDiffBrowser.tsx', global: 'HistoryDiffTests',
+      prefix: 'shifting-history-diff-', entry: 'src/commits/fixtures/historyDiffBrowser.tsx', global: 'HistoryDiffTests',
     })).toBe('Failed commit reads never show another commit’s files and refresh retries the selected commit');
   }, deadline(40_000));
 

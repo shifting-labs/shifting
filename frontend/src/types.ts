@@ -396,7 +396,7 @@ export type WatchRepositoryCommand = {
 };
 
 export type HostingServerDto = { provider: 'GITHUB' | 'GITLAB'; webBaseUrl: string; apiBaseUrl: string };
-/** What ByteQuay supports for a workspace's provider; an absent value means supported. */
+/** What Shifting supports for a workspace's provider; an absent value means supported. */
 export type HostingCapabilitiesDto = {
   requestChanges: boolean; multiLineComments: boolean; forkWorkflows: boolean; issueChildren: boolean; commitAvatars: boolean;
 };
@@ -1098,7 +1098,7 @@ export type AgentStreamPayload =
   | { kind: 'state'; state: AgentStreamConnectionState; detail?: string };
 
 /**
- * A bounded slice of ByteQuay's event log, with opaque adjacent-page cursors. Streamed message pieces that their completed
+ * A bounded slice of Shifting's event log, with opaque adjacent-page cursors. Streamed message pieces that their completed
  * message replaces are left out, so the events may skip sequences inside the slice's own bounds; both are null for an empty slice.
  */
 export type AgentHistoryPageDto = {
@@ -1511,7 +1511,7 @@ export type AgentRuleDto = {
   /** Suggestions the user kept only after changing them. */
   edited: number;
   disagreed: number;
-  /** ByteQuay ships it: its text is fixed, and it can be paused but not removed. */
+  /** Shifting ships it: its text is fixed, and it can be paused but not removed. */
   builtIn: boolean;
   /** The user may pick Suggest: the rule can suggest at all and, while it watches, its record earned it. */
   suggestable: boolean;
@@ -2005,7 +2005,7 @@ export type AssistantReportDto = {
   outcome: string | null;
   evidence: string[];
   ruleActions: AssistantRuleActionDto[];
-  /** A step the result left to the user by hand that ByteQuay can do: one click sends the task fixed words for it. */
+  /** A step the result left to the user by hand that Shifting can do: one click sends the task fixed words for it. */
   offer?: 'PUSH' | 'CLOSE' | null;
   /** The Assistant's suggested next messages to the task, its recommendation first. */
   options?: string[];
@@ -2030,7 +2030,7 @@ export type AssistantListStyle = 'ROWS' | 'CARDS' | 'TIMELINE';
 
 export type AssistantListDto = { style: AssistantListStyle; refs: string[] };
 
-/** One ref of a list, read from what ByteQuay stores whenever the day is read. Its facts are icons and counts by kind. */
+/** One ref of a list, read from what Shifting stores whenever the day is read. Its facts are icons and counts by kind. */
 export type AssistantRowDto = {
   ref: string;
   kind: 'PULL' | 'ISSUE' | 'JIRA' | 'TASK' | 'REVIEW' | 'WORK' | 'EPIC';
@@ -2188,7 +2188,7 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   removeAppNotice: (id: string) => Promise<void>;
   /** The open panel lists every notice, so no alert shows meanwhile. */
   setAssistantPanelOpen: (open: boolean) => void;
-  /** ⌘J from any page, browser tab or editor; `open` when ⌥Space brought ByteQuay forward from another app, which only opens it. */
+  /** ⌘J from any page, browser tab or editor; `open` when ⌥Space brought Shifting forward from another app, which only opens it. */
   onAssistantToggle: (callback: (open?: boolean) => void) => () => void;
   /** Answer on an approval or question alert: the notice whose card the panel opens at. */
   onAssistantOpenCard: (callback: (id: string) => void) => () => void;
@@ -2324,7 +2324,7 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   getLinkedWorkspaceWork: (workspaceId: string) => Promise<LinkedWorkspaceWorkDto[]>;
   getRelatedWorkspaceRequest: (workspaceId: string, taskId: string) => Promise<LinkedWorkspaceWorkDto | null>;
   getRelatedPullRequests: (workspaceId: string, taskId: string) => Promise<RelatedPullRequestDto[]>;
-  /** Links a pull request to a task in ByteQuay only; nothing is written to GitHub. */
+  /** Links a pull request to a task in Shifting only; nothing is written to GitHub. */
   linkTaskPullRequest: (workspaceId: string, taskId: string, repo: string, number: number) => Promise<RelatedPullRequestDto[]>;
   unlinkTaskPullRequest: (workspaceId: string, taskId: string, repo: string, number: number) => Promise<RelatedPullRequestDto[]>;
   getWorkspaceRelationships: (workspaceId: string) => Promise<WorkspaceRelationshipsDto>;
@@ -2681,7 +2681,7 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   replyFromAssistant: (conversationId: string, itemId: string, text: string, key: string) => Promise<{ itemId: string }>;
   /** The user's own words to the task a result card names, from its button or reply box; the card keeps the receipt. */
   sendWordsToTask: (taskId: string, text: string, key: string) => Promise<{ queued: boolean }>;
-  /** What each result card decides from, read from what ByteQuay stores; parse it with parseDigests. */
+  /** What each result card decides from, read from what Shifting stores; parse it with parseDigests. */
   readNoticeDigests: (notices: DigestRequest[]) => Promise<unknown>;
   getAssistantPermissions: () => Promise<AssistantPermissionsDto>;
   getAssistantDecisions?: () => Promise<AssistantDecisionRecordDto[]>;

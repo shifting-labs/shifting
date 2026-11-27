@@ -29,8 +29,8 @@ import static java.util.Objects.requireNonNull;
  * workflow that owns an agent task, its runs, its findings, and its discussions until the user ends it.
  *
  * @param replay set on a replay, which has no pull request number or source task, so nothing finds it as a pull request's review
- * @param observedHeadSha the newest source head ByteQuay has seen; working-copy catch-up and explicit review updates use this target
- * @param worktreeHeadSha the last head ByteQuay aligned, retained independently of the assessed run to recognize private local commits
+ * @param observedHeadSha the newest source head Shifting has seen; working-copy catch-up and explicit review updates use this target
+ * @param worktreeHeadSha the last head Shifting aligned, retained independently of the assessed run to recognize private local commits
  */
 @Builder(builderClassName = "Draft", builderMethodName = "", toBuilder = true, access = AccessLevel.PRIVATE)
 public record AgentReview(
@@ -103,7 +103,7 @@ public record AgentReview(
         return toBuilder().latestCompletedRunId(Optional.of(runId)).updatedAt(now).build();
     }
 
-    /** Last head ByteQuay aligned, independent of the retained review scope and any private local commits. */
+    /** Last head Shifting aligned, independent of the retained review scope and any private local commits. */
     public AgentReview withWorktreeHead(String headSha, Instant now)
     {
         return toBuilder().worktreeHeadSha(Optional.of(headSha)).updatedAt(now).build();

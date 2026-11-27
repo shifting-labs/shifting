@@ -16,7 +16,7 @@ package io.github.shiftinglabs.shifting.agent.core;
 import java.nio.file.Path;
 import java.util.Set;
 
-/** Creates, verifies, and removes ByteQuay-generated task worktrees without owning workflow state. */
+/** Creates, verifies, and removes Shifting-generated task worktrees without owning workflow state. */
 public interface WorktreeService
 {
     /**

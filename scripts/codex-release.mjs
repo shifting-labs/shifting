@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-// The Codex release the agent SDK runs, as the shifting-codej jar ByteQuay builds with records it, and OpenAI's npm
+// The Codex release the agent SDK runs, as the shifting-codej jar Shifting builds with records it, and OpenAI's npm
 // package that carries it.
 
 import { spawnSync } from "node:child_process";
@@ -34,7 +34,7 @@ export const ARCHITECTURES = {
 // The launcher, its code-mode host and the ripgrep it searches with. The voice resources stay out.
 export const FILES = ["codex-package.json", "bin/codex", "bin/codex-code-mode-host", "codex-path/rg"];
 
-/** The shifting-codej release ByteQuay builds with, as backend/pom.xml names it. */
+/** The shifting-codej release Shifting builds with, as backend/pom.xml names it. */
 function codej() {
   const match = readFileSync(join(root, "backend", "pom.xml"), "utf8").match(/<shifting-codej\.version>([^<]+)<\/shifting-codej\.version>/);
   if (!match) {

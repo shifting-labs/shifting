@@ -17,7 +17,7 @@ import { buildBrowserFixture, deadline, type ScenarioResult } from '../fixtures/
 let fixture: Awaited<ReturnType<typeof buildBrowserFixture>>;
 beforeAll(async () => {
   fixture = await buildBrowserFixture({
-    prefix: 'bytequay-backportChains-', entry: 'src/agents/fixtures/backportChainsBrowser.tsx', global: 'BackportChainsTests', styles: true,
+    prefix: 'shifting-backportChains-', entry: 'src/agents/fixtures/backportChainsBrowser.tsx', global: 'BackportChainsTests', styles: true,
   });
 }, deadline(30_000));
 afterAll(() => fixture?.dispose());

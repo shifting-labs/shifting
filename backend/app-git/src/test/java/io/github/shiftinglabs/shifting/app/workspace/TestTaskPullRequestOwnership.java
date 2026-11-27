@@ -59,7 +59,7 @@ class TestTaskPullRequestOwnership
     private final TaskPullRequestOwnership ownership = new TaskPullRequestOwnership(workspaces, assignments, pullRequests, worktrees);
     private final TaskId taskId = TaskId.random();
     private final TaskWorktree worktree = new TaskWorktree(taskId, "workspace", new RepositoryIdentity("owner", "repo"), Path.of("/managed/worktrees", taskId.toString()),
-            "bytequay/task/" + taskId, "a".repeat(40));
+            "shifting/task/" + taskId, "a".repeat(40));
     private final AgentTask task = created(taskId, true, "Task", TitleSource.USER, AgentLaneId.CODEX_CLI, worktree,
             AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
 

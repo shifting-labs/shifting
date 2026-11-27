@@ -32,19 +32,19 @@ class TestWorktreeContract
         ProvisionWorktreeCommand command = new ProvisionWorktreeCommand(
                 taskId,
                 "workspace-1",
-                RepositoryIdentity.valueOf("bytequay/bytequay"),
+                RepositoryIdentity.valueOf("shifting/shifting"),
                 START_COMMIT,
                 TaskBranches.generate(taskId, "user", "Test task"));
 
         assertThat(command.taskId()).isEqualTo(taskId);
         assertThat(command.workspaceId()).isEqualTo("workspace-1");
-        assertThat(command.physicalRepository()).isEqualTo(RepositoryIdentity.valueOf("bytequay/bytequay"));
+        assertThat(command.physicalRepository()).isEqualTo(RepositoryIdentity.valueOf("shifting/shifting"));
         assertThat(command.startCommit()).isEqualTo(START_COMMIT);
 
         assertThatThrownBy(() -> new ProvisionWorktreeCommand(
                 taskId,
                 " ",
-                RepositoryIdentity.valueOf("bytequay/bytequay"),
+                RepositoryIdentity.valueOf("shifting/shifting"),
                 START_COMMIT,
                 TaskBranches.generate(taskId, "user", "Test task")))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -52,7 +52,7 @@ class TestWorktreeContract
         assertThatThrownBy(() -> new ProvisionWorktreeCommand(
                 taskId,
                 "workspace-1",
-                RepositoryIdentity.valueOf("bytequay/bytequay"),
+                RepositoryIdentity.valueOf("shifting/shifting"),
                 "main",
                 TaskBranches.generate(taskId, "user", "Test task")))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -64,20 +64,20 @@ class TestWorktreeContract
     {
         TaskId taskId = TaskId.random();
 
-        assertThat(worktree(taskId).generatedBranch()).isEqualTo("bytequay/task/" + taskId);
+        assertThat(worktree(taskId).generatedBranch()).isEqualTo("shifting/task/" + taskId);
         assertThatThrownBy(() -> new TaskWorktree(
                 taskId,
                 "workspace-1",
-                RepositoryIdentity.valueOf("bytequay/bytequay"),
+                RepositoryIdentity.valueOf("shifting/shifting"),
                 Path.of("worktrees").resolve(taskId.toString()),
-                "bytequay/task/" + taskId,
+                "shifting/task/" + taskId,
                 START_COMMIT))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("absolute");
         assertThatThrownBy(() -> new TaskWorktree(
                 taskId,
                 "workspace-1",
-                RepositoryIdentity.valueOf("bytequay/bytequay"),
+                RepositoryIdentity.valueOf("shifting/shifting"),
                 Path.of("/tmp/worktrees").resolve(taskId.toString()),
                 "other/branch",
                 START_COMMIT))
@@ -101,9 +101,9 @@ class TestWorktreeContract
         return new TaskWorktree(
                 taskId,
                 "workspace-1",
-                RepositoryIdentity.valueOf("bytequay/bytequay"),
+                RepositoryIdentity.valueOf("shifting/shifting"),
                 Path.of("/tmp/worktrees").resolve(taskId.toString()),
-                "bytequay/task/" + taskId,
+                "shifting/task/" + taskId,
                 START_COMMIT);
     }
 }

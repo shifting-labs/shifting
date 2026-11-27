@@ -134,7 +134,7 @@ class TestPullRequestTaskService
         when(repositories.requireReadyRepository("workspace")).thenReturn(new WorkspaceRepositoryContext("workspace", REPOSITORY, 1,
                 RepoRef.of("alice", "repo"), OptionalLong.of(2), RepoRef.of("upstream", "repo"), "upstream", "origin", "main", ImmutableList.of()));
         when(git.run(eq(REPOSITORY), eq(Duration.ofMinutes(2)), any(), anyList())).thenReturn(new GitCommandRunner.Result(0, "", false));
-        when(git.run(REPOSITORY, "rev-parse", "--verify", "refs/bytequay/assigned-pr/7^{commit}"))
+        when(git.run(REPOSITORY, "rev-parse", "--verify", "refs/shifting/assigned-pr/7^{commit}"))
                 .thenReturn(new GitCommandRunner.Result(0, HEAD, false));
         when(git.run(REPOSITORY, "merge-base", HEAD, "refs/remotes/upstream/main"))
                 .thenReturn(new GitCommandRunner.Result(0, BASE, false));
@@ -168,7 +168,7 @@ class TestPullRequestTaskService
         assertThat(task.repository().owner()).isEqualTo("alice");
         assertThat(task.defaults().developmentAutomation()).contains(automation);
         verify(git).run(eq(REPOSITORY), eq(Duration.ofMinutes(2)), any(), eq(ImmutableList.of("fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "upstream",
-                "+refs/pull/7/head:refs/bytequay/assigned-pr/7", "+refs/heads/main:refs/remotes/upstream/main")));
+                "+refs/pull/7/head:refs/shifting/assigned-pr/7", "+refs/heads/main:refs/remotes/upstream/main")));
         ArgumentCaptor<PullRequestTask> assignment = ArgumentCaptor.forClass(PullRequestTask.class);
         verify(assignments).insert(assignment.capture());
         assertThat(assignment.getValue().initialContext()).contains("upstream/repo#7", HEAD, BASE, "external-feature", "Why this change matters");
@@ -210,7 +210,7 @@ class TestPullRequestTaskService
             when(taskStore.listByWorkspace("workspace")).thenReturn(ImmutableList.of(completed));
         }
         String currentHead = "c".repeat(40);
-        when(git.run(REPOSITORY, "rev-parse", "--verify", "refs/bytequay/assigned-pr/7^{commit}"))
+        when(git.run(REPOSITORY, "rev-parse", "--verify", "refs/shifting/assigned-pr/7^{commit}"))
                 .thenReturn(new GitCommandRunner.Result(0, currentHead, false));
         when(git.run(REPOSITORY, "merge-base", currentHead, "refs/remotes/upstream/main"))
                 .thenReturn(new GitCommandRunner.Result(0, BASE, false));
@@ -344,7 +344,7 @@ class TestPullRequestTaskService
     {
         TaskId id = TaskId.random();
         AgentTask task = created(id, true, "DeepSeek task", TitleSource.USER, DEEPSEEK_LANE,
-                new TaskWorktree(id, "workspace", new RepositoryIdentity("alice", "repo"), Path.of("/tmp").resolve(id.toString()), "bytequay/task/" + id, HEAD),
+                new TaskWorktree(id, "workspace", new RepositoryIdentity("alice", "repo"), Path.of("/tmp").resolve(id.toString()), "shifting/task/" + id, HEAD),
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), Instant.now());
         created.set(task);
         when(assignments.find("workspace", "upstream/repo", 7))

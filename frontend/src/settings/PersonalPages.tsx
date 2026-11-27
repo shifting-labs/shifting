@@ -119,7 +119,7 @@ export function GeneralPage({ preferences, quietHours, quietHoursBusy, version, 
       </SettingsCard>
 
       <OldWorkspaceFolders />
-      <div className="setw-version">ByteQuay {version}</div>
+      <div className="setw-version">Shifting {version}</div>
     </div>
   );
 }

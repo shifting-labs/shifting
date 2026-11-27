@@ -87,7 +87,7 @@ class TestPlan(Data):
 
     def test_the_workspaces_outside_the_app_data_are_planned_by_the_same_rules(self):
         expected, _ = self.planned(self.known)
-        moved = self.data.parent / "home/.bytequay/workspaces"
+        moved = self.data.parent / "home/.shifting/workspaces"
         moved.parent.mkdir(parents=True)
         (self.data / "workspaces").rename(moved)
         with mock.patch.object(monitor, "APP_DATA", self.data), mock.patch.object(monitor, "WORKSPACES", moved):
@@ -157,7 +157,7 @@ class TestRepositories(unittest.TestCase):
         git("add", "tracked.txt", cwd=self.clone)
         git("commit", "-q", "-m", "first", cwd=self.clone)
         git("push", "-q", "origin", "HEAD", cwd=self.clone)
-        self.tree = self.repos / "o" / "r.bytequay-worktrees" / "pick" / "abc"
+        self.tree = self.repos / "o" / "r.shifting-worktrees" / "pick" / "abc"
         git("worktree", "add", "-q", "-b", "pick", str(self.tree), "HEAD", cwd=self.clone)
         git("push", "-q", "origin", "pick", cwd=self.clone)
 
@@ -237,7 +237,7 @@ class TestRepositories(unittest.TestCase):
 
 class TestApply(Data):
     def database(self):
-        path = self.data / "bytequay-055.db"
+        path = self.data / "shifting.db"
         with sqlite3.connect(path) as connection:
             connection.executescript("CREATE TABLE agent_task (id TEXT, state TEXT, updated_at TEXT, worktree TEXT); CREATE TABLE branch_rebase (worktree TEXT);"
                                      "CREATE TABLE cherry_pick_execution (worktree TEXT);")
@@ -265,7 +265,7 @@ class TestApply(Data):
 
     def test_retained_database_protects_exact_worktrees_and_task_data_in_preview_and_apply(self):
         current = self.database()
-        older = self.data / "bytequay-1.0.db"
+        older = self.data / "shifting-1.0.db"
         alias = self.data.parent / "data-alias"
         alias.symlink_to(self.data, target_is_directory=True)
         with closing(sqlite3.connect(older)) as connection:
@@ -300,7 +300,7 @@ class TestApply(Data):
 
     def test_unreadable_old_database_keeps_unknown_worktrees_and_runtime(self):
         current = self.database()
-        (self.data / "bytequay-1.0.db").write_bytes(b"unreadable sqlite file")
+        (self.data / "shifting-1.0.db").write_bytes(b"unreadable sqlite file")
         known = monitor.holders(current, time.time())
         self.assertFalse(known.complete)
         self.assertEqual(self.planned(known), (set(), []))
@@ -330,7 +330,7 @@ class TestCommandLine(Data):
 
     def test_with_no_option_it_lists_and_with_apply_it_deletes(self):
         listed = self.command()  # no database here: only what retired features left
-        self.assertEqual(listed.stdout.splitlines()[:3], ["Would delete 3 places nothing in ByteQuay uses:", "  retired features in agent-runtime: 2",
+        self.assertEqual(listed.stdout.splitlines()[:3], ["Would delete 3 places nothing in Shifting uses:", "  retired features in agent-runtime: 2",
                                                           "  retired features in new-flow-worktrees: 1"])
         self.assertIn("1 old database copy stays: --with-copies deletes them too.", listed.stdout.splitlines())
         self.assertTrue((self.data / "agent-runtime/codegraph-baselines").exists())

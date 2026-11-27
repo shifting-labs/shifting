@@ -22,7 +22,7 @@ public enum AgentPermissionPolicy
     /**
      * Reports whether the workflow runs without an attending user by default.
      *
-     * <p>Providers may still raise a request that ByteQuay cannot decide from its fixed rules.
+     * <p>Providers may still raise a request that Shifting cannot decide from its fixed rules.
      * CI repair can then pause for user approval. Cherry-pick retains its narrower fixed scope.
      *
      * @return true for background workflows

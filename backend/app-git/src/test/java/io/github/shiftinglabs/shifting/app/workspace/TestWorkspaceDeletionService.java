@@ -225,7 +225,7 @@ class TestWorkspaceDeletionService
     {
         TaskId taskId = TaskId.random();
         Path worktree = paths.worktrees(WORKSPACE_ID).resolve(taskId.toString());
-        String branch = "bytequay/task/" + taskId;
+        String branch = "shifting/task/" + taskId;
         String head = git(paths.repository(workspace), "rev-parse", "HEAD");
         git(paths.repository(workspace), "worktree", "add", "-q", "-b", branch, worktree.toString());
         TaskWorktree owned = new TaskWorktree(taskId, WORKSPACE_ID, PHYSICAL_REPOSITORY, worktree.toRealPath(), branch, head);

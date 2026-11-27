@@ -24,12 +24,12 @@ import { buildBrowserFixture, deadline } from './browserFixture';
 import { electronFixtureLifecycle, reapElectronAfterQuit } from './electronFixtureLifecycle';
 
 it('returns results and exits when two fixtures finish together', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'bytequay-fixture-concurrent-'));
+  const directory = await mkdtemp(join(tmpdir(), 'shifting-fixture-concurrent-'));
   try {
     const entry = join(directory, 'renderer.js');
     await writeFile(entry, 'export function run() { return "completed"; }');
     const fixture = await buildBrowserFixture({
-      prefix: 'bytequay-fixture-concurrent-app-', entry, global: 'Fixture', timeoutMs: 10_000,
+      prefix: 'shifting-fixture-concurrent-app-', entry, global: 'Fixture', timeoutMs: 10_000,
     });
     try {
       const results = await Promise.allSettled([fixture.run<string>(), fixture.run<string>()]);
@@ -41,7 +41,7 @@ it('returns results and exits when two fixtures finish together', async () => {
 }, deadline(20_000));
 
 it.each(['parent exit', 'deadline'])('exits a real Electron fixture after %s', async (reason) => {
-  const directory = await mkdtemp(join(tmpdir(), 'bytequay-fixture-cleanup-'));
+  const directory = await mkdtemp(join(tmpdir(), 'shifting-fixture-cleanup-'));
   const environment = { ...process.env };
   delete environment.ELECTRON_RUN_AS_NODE;
   const script = join(directory, 'main.cjs');
@@ -89,11 +89,11 @@ it.each(['parent exit', 'deadline'])('exits a real Electron fixture after %s', a
 }, deadline(20_000));
 
 it.skipIf(process.platform !== 'darwin')('reaps a real Electron fixture after its final quit callback', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'bytequay-fixture-native-exit-'));
+  const directory = await mkdtemp(join(tmpdir(), 'shifting-fixture-native-exit-'));
   try {
     const entry = join(directory, 'renderer.js');
     await writeFile(entry, 'export function run() { return "completed"; }');
-    const fixture = await buildBrowserFixture({ prefix: 'bytequay-fixture-native-exit-app-', entry, global: 'Fixture',
+    const fixture = await buildBrowserFixture({ prefix: 'shifting-fixture-native-exit-app-', entry, global: 'Fixture',
       body: 'const results = { pid: process.pid, value: await window.webContents.executeJavaScript("Fixture.run()") };',
     });
     // Simulate native teardown blocking after window destruction and the quit event have completed.

@@ -28,10 +28,10 @@ public class GoogleIntegrationConfiguration
 {
     @Bean
     public WorkspaceConnector workspaceConnector(ObjectMapper mapper,
-            @Value("${bytequay.google.extension-directory:${user.home}/.gemini/extensions/google-workspace}") Path directory,
-            @Value("${bytequay.google.node:node}") String node,
-            @Value("${bytequay.google.gemini:gemini}") String gemini,
-            @Value("${bytequay.google.npm:npm}") String npm)
+            @Value("${shifting.google.extension-directory:${user.home}/.gemini/extensions/google-workspace}") Path directory,
+            @Value("${shifting.google.node:node}") String node,
+            @Value("${shifting.google.gemini:gemini}") String gemini,
+            @Value("${shifting.google.npm:npm}") String npm)
     {
         return new WorkspaceConnector(mapper, directory, node, gemini, npm);
     }

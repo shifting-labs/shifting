@@ -53,7 +53,7 @@ const BUILT_IN_DOES: Partial<Record<AgentRuleAction, string>> = {
   FIX: 'hands the fix to its task',
 };
 
-/** The built-in rules that are ByteQuay's own behavior rather than rule files, in the order the page lists them. */
+/** The built-in rules that are Shifting's own behavior rather than rule files, in the order the page lists them. */
 const BEHAVIORS: { key: 'todayPicks' | 'readAsks' | 'decideForMe' | 'quietFinishes'; title: string; subtitle: string }[] = [
   { key: 'todayPicks', title: 'Today’s picks', subtitle: 'Each morning · picks a few things to do first' },
   { key: 'readAsks', title: 'Read what people ask', subtitle: 'Someone asks, mentions you or replies · says whether it needs you and drafts the reply' },
@@ -235,7 +235,7 @@ export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSav
       <h1>Rules</h1>
       {error !== null && <div className="setw-error" role="alert">{error}</div>}
 
-      <p className="setw-footnote">Built-in rules come with ByteQuay, and any of them can be turned off. Active rules authorize matching actions. Learning rules watch your work or prepare suggestions for review.</p>
+      <p className="setw-footnote">Built-in rules come with Shifting, and any of them can be turned off. Active rules authorize matching actions. Learning rules watch your work or prepare suggestions for review.</p>
       <section aria-label="Built in">
         <div className="setw-section"><span className="setw-section-title">Built in</span></div>
         <SettingsCard>
@@ -330,7 +330,7 @@ function RuleDialog({ rule, runs, onCheck, onSave, onCancel, onRemove }: {
   onCancel: () => void;
   onRemove?: () => void;
 }) {
-  // A built-in rule's text is ByteQuay's, so its box shows what the rule says and its record, and saves nothing.
+  // A built-in rule's text is Shifting's, so its box shows what the rule says and its record, and saves nothing.
   const fixed = rule !== null && rule.builtIn;
   const [text, setText] = useState(rule?.text ?? '');
   const [checked, setChecked] = useState<AgentRuleDefinitionDto | null>(rule !== null && rule.builtIn ? rule.rule : null);
@@ -402,7 +402,7 @@ function RuleDialog({ rule, runs, onCheck, onSave, onCancel, onRemove }: {
         </div>
       )}
       <div className="setw-dialog-hint">
-        {fixed ? 'ByteQuay ships this rule. Set its level to Off to stop it; to change what it does, write your own rule.'
+        {fixed ? 'Shifting ships this rule. Set its level to Off to stop it; to change what it does, write your own rule.'
           : rule === null ? 'A saved rule starts at Watch' : rule.mode === 'AUTO' ? 'Editing an active rule returns it to Watch. Review and activate the saved revision again.' : 'A changed header starts a new record at Watch; a new name or new instructions keep it'}
       </div>
     </Dialog>

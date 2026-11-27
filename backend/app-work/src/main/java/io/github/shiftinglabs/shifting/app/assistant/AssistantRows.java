@@ -81,7 +81,7 @@ import static io.github.shiftinglabs.shifting.app.utils.ContextText.ellipsize;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Reads the items the assistant names from what ByteQuay stores: the rows of the lists it showed, and what a search finds among pull
+ * Reads the items the assistant names from what Shifting stores: the rows of the lists it showed, and what a search finds among pull
  * requests, repository issues, cached Jira tickets, tasks, work items and Epics. No hosting, Jira or provider request is made here.
  */
 @Component
@@ -341,7 +341,7 @@ class AssistantRows
 
     /**
      * The key Needs attention keeps an item's mark under, as the list builds it: a pull request by its row, an issue by its workspace's key,
-     * and a ticket or a task by its ref. Empty for anything else, or an item ByteQuay does not have.
+     * and a ticket or a task by its ref. Empty for anything else, or an item Shifting does not have.
      */
     Optional<String> attentionKey(String ref)
     {

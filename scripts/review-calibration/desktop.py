@@ -45,8 +45,8 @@ def refresh(folder, runtime, database, logs=app_logs.LOGS):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--folder", type=Path, required=True, help="Folder for the Lab's saved statistics")
-    parser.add_argument("--runtime", type=Path, required=True, help="ByteQuay's task runtime folder, read only")
-    parser.add_argument("--database", type=Path, required=True, help="ByteQuay's database, read only")
+    parser.add_argument("--runtime", type=Path, required=True, help="Shifting's task runtime folder, read only")
+    parser.add_argument("--database", type=Path, required=True, help="Shifting's database, read only")
     parser.add_argument("--logs", type=Path, default=app_logs.LOGS, help="Folder containing backend.log and its rotated files, read only")
     args = parser.parse_args()
     try:

@@ -556,7 +556,7 @@ export function reviewRequests(review: AgentReviewDto): ReviewRequest[] {
     seen.add(targetKey);
     return { action, topic, turnId: message.turnId, messageEventId: message.messageEventId, target };
   });
-  const generatedTurnIds = new Set([...review.byteQuayTurnIds, ...review.runs.flatMap(run => run.turnIds)]);
+  const generatedTurnIds = new Set([...review.shiftingTurnIds, ...review.runs.flatMap(run => run.turnIds)]);
   const generated = [...generatedTurnIds].map((turnId): ReviewRequest => {
     const run = review.runs.find(item => item.turnIds.includes(turnId));
     const followUp = run !== undefined && run.turnIds.indexOf(turnId) > 0;

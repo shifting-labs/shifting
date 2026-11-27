@@ -88,7 +88,7 @@ public class WorkspaceConnector
             let source = fs.readFileSync(entry, 'utf8');
             const marker = '"gemini-cli-workspace-oauth"';
             if (source.split(marker).length !== 2) throw new Error('Unsupported Workspace connector credential layout. Repair connector.');
-            source = source.replace(marker, JSON.stringify('com.bytequay.google.' + profile));
+            source = source.replace(marker, JSON.stringify('io.github.shifting-labs.shifting.google.' + profile));
             const emailScope = '"userinfo.profile"';
             if (source.split(emailScope).length !== 2) throw new Error('Unsupported Workspace connector identity scope layout. Repair connector.');
             source = source.replace(emailScope, '"userinfo.profile","userinfo.email"').replace('import("keytar")', 'require("keytar")');
@@ -104,7 +104,7 @@ public class WorkspaceConnector
     public List<String> profileCommand(String profile)
     {
         checkArgument(profile != null && profile.matches("[a-f0-9-]{36}"), "Invalid Google profile.");
-        Path root = Path.of(System.getProperty("user.home"), "Library", "Application Support", "ByteQuay", "google-accounts", profile);
+        Path root = Path.of(System.getProperty("user.home"), "Library", "Application Support", "Shifting", "google-accounts", profile);
         return command(ImmutableList.of(node, "-e", PROFILE_BOOTSTRAP, directory.resolve("workspace-server/dist/index.js").toString(), root.toString(), profile),
                 System.getenv()).command();
     }
@@ -205,7 +205,7 @@ public class WorkspaceConnector
             Thread.ofVirtual().name("google-workspace-output").start(this::read);
             try {
                 JsonNode initialized = request("initialize", ImmutableMap.of("protocolVersion", "2024-11-05", "capabilities", ImmutableMap.of(),
-                        "clientInfo", ImmutableMap.of("name", "ByteQuay", "version", "1")));
+                        "clientInfo", ImmutableMap.of("name", "Shifting", "version", "1")));
                 checkState(initialized.path("capabilities").has("tools"), "The Google connector does not provide tools.");
                 send(ImmutableMap.of("jsonrpc", "2.0", "method", "notifications/initialized"));
             }
@@ -217,7 +217,7 @@ public class WorkspaceConnector
 
         public JsonNode call(String tool, Map<String, Object> arguments)
         {
-            checkArgument(TOOLS.contains(tool), "This Google tool is not available in ByteQuay.");
+            checkArgument(TOOLS.contains(tool), "This Google tool is not available in Shifting.");
             JsonNode result = request("tools/call", ImmutableMap.of("name", tool, "arguments", arguments));
             checkState(!result.path("isError").asBoolean(), "Google could not complete %s. Reconnect in Settings and check account permissions.", tool);
             try {

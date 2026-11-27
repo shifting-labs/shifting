@@ -127,7 +127,7 @@ export async function run() {
       assert(view.state().automation.level === 'DRAFT_PR', 'Only the chosen step is saved');
       await click(view.host, 'Enable Assistant');
       assert(button(view.host, 'Assistant can start tasks').getAttribute('aria-checked') === 'false', 'Enabling chat cannot authorize task actions');
-      await click(view.host, 'Open ByteQuay');
+      await click(view.host, 'Open Shifting');
       assert(view.state().finished && view.state().setup.step === 'COMPLETE' && view.state().setup.assistantEnabled, 'Completion and opt-ins persist');
       assert(!view.state().permissions.startTasks && !view.state().permissions.answerTasks, 'Assistant permissions remain separate');
     } finally { view.dispose(); }

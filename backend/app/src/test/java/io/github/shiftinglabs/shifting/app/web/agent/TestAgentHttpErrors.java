@@ -246,9 +246,9 @@ class TestAgentHttpErrors
         TaskWorktree worktree = new TaskWorktree(
                 taskId,
                 "workspace-1",
-                new RepositoryIdentity("bytequay", "sample"),
-                Path.of("/tmp/bytequay-worktrees").resolve(taskId.toString()),
-                "bytequay/task/" + taskId,
+                new RepositoryIdentity("shifting", "sample"),
+                Path.of("/tmp/shifting-worktrees").resolve(taskId.toString()),
+                "shifting/task/" + taskId,
                 "0123456789012345678901234567890123456789");
         AgentTask task = created(
                 taskId,
@@ -297,8 +297,8 @@ class TestAgentHttpErrors
                 true,
                 "Active task",
                 AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("bytequay", "sample"),
-                Path.of("/tmp/bytequay-worktrees").resolve(taskId),
+                new RepositoryIdentity("shifting", "sample"),
+                Path.of("/tmp/shifting-worktrees").resolve(taskId),
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO),
                 Instant.parse("2026-08-16T00:00:00Z")));
         mvc.perform(post("/agent/tasks/{taskId}/turns", taskId)
@@ -324,13 +324,13 @@ class TestAgentHttpErrors
         Instant now = task.createdAt();
         String head = "a".repeat(40);
         CiAutofixRun run = CiAutofixRun.create(CiAutofixRunId.random(), "owned-ci",
-                new CiAutofixRun.Scope(new PullRequestRef("bytequay", "sample", 42), RepoRef.of("bytequay", "sample"), "workspace-1", RepoRef.of("bytequay", "sample"), "author",
+                new CiAutofixRun.Scope(new PullRequestRef("shifting", "sample", 42), RepoRef.of("shifting", "sample"), "workspace-1", RepoRef.of("shifting", "sample"), "author",
                         task.taskWorktree().orElseThrow().generatedBranch(), "main", "claude-cli", Optional.of(task.id().toString())),
                 head, head, head, new CiAutofixRun.Authorization(now), now);
         when(taskService.getInteractive("workspace-1", task.id())).thenReturn(task);
         when(ciRuns.listByParentTaskId(task.id().toString())).thenReturn(ImmutableList.of(run));
         when(ci.canMessage(run)).thenReturn(false);
-        when(ci.pullRequestUrl(run)).thenReturn("https://git.example.com/bytequay/sample/-/merge_requests/42");
+        when(ci.pullRequestUrl(run)).thenReturn("https://git.example.com/shifting/sample/-/merge_requests/42");
 
         mvc.perform(get("/agent/tasks/{taskId}", task.id()).queryParam("workspaceId", "workspace-1"))
                 .andExpect(status().isOk())
@@ -339,7 +339,7 @@ class TestAgentHttpErrors
                 .andExpect(jsonPath("$.developmentCi.attemptsUsed").value(0))
                 .andExpect(jsonPath("$.developmentCi.maxAttempts").value(3))
                 .andExpect(jsonPath("$.developmentCi.canMessage").value(false))
-                .andExpect(jsonPath("$.developmentCi.pullRequestUrl").value("https://git.example.com/bytequay/sample/-/merge_requests/42"));
+                .andExpect(jsonPath("$.developmentCi.pullRequestUrl").value("https://git.example.com/shifting/sample/-/merge_requests/42"));
         verify(ci).canMessage(run);
         verify(ci).pullRequestUrl(run);
         verifyNoMoreInteractions(ci);
@@ -410,7 +410,7 @@ class TestAgentHttpErrors
             throws Exception
     {
         AgentTask task = created(TaskId.random(), Optional.of("workspace-1"), false, "Check", AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("bytequay", "sample"), Path.of("/tmp/context-check"),
+                new RepositoryIdentity("shifting", "sample"), Path.of("/tmp/context-check"),
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), Instant.EPOCH);
         when(taskService.get(task.id())).thenReturn(task);
         when(contextBuilds.task("workspace-1", task.id().toString())).thenReturn(task);
@@ -455,8 +455,8 @@ class TestAgentHttpErrors
     private static AgentTask deliveryTask()
     {
         TaskId id = TaskId.random();
-        TaskWorktree worktree = new TaskWorktree(id, "workspace-1", new RepositoryIdentity("bytequay", "sample"),
-                Path.of("/tmp/bytequay-worktrees").resolve(id.toString()), "bytequay/task/" + id, "a".repeat(40));
+        TaskWorktree worktree = new TaskWorktree(id, "workspace-1", new RepositoryIdentity("shifting", "sample"),
+                Path.of("/tmp/shifting-worktrees").resolve(id.toString()), "shifting/task/" + id, "a".repeat(40));
         return created(id, true, "Delivery", TitleSource.USER, AgentLaneId.CODEX_CLI, worktree,
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), Instant.EPOCH).withDevelopmentContinuation(true, Instant.EPOCH);
     }

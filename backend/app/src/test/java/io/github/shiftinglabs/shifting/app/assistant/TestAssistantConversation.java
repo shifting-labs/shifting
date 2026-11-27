@@ -707,7 +707,7 @@ class TestAssistantConversation
         assertThat(store.items(C1)).extracting(AssistantItem::text).containsExactly("Set to merge “Fix the cache”", "Merged “Fix the cache”", "Approved “Fix the cache”");
         assertThat(store.items(C1).get(1).receipt()).contains(AssistantReceipt.done(AssistantReceipt.Operation.MERGE, Optional.of(opens)));
         assertThatThrownBy(() -> assistant.pullActed(C1, ref, "delete")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> assistant.pullActed(C1, "pr:owner/repository#59", "close")).hasMessage("ByteQuay no longer holds that pull request");
+        assertThatThrownBy(() -> assistant.pullActed(C1, "pr:owner/repository#59", "close")).hasMessage("Shifting no longer holds that pull request");
     }
 
     @Test

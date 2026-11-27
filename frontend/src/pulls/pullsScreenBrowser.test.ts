@@ -17,7 +17,7 @@ import { buildBrowserFixture, deadline } from '../fixtures/browserFixture';
 let fixture: Awaited<ReturnType<typeof buildBrowserFixture>>;
 beforeAll(async () => {
   fixture = await buildBrowserFixture({
-    prefix: 'bytequay-pullsScreen-', entry: 'src/pulls/fixtures/pullsScreenBrowser.tsx', global: 'PullScreenTests', styles: true,
+    prefix: 'shifting-pullsScreen-', entry: 'src/pulls/fixtures/pullsScreenBrowser.tsx', global: 'PullScreenTests', styles: true,
   });
 }, deadline(30_000));
 afterAll(() => fixture?.dispose());

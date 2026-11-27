@@ -225,7 +225,7 @@ export function useEpicLend(workspaceId: string): EpicLend {
  * belongs to no work item, such as one the Lab hands over.
  */
 export type EpicStart = { workspaceId: string; send?: boolean } & ({ issue: number; instruction: string; replaces?: string } | { itemId?: string; draft: string });
-export const EPIC_START = 'bytequay:epic-start';
+export const EPIC_START = 'shifting:epic-start';
 let waitingStart: EpicStart | null = null;
 
 /** Hands the start to its workspace's page; when another page is on screen, the workspace opens and takes it there. */

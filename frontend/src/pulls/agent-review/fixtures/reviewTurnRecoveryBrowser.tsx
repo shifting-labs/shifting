@@ -32,7 +32,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
   let replaceReview = (_review: AgentReviewDto): void => {};
   let changedReviews: AgentReviewDto[] = [];
   const running = runningReviewFixture();
-  const completed = reviewFixture({ messages: [], byteQuayTurnIds: ['turn-1'] });
+  const completed = reviewFixture({ messages: [], shiftingTurnIds: ['turn-1'] });
   const inputEvents = parseAgentEventSequence(eventFixture.events).slice(0, 2).map(event => ({ ...event, turnId: 'turn-1' }));
   const endEvent = { ...inputEvents[1], eventId: 'completed', sequence: 3, type: 'lifecycle' as const,
     payload: { phase: 'TURN_COMPLETED' as const, message: 'Completed' } };

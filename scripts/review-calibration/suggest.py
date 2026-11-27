@@ -1,4 +1,4 @@
-"""Turn what the lab measured into suggestions for ByteQuay: what to change, where, how much time it could save at most,
+"""Turn what the lab measured into suggestions for Shifting: what to change, where, how much time it could save at most,
 and the number to watch once it is changed. Made from the saved tables and the approvals in the task logs, for the last
 days only, because an older leak may already be fixed. The dashboard's Suggestions tab shows them."""
 
@@ -16,7 +16,7 @@ import approvals
 import charts
 import ranges
 
-DAYS = 14  # the days a suggestion looks at by default; older evidence may describe something ByteQuay has changed since
+DAYS = 14  # the days a suggestion looks at by default; older evidence may describe something Shifting has changed since
 MIN_WEEKLY = 2.0  # minutes a week; a suggestion that could save less is left out
 MIN_ASKS = 2  # asks a rule must answer by itself before it is suggested
 MIN_FAILED = 3  # failed runs of one program with one reason before they make a suggestion
@@ -25,11 +25,11 @@ START_FLOOR = 20  # seconds a first step may take: it has to read the task
 LONG_WEEKLY = 10.0  # minutes a week in long runs of one program before they make a suggestion
 ASKED_AGAIN = 0.15  # the share of review runs asked again above which it is a suggestion
 BEFORE = 7  # days before a noted change that the days since it are compared with
-START, AFTER_TOOLS = "at the start of a turn", "after " + activity.BYTEQUAY
+START, AFTER_TOOLS = "at the start of a turn", "after " + activity.SHIFTING
 
-# The places in ByteQuay a suggestion points to, from the repository root, each with a name to look for in it; the agent
-# SDK's sit in its checkout beside ByteQuay's. A test checks that each file is still there and still holds that name, so a
-# move in ByteQuay breaks the test and not the advice.
+# The places in Shifting a suggestion points to, from the repository root, each with a name to look for in it; the agent
+# SDK's sit in its checkout beside Shifting's. A test checks that each file is still there and still holds that name, so a
+# move in Shifting breaks the test and not the advice.
 CODEX_DRIVER = "../shifting-codej/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/codex/CodexCliDriver.java"
 PERMISSIONS = "../shifting-codej/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/mcp/PermissionBroker.java"
 APPROVALS = "backend/agent-spi/src/main/java/io/github/shiftinglabs/shifting/agent/spi/AgentApprovalHandler.java"
@@ -43,9 +43,9 @@ RECIPE = (None, "a recipe in the repository's memory, on the Memory page, which 
 PROVIDERS = {
     "codex": ("Codex", (CODEX_DRIVER, "registerApproval"),
               "A Codex ask is for a command outside its sandbox, so an allowed line may write anywhere and reach the network. Answer such an ask in "
-              "ByteQuay before any card is shown, where a review's remote writes are already refused, and only for a line with none of the risks it names."),
+              "Shifting before any card is shown, where a review's remote writes are already refused, and only for a line with none of the risks it names."),
     "claude": ("Claude", (PERMISSIONS, "sandboxSettings"),
-               "Add allow rules to the Claude settings ByteQuay writes, beside the deny rules it already writes there."),
+               "Add allow rules to the Claude settings Shifting writes, beside the deny rules it already writes there."),
 }
 # What to do about a command that failed for a reason the agent can avoid. A failing test or a compile error is the
 # work itself, so it gets no suggestion.
@@ -87,7 +87,7 @@ class Window:
 
 @dataclass(frozen=True)
 class Suggestion:
-    """One change to make in ByteQuay. The title stays the same while the numbers move, so a change noted under it finds it again."""
+    """One change to make in Shifting. The title stays the same while the numbers move, so a change noted under it finds it again."""
 
     title: str
     saves: float  # minutes a week it could save at most; the list is ranked by it
@@ -239,20 +239,20 @@ def turn_start(data):
 
 
 def after_tools(data):
-    """Short hops from one ByteQuay tool result to the next ByteQuay call, which one call returning both would save."""
+    """Short hops from one Shifting tool result to the next Shifting call, which one call returning both would save."""
     if data.calls is None:
         return []
     hops = data.calls["hops"]
-    hopped = hops[(hops["from"] == activity.BYTEQUAY) & (hops["to"] == activity.BYTEQUAY) & (hops["gap"] == activity.GAPS[1])]
+    hopped = hops[(hops["from"] == activity.SHIFTING) & (hops["to"] == activity.SHIFTING) & (hops["gap"] == activity.GAPS[1])]
     if hopped.empty:
         return []
     each = model_after(AFTER_TOOLS)(data).value()
-    seen = (f"The model made {int(hopped['times'].sum()):,} ByteQuay tool calls within {activity.SHORT_HOP} seconds of the last one's result: "
-            f"{hopped['seconds'].sum() / 60:,.1f} minutes." + (f" After a ByteQuay tool result it took {each:.0f} seconds on average before going on." if each else ""))
+    seen = (f"The model made {int(hopped['times'].sum()):,} Shifting tool calls within {activity.SHORT_HOP} seconds of the last one's result: "
+            f"{hopped['seconds'].sum() / 60:,.1f} minutes." + (f" After a Shifting tool result it took {each:.0f} seconds on average before going on." if each else ""))
     advice = ("Calls made right after one another often fetch the next piece of the same thing. A call that returns both, or a result that says what to "
               "fetch next, saves the hop. Only the short hops are counted as what this could save.")
-    return [Suggestion("Let one ByteQuay tool call return what the next one fetches", weekly(float(hopped["seconds"].sum()), data.days), seen, advice,
-                       ((REVIEW_TOOLS, "ReviewTools"), (PERMISSIONS, "callTool")), "model seconds after a ByteQuay tool call", model_after(AFTER_TOOLS))]
+    return [Suggestion("Let one Shifting tool call return what the next one fetches", weekly(float(hopped["seconds"].sum()), data.days), seen, advice,
+                       ((REVIEW_TOOLS, "ReviewTools"), (PERMISSIONS, "callTool")), "model seconds after a Shifting tool call", model_after(AFTER_TOOLS))]
 
 
 def long_minutes(name):
@@ -285,7 +285,7 @@ def asked_again_share(window):
 
 
 def asked_again(data):
-    """Review runs that ended without a complete report, so ByteQuay asked the reviewer once more."""
+    """Review runs that ended without a complete report, so Shifting asked the reviewer once more."""
     if data.reviews is None:
         return []
     runs = data.reviews["runs"]
@@ -293,7 +293,7 @@ def asked_again(data):
     if len(repaired) < MIN_FAILED or len(repaired) < ASKED_AGAIN * len(runs) or repaired["seconds"].isna().all() or others["seconds"].isna().all():
         return []
     slower, usual = float(repaired["seconds"].median()), float(others["seconds"].median())
-    seen = (f"{len(repaired)} of {len(runs)} review runs ended without a complete report, so ByteQuay asked again. Those runs took {slower / 60:.0f} minutes typically, "
+    seen = (f"{len(repaired)} of {len(runs)} review runs ended without a complete report, so Shifting asked again. Those runs took {slower / 60:.0f} minutes typically, "
             f"the others {usual / 60:.0f}. Part of the gap is the extra ask, and part may be larger pull requests.")
     advice = ("Find which part of the report was missing most often and ask for it plainly in the review rules, or let the reviewer check its report before "
               "it ends. The extra typical minutes of each run asked again are counted as what this could save.")
@@ -324,12 +324,12 @@ def now(measure):
     return number(value(measure)) + (f" ({ranges.said(found)})" if found else "")
 
 
-REPOSITORY = "bytequay/bytequay"  # where every file a suggestion names lives, so the repository its task starts in
+REPOSITORY = "shifting/shifting"  # where every file a suggestion names lives, so the repository its task starts in
 LINE = "Lab suggestion: "  # starts the last line of a brief, by which the lab finds the task started from it
 
 
 def written(title, seen, do, where, watch):
-    """The message of a ByteQuay task that makes a change the lab found: what was seen, what to do, where, and the line that
+    """The message of a Shifting task that makes a change the lab found: what was seen, what to do, where, and the line that
     says the number to watch. Its last line names the change, so the lab can find the task and note the change once the task
     is completed."""
     return (f"{title}\n\nWhat the lab saw: {seen}\n\nWhat to do: {do}\n\nWhere:\n{where}\n\n{watch}\n\n"
@@ -339,6 +339,6 @@ def written(title, seen, do, where, watch):
 
 
 def brief(one, data):
-    """The message of a ByteQuay task that makes this suggestion."""
+    """The message of a Shifting task that makes this suggestion."""
     places = "\n".join(f"- `{path}`, look for `{what}`" if path else f"- {what}" for path, what in one.where)
     return written(one.title, one.seen, one.advice, places, f"Number to watch, lower is better: {one.watch}, now {now(one.measure(data))}.")

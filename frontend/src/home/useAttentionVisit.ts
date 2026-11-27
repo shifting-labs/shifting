@@ -34,7 +34,7 @@ function readStoredItem(visit: Visit, afterWrite = false): void {
       const row = rows.find(pr => pr.id === item.pr?.id);
       if (row !== undefined && Date.parse(row.updatedAt) >= Date.parse(visit.item.updatedAt)) {
         visit.item = pullRequestItem(row, item.kind, item.workspaceId);
-        window.dispatchEvent(new CustomEvent('bytequay:pr-attention-updated', { detail: item.workspaceId === null ? rows : undefined }));
+        window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', { detail: item.workspaceId === null ? rows : undefined }));
       }
     }
     else if (item.type === 'issue' && item.workspaceId !== null && window.bridge.fetchWorkspaceIssue !== undefined) {

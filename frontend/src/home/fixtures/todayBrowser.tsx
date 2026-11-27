@@ -122,9 +122,9 @@ function show(host: HTMLElement, ref: string): HTMLElement {
 function zoomed(run: () => void): unknown[] {
   const seen: unknown[] = [];
   const listener = (event: Event) => { seen.push((event as CustomEvent).detail); };
-  window.addEventListener('bytequay:zoom-reference', listener);
+  window.addEventListener('shifting:zoom-reference', listener);
   try { run(); }
-  finally { window.removeEventListener('bytequay:zoom-reference', listener); }
+  finally { window.removeEventListener('shifting:zoom-reference', listener); }
   return seen;
 }
 

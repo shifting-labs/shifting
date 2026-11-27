@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Clean up what nothing in ByteQuay uses any more: what features the app no longer has left behind, and what tasks the
+"""Clean up what nothing in Shifting uses any more: what features the app no longer has left behind, and what tasks the
 database no longer has left in the runtime and among the worktrees. These are the owners the monitor's disk count calls
 freeable, found by the same rules. With no option it lists what would go; `--apply` deletes it. A worktree goes through
 git, which refuses one with changes not committed or files it does not track, so those stay; a removed task's event log
@@ -238,7 +238,7 @@ def listing(data, going, recent, spare=()):
     kept = [f"{len(spare)} old database {'copy stays' if len(spare) == 1 else 'copies stay'}: --with-copies deletes them too."] if spare else []
     if not going:
         return ["Nothing to clean up." + (f" {len(recent)} places nothing uses changed in the last day and stay." if recent else ""), *kept]
-    return [f"Would delete {len(going)} places nothing in ByteQuay uses:",
+    return [f"Would delete {len(going)} places nothing in Shifting uses:",
             *(f"  {owner} in {top}: {amount}" for (owner, top), amount in sorted(tally(data, going).items())),
             "Worktrees go through git, which keeps any with changes not committed; a repository stays while it has work found nowhere else. "
             "Worktrees and task data referenced by earlier databases stay, along with removed tasks’ event logs.", *([f"{len(recent)} more changed in the last day and stay."] if recent else []), *kept,
@@ -248,8 +248,8 @@ def listing(data, going, recent, spare=()):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--folder", type=Path, default=saved.FOLDER, help="The lab's folder, where how a clean-up went is kept")
-    parser.add_argument("--data", type=Path, default=monitor.APP_DATA, help="ByteQuay's data folder")
-    parser.add_argument("--database", type=Path, help="ByteQuay's database, read and never written; by default the one in the data folder")
+    parser.add_argument("--data", type=Path, default=monitor.APP_DATA, help="Shifting's data folder")
+    parser.add_argument("--database", type=Path, help="Shifting's database, read and never written; by default the one in the data folder")
     parser.add_argument("--apply", action="store_true", help="Delete what is listed; without it nothing is deleted")
     parser.add_argument("--with-copies", action="store_true", help="Also the old database copies: copies made before past changes, which the app does not read")
     args = parser.parse_args()

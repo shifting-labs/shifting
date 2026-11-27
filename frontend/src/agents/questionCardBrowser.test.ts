@@ -23,7 +23,7 @@ type Answered = {
 
 it('answers a question card by choosing options in Chromium', async () => {
   const results = await runBrowserFixture<Answered>({
-    prefix: 'bytequay-question-card-',
+    prefix: 'shifting-question-card-',
     entry: 'src/agents/fixtures/questionCardBrowser.tsx',
     global: 'QuestionCardTests',
     styles: true,

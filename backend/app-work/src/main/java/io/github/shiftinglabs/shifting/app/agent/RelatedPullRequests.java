@@ -47,7 +47,7 @@ import static java.util.Objects.requireNonNull;
 /**
  * The pull requests around one task, in the order the related-PR list shows them: the task's own, those of the tasks it
  * started in related repositories, the one of the task that started it, the stored pull requests the user's messages name, and
- * those the user linked by hand. Links live only in ByteQuay.
+ * those the user linked by hand. Links live only in Shifting.
  */
 @Service
 public class RelatedPullRequests
@@ -131,7 +131,7 @@ public class RelatedPullRequests
             stored(ref).ifPresent(pr -> items.add(new Item(Relation.MENTIONED, Optional.empty(), pr.repo(), Optional.of(summary(pr)), Optional.empty())));
         }
         for (Ref ref : linked) {
-            // ponytail: a pull request ByteQuay has not stored yet shows by its number; it fills in once a list or detail read stores it.
+            // ponytail: a pull request Shifting has not stored yet shows by its number; it fills in once a list or detail read stores it.
             RelatedWorkspaceWork.LinkedPullRequest pullRequest = stored(ref).map(this::summary)
                     .orElseGet(() -> new RelatedWorkspaceWork.LinkedPullRequest(ref.number(), ref.repo() + "#" + ref.number(), "unknown", false,
                             Optional.empty(), Optional.empty()));
@@ -140,7 +140,7 @@ public class RelatedPullRequests
         return items.build();
     }
 
-    /** Links a pull request to the task in ByteQuay only; nothing is written to GitHub. */
+    /** Links a pull request to the task in Shifting only; nothing is written to GitHub. */
     public List<Item> link(String workspaceId, String taskId, String repo, int number)
     {
         tasks.getInteractive(workspaceId, TaskId.valueOf(taskId));

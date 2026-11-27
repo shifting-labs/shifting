@@ -132,7 +132,7 @@ class TestCompanionPairingService
         String macId = "AAAAAAAA-0000-0000-0000-000000000003";
         test.service.enable(new Identity(macId, ACCOUNT, "Work Mac", encoded(MAC)));
         test.service.invite(new Invitation("AAAAAAAA-0000-0000-0000-000000000001", test.now.get(), test.now.get() + 300_000));
-        Path fixture = Path.of(System.getProperty("basedir"), "../../apple/Packages/ByteQuaySync/Tests/ByteQuaySyncTests/Fixtures/pairing-claim.json");
+        Path fixture = Path.of(System.getProperty("basedir"), "../../apple/Packages/ShiftingSync/Tests/ShiftingSyncTests/Fixtures/pairing-claim.json");
         ClaimEnvelope envelope = MAPPER.readValue(Files.readAllBytes(fixture), ClaimEnvelope.class);
         assertThat(test.service.claim(envelope).pendingClaim()).contains(envelope);
         State granted = test.service.approve(new Approval("AAAAAAAA-0000-0000-0000-000000000001", "AAAAAAAA-0000-0000-0000-000000000002"));
@@ -358,7 +358,7 @@ class TestCompanionPairingService
         byte[] payload = json.getBytes(StandardCharsets.UTF_8);
         Signature signature = Signature.getInstance("SHA256withECDSA");
         signature.initSign(key.getPrivate());
-        signature.update("ByteQuay.pairingClaim.v1\n".getBytes(StandardCharsets.UTF_8));
+        signature.update("Shifting.pairingClaim.v1\n".getBytes(StandardCharsets.UTF_8));
         signature.update(payload);
         return new ClaimEnvelope(Base64.getEncoder().encodeToString(payload), Base64.getEncoder().encodeToString(signature.sign()),
                 Base64.getEncoder().encodeToString(new byte[32]));

@@ -58,11 +58,11 @@ export function useStoredPullRequest(repo: string, number: number, workspaceId?:
     };
     reload();
     const stopSync = window.bridge.onPullRequestsSynced(reload);
-    window.addEventListener('bytequay:pr-attention-updated', updated);
+    window.addEventListener('shifting:pr-attention-updated', updated);
     return () => {
       version++;
       stopSync();
-      window.removeEventListener('bytequay:pr-attention-updated', updated);
+      window.removeEventListener('shifting:pr-attention-updated', updated);
     };
   }, [repo, number, workspaceId, accountId]);
   return pullRequest;

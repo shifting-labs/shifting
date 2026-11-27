@@ -84,11 +84,11 @@ export function AgentAvailabilityProvider({ children }: { children: ReactNode })
     const reread = () => { if (mounted.current) for (const scope of scopes.current) void load(scope || undefined); };
     // A setup change can arrive while a prior read or startup probe still has old settings in flight.
     const changed = () => { void Promise.all([...pending.current.values()]).then(reread); };
-    window.addEventListener('bytequay:models-changed', changed);
+    window.addEventListener('shifting:models-changed', changed);
     window.addEventListener('focus', reread);
     return () => {
       mounted.current = false;
-      window.removeEventListener('bytequay:models-changed', changed);
+      window.removeEventListener('shifting:models-changed', changed);
       window.removeEventListener('focus', reread);
     };
   }, [load]);

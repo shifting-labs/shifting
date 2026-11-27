@@ -32,7 +32,7 @@ export async function run(): Promise<ScenarioResult[]> {
       source: { providerThreadId: null, parentProviderThreadId: null, logicalAgentPath: null, providerTurnId: null,
         providerItemId: `item-${sequence}`, providerEventId: null },
       occurredAt: `2026-09-06T16:04:0${sequence}Z`, type: 'tool',
-      payload: { name: 'mcp__bytequay__review_get_context', state: 'COMPLETED', summary: '', durationMs: null, description: `Read file ${sequence}` },
+      payload: { name: 'mcp__shifting__review_get_context', state: 'COMPLETED', summary: '', durationMs: null, description: `Read file ${sequence}` },
     } as AgentEventEnvelope);
   };
   add();

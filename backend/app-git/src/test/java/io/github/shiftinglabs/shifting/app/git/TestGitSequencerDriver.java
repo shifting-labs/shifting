@@ -190,7 +190,7 @@ class TestGitSequencerDriver
     {
         write(repository, "file.txt", "one\n");
         commit(repository, "Base");
-        write(repository, "file.txt", "edited outside ByteQuay\n");
+        write(repository, "file.txt", "edited outside Shifting\n");
 
         SequenceState state = driver.observe(repository);
         assertThat(state.kind()).isEqualTo(Kind.UNSAFE);

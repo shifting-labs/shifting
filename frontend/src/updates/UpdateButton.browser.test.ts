@@ -15,5 +15,5 @@ import { testBrowserScenarios } from '../fixtures/browserScenarios';
 
 testBrowserScenarios([{
   name: 'keeps the sidebar update action in sync with the desktop lifecycle', expected: 2, timeout: 30_000,
-  fixture: { prefix: 'bytequay-updates-', entry: 'src/updates/updateBrowser.tsx', global: 'updateFixture', styles: true },
+  fixture: { prefix: 'shifting-updates-', entry: 'src/updates/updateBrowser.tsx', global: 'updateFixture', styles: true },
 }]);

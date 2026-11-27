@@ -392,7 +392,7 @@ class TestAgentTurnHttpApi
         assertThat(events.get(2).get("payload").get("phase").asText()).isEqualTo("TURN_STARTED");
         assertThat(events.get(3).get("payload").get("text").asText()).isEqualTo("deterministic: first");
         // The report shows as the tool call it was, then as the turn's recorded report.
-        assertThat(events.get(4).get("payload").get("name").asText()).isEqualTo("bytequay/report_development_result");
+        assertThat(events.get(4).get("payload").get("name").asText()).isEqualTo("shifting/report_development_result");
         assertThat(events.get(5).get("payload").get("readyForDelivery").asBoolean()).isTrue();
         assertThat(events.get(6).get("payload").get("phase").asText()).isEqualTo("TURN_COMPLETED");
         assertThat(events.get(7).get("payload").get("phase").asText()).isEqualTo("DEVELOPMENT_AUTOMATION_UPDATED");

@@ -73,7 +73,7 @@ public class WorktreeDiffReader
     public String snapshotTree(Path checkout)
     {
         try {
-            Path index = Files.createTempFile("bytequay-review-index-", ".tmp");
+            Path index = Files.createTempFile("shifting-review-index-", ".tmp");
             try {
                 Path currentIndex = checkout.resolve(require(checkout, "rev-parse", "--git-path", "index").strip());
                 Files.copy(currentIndex, index, StandardCopyOption.REPLACE_EXISTING);
@@ -246,7 +246,7 @@ public class WorktreeDiffReader
         }
         // Copy the validated bytes so an agent replacing the path after validation cannot redirect or change this comparison.
         try {
-            Path snapshot = Files.createTempDirectory("bytequay-local-diff-");
+            Path snapshot = Files.createTempDirectory("shifting-local-diff-");
             Path oldFile = snapshot.resolve("before");
             Path newFile = snapshot.resolve("after");
             try {

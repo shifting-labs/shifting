@@ -74,7 +74,7 @@ it('links whole-change fixes even when the saved review scope is unavailable', (
 it('leaves ordinary user text, copied findings and incomplete review context visible', () => {
   const review = reviewFixture({ sourceTaskId: 'developer' });
   const snapshot = findingConversation(review, review.findings[0]);
-  for (const message of ['Fix agent review #F-1 please.', snapshot, `Look at this:\n\n${snapshot.replace('Private ByteQuay', 'Private other')}`,
+  for (const message of ['Fix agent review #F-1 please.', snapshot, `Look at this:\n\n${snapshot.replace('Private Shifting', 'Private other')}`,
     `Fix this.\n\n${snapshot.split('## Current finding')[0]}`, `Fix this.\n\n${snapshot.replace('Source development task: developer', '')}`]) {
     expect(findingFixRequest(message)).toBeNull();
   }

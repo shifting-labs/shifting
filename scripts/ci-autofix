@@ -8,10 +8,10 @@ usage()
 Usage: ci-autofix pr <owner/repository> <number> --workspace <workspace-id>
 
 Environment:
-  BYTEQUAY_DESKTOP_SESSION_TOKEN  Override the token written by ./dev.sh
-  BYTEQUAY_BACKEND_URL            Backend URL (overrides BYTEQUAY_BACKEND_PORT)
-  BYTEQUAY_BACKEND_PORT           Local backend port (default 9527)
-  BYTEQUAY_CI_AUTOFIX_POLL_SECONDS Poll interval (default 2)
+  SHIFTING_DESKTOP_SESSION_TOKEN  Override the token written by ./dev.sh
+  SHIFTING_BACKEND_URL            Backend URL (overrides SHIFTING_BACKEND_PORT)
+  SHIFTING_BACKEND_PORT           Local backend port (default 9527)
+  SHIFTING_CI_AUTOFIX_POLL_SECONDS Poll interval (default 2)
 EOF
 }
 
@@ -32,7 +32,7 @@ while [[ $# -gt 0 ]]; do
         --workspace)
             workspace_id="${2:-}"
             [[ -n "$workspace_id" ]] || {
-                echo "--workspace requires a saved ByteQuay workspace ID" >&2
+                echo "--workspace requires a saved Shifting workspace ID" >&2
                 exit 2
             }
             shift
@@ -61,20 +61,20 @@ for command in curl jq; do
     }
 done
 
-base_url="${BYTEQUAY_BACKEND_URL:-http://127.0.0.1:${BYTEQUAY_BACKEND_PORT:-9527}}"
+base_url="${SHIFTING_BACKEND_URL:-http://127.0.0.1:${SHIFTING_BACKEND_PORT:-9527}}"
 base_url="${base_url%/}"
-session_token="${BYTEQUAY_DESKTOP_SESSION_TOKEN:-}"
-poll_seconds="${BYTEQUAY_CI_AUTOFIX_POLL_SECONDS:-2}"
+session_token="${SHIFTING_DESKTOP_SESSION_TOKEN:-}"
+poll_seconds="${SHIFTING_CI_AUTOFIX_POLL_SECONDS:-2}"
 if [[ -z "$session_token" ]]; then
-    token_file="$HOME/Library/Application Support/ByteQuay/desktop-session-token"
+    token_file="$HOME/Library/Application Support/Shifting/desktop-session-token"
     [[ -r "$token_file" ]] && session_token="$(<"$token_file")"
 fi
 [[ -n "$session_token" ]] || {
-    echo "No desktop session token found; start the backend with ./dev.sh or set BYTEQUAY_DESKTOP_SESSION_TOKEN" >&2
+    echo "No desktop session token found; start the backend with ./dev.sh or set SHIFTING_DESKTOP_SESSION_TOKEN" >&2
     exit 1
 }
 [[ "$poll_seconds" =~ ^[0-9]+([.][0-9]+)?$ ]] || {
-    echo "BYTEQUAY_CI_AUTOFIX_POLL_SECONDS must be a non-negative number" >&2
+    echo "SHIFTING_CI_AUTOFIX_POLL_SECONDS must be a non-negative number" >&2
     exit 2
 }
 
@@ -83,7 +83,7 @@ repository="$requested_repository"
 api()
 {
     curl -fsS --noproxy '*' --connect-timeout 2 --max-time 30 \
-        -H "X-ByteQuay-Session: $session_token" "$@"
+        -H "X-Shifting-Session: $session_token" "$@"
 }
 
 print_event()
@@ -136,7 +136,7 @@ run="$(api "$base_url/api/ci-autofix/runs?limit=200" | jq -c \
         .status != "FINISHED")) // empty')"
 
 [[ -n "$run" ]] || {
-    echo "No active CI Autofix run for $repository#$pull_request_number in workspace $workspace_id; turn on Auto-CI fix in a ByteQuay task's automation to start one" >&2
+    echo "No active CI Autofix run for $repository#$pull_request_number in workspace $workspace_id; turn on Auto-CI fix in a Shifting task's automation to start one" >&2
     exit 1
 }
 echo "Attaching to CI Autofix run $(jq -r '.id' <<<"$run")"

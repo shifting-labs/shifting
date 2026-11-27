@@ -47,10 +47,10 @@ LOGS = {
                event(5, "approval_resolved", {"approvalId": "a3", "outcome": "DENIED"}, "t1"), phase(5, "RATE_LIMITED", "t1"), phase(5, "RATE_LIMITED", "t1"), phase(5, "RETRYING", "t1"),
                phase(6, "TURN_COMPLETED", "t1"), message(7, "QUEUED", "t2"), phase(8, "TURN_STARTED", "t2"), message(9, "STEER", "t2"), message(9, "STEER", "t2"), phase(10, "INTERRUPTED", "t2"),
                message(11, "TURN", "t9"),  # a turn that never started is no turn
-               *call(0, 10, 12, "tool", {"name": "bytequay/bytequay_list_tools"}, "t1"), *call(0, 13, 14, "tool", {"name": "mcp__bytequay__review_get_context"}, "t1"),
+               *call(0, 10, 12, "tool", {"name": "shifting/shifting_list_tools"}, "t1"), *call(0, 13, 14, "tool", {"name": "mcp__shifting__review_get_context"}, "t1"),
                *call(0, 15, 16, "tool", {"name": "review_get_context"}, "t1"), *call(0, 17, 18, "tool", {"name": "review_get_context"}, "t1"),
                *call(0, 20, 21, "command", {"argv": ["rg", "needle"]}, "t1"), *call(0, 22, 23, "tool", {"name": "Read"}, "t1"),
-               *call(0, 24, 25, "tool", {"name": "Automatic approval"}, "t1")],  # ByteQuay's own step, not a call the agent chose
+               *call(0, 24, 25, "tool", {"name": "Automatic approval"}, "t1")],  # Shifting's own step, not a call the agent chose
     "task-b": [message(20, "TURN", "t3"), phase(20, "TURN_STARTED", "t3"), phase(25, "TURN_COMPLETED", "t3")],
     # Its first turn runs an edit inside a search: they end in the other order, and the path still goes by when each started.
     "task-c": [message(30, "TURN", "t4"), phase(30, "TURN_STARTED", "t4"), event(30, "command", {"argv": ["rg", "x"], "state": "STARTED"}, "t4", 5),
@@ -67,7 +67,7 @@ class Saved(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name).resolve()
-        self.runtime, self.database, self.folder = self.root / "agent-runtime", self.root / "bytequay.db", self.root / "lab"
+        self.runtime, self.database, self.folder = self.root / "agent-runtime", self.root / "shifting.db", self.root / "lab"
         for task, events in LOGS.items():
             (self.runtime / task).mkdir(parents=True)
             (self.runtime / task / "events.jsonl").write_text("".join(json.dumps(made) + "\n" for made in events) + "{cut off\n")
@@ -94,8 +94,8 @@ class TestTable(Saved):
         self.assertEqual([rows["t2"][name] for name in ("messages", "queued", "steers", "interruptions")], [0, 1, 2, 1])
         # The calls in the order they started, by name without their server; an automatic approval is no call.
         self.assertEqual({name: rows["t1"][name] for name in ("calls", "tools", "paths", "streak", "lookups", "lookupSeconds")},
-                         {"calls": 6, "tools": {"bytequay_list_tools": 1, "review_get_context": 3, "rg": 1, "Read": 1},
-                          "paths": [["bytequay_list_tools", "review_get_context", 1], ["review_get_context", "review_get_context", 2], ["review_get_context", "rg", 1], ["rg", "Read", 1]],
+                         {"calls": 6, "tools": {"shifting_list_tools": 1, "review_get_context": 3, "rg": 1, "Read": 1},
+                          "paths": [["shifting_list_tools", "review_get_context", 1], ["review_get_context", "review_get_context", 2], ["review_get_context", "rg", 1], ["rg", "Read", 1]],
                           "streak": ["review_get_context", 3], "lookups": 1, "lookupSeconds": 2.0})
         self.assertEqual({name: rows["t2"][name] for name in ("calls", "tools", "paths", "streak", "lookups")}, {"calls": 0, "tools": {}, "paths": [], "streak": None, "lookups": 0})
         first = tuning.turns_of("task-c", LOGS["task-c"])[0]
@@ -120,14 +120,14 @@ class TestTable(Saved):
         turns, _ = tuning.frames(self.made(), zone=timezone.utc)
         table = tuning.tools_table(turns)
         self.assertEqual(table.values.tolist(), [["review_get_context", 2, 6, 3, 3, 4 / 6], ["rg", 2, 2, 1, 1, 0], ["Edit", 1, 1, 1, 1, 0], ["Read", 1, 1, 1, 1, 0],
-                                                 ["bytequay_list_tools", 1, 1, 1, 1, 0]])
+                                                 ["shifting_list_tools", 1, 1, 1, 1, 0]])
         uneven = pandas.DataFrame({"turn": ["a", "b", "c"], "tools": [{"x": 1}, {"x": 1}, {"x": 4}], "paths": [[], [], []]})
         self.assertEqual(tuning.tools_table(uneven)[["per turn", "most in a turn"]].values.tolist(), [[1, 4]])  # the middle turn, not the mean
         self.assertEqual(list(table.columns), ["tool", "turns", "calls", "per turn", "most in a turn", "after itself"])
         heat = tuning.follows_figure(turns, "light").data[0]
-        self.assertEqual(list(heat.x), ["review_get_context", "rg", "bytequay_list_tools", "Read", "Edit"])
+        self.assertEqual(list(heat.x), ["review_get_context", "rg", "shifting_list_tools", "Read", "Edit"])
         cell = lambda before, after: heat.customdata[list(heat.y).index(before)][list(heat.x).index(after)]
-        self.assertEqual([cell("review_get_context", "review_get_context"), cell("bytequay_list_tools", "review_get_context"), cell("rg", "Edit"), cell("Edit", "rg")], [4, 1, 1, 0])
+        self.assertEqual([cell("review_get_context", "review_get_context"), cell("shifting_list_tools", "review_get_context"), cell("rg", "Edit"), cell("Edit", "rg")], [4, 1, 1, 0])
         self.assertEqual(list(tuning.follows_figure(turns, "light", top=2).data[0].x), ["review_get_context", "rg"])
 
     def test_database_adds_how_turns_ended_and_what_tasks_are_without_writing(self):

@@ -15,5 +15,5 @@ import { expect, it } from 'vitest';
 import { deadline, runBrowserFixture } from '../fixtures/browserFixture';
 
 it('adds a scoped MCP connection, connects it from Settings or the picker, and opens the picker with /mcp', async () => {
-  expect(await runBrowserFixture({ prefix: 'bytequay-mcp-', global: 'McpTests', entry: 'src/settings/fixtures/mcpBrowser.tsx' })).toBe(true);
+  expect(await runBrowserFixture({ prefix: 'shifting-mcp-', global: 'McpTests', entry: 'src/settings/fixtures/mcpBrowser.tsx' })).toBe(true);
 }, deadline(30_000));

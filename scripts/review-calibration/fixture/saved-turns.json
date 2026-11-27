@@ -32,7 +32,7 @@
       "groups": {
         "model silent": 358.0,
         "tests and builds": 120.0,
-        "ByteQuay tools": 60.0,
+        "Shifting tools": 60.0,
         "waiting for you": 60.0,
         "model writing": 2.0
       },
@@ -51,7 +51,7 @@
           "seconds": 10.0,
           "times": 1
         },
-        "after ByteQuay tools": {
+        "after Shifting tools": {
           "seconds": 10.0,
           "times": 1
         },
@@ -110,7 +110,7 @@
       "hops": [
         {
           "from": "tests and builds",
-          "to": "ByteQuay tools",
+          "to": "Shifting tools",
           "gap": "long step",
           "times": 1,
           "seconds": 10.0
@@ -283,7 +283,7 @@
       "provider": "claude",
       "model": "opus",
       "effort": "high",
-      "repository": "bytequay/bytequay",
+      "repository": "shifting/shifting",
       "inputTokens": 50000,
       "cachedInputTokens": 40000,
       "outputTokens": 2000,

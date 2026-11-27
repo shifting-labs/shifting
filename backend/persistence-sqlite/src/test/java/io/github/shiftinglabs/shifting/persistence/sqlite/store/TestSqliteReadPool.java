@@ -57,7 +57,7 @@ class TestSqliteReadPool
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry)
     {
-        registerSqliteProperties(registry, newDatabaseUrl("bytequay-read-pool-") + "?journal_mode=WAL&busy_timeout=30000", "create-drop");
+        registerSqliteProperties(registry, newDatabaseUrl("shifting-read-pool-") + "?journal_mode=WAL&busy_timeout=30000", "create-drop");
     }
 
     @BeforeEach

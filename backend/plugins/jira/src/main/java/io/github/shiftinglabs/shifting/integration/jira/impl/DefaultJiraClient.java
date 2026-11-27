@@ -571,7 +571,7 @@ public class DefaultJiraClient
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "This comment changed in Jira. Refresh the ticket before editing it.");
             }
             if (JiraMapping.editableText(current).isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "This comment has formatting ByteQuay cannot edit. Edit it in Jira.");
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This comment has formatting Shifting cannot edit. Edit it in Jira.");
             }
             write(connectionId, cloudId, path, "PUT", ImmutableMap.of("body",
                     JiraMapping.document(body, ImmutableMap.<String, String>builder().putAll(JiraMapping.mentions(current)).putAll(mentions).buildKeepingLast())));
@@ -680,7 +680,7 @@ public class DefaultJiraClient
 
     /**
      * Reads the newest comment of each ticket in Needs attention whose refresh moved its update time
-     * without changing anything ByteQuay saves, so a comment becomes the ticket's latest activity.
+     * without changing anything Shifting saves, so a comment becomes the ticket's latest activity.
      */
     private void readNewComments()
     {

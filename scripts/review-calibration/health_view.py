@@ -74,7 +74,7 @@ def render(folder, runtime):
             st.metric("Turns running", values["turns"] if values["turns"] is not None else "Unknown", border=True)
         st.caption("Resource sample: " + dashboard.when(saved.stamp(samples["machine"]["at"].max())) + ". Analyze now updates this view; Resources shows live charts.")
     else:
-        st.caption("Resource history needs the optional monitor. It samples every fifteen seconds while Lab is open and stops when you close Lab or quit ByteQuay.")
+        st.caption("Resource history needs the optional monitor. It samples every fifteen seconds while Lab is open and stops when you close Lab or quit Shifting.")
         if st.button("Start resource monitoring", key="health_monitor"):
             try:
                 monitor.start_session(folder)
@@ -101,11 +101,11 @@ def render(folder, runtime):
             if state == "done":
                 st.caption(f"A change was noted on {day}. Evidence still meets this rule; check measurements after running the updated app.")
             elif one["title"] in started:
-                st.caption("A ByteQuay task is working on this action.")
+                st.caption("A Shifting task is working on this action.")
             text = suggest.written(one["title"], one["seen"], one["do"], one["where"], "Verify with the same workload: " + one["watch"])
             with st.expander("Task brief"):
                 st.code(text, language=None, wrap_lines=True)
             link = dashboard.task_link(text)
             if link and one["title"] not in started:
-                st.link_button("Investigate in ByteQuay", link, key=f"health_fix_{one['id']}")
+                st.link_button("Investigate in Shifting", link, key=f"health_fix_{one['id']}")
             st.button("I made this change", key=f"health_done_{one['id']}", on_click=digest.note, args=(folder, one["title"], date.today()))

@@ -15,8 +15,8 @@
 import type { IdeRuntime } from './runtime';
 
 export type SourceDraft = { path: string; base: string; text: string };
-const KEY = 'bytequay.ide.sourceDrafts';
-const RECOVERED = 'bytequay.ide.recoveredDrafts';
+const KEY = 'shifting.ide.sourceDrafts';
+const RECOVERED = 'shifting.ide.recoveredDrafts';
 
 export function sourceDrafts(storage: Pick<Storage, 'getItem'>, key = KEY): SourceDraft[] {
   const raw: unknown = JSON.parse(storage.getItem(key) ?? '[]');
@@ -67,7 +67,7 @@ export function trackSourceDrafts(runtime: IdeRuntime, onError: (message: string
       else drafts.set(path, { path, base, text: event.document.getText() });
     }
     try { localStorage.setItem(KEY, JSON.stringify([...drafts.values()])); }
-    catch { onError('Editor draft storage is full. Save your changes before closing ByteQuay.'); }
+    catch { onError('Editor draft storage is full. Save your changes before closing Shifting.'); }
   });
   const saved = runtime.saves.onDidSave(({ resource, text }) => {
     const path = pathOf({ uri: resource });
@@ -120,7 +120,7 @@ export function discardRecoveredDraft(draft: SourceDraft) {
 
 /** Persist working-copy tabs without the local server's short-lived port. */
 export async function restoreNavigation(runtime: IdeRuntime) {
-  const saved: unknown = JSON.parse(localStorage.getItem('bytequay.ide.navigation') ?? 'null');
+  const saved: unknown = JSON.parse(localStorage.getItem('shifting.ide.navigation') ?? 'null');
   if (!saved || typeof saved !== 'object' || !('paths' in saved) || !Array.isArray(saved.paths)) return;
   const paths = saved.paths.filter((path): path is string => typeof path === 'string' && path.length > 0 && path.length < 4096
     && !path.startsWith('/') && !path.includes('\0') && !path.split('/').some(part => part === '..' || part === '.')).slice(0, 30);
@@ -145,7 +145,7 @@ export function trackNavigation(runtime: IdeRuntime, onError: (message: string) 
     const paths = runtime.api.window.tabGroups.all.flatMap(group => group.tabs)
       .map(tab => tab.input instanceof runtime.api.TabInputText ? relative(tab.input.uri) : null).filter(path => path !== null).slice(0, 30);
     const active = runtime.api.window.activeTextEditor;
-    try { localStorage.setItem('bytequay.ide.navigation', JSON.stringify({ paths, active: relative(active?.document.uri), line: active?.selection.active.line ?? 0 })); }
+    try { localStorage.setItem('shifting.ide.navigation', JSON.stringify({ paths, active: relative(active?.document.uri), line: active?.selection.active.line ?? 0 })); }
     catch { onError('Could not save the open tabs for the next editor session.'); }
   };
   const tabs = runtime.api.window.tabGroups.onDidChangeTabs(save);

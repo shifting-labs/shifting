@@ -18,7 +18,7 @@ import { buildBrowserFixture, deadline } from '../fixtures/browserFixture';
 let fixture: Awaited<ReturnType<typeof buildBrowserFixture>>;
 beforeAll(async () => {
   fixture = await buildBrowserFixture({
-    prefix: 'bytequay-worktreeSync-', entry: 'src/pulls/code-tests/fixtures/worktreeSyncBrowser.tsx', global: 'WorktreeSyncTests', styles: true, width: 1100, height: 900,
+    prefix: 'shifting-worktreeSync-', entry: 'src/pulls/code-tests/fixtures/worktreeSyncBrowser.tsx', global: 'WorktreeSyncTests', styles: true, width: 1100, height: 900,
   });
 }, deadline(30_000));
 afterAll(() => fixture?.dispose());

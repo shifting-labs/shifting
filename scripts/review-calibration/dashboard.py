@@ -34,7 +34,7 @@ import saved
 import suggest
 
 HOST, PORT = "127.0.0.1", 8517
-SAVE = "Analyze now at the top of the page"  # it saves every table the lab reads from ByteQuay
+SAVE = "Analyze now at the top of the page"  # it saves every table the lab reads from Shifting
 KEY = "Store it once in the Keychain from a terminal with `uv run batch.py --store-key`: the Mac asks for it there, so a page cannot."
 OFTEN = {"never": "Never", "day": "Every day", "week": "Every week"}
 SHOW = {"width": "stretch", "config": {"displayModeBar": False}}
@@ -44,7 +44,7 @@ MARKDOWN = re.compile(r"([\\`*_\[\]<>#|~$])")
 
 
 def start_page():
-    st.set_page_config(page_title="ByteQuay Lab", layout="wide")
+    st.set_page_config(page_title="Shifting Lab", layout="wide")
     # Started any other way, Streamlit would serve the page to the whole network.
     if st.get_option("server.address") != HOST:
         st.error("This page is only shown to this machine. Start it with `uv run dashboard.py`")
@@ -80,7 +80,7 @@ def chosen(made, table):
         turns = shown["turns"]
         st.caption(f"{len(turns):,} of {len(made['turns']):,} turns. Days are in your own time zone.")
         # Two sources stand behind a turn, and not every turn is in both.
-        st.caption(f"With a log, so the time split is known: {int(turns['logged'].sum()):,}. In ByteQuay's records, so the model is known: "
+        st.caption(f"With a log, so the time split is known: {int(turns['logged'].sum()):,}. In Shifting's records, so the model is known: "
                    f"{int(turns['setting'].notna().sum()):,}. In both: {int((turns['logged'] & turns['setting'].notna()).sum()):,}.")
         st.caption(f"Saved {when(table['savedAt'])}")
         if table["since"]:
@@ -262,7 +262,7 @@ def models(shown, table, mode):
         return
     rows = charts.settings_table(turns)
     if not rows:
-        st.info("ByteQuay's records hold no turn for this choice.")
+        st.info("Shifting's records hold no turn for this choice.")
         return
     st.caption(f"Different tasks ran on each model and effort, so this shows what happened, not which one is better. "
                f"One with fewer than {charts.MIN_TURNS} turns is in the table only. Typical means the middle turn: half are below it, half above. "
@@ -332,7 +332,7 @@ def cost(shown, table, folder, mode):
 
 
 def real_reviews(folder, choice, together, mode):
-    st.subheader("Reviews ByteQuay ran")
+    st.subheader("Reviews Shifting ran")
     try:
         table = saved.read(folder, "reviews.json")
         made = None if table is None else charts.reviews_chosen(charts.review_frames(table), *choice)
@@ -372,7 +372,7 @@ def real_reviews(folder, choice, together, mode):
         st.caption("What became of the findings of each severity.")
         draw("severity", charts.severity_figure(findings, mode))
     st.caption("Different pull requests were reviewed under each model and effort, so this shows what happened, not which one reviews better. "
-               "Asked again counts the runs whose report was not complete, so ByteQuay asked the reviewer once more.")
+               "Asked again counts the runs whose report was not complete, so Shifting asked the reviewer once more.")
     st.dataframe(charts.review_settings_table(runs, findings), hide_index=True, column_config={"typical tokens in": st.column_config.NumberColumn(format="localized")})
 
 
@@ -515,7 +515,7 @@ def read_logs(runtime, since=None, until=None):
 
 
 def read_fixes(runtime):
-    """The ByteQuay tasks started from a suggestion's brief, kept a few minutes like the asks."""
+    """The Shifting tasks started from a suggestion's brief, kept a few minutes like the asks."""
     return record.fixes(runtime)
 
 
@@ -526,7 +526,7 @@ if get_script_run_ctx(suppress_warning=True):
 
 
 def settle(folder, runtime):
-    """Note the change of each ByteQuay task started from a brief that was completed, on the day it was completed, and return
+    """Note the change of each Shifting task started from a brief that was completed, on the day it was completed, and return
     the noted changes with the day each fix still open began, by title. Both pages that hand out briefs call it, so a
     completed task is noted whichever of them is opened first."""
     invalidate_logs(folder)
@@ -538,9 +538,9 @@ def settle(folder, runtime):
 
 
 def task_link(text):
-    """The link that has ByteQuay open a task with this text in its own repository's task box, or None when ByteQuay did not
+    """The link that has Shifting open a task with this text in its own repository's task box, or None when Shifting did not
     start this page: only the page it started has a path of its own, which is what `labTask` in the desktop's Lab package
-    takes. Opened in a new tab, the link reaches ByteQuay, which takes it instead of loading it."""
+    takes. Opened in a new tab, the link reaches Shifting, which takes it instead of loading it."""
     base = st.get_option("server.baseUrlPath").strip("/")
     if not base:
         return None
@@ -553,7 +553,7 @@ def refresh(folder, runtime, database, logs=app_logs.LOGS):
     st.caption("Run an analysis whenever you want. Each run reads the latest logs and measurements available on this Mac.")
     if not requested:
         return
-    with st.spinner("Analyzing ByteQuay logs and measurements…"):
+    with st.spinner("Analyzing Shifting logs and measurements…"):
         try:
             done = subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("desktop.py")), "--folder", str(folder), "--runtime", str(runtime), "--database", str(database), "--logs", str(logs)],
                                   capture_output=True, text=True, timeout=600)
@@ -591,10 +591,10 @@ def invalidate_logs(folder):
 
 
 def suggestions(made, table, folder, runtime):
-    """What the lab suggests changing in ByteQuay, each with buttons to mark it as being worked on, made or not wanted, and below what became of
+    """What the lab suggests changing in Shifting, each with buttons to mark it as being worked on, made or not wanted, and below what became of
     every suggestion marked or made."""
-    st.caption("What to change in ByteQuay, the most time each could save first. They come from every model and repository in the days picked here; the side bar does "
-               f"not apply. Once you have changed ByteQuay, press \"I made this change\": the suggestion then shows its number in the {suggest.BEFORE} days before and in the days "
+    st.caption("What to change in Shifting, the most time each could save first. They come from every model and repository in the days picked here; the side bar does "
+               f"not apply. Once you have changed Shifting, press \"I made this change\": the suggestion then shows its number in the {suggest.BEFORE} days before and in the days "
                "since, within the same models and efforts. \"Not wanted\" takes a suggestion off the list, with your reason, until you bring it back.")
     look = st.radio("Look at the last", list(LOOKS), index=1, horizontal=True, key="look")
     days = made["turns"]["day"]
@@ -640,16 +640,16 @@ def suggestions(made, table, folder, runtime):
                 st.caption(f"You noted this change on {suggest.said(day)}. {one.watch}: {suggest.number(before)} in the {suggest.BEFORE} days before, "
                            f"{suggest.number(since)} since, over {activity.count(turns, 'turn')}. {record.verdict(moved)}")
             elif one.title in started:
-                st.caption(f"A ByteQuay task is on it since {suggest.said(started[one.title])}. Completing that task notes the change here.")
+                st.caption(f"A Shifting task is on it since {suggest.said(started[one.title])}. Completing that task notes the change here.")
             elif state == "doing":
                 st.caption(f"Being worked on since {suggest.said(day)}.")
             text = suggest.brief(one, data)
-            with st.expander("Brief for a ByteQuay task"):
+            with st.expander("Brief for a Shifting task"):
                 st.code(text, language=None, wrap_lines=True)
             with st.container(horizontal=True):
                 link = task_link(text)
                 if link and state != "done" and one.title not in started:
-                    st.link_button("Fix it", link, type="primary", help="Opens a ByteQuay task with this brief in its task box; you read it and send it")
+                    st.link_button("Fix it", link, type="primary", help="Opens a Shifting task with this brief in its task box; you read it and send it")
                 st.button("I changed it again" if state == "done" else "I made this change", key=f"noted_{place}", on_click=digest.note, args=(folder, one.title, date.today()))
                 if state != "done":
                     st.button("Not working on it" if state == "doing" else "Working on it", key=f"doing_{place}", on_click=record.mark,
@@ -681,7 +681,7 @@ def asked(runtime, first, last):
     """The approval cards of the days in the side bar, the rules their commands need, and a test of rules the reader picks or writes."""
     since, until = (datetime.combine(day, datetime.min.time()).astimezone().timestamp() for day in (first, last + timedelta(days=1)))
     asks, automatic, lines, _ = read_logs(str(runtime), since, until)
-    st.caption("The approval cards ByteQuay showed you, read from the task logs for the days in the side bar. Model and repository do not apply here.")
+    st.caption("The approval cards Shifting showed you, read from the task logs for the days in the side bar. Model and repository do not apply here.")
     if not asks:
         st.caption("No approval was asked in these days.")
         return
@@ -698,7 +698,7 @@ def asked(runtime, first, last):
     if not commands:
         return
     st.subheader("Rules the asked commands need")
-    st.caption("A rule covers a command that starts with its words, in the shape ByteQuay already writes for Claude. Alone: the asks a rule answers by itself, because "
+    st.caption("A rule covers a command that starts with its words, in the shape Shifting already writes for Claude. Alone: the asks a rule answers by itself, because "
                "their line holds no other command. Minutes: what those asks waited. A Codex ask is its model asking to run a command outside its sandbox.")
     rows = approvals.rule_rows(commands)
     st.dataframe([{"rule": rule, "asks that need it": need, "alone": alone, "minutes": round(seconds / 60, 1), "codex": codex, "claude": claude}
@@ -747,7 +747,7 @@ def timed(tab, logged, *more):
 
 def page(folder, runtime, database, logs=app_logs.LOGS):
     start_page()
-    st.title("ByteQuay Lab")
+    st.title("Shifting Lab")
     refresh(folder, runtime, database, logs)
     view = st.segmented_control("View", ["App health", "Agent activity"], default="App health", key="lab_view")
     if view != "Agent activity":
@@ -779,7 +779,7 @@ def page(folder, runtime, database, logs=app_logs.LOGS):
         st.info("No turn matches this choice.")
         return
     mode = "dark" if st.context.theme.type == "dark" else "light"
-    # The first four tabs are about time and calls, which only a log holds. The others are about what ByteQuay recorded.
+    # The first four tabs are about time and calls, which only a log holds. The others are about what Shifting recorded.
     logged = charts.only(shown, shown["turns"]["logged"])
     ideas, first, second, third, called, cards, fourth, fifth, sixth = st.tabs(["Suggestions", "Overview", "Time", "Slow spots", "Tools", "Approvals", "Models", "Cost", "Reviews"])
     with ideas:
@@ -805,7 +805,7 @@ def page(folder, runtime, database, logs=app_logs.LOGS):
 
 def stop_with_parent():
     """A managed dashboard must not keep running after the desktop crashes."""
-    if configured := os.environ.get("BYTEQUAY_LAB_PARENT_PID"):
+    if configured := os.environ.get("SHIFTING_LAB_PARENT_PID"):
         parent = int(configured)
         def watch():
             while os.getppid() == parent:
@@ -820,13 +820,13 @@ def options():
     parser.add_argument("--port", type=int, default=PORT, help="Port on this machine to show the page on")
     parser.add_argument("--base-path", default="", help="Path under the local server used by the desktop's managed dashboard")
     parser.add_argument("--runtime", type=Path, default=activity.RUNTIME, help="Folder with the task logs: read for the approvals, and by the button that saves again")
-    parser.add_argument("--database", type=Path, help="ByteQuay's database, read only (default: beside the runtime folder)")
+    parser.add_argument("--database", type=Path, help="Shifting's database, read only (default: beside the runtime folder)")
     parser.add_argument("--logs", type=Path, default=app_logs.LOGS, help="Folder containing backend.log and rotated logs, read only")
     return parser
 
 
 def arguments():
-    """The lab's folder, the task logs, ByteQuay's database and its logs, as the page was started with them: every page of
+    """The lab's folder, the task logs, Shifting's database and its logs, as the page was started with them: every page of
     the lab is handed the main page's command line."""
     args = options().parse_known_args()[0]
     return args.folder, args.runtime, args.database or args.runtime.parent / monitor.DATABASE.name, args.logs

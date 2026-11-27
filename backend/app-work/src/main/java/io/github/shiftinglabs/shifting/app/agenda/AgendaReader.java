@@ -104,7 +104,7 @@ import static io.github.shiftinglabs.shifting.core.review.ReviewFinding.SEVERITI
 import static java.util.Objects.requireNonNull;
 
 /**
- * Gathers one agenda run's pages from what ByteQuay already stores: the pull requests Needs attention ranks, the tasks app notices
+ * Gathers one agenda run's pages from what Shifting already stores: the pull requests Needs attention ranks, the tasks app notices
  * describe, Epic work, assigned issues and tickets, and earlier agendas. No hosting, Jira or provider request is made here.
  */
 @Component

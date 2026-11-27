@@ -157,7 +157,7 @@ export async function verifyReviewComments() {
       flushSync(() => reference.render(<LocalReviewThreadCard thread={thread} {...options.localReview} showCode={false} />));
       const themes = await getService(IWorkbenchThemeService);
       for (const mode of ['dark', 'light']) {
-        const theme = (await themes.getColorThemes()).find(theme => theme.settingsId === (mode === 'dark' ? 'ByteQuay Darcula' : 'ByteQuay IDEA Light'));
+        const theme = (await themes.getColorThemes()).find(theme => theme.settingsId === (mode === 'dark' ? 'Shifting Darcula' : 'Shifting IDEA Light'));
         assert(theme !== undefined, 'Workbench theme must exist'); await themes.setColorTheme(theme.id, undefined);
         host.classList.toggle('is-dark', mode === 'dark'); document.documentElement.style.colorScheme = mode; await settle();
         const standard = element<HTMLElement>('.lrc', referenceHost, 'Reference card must render');

@@ -147,7 +147,7 @@ class TestLocalReviewService
         WorkspacePaths paths = new WorkspacePaths(directory.toString());
         Files.createDirectories(paths.workspace("workspace"));
         TaskWorktree worktree = new TaskWorktree(taskId, "workspace", new RepositoryIdentity("owner", "repo"),
-                paths.canonicalTaskWorktree("workspace", taskId.toString()), "bytequay/task/" + taskId, "a".repeat(40));
+                paths.canonicalTaskWorktree("workspace", taskId.toString()), "shifting/task/" + taskId, "a".repeat(40));
         task = created(taskId, true, "Task", TitleSource.USER, AgentLaneId.CODEX_CLI, worktree,
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), Instant.EPOCH);
         when(tasks.getInteractive("workspace", taskId)).thenReturn(task);

@@ -22,8 +22,8 @@ export type PinnedItem = {
   target: ZoomedReference | { kind: 'review'; workspaceId: string; reviewId: string };
 };
 
-const STORAGE_KEY = 'bytequay.attention.pinned.v1';
-export const PINNED_CHANGED = 'bytequay:attention-pinned-changed';
+const STORAGE_KEY = 'shifting.attention.pinned.v1';
+export const PINNED_CHANGED = 'shifting:attention-pinned-changed';
 
 function validPinned(value: unknown): value is PinnedItem {
   if (typeof value !== 'object' || value === null || !('key' in value) || !('title' in value) || !('target' in value)) return false;

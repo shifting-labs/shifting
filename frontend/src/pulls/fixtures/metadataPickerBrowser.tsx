@@ -36,7 +36,7 @@ function mount(failReviewerCall = 0, holdWrites = false) {
     fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
     getUserProfile: async () => { throw new Error('No viewer in this fixture'); },
     fetchRepoUsers: async () => ['alice', 'bob', 'carol', 'approved'].map(login => ({ login, avatarUrl: null, bot: false })),
-    fetchRepoTeams: async () => ['bytequay/core'],
+    fetchRepoTeams: async () => ['shifting/core'],
     updatePrReviewer: async (...args) => {
       reviewerWrites.push(args);
       if (reviewerWrites.length === failReviewerCall) throw new Error('Review request denied');
@@ -90,16 +90,16 @@ export async function runBatch(): Promise<string> {
     assert(f.option('approved').disabled, 'Completed reviews cannot be removed');
     await f.choose('reviewers', 'bob');
     await f.choose('reviewers', 'carol');
-    await f.choose('reviewers', 'bytequay/core');
+    await f.choose('reviewers', 'shifting/core');
     await f.choose('reviewers', 'alice');
     await f.choose('reviewers', 'alice');
     assert(f.reviewerWrites.length === 0 && f.detail().reviewers.map(value => value.login).join() === 'bob,approved',
       'Search and selection must not write or change the saved reviewer list');
     await f.click('Save changes');
-    assert(f.reviewerWrites.map(([, , login, requested]) => `${login}:${requested}`).sort().join() === 'bob:false,bytequay/core:true,carol:true',
+    assert(f.reviewerWrites.map(([, , login, requested]) => `${login}:${requested}`).sort().join() === 'bob:false,carol:true,shifting/core:true',
       'Save must apply only the net reviewer changes, including teams');
     assert(f.host.querySelector('[aria-label="Search reviewers"]') === null, 'A successful batch must close the picker');
-    assert(f.detail().reviewers.map(value => value.login).sort().join() === 'approved,bytequay/core,carol', 'Saved reviewers must reach the shared detail');
+    assert(f.detail().reviewers.map(value => value.login).sort().join() === 'approved,carol,shifting/core', 'Saved reviewers must reach the shared detail');
 
     await f.open('assignees');
     await f.choose('assignees', 'bob');
@@ -183,18 +183,18 @@ export async function runPartialFailure(): Promise<string> {
     await f.open('reviewers');
     await f.choose('reviewers', 'bob');
     await f.choose('reviewers', 'carol');
-    await f.choose('reviewers', 'bytequay/core');
+    await f.choose('reviewers', 'shifting/core');
     await f.click('Save changes');
     assert(f.reviewerWrites.length === 2 && f.host.querySelector('[role="alert"]')?.textContent?.includes('Review request denied'),
       'A failed batch must show its error and stop at the failed reviewer');
     const [, , savedLogin, requested] = f.reviewerWrites[0];
     assert(f.detail().reviewers.some(value => value.login === savedLogin) === requested, 'The successful request must remain in the saved detail');
     assert(f.option('bob').getAttribute('aria-selected') === 'false' && f.option('carol').getAttribute('aria-selected') === 'true'
-      && f.option('bytequay/core').getAttribute('aria-selected') === 'true', 'Failure must retain all pending choices for retry');
+      && f.option('shifting/core').getAttribute('aria-selected') === 'true', 'Failure must retain all pending choices for retry');
     await f.click('Save changes');
     assert(Number(f.reviewerWrites.length) === 4 && f.reviewerWrites.filter(([, , login]) => login === savedLogin).length === 1,
       'Retry must send only outstanding changes, never replay the successful request');
-    assert(f.detail().reviewers.map(value => value.login).sort().join() === 'approved,bytequay/core,carol'
+    assert(f.detail().reviewers.map(value => value.login).sort().join() === 'approved,carol,shifting/core'
       && f.host.querySelector('[aria-label="Search reviewers"]') === null, 'Successful retry must finish and close the batch');
     return 'Passed';
   }

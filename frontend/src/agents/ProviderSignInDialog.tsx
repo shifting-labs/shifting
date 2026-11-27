@@ -20,7 +20,7 @@ import './css/provider-signin.css';
 export type SignInBridge = Pick<Bridge, 'openProviderSignIn' | 'cancelProviderSignIn' | 'writeReviewTerminal' | 'resizeReviewTerminal' | 'onReviewTerminalEvent'>;
 
 /**
- * Runs a provider's own sign-in command in a terminal, so the lane signs into ByteQuay's provider
+ * Runs a provider's own sign-in command in a terminal, so the lane signs into Shifting's provider
  * home rather than the user's. The command itself comes from readiness, through the main process:
  * this dialog names only the lane.
  *
@@ -68,8 +68,8 @@ export default function ProviderSignInDialog({ laneId, providerName, bridge, onC
       <p className="bq-signin-dialog__lede" role="status">
         {status.kind === 'opening' && 'Starting the sign-in…'}
         {status.kind === 'open' && (laneId === 'antigravity'
-          ? 'Follow the terminal instructions to sign in to Antigravity’s separate ByteQuay profile.'
-          : `Choose the intended email in your browser. This signs in only to ${providerName}’s separate ByteQuay profile.`)}
+          ? 'Follow the terminal instructions to sign in to Antigravity’s separate Shifting profile.'
+          : `Choose the intended email in your browser. This signs in only to ${providerName}’s separate Shifting profile.`)}
         {signedIn && `${providerName} sign-in finished. Close this dialog to check the signed-in account.`}
         {status.kind === 'exited' && status.exitCode !== 0 && `The sign-in ended with status ${status.exitCode}. Check the account status before trying again.`}
         {status.kind === 'failed' && (status.error instanceof Error ? status.error.message : String(status.error))}

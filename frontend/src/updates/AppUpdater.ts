@@ -14,7 +14,7 @@
 import { app, autoUpdater, dialog, type BrowserWindow } from 'electron';
 import { newerRelease, RELEASES_URL, releaseVersion, type AppUpdateState } from './contracts';
 
-declare const __BYTEQUAY_SIGNED_RELEASE__: boolean;
+declare const __SHIFTING_SIGNED_RELEASE__: boolean;
 const CHECK_INTERVAL = 60 * 60_000;
 
 /** Metadata checks never start Squirrel: its check downloads, so only the user's click may call it. */
@@ -37,7 +37,7 @@ export class AppUpdater {
 
   start(): void {
     if (this.enabled || !app.isPackaged || process.platform !== 'darwin' || process.mas
-      || typeof __BYTEQUAY_SIGNED_RELEASE__ === 'undefined' || !__BYTEQUAY_SIGNED_RELEASE__
+      || typeof __SHIFTING_SIGNED_RELEASE__ === 'undefined' || !__SHIFTING_SIGNED_RELEASE__
       || !['arm64', 'x64'].includes(process.arch) || !releaseVersion(app.getVersion())) return;
     this.enabled = true;
     autoUpdater.on('error', this.failed);
@@ -74,7 +74,7 @@ export class AppUpdater {
         this.publish(version === null ? { status: 'idle' } : { status: 'available', version });
       }
     }
-    catch (error) { console.warn('Unable to check for a ByteQuay update', error); }
+    catch (error) { console.warn('Unable to check for a Shifting update', error); }
     finally { this.checking = false; }
   }
 
@@ -91,11 +91,11 @@ export class AppUpdater {
       if (this.stopped) return;
       if (running) {
         const window = this.window();
-        if (!window || window.isDestroyed()) throw new Error('Open ByteQuay to start the update.');
+        if (!window || window.isDestroyed()) throw new Error('Open Shifting to start the update.');
         const result = await dialog.showMessageBox(window, {
-          type: 'warning', title: 'Update ByteQuay', message: 'Update and interrupt running work?',
-          detail: this.downloaded ? `ByteQuay ${version} is ready. Restarting now will interrupt running tasks and terminal commands.`
-            : `ByteQuay ${version} will download and restart automatically. Running tasks and terminal commands will be interrupted when it restarts, including work started during the download.`,
+          type: 'warning', title: 'Update Shifting', message: 'Update and interrupt running work?',
+          detail: this.downloaded ? `Shifting ${version} is ready. Restarting now will interrupt running tasks and terminal commands.`
+            : `Shifting ${version} will download and restart automatically. Running tasks and terminal commands will be interrupted when it restarts, including work started during the download.`,
           buttons: ['Cancel', 'Update and restart'], defaultId: 0, cancelId: 0, noLink: true,
         });
         if (result.response !== 1) { this.publish({ status: this.downloaded ? 'downloaded' : 'available', version }); return; }
@@ -119,11 +119,11 @@ export class AppUpdater {
   }
 
   private failed = (error: unknown): void => {
-    console.warn('ByteQuay update failed', error);
+    console.warn('Shifting update failed', error);
     if (this.stopped || this.state.status === 'idle') return;
     this.publish({ status: 'error', version: this.state.version, message: this.downloaded
-      ? 'The update is verified. ByteQuay could not restart. Retry when you’re ready.'
-      : 'Could not download or verify the update. ByteQuay is still running. Retry when you’re ready.' });
+      ? 'The update is verified. Shifting could not restart. Retry when you’re ready.'
+      : 'Could not download or verify the update. Shifting is still running. Retry when you’re ready.' });
   };
 
   private unavailable = (): void => {

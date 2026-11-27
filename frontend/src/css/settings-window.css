@@ -470,7 +470,7 @@
 }
 
 
-/* One field whose leading segment is fixed: the remote ByteQuay picked, then the branch. */
+/* One field whose leading segment is fixed: the remote Shifting picked, then the branch. */
 .setw-branch {
   display: inline-flex;
   align-items: center;

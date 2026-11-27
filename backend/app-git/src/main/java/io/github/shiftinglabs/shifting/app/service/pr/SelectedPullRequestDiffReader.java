@@ -214,7 +214,7 @@ public class SelectedPullRequestDiffReader
     {
         // ponytail: hash the artifact on each page; persist a digest only if profiling shows this cost matters.
         Hasher hash = Hashing.sha256().newHasher();
-        frame(hash, "bytequay-default-diff-v1");
+        frame(hash, "shifting-default-diff-v1");
         frame(hash, repo);
         hash.putInt(number).putInt(files.size());
         for (DiffFile file : files) {

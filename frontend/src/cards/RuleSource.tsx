@@ -17,7 +17,7 @@ import { ArrowUpRight, Workflow } from 'lucide-react';
 import { anchorPanel } from '../ReferenceCard';
 import { settingsRoute } from '../settings/routes';
 
-/** What a rule did with one item, step by step, from the records ByteQuay keeps; a step nothing records is left out. */
+/** What a rule did with one item, step by step, from the records Shifting keeps; a step nothing records is left out. */
 export type RuleHistory = {
   rule: string;
   /** Every rule names its level, so a rule that only ever suggests reads like any other. */

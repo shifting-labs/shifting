@@ -360,7 +360,7 @@ public class CompanionHomeActions
     }
 
     /**
-     * Once the stopped turn has ended, sends the task ByteQuay's own follow-up, as one of its continuations, so its words never count as
+     * Once the stopped turn has ended, sends the task Shifting's own follow-up, as one of its continuations, so its words never count as
      * the user's. A cancelled provider ends on its own time, so this waits off the request.
      */
     // ponytail: the wait lives in memory; a Mac restart while the turn stops drops the follow-up, and the stopped task waits for the user.

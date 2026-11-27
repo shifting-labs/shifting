@@ -49,7 +49,7 @@ async function exercise(surface: 'task' | 'review') {
   const old = agentTurn('COMPLETED', { taskId: TASK_ID, id: 'history-99', endedAt: AT });
   const next = agentTurn('RUNNING', { taskId: TASK_ID, id: 'next' });
   let task: AgentTaskDto = { ...previewTask('workspace-1', TASK_ID), interactive: true, mutationClaim: null };
-  const initialReview = reviewFixture({ runs: [], messages: [], byteQuayTurnIds: [], findings: [] });
+  const initialReview = reviewFixture({ runs: [], messages: [], shiftingTurnIds: [], findings: [] });
   let review: AgentReviewDto = { ...initialReview, task: { ...initialReview.task, id: TASK_ID } };
   let reads = 0;
   let readEvents = 0;

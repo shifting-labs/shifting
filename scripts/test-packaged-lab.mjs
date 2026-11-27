@@ -23,10 +23,10 @@ import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const app = resolve(process.argv[2] ?? join(root, 'frontend', 'out', `ByteQuay-${process.platform}-${process.arch}`, 'ByteQuay.app'));
+const app = resolve(process.argv[2] ?? join(root, 'frontend', 'out', `Shifting-${process.platform}-${process.arch}`, 'Shifting.app'));
 const source = join(app, 'Contents', 'Resources', 'lab');
 await access(join(source, 'python', 'lib', 'python3.14', 'LICENSE.txt'));
-const temporary = await mkdtemp(join(tmpdir(), 'bytequay-packaged-lab-'));
+const temporary = await mkdtemp(join(tmpdir(), 'shifting-packaged-lab-'));
 let child;
 try {
   const lab = join(temporary, 'relocated lab');
@@ -40,7 +40,7 @@ try {
   await mkdir(results);
   await mkdir(logs);
   await writeFile(join(logs, 'backend.log'), `${new Date().toISOString()} ERROR 12 --- [shifting-backend] [main] c.b.Test : database is locked\n`);
-  const env = { PATH: emptyPath, HOME: temporary, TMPDIR: temporary, BYTEQUAY_LAB_PARENT_PID: String(process.pid) };
+  const env = { PATH: emptyPath, HOME: temporary, TMPDIR: temporary, SHIFTING_LAB_PARENT_PID: String(process.pid) };
   const python = join(lab, 'python', 'bin', 'python3');
   const database = join(temporary, 'fixture.db');
   // Reuse the test schema; the packaged refresh process still executes only bundled source.

@@ -22,27 +22,27 @@ import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const app = resolve(process.argv[2] ?? join(root, 'frontend', 'out', `ByteQuay-${process.platform}-${process.arch}`, 'ByteQuay.app'));
+const app = resolve(process.argv[2] ?? join(root, 'frontend', 'out', `Shifting-${process.platform}-${process.arch}`, 'Shifting.app'));
 const resources = join(app, 'Contents', 'Resources');
 await access(join(resources, 'jre', 'legal', 'java.base', 'LICENSE'));
 const codex = join(resources, 'codex', 'bin', 'codex');
 const codexRelease = JSON.parse(await readFile(join(resources, 'codex', 'codex-package.json'), 'utf8')).version;
-const temporary = await mkdtemp(join(tmpdir(), 'bytequay-packaged-backend-'));
+const temporary = await mkdtemp(join(tmpdir(), 'shifting-packaged-backend-'));
 const portFile = join(temporary, 'port');
 const emptyPath = join(temporary, 'empty-path');
 await mkdir(emptyPath);
 const token = randomUUID();
 // No codex on the PATH: the Codex lane must find the one the app carries, as the app's launcher names it.
-const env = { ...process.env, PATH: emptyPath, BYTEQUAY_DESKTOP_SESSION_TOKEN: token, BYTEQUAY_CODEX_EXECUTABLE: codex };
+const env = { ...process.env, PATH: emptyPath, SHIFTING_DESKTOP_SESSION_TOKEN: token, SHIFTING_CODEX_EXECUTABLE: codex };
 for (const key of ['JAVA_HOME', 'JDK_JAVA_OPTIONS', 'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS']) delete env[key];
 
 const started = Date.now();
 const child = spawn(join(resources, 'jre', 'bin', 'java'), [
   '--enable-native-access=ALL-UNNAMED', `-Duser.home=${temporary}`,
   '-jar', join(resources, 'shifting-backend.jar'), '--server.port=0',
-  `--bytequay.backend.port-file=${portFile}`,
-  '--bytequay.agent.codex-enabled=true', '--bytequay.agent.claude-enabled=false',
-  '--bytequay.scheduling.enabled=false',
+  `--shifting.backend.port-file=${portFile}`,
+  '--shifting.agent.codex-enabled=true', '--shifting.agent.claude-enabled=false',
+  '--shifting.scheduling.enabled=false',
 ], { cwd: temporary, env, stdio: ['ignore', 'pipe', 'pipe'] });
 let failure;
 let output = '';
@@ -61,10 +61,10 @@ try {
       assert.match(port.trim(), /^[1-9][0-9]{0,4}$/);
       const response = await fetch(`http://127.0.0.1:${port.trim()}/hello`, { signal: AbortSignal.timeout(5000) });
       assert.equal(response.status, 200);
-      assert.equal(await response.text(), 'ByteQuay-backend ok');
+      assert.equal(await response.text(), 'Shifting-backend ok');
       console.log(`Packaged backend ready in ${((Date.now() - started) / 1000).toFixed(1)}s without system Java`);
       const status = await fetch(`http://127.0.0.1:${port.trim()}/agent/providers/status`,
-        { headers: { 'X-ByteQuay-Session': token }, signal: AbortSignal.timeout(60000) });
+        { headers: { 'X-Shifting-Session': token }, signal: AbortSignal.timeout(60000) });
       assert.equal(status.status, 200);
       const lanes = await status.json();
       const lane = (lanes.providers ?? lanes).find(provider => provider.id === 'codex' || provider.laneId === 'codex');

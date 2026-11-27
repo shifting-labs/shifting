@@ -100,7 +100,7 @@ class TestSqliteBranchRebaseStore
                 key,
                 "task-" + key,
                 RepoRef.of("owner", "repository"),
-                Path.of("/tmp/bytequay-rebase/" + key),
+                Path.of("/tmp/shifting-rebase/" + key),
                 "feature-" + key,
                 "master",
                 ORIGINAL,

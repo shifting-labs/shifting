@@ -61,7 +61,7 @@ import static io.github.shiftinglabs.shifting.integration.gitlab.impl.GitLabHttp
 import static io.github.shiftinglabs.shifting.integration.gitlab.impl.GitLabHttpClient.projectPath;
 import static java.util.Objects.requireNonNull;
 
-/** GitLab project issues normalized to ByteQuay's existing issue contracts. */
+/** GitLab project issues normalized to Shifting's existing issue contracts. */
 public final class GitLabIssueClient
         implements IssueClient, RepositoryMetadataReader
 {

@@ -50,11 +50,11 @@ it('draws one tile per circle of every account and offers creation even when the
 });
 
 it('opens the Circles page on the circle’s account and keeps its last tab', () => {
-  const store = new Map([['bytequay.circles.view.v2', JSON.stringify({ 2: { circleId: null, tab: 'activity' } })]]);
+  const store = new Map([['shifting.circles.view.v2', JSON.stringify({ 2: { circleId: null, tab: 'activity' } })]]);
   const location = { hash: '#/home' };
   vi.stubGlobal('window', { location, localStorage: { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => store.set(key, value) } });
   openCircle(2, 'c1');
-  expect(JSON.parse(store.get('bytequay.circles.view.v2') ?? '{}')).toEqual({ 2: { circleId: 'c1', tab: 'activity' } });
-  expect(store.get('bytequay.circles.account.v1')).toBe('2');
+  expect(JSON.parse(store.get('shifting.circles.view.v2') ?? '{}')).toEqual({ 2: { circleId: 'c1', tab: 'activity' } });
+  expect(store.get('shifting.circles.account.v1')).toBe('2');
   expect(location.hash).toBe('#/teams');
 });

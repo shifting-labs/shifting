@@ -103,7 +103,7 @@ public class IdeExecutions
 
     private LocalRun start(TaskWorktree worktree, Start request)
     {
-        checkState(!closing, "ByteQuay is shutting down");
+        checkState(!closing, "Shifting is shutting down");
         String id = UUID.randomUUID().toString();
         turns.claimLocalRun(worktree.taskId(), id);
         Live execution;

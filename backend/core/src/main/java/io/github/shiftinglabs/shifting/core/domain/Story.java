@@ -22,7 +22,7 @@ import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /**
- * The story of a finished body of work: an Artifacts page that ByteQuay drafted from what the user did, rather than one a
+ * The story of a finished body of work: an Artifacts page that Shifting drafted from what the user did, rather than one a
  * conversation's agent wrote.
  *
  * @param key what the story tells, so it is drafted once: "change:owner/repo#12", "epic:{id}" or "picked:{first item}@{day}"

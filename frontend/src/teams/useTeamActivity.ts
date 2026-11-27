@@ -59,13 +59,13 @@ export function useTeamActivity(accountId: number | undefined, { circleId, membe
     const invalidate = () => { generation.current++; };
     const timer = window.setInterval(() => { if (!document.hidden) reload(); }, 30_000);
     window.addEventListener(TEAMS_CHANGED, reload);
-    window.addEventListener('bytequay:pr-attention-updated', reload);
+    window.addEventListener('shifting:pr-attention-updated', reload);
     const stopSync = window.bridge.onPullRequestsSynced(reload);
     return () => {
       invalidate();
       window.clearInterval(timer);
       window.removeEventListener(TEAMS_CHANGED, reload);
-      window.removeEventListener('bytequay:pr-attention-updated', reload);
+      window.removeEventListener('shifting:pr-attention-updated', reload);
       stopSync();
     };
   }, [accountId, load]);

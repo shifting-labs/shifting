@@ -349,9 +349,9 @@ async function showsTheDayOnceTheUserTalks(): Promise<void> {
     assert(JSON.stringify(view.calls.cancelled) === '["turn-9"]' && receipt.textContent?.includes('Stopped') === true, 'Stop cancels the first turn');
     const opened: unknown[] = [];
     const listener = (event: Event) => { opened.push((event as CustomEvent).detail); };
-    window.addEventListener('bytequay:zoom-reference', listener);
+    window.addEventListener('shifting:zoom-reference', listener);
     try { talk.querySelector<HTMLAnchorElement>('.assistant-reply a')?.click(); }
-    finally { window.removeEventListener('bytequay:zoom-reference', listener); }
+    finally { window.removeEventListener('shifting:zoom-reference', listener); }
     assert(JSON.stringify(opened) === JSON.stringify([{ kind: 'pull', repo: 'owner/repository', number: 31377, workspaceId: 'ws1' }]), `A reply ref opens its pull request: ${JSON.stringify(opened)}`);
     assert(Number(view.calls.closed) === 1, 'Opening something closes the Assistant over it');
     view.render(true);
@@ -599,7 +599,7 @@ async function sendsWordsToARepository(): Promise<void> {
   const fixture = createFixtureRoot();
   const requests: AssistantRequest[] = [];
   const listen = (event: Event) => requests.push((event as CustomEvent<AssistantRequest>).detail);
-  window.addEventListener('bytequay:assistant-open', listen);
+  window.addEventListener('shifting:assistant-open', listen);
   try {
     flushSync(() => fixture.root.render(<HomeComposer />));
     const input = element<HTMLTextAreaElement>('.assistant-home textarea', fixture.host, 'Home has its composer');
@@ -614,7 +614,7 @@ async function sendsWordsToARepository(): Promise<void> {
     assert(Number(requests.length) === 1 && requests[0].message === '/contribute @repo-new-project' && String(input.value) === '',
       'Home sends the command to the Assistant when no optional focus is selected');
   }
-  finally { window.removeEventListener('bytequay:assistant-open', listen); fixture.dispose(); }
+  finally { window.removeEventListener('shifting:assistant-open', listen); fixture.dispose(); }
 }
 
 async function picksStoredItems(): Promise<void> {
@@ -1171,7 +1171,7 @@ async function showsAListAsRowsCardsOrATimeline(): Promise<void> {
     await settle();
     const list = element<HTMLElement>('.assistant-talk .assistant-items', view.host, 'The list shows in the conversation');
     assert(list.querySelector('.assistant-items__title')?.textContent === 'Waiting on you' && list.querySelector('.assistant-items__count')?.textContent === '6',
-      'Its header names it and counts what ByteQuay still holds');
+      'Its header names it and counts what Shifting still holds');
     const switches = [...list.querySelectorAll<HTMLButtonElement>('.assistant-items__head .card-iconbtn')];
     const pressed = () => switches.map(button => button.getAttribute('aria-pressed'));
     assert(JSON.stringify(switches.map(button => button.getAttribute('aria-label'))) === '["Show as rows","Show as cards","Show as timeline"]', 'Three style switches');
@@ -1230,9 +1230,9 @@ async function showsAListAsRowsCardsOrATimeline(): Promise<void> {
 
     const opened: unknown[] = [];
     const listener = (event: Event) => { opened.push((event as CustomEvent).detail); };
-    window.addEventListener('bytequay:zoom-reference', listener);
+    window.addEventListener('shifting:zoom-reference', listener);
     try { timed[0].click(); }
-    finally { window.removeEventListener('bytequay:zoom-reference', listener); }
+    finally { window.removeEventListener('shifting:zoom-reference', listener); }
     assert(JSON.stringify(opened) === JSON.stringify([{ kind: 'pull', repo: 'owner/repository', number: 31377, workspaceId: 'ws1' }]), `A row opens its item: ${JSON.stringify(opened)}`);
     assert(Number(view.calls.closed) === 1 && view.host.querySelector('.assistant-float') === null, 'Opening an item closes the Assistant');
   }
@@ -1395,9 +1395,9 @@ async function createsADraftedIssueAsAnEpic(): Promise<void> {
 
     const opened: unknown[] = [];
     const listener = (event: Event) => { opened.push((event as CustomEvent).detail); };
-    window.addEventListener('bytequay:zoom-reference', listener);
+    window.addEventListener('shifting:zoom-reference', listener);
     try { [...view.host.querySelectorAll<HTMLButtonElement>('.assistant-draft button')].find(each => each.textContent === 'Open work item')?.click(); }
-    finally { window.removeEventListener('bytequay:zoom-reference', listener); }
+    finally { window.removeEventListener('shifting:zoom-reference', listener); }
     assert(JSON.stringify(opened) === '[{"kind":"work","workspaceId":"ws1","itemId":"w-new"}]' && Number(view.calls.closed) === 1,
       `A failed push can be finished from the work item's page: ${JSON.stringify(opened)}`);
 
@@ -1479,9 +1479,9 @@ async function actsOnAReviewsFindingsByWords(): Promise<void> {
     assert(refused.classList.contains('is-refused') && buttonIn(refused, 'Settings') === undefined, 'A refusal with a page to settle it offers that page, not Settings');
     const opened: unknown[] = [];
     const listener = (event: Event) => { opened.push((event as CustomEvent).detail); };
-    window.addEventListener('bytequay:zoom-reference', listener);
+    window.addEventListener('shifting:zoom-reference', listener);
     try { buttonIn(refused, 'Open')?.click(); }
-    finally { window.removeEventListener('bytequay:zoom-reference', listener); }
+    finally { window.removeEventListener('shifting:zoom-reference', listener); }
     assert(JSON.stringify(opened) === JSON.stringify([{ kind: 'pull', repo: 'owner/repository', number: 31377, workspaceId: 'ws1' }]),
       `Open goes to the pull request whose draft stood in the way: ${JSON.stringify(opened)}`);
   }
@@ -1583,9 +1583,9 @@ async function actsOnAPullRequestFromItsCard(): Promise<void> {
 
     const opened: unknown[] = [];
     const listener = (event: Event) => { opened.push((event as CustomEvent).detail); };
-    window.addEventListener('bytequay:zoom-reference', listener);
+    window.addEventListener('shifting:zoom-reference', listener);
     try { press('Comment on #31377'); }
-    finally { window.removeEventListener('bytequay:zoom-reference', listener); }
+    finally { window.removeEventListener('shifting:zoom-reference', listener); }
     assert(JSON.stringify(opened) === '[{"kind":"pull","repo":"owner/repository","number":31377,"workspaceId":"ws1"}]' && Number(view.calls.closed) === 1,
       `Comment opens the pull request over the page: ${JSON.stringify(opened)}`);
 
@@ -1728,7 +1728,7 @@ const report = (id: string, state: AssistantReportDto['state'], noticeId: string
 });
 
 async function reportsWhatItsTasksRaised(): Promise<void> {
-  // The result left a push to the user, which ByteQuay can do for them.
+  // The result left a push to the user, which Shifting can do for them.
   const ready = report('k2', 'RESULT_READY', 'finished:turn-9', '“Expose snapshot id in metadata” is ready', 't9');
   // The first reply finds the task busy.
   let busy = true;
@@ -1755,7 +1755,7 @@ async function reportsWhatItsTasksRaised(): Promise<void> {
     assert(replies().length === 1, `Only a task's latest report takes a reply, and not while it waits on an approval: ${replies().length}`);
     const kept = () => [...talk.querySelectorAll<HTMLElement>('.assistant-card')].find(card => card.textContent?.includes('is ready') === true);
     const actions = [...kept()?.querySelectorAll<HTMLButtonElement>('.assistant-actions button') ?? []].map(button => button.textContent);
-    assert(JSON.stringify(actions) === '["Continue this work","Open work","Let ByteQuay push it"]' && kept()?.parentElement?.childElementCount === 1,
+    assert(JSON.stringify(actions) === '["Continue this work","Open work","Let Shifting push it"]' && kept()?.parentElement?.childElementCount === 1,
       `A result whose notice is gone keeps every action in its card, the offer last as the primary: ${JSON.stringify(actions)}`);
     replies()[0].click();
     await settle();
@@ -1771,7 +1771,7 @@ async function reportsWhatItsTasksRaised(): Promise<void> {
     assert(JSON.stringify(view.calls.replied.map(call => call.slice(1, 3))) === '[["k2","also update the README"]]',
       `The reply goes to the report's task: ${JSON.stringify(view.calls.replied)}`);
     assert(talk.querySelector('.assistant-reply-to textarea') === null && view.calls.closed === 0, 'A sent reply puts its box away and the Assistant stays');
-    const offered = () => [...talk.querySelectorAll<HTMLButtonElement>('.assistant-actions button')].filter(button => button.textContent === 'Let ByteQuay push it');
+    const offered = () => [...talk.querySelectorAll<HTMLButtonElement>('.assistant-actions button')].filter(button => button.textContent === 'Let Shifting push it');
     assert(offered().length === 1, 'The result that left a push to the user offers to do it');
     offered()[0].click();
     await settle();
@@ -2454,7 +2454,7 @@ async function sendsStraightToACardsAgent(): Promise<void> {
 
 /** Up front's day/night button turns only that window to the other style, and the next launch opens it the same way. */
 async function keepsUpFrontsChosenStyle(): Promise<void> {
-  localStorage.removeItem('bytequay.upfront.scheme');
+  localStorage.removeItem('shifting.upfront.scheme');
   const style = () => {
     const view = upFrontFixture();
     const section = element<HTMLElement>('.upfront', view.host, 'Up front shows');
@@ -2478,13 +2478,13 @@ async function keepsUpFrontsChosenStyle(): Promise<void> {
       'The dark style is kept for the next launch');
     again.toggle.click();
     await settle();
-    assert(getComputedStyle(again.section).backgroundColor === 'rgb(255, 255, 255)' && localStorage.getItem('bytequay.upfront.scheme') === 'light',
+    assert(getComputedStyle(again.section).backgroundColor === 'rgb(255, 255, 255)' && localStorage.getItem('shifting.upfront.scheme') === 'light',
       'A second click turns it back to light and keeps that');
   }
-  finally { again.view.dispose(); localStorage.removeItem('bytequay.upfront.scheme'); }
+  finally { again.view.dispose(); localStorage.removeItem('shifting.upfront.scheme'); }
 }
 
-/** On Home an action waits out its hold in its own card: the footer gives way to what ByteQuay is about to do, and Undo brings it back. */
+/** On Home an action waits out its hold in its own card: the footer gives way to what Shifting is about to do, and Undo brings it back. */
 async function holdsAnUpFrontActionInItsCard(): Promise<void> {
   const view = upFrontFixture();
   try {
@@ -2499,7 +2499,7 @@ async function holdsAnUpFrontActionInItsCard(): Promise<void> {
     await settle();
     const status = card.querySelector<HTMLElement>('.hold-status');
     assert(view.host.querySelector(`.upfront .assistant-card[data-card="${view.asked.id}"]`) === card && status !== null
-      && status.querySelector('.hold-status__label')?.textContent === 'Sending: Remove it' && status.textContent?.includes('ByteQuay acts in 5s') === true
+      && status.querySelector('.hold-status__label')?.textContent === 'Sending: Remove it' && status.textContent?.includes('Shifting acts in 5s') === true
       && buttonIn(status, 'Undo 5s') !== undefined && card.querySelector('.assistant-actions') === null,
       `The card stays where it was, its footer giving way to what is about to happen: ${card.textContent}`);
     choices()[0].click();
@@ -2712,7 +2712,7 @@ async function sendsRulesToTheAssistant(): Promise<void> {
   const fixture = createFixtureRoot();
   const requests: AssistantRequest[] = [];
   const listen = (event: Event) => requests.push((event as CustomEvent<AssistantRequest>).detail);
-  window.addEventListener('bytequay:assistant-open', listen);
+  window.addEventListener('shifting:assistant-open', listen);
   try {
     flushSync(() => fixture.root.render(<HomeComposer />));
     await settle();
@@ -2722,7 +2722,7 @@ async function sendsRulesToTheAssistant(): Promise<void> {
     await settle();
     assert(requests.length === 1 && requests[0].message === '@rules' && input.value === '' && window.location.hash === '', 'Home sends the command like any message');
   }
-  finally { window.removeEventListener('bytequay:assistant-open', listen); fixture.dispose(); }
+  finally { window.removeEventListener('shifting:assistant-open', listen); fixture.dispose(); }
 }
 
 // Real-length titles and areas, so the cards keep their layout at the panel's width.
@@ -2820,9 +2820,9 @@ async function showsGrowthAndLandsNewMedals(): Promise<void> {
       `The row says which change earned it: ${row.title}`);
     const opened: unknown[] = [];
     const listener = (event: Event) => { opened.push((event as CustomEvent).detail); };
-    window.addEventListener('bytequay:zoom-reference', listener);
+    window.addEventListener('shifting:zoom-reference', listener);
     try { row.click(); }
-    finally { window.removeEventListener('bytequay:zoom-reference', listener); }
+    finally { window.removeEventListener('shifting:zoom-reference', listener); }
     assert(JSON.stringify(opened) === JSON.stringify([{ kind: 'pull', repo: 'owner/repository', number: 31377, workspaceId: 'ws1' }]),
       `The row opens the pull request that earned it: ${JSON.stringify(opened)}`);
   }
@@ -2848,7 +2848,7 @@ async function showsGrowthAndLandsNewMedals(): Promise<void> {
 /** On Home the Assistant docks in the side column's place, with its pills and no composer of its own. */
 async function docksOnHome(): Promise<void> {
   docked = true;
-  window.localStorage.removeItem('bytequay.assistant.panel');
+  window.localStorage.removeItem('shifting.assistant.panel');
   const view = mount();
   try {
     await settle();
@@ -2862,8 +2862,8 @@ async function docksOnHome(): Promise<void> {
     assert(root.dataset.assistantDock === 'open' && root.style.getPropertyValue('--assistant-dock-width') === '540px', 'Home makes room for the dock’s 540 px while it shows');
     pill(view.host, 'lately')?.click();
     await settle();
-    assert(selected(view.host) === 'Lately' && window.localStorage.getItem('bytequay.assistant.panel') === '{"pick":"lately","pinned":false}',
-      `A pill is the user's pick, which Home's row shares: ${selected(view.host)} ${window.localStorage.getItem('bytequay.assistant.panel')}`);
+    assert(selected(view.host) === 'Lately' && window.localStorage.getItem('shifting.assistant.panel') === '{"pick":"lately","pinned":false}',
+      `A pill is the user's pick, which Home's row shares: ${selected(view.host)} ${window.localStorage.getItem('shifting.assistant.panel')}`);
     // Dragging the edge left widens the dock in steps of 10 px, no wider than 760 px, and the width stays once the drag ends.
     const edge = element<HTMLElement>('.assistant-dock-edge', panel, 'The dock’s edge can be dragged');
     edge.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 600, buttons: 1 }));
@@ -2874,7 +2874,7 @@ async function docksOnHome(): Promise<void> {
     edge.dispatchEvent(new PointerEvent('pointerup', { clientX: 0 }));
     await settle();
     assert(root.style.getPropertyValue('--assistant-dock-width') === '760px' && !root.classList.contains('is-resizing-dock')
-      && window.localStorage.getItem('bytequay.assistant.dock-width') === '760', 'It stops at 760 px and keeps the width');
+      && window.localStorage.getItem('shifting.assistant.dock-width') === '760', 'It stops at 760 px and keeps the width');
     // A release the window never saw ends the drag at the next move without a button, so the edge never follows a free pointer.
     edge.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 600, buttons: 1 }));
     edge.dispatchEvent(new PointerEvent('pointermove', { clientX: 620, buttons: 1 }));
@@ -2882,11 +2882,11 @@ async function docksOnHome(): Promise<void> {
     edge.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, buttons: 0 }));
     await settle();
     assert(root.style.getPropertyValue('--assistant-dock-width') === '740px' && !root.classList.contains('is-resizing-dock')
-      && window.localStorage.getItem('bytequay.assistant.dock-width') === '740', `A free pointer moves nothing: ${root.style.getPropertyValue('--assistant-dock-width')}`);
+      && window.localStorage.getItem('shifting.assistant.dock-width') === '740', `A free pointer moves nothing: ${root.style.getPropertyValue('--assistant-dock-width')}`);
     press(edge, 'ArrowRight');
     await settle();
     assert(edge.getAttribute('aria-valuenow') === '730', 'The arrow keys size it too');
-    window.localStorage.removeItem('bytequay.assistant.dock-width');
+    window.localStorage.removeItem('shifting.assistant.dock-width');
     // Only its close button folds it: Esc leaves it open for the way back to Home. Decisions wait in Up front's Decide, so asking the dock
     // for them, or for All, which leads with them, keeps its tab.
     press(element<HTMLElement>('.assistant-float', panel, 'The dock has its body'), 'Escape');
@@ -2903,13 +2903,13 @@ async function docksOnHome(): Promise<void> {
     await settle();
     assert(root.dataset.assistantDock === undefined && root.style.getPropertyValue('--assistant-dock-width') === '', 'Closed, it gives the room back');
   }
-  finally { docked = false; view.dispose(); window.localStorage.removeItem('bytequay.assistant.panel'); }
+  finally { docked = false; view.dispose(); window.localStorage.removeItem('shifting.assistant.panel'); }
 }
 
 /** On Home a message opens its conversation in a window over the page, apart from the dock, which keeps its view. */
 async function opensTheConversationOverHome(): Promise<void> {
   docked = true;
-  window.localStorage.removeItem('bytequay.assistant.panel');
+  window.localStorage.removeItem('shifting.assistant.panel');
   const view = mount();
   try {
     await settle();
@@ -2944,7 +2944,7 @@ async function sendsAsyncFromHome(): Promise<void> {
   const question = notice('question:home-layout', 'QUESTION', 'home-layout', 'Choose the retry setting');
   const requests: AssistantRequest[] = [];
   const listen = (event: Event) => requests.push((event as CustomEvent<AssistantRequest>).detail);
-  window.addEventListener('bytequay:assistant-open', listen);
+  window.addEventListener('shifting:assistant-open', listen);
   const base = window.bridge;
   const now = Date.now();
   const at = (ago: number) => new Date(now - ago).toISOString();
@@ -2974,8 +2974,8 @@ async function sendsAsyncFromHome(): Promise<void> {
     readNoticeDigests: digests({}),
   } as unknown as Bridge;
   try {
-    window.localStorage.removeItem('bytequay.assistant.async');
-    window.localStorage.removeItem('bytequay.home.composerFirst');
+    window.localStorage.removeItem('shifting.assistant.async');
+    window.localStorage.removeItem('shifting.home.composerFirst');
     const home = <HomePage assistantChat notices={[question]} onSelectRepo={() => {}} onOpenWorkspace={() => {}} />;
     flushSync(() => fixture.root.render(home));
     await settle();
@@ -3065,9 +3065,9 @@ async function sendsAsyncFromHome(): Promise<void> {
       'Home remembers the preferred layout on the next visit');
   }
   finally {
-    window.removeEventListener('bytequay:assistant-open', listen);
-    window.localStorage.removeItem('bytequay.assistant.async');
-    window.localStorage.removeItem('bytequay.home.composerFirst');
+    window.removeEventListener('shifting:assistant-open', listen);
+    window.localStorage.removeItem('shifting.assistant.async');
+    window.localStorage.removeItem('shifting.home.composerFirst');
     fixture.dispose();
     window.bridge = base;
   }

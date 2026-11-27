@@ -43,7 +43,7 @@ public record EventId(UUID value)
         requireNonNull(turnId, "turnId is null");
         requireNonNull(providerItemId, "providerItemId is null");
         checkText(providerItemId, "providerItemId");
-        String key = "bytequay-development-result:" + taskId + ":" + turnId + ":" + providerItemId;
+        String key = "shifting-development-result:" + taskId + ":" + turnId + ":" + providerItemId;
         return new EventId(UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
     }
 
@@ -51,7 +51,7 @@ public record EventId(UUID value)
     public static EventId steerMessage(InputDeliveryId deliveryId)
     {
         requireNonNull(deliveryId, "deliveryId is null");
-        String key = "bytequay-agent-steer-message-v2:" + deliveryId;
+        String key = "shifting-agent-steer-message-v2:" + deliveryId;
         return new EventId(UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
     }
 

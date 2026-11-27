@@ -435,10 +435,10 @@ describe('agent task list', () => {
 function reviewedDetail(): PullRequestDetailDto {
   return prDetail({
     id: 482,
-    repo: 'bytequay/bytequay',
+    repo: 'shifting/shifting',
     number: 482,
     title: 'Fix preview output limit',
-    htmlUrl: 'https://github.com/bytequay/bytequay/pull/482',
+    htmlUrl: 'https://github.com/shifting/shifting/pull/482',
     author: 'alice',
     createdAt: '2026-08-20T10:00:00Z',
     updatedAt: '2026-08-20T10:00:00Z',
@@ -457,11 +457,11 @@ function reviewedDetail(): PullRequestDetailDto {
 function pullRequest(number: number, title: string, state = 'open', draft = false): PullRequestDto {
   return pr({
     id: number,
-    repo: 'bytequay/bytequay',
+    repo: 'shifting/shifting',
     number,
     title,
     author: 'alice',
-    htmlUrl: `https://github.com/bytequay/bytequay/pull/${number}`,
+    htmlUrl: `https://github.com/shifting/shifting/pull/${number}`,
     createdAt: '2026-08-20T10:00:00Z',
     updatedAt: '2026-08-20T10:00:00Z',
     draft,
@@ -470,7 +470,7 @@ function pullRequest(number: number, title: string, state = 'open', draft = fals
     state,
     mergeable: null,
     mergeableState: null,
-    headRef: 'bytequay/task/t-1',
+    headRef: 'shifting/task/t-1',
   });
 }
 
@@ -881,14 +881,14 @@ describe('agent task side panel', () => {
 
   it('treats a transcript link to the task pull request as that panel tab', () => {
     const pr = pullRequest(482, 'Fix preview output limit');
-    expect(samePullRequest('https://github.com/bytequay/bytequay/pull/482', pr)).toBe(true);
+    expect(samePullRequest('https://github.com/shifting/shifting/pull/482', pr)).toBe(true);
     // GitHub's own anchors and query strings still address the same row.
-    expect(samePullRequest('https://github.com/bytequay/bytequay/pull/482#issuecomment-9', pr)).toBe(true);
-    expect(samePullRequest('https://github.com/bytequay/bytequay/pull/482/?utm=1', pr)).toBe(true);
+    expect(samePullRequest('https://github.com/shifting/shifting/pull/482#issuecomment-9', pr)).toBe(true);
+    expect(samePullRequest('https://github.com/shifting/shifting/pull/482/?utm=1', pr)).toBe(true);
     // Another pull request, another repository, or the diff of a file is somebody else's link.
-    expect(samePullRequest('https://github.com/bytequay/bytequay/pull/4820', pr)).toBe(false);
+    expect(samePullRequest('https://github.com/shifting/shifting/pull/4820', pr)).toBe(false);
     expect(samePullRequest('https://github.com/owner/repository/pull/482', pr)).toBe(false);
-    expect(samePullRequest('https://github.com/bytequay/bytequay/issues/482', pr)).toBe(false);
+    expect(samePullRequest('https://github.com/shifting/shifting/issues/482', pr)).toBe(false);
     expect(samePullRequest(null, pr)).toBe(false);
     const mergeRequest = { ...pr, htmlUrl: 'https://gitlab.example.com/group/project/-/merge_requests/482' };
     expect(samePullRequest(`${mergeRequest.htmlUrl}#note_9`, mergeRequest)).toBe(true);
@@ -1268,7 +1268,7 @@ describe('agent task detail', () => {
     expect(markup).not.toMatch(/<button[^>]*disabled[^>]*>Stop this task/);
     expect(markup).toContain('Use Stop to check again');
     expect(markup).toContain('follow the reported diagnostic');
-    expect(markup).not.toContain('restart ByteQuay');
+    expect(markup).not.toContain('restart Shifting');
     expect(markup).not.toContain('Restart your Mac');
   });
 
@@ -1302,7 +1302,7 @@ describe('agent task detail', () => {
       checkoutRemovedAt: '2026-08-20T10:05:01Z',
       summary: {
         finalResponse: 'All done.',
-        resultBranch: 'bytequay/task/t-1',
+        resultBranch: 'shifting/task/t-1',
         resultHead: 'abc123',
         metrics: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, cost: null, elapsed: 'PT1S' },
         notes: null,
@@ -1311,7 +1311,7 @@ describe('agent task detail', () => {
     };
     const markup = body({ task: completed, connection: 'open' });
 
-    expect(markup).toContain('bytequay/task/t-1');
+    expect(markup).toContain('shifting/task/t-1');
     expect(markup).toContain('abc123');
     expect(markup).toContain('the branch remains');
     expect(markup).not.toContain('Retry checkout cleanup');
@@ -1576,18 +1576,18 @@ describe('agent task detail', () => {
     const result = JSON.stringify({ step: 2, kind: 'VALIDATE', sealed: false, changeMap: 'Single commit abcdef1 on the review branch' });
     const called = events.map((event): AgentEventEnvelope => event.type !== 'tool' ? event : ({
       ...event,
-      payload: { ...event.payload, name: 'mcp__bytequay__review_get_context', summary: result },
+      payload: { ...event.payload, name: 'mcp__shifting__review_get_context', summary: result },
     }));
     const markup = body({ task: task('t-1', 'OPEN', 'x'), events: called, connection: 'open' }, { '00000000-0000-4000-8000-000000000005': true });
 
-    expect(markup).not.toContain('mcp__bytequay__');
+    expect(markup).not.toContain('mcp__shifting__');
     expect(markup).toMatch(/<summary class="agt-act__row">[^]*?review_get_context[^]*?<\/summary><pre class="agt-pre">/);
     // The payload reads as an indented document instead of one clipped line.
     expect(markup).toContain('&quot;kind&quot;: &quot;VALIDATE&quot;');
 
     const short = events.map((event): AgentEventEnvelope => event.type !== 'tool' ? event : ({
       ...event,
-      payload: { ...event.payload, name: 'mcp__bytequay__review_get_context', summary: 'ok' },
+      payload: { ...event.payload, name: 'mcp__shifting__review_get_context', summary: 'ok' },
     }));
     const inline = body({ task: task('t-1', 'OPEN', 'x'), events: short, connection: 'open' }, { '00000000-0000-4000-8000-000000000005': true });
     expect(inline).toMatch(/<div class="agt-act__row">[^]*?review_get_context[^]*?<span class="agt-mono">ok<\/span><\/div>/);
@@ -1596,7 +1596,7 @@ describe('agent task detail', () => {
   it('keeps what the agent remembered in sight with Undo while its activity is folded', () => {
     const remembered = events.map((event): AgentEventEnvelope => event.type !== 'tool' ? event : ({
       ...event,
-      payload: { ...event.payload, name: 'mcp__bytequay__repository_memory', summary: '{"id":"m23","created":true}',
+      payload: { ...event.payload, name: 'mcp__shifting__repository_memory', summary: '{"id":"m23","created":true}',
         description: 'Remembered m23 · Keep refactors in their own commits.' },
     }));
     const folded = body({ task: task('t-1', 'OPEN', 'x'), events: remembered, connection: 'open' });
@@ -1893,7 +1893,7 @@ describe('agent task detail', () => {
       deleteAfter: '2026-08-27T10:05:00Z',
       summary: {
         finalResponse: 'All done.',
-        resultBranch: 'bytequay/task/t-1',
+        resultBranch: 'shifting/task/t-1',
         resultHead: 'abc123',
         metrics: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, cost: null, elapsed: 'PT1S' },
         notes: null,

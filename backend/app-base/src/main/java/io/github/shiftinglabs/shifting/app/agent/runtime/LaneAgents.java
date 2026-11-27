@@ -74,7 +74,7 @@ import java.util.function.Supplier;
 import static java.util.Objects.requireNonNull;
 
 /**
- * The agents of ByteQuay's lanes: the configured CLIs, each saved Codex or Claude account, and
+ * The agents of Shifting's lanes: the configured CLIs, each saved Codex or Claude account, and
  * each DeepSeek key. One agent per lane and setup, built when first needed and closed with the app; Codex ignores setups, so a Codex
  * lane has one agent.
  */
@@ -85,8 +85,8 @@ public class LaneAgents
     public static final String ANTIGRAVITY_BUILDER = "io.github.shiftinglabs.codej.Antigravity";
 
     private static final Logger log = LoggerFactory.getLogger(LaneAgents.class);
-    /** The server name ByteQuay's tools have always had; its prompts, metrics and saved conversations name them by it. */
-    private static final String TOOL_SERVER = "bytequay";
+    /** The server name Shifting's tools have always had; its prompts, metrics and saved conversations name them by it. */
+    private static final String TOOL_SERVER = "shifting";
     /** How long the CLIs keep a conversation's transcript after its last use; an older one can no longer be resumed. */
     public static final Duration KEEP_SESSIONS = Duration.ofDays(30);
     /** How long a passed check stands in for the next readiness check of its lane; one Start review checks three times. */
@@ -115,8 +115,8 @@ public class LaneAgents
             AgentProperties properties,
             AgentResourceService resources,
             ObjectMapper mapper,
-            @Value("${bytequay.agent.codex-enabled:false}") boolean codexEnabled,
-            @Value("${bytequay.agent.claude-enabled:false}") boolean claudeEnabled)
+            @Value("${shifting.agent.codex-enabled:false}") boolean codexEnabled,
+            @Value("${shifting.agent.claude-enabled:false}") boolean claudeEnabled)
     {
         this.cliLanes = ImmutableList.copyOf(cliLanes);
         this.claudeAccounts = requireNonNull(claudeAccounts, "claudeAccounts is null");
@@ -142,7 +142,7 @@ public class LaneAgents
     /** The Claude Code CLI the app's settings name, with its config in {@code home} and what {@code setup} gives every session. */
     public static Claude.Builder claude(AgentProperties properties, Path home, AgentSetup setup)
     {
-        // ByteQuay checks nested subagent activity before expiring a Claude project. The SDK checks only its direct children.
+        // Shifting checks nested subagent activity before expiring a Claude project. The SDK checks only its direct children.
         Claude.Builder claude = Claude.builder().executable(Path.of(properties.claudeExecutable())).configDir(home).stateDirectory(state(properties))
                 .toolServerName(TOOL_SERVER)
                 // ponytail: the setup names commands as patterns, such as `mvn *`; Claude takes the program.

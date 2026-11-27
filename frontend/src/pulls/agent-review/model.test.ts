@@ -721,7 +721,7 @@ describe('review request navigation and generated turns', () => {
     const updated = { ...original, id: 'run-2', ordinal: 2, scope: 'INCREMENTAL' as const,
       headSha: 'e'.repeat(40), commits: [original.commits[0]], changedFiles: 1, turnIds: ['update-turn', 'repair-turn'], steps: [retried] };
     const requests = reviewRequests({ ...review, messages: [], runs: [original, updated],
-      byteQuayTurnIds: [...original.turnIds, 'update-turn', 'repair-turn', 'missing-run-turn'] });
+      shiftingTurnIds: [...original.turnIds, 'update-turn', 'repair-turn', 'missing-run-turn'] });
     expect(requests).toHaveLength(4);
     expect(requests[0]).toMatchObject({ action: 'Review pull request', topic: `${review.repo}#${review.number}`, turnId: original.turnIds[0],
       target: { kind: 'card', runId: original.id, cardId: `${original.id}:purpose` } });
@@ -730,7 +730,7 @@ describe('review request navigation and generated turns', () => {
     expect(requests[2]).toMatchObject({ action: 'Retry investigation', turnId: 'repair-turn', target: { kind: 'card', runId: updated.id, cardId: `${updated.id}:purpose` } });
     expect(requests[3]).toMatchObject({ action: 'Review pull request', turnId: 'missing-run-turn' });
     expect(requests[3].target).toBeUndefined();
-    expect(reviewRequests({ ...review, messages: [], byteQuayTurnIds: [] })).toHaveLength(1);
+    expect(reviewRequests({ ...review, messages: [], shiftingTurnIds: [] })).toHaveLength(1);
   });
 
   it('names each follow-up turn after the step it ran, telling a rerun step from a replaced stale report', () => {
@@ -738,7 +738,7 @@ describe('review request navigation and generated turns', () => {
     const step = (number: number, kind: ReviewStepDto['kind'], repair = false): ReviewStepDto => ({ number, kind, repair, investigation: null, validation: null });
     const run = { ...review.runs[0], turnIds: ['t1', 't2', 't3', 't4', 't5', 't6'],
       steps: [step(1, 'INVESTIGATE'), step(2, 'VALIDATE', true), step(3, 'COLLECT_EVIDENCE'), step(4, 'VALIDATE'), step(5, 'VALIDATE', true)] };
-    const requests = reviewRequests({ ...review, messages: [], byteQuayTurnIds: [], runs: [run] });
+    const requests = reviewRequests({ ...review, messages: [], shiftingTurnIds: [], runs: [run] });
     expect(requests.map(request => request.action)).toEqual(
       ['Review pull request', 'Validate candidates', 'Retry validation', 'Collect evidence', 'Validate candidates', 'Retry validation']);
     expect(requests.map(request => request.icon)).toEqual([undefined, ListChecks, ListChecks, undefined, ListChecks, ListChecks]);
@@ -764,7 +764,7 @@ describe('review request navigation and generated turns', () => {
 
   it('does not classify ordinary user turns from text or agent reply associations', () => {
     const review = reviewFixture();
-    const requests = reviewRequests({ ...review, byteQuayTurnIds: [], runs: [], messages: [
+    const requests = reviewRequests({ ...review, shiftingTurnIds: [], runs: [], messages: [
       { ...review.messages[0], author: 'AGENT', turnId: 'ordinary-turn', body: 'Review pull request' },
     ] });
     expect(requests).toEqual([]);
@@ -851,8 +851,8 @@ describe('a review on the Summary timeline', () => {
   });
 
   it('reads the recorded facts out of a provenance line and keeps its prose', () => {
-    expect(provenanceFacts('Selected pull request owner/repository#31198 read by ByteQuay; sourceUpdatedAt=2026-10-08T17:07:30Z; stale=false; cache freshness is not remote currentness')).toEqual({
-      notes: 'Selected pull request owner/repository#31198 read by ByteQuay; cache freshness is not remote currentness',
+    expect(provenanceFacts('Selected pull request owner/repository#31198 read by Shifting; sourceUpdatedAt=2026-10-08T17:07:30Z; stale=false; cache freshness is not remote currentness')).toEqual({
+      notes: 'Selected pull request owner/repository#31198 read by Shifting; cache freshness is not remote currentness',
       facts: [['Source updated at', '2026-10-08T17:07:30Z'], ['Stale', 'false']],
     });
   });

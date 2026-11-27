@@ -14,7 +14,7 @@
 import { access, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 
-const PREFIX = 'bytequay-ide-';
+const PREFIX = 'shifting-ide-';
 
 /** Each task's editor keeps its own browser storage, so the bundle cache that speeds a resume belongs to that task. */
 export function editorPartition(taskId: string): string {

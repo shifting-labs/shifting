@@ -45,7 +45,7 @@ import { useTeams } from '../teams/useTeams';
 import { zoomReference } from '../githubReference';
 import { workspaceAgentTaskRoute } from '../workspaces/model';
 
-const COMPOSER_FIRST_KEY = 'bytequay.home.composerFirst';
+const COMPOSER_FIRST_KEY = 'shifting.home.composerFirst';
 
 type Props = {
   onSelectRepo: (owner: string, repo: string, prNumber?: number) => void;

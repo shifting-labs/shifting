@@ -434,7 +434,7 @@ class TestArtifactService
         String id = artifacts.start(WORKSPACE, "Teach me position deletes").artifact().id();
         waitUntil(() -> !artifacts.view(WORKSPACE, id).questions().isEmpty());
 
-        // ByteQuay starts again on the same store; the turn and its waiting question are gone.
+        // Shifting starts again on the same store; the turn and its waiting question are gone.
         ArtifactService restarted = new ArtifactService(store, models, agents, new ArtifactCheckouts(repositories, builds, git, properties()), new ObjectMapper(),
                 Clock.systemUTC(), executor);
         restarted.settleInterrupted();
@@ -442,7 +442,7 @@ class TestArtifactService
         List<AgentEventEnvelope> events = restarted.events(WORKSPACE, id, OptionalLong.empty(), OptionalLong.of(0)).events();
         assertThat(events.get(events.size() - 2).payload()).isInstanceOfSatisfying(AgentEventPayload.ApprovalResolved.class,
                 resolved -> assertThat(resolved.outcome()).isEqualTo(AgentEventPayload.ApprovalOutcome.CANCELLED));
-        assertThat(transcript(id)).last().isEqualTo("interrupted: Stopped when ByteQuay closed");
+        assertThat(transcript(id)).last().isEqualTo("interrupted: Stopped when Shifting closed");
         assertThat(restarted.view(WORKSPACE, id).artifact().working()).isFalse();
     }
 
@@ -540,7 +540,7 @@ class TestArtifactService
         String id = artifacts.start(WORKSPACE, "Teach me position deletes").artifact().id();
         ArtifactView answered = waitUntilAnswered(id);
         String turn = lastTurn(id);
-        // As if ByteQuay closed while the turn was still answering.
+        // As if Shifting closed while the turn was still answering.
         store.save(answered.artifact().working(true, Instant.now()));
         // Conversation ids are UUIDs, as a task's are, since its events carry it as their task id.
         String cut = UUID.randomUUID().toString();
@@ -548,10 +548,10 @@ class TestArtifactService
 
         artifacts.settleInterrupted();
         assertThat(artifacts.view(WORKSPACE, id).artifact().working()).isFalse();
-        assertThat(transcript(id)).last().isEqualTo("interrupted: Stopped when ByteQuay closed");
+        assertThat(transcript(id)).last().isEqualTo("interrupted: Stopped when Shifting closed");
         assertThat(lastTurn(id)).isEqualTo(turn);
         assertThat(artifacts.view(WORKSPACE, cut).artifact().working()).isFalse();
-        assertThat(transcript(cut)).containsExactly("interrupted: Stopped when ByteQuay closed");
+        assertThat(transcript(cut)).containsExactly("interrupted: Stopped when Shifting closed");
 
         artifacts.deleteWorkspaceData(WORKSPACE);
         assertThat(artifacts.list(WORKSPACE)).isEmpty();

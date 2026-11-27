@@ -1,4 +1,4 @@
-# Releasing ByteQuay
+# Releasing Shifting
 
 This file documents how a release moves from a `git tag` to an
 installer on a user's Mac. It covers the release workflow, the
@@ -38,7 +38,7 @@ The app reads its own version from `frontend/package.json` through
 | every module `pom.xml` under `backend/`                   | parent `<version>`                      |
 
 The `shifting-codej.version` property in `backend/pom.xml` names the agent SDK release from Maven
-Central, which follows the Codex release it runs. A ByteQuay release leaves it alone.
+Central, which follows the Codex release it runs. A Shifting release leaves it alone.
 
 The poms change together from `backend/`:
 
@@ -53,7 +53,7 @@ The release workflow refuses a tag that differs from the version in
 `frontend/package.json`.
 
 The iPhone app has its own version. A phone and a Mac talk only when their
-`CompanionProtocol.version` (in `apple/Packages/ByteQuaySync`) matches, so
+`CompanionProtocol.version` (in `apple/Packages/ShiftingSync`) matches, so
 raise it only for a change an older device can't read. When you raise it,
 release the Mac first and the iPhone after it: Mac users update from the
 sidebar, while the App Store updates phones on its own schedule. Until both
@@ -117,10 +117,10 @@ opens silently no matter what.
 Verify the difference:
 
 ```bash
-xattr frontend/out/make/.../ByteQuay-0.1.0-arm64.dmg
+xattr frontend/out/make/.../Shifting-0.1.0-arm64.dmg
 # → (no output — locally built, no quarantine)
 
-xattr ~/Downloads/ByteQuay-0.1.0-arm64.dmg
+xattr ~/Downloads/Shifting-0.1.0-arm64.dmg
 # → com.apple.quarantine  (downloaded via browser)
 ```
 
@@ -130,8 +130,8 @@ build:
 
 ```bash
 xattr -w com.apple.quarantine "0181;0;Safari;" \
-  frontend/out/make/.../ByteQuay-0.1.0-arm64.dmg
-open frontend/out/make/.../ByteQuay-0.1.0-arm64.dmg
+  frontend/out/make/.../Shifting-0.1.0-arm64.dmg
+open frontend/out/make/.../Shifting-0.1.0-arm64.dmg
 ```
 
 ---
@@ -141,9 +141,9 @@ open frontend/out/make/.../ByteQuay-0.1.0-arm64.dmg
 | State                                  | First-launch dialog                                                                | Has an "Open" button? |
 |----------------------------------------|-----------------------------------------------------------------------------------|----------------------|
 | Locally built, no quarantine attribute | _nothing_ — opens silently                                                        | n/a                  |
-| Unsigned (0.5.5 and older releases)    | "ByteQuay can't be opened because the developer cannot be verified."              | ❌ no — must right-click → Open |
-| Signed but not notarized               | "macOS cannot verify ByteQuay is free of malware."                                | ✅ yes               |
-| Signed + notarized (0.5.6 and later)   | "ByteQuay is an app downloaded from the Internet. Are you sure you want to open it?" | ✅ yes               |
+| Unsigned (0.5.5 and older releases)    | "Shifting can't be opened because the developer cannot be verified."              | ❌ no — must right-click → Open |
+| Signed but not notarized               | "macOS cannot verify Shifting is free of malware."                                | ✅ yes               |
+| Signed + notarized (0.5.6 and later)   | "Shifting is an app downloaded from the Internet. Are you sure you want to open it?" | ✅ yes               |
 | App Store                              | _nothing_                                                                          | n/a                  |
 
 Signing a new release does not change files users downloaded before.
@@ -166,7 +166,7 @@ identifier and signing team the same across releases. Don't delete a
 published ZIP or its manifest while that release is the latest.
 
 The release after 0.5.6 changes the bundle identifier from
-`com.electron.bytequay` to `io.github.shifting-labs.bytequay`, so 0.5.6
+`com.electron.shifting` to `io.github.shifting-labs.shifting`, so 0.5.6
 can't update to it from the sidebar. Its release notes must ask people to
 download it once and to allow the microphone and notifications again;
 saved settings and credentials carry over.
@@ -201,4 +201,4 @@ that's just the owner. Once collaborators land, harden:
   so a tag push from a new collaborator pauses for review before
   spending macOS-runner minutes.
 
-Not needed for ByteQuay today. Bookmark for later.
+Not needed for Shifting today. Bookmark for later.

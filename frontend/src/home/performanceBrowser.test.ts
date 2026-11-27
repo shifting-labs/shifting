@@ -16,7 +16,7 @@ import { deadline, runBrowserFixture, type ScenarioResult } from '../fixtures/br
 
 it('resolves contribution popovers without duplicate reads', async () => {
   const results = await runBrowserFixture<ScenarioResult[]>({
-    prefix: 'bytequay-home-performance-', entry: 'src/home/fixtures/performanceBrowser.tsx', global: 'HomePerformanceTests',
+    prefix: 'shifting-home-performance-', entry: 'src/home/fixtures/performanceBrowser.tsx', global: 'HomePerformanceTests',
   });
   expect(results).toHaveLength(1);
   expect(results.filter(result => result.error !== undefined)).toEqual([]);

@@ -37,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ContextConfiguration(classes = SqlitePersistenceConfiguration.class)
 class TestUnmappedColumnCleanup
 {
-    private static final String DATABASE_PATH = Path.of(System.getProperty("java.io.tmpdir"), "bytequay-unmapped-column-" + UUID.randomUUID() + ".db").toString();
+    private static final String DATABASE_PATH = Path.of(System.getProperty("java.io.tmpdir"), "shifting-unmapped-column-" + UUID.randomUUID() + ".db").toString();
 
     @Autowired
     private SqliteRemoteSourceStore remoteSources;

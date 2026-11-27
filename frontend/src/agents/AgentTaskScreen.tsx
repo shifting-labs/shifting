@@ -921,7 +921,7 @@ export default function AgentTaskScreen({
     dispatch({ type: 'attachments/cleared' });
   };
 
-  /** One click, one publication: ByteQuay builds the request, starts the turn and owns the write. */
+  /** One click, one publication: Shifting builds the request, starts the turn and owns the write. */
   const steer = () => run(async () => {
     if (attachmentPendingRef.current || !canSteer(stateRef.current)) return;
     const message = state.composer.trim();
@@ -1475,10 +1475,10 @@ export default function AgentTaskScreen({
             : 'The current response will be interrupted and pending approvals declined.'}</p>
           <p>{confirmation.automation
             ? 'This stops the current automation and keeps the task open. Once shutdown is verified, you can send another message here. The stopped work is not retried automatically.'
-            : 'You can continue once ByteQuay confirms the agent has stopped.'}</p>
+            : 'You can continue once Shifting confirms the agent has stopped.'}</p>
         </> : <>
           <p>This ends the task. You won’t be able to send more messages here.</p>
-          <p>Your conversation and any uncommitted changes are kept. ByteQuay may remove a clean checkout, but keeps its branch.</p>
+          <p>Your conversation and any uncommitted changes are kept. Shifting may remove a clean checkout, but keeps its branch.</p>
         </>}
       </ConfirmDialog>
     )}

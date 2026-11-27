@@ -17,13 +17,13 @@ testBrowserScenarios([
   {
     name: 'preserves failed skill edits and serializes settings saves',
     expected: 3, timeout: 30_000,
-    fixture: { prefix: 'bytequay-settings-saves-', entry: 'src/settings/fixtures/settingsSavesBrowser.tsx', global: 'SettingsSavesTests' },
+    fixture: { prefix: 'shifting-settings-saves-', entry: 'src/settings/fixtures/settingsSavesBrowser.tsx', global: 'SettingsSavesTests' },
   },
   {
     name: 'starts and refreshes the Lab from Settings and the sidebar, and opens its tasks in their repository\'s task box',
     expected: 6, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-lab-settings-',
+      prefix: 'shifting-lab-settings-',
       entry: 'src/settings/fixtures/labSettingsBrowser.tsx',
       global: 'LabSettingsTests',
       styles: true,
@@ -35,7 +35,7 @@ testBrowserScenarios([
     name: 'saves and edits user skill scopes through the Settings controls in Chromium',
     expected: 2, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-skill-scopes-',
+      prefix: 'shifting-skill-scopes-',
       entry: 'src/settings/fixtures/skillScopesBrowser.tsx',
       global: 'SkillScopesTests',
     },
@@ -43,13 +43,13 @@ testBrowserScenarios([
   {
     name: 'lists the built-in rules, pastes, checks, saves, pauses, edits, activates and removes rules, shows their records and moves them down, through the Settings controls in Chromium',
     expected: 11, timeout: 30_000,
-    fixture: { prefix: 'bytequay-rules-', entry: 'src/settings/fixtures/rulesBrowser.tsx', global: 'RulesTests' },
+    fixture: { prefix: 'shifting-rules-', entry: 'src/settings/fixtures/rulesBrowser.tsx', global: 'RulesTests' },
   },
   {
     name: 'keeps workspace settings loaded when the picker is used in Chromium',
     expected: 7, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-workspace-picker-',
+      prefix: 'shifting-workspace-picker-',
       entry: 'src/settings/fixtures/workspacePickerBrowser.tsx',
       global: 'WorkspacePickerTests',
       styles: true,

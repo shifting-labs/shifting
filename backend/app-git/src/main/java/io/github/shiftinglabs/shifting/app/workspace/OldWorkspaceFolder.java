@@ -19,7 +19,7 @@ import java.util.Optional;
 import static java.util.Objects.requireNonNull;
 
 /**
- * A ByteQuay workspace folder that no workspace in the current database owns.
+ * A Shifting workspace folder that no workspace in the current database owns.
  *
  * @param id the folder's name, which is the workspace ID it was created for
  * @param path absolute folder path

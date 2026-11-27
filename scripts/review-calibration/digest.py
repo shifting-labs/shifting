@@ -19,7 +19,7 @@ DAYS = {"day": 1, "week": 7}
 BEFORE = 7  # days before a noted change that the days since it are compared with
 NOTED = 28  # days a noted change stays in the reports
 TOP = 8  # rows of "where the time went"; what lies below them is added up
-START, TOOLS = "at the start of a turn", "after ByteQuay tools"
+START, TOOLS = "at the start of a turn", "after Shifting tools"
 WHOLE, HOURS, MINUTES, SECONDS, SHARE, DOLLARS = "{:,.0f}".format, "{:.1f} h".format, "{:.1f} min".format, "{:.0f} s".format, "{:.0f}%".format, "${:,.2f}".format
 # The numbers of "what changed", in the order they are listed, each with how it is written.
 LISTED = {
@@ -30,7 +30,7 @@ LISTED = {
 }
 # More numbers a noted change is judged by. Like the typical turn and the three shares, none of them grows just because more work was done.
 PER_UNIT = {
-    "Model time after a ByteQuay tool call": SECONDS, "Model time at the start of a turn": SECONDS, "Long command minutes in an agent hour": MINUTES,
+    "Model time after a Shifting tool call": SECONDS, "Model time at the start of a turn": SECONDS, "Long command minutes in an agent hour": MINUTES,
     "Questions to you in an agent hour": "{:.1f}".format, "Typical tokens in a turn": charts.short, "Share of review runs asked again": SHARE,
 }
 WRITTEN = LISTED | PER_UNIT
@@ -73,7 +73,7 @@ def facts(shown, reviewed):
         "Rate limit notices": int(sum(times for what, times in noticed.items() if what.startswith("rate limit"))), "Retries": int(noticed.get("retry", 0)),
         "Tokens in": read, "From the cache": charts.share(float(tokens["cached input"].sum()), read) if read else None,
         "Tokens out": None if tokens.empty else float(tokens["output"].sum()), "Recorded cost": None if cost.empty else float(cost.sum()),
-        "Model time after a ByteQuay tool call": each(TOOLS), "Model time at the start of a turn": each(START),
+        "Model time after a Shifting tool call": each(TOOLS), "Model time at the start of a turn": each(START),
         "Long command minutes in an agent hour": an_hour(float(runs["seconds"].sum()) / 60), "Questions to you in an agent hour": an_hour(len(waits)),
         "Typical tokens in a turn": None if tokens.empty else float((tokens["fresh input"] + tokens["cached input"]).median()),
     }
@@ -107,7 +107,7 @@ def measures(shown, reviewed):
     made = {"Typical turn": ranges.median(turns["seconds"] / 60, turns["task"]),
             "Turns completed": ranges.ratio((ended["outcome"] == "completed").groupby(ended["task"]).sum(), ended.groupby("task").size(), 100),
             **{state: ranges.ratio(by_task(parts, parts["seconds"].where(parts["state"] == state, 0.0)), hours * 3600, 100) for state in charts.STATES},
-            "Model time after a ByteQuay tool call": model(TOOLS), "Model time at the start of a turn": model(START),
+            "Model time after a Shifting tool call": model(TOOLS), "Model time at the start of a turn": model(START),
             "Long command minutes in an agent hour": ranges.ratio(by_task(logged["runs"], logged["runs"]["seconds"] / 60), hours),
             "Questions to you in an agent hour": ranges.ratio(logged["waits"].groupby(logged["waits"]["turn"].map(turns["task"])).size(), hours),
             "Typical tokens in a turn": ranges.median(tokens["fresh input"] + tokens["cached input"], turns.loc[tokens.index, "task"]),
@@ -222,11 +222,11 @@ def models(turns, turns_before):
     """The lines of "models and effort": the settings with the most turns in these days."""
     rows, earlier = charts.settings_table(turns), {row["model and effort"]: row["turns"] for row in charts.settings_table(turns_before)}
     if not rows:
-        return ["ByteQuay's records hold no turn for these days."]
+        return ["Shifting's records hold no turn for these days."]
     return [*table(("", "Turns", "Turns before", "Typical turn", "Completed", "Typical tokens in"),
                    [(row["model and effort"], WHOLE(row["turns"]), WHOLE(earlier.get(row["model and effort"], 0)), MINUTES(row["typical minutes"]), SHARE(row["completed %"]),
                      "-" if row["typical tokens in"] is None else charts.short(row["typical tokens in"])) for row in rows[:5]]),
-            "", "This counts every turn ByteQuay recorded, with or without a log."]
+            "", "This counts every turn Shifting recorded, with or without a log."]
 
 
 def report(turn_table, review_table, noted, kind, ending=None, zone=None, commits=None):
@@ -280,14 +280,14 @@ def report(turn_table, review_table, noted, kind, ending=None, zone=None, commit
         head = ("", f"{BEFORE} days before ({activity.count(was['Turns'], 'turn')})",
                 f"{activity.count((last - one['day']).days + 1, 'day')} since ({activity.count(since['Turns'], 'turn')})", "Change", "Clear?")
         checks += [f"### {said(one['day'])}: {one['what']}", "", *table(head, rows), ""]
-    lines = [f"# ByteQuay lab report: {said(last) if first == last else f'{said(first)} to {said(last)}'} {last.year}", "",
+    lines = [f"# Shifting lab report: {said(last) if first == last else f'{said(first)} to {said(last)}'} {last.year}", "",
              f"Against the {'day' if kind == 'day' else f'{DAYS[kind]} days'} before. From the tables saved {saved_at:%Y-%m-%d %H:%M}. Days are in your own time zone.",
              *(line for note in notes for line in ("", note)),
              "", "## Worth a look", "", *(worse or ["Nothing got clearly worse, comparing the same models and efforts."]),
              "", "## What changed", "", *table(("", "Before", "These days", "Change"), compared(LISTED, before, now)),
              "", "## Why it moved", "", *explain.why(shown_before, shown, before, now, facts, WRITTEN),
              "", "## Better or worse", "", *table(("", "Before", "These days", "Change", "Clear?"), fair), "", CLEAR,
-             "", "## What changed in ByteQuay", "", *explain.changed(made["turns"], first, last, None if commits is None else commits(first, last)),
+             "", "## What changed in Shifting", "", *explain.changed(made["turns"], first, last, None if commits is None else commits(first, last)),
              "", "## Where the time went", "", *time_went(shown, shown_before),
              "", "## Models and effort", "", *models(shown["turns"], shown_before["turns"]),
              "", "## Changes you noted", "", *checks]

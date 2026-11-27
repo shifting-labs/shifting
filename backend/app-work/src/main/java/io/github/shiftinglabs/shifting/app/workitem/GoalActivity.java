@@ -17,7 +17,7 @@ import java.time.Instant;
 
 import static java.util.Objects.requireNonNull;
 
-/** The last change ByteQuay knows of on a goal item, such as "#30702 merged". */
+/** The last change Shifting knows of on a goal item, such as "#30702 merged". */
 public record GoalActivity(String text, Instant at)
 {
     public GoalActivity

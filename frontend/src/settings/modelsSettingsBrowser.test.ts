@@ -16,7 +16,7 @@ import { runBrowserFixture, deadline, type ScenarioResult } from '../fixtures/br
 
 it('renders saved models during refresh and discovers new choices in Chromium', async () => {
   const result = await runBrowserFixture<ScenarioResult[]>({
-    prefix: 'bytequay-model-settings-', entry: 'src/settings/fixtures/modelsSettingsBrowser.tsx', global: 'ModelSettingsTests',
+    prefix: 'shifting-model-settings-', entry: 'src/settings/fixtures/modelsSettingsBrowser.tsx', global: 'ModelSettingsTests',
     styles: true, charset: true, width: 1000, height: 900,
   });
   expect(result.filter(value => value.error)).toEqual([]);

@@ -102,7 +102,7 @@ public class IdeRuntimeService
     private volatile boolean closing;
 
     public IdeRuntimeService(ProcessSupervisor supervisor, LaunchIntentRecorder intents, LoginShellEnvironment loginShell, AgentProperties properties,
-            @Value("${bytequay.ide.home:}") String bundleHome, ObjectMapper mapper, Clock clock)
+            @Value("${shifting.ide.home:}") String bundleHome, ObjectMapper mapper, Clock clock)
     {
         this.supervisor = requireNonNull(supervisor, "supervisor is null");
         this.intents = requireNonNull(intents, "intents is null");
@@ -294,7 +294,7 @@ public class IdeRuntimeService
 
     private Live start(TaskWorktree worktree)
     {
-        checkState(!bundleHome.isBlank(), "The ByteQuay IDE bundle is missing; assemble it with scripts/ide-bundle.mjs");
+        checkState(!bundleHome.isBlank(), "The Shifting IDE bundle is missing; assemble it with scripts/ide-bundle.mjs");
         try {
             Path bundle = Path.of(bundleHome).toRealPath();
             JsonNode manifest = mapper.readTree(bundle.resolve("runtimeManifest.json").toFile());

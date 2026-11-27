@@ -55,12 +55,12 @@ describe('refLabel', () => {
 
 describe('linkRefs', () => {
   const targets = { 'pr:owner/repository#31402': target };
-  const link = (label: string) => `[${label}](https://bytequay.invalid/ref?r=${encodeURIComponent('pr:owner/repository#31402')})`;
+  const link = (label: string) => `[${label}](https://shifting.invalid/ref?r=${encodeURIComponent('pr:owner/repository#31402')})`;
 
   it('links refs with a target, written as links or bare', () => {
     expect(linkRefs('Review [#31402](pr:owner/repository#31402) first.', targets)).toBe(`Review ${link('#31402')} first.`);
     expect(linkRefs('Review pr:owner/repository#31402.', targets)).toBe(`Review ${link('#31402')}.`);
-    expect(refFromHref(`https://bytequay.invalid/ref?r=${encodeURIComponent('pr:owner/repository#31402')}`)).toBe('pr:owner/repository#31402');
+    expect(refFromHref(`https://shifting.invalid/ref?r=${encodeURIComponent('pr:owner/repository#31402')}`)).toBe('pr:owner/repository#31402');
     expect(refFromHref('https://github.com/owner/repository/pull/31402')).toBeNull();
   });
 

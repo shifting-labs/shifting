@@ -50,9 +50,9 @@ class TestRuleLineOwnership
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(10);
     private static final int MAXIMUM_OUTPUT = 2 * 1024 * 1024;
     private static final List<String> FETCH = ImmutableList.of("fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", URL,
-            "+refs/pull/7/head:refs/bytequay/rules/7/head", "+refs/heads/main:refs/bytequay/rules/7/base");
-    private static final List<String> HEAD_READ = ImmutableList.of("rev-parse", "refs/bytequay/rules/7/head");
-    private static final List<String> BASE_READ = ImmutableList.of("merge-base", "refs/bytequay/rules/7/base", HEAD);
+            "+refs/pull/7/head:refs/shifting/rules/7/head", "+refs/heads/main:refs/shifting/rules/7/base");
+    private static final List<String> HEAD_READ = ImmutableList.of("rev-parse", "refs/shifting/rules/7/head");
+    private static final List<String> BASE_READ = ImmutableList.of("merge-base", "refs/shifting/rules/7/base", HEAD);
     private static final List<String> BLAME_READ = ImmutableList.of("blame", "--line-porcelain", "--no-textconv", "--encoding=UTF-8", BASE, "--", "-source file.java");
     private static final List<DiffFile> FILES = ImmutableList.of(new DiffFile("-source file.java", "modified", 1, 1, "@@ -1 +1 @@\n-old\n+new\n"));
     private static final String BLAME = BASE + " 1 1 1\nauthor-mail <me@example.com>\n\told\n";

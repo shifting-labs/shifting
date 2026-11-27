@@ -8,7 +8,7 @@ Track completed work and remaining features in the
 
 ## Tools
 
-- Swift 6.1 or newer for `ByteQuaySync`, which pins Apple Swift Crypto 4.5.2
+- Swift 6.1 or newer for `ShiftingSync`, which pins Apple Swift Crypto 4.5.2
   for its six-digit pairing exchange.
 - SwiftFormat **0.64.6** for formatting; `swiftformat` and Apple's
   `swift-format` are different tools.
@@ -19,11 +19,11 @@ Track completed work and remaining features in the
 
 ## iPhone app
 
-Open `apple/ByteQuay.xcodeproj`, select the **ByteQuay** scheme and an iPhone
+Open `apple/Shifting.xcodeproj`, select the **Shifting** scheme and an iPhone
 simulator, and run. The target supports iOS 17 and later. Xcode automatically
-includes source files under `apple/ByteQuay` and tests under
-`apple/ByteQuayTests` and `apple/ByteQuayUITests`; no project generator is needed.
-The app icon reuses [the ByteQuay logo](../assets/logo.svg), exported as an
+includes source files under `apple/Shifting` and tests under
+`apple/ShiftingTests` and `apple/ShiftingUITests`; no project generator is needed.
+The app icon reuses [the Shifting logo](../assets/logo.svg), exported as an
 opaque 1024-pixel image with a full background so iOS applies its own icon mask.
 
 The app begins unpaired. Its explicit sample preview is for inspecting the
@@ -58,10 +58,10 @@ From the repository root, compile the app and its tests without signing:
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 xcodebuild build-for-testing \
-  -project apple/ByteQuay.xcodeproj -scheme ByteQuay \
+  -project apple/Shifting.xcodeproj -scheme Shifting \
   -configuration Debug -destination 'generic/platform=iOS Simulator' \
-  -derivedDataPath /tmp/bytequay-iphone-build \
-  CODE_SIGNING_ALLOWED=NO BYTEQUAY_CLOUDKIT_ENABLED=NO
+  -derivedDataPath /tmp/shifting-iphone-build \
+  CODE_SIGNING_ALLOWED=NO SHIFTING_CLOUDKIT_ENABLED=NO
 ```
 
 To execute tests, select an installed iPhone from `xcrun simctl list devices
@@ -69,10 +69,10 @@ available` and substitute its ID below:
 
 ```sh
 xcodebuild test \
-  -project apple/ByteQuay.xcodeproj -scheme ByteQuay \
+  -project apple/Shifting.xcodeproj -scheme Shifting \
   -destination 'platform=iOS Simulator,id=<simulator-id>' \
-  -derivedDataPath /tmp/bytequay-iphone-build \
-  CODE_SIGNING_ALLOWED=NO BYTEQUAY_CLOUDKIT_ENABLED=NO
+  -derivedDataPath /tmp/shifting-iphone-build \
+  CODE_SIGNING_ALLOWED=NO SHIFTING_CLOUDKIT_ENABLED=NO
 ```
 
 The `DEVELOPER_DIR` override selects full Xcode without changing the machine's
@@ -89,7 +89,7 @@ remain separate from simulator verification.
 1. Connect the iPhone by USB, unlock it, and accept **Trust This Computer**.
    In iPhone **Settings → Privacy & Security → Developer Mode**, enable the
    setting, restart, and confirm **Turn On** after unlocking.
-2. Open `apple/ByteQuay.xcodeproj` in Xcode, select the **ByteQuay** scheme and
+2. Open `apple/Shifting.xcodeproj` in Xcode, select the **Shifting** scheme and
    the connected iPhone, then run. Use the configured development team and
    automatic signing. Xcode must register this phone and obtain a profile that
    includes it; a generic device build may reuse a profile for other devices.
@@ -98,13 +98,13 @@ remain separate from simulator verification.
    Mac helper below.
 4. Start the desktop with `./dev.sh`. With `DEVELOPMENT_TEAM` in
    `apple/Local.xcconfig`, it builds this signed Debug helper itself; otherwise
-   set `BYTEQUAY_COMPANION_HELPER_APP` to a complete signed helper app. Restart an
+   set `SHIFTING_COMPANION_HELPER_APP` to a complete signed helper app. Restart an
    older desktop session after its tasks finish so it loads the current backend
    and helper.
 5. On the Mac, open **Settings → Personal → iPhone access**, enable access, and
    create a six-digit code. On the phone, open **Settings → Pair a Mac** and
    type the code on the keypad; if several Macs show codes, pick this one.
-   Approve the ByteQuay popup on the Mac. Repeat once for each Mac; later
+   Approve the Shifting popup on the Mac. Repeat once for each Mac; later
    connections need no code.
 6. Allow notifications when the phone asks, so a Mac's decisions, results, and
    stopped tasks reach it. Then open **Settings → GitHub** or **GitLab** and
@@ -119,15 +119,15 @@ renewal. TestFlight and Production CloudKit require separate distribution setup.
 ## Publish to the App Store
 
 Store users get the iPhone app from the App Store and the Mac helper inside
-each signed ByteQuay release (see `scripts/macos-release.md`). Both use the
+each signed Shifting release (see `scripts/macos-release.md`). Both use the
 Production iCloud environment; Debug builds stay on Development.
 
-1. In App Store Connect, create the app with bundle ID `io.github.shifting-labs.bytequay.iphone`
+1. In App Store Connect, create the app with bundle ID `io.github.shifting-labs.shifting.iphone`
    and fill it from [`AppStore/listing.md`](AppStore/listing.md): store text,
    review notes, App Privacy (**Data Not Collected**), and the screenshots.
 2. Sign manually, like the Mac releases. In the Apple Developer account,
    create an **Apple Distribution** certificate and an **App Store Connect**
-   profile for `io.github.shifting-labs.bytequay.iphone`. Store the
+   profile for `io.github.shifting-labs.shifting.iphone`. Store the
    certificate as a password-protected `.p12` in the secrets
    `APPLE_DISTRIBUTION_P12_BASE64` and `APPLE_DISTRIBUTION_P12_PASSWORD`, and
    the profile in `IPHONE_APP_STORE_PROFILE_BASE64`. The upload reuses the Mac
@@ -138,10 +138,10 @@ Production iCloud environment; Debug builds stay on Development.
 3. Deploy the Development CloudKit schema to Production before the first
    upload. Production can only gain fields, never lose them. Production needs
    these indexes, which Development already answers:
-   - `kind` queryable on `ByteQuayDocument`, for the pair screen and the
+   - `kind` queryable on `ShiftingDocument`, for the pair screen and the
      cleanup of views from an older source;
-   - `expiresAt` queryable and sortable on `ByteQuayDocument`,
-     `ByteQuayAlert`, `ByteQuayPresence` and `ByteQuayConnectionProbe`, for the
+   - `expiresAt` queryable and sortable on `ShiftingDocument`,
+     `ShiftingAlert`, `ShiftingPresence` and `ShiftingConnectionProbe`, for the
      expired-copy cleanup.
 4. Run **iPhone release → Run workflow** with a version such as `1.0.0`. It
    archives the Release build with that certificate and profile and uploads
@@ -149,14 +149,14 @@ Production iCloud environment; Debug builds stay on Development.
 
 ## Mac connection helper
 
-The **ByteQuayMacHelper** scheme builds a sandboxed macOS 14+ app-like helper
+The **ShiftingMacHelper** scheme builds a sandboxed macOS 14+ app-like helper
 with no window. It has a stable random installation ID and a P-256 signing key
 in the device Keychain. Electron owns its lifetime and talks to it over bounded
 stdin/stdout frames; the backend session secret never enters the helper.
 
 In the desktop app, **Settings → Personal → iPhone access** enables publication
 for this Mac. Create a six-digit code, choose the Mac on the phone, and enter
-the code. A native ByteQuay popup names the requesting iPhone and this Mac;
+the code. A native Shifting popup names the requesting iPhone and this Mac;
 approve it once to connect. The popup appears even outside Settings. **Not now**
 leaves the pending request in Settings until it expires. Pair each additional
 Mac separately; completed pairings reconnect without another code. Fingerprints are
@@ -179,7 +179,7 @@ notification checks are tracked in the checklist.
 To develop with CloudKit enabled, set `DEVELOPMENT_TEAM` in
 `apple/Local.xcconfig`; the desktop's build then signs the helper for that team
 with CloudKit on. Alternatively, build the signed helper as described below and
-launch the desktop with `BYTEQUAY_COMPANION_HELPER_APP` set to the absolute path
+launch the desktop with `SHIFTING_COMPANION_HELPER_APP` set to the absolute path
 of that `.app`; Forge copies the complete bundle and embedded profile without
 re-signing it. Without a team, a local build uses an unsigned, CloudKit-disabled
 helper. Development profiles are not accepted as release distribution signing.
@@ -188,12 +188,12 @@ To compile and test its local protocol without signing or contacting CloudKit:
 
 ```sh
 xcodebuild build \
-  -project apple/ByteQuay.xcodeproj -scheme ByteQuayMacHelper \
+  -project apple/Shifting.xcodeproj -scheme ShiftingMacHelper \
   -configuration Debug -destination 'platform=macOS' \
-  -derivedDataPath /tmp/bytequay-mac-helper-build \
-  CODE_SIGNING_ALLOWED=NO BYTEQUAY_CLOUDKIT_ENABLED=NO
+  -derivedDataPath /tmp/shifting-mac-helper-build \
+  CODE_SIGNING_ALLOWED=NO SHIFTING_CLOUDKIT_ENABLED=NO
 python3 apple/Config/verify-helper-protocol.py \
-  /tmp/bytequay-mac-helper-build/Build/Products/Debug/ByteQuayMacHelper.app
+  /tmp/shifting-mac-helper-build/Build/Products/Debug/ShiftingMacHelper.app
 python3 apple/Config/verify-helper-pairing.py
 ```
 
@@ -246,7 +246,7 @@ that window is over, and nothing checks with iPhone access off.
 
 While iPhone access is on and a phone is paired, the helper also serves a
 same-Wi-Fi link: TLS 1.3 accepted from the local network only, advertised as
-`_bytequay._tcp` under a random name whose TXT record holds only a short hash of
+`_shifting._tcp` under a random name whose TXT record holds only a short hash of
 the Mac's ID. Its TLS key and self-signed certificate live in the helper's
 Keychain and are removed when iPhone access is turned off. A new connection gets
 a challenge. The phone's hello, signed with its pairing key over that nonce,
@@ -266,7 +266,7 @@ A changed task snapshot goes to linked phones before its iCloud copy. Replies to
 `synchronize` and `linkInbox` say whether a phone is `linked`; while one is,
 Electron compares the local task snapshot every 3 seconds and syncs as soon as
 it changes, so a new decision reaches the phone without waiting for iCloud.
-On a signed build, `ByteQuayMacHelper --check-link` makes the link identity and
+On a signed build, `ShiftingMacHelper --check-link` makes the link identity and
 completes one TLS 1.3 round trip with it over loopback; an identity it made is
 removed again.
 
@@ -307,7 +307,7 @@ filtered by the kinds chosen in **Settings → Notifications**. The alert reads
 The app embeds two notification extensions: a service extension that adds the
 verdict, and a content extension for the long-press view and its answer. The
 app and the service extension share the App Group
-`group.io.github.shifting-labs.bytequay`, where the app keeps the paired Macs'
+`group.io.github.shifting-labs.shifting`, where the app keeps the paired Macs'
 public keys with complete file protection; the service extension also needs
 the CloudKit container. With automatic signing, Xcode registers the group and
 the `.notification-service` and `.notification-content` identifiers on the
@@ -322,10 +322,10 @@ iPhone behavior, and production export still require live verification.
 
 ## Signed CloudKit connection checks
 
-Both targets use `iCloud.io.github.shifting-labs.bytequay`, with the Development
+Both targets use `iCloud.io.github.shifting-labs.shifting`, with the Development
 environment in Debug and Production in Release. Select the same development
-team for both explicit app IDs: `io.github.shifting-labs.bytequay.iphone` and
-`io.github.shifting-labs.bytequay.companion-helper`. An Account Holder or Admin must associate
+team for both explicit app IDs: `io.github.shifting-labs.shifting.iphone` and
+`io.github.shifting-labs.shifting.companion-helper`. An Account Holder or Admin must associate
 both IDs with that container and enable the CloudKit capability; Xcode automatic
 signing can then obtain matching development profiles. Container registration
 is persistent, so confirm its identifier before creating it.
@@ -337,9 +337,9 @@ registration and obtains a matching profile:
 
 ```sh
 xcodebuild build \
-  -project apple/ByteQuay.xcodeproj -scheme ByteQuay \
+  -project apple/Shifting.xcodeproj -scheme Shifting \
   -configuration Debug -destination 'generic/platform=iOS' \
-  -derivedDataPath /tmp/bytequay-iphone-device \
+  -derivedDataPath /tmp/shifting-iphone-device \
   -allowProvisioningUpdates
 ```
 
@@ -352,11 +352,11 @@ Build the helper in Debug with signing enabled and a valid profile, then run:
 
 ```sh
 xcodebuild build \
-  -project apple/ByteQuay.xcodeproj -scheme ByteQuayMacHelper \
+  -project apple/Shifting.xcodeproj -scheme ShiftingMacHelper \
   -configuration Debug -destination 'platform=macOS' \
-  -derivedDataPath /tmp/bytequay-mac-helper-signed \
+  -derivedDataPath /tmp/shifting-mac-helper-signed \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration
-/tmp/bytequay-mac-helper-signed/Build/Products/Debug/ByteQuayMacHelper.app/Contents/MacOS/ByteQuayMacHelper --check-cloudkit
+/tmp/shifting-mac-helper-signed/Build/Products/Debug/ShiftingMacHelper.app/Contents/MacOS/ShiftingMacHelper --check-cloudkit
 ```
 
 The check requires an iCloud account on the running device. It writes, reads,
@@ -369,7 +369,7 @@ cross-device command delivery.
 A simulator has its own iCloud sign-in in the simulated Settings app. Signing
 into Xcode or CloudKit Console does not sign that device in. For a manual
 simulator connection check, build with signing enabled and the default
-`BYTEQUAY_CLOUDKIT_ENABLED=YES`; keep automated tests on the disabled flag.
+`SHIFTING_CLOUDKIT_ENABLED=YES`; keep automated tests on the disabled flag.
 
 The synthetic record expires after 24 hours, but CloudKit does not remove it
 automatically; an interrupted check leaves it for the cleanup sweep. Each Mac
@@ -396,7 +396,7 @@ and beyond the request's replay window. Assistant replies and outstanding action
 are protected independently of successful message dispatch.
 
 If a validly signed helper reports a container configuration failure, inspect
-its `io.github.shifting-labs.bytequay.companion` / `CloudKitConnection` unified log category. It logs
+its `io.github.shifting-labs.shifting.companion` / `CloudKitConnection` unified log category. It logs
 only CloudKit's numeric error code, never server payloads or record identities.
 For `badContainer` (code 5), verify the container and team in CloudKit Console;
 an embedded provisioning profile alone does not establish service availability.
@@ -407,7 +407,7 @@ as a possible cause even when the portal assignment is correct. Restart the
 test app after registration; a continuing failure needs service-side diagnosis,
 not broader entitlements or another iCloud sign-in.
 
-Unsigned builds must use `BYTEQUAY_CLOUDKIT_ENABLED=NO`, as the commands and CI
+Unsigned builds must use `SHIFTING_CLOUDKIT_ENABLED=NO`, as the commands and CI
 do above. The flag prevents constructing CloudKit without the required signed
 entitlements. Adding entitlement text alone does not grant access. Release
 distribution additionally needs production schema deployment, matching
@@ -419,7 +419,7 @@ From the repository root:
 
 ```sh
 swiftformat apple --config apple/.swiftformat --lint
-swift test --package-path apple/Packages/ByteQuaySync
+swift test --package-path apple/Packages/ShiftingSync
 ```
 
 Format changed files before the lint check:
@@ -432,9 +432,9 @@ CI builds the pinned formatter source and runs these checks on macOS. To build
 the same formatter without installing a global tool:
 
 ```sh
-git clone --depth 1 --branch 0.64.6 https://github.com/nicklockwood/SwiftFormat.git /tmp/bytequay-swiftformat-0.64.6
-swift build --package-path /tmp/bytequay-swiftformat-0.64.6 -c release --product swiftformat
-/tmp/bytequay-swiftformat-0.64.6/.build/release/swiftformat apple --config apple/.swiftformat --lint
+git clone --depth 1 --branch 0.64.6 https://github.com/nicklockwood/SwiftFormat.git /tmp/shifting-swiftformat-0.64.6
+swift build --package-path /tmp/shifting-swiftformat-0.64.6 -c release --product swiftformat
+/tmp/shifting-swiftformat-0.64.6/.build/release/swiftformat apple --config apple/.swiftformat --lint
 ```
 
 ## What these checks establish

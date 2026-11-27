@@ -30,7 +30,7 @@ it('matches command prefixes on their own lines without altering prose, argument
 
 it('completes PR commands with the latest full SHA in both comment composers in Chromium', async () => {
   expect(await runBrowserFixture<string>({
-    prefix: 'bytequay-pr-command-', entry: 'src/pulls/fixtures/prCommentCommandBrowser.tsx', global: 'PrCommandTests',
+    prefix: 'shifting-pr-command-', entry: 'src/pulls/fixtures/prCommentCommandBrowser.tsx', global: 'PrCommandTests',
     styles: true, charset: true,
   })).toBe('PR command completion passed');
 }, deadline(40_000));

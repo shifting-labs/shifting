@@ -125,8 +125,8 @@ class TestContextSpecCheckService
             Predicate<AgentEventEnvelope> matches = call.getArgument(1);
             return Lists.reverse(events).stream().filter(matches).findFirst();
         });
-        TaskWorktree tree = new TaskWorktree(TASK, WORKSPACE, new RepositoryIdentity("owner", "repository"), Path.of("/tmp/bytequay-context", TASK.toString()),
-                "bytequay/task/" + TASK, SHA);
+        TaskWorktree tree = new TaskWorktree(TASK, WORKSPACE, new RepositoryIdentity("owner", "repository"), Path.of("/tmp/shifting-context", TASK.toString()),
+                "shifting/task/" + TASK, SHA);
         when(tasks.find(TASK)).thenReturn(Optional.of(created(TASK, false, "Check owner/repository", TitleSource.USER, AgentLaneId.CODEX_CLI, tree,
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW)));
         when(worktrees.ownedCheckout(tree)).thenReturn(worktree);
@@ -135,7 +135,7 @@ class TestContextSpecCheckService
     @Test
     void aCheckStartsFromADirectoryOnTheMonitoredBranchHeadAndKeepsItsEarlierFindings()
     {
-        Path repository = Path.of("/tmp/bytequay-repository");
+        Path repository = Path.of("/tmp/shifting-repository");
         when(workspaces.requireReadyRepository(WORKSPACE)).thenReturn(new WorkspaceRepositoryContext(WORKSPACE, repository, 1, REPO, OptionalLong.empty(), REPO,
                 "origin", "origin", "main", ImmutableList.of()));
         when(builds.baseline(WORKSPACE)).thenReturn(Optional.of(new ContextBaseline("main", SHA)));
@@ -578,7 +578,7 @@ class TestContextSpecCheckService
                 1,
                 REPO,
                 SHA,
-                "bytequay/check",
+                "shifting/check",
                 "codex",
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO),
                 NOW,

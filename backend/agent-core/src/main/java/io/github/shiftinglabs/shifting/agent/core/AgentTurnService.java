@@ -119,7 +119,7 @@ public interface AgentTurnService
      * <p>The delivery row and the user-message event are durable before the one send attempt.
      * Refused when the provider does not steer or the named turn is not the task's running turn.
      * A repeated idempotency key returns the durable delivery. A send that got no answer is
-     * {@code UNKNOWN} and is never retried by ByteQuay, because the provider has no key that would
+     * {@code UNKNOWN} and is never retried by Shifting, because the provider has no key that would
      * let it drop a duplicate.
      *
      * @param command turn, text, attachments, and idempotency key

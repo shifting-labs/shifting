@@ -128,8 +128,8 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.MOCK,
         properties = {
-                "bytequay.ci-autofix.monitor-initial-delay=PT1H",
-                "bytequay.agent.desktop-session-token=" + CiAutofixE2eHarness.SESSION,
+                "shifting.ci-autofix.monitor-initial-delay=PT1H",
+                "shifting.agent.desktop-session-token=" + CiAutofixE2eHarness.SESSION,
                 "logging.level.io.github.shiftinglabs.shifting.app.ci.CiAutofixService=OFF"
         })
 @AutoConfigureMockMvc
@@ -137,9 +137,9 @@ import static org.mockito.Mockito.when;
 @Execution(ExecutionMode.SAME_THREAD)
 class TestCiAutofixEndToEnd
 {
-    private static final String DATABASE_PATH = Path.of(System.getProperty("java.io.tmpdir"), "bytequay-ci-e2e-" + UUID.randomUUID() + ".db").toString();
-    private static final String RUNTIME_PATH = Path.of(System.getProperty("java.io.tmpdir"), "bytequay-ci-e2e-runtime-" + UUID.randomUUID()).toString();
-    private static final String WORKSPACE_PATH = Path.of(System.getProperty("java.io.tmpdir"), "bytequay-ci-e2e-workspaces-" + UUID.randomUUID()).toString();
+    private static final String DATABASE_PATH = Path.of(System.getProperty("java.io.tmpdir"), "shifting-ci-e2e-" + UUID.randomUUID() + ".db").toString();
+    private static final String RUNTIME_PATH = Path.of(System.getProperty("java.io.tmpdir"), "shifting-ci-e2e-runtime-" + UUID.randomUUID()).toString();
+    private static final String WORKSPACE_PATH = Path.of(System.getProperty("java.io.tmpdir"), "shifting-ci-e2e-workspaces-" + UUID.randomUUID()).toString();
 
     @Autowired
     private MockMvc mvc;
@@ -226,8 +226,8 @@ class TestCiAutofixEndToEnd
     {
         registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + DATABASE_PATH + "?foreign_keys=ON");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
-        registry.add("bytequay.agent.runtime-root", () -> RUNTIME_PATH);
-        registry.add("bytequay.workspace.root", () -> WORKSPACE_PATH);
+        registry.add("shifting.agent.runtime-root", () -> RUNTIME_PATH);
+        registry.add("shifting.workspace.root", () -> WORKSPACE_PATH);
     }
 
     @BeforeEach
@@ -288,7 +288,7 @@ class TestCiAutofixEndToEnd
         TaskId sourceTaskId = TaskId.random();
         AgentTask source = tasks.createInteractive(new CreateInteractiveAgentTaskCommand(
                 sourceTaskId, fixture.workspaceId(), ScriptedAgent.LANE, RepositoryIdentity.valueOf(pr.repoFullName()), repository.baseSha(),
-                "author/bytequay/implement-the-requested-change-" + sourceTaskId.toString().substring(0, 8),
+                "author/shifting/implement-the-requested-change-" + sourceTaskId.toString().substring(0, 8),
                 "Implement the requested change", AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO).withDevelopmentAutomation(automation),
                 "development-e2e", Optional.empty(), false));
         Path sourceWorktree = source.taskWorktree().orElseThrow().canonicalWorktree();
@@ -433,7 +433,7 @@ class TestCiAutofixEndToEnd
         AgentTask task = tasks.get(TaskId.valueOf(run.agentTaskId().orElseThrow()));
         assertThat(task.taskWorktree()).hasValueSatisfying(worktree -> {
             assertThat(worktree.canonicalWorktree()).isNotEqualTo(fixture.repository().worktree());
-            assertThat(worktree.generatedBranch()).startsWith("author/bytequay/ci-autofix-");
+            assertThat(worktree.generatedBranch()).startsWith("author/shifting/ci-autofix-");
             assertThat(worktree.startCommit()).isEqualTo(fixture.repository().initialHeadSha());
             assertThat(started.response().required("generatedLocalBranch").textValue())
                     .isEqualTo(worktree.generatedBranch());
@@ -886,7 +886,7 @@ class TestCiAutofixEndToEnd
     void identifiesUnscriptedGitHubAndAgentCalls()
             throws Exception
     {
-        PullRequestRef unknown = PullRequestRef.of("bytequay", "unknown", 91);
+        PullRequestRef unknown = PullRequestRef.of("shifting", "unknown", 91);
         HostingInstance instance = new HostingInstance(1, GITHUB_SERVER.provider(), GITHUB_SERVER.webBaseUrl(), GITHUB_SERVER.apiBaseUrl());
         URI url = URI.create("https://github.com/" + unknown.repoFullName());
         HostingTarget target = new HostingTarget(new HostingAccess(instance, "test-token"),

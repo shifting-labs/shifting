@@ -53,7 +53,7 @@ const finding = question('finding', null, current, base.findings[0].id);
 const older = question('older', `${original.id}:purpose`, original);
 const limitations = question('limitations', `${original.id}:limitations`, original);
 const review = { ...base, state: 'CLOSED' as const, runs: [original, current], latestCompletedRunId: current.id,
-  observedHeadSha: current.headSha, byteQuayTurnIds: current.turnIds, messages: [purpose, reply, commit, finding, older, limitations],
+  observedHeadSha: current.headSha, shiftingTurnIds: current.turnIds, messages: [purpose, reply, commit, finding, older, limitations],
   findings: [{ ...base.findings[0], runId: current.id, state: 'RESOLVED' as const, validatedHeadSha: current.headSha }],
 };
 const local: LocalReviewThreadDto = {

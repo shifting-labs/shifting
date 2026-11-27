@@ -72,8 +72,8 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 class TestAgentMaintenance
 {
     private static final Instant NOW = Instant.parse("2026-08-16T00:00:00Z");
-    private static final Path WORKTREE = Path.of("/tmp/bytequay-recovery-worktree");
-    private static final RepositoryIdentity REPOSITORY = new RepositoryIdentity("bytequay", "sample");
+    private static final Path WORKTREE = Path.of("/tmp/shifting-recovery-worktree");
+    private static final RepositoryIdentity REPOSITORY = new RepositoryIdentity("shifting", "sample");
 
     private final InMemoryAgentStores stores = new InMemoryAgentStores();
     private final AgentApprovalService approvals = mock(AgentApprovalService.class, invocation -> {
@@ -583,7 +583,7 @@ class TestAgentMaintenance
                 "workspace-a",
                 REPOSITORY,
                 WORKTREE.resolve(taskId.toString()),
-                "bytequay/task/" + taskId,
+                "shifting/task/" + taskId,
                 "0123456789012345678901234567890123456789");
         return created(taskId, true, "Archive test", TitleSource.USER, AgentLaneId.CODEX_CLI, worktree, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
     }
@@ -600,7 +600,7 @@ class TestAgentMaintenance
                 "workspace-a",
                 REPOSITORY,
                 WORKTREE.resolve(taskId.toString()),
-                "bytequay/task/" + taskId,
+                "shifting/task/" + taskId,
                 "0123456789012345678901234567890123456789");
         return created(taskId, false, "Recovery test", TitleSource.USER, AgentLaneId.CODEX_CLI, worktree, AgentTaskDefaults.forPermission(permissionPolicy), NOW);
     }

@@ -846,7 +846,7 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
             onCancel={() => setBackport(null)}
           >
             <p>
-              ByteQuay cherry-picks it into each repository you keep, opens a pull request there, and repairs CI as usual.
+              Shifting cherry-picks it into each repository you keep, opens a pull request there, and repairs CI as usual.
               Each step starts after the pull request it copies from merges; nothing is merged for you.
             </p>
             <ul className="cmt-backport-route">

@@ -18,7 +18,7 @@ testBrowserScenarios([
     name: 'starts issue development through the existing composer and retains source navigation in Chromium',
     expected: 9, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-issue-development-',
+      prefix: 'shifting-issue-development-',
       entry: 'src/workspaces/fixtures/issueDevelopmentBrowser.tsx',
       global: 'IssueDevelopmentTests',
       styles: true,
@@ -45,13 +45,13 @@ testBrowserScenarios([
   {
     name: 'keeps recently opened task pages and refreshes them when shown again in Chromium',
     expected: 4, timeout: 30_000,
-    fixture: { prefix: 'bytequay-task-switch-', entry: 'src/workspaces/fixtures/taskSwitchBrowser.tsx', global: 'TaskSwitchTests', styles: true },
+    fixture: { prefix: 'shifting-task-switch-', entry: 'src/workspaces/fixtures/taskSwitchBrowser.tsx', global: 'TaskSwitchTests', styles: true },
   },
   {
     name: 'filters loaded issues, keeps a closed issue in view and zooms a named issue in Chromium',
     expected: 8, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-issues-screen-',
+      prefix: 'shifting-issues-screen-',
       entry: 'src/workspaces/fixtures/issuesScreenBrowser.tsx',
       global: 'IssuesScreenTests',
       styles: true,
@@ -60,7 +60,7 @@ testBrowserScenarios([
   {
     name: 'edits workspace relationships and opens related views within the current workspace',
     expected: 2, timeout: 120_000,
-    fixture: { prefix: 'bytequay-related-',
+    fixture: { prefix: 'shifting-related-',
       entry: 'src/workspaces/fixtures/relatedWorkspacesBrowser.tsx', global: 'RelatedWorkspacesTests', styles: true, charset: true,
       width: 1100, height: 850,
       setup: "window.webContents.on('console-message', event => { if (event.level === 'error') console.error(event.message); });" },

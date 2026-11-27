@@ -17,7 +17,7 @@ import { runBrowserFixture, deadline, type ScenarioResult } from '../fixtures/br
 
 it('opens saved review requests in the matching Summary card in the real PR workspace', async () => {
   const results = await runBrowserFixture<ScenarioResult[]>({
-    prefix: 'bytequay-review-navigation-',
+    prefix: 'shifting-review-navigation-',
     entry: 'src/pulls/agent-review/fixtures/reviewRequestNavigationBrowser.tsx',
     global: 'ReviewNavigationTests',
     styles: true,

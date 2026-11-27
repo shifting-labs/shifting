@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Watch what ByteQuay takes from this Mac: for each part of the app its memory, CPU, threads, open files and processes,
+"""Watch what Shifting takes from this Mac: for each part of the app its memory, CPU, threads, open files and processes,
 the agent turns and tasks it has open, and the disk its data fills and who holds it. `--sample` keeps the numbers in the
 lab's folder, and the Resources page of the dashboard shows them live and over time. Run with no option, it prints how the
 parts stand now."""
@@ -31,12 +31,12 @@ import psutil
 import batch
 import saved
 
-APP_DATA = Path.home() / "Library/Application Support/ByteQuay"
-DATABASE = APP_DATA / "bytequay-055.db"
+APP_DATA = Path.home() / "Library/Application Support/Shifting"
+DATABASE = APP_DATA / "shifting.db"
 # The workspaces left the app's data, as a space in a checkout's path breaks tests; they count as its `workspaces` folder.
-WORKSPACES = Path.home() / ".bytequay/workspaces"
+WORKSPACES = Path.home() / ".shifting/workspaces"
 STORE = "monitor.db"
-AGENT = "com.bytequay.lab.monitor"
+AGENT = "io.github.shifting-labs.shifting.lab.monitor"
 _session = None
 _session_lock = threading.Lock()
 EVERY = 15  # seconds between two samples; listing every process on the Mac is most of a sample's cost
@@ -62,7 +62,7 @@ IDLE_AFTER = 7 * 86400  # seconds an open task goes unchanged before it counts a
 # worktrees, and the repository clones of the layout before workspaces, which nothing reads since the workspaces came.
 CODE_INDEX = {"codegraph", "codegraph-home", "codegraph.head", "codegraph-baselines"}
 RETIRED_FOLDERS = {"new-flow-worktrees", "repos"}
-COPIES_NAMED = ("database-backup", "backup-before", "bytequay.db", "bytequay-1.0.db")  # copies made before past changes, and the database's old names
+COPIES_NAMED = ("database-backup", "backup-before")  # copies made before past changes
 # Besides tasks, the operations whose rows name a worktree folder; such a worktree is the app's own while the row is there.
 # (A CI fix's worktree column holds the id of its workspace.) A test checks that no other table names a worktree.
 WORKTREES = ("branch_rebase", "cherry_pick_execution")
@@ -81,10 +81,10 @@ CREATE INDEX IF NOT EXISTS heap_at ON heap (at);
 
 
 def is_app(program, arguments):
-    """The app itself: the packaged ByteQuay, or Electron started from a ByteQuay checkout. A browser test's Electron runs a
+    """The app itself: the packaged Shifting, or Electron started from a Shifting checkout. A browser test's Electron runs a
     script of its own, never "."."""
-    return program.endswith("/ByteQuay.app/Contents/MacOS/ByteQuay") or (
-        "/bytequay/" in program.lower() and program.endswith("/Electron.app/Contents/MacOS/Electron") and arguments[1:] == ["."])
+    return program.endswith("/Shifting.app/Contents/MacOS/Shifting") or (
+        "/shifting/" in program.lower() and program.endswith("/Electron.app/Contents/MacOS/Electron") and arguments[1:] == ["."])
 
 
 def is_backend(arguments):
@@ -92,7 +92,7 @@ def is_backend(arguments):
 
 
 def kind(program, arguments):
-    """The part of a process that ByteQuay started."""
+    """The part of a process that Shifting started."""
     flag = next((word for word in arguments if word.startswith("--type=")), None)
     if flag or "crashpad" in Path(program).name:
         return {"--type=renderer": "window", "--type=gpu-process": "gpu"}.get(flag, "helpers")
@@ -102,7 +102,7 @@ def kind(program, arguments):
 
 
 def assign(parents, programs, remembered=()):
-    """{pid: part} for every process of ByteQuay: the app and its helpers, the backend, and all that they started.
+    """{pid: part} for every process of Shifting: the app and its helpers, the backend, and all that they started.
     `parents` maps every pid to its parent's, `programs` every pid to its program and arguments. Previously observed
     descendants whose identities are still alive stay visible after losing their parent, together with their children."""
     children = defaultdict(list)
@@ -170,7 +170,7 @@ def weigh(folder, now, pid, java):
 
 
 def records(path):
-    """How many agent turns ByteQuay has running, its open tasks and the inputs waiting in their queues, read without
+    """How many agent turns Shifting has running, its open tasks and the inputs waiting in their queues, read without
     writing. None for each when the database cannot be read."""
     try:
         with contextlib.closing(sqlite3.connect(f"file:{quote(str(path))}?mode=ro", uri=True, timeout=1)) as connection:
@@ -183,7 +183,7 @@ def records(path):
 
 class Watch:
     """What the sampler remembers from one sample to the next: the program of every process it has seen, read again only
-    when it changes, and the processes of ByteQuay, whose CPU is counted between two samples."""
+    when it changes, and the processes of Shifting, whose CPU is counted between two samples."""
 
     def __init__(self, database=DATABASE):
         self.database, self.programs, self.counted = database, {}, {}
@@ -216,7 +216,7 @@ class Watch:
         return made
 
     def sample(self):
-        """The numbers of every part, of the machine, and of ByteQuay's records at one moment. CPU is in cores: 1.0 is one
+        """The numbers of every part, of the machine, and of Shifting's records at one moment. CPU is in cores: 1.0 is one
         core kept busy since the sample before."""
         made, totals = self.parts(), {part: dict.fromkeys(AMOUNTS, 0.0) for part in PARTS}
         for pid, part in made.items():
@@ -280,7 +280,7 @@ def previous_databases(data, current):
         backup = entry.name.startswith(("database-backup", "backup-before"))
         if backup and entry.is_dir():
             yield from (file for file in entry.iterdir() if file.suffix == ".db" and file != current)
-        elif entry != current and entry.suffix == ".db" and (backup or re.fullmatch(r"bytequay(?:-[0-9.]+)?\.db", entry.name)):
+        elif entry != current and entry.suffix == ".db" and (backup or re.fullmatch(r"shifting(?:-[0-9.]+)?\.db", entry.name)):
             yield entry
 
 

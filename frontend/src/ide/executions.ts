@@ -37,7 +37,7 @@ type Live = {
   sending: boolean; finishing: boolean; terminals: Set<ITerminalInstance>; logs: Map<ITaskRawOutput, { offset: number; decoder: TextDecoder }>;
 };
 
-/** The persistent IDE owns discovery; each explicit execution owns one existing ByteQuay LOCAL_RUN claim. */
+/** The persistent IDE owns discovery; each explicit execution owns one existing Shifting LOCAL_RUN claim. */
 export async function coordinateExecutions(api: typeof vscode, root: string, authority: string) {
   const tests = await getService(ITestService);
   const results = await getService(ITestResultService);

@@ -85,7 +85,7 @@ async function sharedRequests(workspace: WorkspaceDto) {
     await until(() => view.host.textContent?.includes('Server offline') === true, 'Refresh failure was not shown');
     button('Copy error details', element('.pulls-sync-error', view.host)).click();
     await until(() => copied.length === 1, 'Request list error could not be copied');
-    assert(copied[0].startsWith('ByteQuay 0.5.3\n\n') && copied[0].endsWith(failure), 'Request list lost diagnostic context');
+    assert(copied[0].startsWith('Shifting 0.5.3\n\n') && copied[0].endsWith(failure), 'Request list lost diagnostic context');
     assert(view.host.textContent?.includes('Shared request') === true, 'Failed refresh discarded saved rows');
     failSync = false; button('Sync pull requests', view.host).click();
     await until(() => view.host.textContent?.includes('Refreshed request') === true, 'Refresh did not reload the shared cache');

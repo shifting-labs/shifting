@@ -90,7 +90,7 @@ class TestAgentTaskListQueries
     private AgentTask task(String title, Instant now)
     {
         TaskId id = TaskId.random();
-        TaskWorktree tree = new TaskWorktree(id, workspaceId, RepositoryIdentity.valueOf(REPOSITORY), repository.resolve(id.toString()), "bytequay/task/" + id, "a".repeat(40));
+        TaskWorktree tree = new TaskWorktree(id, workspaceId, RepositoryIdentity.valueOf(REPOSITORY), repository.resolve(id.toString()), "shifting/task/" + id, "a".repeat(40));
         return AgentTask.created(id, true, Optional.empty(), title, TitleSource.USER, AgentLaneId.CODEX_CLI, tree,
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), now);
     }
@@ -134,7 +134,7 @@ class TestAgentTaskListQueries
 
     private CiAutofixRun finishedCi(AgentTask task, CiAutofixRunId runId, Instant created)
     {
-        RepoRef repo = RepoRef.of("bytequay", "agent-e2e");
+        RepoRef repo = RepoRef.of("shifting", "agent-e2e");
         String head = "b".repeat(40);
         var scope = new CiAutofixRun.Scope(new PullRequestRef(repo.owner(), repo.repo(), 2), repo, workspaceId, repo, "author",
                 "branch-" + runId, "main", "codex", Optional.of(task.id().toString()));

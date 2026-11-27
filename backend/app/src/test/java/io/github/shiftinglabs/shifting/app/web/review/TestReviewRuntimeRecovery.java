@@ -201,7 +201,7 @@ class TestReviewRuntimeRecovery
         AgentReviewProjection original = projection(ImmutableList.of(run), ImmutableList.of(finding));
         AgentReviewProjection projection = new AgentReviewProjection(original.review(), original.runs(), original.findings(), original.messages(), original.task(),
                 Optional.of(new AgentReviewProjection.TurnView("turn-1", "RUNNING", Optional.of(NOW), Optional.empty())), original.queuedInputIds(), original.queuePause(),
-                original.pendingApprovals(), original.byteQuayTurnIds(), original.draft(), original.pullRequest(), Optional.of(new AgentReviewProjection.WorktreeSyncView(
+                original.pendingApprovals(), original.shiftingTurnIds(), original.draft(), original.pullRequest(), Optional.of(new AgentReviewProjection.WorktreeSyncView(
                         AgentReviewProjection.WorktreeSyncView.State.BLOCKED, Optional.of("head"), Optional.of("next"), true, Optional.of("Local edits"))));
         JsonNode json = mapper.readTree(mapper.writeValueAsString(ReviewHttpModels.review(projection)));
 

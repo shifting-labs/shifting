@@ -251,7 +251,7 @@ public class WorkspaceDeletionService
 
     private static WorkspaceException unsafeDirectory()
     {
-        return WorkspaceException.invalidRepository("Workspace files or worktrees could not be verified as ByteQuay-owned. They were preserved.");
+        return WorkspaceException.invalidRepository("Workspace files or worktrees could not be verified as Shifting-owned. They were preserved.");
     }
 
     private static WorkspaceException deletionFailed()

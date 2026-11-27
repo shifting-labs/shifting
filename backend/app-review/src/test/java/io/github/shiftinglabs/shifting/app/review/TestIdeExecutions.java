@@ -78,7 +78,7 @@ class TestIdeExecutions
         AgentTask task = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
         when(task.id()).thenReturn(taskId);
         TaskWorktree worktree = new TaskWorktree(taskId, "workspace", RepositoryIdentity.valueOf("acme/project"), directory.resolve(taskId.toString()),
-                "bytequay/task/" + taskId, "a".repeat(40));
+                "shifting/task/" + taskId, "a".repeat(40));
         when(code.mutableTask(host)).thenReturn(task);
         when(code.ideWorktree(host)).thenReturn(worktree);
         when(code.workingCopySource(worktree.canonicalWorktree())).thenReturn(new WorkingCopySource("a".repeat(40), ImmutableList.of("main.go"), "fingerprint"));

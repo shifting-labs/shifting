@@ -76,7 +76,7 @@ public class McpOAuth
         var challenge = send(HttpRequest.newBuilder(resource).timeout(TIMEOUT).header("Accept", "application/json, text/event-stream").header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString("""
                         {"jsonrpc":"2.0","id":1,"method":"initialize","params":{
-                          "protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"ByteQuay","version":"1"}}}
+                          "protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"Shifting","version":"1"}}}
                         """)).build(),
                 BodyHandlers.ofInputStream());
         try (var ignored = challenge.body()) {
@@ -184,11 +184,11 @@ public class McpOAuth
                         if (!login.closed.get()) {
                             onCredential.accept(write(tokens));
                         }
-                        reply(exchange, 200, "Sign-in complete. You can return to ByteQuay.");
+                        reply(exchange, 200, "Sign-in complete. You can return to Shifting.");
                     }
                     catch (RuntimeException failure) {
                         login.error = failure instanceof McpAuthenticationException || failure instanceof McpUnavailableException ? failure.getMessage() : "Could not finish the MCP sign-in";
-                        reply(exchange, 400, "Sign-in failed. Return to ByteQuay for details.");
+                        reply(exchange, 400, "Sign-in failed. Return to Shifting for details.");
                     }
                     finally {
                         login.close();
@@ -214,7 +214,7 @@ public class McpOAuth
         if (register == null) {
             throw failed("This authorization server requires a registered OAuth client ID. Add it in MCP settings");
         }
-        var body = ImmutableMap.of("client_name", "ByteQuay", "redirect_uris", ImmutableList.of(redirect.toString()), "token_endpoint_auth_method", "none",
+        var body = ImmutableMap.of("client_name", "Shifting", "redirect_uris", ImmutableList.of(redirect.toString()), "token_endpoint_auth_method", "none",
                 "grant_types", ImmutableList.of("authorization_code", "refresh_token"), "response_types", ImmutableList.of("code"));
         var response = post(discovered(server, register), "application/json", write(body), Registered.class);
         if (response.id() == null || response.id().isBlank()) {

@@ -113,7 +113,7 @@ public class DevelopmentBranchService
             String branch = fullName(task, suffix);
             agentNamed.add(taskId);
             proposed.put(taskId, branch);
-            return "Recorded proposed branch: " + branch + ". ByteQuay will apply it after this turn and its processes stop, before automatic publication. "
+            return "Recorded proposed branch: " + branch + ". Shifting will apply it after this turn and its processes stop, before automatic publication. "
                     + "Keep using the current branch for this turn: " + previous.generatedBranch();
         }
     }

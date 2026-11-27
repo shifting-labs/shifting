@@ -83,6 +83,6 @@ export default function GeminiSetupCard() {
       </SettingsRow>}
     </SettingsCard>
     {status && !status.installed && <p className="setw-footnote">Install Gemini CLI first. <button type="button" className="setw-link" disabled={busy} onClick={() => openLink('https://geminicli.com/docs/get-started/installation/')}>Installation guide</button></p>}
-    <p className="setw-footnote">Free usage depends on your Google project, model, and remaining quota. A billing-enabled project can incur charges. ByteQuay does not enable billing or create Google projects. <button type="button" className="setw-link" disabled={busy} onClick={() => openLink('https://aistudio.google.com/usage')}>Check usage in AI Studio</button></p>
+    <p className="setw-footnote">Free usage depends on your Google project, model, and remaining quota. A billing-enabled project can incur charges. Shifting does not enable billing or create Google projects. <button type="button" className="setw-link" disabled={busy} onClick={() => openLink('https://aistudio.google.com/usage')}>Check usage in AI Studio</button></p>
   </>;
 }

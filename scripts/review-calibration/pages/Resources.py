@@ -1,4 +1,4 @@
-"""The lab's Resources page: what ByteQuay takes from this Mac, live and over time, from the samples monitor.py keeps."""
+"""The lab's Resources page: what Shifting takes from this Mac, live and over time, from the samples monitor.py keeps."""
 
 import argparse
 from datetime import date, datetime
@@ -48,14 +48,14 @@ def looking(folder):
 
 
 def fix(one, state, started):
-    """The brief of a ByteQuay task that fixes this risk, and, on the page ByteQuay started, Fix it to open it in that task's
+    """The brief of a Shifting task that fixes this risk, and, on the page Shifting started, Fix it to open it in that task's
     box. A task started from it notes the change by itself once it is completed, as a suggestion's does."""
     text = suggest.written(one["title"], one["seen"], one["do"], one["where"], f"Number to watch: {one['watch']}")
-    with st.expander("Brief for a ByteQuay task"):
+    with st.expander("Brief for a Shifting task"):
         st.code(text, language=None, wrap_lines=True)
     link = dashboard.task_link(text)
     if link and state != "done" and one["title"] not in started:
-        st.link_button("Fix it", link, type="primary", help="Opens a ByteQuay task with this brief in its task box; you read it and send it")
+        st.link_button("Fix it", link, type="primary", help="Opens a Shifting task with this brief in its task box; you read it and send it")
 
 
 def marks(folder, number, title, state):
@@ -107,7 +107,7 @@ def found(folder, runtime, last, earlier):
                 st.caption(f"You noted this change on {suggest.said(day)}. " + (
                     "No look since then yet." if record.gone(one["title"], day, [last]) == "no look since yet" else "This look, after it, still finds it."))
             elif one["title"] in started:
-                st.caption(f"A ByteQuay task is on it since {suggest.said(started[one['title']])}. Completing that task notes the change here.")
+                st.caption(f"A Shifting task is on it since {suggest.said(started[one['title']])}. Completing that task notes the change here.")
             elif state == "doing":
                 st.caption(f"Being worked on since {suggest.said(day)}.")
             if one["action"] == "clean_up" and st.button("Clean up…", key=f"advice_clean_{number}"):
@@ -342,7 +342,7 @@ PARSED = arguments.parse_known_args()[0]
 FOLDER, RUNTIME = PARSED.folder, PARSED.runtime
 MODE = "dark" if st.context.theme.type == "dark" else "light"
 st.title("Resources")
-st.caption("What ByteQuay takes from this Mac: its Electron app, its Java backend, and the agents it runs with the commands they start.")
+st.caption("What Shifting takes from this Mac: its Electron app, its Java backend, and the agents it runs with the commands they start.")
 risks(FOLDER, RUNTIME)
 live(FOLDER, MODE)
 MADE = over_time(FOLDER, MODE)

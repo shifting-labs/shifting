@@ -26,10 +26,10 @@ import record
 import resources
 import saved
 import suggest
-from test_dashboard import started_by_bytequay, write_fix
+from test_dashboard import started_by_shifting, write_fix
 
 PAGE = Path(__file__).with_name("pages") / "Resources.py"
-# A risk a change in ByteQuay fixes, as a look hands it in, and the first message of a task started from its brief.
+# A risk a change in Shifting fixes, as a look hands it in, and the first message of a task started from its brief.
 FIX = {"title": "Give the backend more heap", "risk": "low", "seen": "It peaked at 1,900 MB of a 2,000 MB heap limit.", "do": "Raise -Xmx.", "where": "dev.sh JVM_ARGS",
        "watch": "The backend's peak memory", "action": "fix"}
 BRIEF = f"Give the backend more heap\n\n...\n\n{suggest.LINE}Give the backend more heap"
@@ -173,14 +173,14 @@ class TestPage(Kept):
         (baseline / "r").mkdir(parents=True)
         (baseline / "r" / "codegraph.db").write_text("x")
         copy.mkdir()
-        for database in (self.data / "bytequay-055.db", copy / "bytequay-055.db"):
+        for database in (self.data / "shifting.db", copy / "shifting.db"):
             connection = sqlite3.connect(database)
             connection.executescript("CREATE TABLE agent_task (id TEXT, state TEXT, updated_at TEXT, worktree TEXT); CREATE TABLE branch_rebase (worktree TEXT);"
                                      "CREATE TABLE cherry_pick_execution (worktree TEXT)")
             connection.close()
-        for path in (baseline, baseline / "r", copy, copy / "bytequay-055.db"):
+        for path in (baseline, baseline / "r", copy, copy / "shifting.db"):
             os.utime(path, (time.time() - 2 * 86400,) * 2)
-        for name, value in (("APP_DATA", self.data), ("DATABASE", self.data / "bytequay-055.db"), ("WORKSPACES", self.folder.parent / "workspaces")):
+        for name, value in (("APP_DATA", self.data), ("DATABASE", self.data / "shifting.db"), ("WORKSPACES", self.folder.parent / "workspaces")):
             patched = mock.patch.object(monitor, name, value)
             patched.start()
             self.addCleanup(patched.stop)
@@ -309,15 +309,15 @@ class TestPage(Kept):
         self.assertEqual(digest.changes(self.folder), [{"day": date.today(), "what": "Give the backend more heap"}])
         self.assertIn(f"You noted this change on {suggest.said(date.today())}. No look since then yet.", said())
 
-    def test_a_risk_with_a_fix_hands_its_brief_to_bytequay_only_on_the_page_bytequay_started(self):
+    def test_a_risk_with_a_fix_hands_its_brief_to_shifting_only_on_the_page_shifting_started(self):
         self.found()
         page = self.page()
         (brief,) = [code.value for code in page.code]  # the clean-up card has none
         self.assertEqual(brief.splitlines(), ["Give the backend more heap", "", "What the lab saw: It peaked at 1,900 MB of a 2,000 MB heap limit.", "",
                                               "What to do: Raise -Xmx.", "", "Where:", "dev.sh JVM_ARGS", "", "Number to watch: The backend's peak memory", "",
                                               "Keep the change small and add or update a test for it. Follow CONTRIBUTING.md. Leave the last line out of code and commit messages.", "", f"{suggest.LINE}Give the backend more heap"])
-        self.assertEqual(page.get("link_button"), [], "started from the terminal, ByteQuay would not take the link")
-        started_by_bytequay(self)
+        self.assertEqual(page.get("link_button"), [], "started from the terminal, Shifting would not take the link")
+        started_by_shifting(self)
         page = self.page()
         (link,) = page.get("link_button")
         self.assertEqual((link.proto.label, parse_qs(urlsplit(link.proto.url).query)), ("Fix it", {"repository": [suggest.REPOSITORY], "text": [brief]}))
@@ -327,10 +327,10 @@ class TestPage(Kept):
 
     def test_a_task_on_a_risk_hides_fix_it_until_it_is_completed(self):
         self.found()
-        started_by_bytequay(self)
+        started_by_shifting(self)
         write_fix(self.folder / "runtime", {"type": "user_message", "occurredAt": "2026-10-16T09:00:00Z", "payload": {"text": BRIEF}})
         page = self.page()
-        self.assertIn(f"A ByteQuay task is on it since {suggest.said(date(2026, 10, 16))}. Completing that task notes the change here.", [caption.value for caption in page.caption])
+        self.assertIn(f"A Shifting task is on it since {suggest.said(date(2026, 10, 16))}. Completing that task notes the change here.", [caption.value for caption in page.caption])
         self.assertEqual((page.get("link_button"), (self.folder / "changes.json").exists()), ([], False))
 
     def test_a_completed_task_on_a_risk_notes_the_change_when_only_this_page_is_opened(self):

@@ -16,7 +16,7 @@ import { deadline, runBrowserFixture, type ScenarioResult } from '../fixtures/br
 
 it('switches tasks with the keyboard and isolates Escape', async () => {
   const results = await runBrowserFixture<ScenarioResult[]>({
-    prefix: 'bytequay-task-overview-', entry: 'src/agents/fixtures/taskOverviewBrowser.tsx', global: 'taskOverview', styles: true,
+    prefix: 'shifting-task-overview-', entry: 'src/agents/fixtures/taskOverviewBrowser.tsx', global: 'taskOverview', styles: true,
     width: 1100, height: 800,
     preload: `const { contextBridge, ipcRenderer } = require('electron');
       contextBridge.exposeInMainWorld('overviewKey', key => ipcRenderer.invoke('overview:key', key));`,

@@ -32,11 +32,11 @@ and `uuidgen`. Codex is the default lane:
 ```
 
 The script asks for the token without echoing it, or reads
-`BYTEQUAY_AGENT_E2E_GITHUB_TOKEN` when that is set.
+`SHIFTING_AGENT_E2E_GITHUB_TOKEN` when that is set.
 
-Codex runs from ByteQuay's own Codex home, `~/Library/Application
-Support/ByteQuay/codex-home` unless `BYTEQUAY_AGENT_E2E_CODEX_HOME` names
-another, so the shell needs the login ByteQuay holds there rather than the one
+Codex runs from Shifting's own Codex home, `~/Library/Application
+Support/Shifting/codex-home` unless `SHIFTING_AGENT_E2E_CODEX_HOME` names
+another, so the shell needs the login Shifting holds there rather than the one
 in `~/.codex`.
 
 To exercise Claude instead:
@@ -45,20 +45,20 @@ To exercise Claude instead:
 ./scripts/agent-e2e.sh --interactive --repository owner/name --provider claude
 ```
 
-Claude runs from ByteQuay's own Claude profile, `~/Library/Application
-Support/ByteQuay/claude-home` unless `BYTEQUAY_AGENT_E2E_CLAUDE_HOME` names
-another, so it reuses the account ByteQuay signed in there. Its login lives in
+Claude runs from Shifting's own Claude profile, `~/Library/Application
+Support/Shifting/claude-home` unless `SHIFTING_AGENT_E2E_CLAUDE_HOME` names
+another, so it reuses the account Shifting signed in there. Its login lives in
 the macOS keychain, which Claude finds through `HOME`. With `HOME` set to a
 scratch folder, Claude reads as signed out, while Codex keeps working because
-its login sits in `CODEX_HOME`. The script therefore moves ByteQuay's own files
+its login sits in `CODEX_HOME`. The script therefore moves Shifting's own files
 with `-Duser.home` and leaves `HOME` alone; do the same for any scratch
 backend. The driver still supplies empty inherited setting sources, strict MCP
 configuration, and generated task-local sandbox settings; changing the home
 does not opt into its ordinary settings. Override a selected executable with
-`BYTEQUAY_AGENT_E2E_CODEX_EXECUTABLE` or
-`BYTEQUAY_AGENT_E2E_CLAUDE_EXECUTABLE`.
+`SHIFTING_AGENT_E2E_CODEX_EXECUTABLE` or
+`SHIFTING_AGENT_E2E_CLAUDE_EXECUTABLE`.
 The task defaults come from that lane's own model-catalog entry; optional
-`BYTEQUAY_AGENT_E2E_MODEL` and `BYTEQUAY_AGENT_E2E_EFFORT` values override the
+`SHIFTING_AGENT_E2E_MODEL` and `SHIFTING_AGENT_E2E_EFFORT` values override the
 selection for a targeted smoke test and are still validated by the backend.
 
 The shell never asks for or copies a provider token. It generates an independent
@@ -68,7 +68,7 @@ curl configuration rather than process arguments. The GitHub token, user
 messages, and approval decisions also reach curl over standard input, not its
 argument list. The temporary backend keeps the token encrypted in its temporary
 database. Its own `user.home` holds the credential key and single-backend lock,
-so the shell can run while ByteQuay is open and never reads that app's key. Normal
+so the shell can run while Shifting is open and never reads that app's key. Normal
 output contains normalized backend events and typed readiness. The explicit
 `/backend-log` diagnostic is capped at 30 lines and 32 KiB, then secondarily
 scrubs the session secret, the GitHub token, and credential-shaped environment
@@ -76,7 +76,7 @@ values; provider drivers remain responsible for redacting their diagnostics
 before logging. The shell deletes its curl configuration, database, clone,
 runtime, and logs at exit. Provider credentials remain owned by the selected CLI.
 
-The backend clones the repository into an isolated ByteQuay workspace and
+The backend clones the repository into an isolated Shifting workspace and
 creates a task-owned worktree from its default branch. The shell turns
 automation off for the task, so finished turns commit only to that temporary
 clone and never push, open a draft pull request, or start a CI fix.

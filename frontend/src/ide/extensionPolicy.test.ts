@@ -25,7 +25,7 @@ function extension(id: string, version = '1.0.0', dependencies: string[] = []): 
 }
 
 describe('curated IDE extensions', () => {
-  const policy = () => new ExtensionPolicy({ 'bytequay.review': '1.0.0', 'redhat.java': '1.0.0' });
+  const policy = () => new ExtensionPolicy({ 'shifting.review': '1.0.0', 'redhat.java': '1.0.0' });
 
   it('excludes bundled repository mutation and authentication extensions', () => {
     const service = policy();
@@ -39,8 +39,8 @@ describe('curated IDE extensions', () => {
     const service = policy();
     expect(service.isEnabled(extension('redhat.java', '2.0.0'))).toBe(false);
     expect(service.isEnabled({ ...extension('redhat.java'), isValid: false })).toBe(false);
-    expect(service.isEnabled(extension('bytequay.review', '1.0.0', ['vscode.git']))).toBe(false);
-    expect(service.isEnabled(extension('ByteQuay.Review', '1.0.0', ['redhat.java']))).toBe(true);
+    expect(service.isEnabled(extension('shifting.review', '1.0.0', ['vscode.git']))).toBe(false);
+    expect(service.isEnabled(extension('Shifting.Review', '1.0.0', ['redhat.java']))).toBe(true);
   });
 
   it('cannot be widened through the workbench enablement API', async () => {

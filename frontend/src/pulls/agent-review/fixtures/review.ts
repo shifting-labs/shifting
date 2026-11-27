@@ -251,7 +251,7 @@ export function reviewFixture(overrides: Partial<AgentReviewDto> = {}): AgentRev
     queuedInputIds: [],
     queuePause: null,
     pendingApprovals: 0,
-    byteQuayTurnIds: ['turn-1'],
+    shiftingTurnIds: ['turn-1'],
     draft: null,
     pullRequest: null,
     ...overrides,

@@ -47,7 +47,7 @@ import '../css/upfront.css';
 
 export type UpFrontTab = 'decide' | 'today' | 'finished';
 
-const DECIDE_EVENT = 'bytequay:upfront-decide';
+const DECIDE_EVENT = 'shifting:upfront-decide';
 
 /** The card an alert asked Decide to show first; it outlives the event, since the window mounts only once Home shows. */
 let asked: string | null = null;
@@ -59,7 +59,7 @@ export const showDecide = (card?: string): void => {
 };
 
 // The window's own light or dark style survives restarts; until the user picks one it follows the app's.
-const SCHEME_KEY = 'bytequay.upfront.scheme';
+const SCHEME_KEY = 'shifting.upfront.scheme';
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 const watchAppScheme = (change: () => void) => {
   const media = matchMedia(DARK_QUERY);

@@ -37,8 +37,8 @@ import java.util.function.LongSupplier;
 import static io.github.shiftinglabs.shifting.agent.core.AgentEventSource.root;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Run from backend with: mvn -pl :agent-core -Dtest=TestFileTaskLogStoreBenchmark -Dbytequay.agent.log-benchmark=true test */
-@EnabledIfSystemProperty(named = "bytequay.agent.log-benchmark", matches = "true")
+/** Run from backend with: mvn -pl :agent-core -Dtest=TestFileTaskLogStoreBenchmark -Dshifting.agent.log-benchmark=true test */
+@EnabledIfSystemProperty(named = "shifting.agent.log-benchmark", matches = "true")
 class TestFileTaskLogStoreBenchmark
 {
     @TempDir

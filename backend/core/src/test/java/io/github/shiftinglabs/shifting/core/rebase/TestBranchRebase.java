@@ -196,7 +196,7 @@ class TestBranchRebase
                 "request-1",
                 "task-1",
                 RepoRef.of("owner", "repository"),
-                Path.of("/tmp/bytequay-rebase/worktree"),
+                Path.of("/tmp/shifting-rebase/worktree"),
                 "feature",
                 "master",
                 ORIGINAL,

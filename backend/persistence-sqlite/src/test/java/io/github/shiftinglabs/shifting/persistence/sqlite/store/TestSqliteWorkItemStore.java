@@ -52,7 +52,7 @@ class TestSqliteWorkItemStore
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry)
     {
-        registerSqliteProperties(registry, newDatabaseUrl("bytequay-work-items-") + "?foreign_keys=ON", "create-drop");
+        registerSqliteProperties(registry, newDatabaseUrl("shifting-work-items-") + "?foreign_keys=ON", "create-drop");
     }
 
     @Test

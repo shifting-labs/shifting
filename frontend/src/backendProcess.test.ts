@@ -33,8 +33,8 @@ beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
   vi.useFakeTimers();
-  vi.stubEnv('BYTEQUAY_BACKEND_PORT', '');
-  delete process.env.BYTEQUAY_BACKEND_PORT;
+  vi.stubEnv('SHIFTING_BACKEND_PORT', '');
+  delete process.env.SHIFTING_BACKEND_PORT;
   // spawnBackend rewrites PATH; stubbing it restores the original after each test.
   vi.stubEnv('PATH', process.env.PATH ?? '');
   mocks.app.isPackaged = true;
@@ -43,7 +43,7 @@ beforeEach(() => {
     stdout: new PassThrough(), stderr: new PassThrough(), kill: vi.fn(),
   });
   mocks.spawn.mockReturnValue(child);
-  fetchMock = vi.fn().mockImplementation(async () => new Response('ByteQuay-backend ok'));
+  fetchMock = vi.fn().mockImplementation(async () => new Response('Shifting-backend ok'));
   vi.stubGlobal('fetch', fetchMock);
 });
 afterEach(() => {
@@ -62,20 +62,20 @@ describe('backend port discovery', () => {
     backend.spawnBackend();
     expect(mocks.existsSync).toHaveBeenCalledWith('/test/resources/jre/bin/java');
     expect(mocks.spawn).toHaveBeenCalledWith('/test/resources/jre/bin/java',
-      expect.arrayContaining([`-Dbytequay.launcher-pid=${process.pid}`, '-jar', '/test/resources/shifting-backend.jar']), expect.any(Object));
+      expect.arrayContaining([`-Dshifting.launcher-pid=${process.pid}`, '-jar', '/test/resources/shifting-backend.jar']), expect.any(Object));
   });
 
   it('runs the Codex the release carries, whatever codex is on the PATH', async () => {
     vi.stubEnv('PATH', '/opt/homebrew/bin:/usr/bin');
     const backend = await import('./backendProcess');
     backend.spawnBackend();
-    expect(mocks.spawn.mock.calls[0]?.[2].env.BYTEQUAY_CODEX_EXECUTABLE).toBe('/test/resources/codex/bin/codex');
+    expect(mocks.spawn.mock.calls[0]?.[2].env.SHIFTING_CODEX_EXECUTABLE).toBe('/test/resources/codex/bin/codex');
   });
 
   it('gives the backend the login shell PATH that a Finder launch lacks', async () => {
     vi.stubEnv('SHELL', '/bin/zsh');
     vi.stubEnv('PATH', '/usr/bin:/bin');
-    mocks.execFileSync.mockReturnValue('rc noise\n__BYTEQUAY_PATH__/Users/me/.nvm/bin:/usr/bin');
+    mocks.execFileSync.mockReturnValue('rc noise\n__SHIFTING_PATH__/Users/me/.nvm/bin:/usr/bin');
     const backend = await import('./backendProcess');
     backend.spawnBackend();
     expect(mocks.execFileSync).toHaveBeenCalledWith('/bin/zsh', ['-ilc', expect.stringContaining('$PATH')], expect.objectContaining({ timeout: 5_000 }));
@@ -99,7 +99,7 @@ describe('backend port discovery', () => {
     expect(mocks.spawn).not.toHaveBeenCalled();
     expect(await backend.waitForBackendReady()).toBe(false);
     backend.reportBackendFailure();
-    expect(mocks.showErrorBox).toHaveBeenCalledWith('ByteQuay backend is not running', expect.stringContaining('Reinstall ByteQuay'));
+    expect(mocks.showErrorBox).toHaveBeenCalledWith('Shifting backend is not running', expect.stringContaining('Reinstall Shifting'));
   });
 
   it('reports an unusable bundled executable without falling back to system Java', async () => {
@@ -109,7 +109,7 @@ describe('backend port discovery', () => {
     expect(await backend.waitForBackendReady()).toBe(false);
     backend.reportBackendFailure();
     expect(mocks.spawn).toHaveBeenCalledTimes(1);
-    expect(mocks.showErrorBox).toHaveBeenCalledWith('ByteQuay backend is not running', expect.stringContaining('Reinstall ByteQuay'));
+    expect(mocks.showErrorBox).toHaveBeenCalledWith('Shifting backend is not running', expect.stringContaining('Reinstall Shifting'));
   });
 
   it.each([9527, 41234])('waits for the child to report port %s before connecting', async port => {
@@ -119,13 +119,13 @@ describe('backend port discovery', () => {
     await vi.advanceTimersByTimeAsync(300);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(() => backend.backendBase()).toThrow('has not reported its port');
-    child.stdout.write('ordinary startup log\nBYTEQUAY_BACKEND_PO');
+    child.stdout.write('ordinary startup log\nSHIFTING_BACKEND_PO');
     child.stdout.write(`RT=${port}\n`);
     await vi.advanceTimersByTimeAsync(300);
     expect(await ready).toBe(true);
     expect(backend.backendBase()).toBe(`http://127.0.0.1:${port}`);
     expect(fetchMock).toHaveBeenCalledWith(`http://127.0.0.1:${port}/hello`, expect.objectContaining({ signal: expect.any(AbortSignal) }));
-    child.stdout.write('BYTEQUAY_BACKEND_PORT=12345\n');
+    child.stdout.write('SHIFTING_BACKEND_PORT=12345\n');
     expect(backend.backendBase()).toBe(`http://127.0.0.1:${port}`);
   });
 
@@ -134,22 +134,22 @@ describe('backend port discovery', () => {
     { runtime: 'https://override.example.test', expected: 'https://override.example.test' },
     { runtime: '', expected: '' },
   ])('passes the packaged Jira service default with deliberate runtime override $runtime', async ({ runtime, expected }) => {
-    vi.stubGlobal('__BYTEQUAY_JIRA_AUTH_URL__', 'https://auth.example.test');
-    vi.stubEnv('BYTEQUAY_JIRA_AUTH_URL', runtime ?? '');
-    if (runtime === undefined) delete process.env.BYTEQUAY_JIRA_AUTH_URL;
+    vi.stubGlobal('__SHIFTING_JIRA_AUTH_URL__', 'https://auth.example.test');
+    vi.stubEnv('SHIFTING_JIRA_AUTH_URL', runtime ?? '');
+    if (runtime === undefined) delete process.env.SHIFTING_JIRA_AUTH_URL;
     const backend = await import('./backendProcess'); backend.spawnBackend();
-    expect(mocks.spawn.mock.calls[0]?.[2].env.BYTEQUAY_JIRA_AUTH_URL).toBe(expected);
+    expect(mocks.spawn.mock.calls[0]?.[2].env.SHIFTING_JIRA_AUTH_URL).toBe(expected);
   });
   it('leaves Jira unavailable when neither build nor runtime provides a service', async () => {
-    vi.stubEnv('BYTEQUAY_JIRA_AUTH_URL', '');
-    delete process.env.BYTEQUAY_JIRA_AUTH_URL;
+    vi.stubEnv('SHIFTING_JIRA_AUTH_URL', '');
+    delete process.env.SHIFTING_JIRA_AUTH_URL;
     const backend = await import('./backendProcess'); backend.spawnBackend();
-    expect(mocks.spawn.mock.calls[0]?.[2].env.BYTEQUAY_JIRA_AUTH_URL).toBe('');
+    expect(mocks.spawn.mock.calls[0]?.[2].env.SHIFTING_JIRA_AUTH_URL).toBe('');
   });
 
   it('uses the development launcher port without spawning Java', async () => {
     mocks.app.isPackaged = false;
-    vi.stubEnv('BYTEQUAY_BACKEND_PORT', '42345');
+    vi.stubEnv('SHIFTING_BACKEND_PORT', '42345');
     const backend = await import('./backendProcess');
     backend.spawnBackend();
     expect(mocks.spawn).not.toHaveBeenCalled();
@@ -158,7 +158,7 @@ describe('backend port discovery', () => {
   });
 
   it('ignores a development port in the packaged app', async () => {
-    vi.stubEnv('BYTEQUAY_BACKEND_PORT', '42345');
+    vi.stubEnv('SHIFTING_BACKEND_PORT', '42345');
     const backend = await import('./backendProcess');
     backend.spawnBackend();
     expect(() => backend.backendBase()).toThrow('has not reported its port');
@@ -167,16 +167,16 @@ describe('backend port discovery', () => {
   it.each(['0', '65536', '9527/path'])('rejects invalid announced port %s', async port => {
     const backend = await import('./backendProcess');
     backend.spawnBackend();
-    child.stdout.write(`BYTEQUAY_BACKEND_PORT=${port}\n`);
+    child.stdout.write(`SHIFTING_BACKEND_PORT=${port}\n`);
     expect(await backend.waitForBackendReady()).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(() => backend.backendBase()).toThrow('Invalid ByteQuay backend port');
+    expect(() => backend.backendBase()).toThrow('Invalid Shifting backend port');
   });
 
   it('rejects a successful HTTP response from a different application', async () => {
     const backend = await import('./backendProcess');
     backend.spawnBackend();
-    child.stdout.write('BYTEQUAY_BACKEND_PORT=9527\n');
+    child.stdout.write('SHIFTING_BACKEND_PORT=9527\n');
     fetchMock.mockImplementation(async () => new Response('another application'));
     const ready = backend.waitForBackendReady(300);
     await vi.advanceTimersByTimeAsync(300);
@@ -191,7 +191,7 @@ describe('backend port discovery', () => {
     expect(await ready).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(() => backend.backendBase()).toThrow('did not report its port');
-    child.stdout.write('BYTEQUAY_BACKEND_PORT=41234\n');
+    child.stdout.write('SHIFTING_BACKEND_PORT=41234\n');
     expect(await backend.waitForBackendReady()).toBe(true);
     expect(backend.backendBase()).toBe('http://127.0.0.1:41234');
   });
@@ -199,7 +199,7 @@ describe('backend port discovery', () => {
   it('forgets the address when its child exits and reports the failure once', async () => {
     const backend = await import('./backendProcess');
     backend.spawnBackend();
-    child.stdout.write('BYTEQUAY_BACKEND_PORT=41234\n');
+    child.stdout.write('SHIFTING_BACKEND_PORT=41234\n');
     child.emit('exit', 1, null);
     expect(await backend.waitForBackendReady()).toBe(false);
     expect(() => backend.backendBase()).toThrow('exited with code 1');

@@ -7,13 +7,13 @@ import { test } from 'node:test';
 import { makeUpdateManifest } from './macos-update-manifest.mjs';
 
 test('pins a release ZIP by tag and architecture, with its exact size and digest', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'bytequay-update-'));
+  const folder = await mkdtemp(join(tmpdir(), 'shifting-update-'));
   try {
     for (const arch of ['arm64', 'x64']) {
-      const zip = join(folder, `ByteQuay-darwin-${arch}-0.6.0.zip`);
+      const zip = join(folder, `Shifting-darwin-${arch}-0.6.0.zip`);
       const bytes = Buffer.from('fixture ZIP bytes'); await writeFile(zip, bytes);
       const manifest = await makeUpdateManifest(zip, '0.6.0', 'v0.6.0');
-      assert.equal(manifest.url, `https://github.com/bytequay/bytequay/releases/download/v0.6.0/ByteQuay-darwin-${arch}-0.6.0.zip`);
+      assert.equal(manifest.url, `https://github.com/shifting-labs/shifting/releases/download/v0.6.0/Shifting-darwin-${arch}-0.6.0.zip`);
       assert.equal(manifest.name, manifest.version);
       assert.equal(manifest.size, bytes.length);
       assert.equal(manifest.sha256, createHash('sha256').update(bytes).digest('hex'));

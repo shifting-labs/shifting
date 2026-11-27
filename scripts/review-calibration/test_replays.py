@@ -45,7 +45,7 @@ class Database(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.folder = Path(directory.name).resolve()
-        self.database = self.folder / "bytequay-055.db"
+        self.database = self.folder / "shifting.db"
         connection = sqlite3.connect(self.database)
         connection.executescript("""
             CREATE TABLE app_settings (setting_key TEXT, setting_value TEXT);
@@ -115,7 +115,7 @@ class TestPage(Database):
         with closing(sqlite3.connect(self.database)) as connection, connection:
             connection.execute("DELETE FROM app_settings")
         page = AppTest.from_file(str(PAGE), default_timeout=30).run()
-        self.assertEqual([note.value for note in page.info], ["No replay yet. Start one on ByteQuay's Memory page, under Replays."])
+        self.assertEqual([note.value for note in page.info], ["No replay yet. Start one on Shifting's Memory page, under Replays."])
 
 
 if __name__ == "__main__":

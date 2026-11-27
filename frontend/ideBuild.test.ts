@@ -21,7 +21,7 @@ import { expect, it } from 'vitest';
 import { encodingDetector, textmateImports } from './ideBuild';
 
 it('preserves the TextMate namespace through the Vite 5 production import transform', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'bytequay-textmate-'));
+  const directory = await mkdtemp(join(tmpdir(), 'shifting-textmate-'));
   try {
     const source = join(directory, '@codingame/monaco-vscode-textmate-service-override');
     await mkdir(source, { recursive: true });
@@ -60,7 +60,7 @@ it('preserves the TextMate namespace through the Vite 5 production import transf
 });
 
 it('guesses file encodings through the pinned VS Code service in a production browser bundle', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'bytequay-encoding-'));
+  const directory = await mkdtemp(join(tmpdir(), 'shifting-encoding-'));
   const api = join(__dirname, 'node_modules/@codingame/monaco-vscode-api/vscode/src/vs');
   try {
     await writeFile(join(directory, 'entry.js'), `

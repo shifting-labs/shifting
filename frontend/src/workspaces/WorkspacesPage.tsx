@@ -269,7 +269,7 @@ export default function WorkspacesPage({ onOpen, defaultProvider = 'GITHUB' }: {
       </div>
       <p className="ws-lede">
         {tab === 'watched'
-          ? 'A workspace is a repository you watch. ByteQuay clones it and keeps code, pull requests and people in sync.'
+          ? 'A workspace is a repository you watch. Shifting clones it and keeps code, pull requests and people in sync.'
           : 'These repositories are no longer watched. Their local data is kept. Open a workspace to access saved tasks and files.'}
       </p>
 

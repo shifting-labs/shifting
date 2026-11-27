@@ -1,6 +1,6 @@
 name: iPhone release
 
-# Uploads ByteQuay for iPhone to App Store Connect, where it goes to TestFlight and App Review.
+# Uploads Shifting for iPhone to App Store Connect, where it goes to TestFlight and App Review.
 on:
   workflow_dispatch:
     inputs:
@@ -27,8 +27,8 @@ jobs:
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
       APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
       APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
-      IPHONE_SIGNING_KEYCHAIN: ${{ runner.temp }}/bytequay-iphone.keychain-db
-      UPLOAD_KEY: ${{ runner.temp }}/bytequay-upload-key.p8
+      IPHONE_SIGNING_KEYCHAIN: ${{ runner.temp }}/shifting-iphone.keychain-db
+      UPLOAD_KEY: ${{ runner.temp }}/shifting-upload-key.p8
 
     steps:
       - uses: actions/checkout@v6
@@ -46,22 +46,22 @@ jobs:
       - name: Archive the Production app
         run: >-
           xcodebuild archive
-          -project apple/ByteQuay.xcodeproj -scheme ByteQuay -configuration Release
-          -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/ByteQuay.xcarchive"
+          -project apple/Shifting.xcodeproj -scheme Shifting -configuration Release
+          -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Shifting.xcarchive"
           MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
 
       - name: Check the archive
         run: |
-          app="$RUNNER_TEMP/ByteQuay.xcarchive/Products/Applications/ByteQuay.app"
-          [ "$(/usr/libexec/PlistBuddy -c 'Print :ByteQuayCloudKitEnvironment' "$app/Info.plist")" = Production ]
+          app="$RUNNER_TEMP/Shifting.xcarchive/Products/Applications/Shifting.app"
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :ShiftingCloudKitEnvironment' "$app/Info.plist")" = Production ]
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = "$VERSION" ]
           test -f "$app/PrivacyInfo.xcprivacy"
-          test -f "$app/PlugIns/ByteQuayNotificationService.appex/PrivacyInfo.xcprivacy"
-          test -f "$app/PlugIns/ByteQuayNotificationContent.appex/PrivacyInfo.xcprivacy"
+          test -f "$app/PlugIns/ShiftingNotificationService.appex/PrivacyInfo.xcprivacy"
+          test -f "$app/PlugIns/ShiftingNotificationContent.appex/PrivacyInfo.xcprivacy"
           codesign --display --entitlements - --xml "$app" > "$RUNNER_TEMP/iphone-entitlements.plist"
           [ "$(plutil -extract aps-environment raw -o - "$RUNNER_TEMP/iphone-entitlements.plist")" = production ]
           [ "$(plutil -extract com.apple.developer.icloud-container-environment raw -o - "$RUNNER_TEMP/iphone-entitlements.plist")" = Production ]
-          codesign --display --entitlements - --xml "$app/PlugIns/ByteQuayNotificationService.appex" > "$RUNNER_TEMP/service-entitlements.plist"
+          codesign --display --entitlements - --xml "$app/PlugIns/ShiftingNotificationService.appex" > "$RUNNER_TEMP/service-entitlements.plist"
           [ "$(plutil -extract com.apple.developer.icloud-container-environment raw -o - "$RUNNER_TEMP/service-entitlements.plist")" = Production ]
 
       - name: Upload
@@ -78,16 +78,16 @@ jobs:
             <key>signingCertificate</key><string>Apple Distribution</string>
             <key>provisioningProfiles</key>
             <dict>
-              <key>io.github.shifting-labs.bytequay.iphone</key><string>$IPHONE_PROFILE_NAME</string>
-              <key>io.github.shifting-labs.bytequay.iphone.notification-service</key><string>$IPHONE_SERVICE_PROFILE_NAME</string>
-              <key>io.github.shifting-labs.bytequay.iphone.notification-content</key><string>$IPHONE_CONTENT_PROFILE_NAME</string>
+              <key>io.github.shifting-labs.shifting.iphone</key><string>$IPHONE_PROFILE_NAME</string>
+              <key>io.github.shifting-labs.shifting.iphone.notification-service</key><string>$IPHONE_SERVICE_PROFILE_NAME</string>
+              <key>io.github.shifting-labs.shifting.iphone.notification-content</key><string>$IPHONE_CONTENT_PROFILE_NAME</string>
             </dict>
             <key>manageAppVersionAndBuildNumber</key><false/>
             <key>uploadSymbols</key><true/>
           </dict>
           </plist>
           EOF
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/ByteQuay.xcarchive" \
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Shifting.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" \
             -authenticationKeyPath "$UPLOAD_KEY" \
             -authenticationKeyID "$APPLE_API_KEY_ID" -authenticationKeyIssuerID "$APPLE_API_ISSUER"

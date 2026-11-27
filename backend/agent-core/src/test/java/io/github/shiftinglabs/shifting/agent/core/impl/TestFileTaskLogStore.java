@@ -94,7 +94,7 @@ class TestFileTaskLogStore
                 new AgentEventPayload.PlanUpdated(ImmutableList.of(new PlanItem("verify", PlanItemState.IN_PROGRESS))),
                 new AgentEventPayload.ToolActivity("Read", ActivityState.COMPLETED, "read a file", Optional.empty(), Optional.empty()),
                 new AgentEventPayload.ToolActivity(
-                        "bytequay/review_get_context",
+                        "shifting/review_get_context",
                         ActivityState.COMPLETED,
                         "TableSnapshot.java",
                         Optional.of(12L),
@@ -209,7 +209,7 @@ class TestFileTaskLogStore
     {
         List<AgentEventPayload> payloads = ImmutableList.of(
                 new AgentEventPayload.AssistantMessage(MessageKind.ANSWER, MessagePhase.PARTIAL, "hello from"),
-                new AgentEventPayload.AssistantMessage(MessageKind.ANSWER, MessagePhase.FINAL, "hello from ByteQuay Codex"),
+                new AgentEventPayload.AssistantMessage(MessageKind.ANSWER, MessagePhase.FINAL, "hello from Shifting Codex"),
                 new AgentEventPayload.UsageUpdated(AgentEventPayload.UsageSemantics.CUMULATIVE, 16_286, 9_984, 11, Optional.empty()),
                 new AgentEventPayload.UsageUpdated(AgentEventPayload.UsageSemantics.CUMULATIVE_FOR_INVOCATION, 20_759, 20_224, 73, Optional.empty()),
                 new AgentEventPayload.Lifecycle(AgentEventPayload.LifecyclePhase.TURN_COMPLETED, "completed"));

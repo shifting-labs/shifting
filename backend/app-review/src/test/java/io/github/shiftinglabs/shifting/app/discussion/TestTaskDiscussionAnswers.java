@@ -914,7 +914,7 @@ class TestTaskDiscussionAnswers
         when(tasks.getInteractive("w1", TASK)).thenReturn(task());
         AgentResourceService resources = mock(AgentResourceService.class);
         when(resources.allocate(any())).thenAnswer(call -> {
-            Path root = Path.of("/tmp/bytequay-discussion-scratch").resolve(call.getArgument(0).toString());
+            Path root = Path.of("/tmp/shifting-discussion-scratch").resolve(call.getArgument(0).toString());
             return new TaskResources(root, root.resolve("events.jsonl"), root.resolve("blobs"), root.resolve("provider/scratch"));
         });
         TaskLogStore logStore = mock(TaskLogStore.class);
@@ -930,8 +930,8 @@ class TestTaskDiscussionAnswers
         when(pullRequests.findWorkspaceStored("w1", REPO, 12)).thenReturn(Optional.of(pullRequest));
         PrDetailStore details = mock(PrDetailStore.class);
         when(details.find(12L)).thenReturn(Optional.of(detail()));
-        LaneAgents agents = LaneFixtures.lanes(new AgentProperties(Path.of("/tmp/bytequay-discussion-agents"), Duration.ZERO, "token", "codex",
-                Path.of("/tmp/bytequay-discussion-codex"), "claude", Path.of("/tmp/bytequay-discussion-claude")), resources,
+        LaneAgents agents = LaneFixtures.lanes(new AgentProperties(Path.of("/tmp/shifting-discussion-agents"), Duration.ZERO, "token", "codex",
+                Path.of("/tmp/shifting-discussion-codex"), "claude", Path.of("/tmp/shifting-discussion-claude")), resources,
                 LaneFixtures.lane(AgentLaneId.CLAUDE_CLI, driver.agent));
         return new TaskDiscussionService(store, tasks, agents, logStore, turns, Clock.fixed(NOW, ZoneOffset.UTC), ownership, pullRequests,
                 new ReviewCommentReader(mock(PullRequestStore.class), details), writer, reviews, executor);
@@ -960,7 +960,7 @@ class TestTaskDiscussionAnswers
     private static AgentTask reviewTask()
     {
         TaskWorktree worktree = new TaskWorktree(REVIEW_TASK, "w1", new RepositoryIdentity("owner", "repo"),
-                Path.of("/tmp/bytequay-discussions").resolve(REVIEW_TASK.toString()), "bytequay/task/" + REVIEW_TASK, "c".repeat(40));
+                Path.of("/tmp/shifting-discussions").resolve(REVIEW_TASK.toString()), "shifting/task/" + REVIEW_TASK, "c".repeat(40));
         return created(REVIEW_TASK, false, "Review owner/repo#12", TitleSource.USER, AgentLaneId.CLAUDE_CLI, worktree,
                 new AgentTaskDefaults(Optional.of("opus"), Optional.empty(), AgentPermissionPolicy.AUTO), NOW);
     }
@@ -1018,8 +1018,8 @@ class TestTaskDiscussionAnswers
 
     private static TaskWorktree worktree()
     {
-        return new TaskWorktree(TASK, "w1", new RepositoryIdentity("bytequay", "sample"),
-                Path.of("/tmp/bytequay-discussions").resolve(TASK.toString()), "bytequay/task/" + TASK, "a".repeat(40));
+        return new TaskWorktree(TASK, "w1", new RepositoryIdentity("shifting", "sample"),
+                Path.of("/tmp/shifting-discussions").resolve(TASK.toString()), "shifting/task/" + TASK, "a".repeat(40));
     }
 
     private static AgentTask task()

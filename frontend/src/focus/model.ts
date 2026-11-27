@@ -16,7 +16,7 @@ export type BreakCompanionKind = 'chubby-cat' | 'windows-update';
 export type FocusBreakPreferences = { enabled: boolean; workMinutes: number; breakMinutes: number; companion: BreakCompanionKind };
 export type FocusClock = { phase: 'focus' | 'entering' | 'break'; remainingMs: number; updatedAt: number; paused: boolean };
 
-export const FOCUS_PREFERENCES_KEY = 'bytequay.focus-breaks';
+export const FOCUS_PREFERENCES_KEY = 'shifting.focus-breaks';
 export const WORK_MINUTES = [15, 25, 45, 60];
 export const BREAK_MINUTES = [1, 5, 10, 15];
 

@@ -10,7 +10,7 @@ use the earlier native-layout adaptation as the visual reference.
 The current refactor measures the rendered phone at 402 × 874 points. Shared
 colors, typography, outlines, corner radii, spacing, headers, and the floating
 tab bar follow that reference. The design's outline icons are bundled as local
-template assets with their upstream license in `ByteQuay/DesignIcons-LICENSE.txt`.
+template assets with their upstream license in `Shifting/DesignIcons-LICENSE.txt`.
 Text scales with Dynamic Type; accessibility layouts keep controls reachable
 with the keyboard visible.
 
@@ -57,10 +57,10 @@ as a pixel-identical implementation of every prototype state.
 
 ## Verification evidence
 
-Use the dedicated unsigned `ByteQuay iPhone Design UI` simulator
+Use the dedicated unsigned `Shifting iPhone Design UI` simulator
 (`SIMULATOR-UDID`) and the independent derived-data directory
-`/tmp/bytequay-iphone-ui-exact-build`. Builds use `CODE_SIGNING_ALLOWED=NO` and
-`BYTEQUAY_CLOUDKIT_ENABLED=NO`, with the full Xcode `DEVELOPER_DIR` override.
+`/tmp/shifting-iphone-ui-exact-build`. Builds use `CODE_SIGNING_ALLOWED=NO` and
+`SHIFTING_CLOUDKIT_ENABLED=NO`, with the full Xcode `DEVELOPER_DIR` override.
 Never operate the existing signed iPhone 17 simulator or live hosts for this
 presentation work.
 
@@ -71,16 +71,16 @@ capture startup assertion was corrected and its light/dark keyboard test passed
 on rerun. SwiftFormat passes all 32 changed Swift files.
 
 Rendered reference captures and DOM measurements are in
-`/tmp/bytequay-design-reference`. App screenshots and test bundles are exported
-under `/tmp/bytequay-iphone-ui-exact-*`. The screenshot comparison is
-`/tmp/bytequay-iphone-ui-design-evidence/index.html`, with test provenance in its
+`/tmp/shifting-design-reference`. App screenshots and test bundles are exported
+under `/tmp/shifting-iphone-ui-exact-*`. The screenshot comparison is
+`/tmp/shifting-iphone-ui-design-evidence/index.html`, with test provenance in its
 capture manifest and verification report. Verify light/dark appearance, default and
 accessibility text, keyboard layouts, scrolling, Back navigation, source scope,
 and local preference persistence. A successful build alone is not visual
 verification. The obsolete long-invitation test skipped in that run is now
 replaced by six-digit input coverage: 24 model tests, one hosted light/dark
 large-text render, and one unsigned pairing UI test pass without skips in the
-selected run. Results are in `/tmp/bytequay-finish-pairing-ui-tests.xcresult`.
+selected run. Results are in `/tmp/shifting-finish-pairing-ui-tests.xcresult`.
 The [implementation checklist](IMPLEMENTATION.md) records the subsequent signed
 physical-phone installation and Assistant reply; physical playback and unsent dictation also pass with user confirmation.
 Background delivery remains a separate check. The subsequent dense-home fix previews two
@@ -93,8 +93,8 @@ checklist.
 
 ## Contribution workflow
 
-Read `ByteQuay.md`, `CONTRIBUTING.md`, `apple/AGENTS.md`, and the Apple README.
-Work in `/tmp/bytequay-iphone-ui` on a separate `codex/` branch, preserving all
+Read `Shifting.md`, `CONTRIBUTING.md`, `apple/AGENTS.md`, and the Apple README.
+Work in `/tmp/shifting-iphone-ui` on a separate `codex/` branch, preserving all
 existing functionality and bindings. Format changed Swift with the pinned
 SwiftFormat configuration, run affected checks, inspect actual screenshots,
 and commit each coherent verified change. Return commit IDs and evidence.

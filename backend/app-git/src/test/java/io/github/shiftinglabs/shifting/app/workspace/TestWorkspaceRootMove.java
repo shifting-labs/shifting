@@ -52,11 +52,11 @@ class TestWorkspaceRootMove
     void setUp()
             throws IOException, SQLException
     {
-        Path data = Files.createDirectories(temporary.toRealPath().resolve("Application Support/ByteQuay"));
+        Path data = Files.createDirectories(temporary.toRealPath().resolve("Application Support/Shifting"));
         legacy = data.resolve("workspaces");
-        root = data.getParent().getParent().resolve(".bytequay/workspaces");
+        root = data.getParent().getParent().resolve(".shifting/workspaces");
         ideProfiles = data.resolve("agent-runtime/ide");
-        url = "jdbc:sqlite:" + data.resolve("bytequay.db");
+        url = "jdbc:sqlite:" + data.resolve("shifting.db");
 
         Path repository = Files.createDirectories(legacy.resolve("ws/repository"));
         git(repository, "init", "-q", "-b", "main");
@@ -85,8 +85,8 @@ class TestWorkspaceRootMove
     {
         MockEnvironment environment = new MockEnvironment()
                 .withProperty("spring.datasource.url", url + "?foreign_keys=ON")
-                .withProperty("bytequay.workspace.root", root.toString())
-                .withProperty("bytequay.agent.runtime-root", ideProfiles.getParent().toString());
+                .withProperty("shifting.workspace.root", root.toString())
+                .withProperty("shifting.agent.runtime-root", ideProfiles.getParent().toString());
         new WorkspaceRootMove().onApplicationEvent(new ApplicationEnvironmentPreparedEvent(new DefaultBootstrapContext(), new SpringApplication(), new String[0], environment));
 
         assertThat(legacy).doesNotExist();

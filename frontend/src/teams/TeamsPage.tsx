@@ -44,8 +44,8 @@ type ToastState = { id: number; text: string; undo?: () => void };
 type View = { circleId: string | null; tab: Tab };
 const TEMPLATES = ['Internal engineering', 'Trusted OSS', 'Connector maintainers'];
 const PERIODS = [7, 30, 90];
-const VIEW_KEY = 'bytequay.circles.view.v2';
-const ACCOUNT_KEY = 'bytequay.circles.account.v1';
+const VIEW_KEY = 'shifting.circles.view.v2';
+const ACCOUNT_KEY = 'shifting.circles.account.v1';
 const ALL_CIRCLES: CircleAvatar = { color: 'gray', shape: 'circle' };
 
 const scopeShort = (circle: TeamCircle) => circle.repositories.length === 0 ? 'Any repository'

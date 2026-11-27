@@ -17,5 +17,5 @@ testBrowserScenarios([{
   name: 'shares pending and failure state without changing action completion',
   expected: 5,
   timeout: 30_000,
-  fixture: { prefix: 'bytequay-async-action-', entry: 'src/fixtures/asyncActionBrowser.tsx', global: 'asyncActionFixture' },
+  fixture: { prefix: 'shifting-async-action-', entry: 'src/fixtures/asyncActionBrowser.tsx', global: 'asyncActionFixture' },
 }]);

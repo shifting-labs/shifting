@@ -310,7 +310,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     await view.activate(false);
     await view.activate(true);
     await view.activate(false);
-    window.dispatchEvent(new Event('bytequay:recent-cleared'));
+    window.dispatchEvent(new Event('shifting:recent-cleared'));
     await settle();
     assert(view.requestCount() === 2 && view.host.querySelectorAll('.rc-row').length === 0, 'Clear must discard retained rows without reading while hidden');
     await view.resolve(1, dayPage(today));

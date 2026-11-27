@@ -20,15 +20,15 @@ import type { IdeRuntime } from './runtime';
 
 export function installGitHistory(runtime: IdeRuntime, host: CodeHostRef) {
   const { api } = runtime;
-  const scm = api.scm.createSourceControl('bytequay-history', 'Local Git history', api.Uri.parse(runtime.workspace.toString()));
+  const scm = api.scm.createSourceControl('shifting-history', 'Local Git history', api.Uri.parse(runtime.workspace.toString()));
   scm.inputBox.visible = false;
   const refs = new api.EventEmitter<void>();
   const changed = new api.EventEmitter<SourceControlHistoryItemRefsChangeEvent>();
   let revision: string | undefined;
   let path: string | undefined;
   const readCommit = (revision: string, parent?: string) => window.ideWorkbench.request('readHistoryCommit', host, { revision, parent }) as Promise<HistoryComparison>;
-  const snapshot = (revision: string | null, path: string) => api.Uri.from({ scheme: 'bytequay-git', path: '/' + path, query: JSON.stringify({ revision }) });
-  const contents = api.workspace.registerTextDocumentContentProvider('bytequay-git', {
+  const snapshot = (revision: string | null, path: string) => api.Uri.from({ scheme: 'shifting-git', path: '/' + path, query: JSON.stringify({ revision }) });
+  const contents = api.workspace.registerTextDocumentContentProvider('shifting-git', {
     provideTextDocumentContent: async uri => {
       const value: unknown = JSON.parse(uri.query);
       if (!value || typeof value !== 'object' || !('revision' in value)) throw new Error('Invalid Git snapshot');
@@ -67,7 +67,7 @@ export function installGitHistory(runtime: IdeRuntime, host: CodeHostRef) {
     resolveHistoryItemChatContext: () => '', resolveHistoryItemChangeRangeChatContext: () => '',
   };
   const historyView = runtime.views.getViewDescriptorById('workbench.scm.history');
-  if (historyView) runtime.views.moveViewToLocation(historyView, 1, 'ByteQuay');
+  if (historyView) runtime.views.moveViewToLocation(historyView, 1, 'Shifting');
   return {
     readCommit,
     updateRevision(value: string) { if (revision !== value) { revision = value; refs.fire(); } },

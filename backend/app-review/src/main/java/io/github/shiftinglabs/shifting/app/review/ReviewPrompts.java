@@ -27,12 +27,12 @@ import java.util.Optional;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.abbreviate;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-/** The managed review policy and the ByteQuay-built requests that drive a review task. */
+/** The managed review policy and the Shifting-built requests that drive a review task. */
 final class ReviewPrompts
 {
-    static final String INSTRUCTION = load("bytequay-review.md");
-    static final String SWEEP = load("bytequay-review-sweep.md");
-    static final String CHECK = load("bytequay-review-check.md");
+    static final String INSTRUCTION = load("shifting-review.md");
+    static final String SWEEP = load("shifting-review-sweep.md");
+    static final String CHECK = load("shifting-review-check.md");
     static final String CHECK_REQUEST = "Check the candidates of your assignment against the frozen change. Read review_get_context kind assignment first, "
             + "settle each candidate with review_check_candidate, and end your turn.";
     private static final String DELEGATION_REQUEST = "Default to two concurrent read-only subagents when native delegation is useful; use zero or one for a small change. "
@@ -104,7 +104,7 @@ final class ReviewPrompts
             return Resources.toString(Resources.getResource(ReviewPrompts.class, "/agent-skills/" + name), UTF_8).strip();
         }
         catch (IOException failure) {
-            throw new IllegalStateException("ByteQuay review guidance " + name + " could not be read", failure);
+            throw new IllegalStateException("Shifting review guidance " + name + " could not be read", failure);
         }
     }
 
@@ -178,7 +178,7 @@ final class ReviewPrompts
                     + "Keep at least one current-run review_get_context kind source ref in a revised map. "
                     + "Do not pass changeMap or contextEvidenceRefs to the seal. "
                     + "Do not rewrite the change explanation or call review_save_summary. "
-                    + "End this turn after sealing; ByteQuay will schedule validation. " + MAVEN_REQUEST;
+                    + "End this turn after sealing; Shifting will schedule validation. " + MAVEN_REQUEST;
             case VALIDATE -> "Validate the investigation and every candidate against the current evidence. "
                     + "Read assignment and investigation context, including its verification recipe and captured results. "
                     + "The investigation lists its candidates a page at a time: follow nextPage until you have read every one. "
@@ -215,11 +215,11 @@ final class ReviewPrompts
                     + TEST_CHECK_VALIDATION + " " + OWN_THREADS_REQUEST + " " + MAVEN_REQUEST;
         };
         return "Review assignment " + step.number() + " for frozen PR head " + abbreviate(run.headSha()) + ". "
-                + (step.repair() ? "ByteQuay is automatically continuing this assignment after the previous turn could not finish. "
+                + (step.repair() ? "Shifting is automatically continuing this assignment after the previous turn could not finish. "
                         + "Stay on this frozen head. Read review_get_context kind assignment, summary, and investigation before doing more work. "
                         + "Reuse saved evidence and findings; do not repeat completed checks or ask the user to retry. " : "")
                 + (step.sealed() ? "" : DELEGATION_REQUEST)
-                + (step.sealed() ? "The required report is already saved and sealed. End this turn without resubmitting it; ByteQuay will continue the review. " : assignment);
+                + (step.sealed() ? "The required report is already saved and sealed. End this turn without resubmitting it; Shifting will continue the review. " : assignment);
     }
 
     static String question(String targetLabel, int targetRevision, ReviewRun run, String message)

@@ -61,7 +61,7 @@ ENDINGS = {"TASK_COMPLETED": True, "TASK_FAILED": False}
 
 
 def fixes(runtime, zone=None):
-    """The ByteQuay tasks started from a suggestion's brief, as (title, day started, day completed or None), from the task
+    """The Shifting tasks started from a suggestion's brief, as (title, day started, day completed or None), from the task
     logs. A task is told by the brief's last line in its first message; that line is all of the message that is kept. A task
     that failed is left out."""
     found = []
@@ -90,7 +90,7 @@ def fixes(runtime, zone=None):
 
 def unnoted(found, noted):
     """The changes completed fixes made that `changes.json` does not hold yet, as (title, day), each once.
-    ponytail: the day is the day the task was completed; the change reaches agents only once ByteQuay runs it, so the days
+    ponytail: the day is the day the task was completed; the change reaches agents only once Shifting runs it, so the days
     since may start up to a restart early. If that blurs the checks, take the first turn with a new `setup` instead."""
     have = {(one["what"], one["day"]) for one in noted}
     return sorted({(title, completed) for title, _, completed in found if completed is not None} - have)

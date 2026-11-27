@@ -35,9 +35,9 @@ public enum SessionAccess
     /** No tools at all. Such a session has nothing to read a repository with. */
     TEXT_ONLY,
     /**
-     * No file, shell or web tools: only the ByteQuay tools the session was given.
+     * No file, shell or web tools: only the Shifting tools the session was given.
      * The provider session persists, so a conversation can resume. Like TEXT_ONLY,
-     * it has no checkout; its folder is an empty one ByteQuay owns.
+     * it has no checkout; its folder is an empty one Shifting owns.
      */
     TOOLS_ONLY;
 

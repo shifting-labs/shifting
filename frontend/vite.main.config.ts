@@ -17,9 +17,9 @@ import { passkeyKeychainGroup } from './forge.signing';
 // https://vitejs.dev/config
 export default defineConfig({
   define: {
-    __BYTEQUAY_JIRA_AUTH_URL__: JSON.stringify(process.env.BYTEQUAY_JIRA_AUTH_URL?.trim() ?? ''),
-    __BYTEQUAY_SIGNED_RELEASE__: process.env.BYTEQUAY_SIGN_RELEASE === '1',
-    __BYTEQUAY_PASSKEY_KEYCHAIN_GROUP__: JSON.stringify(passkeyKeychainGroup()),
+    __SHIFTING_JIRA_AUTH_URL__: JSON.stringify(process.env.SHIFTING_JIRA_AUTH_URL?.trim() ?? ''),
+    __SHIFTING_SIGNED_RELEASE__: process.env.SHIFTING_SIGN_RELEASE === '1',
+    __SHIFTING_PASSKEY_KEYCHAIN_GROUP__: JSON.stringify(passkeyKeychainGroup()),
   },
   // A native module loads from node_modules at runtime; bundling it would lose its prebuilds.
   build: { rollupOptions: { external: ['node-pty'] } },

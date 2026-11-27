@@ -196,7 +196,7 @@ function AssistantPermissionRows({ onError }: { onError: (failure: unknown) => v
 export function voiceFooter({ support, on, fraction, written, translating, onCheck, onPrivacy, onDownload, onTranslate }: {
   support: VoiceSupport | null;
   on: boolean;
-  /** Download progress while ByteQuay fetches the speech model. */
+  /** Download progress while Shifting fetches the speech model. */
   fraction: number | null;
   /** The name of the language the draft is written in, when it differs from the spoken one. */
   written?: string;
@@ -227,7 +227,7 @@ export function voiceFooter({ support, on, fraction, written, translating, onChe
     case 'unavailable': return row('This Mac can’t run on-device dictation.');
     case 'language-unsupported': return row(`Dictation doesn’t support ${language} yet.`);
     case 'no-microphone': return row('No microphone found. Connect one, then check again.', ['Check again', onCheck]);
-    case 'microphone-denied': return row('ByteQuay can’t use the microphone.', ['Open Privacy settings', onPrivacy]);
+    case 'microphone-denied': return row('Shifting can’t use the microphone.', ['Open Privacy settings', onPrivacy]);
     case 'needs-model': return row(`${language} speech model needed.`, ['Download', onDownload]);
     case 'needs-translation': return row(`${language} to ${written ?? 'the chosen language'} translation needed.`, ['Download', onTranslate]);
     case 'ready': return on ? row('Hold right ⌥ in any composer to talk.') : undefined;

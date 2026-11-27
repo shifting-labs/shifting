@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-// On-device dictation for ByteQuay's composers. Electron main runs one command
+// On-device dictation for Shifting's composers. Electron main runs one command
 // per process and reads one JSON object per stdout line:
 //
 //   check          support facts, without asking for anything
@@ -245,7 +245,7 @@ func listen(_ path: String, _ options: Options) async throws {
     default: false
     }
     guard allowed else {
-        throw Failure(code: "microphone-denied", message: "ByteQuay is not allowed to use the microphone")
+        throw Failure(code: "microphone-denied", message: "Shifting is not allowed to use the microphone")
     }
     let locale = try await readyLanguage(options)
     let pair = try await translation(pair: locale, options)
@@ -324,7 +324,7 @@ struct DownloadView: View {
     let to: Locale.Language
 
     var body: some View {
-        Text("ByteQuay dictation needs \(named(from.minimalIdentifier)) ↔ \(named(to.minimalIdentifier)) translation.")
+        Text("Shifting dictation needs \(named(from.minimalIdentifier)) ↔ \(named(to.minimalIdentifier)) translation.")
             .padding(24)
             .frame(width: 420)
             .translationTask(TranslationSession.Configuration(source: from, target: to)) { session in
@@ -349,7 +349,7 @@ func showDownload(from: Locale.Language, to: Locale.Language) -> Never {
     // A bare executable shows no windows until it says it is an app; accessory keeps it out of the Dock.
     app.setActivationPolicy(.accessory)
     let window = NSWindow(contentViewController: NSHostingController(rootView: DownloadView(from: from, to: to)))
-    window.title = "ByteQuay"
+    window.title = "Shifting"
     window.center()
     window.makeKeyAndOrderFront(nil)
     app.activate()
@@ -368,8 +368,8 @@ func run(_ options: Options) async {
         case ("file", 2): try await file(command[1], options)
         default:
             FileHandle.standardError.write(Data("""
-                usage: bytequay-dictate check | languages | install | listen <file> | file <file> [--locale <id>] [--translate <language>]
-                       bytequay-dictate translation-download <from> <to>
+                usage: shifting-dictate check | languages | install | listen <file> | file <file> [--locale <id>] [--translate <language>]
+                       shifting-dictate translation-download <from> <to>
 
                 """.utf8))
             exit(2)

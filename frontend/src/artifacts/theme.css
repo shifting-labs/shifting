@@ -6,7 +6,7 @@
  *     http://www.apache.org/licenses/LICENSE-2.0
  */
 
-/* ByteQuay page base: every artifact page links this file as theme.css, and the writer is told its classes.
+/* Shifting page base: every artifact page links this file as theme.css, and the writer is told its classes.
    prefers-color-scheme follows the app's light or dark choice; data-theme on <html> pins one.
    Layers: page (tinted) → surface (cards, figures) → nodes / inset (code). */
 :root{

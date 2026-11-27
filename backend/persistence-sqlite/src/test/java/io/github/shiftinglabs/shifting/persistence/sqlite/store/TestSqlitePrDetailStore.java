@@ -66,7 +66,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TestSqlitePrDetailStore
         extends AbstractTestSqliteStore
 {
-    private static final PullRequestRef PULL_REQUEST = PullRequestRef.of("bytequay", "sample", 42);
+    private static final PullRequestRef PULL_REQUEST = PullRequestRef.of("shifting", "sample", 42);
     private static final Instant NOW = Instant.parse("2026-08-18T00:00:00Z");
 
     private long prId;
@@ -102,7 +102,7 @@ class TestSqlitePrDetailStore
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry)
     {
-        registerSqliteProperties(registry, newDatabaseUrl("bytequay-pr-detail-store-") + "?foreign_keys=ON", "create-drop");
+        registerSqliteProperties(registry, newDatabaseUrl("shifting-pr-detail-store-") + "?foreign_keys=ON", "create-drop");
         registry.add("spring.jpa.properties.hibernate.session_factory.statement_inspector", RecordingStatementInspector.class::getName);
     }
 

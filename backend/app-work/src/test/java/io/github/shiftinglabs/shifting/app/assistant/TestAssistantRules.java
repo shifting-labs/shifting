@@ -205,7 +205,7 @@ class TestAssistantRules
         assertThat(shown).isEmpty();
     }
 
-    /** A rule ByteQuay ships, which the history lists beside the user's own so no offer repeats it. */
+    /** A rule Shifting ships, which the history lists beside the user's own so no offer repeats it. */
     private static AssistantRules.Saved builtIn(String name, String event, String action)
     {
         return new AssistantRules.Saved(name, event, action, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), "observe", false);

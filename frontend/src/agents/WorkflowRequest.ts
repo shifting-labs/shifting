@@ -21,8 +21,8 @@ import type { ReviewRequest } from './InstructionCard';
  */
 export function assistantAnswer(turn: AgentTurnDto | undefined, prompt: string): { answer: string; because: string } | null {
   if (turn?.workflowRequest !== 'ASSISTANT_CONTINUATION') return null;
-  const answer = /^ByteQuay · Decided for the user: (.+)$/m.exec(prompt)?.[1];
-  const because = /^The user handed this decision to ByteQuay's Assistant, which answered it from the user's own requests in this task: (.+)$/m.exec(prompt)?.[1];
+  const answer = /^Shifting · Decided for the user: (.+)$/m.exec(prompt)?.[1];
+  const because = /^The user handed this decision to Shifting's Assistant, which answered it from the user's own requests in this task: (.+)$/m.exec(prompt)?.[1];
   return answer === undefined || because === undefined ? null : { answer, because };
 }
 

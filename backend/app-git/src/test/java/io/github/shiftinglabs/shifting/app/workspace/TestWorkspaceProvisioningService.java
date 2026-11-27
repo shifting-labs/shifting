@@ -277,7 +277,7 @@ class TestWorkspaceProvisioningService
         String localMainHead = git(repository, "rev-parse", "refs/heads/main");
         Path localFile = Files.writeString(repository.resolve("local.txt"), "local work", StandardCharsets.UTF_8);
         Path taskWorktree = temporary.resolve("task-worktree");
-        String taskBranch = "bytequay/task/existing-task";
+        String taskBranch = "shifting/task/existing-task";
         git(repository, "worktree", "add", "-b", taskBranch, taskWorktree.toString(), "upstream/main");
         String taskHead = git(taskWorktree, "rev-parse", "HEAD");
         Path taskFile = Files.writeString(taskWorktree.resolve("README.md"), "task changes", StandardCharsets.UTF_8);
@@ -499,7 +499,7 @@ class TestWorkspaceProvisioningService
         Path source = temporary.resolve(name + "-source");
         Files.createDirectories(source);
         git(source, "init", "--initial-branch=main");
-        configureUser(source, "ByteQuay Test", "test@bytequay.local");
+        configureUser(source, "Shifting Test", "test@shifting.local");
         Files.writeString(source.resolve("README.md"), name, StandardCharsets.UTF_8);
         git(source, "add", "README.md");
         git(source, "commit", "-m", "initial");

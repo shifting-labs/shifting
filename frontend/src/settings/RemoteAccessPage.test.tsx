@@ -59,7 +59,7 @@ it('shows each phone on the Wi-Fi link or when it last reached this Mac, and the
   expect(html).toContain('Off also stops the Wi-Fi link.');
   expect(html).not.toContain('Open Privacy Settings');
   const denied = render({ enabled: true, phones, localNetworkDenied: true }, now);
-  expect(denied).toContain('Local Network is off for ByteQuay, so iPhones reach this Mac only through iCloud');
+  expect(denied).toContain('Local Network is off for Shifting, so iPhones reach this Mac only through iCloud');
   expect(denied).toContain('Open Privacy Settings…');
   expect(render({ enabled: false })).not.toContain('Wi-Fi link</div>');
 });

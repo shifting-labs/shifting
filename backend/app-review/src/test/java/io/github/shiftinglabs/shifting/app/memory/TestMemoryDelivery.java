@@ -323,7 +323,7 @@ class TestMemoryDelivery
 
     private AgentTask task(String startCommit)
     {
-        TaskWorktree worktree = new TaskWorktree(taskId, "workspace", new RepositoryIdentity("owner", "repository"), repository, "bytequay/task/" + taskId, startCommit);
+        TaskWorktree worktree = new TaskWorktree(taskId, "workspace", new RepositoryIdentity("owner", "repository"), repository, "shifting/task/" + taskId, startCommit);
         return created(taskId, true, "Development", TitleSource.USER, AgentLaneId.CODEX_CLI, worktree, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
     }
 

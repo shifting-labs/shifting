@@ -254,7 +254,7 @@ public class ReviewReplayService
     /** The first maintainer-reviewed head the workspace repository has or can fetch, else the merged head. */
     private Head head(Path repository, String remote, int number, List<SubmittedReview> reviewed)
     {
-        String pullRef = "refs/bytequay/replay/" + number;
+        String pullRef = "refs/shifting/replay/" + number;
         boolean fetchedPull = false;
         List<String> candidates = reviewed.stream().flatMap(review -> review.commit().stream()).filter(Checks::isSha)
                 .distinct().collect(toImmutableList());

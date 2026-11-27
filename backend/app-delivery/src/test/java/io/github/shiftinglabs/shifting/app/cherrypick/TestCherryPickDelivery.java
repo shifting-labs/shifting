@@ -79,7 +79,7 @@ class TestCherryPickDelivery
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-08-20T00:00:00Z"), ZoneOffset.UTC);
     private static final String SOURCE = "1".repeat(40);
     private static final String TASK_ID = TaskId.random().toString();
-    private static final String WORK = "bytequay/task/" + TASK_ID;
+    private static final String WORK = "shifting/task/" + TASK_ID;
 
     private final InMemoryCherryPickExecutionStore store = new InMemoryCherryPickExecutionStore();
     private final WorkspacePullRequestService publication = mock(WorkspacePullRequestService.class);

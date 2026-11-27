@@ -82,8 +82,8 @@ const calls = () => fs.readFileSync(path.join(root, 'runs'), 'utf8').split('\n')
 const runs = () => calls().map(call => call.split(' ')[0]);
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'bytequay-dictation-test-'));
-  const helper = path.join(root, 'bytequay-dictate');
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-dictation-test-'));
+  const helper = path.join(root, 'shifting-dictate');
   fs.writeFileSync(helper, FAKE_HELPER, { mode: 0o755 });
   fs.writeFileSync(path.join(root, 'runs'), '');
   vi.stubEnv('FAKE_LOG', path.join(root, 'runs'));
@@ -124,7 +124,7 @@ describe('voice support', () => {
     ['a pair Apple cannot translate', { ...ready, translation: 'unsupported' }, '26.5', 'granted', false, 'language-unsupported'],
     ['an installed translation pair', { ...ready, translation: 'ready' }, '26.5', 'granted', false, 'ready'],
     ['a model macOS is downloading', { ...ready, model: 'downloading' }, '26.5', 'granted', false, 'downloading'],
-    ['a download ByteQuay started', { ...ready, model: 'missing' }, '26.5', 'granted', true, 'downloading'],
+    ['a download Shifting started', { ...ready, model: 'missing' }, '26.5', 'granted', true, 'downloading'],
     ['a microphone never asked about', ready, '26.5', 'not-determined', false, 'ready'],
     ['everything in place', ready, '26.5', 'granted', false, 'ready'],
   ] as const)('maps %s', (_name, facts, macos, microphone, installing, state) => {

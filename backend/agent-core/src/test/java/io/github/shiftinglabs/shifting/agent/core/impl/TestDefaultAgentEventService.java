@@ -91,7 +91,7 @@ class TestDefaultAgentEventService
                 false,
                 "Task",
                 AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("bytequay", "sample"),
+                new RepositoryIdentity("shifting", "sample"),
                 Path.of("/tmp/worktree"),
                 AgentPermissionPolicy.AUTO,
                 NOW);
@@ -177,7 +177,7 @@ class TestDefaultAgentEventService
         ArrayDeque<Runnable> timers = new ArrayDeque<>();
         service = new DefaultAgentEventService(logStore, outboxStore, taskStore, Clock.fixed(NOW, ZoneOffset.UTC), timers::add);
         AgentTask other = created(TaskId.random(), Optional.empty(), false, "Other", AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("bytequay", "sample"), Path.of("/tmp/other-worktree"), AgentPermissionPolicy.AUTO, NOW);
+                new RepositoryIdentity("shifting", "sample"), Path.of("/tmp/other-worktree"), AgentPermissionPolicy.AUTO, NOW);
         taskStore.insert(other);
         service.stream(task.id(), TurnId.random(), root(), partial("one"));
         service.stream(other.id(), TurnId.random(), root(), partial("two"));

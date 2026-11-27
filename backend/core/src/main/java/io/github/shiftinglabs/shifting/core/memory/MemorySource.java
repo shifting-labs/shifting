@@ -25,7 +25,7 @@ import static io.github.shiftinglabs.shifting.core.domain.Checks.isSha;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Where a memory came from, with a short quote of the words it rests on. ByteQuay binds every source; a model never names one
+ * Where a memory came from, with a short quote of the words it rests on. Shifting binds every source; a model never names one
  * it was not given.
  *
  * @param url the comment, review or pull request on GitHub, or the page address; the user's words and commands have none

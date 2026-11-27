@@ -27,7 +27,7 @@ import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Makes ByteQuay's own session tools.
+ * Makes Shifting's own session tools.
  *
  * <p>A tool's handler receives the arguments as one JSON object text and returns tool text. It
  * never throws for an invalid call: field-specific validation errors are tool text the model can

@@ -95,10 +95,10 @@ final class DefaultManagedProcess
         this.payloadPid = payloadPid;
         this.processSession = processSession;
         this.spec = spec;
-        this.inputExecutor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("bytequay-process-stdin-" + payloadPid).factory());
+        this.inputExecutor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("shifting-process-stdin-" + payloadPid).factory());
         this.outputPump = new ProcessOutputPump(marker.launchId(), launcher, payloadPid, spec, output, this::cancel);
         this.descendantObserver = Thread.ofVirtual()
-                .name("bytequay-process-descendants-" + payloadPid)
+                .name("shifting-process-descendants-" + payloadPid)
                 .start(this::observeDescendants);
         outputPump.start();
         launcher.onExit().whenComplete((ignored, failure) -> finish());
@@ -206,7 +206,7 @@ final class DefaultManagedProcess
         reason.compareAndSet(ProcessExit.Reason.EXITED, ProcessExit.Reason.CANCELLED);
         terminating.set(true);
         CompletableFuture<ProcessExit.TreeTermination> verification = new CompletableFuture<>();
-        Thread.ofVirtual().name("bytequay-process-verify-" + payloadPid).start(() -> {
+        Thread.ofVirtual().name("shifting-process-verify-" + payloadPid).start(() -> {
             try {
                 verification.complete(stopTreeAndVerify());
             }
@@ -415,7 +415,7 @@ final class DefaultManagedProcess
         if (!terminating.compareAndSet(false, true)) {
             return;
         }
-        Thread.ofVirtual().name("bytequay-process-stop-" + payloadPid).start(this::stopTreeAndVerify);
+        Thread.ofVirtual().name("shifting-process-stop-" + payloadPid).start(this::stopTreeAndVerify);
     }
 
     private ProcessExit.TreeTermination stopTreeAndVerify()

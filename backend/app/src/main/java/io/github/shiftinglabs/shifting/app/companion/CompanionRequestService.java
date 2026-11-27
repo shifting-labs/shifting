@@ -67,7 +67,7 @@ import static java.util.Objects.requireNonNull;
 public class CompanionRequestService
 {
     private static final Logger log = LoggerFactory.getLogger(CompanionRequestService.class);
-    private static final byte[] DOMAIN = "ByteQuay.remoteRequest.v1\n".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] DOMAIN = "Shifting.remoteRequest.v1\n".getBytes(StandardCharsets.UTF_8);
     private final CompanionPairingService pairing;
     private final CompanionRequestStore store;
     private final CompanionRequestLedger ledger;

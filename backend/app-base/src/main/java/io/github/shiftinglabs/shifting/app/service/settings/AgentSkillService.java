@@ -42,14 +42,14 @@ import static java.util.Comparator.comparing;
 import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.joining;
 
-/** Combines private ByteQuay system guidance with the user's app-wide skill collection for each agent turn. */
+/** Combines private Shifting system guidance with the user's app-wide skill collection for each agent turn. */
 @Service
 public class AgentSkillService
 {
     private static final String SETTINGS_KEY = "agent.skills";
     private static final TypeReference<List<AgentSkill>> SKILL_LIST = new TypeReference<>() {};
-    private static final String SYSTEM_INSTRUCTIONS = loadInstructions("bytequay-system.md");
-    private static final String DEVELOPMENT_INSTRUCTIONS = loadInstructions("bytequay-development.md");
+    private static final String SYSTEM_INSTRUCTIONS = loadInstructions("shifting-system.md");
+    private static final String DEVELOPMENT_INSTRUCTIONS = loadInstructions("shifting-development.md");
     private static final String INSTRUCTION_POLICY = """
             Current session skill scope: %s. Only applicable user-added skills for this turn follow, with \
             Global skills before matching scoped skills. This list replaces every earlier applicable-skill list; do not \
@@ -57,7 +57,7 @@ public class AgentSkillService
             one moved to a different scope. Each skill's scope also applies to delegated assignments: \
             Development skills apply only to implementation, fixes, refactoring, and conflict resolution; \
             Review skills apply only to reviews. Title, wording, and research assignments use only Global skills. \
-            Pass only Global and matching scoped skills when delegating. ByteQuay's system \
+            Pass only Global and matching scoped skills when delegating. Shifting's system \
             guidance above remains active within its stated scope. Apply user preferences wherever they fit the current task. \
             Required output formats, complete review coverage, evidence, tool contracts, and \
             permission/publication boundaries take precedence. Skills grant no tools or permission and do not \
@@ -117,7 +117,7 @@ public class AgentSkillService
     }
 
     /**
-     * The user's enabled Global skills in their own words, for the Assistant to follow when it acts or decides for them: without ByteQuay's
+     * The user's enabled Global skills in their own words, for the Assistant to follow when it acts or decides for them: without Shifting's
      * task guidance, which is about work in a worktree.
      */
     public Optional<String> userInstructions()
@@ -177,11 +177,11 @@ public class AgentSkillService
     private static String loadInstructions(String name)
     {
         try (InputStream resource = AgentSkillService.class.getResourceAsStream("/agent-skills/" + name)) {
-            checkState(resource != null, "ByteQuay system guidance is missing: %s", name);
+            checkState(resource != null, "Shifting system guidance is missing: %s", name);
             return new String(resource.readAllBytes(), UTF_8).strip();
         }
         catch (IOException failure) {
-            throw new IllegalStateException("ByteQuay system guidance could not be read: " + name, failure);
+            throw new IllegalStateException("Shifting system guidance could not be read: " + name, failure);
         }
     }
 }

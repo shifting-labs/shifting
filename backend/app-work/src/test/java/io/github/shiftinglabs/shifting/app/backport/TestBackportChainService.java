@@ -162,7 +162,7 @@ class TestBackportChainService
     {
         var id = TaskId.random();
         source = created(id, true, "Fix the build", TitleSource.USER, AgentLaneId.CODEX_CLI,
-                new TaskWorktree(id, "p4", new RepositoryIdentity("test", "p4"), Path.of("/tmp", id.toString()), "bytequay/task/" + id, BASE),
+                new TaskWorktree(id, "p4", new RepositoryIdentity("test", "p4"), Path.of("/tmp", id.toString()), "shifting/task/" + id, BASE),
                 new AgentTaskDefaults(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO), NOW);
         turn = AgentTurn.accepted(TurnId.random(), id, "human", new AgentTurnSettings(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO,
                 Duration.ofMinutes(5), ImmutableList.of(), Optional.empty(), Optional.empty()), NOW);
@@ -435,7 +435,7 @@ class TestBackportChainService
     {
         var id = TaskId.random();
         var owner = created(id, true, "Private request", TitleSource.USER, AgentLaneId.CODEX_CLI,
-                new TaskWorktree(id, "p2", new RepositoryIdentity("test", "p2"), Path.of("/tmp", id.toString()), "bytequay/task/" + id, BASE),
+                new TaskWorktree(id, "p2", new RepositoryIdentity("test", "p2"), Path.of("/tmp", id.toString()), "shifting/task/" + id, BASE),
                 source.defaults(), NOW);
         var accepted = AgentTurn.accepted(TurnId.random(), id, "user", turn.settings().orElseThrow(), NOW);
         when(related.eligible(id.toString())).thenReturn(Optional.of(owner));

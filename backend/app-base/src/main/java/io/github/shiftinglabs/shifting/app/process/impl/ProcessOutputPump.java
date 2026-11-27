@@ -68,14 +68,14 @@ final class ProcessOutputPump
         this.stdout = launcher.getInputStream();
         this.stderr = launcher.getErrorStream();
         this.pid = pid;
-        this.dispatcher = Thread.ofVirtual().name("bytequay-process-output-" + pid).unstarted(this::dispatchOutput);
+        this.dispatcher = Thread.ofVirtual().name("shifting-process-output-" + pid).unstarted(this::dispatchOutput);
     }
 
     void start()
     {
         dispatcher.start();
-        Thread.ofVirtual().name("bytequay-process-stdout-" + pid).start(() -> drain(stdout, ProcessStream.STDOUT, stdoutDone));
-        Thread.ofVirtual().name("bytequay-process-stderr-" + pid).start(() -> drain(stderr, ProcessStream.STDERR, stderrDone));
+        Thread.ofVirtual().name("shifting-process-stdout-" + pid).start(() -> drain(stdout, ProcessStream.STDOUT, stdoutDone));
+        Thread.ofVirtual().name("shifting-process-stderr-" + pid).start(() -> drain(stderr, ProcessStream.STDERR, stderrDone));
     }
 
     CompletionStage<Void> drained()

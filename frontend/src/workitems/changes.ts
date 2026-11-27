@@ -16,7 +16,7 @@ import type { Bridge } from '../types';
 import type { WorkItemDecision, WorkItemDto } from './contracts';
 
 /** Fired after any work item change so every view of the workspace's work reads it again. */
-export const GOALS_CHANGED = 'bytequay:goals-changed';
+export const GOALS_CHANGED = 'shifting:goals-changed';
 
 /**
  * Sends a decision on a work item. Receipts and summaries record facts and still move an item to its next revision, so a decision the user

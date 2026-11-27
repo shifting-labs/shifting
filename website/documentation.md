@@ -1,4 +1,4 @@
-# ByteQuay documentation
+# Shifting documentation
 
 Set up a workspace, review a change, and build with an agent.
 
@@ -10,38 +10,38 @@ Set up a workspace, review a change, and build with an agent.
 - [Models, accounts, and agent tasks](#models)
 - [Plan and organize](#issues-and-jira)
 - [Connect integrations](#jira)
-- [Use ByteQuay Lab](#lab)
-- [Use ByteQuay on iPhone](#iphone-companion)
+- [Use Shifting Lab](#lab)
+- [Use Shifting on iPhone](#iphone-companion)
 - [Get help](#help)
 
-<a id="what-is-bytequay"></a>
+<a id="what-is-shifting"></a>
 
-## About ByteQuay
+## About Shifting
 
-ByteQuay is a macOS app for GitHub and GitLab reviews and local coding agents. A
+Shifting is a macOS app for GitHub and GitLab reviews and local coding agents. A
 **workspace** holds a repository’s work; a **task** is an agent conversation
 with its own working copy. App data stays on your Mac.
 
-ByteQuay is pre-1.0. These guides follow the development version; check your
+Shifting is pre-1.0. These guides follow the development version; check your
 release notes.
 
 <a id="getting-started"></a>
 
 ## Get started
 
-1. Download ByteQuay from
-   [GitHub Releases](https://github.com/shifting-labs/bytequay/releases) and drag it
+1. Download Shifting from
+   [GitHub Releases](https://github.com/shifting-labs/shifting/releases) and drag it
    to Applications. It needs macOS 14+ and includes Java.
 2. Follow the setup guide to connect GitHub or GitLab and, if you like, an agent.
 3. For GitHub, choose **Home → Repos you watch → + Watch** and pick a repository.
    For GitLab, follow [Set up a GitLab workspace](#set-up-a-gitlab-workspace).
 4. In a GitHub workspace, open **Pull requests**, select a PR, and inspect **Changes**.
 
-### Update ByteQuay
+### Update Shifting
 
 When a newer release is available, **Update to v…** appears at the bottom of the
 sidebar. Click it to download, verify, and restart automatically. If tasks or
-terminal sessions are running, ByteQuay asks once before starting. **Cancel**
+terminal sessions are running, Shifting asks once before starting. **Cancel**
 leaves them running; **Update and restart** allows the restart to interrupt them,
 including work started during the download. Interrupted work is not automatically
 resumed by the updater.
@@ -85,7 +85,7 @@ or the code editor. Finish or dismiss an open dialog before navigating.
 | **⇧⌘N** | Focus or open the current workspace's task composer |
 | **⌘\\** or **⌃⌘T** | Open tasks in the current workspace, or in every workspace outside one |
 
-**⌘H** opens Home; use **ByteQuay → Hide ByteQuay** to hide the app.
+**⌘H** opens Home; use **Shifting → Hide Shifting** to hide the app.
 
 **New task** preserves a composer already on screen; **Send** creates the task.
 In the task switcher, use arrow keys to choose, **Enter** to open, and **Escape**
@@ -120,7 +120,7 @@ memory.
   you reply or push an update; opening a PR does not clear that feedback.
   Approved PRs stay actionable: **Ready to merge** when merge readiness is
   confirmed, otherwise **Needs you** to check merge requirements.
-  Click **Merge · no conflicts** on a ready card to merge directly. ByteQuay
+  Click **Merge · no conflicts** on a ready card to merge directly. Shifting
   checks the latest commit and merge requirements first; repositories with a
   merge queue use that queue. Each PR has its own button when a card links
   several PRs, and any failure appears on the card.
@@ -139,7 +139,7 @@ memory.
 ### Set up a GitLab workspace
 
 In **Workspaces → Watch repository**, choose **GitLab**. Select a saved account,
-or use **Browser sign-in**. ByteQuay automatically detects an existing GitLab CLI
+or use **Browser sign-in**. Shifting automatically detects an existing GitLab CLI
 installation. Choose **Sign in with GitLab** when it is ready, or **Install and
 sign in** to set it up first. Use your normal email or SSO login in the browser.
 
@@ -153,25 +153,25 @@ API and repository permissions. For a company server, configure its public OAuth
 application's client ID in `glab` first, as described in the
 [GitLab CLI authentication guide](https://docs.gitlab.com/cli/authentication/).
 The CLI keeps one active account per server; use personal access tokens to keep
-additional accounts connected. Disconnecting in ByteQuay does not sign out of `glab`.
+additional accounts connected. Disconnecting in Shifting does not sign out of `glab`.
 
 To connect with a personal access token instead, select `api`. This option also works when browser sign-in is unavailable.
 
 Choose **Create access token** to open that server's token settings in your
-browser with the ByteQuay name and required permissions prefilled. Sign in to
-GitLab normally, create the token, then paste it into ByteQuay and choose
+browser with the Shifting name and required permissions prefilled. Sign in to
+GitLab normally, create the token, then paste it into Shifting and choose
 **Connect GitLab**. If your server does not preselect the permissions, select
 `api` yourself before generating the token.
 
-After sign-in, ByteQuay checks the permissions GitLab actually granted. A token
+After sign-in, Shifting checks the permissions GitLab actually granted. A token
 missing `api` is rejected with instructions to reconnect. **Settings →
 Integrations → GitLab → Check permissions** checks an existing account again.
-If the server cannot report token permissions, ByteQuay shows that verification
+If the server cannot report token permissions, Shifting shows that verification
 is unavailable; a successful sign-in alone does not confirm project access.
 
 The first connected GitLab account is selected automatically. Type a project
 name or full path, such as `group/subgroup/project`, to search, then choose
-**Watch** on the project. ByteQuay creates a direct HTTPS clone using that account.
+**Watch** on the project. Shifting creates a direct HTTPS clone using that account.
 **Sync workspace** fetches updates; **Choose GitLab account** switches accounts on the
 same server. Accounts can also be connected or disconnected in **Settings →
 Integrations → GitLab**.
@@ -179,9 +179,9 @@ Integrations → GitLab**.
 When a project or merge request cannot load, the error identifies the failed
 operation and GitLab's HTTP status. Missing API permissions and expired sign-ins
 include reconnect guidance. GitLab uses the same `404` response for missing and
-inaccessible resources, so ByteQuay reports that uncertainty explicitly.
+inaccessible resources, so Shifting reports that uncertainty explicitly.
 Choose **Copy error details** beside a login, project-search, or request-loading
-error to copy its message and ByteQuay version. GitLab API failures include the
+error to copy its message and Shifting version. GitLab API failures include the
 HTTP method, an endpoint template with resource identifiers removed, the UTC
 time, and GitLab's request ID when available. A GitLab administrator can use that
 ID to find the matching server log. Credentials, query values, and raw response
@@ -208,7 +208,7 @@ methods. Use **Open in GitLab** for unsupported operations.
 ### Plan the day with Today
 
 Today, in the Assistant, lists the few things worth doing first, each with one
-reason. Fixed rules pick them from what ByteQuay already stores, so making the
+reason. Fixed rules pick them from what Shifting already stores, so making the
 list uses no model. It never writes to GitHub or starts work on its own.
 
 - **Asked** comes first: a review, a mention or a question waiting on you. Then
@@ -223,7 +223,7 @@ list uses no model. It never writes to GitHub or starts work on its own.
 - A pick's title, its number and its button open the item; **Start** starts
   suggested work with your saved automation, and **Rerun checks** reruns failed
   checks when you have write access. On a pull request in a watched repository,
-  **Review** and **Re-review** start ByteQuay's review of it, and **Open PR**
+  **Review** and **Re-review** start Shifting's review of it, and **Open PR**
   opens it. While a review or another task works on a pick, the card turns
   yellow and says what runs; during a review, its button opens it. On Home,
   that pick steps behind the next one while the work runs and leads again
@@ -234,7 +234,7 @@ list uses no model. It never writes to GitHub or starts work on its own.
   review you read and chose not to post. **Tomorrow** sets a pick aside; **Less
   like this** shows fewer like it. **Got it** clears an ask with no reward and
   no penalty, until something newer happens on it.
-- ByteQuay reads what is new on a pick and says what is happening and why it
+- Shifting reads what is new on a pick and says what is happening and why it
   needs you, instead of only who mentioned you: the newest comments, a review
   request (what the change does and how big it is), commits after your review
   (which of your comments they address), and an assigned issue (what it asks
@@ -393,9 +393,9 @@ the recommended one first; click one, or write your own.
 
 A result that leaves you a step to do by hand, such as running a command, needs
 your attention instead of staying quiet. When that step is pushing the task's
-branch or closing its PR, **Let ByteQuay push it** or **Let ByteQuay close it**
+branch or closing its PR, **Let Shifting push it** or **Let Shifting close it**
 sends the task those words, and it does the step itself. The same button answers
-a task that stops to ask whether ByteQuay should push its branch or close its PR.
+a task that stops to ask whether Shifting should push its branch or close its PR.
 
 When an active rule finishes a private PR review, the Assistant reads its saved
 findings in the background and decides whether you need an interruption.
@@ -431,9 +431,9 @@ nothing waiting on you, or whose command runs far longer than that program
 usually takes, moves to **Decision** as **Looks stuck**, with why. Open it or
 choose **Stop work…**; nothing is stopped for you.
 
-**⌥Space** opens the Assistant from any app: ByteQuay comes to the front with
+**⌥Space** opens the Assistant from any app: Shifting comes to the front with
 it open, as **⌘J** opens it there. If another app, such as Claude, already uses
-⌥Space, quit it or change its shortcut, then restart ByteQuay.
+⌥Space, quit it or change its shortcut, then restart Shifting.
 
 <a id="assistant-actions"></a>
 
@@ -481,7 +481,7 @@ differently or chose **Wrong**. Your messages in the task still come first.
 Turn Decide for me off to answer every card yourself.
 
 Ask what reviewers said, such as "what did sam-r ask for on #58?", and it reads
-the reviews, the inline comments with their replies, and the comments ByteQuay
+the reviews, the inline comments with their replies, and the comments Shifting
 holds for that pull request, newest first. It never waits on the host: when that
 copy is older than the latest activity, it says when the copy is from and reads
 the pull request again in the background. Then ask it to act, such as giving
@@ -538,7 +538,7 @@ doesn't read the message:
 
 To point at a pull request, issue, Jira ticket or work item, type **pr:**,
 **issue:**, **jira:** or **work:** anywhere in the message. The list shows what
-ByteQuay has stored in every watched repository; words after the colon keep
+Shifting has stored in every watched repository; words after the colon keep
 the items whose title or number contains them, as in `pr:retry` or `jira:7`.
 A pick shows its title and number in blue, and the Assistant knows which item
 you mean.
@@ -558,7 +558,7 @@ report sends your words straight to that task.
 ## Dictate instead of typing
 
 Speak into any agent composer, the Assistant, a review, or a discussion. Your
-Mac turns the speech into text, and when you stop talking, ByteQuay sends it
+Mac turns the speech into text, and when you stop talking, Shifting sends it
 after a short countdown. Dictation needs macOS 26 or later.
 
 1. Turn on **Enable dictation** in **Settings → Agents → Features**. If this
@@ -569,7 +569,7 @@ after a short countdown. Dictation needs macOS 26 or later.
 3. Your words show above the draft as you talk. The finished text lands at the
    cursor, and **⌘Z** removes it.
 4. When you stop talking, a countdown shows above the draft. After 3 seconds,
-   ByteQuay presses **Send** for you. With right ⌥, the countdown starts once
+   Shifting presses **Send** for you. With right ⌥, the countdown starts once
    you let go.
 
 Talk again and the countdown starts over. **Esc**, typing, a click in the
@@ -590,7 +590,7 @@ download that translation. Hover the finished words to see what you said.
   it. They never receive audio.
 - A recording exists only while you talk and is deleted once its text is in
   your draft. If it can't be turned into text, choose **Retry** or
-  **Discard**; either way it is deleted when ByteQuay quits.
+  **Discard**; either way it is deleted when Shifting quits.
 - Translation runs on your Mac too. The only downloads are Apple's speech and
   translation models, which come to your Mac.
 
@@ -654,7 +654,7 @@ for Go projects, or Rust's `cargo`, `rustc`, and `rust-src` for Rust projects.
 Open the project root containing `go.mod`/`go.work` or `Cargo.toml` so the
 language service can resolve its packages and dependencies.
 
-The selected editor stays running while ByteQuay is minimized, so returning
+The selected editor stays running while Shifting is minimized, so returning
 does not restart its language service. This keeps more memory in use for a
 faster return. Other unused editors can release their runtime after about two
 minutes out of view. Returning to one of those editors restarts it and restores
@@ -664,7 +664,7 @@ keep the runtime alive. A silent terminal is still protected; use `exit` when
 you are finished with its shell.
 
 On any PR, **Development** opens or creates its agent task. On someone else’s
-PR, ByteQuay asks first; the agent works on its own local branch and pushes
+PR, Shifting asks first; the agent works on its own local branch and pushes
 nothing unless you ask. **Review** opens or starts a review task. Both use a robot icon; an assigned Development task has
 a green background, and an assigned Review task has a blue background.
 
@@ -738,8 +738,8 @@ Sites that support passkeys, such as GitHub, can sign you in with Touch ID.
 The browser keeps its own passkeys on this Mac, so a passkey saved in iCloud
 Keychain, a password manager, or on your phone isn't offered here. Sign in
 another way once, then add a passkey from the site's security settings inside
-ByteQuay; on GitHub that's **Settings → Password and authentication → Add a
-passkey**. When a site has more than one of these passkeys, ByteQuay asks which
+Shifting; on GitHub that's **Settings → Password and authentication → Add a
+passkey**. When a site has more than one of these passkeys, Shifting asks which
 account to use.
 
 <a id="models"></a>
@@ -748,11 +748,11 @@ account to use.
 
 Open **Settings → Agents → Models**.
 
-- **Codex or Claude Code:** choose **Sign in**. Codex comes with ByteQuay. If
+- **Codex or Claude Code:** choose **Sign in**. Codex comes with Shifting. If
   Claude Code is missing or too old, run the command shown, then choose
   **Check**.
 - **API key:** choose **Add API key** and a provider, such as DeepSeek.
-  DeepSeek tasks run through ByteQuay's Codex, with no Codex account.
+  DeepSeek tasks run through Shifting's Codex, with no Codex account.
 - Once it shows **Ready**, pick your Development and Review models. Repository
   **Model overrides** can choose differently.
 
@@ -803,12 +803,12 @@ Existing tasks keep the account they started with.
 
 1. In a repository's **Model overrides → Codex accounts**, choose **Add Codex account**.
 2. Select **Codex login**, enter a name and your work email, then choose **Add and sign in**.
-3. Choose your work account and workspace in the browser. ByteQuay verifies the email.
+3. Choose your work account and workspace in the browser. Shifting verifies the email.
 4. Select that account for **Development** and **Review**.
 
 Each login has a separate profile. Accounts added in repository settings cannot
 run in other repositories; accounts added in global **Models** settings are shared.
-Existing tasks keep their original account. Removing an account from ByteQuay
+Existing tasks keep their original account. Removing an account from Shifting
 preserves its Codex-owned login and session files.
 
 ## Use Codex through a company gateway
@@ -920,22 +920,22 @@ next message retries the delivery, even if that turn changes nothing.
 
 To replace a task's GitHub PR with one from a different branch, ask the agent in
 that task's conversation and give the new branch name. When your message names
-the branch, ByteQuay starts at once; otherwise choose **Allow once** on the
+the branch, Shifting starts at once; otherwise choose **Allow once** on the
 **Replace task pull request** card after checking its PR, branch and commit.
-ByteQuay copies the current PR's title, description and draft status, verifies
+Shifting copies the current PR's title, description and draft status, verifies
 the replacement, connects it to the same task, then closes the previous PR.
 Your conversation, working copy and enabled CI/review automation stay connected;
 GitHub reviews remain on the previous PR and the replacement gets fresh checks.
 Existing branches are kept. The checkout must be clean at the PR's current
 commit, and queued messages must be finished or removed first. If a step fails,
-ask the agent to retry with the same branch name: ByteQuay checks the saved
+ask the agent to retry with the same branch name: Shifting checks the saved
 result and continues without blindly creating another PR. No terminal command
 is needed.
 
-Ask the agent to push the task's branch or close its PR, and ByteQuay does it
+Ask the agent to push the task's branch or close its PR, and Shifting does it
 with your account, so you never run a command yourself. When your message in
 that turn says push or close, it runs at once. When the task's automation
-includes **Auto-Draft PR**, a push never asks: ByteQuay pushes after the turn,
+includes **Auto-Draft PR**, a push never asks: Shifting pushes after the turn,
 the same way it publishes any draft PR. Otherwise a **Push task branch**
 or **Close task pull request** card asks first. A push sends only committed work
 and stops if the branch has commits the task never had. Closing keeps the
@@ -954,7 +954,7 @@ server, so you can ask it to find the source PR for a backport.
 Ask it to update its own linked PR's description, such as adding a source PR
 link. An explicit description-edit request in the current turn can authorize
 the edit; otherwise an **Update task PR description** card shows the full
-replacement and asks for **Allow once**. ByteQuay reads the current description
+replacement and asks for **Allow once**. Shifting reads the current description
 before writing and stops if someone changed it while the update was being
 prepared. The agent keeps the other sections and verifies the saved description
 afterwards.
@@ -967,7 +967,7 @@ asks first. Only a comment can go on a PR someone else opened.
 
 Every step after Auto-Commit writes to GitHub, and repairs use your model
 allowance. The stop square above the composer halts automation and keeps your
-draft. CI watching runs while ByteQuay is open and resumes after a restart.
+draft. CI watching runs while Shifting is open and resumes after a restart.
 
 <a id="commits-and-backports"></a>
 
@@ -983,11 +983,11 @@ task's pull request, checks and description; **Open task** opens the task over
 the current one, and Esc returns. The switcher in the **Pull request** view
 lists the pull requests around a task: its own, those of tasks it started or
 that started it, those its messages mention, and ones you add with **Link pull
-request**. Links stay in ByteQuay; nothing is written to GitHub.
+request**. Links stay in Shifting; nothing is written to GitHub.
 
 1. In **Commits → History**, pick upstream commits or a merged PR.
 2. Choose **Cherry-pick**, check the **Dry run**, then **Start cherry-pick**.
-   This lets ByteQuay push a work branch, open a draft PR, and fix CI.
+   This lets Shifting push a work branch, open a draft PR, and fix CI.
 3. Follow the task as the agent resolves conflicts, builds, and tests. Message
    it at any time.
 4. When CI is green, choose **Approve squash**, then **Merge pull request**.
@@ -1005,10 +1005,10 @@ from recently merged PRs. Without a clear convention, its title is
 ## Let rules watch and act on your work
 
 A rule names something that happens, such as a review requested from you, and
-the work ByteQuay could do then. A new rule only watches: it records what it
+the work Shifting could do then. A new rule only watches: it records what it
 would have done, and whether you then did that work yourself.
 
-ByteQuay comes with eight rules, listed first under **Built in** in **Settings →
+Shifting comes with eight rules, listed first under **Built in** in **Settings →
 Agents → Rules**. A drop-down on each row turns it **On** or **Off**, or, for a
 rule file, picks its level:
 
@@ -1071,7 +1071,7 @@ compare.
 
 To have the Assistant write rules for you, type **@rules** in the Assistant,
 alone or with what to look at, such as `@rules my reviews`. It reads the last
-30 days of your work that ByteQuay keeps on this Mac: reviews, tasks you
+30 days of your work that Shifting keeps on this Mac: reviews, tasks you
 started, and merged pull requests with their backports. It offers up to three
 rules, each on a card with the data behind it. Change the rule on its card if
 you want, then choose **Save rule** or **Not now**. A saved rule starts at
@@ -1124,7 +1124,7 @@ you choose **Activate rule** there. **Not now** asks again after 10 more.
 
 Active review rules prepare findings without posting them. A
 `pull-request-ready` rule with `does: merge` can merge your own approved PR
-once its checks pass; ByteQuay rechecks the current head before acting. A
+once its checks pass; Shifting rechecks the current head before acting. A
 `permission-requested` rule with `does: allow` needs exact `hosts` and explicit
 `operations` (`network-access` or `github-read`). Requests outside that scope
 still ask you. An uncertain remote outcome shows **Needs attention**, so you
@@ -1151,8 +1151,8 @@ Open **Work items**. **Local** items stay on your Mac; **GitHub issues** and
 
 **Link work item** in a Local item’s **Context** references other work.
 
-In the existing draft-publication turn, ByteQuay supplies the working agent with
-a `publicPublication` flag. ByteQuay reads repository visibility using
+In the existing draft-publication turn, Shifting supplies the working agent with
+a `publicPublication` flag. Shifting reads repository visibility using
 the selected hosting account; the agent does not search GitHub or GitLab for it.
 If either the push repository or PR target is public, the agent inspects outgoing
 commits, files, paths, branch name and PR text for credentials and private source
@@ -1162,11 +1162,11 @@ use synthetic data.
 
 This reminder runs in the existing publication turn, with no separate reviewer
 or review character limit. If the agent finds an unresolved disclosure, it holds
-publication and explains the issue without exposing private values. ByteQuay holds
+publication and explains the issue without exposing private values. Shifting holds
 publication if visibility is unknown or the public/non-public flag changes before
 the write. Publication still requires your direct action or accepted automation
 scope and passes the destination, revision and Git safety checks. Source-backed
-tasks publish through ByteQuay's publication action. Replies recovered after a
+tasks publish through Shifting's publication action. Replies recovered after a
 restart wait for the next authorized delivery.
 
 <a id="epics"></a>
@@ -1234,7 +1234,7 @@ reproduce failures.
 ## Follow a Circle
 
 Choose **Circles → Create a circle**, then pick people and repositories. It
-sends no invitations, and **Insights** cover only what ByteQuay has collected.
+sends no invitations, and **Insights** cover only what Shifting has collected.
 Each circle belongs to one signed-in GitHub or GitLab account and holds people
 from that account's server; with several accounts, pick one under **Account**.
 GitLab activity comes from your watched GitLab projects.
@@ -1258,14 +1258,14 @@ GitLab activity comes from your watched GitLab projects.
 
 Starting development moves a **To Do** ticket to **In Progress**. If Jira requires
 fields or a workflow choice, change its status first and retry. After the task
-publishes its PR, ByteQuay posts the PR link and a brief excerpt of its plan and
+publishes its PR, Shifting posts the PR link and a brief excerpt of its plan and
 approach on Jira. Repeated pushes do not add duplicate comments.
 
 Choose **Unlink task** beside **View task** to release the ticket for a fresh
 attempt. The old task, its conversation, checkout, and PR are kept; its future
 PRs no longer post to this ticket. Then choose **Start development** again.
 
-**Open in Jira** handles anything ByteQuay doesn’t.
+**Open in Jira** handles anything Shifting doesn’t.
 
 <a id="gmail-and-google-calendar"></a>
 
@@ -1281,7 +1281,7 @@ Mail and conversations stay in memory until you quit.
 
 <a id="lab"></a>
 
-## Measure with ByteQuay Lab
+## Measure with Shifting Lab
 
 Choose **Settings → Integrations → Lab → Open Lab**. No terminal or Python is
 needed.
@@ -1289,7 +1289,7 @@ needed.
 - **App health** shows recent errors, send latency, and resource use, with
   suggested actions. **Analyze now** refreshes it.
 - **Start resource monitoring** tracks memory and CPU while Lab is open.
-  Closing the last Lab tab or quitting ByteQuay stops monitoring. It stays off
+  Closing the last Lab tab or quitting Shifting stops monitoring. It stays off
   when you reopen Lab; **Processes** can stop it sooner.
 - **Agent activity** shows agent performance, review guidance, and context
   costs.
@@ -1304,13 +1304,13 @@ Break reminders are on by default, with **Windows update** as the default
 companion. Open **Settings → Personal → General → Focus breaks** to turn
 **Break reminders** off or change your **Break companion**.
 
-The Windows update companion fills ByteQuay with a blue Windows-style update
+The Windows update companion fills Shifting with a blue Windows-style update
 screen, spinning dots, and a percentage that advances with your break. Reduced
 motion keeps the dots still. This is a playful animation: it does not install
 updates or restart your Mac.
 
 Choose **Chubby orange cat** in the same picker for an animal companion.
-The cat walks into ByteQuay first. When it reaches the
+The cat walks into Shifting first. When it reaches the
 center, it blocks interaction with your work while your current page stays
 visible behind it. The orange cat plays a smooth video: it lies down, rolls onto its
 side, yawns, then sleeps with closed eyes and gentle breathing for the remainder of the break.
@@ -1319,7 +1319,7 @@ the walk and shows a still cat. If the cat video cannot play, the break uses
 its resting image.
 
 Choose your focus and break times; the default is 25 minutes of focus followed
-by a 5-minute break. The break fills only the ByteQuay window, and your agents
+by a 5-minute break. The break fills only the Shifting window, and your agents
 keep working.
 
 Use **Pause timer** or **Take a break now** in the same settings. The break
@@ -1330,7 +1330,7 @@ to work, or **Keep taking a break** to close the confirmation. During the cat's
 walk out, choose **Dismiss** or press
 **Esc** to return immediately. The next focus session starts when the companion leaves.
 
-Settings stay on this Mac; reopening ByteQuay or
+Settings stay on this Mac; reopening Shifting or
 changing the times starts a fresh session. Changing your companion keeps the
 current timer and pause state. Focus time pauses while the window is hidden
 or minimized. A due break waits until you finish an open form or confirmation.
@@ -1340,7 +1340,7 @@ and keeps the full break time.
 
 <a id="iphone-companion"></a>
 
-## Use ByteQuay on iPhone
+## Use Shifting on iPhone
 
 The iPhone companion is in development, not an App Store download. These steps
 assume you have the development app installed on your iPhone and a Mac build
@@ -1358,7 +1358,7 @@ To look around first, open **Settings → Explore with sample data**.
    and sync.
 
 Codes expire after five minutes; create another if needed. Repeat these steps
-on each Mac. Keep each Mac awake with ByteQuay running to receive requests and
+on each Mac. Keep each Mac awake with Shifting running to receive requests and
 send updates. A Mac shows **Online** in **Settings** only while it has been in
 touch in the last few minutes.
 

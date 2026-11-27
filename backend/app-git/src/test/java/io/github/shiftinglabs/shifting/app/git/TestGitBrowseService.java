@@ -70,8 +70,8 @@ class TestGitBrowseService
         Commit commit = commits.getFirst();
         assertThat(commit.title()).isEqualTo("First change (#412)");
         assertThat(commit.body()).isEqualTo("Longer body\nwith two lines");
-        assertThat(commit.author()).isEqualTo("ByteQuay Test");
-        assertThat(commit.committer()).isEqualTo("ByteQuay Test");
+        assertThat(commit.author()).isEqualTo("Shifting Test");
+        assertThat(commit.committer()).isEqualTo("Shifting Test");
         assertThat(commit.pullRequestNumber()).contains(412);
         assertThat(commit.authoredAt())
                 .isEqualTo(gitOutput(repository, "log", "-1", "--format=%aI").strip());
@@ -360,7 +360,7 @@ class TestGitBrowseService
         String rewritten = service.reword(repository, "main", first, "First, but better\n\nNow with a body");
 
         assertThat(gitOutput(repository, "log", "--format=%s")).isEqualTo("Second\nFirst, but better\nSeed\n");
-        assertThat(gitOutput(repository, "log", "--format=%an", rewritten, "-1")).isEqualTo("ByteQuay Test\n");
+        assertThat(gitOutput(repository, "log", "--format=%an", rewritten, "-1")).isEqualTo("Shifting Test\n");
         assertThat(gitOutput(repository, "status", "--porcelain")).isBlank();
     }
 

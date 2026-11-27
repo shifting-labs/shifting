@@ -285,10 +285,10 @@ class TestCiAutofixRun
                 CiAutofixRunId.random(),
                 key,
                 new Scope(
-                        PullRequestRef.of("bytequay", "sample", 7),
-                        RepoRef.of("bytequay", "sample"),
+                        PullRequestRef.of("shifting", "sample", 7),
+                        RepoRef.of("shifting", "sample"),
                         "workspace-1",
-                        RepoRef.of("bytequay", "sample"),
+                        RepoRef.of("shifting", "sample"),
                         "author",
                         headRef,
                         "main",

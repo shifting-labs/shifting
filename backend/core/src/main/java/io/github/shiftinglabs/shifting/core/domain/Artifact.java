@@ -25,7 +25,7 @@ import static java.util.Objects.requireNonNull;
  * @param working whether the agent is answering a message now
  * @param session the agent conversation the next message continues
  * @param missed the agent's last question, when it timed out unanswered and the user has not written since
- * @param story the finished work this conversation's first page tells, when ByteQuay drafted it as a story
+ * @param story the finished work this conversation's first page tells, when Shifting drafted it as a story
  */
 public record Artifact(String id, String workspaceId, String title, boolean working, Optional<ArtifactSession> session, Optional<MissedQuestion> missed,
         Optional<Story> story, Instant createdAt, Instant updatedAt)

@@ -122,12 +122,12 @@ public class PullRequestCiBridgeResolverImpl
             Optional<Function<CiDescriptionProposal, String>> propose = task.permissionPolicy() == AgentPermissionPolicy.CI_AUTOFIX
                     ? turns.findActive(id).map(turn -> proposal -> {
                         ci.getObject().proposeDescription(id, turn.id(), proposal);
-                        return "Description proposal saved. ByteQuay will apply and verify it after this turn completes; this tool has not changed the pull request.";
+                        return "Description proposal saved. Shifting will apply and verify it after this turn completes; this tool has not changed the pull request.";
                     }) : Optional.empty();
             return new PullRequestCiBridge(jobId -> read(id, jobId), (logId, offset) -> readRaw(id, logId, offset), PullRequestCiBridge.INSTRUCTION, propose,
                     task.permissionPolicy() == AgentPermissionPolicy.CI_AUTOFIX ? turns.findActive(id).map(turn -> (jobId, reason) -> {
                         ci.getObject().requestRerun(id, turn.id(), jobId, reason);
-                        return "Rerun assessment saved. ByteQuay will consider one failed-job rerun after this turn; this tool has not rerun CI.";
+                        return "Rerun assessment saved. Shifting will consider one failed-job rerun after this turn; this tool has not rerun CI.";
                     }) : Optional.empty());
         });
     }
@@ -206,7 +206,7 @@ public class PullRequestCiBridgeResolverImpl
         }
         catch (RuntimeException failure) {
             // Provider exceptions can contain authenticated URLs or response bodies; never pass them to the model.
-            return message("unavailable", "ByteQuay could not verify the current pull request or read its CI evidence. Try again later.");
+            return message("unavailable", "Shifting could not verify the current pull request or read its CI evidence. Try again later.");
         }
     }
 

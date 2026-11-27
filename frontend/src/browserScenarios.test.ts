@@ -18,7 +18,7 @@ testBrowserScenarios([
     name: 'answers CI approvals, approves the squash and confirms abort in a cherry-pick task in Chromium',
     expected: 3, timeout: 20_000,
     fixture: {
-      prefix: 'bytequay-cherry-pick-task-',
+      prefix: 'shifting-cherry-pick-task-',
       entry: 'src/commits/fixtures/cherryPickTaskBrowser.tsx',
       global: 'CherryPickTaskTests',
       styles: true,
@@ -30,7 +30,7 @@ testBrowserScenarios([
     name: 'browses the repo line, cherry-picks and backports a merged pull request in Chromium',
     expected: 4, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-commits-repo-line-',
+      prefix: 'shifting-commits-repo-line-',
       entry: 'src/commits/fixtures/repoLineBrowser.tsx',
       global: 'RepoLineTests',
       styles: true,
@@ -42,14 +42,14 @@ testBrowserScenarios([
     name: 'shares safe keyboard submission across message composers',
     expected: 4, timeout: 120_000,
     fixture: {
-      prefix: 'bytequay-composer-', entry: 'src/fixtures/composerBrowser.tsx', global: 'ComposerTests', styles: true, timeoutMs: 60_000,
+      prefix: 'shifting-composer-', entry: 'src/fixtures/composerBrowser.tsx', global: 'ComposerTests', styles: true, timeoutMs: 60_000,
     },
   },
   {
     name: 'handles attention visits, actions, global pins and timed reminders in Chromium',
     expected: 13, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-attention-lifecycle-',
+      prefix: 'shifting-attention-lifecycle-',
       entry: 'src/home/fixtures/attentionLifecycleBrowser.tsx',
       global: 'AttentionLifecycleTests',
       styles: true,
@@ -58,7 +58,7 @@ testBrowserScenarios([
       height: 900,
       body: `
       const results = await window.webContents.executeJavaScript('AttentionLifecycleTests.run()');
-      const screenshots = process.env.BYTEQUAY_ATTENTION_SCREENSHOTS;
+      const screenshots = process.env.SHIFTING_ATTENTION_SCREENSHOTS;
       if (screenshots) {
         const { mkdir, writeFile } = require('node:fs/promises');
         const { join } = require('node:path');
@@ -75,20 +75,20 @@ testBrowserScenarios([
   {
     name: 'uses cached Google data and Gemini and manages account access in Chromium',
     expected: 17, timeout: 30_000,
-    fixture: { prefix: 'bytequay-google-', entry: 'src/integrations/fixtures/googleBrowser.tsx', global: 'GoogleTests', styles: true, width: 1120, height: 820 },
+    fixture: { prefix: 'shifting-google-', entry: 'src/integrations/fixtures/googleBrowser.tsx', global: 'GoogleTests', styles: true, width: 1120, height: 820 },
   },
   {
     name: 'completes and resumes setup without showing it again after completion',
     expected: 6, timeout: 60_000,
     fixture: {
-      prefix: 'bytequay-setup-', entry: 'src/onboarding/fixtures/setupBrowser.tsx', global: 'SetupTests', styles: true, width: 1180, height: 860,
+      prefix: 'shifting-setup-', entry: 'src/onboarding/fixtures/setupBrowser.tsx', global: 'SetupTests', styles: true, width: 1180, height: 860,
     },
   },
   {
     name: 'preserves Recent across navigation and loads pages without redundant requests in Chromium',
     expected: 12, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-recent-loading-',
+      prefix: 'shifting-recent-loading-',
       entry: 'src/recent/fixtures/loadingBrowser.tsx',
       global: 'RecentLoadingTests',
       styles: true,
@@ -100,7 +100,7 @@ testBrowserScenarios([
     name: 'manages private circles and inspects recorded activity in Chromium',
     expected: 15, timeout: 90_000,
     fixture: {
-      prefix: 'bytequay-teams-',
+      prefix: 'shifting-teams-',
       entry: 'src/teams/fixtures/teamsBrowser.tsx',
       global: 'TeamsBrowserTests',
       styles: true,
@@ -115,7 +115,7 @@ testBrowserScenarios([
       await new Promise(resolve => setTimeout(resolve, 200));
       const unfolded = await window.webContents.executeJavaScript('TeamsBrowserTests.commentShown()');
       results.push(unfolded ? { name: 'commentOnHover' } : { name: 'commentOnHover', error: 'Hovering the latest line must unfold the comment under the row’s actions too' });
-      const screenshots = process.env.BYTEQUAY_TEAMS_SCREENSHOTS;
+      const screenshots = process.env.SHIFTING_TEAMS_SCREENSHOTS;
       if (screenshots) {
         const { mkdir, writeFile } = require('node:fs/promises');
         const { join } = require('node:path');
@@ -125,12 +125,12 @@ testBrowserScenarios([
           for (const view of ['needs', 'switcher', 'activity', 'members', 'insights', 'person', 'create', 'edit', 'empty', 'remove']) {
             await window.webContents.executeJavaScript('TeamsBrowserTests.showPreview(' + JSON.stringify(view) + ')');
             await new Promise(resolve => setTimeout(resolve, 150));
-            await writeFile(join(screenshots, 'bytequay-circles-' + view + '-' + width + '.png'), (await window.webContents.capturePage()).toPNG());
+            await writeFile(join(screenshots, 'shifting-circles-' + view + '-' + width + '.png'), (await window.webContents.capturePage()).toPNG());
           }
           const point = await window.webContents.executeJavaScript('TeamsBrowserTests.hoverTarget()');
           window.webContents.sendInputEvent({ type: 'mouseMove', x: point.x, y: point.y });
           await new Promise(resolve => setTimeout(resolve, 200));
-          await writeFile(join(screenshots, 'bytequay-circles-comment-' + width + '.png'), (await window.webContents.capturePage()).toPNG());
+          await writeFile(join(screenshots, 'shifting-circles-comment-' + width + '.png'), (await window.webContents.capturePage()).toPNG());
         }
       }
     `,
@@ -140,7 +140,7 @@ testBrowserScenarios([
     name: 'draws the most recently opened ticket, issue or web page on top in the running app',
     expected: 6, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-zoom-over-jira-',
+      prefix: 'shifting-zoom-over-jira-',
       entry: 'src/fixtures/zoomOverJiraBrowser.tsx',
       global: 'ZoomOverJiraTests',
       styles: true,

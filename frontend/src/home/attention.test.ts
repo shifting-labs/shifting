@@ -179,7 +179,7 @@ describe('attentionKind', () => {
     expect(rows.map(row => row.kind)).toEqual(['review', 'assigned', 'ci']);
     expect(rows[1]).toMatchObject({
       type: 'issue',
-      repo: 'bytequay/app',
+      repo: 'shifting/app',
       number: 7,
       workspaceId: 'workspace-id',
       commentCount: 8,
@@ -341,7 +341,7 @@ describe('attentionRank', () => {
     expect(attentionRank({ ...unassigned, author: 'alice' }, directories, 'riley')).toBe(3);
     expect(attentionRank(unassigned, directories, 'riley')).toBeNull();
     expect(attentionRank(jiraAttentionItems([jiraIssue])[0], directories, 'riley')).toBe(1);
-    const task = taskAttentionItem(previewTask('workspace', '1'), null, { id: 'workspace', name: '', repository: 'bytequay/app' });
+    const task = taskAttentionItem(previewTask('workspace', '1'), null, { id: 'workspace', name: '', repository: 'shifting/app' });
     expect(attentionRank(task, directories, 'riley')).toBe(0);
   });
 });
@@ -484,7 +484,7 @@ function snapshot(): RepositoryIssueSnapshotDto {
     hasMore: false,
     syncedAt: '2026-08-15T00:00:00Z',
     repositoryId: 1,
-    repository: { owner: 'bytequay', repo: 'app' },
+    repository: { owner: 'shifting', repo: 'app' },
     issues: [{
       id: 9,
       epicId: 'ISSUE:github.com:9',
@@ -493,7 +493,7 @@ function snapshot(): RepositoryIssueSnapshotDto {
       body: 'Full stack trace in the first comment.',
       author: 'mona-s',
       authorAvatarUrl: 'https://example.invalid/mona-s.png',
-      htmlUrl: 'https://github.com/bytequay/app/issues/7',
+      htmlUrl: 'https://github.com/shifting/app/issues/7',
       labels: ['bug'],
       assignees: ['riley'],
       commentCount: 8,
@@ -660,7 +660,7 @@ describe('my pull request cards', () => {
 });
 
 describe('marks kept in the backend', () => {
-  const LEGACY = 'bytequay.attention.handled.v1';
+  const LEGACY = 'shifting.attention.handled.v1';
   const entry = (label: string): HandledEntry => ({ kind: 'ack', until: null, seenUpdatedAt: '2026-10-19T03:00:00Z', seenActivityVersion: '["open"]', label });
   const mark = (key: string, label: string): AttentionMarkDto => ({ key, kind: 'ACK', until: null, seenUpdatedAt: '2026-10-19T03:00:00Z', seenActivityVersion: '["open"]',
     label, snoozedItem: null });

@@ -78,7 +78,7 @@ export function OldWorkspaceFolders() {
           ))}
         </SettingsCard>
         <div className="setw-footnote">
-          Left behind when ByteQuay started a new database. An older ByteQuay that still uses that database needs them. They stay in the Trash until you empty it.
+          Left behind when Shifting started a new database. An older Shifting that still uses that database needs them. They stay in the Trash until you empty it.
         </div>
       </>}
     </>

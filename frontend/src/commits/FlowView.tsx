@@ -157,7 +157,7 @@ export default function FlowView({
   const titleValue = prTitle
     ?? `Cherry-pick ${applyItems.length} commits from ${upstreamLabel} into ${preview.targetBranch}`;
   const bodyValue = prBody ?? [
-    `Cherry-picks ${upstreamLabel} ${shortSha(preview.sourceBaseSha)}…${shortSha(preview.sourceTipSha)} into ${preview.targetBranch} via ByteQuay.`,
+    `Cherry-picks ${upstreamLabel} ${shortSha(preview.sourceBaseSha)}…${shortSha(preview.sourceTipSha)} into ${preview.targetBranch} via Shifting.`,
     '',
     `* ${applyItems.length} commits applied, each carrying its (cherry picked from commit …) line`,
     `* skipped by you: ${skipItems.length > 0 ? skipItems.map(item => shortSha(item.commit.sourceSha)).join(', ') : 'none'}`,
@@ -353,7 +353,7 @@ export default function FlowView({
           <div className="cmt-pr-card-head">
             <span>Draft pull request</span>
             <span className="cmt-pr-card-sub">
-              Start lets ByteQuay push the work branch, open this draft, push CI fixes, and
+              Start lets Shifting push the work branch, open this draft, push CI fixes, and
               force-push rebases when the target moves. Squashing fixups and merging wait for you.
             </span>
           </div>

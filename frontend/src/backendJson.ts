@@ -54,7 +54,7 @@ async function send(input: string | URL, init?: RequestInit): Promise<Response> 
 
 async function exchange(input: string | URL, mutation: boolean, init?: RequestInit): Promise<Response> {
   const headers = new Headers(init?.headers);
-  headers.set('X-ByteQuay-Session', sessionToken());
+  headers.set('X-Shifting-Session', sessionToken());
   const response = await fetch(input, { signal: AbortSignal.timeout(60_000), ...init, headers }).catch((failure: unknown) => {
     // A lost connection cannot prove that a write was rejected; its request key must survive retry.
     throw mutation || (failure as { name?: unknown } | null)?.name === 'TimeoutError' ? new Error(UNCONFIRMED_REQUEST) : failure;

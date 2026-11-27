@@ -109,7 +109,7 @@ class TestTaskPullRequestReplacementService
     private static final DevelopmentAutomation AUTOMATION = new DevelopmentAutomation(true, AutomationLevel.CI_FIX, Optional.empty());
     private final TaskId id = TaskId.random();
     private final TaskWorktree worktree = new TaskWorktree(id, "workspace", new RepositoryIdentity("contributor", "repo"),
-            Path.of("/tmp", id.toString()), "contributor/bytequay/old-branch", BASE);
+            Path.of("/tmp", id.toString()), "contributor/shifting/old-branch", BASE);
     private final AgentTask task = created(id, true, "Fix ordering", TitleSource.USER, AgentLaneId.CODEX_CLI, worktree,
             AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO).withDevelopmentAutomation(AUTOMATION), Instant.EPOCH);
     private final AgentTurnSettings settings = new AgentTurnSettings(Optional.of("model"), Optional.empty(), AgentPermissionPolicy.AUTO,
@@ -146,7 +146,7 @@ class TestTaskPullRequestReplacementService
     private Optional<PullRequestTask> assigned = Optional.empty();
     private Optional<PullRequestIdentity> remoteReplacement = Optional.empty();
     private Optional<String> remoteHead = Optional.empty();
-    private PullRequestIdentity original = identity(11, "contributor/bytequay/old-branch", PullRequestIdentity.State.OPEN);
+    private PullRequestIdentity original = identity(11, "contributor/shifting/old-branch", PullRequestIdentity.State.OPEN);
     private WorkspaceHostingRead selected = HostingTestFixture.route("owner/repo", "token");
     private String localHead = HEAD;
 
@@ -200,7 +200,7 @@ class TestTaskPullRequestReplacementService
                 .thenAnswer(ignored -> createRemote());
         doAnswer(ignored -> {
             assertThat(assigned.orElseThrow().number()).as("replacement is bound before old PR closes").isEqualTo(12);
-            original = identity(11, "contributor/bytequay/old-branch", PullRequestIdentity.State.CLOSED);
+            original = identity(11, "contributor/shifting/old-branch", PullRequestIdentity.State.CLOSED);
             return null;
         }).when(writer).close(any(), eq(11));
         when(requests.prepareRead(eq("workspace"), eq("owner/repo"), anyInt())).thenAnswer(call ->
@@ -282,7 +282,7 @@ class TestTaskPullRequestReplacementService
     void retriesClosingWithTheReplacementAlreadyBound()
     {
         doThrow(new IllegalStateException("Close failed")).doAnswer(ignored -> {
-            original = identity(11, "contributor/bytequay/old-branch", PullRequestIdentity.State.CLOSED);
+            original = identity(11, "contributor/shifting/old-branch", PullRequestIdentity.State.CLOSED);
             return null;
         }).when(writer).close(any(), eq(11));
         assertThatThrownBy(() -> execute()).hasMessageContaining("Replacement PR #12 was recorded");
@@ -426,7 +426,7 @@ class TestTaskPullRequestReplacementService
     {
         Prepared prepared = service.prepare(id, turn.id(), BRANCH, Optional.empty());
         saved = Optional.of(new PullRequestReplacement(id.toString(), "workspace", selected.session().accountId(), selected.repository().id(),
-                HEAD_REPOSITORY, BASE_REPOSITORY, 11, "contributor/bytequay/old-branch", "main", HEAD, BRANCH, "Fix ordering", "Existing PR description",
+                HEAD_REPOSITORY, BASE_REPOSITORY, 11, "contributor/shifting/old-branch", "main", HEAD, BRANCH, "Fix ordering", "Existing PR description",
                 true, true, Optional.empty(), false));
         assertThatThrownBy(() -> prepared.execute().get()).hasMessageContaining("changed while awaiting approval");
         verifyNoInteractions(writer, ci);
@@ -476,13 +476,13 @@ class TestTaskPullRequestReplacementService
     {
         Optional<PullRequestRef> linked = assigned.map(value -> PullRequestRef.of("owner", "repo", value.number()));
         DevelopmentPublicationRoute route = new DevelopmentPublicationRoute(GITHUB_SERVER, HEAD_REPOSITORY, BASE_REPOSITORY,
-                "https://github.com/contributor/repo.git", "upstream", "main", BASE, linked.isPresent() ? BRANCH : "contributor/bytequay/old-branch", linked);
+                "https://github.com/contributor/repo.git", "upstream", "main", BASE, linked.isPresent() ? BRANCH : "contributor/shifting/old-branch", linked);
         return new DevelopmentBaseline(worktree, route, local());
     }
 
     private DevelopmentLocalFacts local()
     {
-        return new DevelopmentLocalFacts("contributor/bytequay/old-branch", localHead, localHead, 0, 1, true, false);
+        return new DevelopmentLocalFacts("contributor/shifting/old-branch", localHead, localHead, 0, 1, true, false);
     }
 
     private static PullRequestIdentity identity(int number, String branch, PullRequestIdentity.State state)

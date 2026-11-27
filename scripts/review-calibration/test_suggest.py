@@ -109,14 +109,14 @@ class TestRules(unittest.TestCase):
         self.assertEqual(suggest.turn_start(data(quick)), [])
         self.assertEqual(suggest.turn_start(data(rows[:4])), [], "too few turns")
 
-    def test_short_hops_between_two_bytequay_calls_are_what_merging_could_save(self):
-        hops = [{"from": activity.BYTEQUAY, "to": activity.BYTEQUAY, "gap": activity.GAPS[1], "times": 20, "seconds": 180.0},
-                {"from": activity.BYTEQUAY, "to": activity.BYTEQUAY, "gap": activity.GAPS[2], "times": 5, "seconds": 600.0},
-                {"from": activity.SHELL, "to": activity.BYTEQUAY, "gap": activity.GAPS[1], "times": 9, "seconds": 900.0}]
-        rows = [row(after={"after " + activity.BYTEQUAY: {"seconds": 250.0, "times": 25}}, hops=hops)]
+    def test_short_hops_between_two_shifting_calls_are_what_merging_could_save(self):
+        hops = [{"from": activity.SHIFTING, "to": activity.SHIFTING, "gap": activity.GAPS[1], "times": 20, "seconds": 180.0},
+                {"from": activity.SHIFTING, "to": activity.SHIFTING, "gap": activity.GAPS[2], "times": 5, "seconds": 600.0},
+                {"from": activity.SHELL, "to": activity.SHIFTING, "gap": activity.GAPS[1], "times": 9, "seconds": 900.0}]
+        rows = [row(after={"after " + activity.SHIFTING: {"seconds": 250.0, "times": 25}}, hops=hops)]
         (found,) = suggest.after_tools(data(rows))
-        self.assertEqual((found.title, found.saves), ("Let one ByteQuay tool call return what the next one fetches", 3.0))
-        self.assertIn("20 ByteQuay tool calls within 10 seconds of the last one's result: 3.0 minutes. After a ByteQuay tool result it took 10 seconds", found.seen)
+        self.assertEqual((found.title, found.saves), ("Let one Shifting tool call return what the next one fetches", 3.0))
+        self.assertIn("20 Shifting tool calls within 10 seconds of the last one's result: 3.0 minutes. After a Shifting tool result it took 10 seconds", found.seen)
         self.assertEqual(suggest.after_tools(data([row(hops=hops[1:])])), [])
 
     def test_long_runs_count_their_time_above_the_long_mark_with_advice_for_their_kind(self):
@@ -133,7 +133,7 @@ class TestRules(unittest.TestCase):
         runs = [review(f"2026-01-0{day}T10:00:00Z", 1800.0, True) for day in (5, 6, 7)] + [review(f"2026-01-0{day}T10:00:00Z", 600.0, False) for day in (5, 6, 7, 8)]
         (found,) = suggest.asked_again(data(reviews=runs))
         self.assertEqual((found.title, found.saves), ("Get a complete review report the first time", 60.0))
-        self.assertTrue(found.seen.startswith("3 of 7 review runs ended without a complete report, so ByteQuay asked again. Those runs took 30 minutes typically, the others 10."))
+        self.assertTrue(found.seen.startswith("3 of 7 review runs ended without a complete report, so Shifting asked again. Those runs took 30 minutes typically, the others 10."))
         self.assertAlmostEqual(suggest.value(found.measure(data(reviews=runs))), 300 / 7)
         self.assertEqual(suggest.asked_again(data(reviews=runs[1:])), [], "fewer than three asked again")
         self.assertEqual(suggest.asked_again(data()), [], "no reviews saved")
@@ -153,7 +153,7 @@ class TestSuggestions(unittest.TestCase):
         self.assertEqual(suggest.now(found.measure(window)), "36.0 (34.8 to 37.5)",
                          "twelve tasks of 33, 36 and 39 an hour: the range is narrower than one task to the next")
 
-    def test_every_place_named_is_still_in_bytequay(self):
+    def test_every_place_named_is_still_in_shifting(self):
         if not (ROOT / "backend").is_dir():
             self.skipTest("the application's source is not beside the lab")
         places ={place for _, where, _ in suggest.PROVIDERS.values() for place in [where]}
@@ -161,7 +161,7 @@ class TestSuggestions(unittest.TestCase):
                    (suggest.MEMORY, "MemoryDelivery"), (suggest.GUIDELINES, "MAX_TOTAL_BYTES"), (suggest.REVIEW_TOOLS, "ReviewTools"), (suggest.PERMISSIONS, "callTool"),
                    (suggest.REVIEW_SERVICE, "repairAssignment")}
         found = suggest.suggestions(data([row(after={suggest.START: {"seconds": 300.0, "times": 1}}, long_runs=[("maven", 900.0)],
-                                              hops=[{"from": activity.BYTEQUAY, "to": activity.BYTEQUAY, "gap": activity.GAPS[1], "times": 99, "seconds": 900.0}],
+                                              hops=[{"from": activity.SHIFTING, "to": activity.SHIFTING, "gap": activity.GAPS[1], "times": 99, "seconds": 900.0}],
                                               calls=[maven(10, 9, 3000.0, {"no test matched": 9})])] * 5,
                                              [ask("./mvnw -o a", seconds=300), ask("./mvnw -o b", seconds=300), ask("x", seconds=300, outcome="expired", stopped=True)],
                                              [review("2026-01-05T10:00:00Z", 3600.0, True)] * 3 + [review("2026-01-05T10:00:00Z", 60.0, False)]))
@@ -171,7 +171,7 @@ class TestSuggestions(unittest.TestCase):
         for path, name in places:
             with self.subTest(path=path):
                 if path.startswith("../shifting-codej/") and not codej:
-                    continue  # the agent SDK's checkout is not beside ByteQuay's
+                    continue  # the agent SDK's checkout is not beside Shifting's
                 self.assertIn(name, (ROOT / path).read_text())
 
     def test_the_text_says_what_where_and_what_to_watch_and_names_no_command_argument(self):

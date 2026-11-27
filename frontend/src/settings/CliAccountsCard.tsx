@@ -114,7 +114,7 @@ function AddCliAccountDialog({ providerName, onAdd, onCancel }: { providerName: 
       <input id={`${providerName}-account-email`} ref={emailInput} aria-label={`${providerName} account email`} type="email" required
         placeholder="you@example.com" autoComplete="email" maxLength={254} value={email}
         disabled={busy} onChange={event => setEmail(event.target.value)} />
-      {providerName === 'Codex' && <div className="setw-dialog-hint">Choose this email in the browser. ByteQuay checks it after sign-in. Then select this account for Development and Review.</div>}
+      {providerName === 'Codex' && <div className="setw-dialog-hint">Choose this email in the browser. Shifting checks it after sign-in. Then select this account for Development and Review.</div>}
     </>}
     {error !== null && <div className="setw-error" role="alert">{error}</div>}
   </Dialog>;
@@ -136,7 +136,7 @@ function RemoveCliAccountDialog({ providerName, provider, onRemove, onCancel }: 
   };
   return <Dialog title={`Remove ${provider.label}?`} confirmLabel={busy ? 'Removing…' : 'Remove account'}
     confirmDisabled={busy} onConfirm={() => void remove()} onCancel={() => { if (!busy) onCancel(); }}>
-    <p>This removes the account from {provider.workspaceId == null ? 'ByteQuay for every repository' : 'this repository'}. Running turns can finish, but existing tasks cannot start another turn with it. Choose another account for new work.</p>
+    <p>This removes the account from {provider.workspaceId == null ? 'Shifting for every repository' : 'this repository'}. Running turns can finish, but existing tasks cannot start another turn with it. Choose another account for new work.</p>
     <p>{providerName === 'Claude'
       ? 'Saved Claude login and session files remain on this Mac. This does not sign out of Claude or delete its credentials; a gateway account’s saved token is deleted.'
       : 'Saved Codex login and session files remain on this Mac. This does not sign out of Codex; a gateway account’s saved token is deleted.'}</p>

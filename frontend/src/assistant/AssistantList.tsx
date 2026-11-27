@@ -57,7 +57,7 @@ type Pull = (target: AgendaTargetDto, action: PullAction, head: string | null) =
 const OPEN_PHASES = ['running', 'waiting', 'blocked', 'idle'];
 
 /**
- * A list the assistant showed, drawn from the app's own data: its title and how many items ByteQuay still holds, a switch between rows,
+ * A list the assistant showed, drawn from the app's own data: its title and how many items Shifting still holds, a switch between rows,
  * cards and a timeline, and each ref, which the assistant never writes. It picks the first style; the switch changes only how this list
  * draws.
  */
@@ -226,10 +226,10 @@ function CardButton({ text, label, title, icon, danger = false, disabled = false
   );
 }
 
-/** A ref that no longer resolves, such as a pull request ByteQuay no longer holds. */
+/** A ref that no longer resolves, such as a pull request Shifting no longer holds. */
 function Gone({ id, timed }: { id: string; timed: boolean }) {
   return (
-    <div className="assistant-row is-gone" title={`ByteQuay no longer holds ${refLabel(id)}`}>
+    <div className="assistant-row is-gone" title={`Shifting no longer holds ${refLabel(id)}`}>
       {timed && <span className="assistant-row__time" />}
       <span className="assistant-row__icon"><CircleOff size={15} aria-hidden="true" /></span>
       <span className="assistant-row__title">{refLabel(id)}</span>

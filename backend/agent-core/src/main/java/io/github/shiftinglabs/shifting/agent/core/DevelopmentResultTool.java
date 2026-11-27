@@ -38,7 +38,7 @@ import java.util.Set;
 import static com.google.common.base.Preconditions.checkArgument;
 
 /**
- * The development report tool's strict input and its receipt. The tool returns the receipt, and ByteQuay
+ * The development report tool's strict input and its receipt. The tool returns the receipt, and Shifting
  * records the report only when the root agent's own live call of the current turn completed with it.
  */
 public final class DevelopmentResultTool
@@ -83,7 +83,7 @@ public final class DevelopmentResultTool
                                         "items", string(DevelopmentQuestion.MAXIMUM_OPTION_LENGTH))),
                         "required", ImmutableList.of("text"), "additionalProperties", false,
                         "description", "Only with readyForDelivery=false: the one decision left open when the turn ends, as the user reads it alone "
-                                + "in ByteQuay's Assistant, not in the task; it is not the question card. "
+                                + "in Shifting's Assistant, not in the task; it is not the question card. "
                                 + "text is a direct question in plain words, such as Keep the old setting name working for one more release?, "
                                 + "with no commit hash, file path, or tool name. options are short answers to click, your recommendation first, such as Keep it and Remove it; "
                                 + "omit them when the answer needs the user's own words."));
@@ -108,7 +108,7 @@ public final class DevelopmentResultTool
                                     "body", string(ReviewThreadReply.MAXIMUM_BODY_LENGTH),
                                     "fixed", ImmutableMap.of("type", "boolean")),
                             "required", ImmutableList.of("commentId", "body", "fixed"), "additionalProperties", false),
-                    "description", "One reply per review comment this turn was asked to fix; ByteQuay posts them after the fix is pushed."));
+                    "description", "One reply per review comment this turn was asked to fix; Shifting posts them after the fix is pushed."));
         }
         return ToolSchemas.object(properties.buildOrThrow(), "readyForDelivery");
     }

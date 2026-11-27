@@ -50,10 +50,10 @@ export type AssistantRequest = {
   quiet?: boolean;
 };
 
-const OPEN_EVENT = 'bytequay:assistant-open';
+const OPEN_EVENT = 'shifting:assistant-open';
 
 /** The Assistant's latest conversations, newest first, sent whenever it reads them, for Home's task chips and history. */
-export const CONVERSATIONS_EVENT = 'bytequay:assistant-conversations';
+export const CONVERSATIONS_EVENT = 'shifting:assistant-conversations';
 
 /** Opens the Assistant from anywhere in the window, such as Home's My work line or a card's decision mark. */
 export function openAssistant(request: AssistantRequest): void {
@@ -157,7 +157,7 @@ export function refLabel(ref: string): string {
 }
 
 // The agent renderer opens only web links, so a ref travels as one that the panel catches before anything opens it.
-const REF_LINK = 'https://bytequay.invalid/ref?r=';
+const REF_LINK = 'https://shifting.invalid/ref?r=';
 
 export function refFromHref(href: string): string | null {
   return href.startsWith(REF_LINK) ? decodeURIComponent(href.slice(REF_LINK.length)) : null;

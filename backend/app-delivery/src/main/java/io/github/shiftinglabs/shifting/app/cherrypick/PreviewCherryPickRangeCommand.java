@@ -23,7 +23,7 @@ import static java.util.Objects.requireNonNull;
 /**
  * What the user supplies to preview a range.
  *
- * <p>The local target branch and the work branch are derived by ByteQuay; the
+ * <p>The local target branch and the work branch are derived by Shifting; the
  * user names neither.
  *
  * @param repository local clone to read
@@ -62,7 +62,7 @@ public record PreviewCherryPickRangeCommand(
         checkRef(targetBranch, "targetBranch");
     }
 
-    /** Returns the local branch ByteQuay keeps synchronized with the remote target. */
+    /** Returns the local branch Shifting keeps synchronized with the remote target. */
     public String localTargetBranch()
     {
         return targetRemote + "-" + targetBranch.replace('/', '-');

@@ -1094,7 +1094,7 @@ export async function runListSearch(): Promise<string> {
     await type('');
     await until(() => titles().length === 1, 'Clearing the search must restore the selected filter');
     assert(titles().join('|') === 'Authored by bob', 'Clearing the search must restore the selected filter');
-    const broadcast = () => window.dispatchEvent(new CustomEvent('bytequay:pr-attention-updated', {
+    const broadcast = () => window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', {
       detail: page.map(detail => remotePullRequest(detail, 'bob')),
     }));
     broadcast(); await settle();
@@ -1161,7 +1161,7 @@ export async function runListLoadingRace(trigger: 'sync' | 'attention'): Promise
   const titles = () => [...host.querySelectorAll('.pull-row__title')].map(node => node.textContent).join('|');
   const update = () => {
     if (trigger === 'sync') synced();
-    else window.dispatchEvent(new CustomEvent('bytequay:pr-attention-updated', { detail: [{ ...row, id: requests.length + 100 }] }));
+    else window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', { detail: [{ ...row, id: requests.length + 100 }] }));
   };
   try {
     for (const fails of [false, true]) {
@@ -1363,7 +1363,7 @@ export async function runCheckStatusSync(): Promise<string> {
     assert(badge()?.includes('Passed') && summary() === '1 passed',
       'A stale list summary must not undo the selected detail check status');
 
-    flushSync(() => window.dispatchEvent(new CustomEvent('bytequay:pr-attention-updated', { detail: [row] })));
+    flushSync(() => window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', { detail: [row] })));
     assert(badge()?.includes('Passed'), 'An attention update must preserve the selected detail check status while it refreshes');
     await until(() => listReads === 3 && refreshes === 2, 'Attention changes must refresh the selected PR and discover list updates');
     await settle();
@@ -1386,7 +1386,7 @@ export async function runCheckStatusSync(): Promise<string> {
     await settle();
     assert(summary() === undefined && listReads === readsBeforeHiding,
       'Hiding the detail pane must not reload the list');
-    flushSync(() => window.dispatchEvent(new CustomEvent('bytequay:pr-attention-updated', { detail: [row] })));
+    flushSync(() => window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', { detail: [row] })));
     assert(badge()?.includes('Failed'), 'A hidden detail pane must not override incoming attention status');
     synced.forEach(listener => listener());
     await until(() => listReads === readsBeforeHiding + 1, 'Background sync must continue with the detail pane hidden');

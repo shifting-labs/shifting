@@ -76,7 +76,7 @@ public class CompanionPairingService
     private static final int MAX_STATE_BYTES = 128 * 1024;
     private static final long CLOCK_SKEW = 30_000;
     private static final long DAY = 24 * 60 * 60 * 1000L;
-    private static final byte[] CLAIM_DOMAIN = "ByteQuay.pairingClaim.v1\n".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] CLAIM_DOMAIN = "Shifting.pairingClaim.v1\n".getBytes(StandardCharsets.UTF_8);
 
     private final AppSettingsStore settings;
     private final ObjectMapper mapper;

@@ -193,7 +193,7 @@ const until = (check, what) => within(async expires => {
 }, what);
 const evaluate = (contents, script, what) => within(() => contents.executeJavaScript(script), what);
 const shown = (host, heading) => until(async () => {
-  const contents = webContents.getAllWebContents().find(entry => !entry.isDestroyed() && !entry.isLoading() && entry.getURL().startsWith('bytequay-artifact://' + host + '/'));
+  const contents = webContents.getAllWebContents().find(entry => !entry.isDestroyed() && !entry.isLoading() && entry.getURL().startsWith('shifting-artifact://' + host + '/'));
   const frame = contents?.mainFrame.frames[0];
   return frame && artifactView.view.getVisible() && await frame.executeJavaScript("document.querySelector('h1')?.textContent") === heading && frame;
 }, heading);
@@ -219,7 +219,7 @@ const type = async (label, value) => {
 const send = label => until(() => inApp('(() => { const button = document.querySelector(' + JSON.stringify('[aria-label="' + label + '"]')
   + '); if (!button || button.disabled) return false; button.click(); return true; })()'), label);
 const capture = async name => {
-  if (!process.env.BYTEQUAY_ARTIFACT_CAPTURE) return;
+  if (!process.env.SHIFTING_ARTIFACT_CAPTURE) return;
   await sleep(300);
   // The native view paints outside the window's own page, so the shot lays its image where it sits.
   const view = artifactView.view;
@@ -232,7 +232,7 @@ const capture = async name => {
       + JSON.stringify(shot) + '; Object.assign(image.style, { position: "fixed", left: "' + bounds.x + 'px", top: "' + bounds.y + 'px", width: "' + bounds.width + 'px", height: "' + bounds.height + 'px" }); document.body.append(image); })');
   }
   const shot = await within(() => window.webContents.capturePage(), 'the app screenshot ' + name);
-  require('fs').writeFileSync(process.env.BYTEQUAY_ARTIFACT_CAPTURE + '-' + name + '.png', shot.toPNG());
+  require('fs').writeFileSync(process.env.SHIFTING_ARTIFACT_CAPTURE + '-' + name + '.png', shot.toPNG());
   if (laid) await inApp('document.getElementById("capture").remove()');
 };
 // A native view in a hidden window may never finish loading; this one is shown, but transparent and click-through.
@@ -378,13 +378,13 @@ const results = { rows, turnCount, asked, answered, offered, questionClosed, mak
   light, dark, panel, pageLine, keptVisible, versions, delayedBreakBackground, refused, kept, counted, hiddenOnList, missing, failure, started, calls };`;
 
 it('renders a conversation as a task transcript, asks with the question card, then shows its page versions beside it, locked down', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'bytequay-artifact-view-'));
+  const directory = await mkdtemp(join(tmpdir(), 'shifting-artifact-view-'));
   try {
     // The view is main-process code; registering its scheme has to happen before the app is ready.
     await build({ configFile: false, logLevel: 'silent', build: { minify: false, outDir: directory, emptyOutDir: false,
       lib: { entry: resolve('src/artifactView.ts'), formats: ['cjs'], fileName: () => 'artifactView.cjs' }, rollupOptions: { external: ['electron', /^node:/] } } });
     const result = await runBrowserFixture<Record<string, unknown>>({
-      prefix: 'bytequay-artifacts-', entry: 'src/artifacts/fixtures/artifactsBrowser.tsx', global: 'ArtifactTests', styles: true, width: 1280, height: 800,
+      prefix: 'shifting-artifacts-', entry: 'src/artifacts/fixtures/artifactsBrowser.tsx', global: 'ArtifactTests', styles: true, width: 1280, height: 800,
       beforeReady: `const { ArtifactView } = require(${JSON.stringify(join(directory, 'artifactView.cjs'))});`,
       // Mirrors the app preload, which hands screens the main process's reason without Electron's wrapper.
       preload: `const { contextBridge, ipcRenderer } = require('electron');
@@ -420,7 +420,7 @@ contextBridge.exposeInMainWorld('bridge', {
       modalRetainedPage: true,
       entranceRetainedPage: true,
       entranceKeepsNewFocus: true,
-      stayed: 'bytequay-artifact://a1/w1/pages/v1/',
+      stayed: 'shifting-artifact://a1/w1/pages/v1/',
       navigationBlocked: true,
       placed: true,
       light: 'rgb(31, 35, 40)',

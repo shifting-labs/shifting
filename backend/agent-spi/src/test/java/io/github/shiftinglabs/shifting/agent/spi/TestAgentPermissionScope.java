@@ -25,7 +25,7 @@ class TestAgentPermissionScope
         var scope = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true);
         assertThat(scope.githubCommands()).isFalse();
         assertThat(scope.remoteReads()).isFalse();
-        // Settings are off until ByteQuay turns them on.
+        // Settings are off until Shifting turns them on.
         assertThat(scope.network()).isFalse();
         assertThat(scope.withNetwork(true).network()).isTrue();
     }

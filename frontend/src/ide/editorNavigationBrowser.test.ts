@@ -27,7 +27,7 @@ vi.mock('vite', async importOriginal => {
 
 it('keeps blame installed across cloned context updates and invalidates it for changed source', async () => {
   const result = await runBrowserFixture<{ contextUpdates: number; reads: number }>({
-    prefix: 'bytequay-blame-', entry: 'src/ide/fixtures/editorNavigationBrowser.tsx', global: 'BlameTests',
+    prefix: 'shifting-blame-', entry: 'src/ide/fixtures/editorNavigationBrowser.tsx', global: 'BlameTests',
   });
   expect(result).toEqual({ contextUpdates: 20, reads: 4 });
 }, deadline(30_000));

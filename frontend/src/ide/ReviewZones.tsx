@@ -45,7 +45,7 @@ export default function ReviewZones({ runtime, uri, cards, renderCard, onComment
     button.style.display = 'none';
     let hoveredLine: number | null = null;
     let position = { top: 0, left: 0 };
-    const widget: IOverlayWidget = { getId: () => 'bytequay-add-comment', getDomNode: () => button, getPosition: () => ({ preference: position }) };
+    const widget: IOverlayWidget = { getId: () => 'shifting-add-comment', getDomNode: () => button, getPosition: () => ({ preference: position }) };
     editor.addOverlayWidget(widget);
     const hide = () => { hoveredLine = null; button.style.display = 'none'; };
     let press: { x: number; y: number; dragging: boolean } | null = null;
@@ -163,7 +163,7 @@ export default function ReviewZones({ runtime, uri, cards, renderCard, onComment
         // Monaco hides view zones from assistive technology. An empty zone reserves space while a public
         // overlay widget holds the interactive React card in the accessibility tree.
         let position = { top: -1e6, left: editor.getLayoutInfo().contentLeft };
-        const widget: IOverlayWidget = { getId: () => `bytequay-review:${card.key}`, getDomNode: () => node, getPosition: () => ({ preference: position }) };
+        const widget: IOverlayWidget = { getId: () => `shifting-review:${card.key}`, getDomNode: () => node, getPosition: () => ({ preference: position }) };
         editor.addOverlayWidget(widget);
         const layout = (top = position.top) => {
           const info = editor.getLayoutInfo();

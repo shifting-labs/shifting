@@ -32,7 +32,7 @@ it('persists both choices on this Mac and restores the selected mode', () => {
     setItem: (key: string, value: string) => values.set(key, value),
   } });
   saveBrowserDisplayMode('fullscreen');
-  expect(values.get('bytequay.browser-display-mode')).toBe('fullscreen');
+  expect(values.get('shifting.browser-display-mode')).toBe('fullscreen');
   expect(readBrowserDisplayMode()).toBe('fullscreen');
   saveBrowserDisplayMode('zoom');
   expect(readBrowserDisplayMode()).toBe('zoom');

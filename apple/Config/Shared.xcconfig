@@ -3,7 +3,7 @@ SWIFT_VERSION = 6.0
 SWIFT_STRICT_CONCURRENCY = complete
 SWIFT_EMIT_LOC_STRINGS = YES
 ENABLE_USER_SCRIPT_SANDBOXING = YES
-BYTEQUAY_CLOUDKIT_ENABLED = YES
+SHIFTING_CLOUDKIT_ENABLED = YES
 
 // Xcode signs automatically; the iPhone release workflow switches to manual signing in Local.xcconfig.
 CODE_SIGN_STYLE = Automatic

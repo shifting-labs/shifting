@@ -90,9 +90,9 @@ public final class DeterministicAgent
         String response = textOnly ? "{\"title\":\"Name first task\",\"branch\":\"name-first-task\"}" : "deterministic: " + agent.started().getLast().input().text();
         turn.emit(new AgentEvent.Message(Source.root(), "message-" + UUID.randomUUID(), AgentEvent.MessageKind.ANSWER, response));
         if (!textOnly) {
-            // The report tool's completed root call, named as a provider names a ByteQuay tool, with the receipt the tool returns for this turn.
+            // The report tool's completed root call, named as a provider names a Shifting tool, with the receipt the tool returns for this turn.
             Optional.ofNullable(nextDevelopmentResult.getAndSet(null)).ifPresent(report -> turn.emit(new AgentEvent.ToolCall(Source.root(), "report-" + UUID.randomUUID(),
-                    "bytequay/" + DevelopmentResultBridge.TOOL_NAME, AgentEvent.Activity.COMPLETED, Optional.of(DevelopmentResultBridge.TOOL_NAME), Optional.empty(),
+                    "shifting/" + DevelopmentResultBridge.TOOL_NAME, AgentEvent.Activity.COMPLETED, Optional.of(DevelopmentResultBridge.TOOL_NAME), Optional.empty(),
                     Optional.of(report(turn, report)))));
         }
         if (!textOnly && holdNextTurn.compareAndSet(true, false)) {
@@ -103,7 +103,7 @@ public final class DeterministicAgent
         }
     }
 
-    /** Calls the session's report tool, as a provider does; its receipt names the turn ByteQuay is running. */
+    /** Calls the session's report tool, as a provider does; its receipt names the turn Shifting is running. */
     private static String report(FakeAgent.FakeTurn turn, DevelopmentResultReport report)
     {
         try {

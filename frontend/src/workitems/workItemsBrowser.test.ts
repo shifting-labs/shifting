@@ -16,39 +16,39 @@ import { expect, it } from 'vitest';
 import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
 
 it('renders local descriptions and newest-first timeline Markdown with titled pull links and hover cards', async () => {
-  expect(await runBrowserFixture({ prefix: 'bytequay-work-markdown-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
+  expect(await runBrowserFixture({ prefix: 'shifting-work-markdown-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
     styles: true, charset: true, width: 1280, height: 850,
     body: 'const results = await window.webContents.executeJavaScript("UnifiedWorkTests.markdownHistory()");' })).toBe(true);
 }, deadline(30_000));
 
 it('keeps the original source screens under three tabs and creates work locally', async () => {
-  const result = await runBrowserFixture({ prefix: 'bytequay-unified-work-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
+  const result = await runBrowserFixture({ prefix: 'shifting-unified-work-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
     styles: true, charset: true, width: 1280, height: 850,
     body: `const results = await window.webContents.executeJavaScript('UnifiedWorkTests.run()');
-      require('node:fs').writeFileSync('/tmp/bytequay-unified-work.png', (await window.webContents.capturePage()).toPNG());` });
+      require('node:fs').writeFileSync('/tmp/shifting-unified-work.png', (await window.webContents.capturePage()).toPNG());` });
   expect(result).toEqual({ sources: 3, publications: 1, count: 4 });
 }, deadline(30_000));
 
 it('marks open and closed local work Finished with retry, pending protection and reopening', async () => {
-  expect(await runBrowserFixture({ prefix: 'bytequay-finish-work-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
+  expect(await runBrowserFixture({ prefix: 'shifting-finish-work-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
     styles: true, charset: true, width: 1280, height: 850,
     body: 'const results = await window.webContents.executeJavaScript("UnifiedWorkTests.finishLocalWork()");' })).toBe(true);
 }, deadline(30_000));
 
 it('marks local Epics, assigns work and preserves their identity through publication', async () => {
-  expect(await runBrowserFixture({ prefix: 'bytequay-local-epic-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
+  expect(await runBrowserFixture({ prefix: 'shifting-local-epic-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
     styles: true, charset: true, width: 1280, height: 850,
     body: 'const results = await window.webContents.executeJavaScript("UnifiedWorkTests.localEpic()");' })).toBe(true);
 }, deadline(30_000));
 
 it('scrolls expanded local Epic suggestions in the detail pane, modal and full screen', async () => {
-  expect(await runBrowserFixture({ prefix: 'bytequay-local-epic-scroll-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
+  expect(await runBrowserFixture({ prefix: 'shifting-local-epic-scroll-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
     styles: true, charset: true, width: 1280, height: 850,
     body: 'const results = await window.webContents.executeJavaScript("UnifiedWorkTests.localEpicScrolling()");' })).toBe(true);
 }, deadline(30_000));
 
 it('links local, GitHub and Jira context without changing ownership, Epic membership or blockers', async () => {
-  expect(await runBrowserFixture({ prefix: 'bytequay-work-context-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
+  expect(await runBrowserFixture({ prefix: 'shifting-work-context-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
     styles: true, charset: true, width: 1280, height: 850,
     body: 'const results = await window.webContents.executeJavaScript("UnifiedWorkTests.contextLinks()");' })).toBe(true);
 }, deadline(30_000));

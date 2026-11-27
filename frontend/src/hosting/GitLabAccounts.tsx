@@ -65,7 +65,7 @@ export function GitLabConnectionForm({ server, onConnecting, onConnected }: {
         throw new Error('Enter a GitLab HTTP or HTTPS server URL without credentials, query parameters, or a fragment.');
       }
       target.pathname = `${target.pathname.replace(/\/+$/, '')}${page}`;
-      target.search = new URLSearchParams({ name: 'ByteQuay', scopes: 'api' }).toString();
+      target.search = new URLSearchParams({ name: 'Shifting', scopes: 'api' }).toString();
       await window.bridge.openExternal(target.href);
     } catch (failure) { setError(errorMessage(failure)); }
   };

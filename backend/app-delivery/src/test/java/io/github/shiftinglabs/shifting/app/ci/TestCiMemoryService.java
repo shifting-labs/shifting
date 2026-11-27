@@ -126,10 +126,10 @@ class TestCiMemoryService
                 CiAutofixRunId.random(),
                 "memory-run",
                 new Scope(
-                        new PullRequestRef("bytequay", "bytequay", 123),
-                        RepoRef.of("bytequay", "bytequay"),
+                        new PullRequestRef("shifting", "shifting", 123),
+                        RepoRef.of("shifting", "shifting"),
                         "workspace-1",
-                        RepoRef.of("bytequay", "bytequay"),
+                        RepoRef.of("shifting", "shifting"),
                         "author",
                         "feature",
                         "main",

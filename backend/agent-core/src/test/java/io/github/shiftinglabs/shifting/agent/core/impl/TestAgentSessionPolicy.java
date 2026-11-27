@@ -60,7 +60,7 @@ class TestAgentSessionPolicy
         AgentApprovalHandler approvals = mock(AgentApprovalHandler.class);
 
         TaskId id = TaskId.random();
-        TaskWorktree tree = new TaskWorktree(id, "workspace", RepositoryIdentity.valueOf("example/repo"), root.resolve(id.toString()), "bytequay/task/" + id, "a".repeat(40));
+        TaskWorktree tree = new TaskWorktree(id, "workspace", RepositoryIdentity.valueOf("example/repo"), root.resolve(id.toString()), "shifting/task/" + id, "a".repeat(40));
         AgentTaskDefaults defaults = AgentTaskDefaults.forPermission(AUTO);
         AgentTask task = AgentTask.created(id, true, Optional.empty(), "Development", TitleSource.USER, CODEX_CLI, tree, defaults, Instant.EPOCH)
                 .withSessionReference(new AgentSessionRef(CODEX_CLI, contractVersion, "existing-thread"), Instant.EPOCH);
@@ -95,7 +95,7 @@ class TestAgentSessionPolicy
         TaskId id = TaskId.random();
         TaskId owner = borrowed ? TaskId.random() : id;
         TaskWorktree tree = new TaskWorktree(owner, "workspace", RepositoryIdentity.valueOf("example/repo"), root.resolve(owner.toString()),
-                "bytequay/task/" + owner, "a".repeat(40));
+                "shifting/task/" + owner, "a".repeat(40));
         AgentTask task = AgentTask.created(id, false, Optional.empty(), "Review", TitleSource.USER, ANTIGRAVITY_CLI, tree,
                 AgentTaskDefaults.forPermission(AUTO), Instant.EPOCH);
         AgentTurnSettings settings = new AgentTurnSettings(Optional.empty(), Optional.empty(), AUTO, Duration.ZERO, ImmutableList.of(), Optional.empty(), Optional.empty());

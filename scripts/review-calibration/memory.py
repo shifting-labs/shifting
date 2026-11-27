@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Does repository memory help? ByteQuay gives a turn the memories of its repository, and counts for each memory the
-turns it was given to and the review findings that cite it. This reads those records read-only from ByteQuay's database:
+"""Does repository memory help? Shifting gives a turn the memories of its repository, and counts for each memory the
+turns it was given to and the review findings that cite it. This reads those records read-only from Shifting's database:
 how often each memory was given and cited, what the memories cost a turn, and how the review findings that cite a memory
 ended against those that cite none.
 
@@ -61,7 +61,7 @@ def held(findings):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--database", type=Path, default=monitor.DATABASE, help="ByteQuay's database, read without writing")
+    parser.add_argument("--database", type=Path, default=monitor.DATABASE, help="Shifting's database, read without writing")
     parser.add_argument("--save", type=Path, nargs="?", const=saved.FOLDER, metavar="FOLDER", help="Also save the counts as memory.json for the dashboard")
     args = parser.parse_args()
     try:

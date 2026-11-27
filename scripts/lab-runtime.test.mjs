@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 async function fixture(t) {
-  const root = await mkdtemp(join(tmpdir(), 'bytequay-lab-runtime-test-'));
+  const root = await mkdtemp(join(tmpdir(), 'shifting-lab-runtime-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const script = join(root, 'scripts', 'lab-runtime.mjs');
   const source = join(root, 'scripts', 'review-calibration');
@@ -30,7 +30,7 @@ async function fixture(t) {
   await mkdir(bin);
   await copyFile(new URL('./lab-runtime.mjs', import.meta.url), script);
   await copyFile(new URL('./lab-runtime-python.json', import.meta.url), join(root, 'scripts', 'lab-runtime-python.json'));
-  await writeFile(join(root, 'LICENSE'), 'ByteQuay license');
+  await writeFile(join(root, 'LICENSE'), 'Shifting license');
   await writeFile(join(root, 'scripts', 'lab-runtime-notices', 'LICENSE.zstd.txt'), 'Zstandard license');
   await writeFile(join(source, 'dashboard.py'), 'dashboard');
   await writeFile(join(source, 'test_dashboard.py'), 'tests should not ship');
@@ -107,7 +107,7 @@ test('ships the runtime, locked dependencies, sources and licenses after a reloc
   const { root, target, source, run } = await fixture(t);
   const built = run();
   assert.equal(built.status, 0, built.stderr);
-  assert.equal(await readFile(join(target, 'LICENSE'), 'utf8'), 'ByteQuay license');
+  assert.equal(await readFile(join(target, 'LICENSE'), 'utf8'), 'Shifting license');
   assert.equal(await readFile(join(target, 'notices', 'LICENSE.zstd.txt'), 'utf8'), 'Zstandard license');
   assert.equal(await readFile(join(target, 'python', 'lib', 'python3.14', 'LICENSE.txt'), 'utf8'), 'Python license');
   assert.equal(await readFile(join(target, 'app', 'pages', 'Context.py'), 'utf8'), 'context');

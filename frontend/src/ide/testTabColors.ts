@@ -17,7 +17,7 @@ import { EditorPane } from '@codingame/monaco-vscode-api/vscode/vs/workbench/bro
 import { EditorResourceAccessor, SideBySideEditor } from '@codingame/monaco-vscode-api/vscode/vs/workbench/common/editor';
 import { isTestFile } from '../pulls/code-tests/codeModel';
 
-/** VS Code exposes file colors only for labels; ByteQuay adds the tab background. */
+/** VS Code exposes file colors only for labels; Shifting adds the tab background. */
 export function installTestTabColors(editors: IEditorService) {
   let disposed = false;
   const refresh = () => queueMicrotask(() => {

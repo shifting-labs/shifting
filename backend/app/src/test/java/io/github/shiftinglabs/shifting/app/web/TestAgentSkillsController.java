@@ -72,10 +72,10 @@ class TestAgentSkillsController
         mvc.perform(delete("/api/settings/agent-skills/" + userSkillId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
-        mvc.perform(delete("/api/settings/agent-skills/bytequay-system"))
+        mvc.perform(delete("/api/settings/agent-skills/shifting-system"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
-        mvc.perform(put("/api/settings/agent-skills/bytequay-system").contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(put("/api/settings/agent-skills/shifting-system").contentType(MediaType.APPLICATION_JSON).content("""
                         {"name":"System override","instructions":"Disabled","scope":"GLOBAL","enabled":false}
                         """))
                 .andExpect(status().isBadRequest());

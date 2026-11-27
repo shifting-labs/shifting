@@ -43,7 +43,7 @@ def endings(turns, mode):
     with st.container(horizontal=True):
         st.metric("Turns", f"{len(turns):,}", border=True, width=dashboard.TILE)
         st.metric("Completed", f"{100 * (turns['ended'] == 'COMPLETED').sum() / known:.0f}%" if known else "not known", border=True, width=dashboard.TILE,
-                  help=f"Of the {known:,} turns whose ending ByteQuay's database still holds.")
+                  help=f"Of the {known:,} turns whose ending Shifting's database still holds.")
     st.caption("For every 100 turns: " + ", ".join(f"{100 * turns[name].sum() / len(turns):,.0f} {label}" for name, label in HICCUPS.items())
                + ". Rate limits and retries over time are on the Slow spots tab.")
     st.caption("Turns by week and how they ended")
@@ -61,7 +61,7 @@ def paths(turns, mode):
         st.metric("Calls", f"{int(turns['calls'].sum()):,}", border=True, width=dashboard.TILE)
         st.metric("Calls per turn", f"{used['calls'].median():,.0f}" if len(used) else "none", border=True, width=dashboard.TILE, help="The middle turn of those that made calls.")
         st.metric("Tool lookups", f"{int(turns['lookups'].sum()):,}", border=True, width=dashboard.TILE,
-                  help=f"Calls that only looked up one of ByteQuay's own tools: in {100 * len(looked) / len(turns):.0f}% of turns, {turns['lookupSeconds'].sum() / 60:,.1f} minutes in all.")
+                  help=f"Calls that only looked up one of Shifting's own tools: in {100 * len(looked) / len(turns):.0f}% of turns, {turns['lookupSeconds'].sum() / 60:,.1f} minutes in all.")
         st.metric("Same call in a row", f"{streak[1]:,}×" if streak else "none", border=True, width=dashboard.TILE,
                   help=f"{streak[0]}: the most times one call followed itself within one turn." if streak else None)
     st.caption("Which call follows which, among the most called tools and programs. The diagonal is a call that followed itself.")
@@ -74,10 +74,10 @@ def setups(turns):
     st.subheader("Setups")
     table = tuning.setups_table(turns)
     if table is None:
-        st.info("No turn names its setup yet. ByteQuay names it for every turn it starts from a version that records it; "
+        st.info("No turn names its setup yet. Shifting names it for every turn it starts from a version that records it; "
                 f"save the table again with {dashboard.SAVE} once such turns have run.")
         return
-    st.caption("A setup is named after ByteQuay's own instructions for a provider session and the tools it was given, so the turns of one setup "
+    st.caption("A setup is named after Shifting's own instructions for a provider session and the tools it was given, so the turns of one setup "
                "can be set against the turns of the next. Changed says which half no earlier turn had.")
     st.dataframe(table, hide_index=True, column_config={"completed": st.column_config.NumberColumn(format="percent"), "minutes per turn": st.column_config.NumberColumn(format="%.1f"),
                                                         "steered or stopped per 100": st.column_config.NumberColumn(format="%.0f"),
@@ -92,7 +92,7 @@ MODE = "dark" if st.context.theme.type == "dark" else "light"
 st.title("Tuning")
 dashboard.refresh(*dashboard.arguments())
 st.caption("How much a person had to step in to get the agent's work done, how its turns ended, and the paths its calls took. The counts come "
-           "from the task logs; a task's state and a turn's ending from ByteQuay's database.")
+           "from the task logs; a task's state and a turn's ending from Shifting's database.")
 UNREADABLE = f"The saved tuning table could not be read. Save it again with {dashboard.SAVE}"
 try:
     MADE = saved.read(FOLDER, "tuning.json")

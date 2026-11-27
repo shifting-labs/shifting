@@ -279,7 +279,7 @@ public class IssueDevelopmentService
         checkArgument(issue.connectionId().equals(input.connectionId()) && issue.cloudId().equals(input.cloudId()) && issue.id().equals(input.issueId()),
                 "Jira issue identity changed");
         if (issue.workspace().isEmpty()) {
-            throw new AgentConflictException("Assign a ByteQuay workspace before starting development.");
+            throw new AgentConflictException("Assign a Shifting workspace before starting development.");
         }
         if (!issue.workspace().orElseThrow().id().equals(workspaceId)) {
             throw new AgentConflictException("This Jira ticket is assigned to another workspace. Refresh it before starting development.");

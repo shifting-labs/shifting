@@ -22,7 +22,7 @@ import java.util.Optional;
 import static java.util.Objects.requireNonNull;
 
 /**
- * What a result card decides from, read from what ByteQuay stores: the pull request where it stands, the review's latest accepted run,
+ * What a result card decides from, read from what Shifting stores: the pull request where it stands, the review's latest accepted run,
  * and the agent's own report of a development turn.
  *
  * @param host the hosting provider's name, GitHub or GitLab, for the receipt's link
@@ -84,7 +84,7 @@ public record ResultDigest(String noticeId, String host, Optional<Pull> pull, Op
     /**
      * The review's latest accepted run.
      *
-     * @param currentHead the head ByteQuay last saw on the pull request, which moved on when it differs from the reviewed one
+     * @param currentHead the head Shifting last saw on the pull request, which moved on when it differs from the reviewed one
      * @param filesRead the changed files the reviewer read
      * @param commands the commands the reviewer ran that no finding cites
      * @param findings the open findings at the reviewed revision, the most severe first

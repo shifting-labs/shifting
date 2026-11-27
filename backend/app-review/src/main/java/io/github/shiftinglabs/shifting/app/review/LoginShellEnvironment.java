@@ -36,7 +36,7 @@ import static java.util.Objects.requireNonNull;
  * The user's own environment for commands run on their behalf, read once from an interactive login shell.
  *
  * <p>A Finder-launched app inherits launchd's environment, which has neither the user's {@code PATH} nor a locale.
- * ByteQuay's own {@code BYTEQUAY_*} variables, including the session token, never reach the probe or its result.
+ * Shifting's own {@code SHIFTING_*} variables, including the session token, never reach the probe or its result.
  */
 @Component
 class LoginShellEnvironment
@@ -76,7 +76,7 @@ class LoginShellEnvironment
             return Optional.empty();
         }
         // The tool's own version filter falls back to the default JDK when nothing matches, so the release file decides.
-        return run(withoutByteQuay(backendEnvironment), new ProcessBuilder(javaHomeTool.toString()))
+        return run(withoutShifting(backendEnvironment), new ProcessBuilder(javaHomeTool.toString()))
                 .map(String::strip)
                 .filter(home -> !home.isEmpty())
                 .map(Path::of)
@@ -103,7 +103,7 @@ class LoginShellEnvironment
 
     private Map<String, String> probe()
     {
-        Map<String, String> probeEnvironment = withoutByteQuay(backendEnvironment);
+        Map<String, String> probeEnvironment = withoutShifting(backendEnvironment);
         probeEnvironment.putIfAbsent("LANG", "en_US.UTF-8");
         String shell = Optional.ofNullable(backendEnvironment.get("SHELL")).filter(value -> !value.isBlank()).orElse("/bin/zsh");
         String output = run(probeEnvironment, new ProcessBuilder(shell, "-ilc", "env -0"))
@@ -120,13 +120,13 @@ class LoginShellEnvironment
                 login.put(name, entry.substring(equals + 1));
             }
         }
-        return ImmutableMap.copyOf(withoutByteQuay(login));
+        return ImmutableMap.copyOf(withoutShifting(login));
     }
 
-    private static Map<String, String> withoutByteQuay(Map<String, String> variables)
+    private static Map<String, String> withoutShifting(Map<String, String> variables)
     {
         Map<String, String> copy = new HashMap<>(variables);
-        copy.keySet().removeIf(name -> name.startsWith("BYTEQUAY_"));
+        copy.keySet().removeIf(name -> name.startsWith("SHIFTING_"));
         return copy;
     }
 
@@ -136,7 +136,7 @@ class LoginShellEnvironment
         Path output;
         try {
             // Owner-only, since the output is the user's environment.
-            output = Files.createTempFile("bytequay-login-shell", ".out");
+            output = Files.createTempFile("shifting-login-shell", ".out");
         }
         catch (IOException failure) {
             return Optional.empty();

@@ -529,7 +529,7 @@ export type Handled = Record<string, HandledEntry>;
 let handledNow: Handled = {};
 
 /** Sent after every change to the marks, saved here or read again. */
-export const HANDLED_CHANGED = 'bytequay:attention-handled-changed';
+export const HANDLED_CHANGED = 'shifting:attention-handled-changed';
 
 export function loadHandled(): Handled {
   return handledNow;
@@ -578,7 +578,7 @@ export async function reloadHandled(): Promise<void> {
 
 // ponytail: v0.5.0 kept marks in each build's own browser storage. A build's first read sends them along once, and a mark the backend
 // already has wins; delete this once those builds' marks have aged out.
-const LEGACY_KEY = 'bytequay.attention.handled.v1';
+const LEGACY_KEY = 'shifting.attention.handled.v1';
 
 function legacyHandled(): Handled {
   try {

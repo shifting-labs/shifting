@@ -45,10 +45,10 @@ import { verifyLineChanges } from './lineChangesBrowser';
 
 export async function run() {
   window.MonacoEnvironment = { getWorker: (_id, label) => label === 'TextMateWorker' ? new TextmateWorker() : new EditorWorker() };
-  await initUserConfiguration(JSON.stringify({ 'workbench.colorTheme': 'ByteQuay IDEA Light', 'editor.foldingImportsByDefault': true, 'editor.foldingHighlight': false, 'editor.bracketPairColorization.enabled': false }));
-  const extension = registerExtension({ name: 'appearance', publisher: 'bytequay', version: '1.0.0', engines: { vscode: '*' },
+  await initUserConfiguration(JSON.stringify({ 'workbench.colorTheme': 'Shifting IDEA Light', 'editor.foldingImportsByDefault': true, 'editor.foldingHighlight': false, 'editor.bracketPairColorization.enabled': false }));
+  const extension = registerExtension({ name: 'appearance', publisher: 'shifting', version: '1.0.0', engines: { vscode: '*' },
     contributes: { themes: [
-      { id: 'ByteQuay IDEA Light', label: light.name, uiTheme: 'vs', path: './light.json' },
+      { id: 'Shifting IDEA Light', label: light.name, uiTheme: 'vs', path: './light.json' },
       { id: dark.name, label: dark.name, uiTheme: 'vs-dark', path: './dark.json' },
       { id: github.name, label: github.name, uiTheme: 'vs', path: './github.json' },
       { id: githubDark.name, label: githubDark.name, uiTheme: 'vs-dark', path: './githubDark.json' },
@@ -63,7 +63,7 @@ export async function run() {
   installHeaderFolding(await getService(ICodeEditorService));
   const code = editor.create(container, { automaticLayout: true, fontSize: 16, fontFamily: 'Menlo, monospace', minimap: { enabled: false } });
   const source = `/*
- * Copyright ByteQuay
+ * Copyright Shifting
  * Licensed under the Apache License, Version 2.0
  */
 package example;
@@ -106,7 +106,7 @@ public class Example {
   code.setPosition({ lineNumber: 10, column: 1 });
   const results: Record<string, number> = {};
   for (const palette of [light, dark, github, githubDark]) {
-    const nativeTheme = (await theme.getColorThemes()).find(item => item.settingsId === (palette === light ? 'ByteQuay IDEA Light' : palette.name));
+    const nativeTheme = (await theme.getColorThemes()).find(item => item.settingsId === (palette === light ? 'Shifting IDEA Light' : palette.name));
     assert(nativeTheme !== undefined, `Missing theme ${palette.name}`);
     assert(nativeTheme.label === palette.name, 'Theme display names are independent of saved identifiers');
     await theme.setColorTheme(nativeTheme.id, undefined);

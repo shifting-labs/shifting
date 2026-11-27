@@ -23,7 +23,7 @@ import java.util.UUID;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
-/** A named Codex browser login or gateway; Codex owns browser credentials, while gateway tokens are encrypted by ByteQuay. */
+/** A named Codex browser login or gateway; Codex owns browser credentials, while gateway tokens are encrypted by Shifting. */
 public record CodexAccount(String id, String label, Optional<String> email, Optional<String> gatewayUrl, Optional<String> workspaceId)
         implements CliAccount
 {

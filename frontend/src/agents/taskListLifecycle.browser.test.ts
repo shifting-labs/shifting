@@ -16,7 +16,7 @@ import { deadline, runBrowserFixture, type ScenarioResult } from '../fixtures/br
 
 it('keeps task creation and polled lists current across navigation and local changes', async () => {
   const results = await runBrowserFixture<ScenarioResult[]>({
-    prefix: 'bytequay-task-list-lifecycle-', entry: 'src/agents/fixtures/taskListLifecycleBrowser.tsx', global: 'TaskListLifecycleTests',
+    prefix: 'shifting-task-list-lifecycle-', entry: 'src/agents/fixtures/taskListLifecycleBrowser.tsx', global: 'TaskListLifecycleTests',
   });
   expect(results).toHaveLength(8);
   expect(results.filter(result => result.error !== undefined)).toEqual([]);

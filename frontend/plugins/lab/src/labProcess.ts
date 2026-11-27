@@ -33,9 +33,9 @@ let stopping = false;
 function locations() {
   const bundle = app.isPackaged ? path.join(process.resourcesPath, 'lab') : path.join(app.getAppPath(), 'vendor', 'lab');
   const source = app.isPackaged ? path.join(bundle, 'app') : path.join(app.getAppPath(), '..', 'scripts', 'review-calibration');
-  const data = path.join(homedir(), 'Library', 'Application Support', 'ByteQuay');
+  const data = path.join(homedir(), 'Library', 'Application Support', 'Shifting');
   const folder = `${data} Lab`;
-  const args = ['--runtime', path.join(data, 'agent-runtime'), '--database', path.join(data, 'bytequay-055.db')];
+  const args = ['--runtime', path.join(data, 'agent-runtime'), '--database', path.join(data, 'shifting.db')];
   return { python: path.join(bundle, 'python', 'bin', 'python3'), source, folder, args };
 }
 
@@ -43,11 +43,11 @@ function environment(): NodeJS.ProcessEnv {
   // The dashboard needs local tools for explicit experiments, but never the desktop's backend credentials or Python customizations.
   const allowed = ['HOME', 'PATH', 'LANG', 'LC_ALL', 'TMPDIR', 'USER', 'LOGNAME', 'SHELL', 'DEEPSEEK_API_KEY', 'DEEPSEEK_BASE_URL'];
   return { ...Object.fromEntries(allowed.flatMap(key => process.env[key] === undefined ? [] : [[key, process.env[key]]])),
-    PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', BYTEQUAY_LAB_PARENT_PID: String(process.pid) };
+    PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', SHIFTING_LAB_PARENT_PID: String(process.pid) };
 }
 
 function launch(python: string, args: string[], folder: string): Process {
-  if (stopping) throw new Error('ByteQuay is shutting down.');
+  if (stopping) throw new Error('Shifting is shutting down.');
   const child = spawn(python, ['-B', '-s', ...args], { cwd: folder, env: environment(), detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   const owned: Process = { child, exited: false, failure: null, output: '' };
   children.add(owned);
@@ -119,11 +119,11 @@ async function prepare(): Promise<string> {
   if (previous && await healthy(previous.address) && !previous.process.exited && !stopping) return previous.address;
   const { python, source, folder, args } = locations();
   if (!existsSync(python) || !existsSync(path.join(source, 'desktop.py'))) {
-    throw new Error('ByteQuay’s Lab installation is incomplete. Reinstall ByteQuay and try again.');
+    throw new Error('Shifting’s Lab installation is incomplete. Reinstall Shifting and try again.');
   }
   await mkdir(folder, { recursive: true });
   await refresh(python, source, folder, args);
-  if (stopping) throw new Error('ByteQuay is shutting down.');
+  if (stopping) throw new Error('Shifting is shutting down.');
   if (previous) terminate(previous.process);
   const port = await availablePort();
   // A per-launch route distinguishes our dashboard if another process takes the chosen port before Python binds it.
@@ -136,7 +136,7 @@ async function prepare(): Promise<string> {
     if (await healthy(address) && !owned.exited && !stopping) return address;
     await new Promise(resolve => setTimeout(resolve, 200));
   }
-  const reason = stopping ? 'ByteQuay is shutting down.' : owned.failure ?? 'The dashboard did not become ready. Try again.';
+  const reason = stopping ? 'Shifting is shutting down.' : owned.failure ?? 'The dashboard did not become ready. Try again.';
   terminate(owned);
   if (dashboard?.process === owned) dashboard = null;
   throw new Error(`Could not open Lab. ${reason}${owned.output.trim() ? `\n\n${owned.output.trim()}` : ''}`);
@@ -144,12 +144,12 @@ async function prepare(): Promise<string> {
 
 /** Reuse a healthy dashboard immediately; new launches refresh their data before serving. */
 export function openLab(): Promise<string> {
-  if (stopping) return Promise.reject(new Error('ByteQuay is shutting down.'));
+  if (stopping) return Promise.reject(new Error('Shifting is shutting down.'));
   opening ??= prepare().finally(() => { opening = null; });
   return opening;
 }
 
-/** A managed Lab page's path, independent of the port and launch ID that expire when ByteQuay quits. */
+/** A managed Lab page's path, independent of the port and launch ID that expire when Shifting quits. */
 export function labPage(url: string): string | null {
   try {
     const address = new URL(url);

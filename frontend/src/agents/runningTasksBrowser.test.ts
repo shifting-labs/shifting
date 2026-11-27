@@ -16,6 +16,6 @@ import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
 
 it('updates the running sidebar through completion, expiry, failures, navigation and another run', async () => {
   expect(await runBrowserFixture<boolean>({
-    prefix: 'bytequay-running-', entry: 'src/agents/fixtures/runningTasksBrowser.tsx', global: 'RunningTasksTests', styles: true,
+    prefix: 'shifting-running-', entry: 'src/agents/fixtures/runningTasksBrowser.tsx', global: 'RunningTasksTests', styles: true,
   })).toBe(true);
 }, deadline(30_000));

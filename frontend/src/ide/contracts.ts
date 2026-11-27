@@ -56,7 +56,7 @@ export type IdeEvent = { id: string; unsaved: IdeUnsavedChanges; busy: boolean; 
 export type IdeStateReport = Pick<IdeEvent, 'unsaved' | 'busy' | 'error'> & { idleCheckId?: string };
 export type IdeBounds = { x: number; y: number; width: number; height: number };
 
-/** Only the ByteQuay renderer can own or position an IDE view. */
+/** Only the Shifting renderer can own or position an IDE view. */
 export type IdeDesktopBridge = {
   resume: (host: CodeHostRef, previousId?: string) => Promise<string | null>;
   open: (host: CodeHostRef) => Promise<string>;

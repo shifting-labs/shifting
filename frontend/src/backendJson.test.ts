@@ -19,19 +19,19 @@ import { backendJson, backendJsonIfChanged, sharedRead } from './backendJson';
 vi.mock('./backendProcess', () => ({ sessionToken: () => 'desktop-session' }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
-it.each<HeadersInit>([{ 'Content-Type': 'application/json', 'X-ByteQuay-Session': 'forged' },
-  [['Content-Type', 'application/json'], ['X-ByteQuay-Session', 'forged']],
-  new Headers({ 'Content-Type': 'application/json', 'X-ByteQuay-Session': 'forged' })])(
+it.each<HeadersInit>([{ 'Content-Type': 'application/json', 'X-Shifting-Session': 'forged' },
+  [['Content-Type', 'application/json'], ['X-Shifting-Session', 'forged']],
+  new Headers({ 'Content-Type': 'application/json', 'X-Shifting-Session': 'forged' })])(
   'authenticates every header representation while preserving caller headers', async supplied => {
     const fetch = vi.fn(async () => Response.json({ value: 7 }));
     vi.stubGlobal('fetch', fetch);
     const signal = new AbortController().signal;
     await expect(backendJson('/local', { headers: supplied, signal })).resolves.toEqual({ value: 7 });
     const init = (fetch.mock.calls[0] as unknown as [string, RequestInit])[1];
-    expect(new Headers(init.headers).get('X-ByteQuay-Session')).toBe('desktop-session');
+    expect(new Headers(init.headers).get('X-Shifting-Session')).toBe('desktop-session');
     expect(new Headers(init.headers).get('Content-Type')).toBe('application/json');
     expect(init.signal).toBe(signal);
-    expect(new Headers(supplied).get('X-ByteQuay-Session')).toBe('forged');
+    expect(new Headers(supplied).get('X-Shifting-Session')).toBe('forged');
   },
 );
 
@@ -91,7 +91,7 @@ it('names the held copy by its ETag and reads nothing back when it is unchanged'
   await expect(backendJsonIfChanged('/prs/attention', '"v1"')).resolves.toEqual({ changed: false });
   const first = (fetch.mock.calls[0] as unknown as [string, RequestInit])[1];
   expect(new Headers(first.headers).has('If-None-Match')).toBe(false);
-  expect(new Headers(first.headers).get('X-ByteQuay-Session')).toBe('desktop-session');
+  expect(new Headers(first.headers).get('X-Shifting-Session')).toBe('desktop-session');
 });
 
 it('preserves the explicit companion read classification without classifying generic status codes', async () => {

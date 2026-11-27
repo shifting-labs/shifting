@@ -17,7 +17,7 @@ import { access } from 'node:fs/promises';
 import path from 'node:path';
 import type { GeminiSetupStatus } from '../contracts';
 
-const SERVICE = 'com.bytequay.gemini';
+const SERVICE = 'io.github.shifting-labs.shifting.gemini';
 const ACCOUNT = 'gemini-api-key';
 const KEY_ARGS = ['-s', SERVICE, '-a', ACCOUNT];
 

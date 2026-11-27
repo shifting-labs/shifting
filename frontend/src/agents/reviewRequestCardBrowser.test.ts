@@ -18,7 +18,7 @@ import { buildBrowserFixture, deadline } from '../fixtures/browserFixture';
 let fixture: Awaited<ReturnType<typeof buildBrowserFixture>>;
 beforeAll(async () => {
   fixture = await buildBrowserFixture({
-    prefix: 'bytequay-reviewRequestCard-', entry: 'src/agents/fixtures/reviewRequestCardBrowser.tsx', global: 'ReviewRequestTests', styles: true,
+    prefix: 'shifting-reviewRequestCard-', entry: 'src/agents/fixtures/reviewRequestCardBrowser.tsx', global: 'ReviewRequestTests', styles: true,
   });
 }, deadline(30_000));
 afterAll(() => fixture?.dispose());

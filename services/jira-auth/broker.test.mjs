@@ -31,7 +31,7 @@ const environment = directory => ({
 const listen = async server => { await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); return `http://127.0.0.1:${server.address().port}`; };
 
 async function fixture(t) {
-  const directory = await mkdtemp(join(tmpdir(), 'bytequay-jira-auth-'));
+  const directory = await mkdtemp(join(tmpdir(), 'shifting-jira-auth-'));
   let instant = Date.now();
   const tokens = []; const reads = [];
   const fixture = {

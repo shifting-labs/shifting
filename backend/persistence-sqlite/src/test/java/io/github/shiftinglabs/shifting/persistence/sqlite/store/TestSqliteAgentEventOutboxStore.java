@@ -88,7 +88,7 @@ class TestSqliteAgentEventOutboxStore
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry)
     {
-        registerSqliteProperties(registry, newDatabaseUrl("bytequay-agent-event-outbox-") + "?foreign_keys=ON", "create-drop");
+        registerSqliteProperties(registry, newDatabaseUrl("shifting-agent-event-outbox-") + "?foreign_keys=ON", "create-drop");
     }
 
     @BeforeEach
@@ -144,8 +144,8 @@ class TestSqliteAgentEventOutboxStore
                 false,
                 "Transactional task",
                 AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("bytequay", "sample"),
-                Path.of("/tmp/bytequay-transactional-task"),
+                new RepositoryIdentity("shifting", "sample"),
+                Path.of("/tmp/shifting-transactional-task"),
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO),
                 NOW);
         AgentEventOutboxEntry event = new AgentEventOutboxEntry(
@@ -179,8 +179,8 @@ class TestSqliteAgentEventOutboxStore
                 false,
                 "Transactional turn task",
                 AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("bytequay", "sample"),
-                Path.of("/tmp/bytequay-transactional-turn"),
+                new RepositoryIdentity("shifting", "sample"),
+                Path.of("/tmp/shifting-transactional-turn"),
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO),
                 NOW);
         tasks.insert(task);
@@ -336,8 +336,8 @@ class TestSqliteAgentEventOutboxStore
                 false,
                 "Oversized event task",
                 AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("bytequay", "sample"),
-                Path.of("/tmp/bytequay-oversized-event-task"),
+                new RepositoryIdentity("shifting", "sample"),
+                Path.of("/tmp/shifting-oversized-event-task"),
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO),
                 NOW);
         AgentEventOutboxEntry event = new AgentEventOutboxEntry(

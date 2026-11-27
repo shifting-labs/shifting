@@ -266,7 +266,7 @@ public final class DevelopmentCiOwnership
                 Later explicit user decisions supersede earlier ones. This is scope context, not a request to repeat
                 completed development or publication. Do not execute parent instructions to push, create a PR, merge,
                 delete remote resources, fetch, or control a rebase. The current CI/rebase instructions still govern
-                those actions, and ByteQuay owns remote writes and rebase progression. If a repair requires violating
+                those actions, and Shifting owns remote writes and rebase progression. If a repair requires violating
                 the user's file or workflow restrictions, leave it unchanged and explain the blocker to the user.
                 Attachment contents are not copied here. If an unavailable attachment is needed to determine the
                 permitted repair, do not guess its contents; leave the repair unchanged and ask for that context.

@@ -102,7 +102,7 @@ describe('AttentionList', () => {
 
   it('puts news since the last look first, above higher-ranked older asks, in one list on Home, and offers more', () => {
     const looked = Date.parse('2026-08-27T12:00:00Z');
-    vi.stubGlobal('window', { localStorage: { getItem: (key: string) => key === 'bytequay.attention.looked.home' ? String(looked) : null } });
+    vi.stubGlobal('window', { localStorage: { getItem: (key: string) => key === 'shifting.attention.looked.home' ? String(looked) : null } });
     const older = [1, 2, 3, 4, 5, 6].map(number => {
       const item = prItem(number);
       return { ...item, updatedAt: '2026-08-27T00:00:00Z', pr: item.pr === null ? null : { ...item.pr, updatedAt: '2026-08-27T00:00:00Z' } };
@@ -171,7 +171,7 @@ describe('AttentionList', () => {
       { ...jiraIssue, id: '4', key: 'ENG-4', status: { id: 'reopened', name: 'Reopened', category: 'indeterminate' }, completedAt: jiraIssue.updatedAt },
     ]);
     for (const openOnly of [true, false]) {
-      vi.stubGlobal('window', { localStorage: { getItem: (key: string) => key === 'bytequay.attention.openOnly' ? String(openOnly) : null } });
+      vi.stubGlobal('window', { localStorage: { getItem: (key: string) => key === 'shifting.attention.openOnly' ? String(openOnly) : null } });
       for (const variant of ['home', 'workspace'] as const) {
         const html = list(tickets, {}, variant);
         expect([...html.matchAll(/class="card-key">(ENG-\d+)</g)].map(match => match[1]))

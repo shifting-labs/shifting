@@ -17,7 +17,7 @@ export type AppUpdateState = { status: 'idle' } | {
   message?: string;
 };
 
-export const RELEASES_URL = 'https://github.com/bytequay/bytequay/releases';
+export const RELEASES_URL = 'https://github.com/shifting-labs/shifting/releases';
 
 export function releaseVersion(value: unknown): number[] | null {
   if (typeof value !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value)) return null;
@@ -32,7 +32,7 @@ export function newerRelease(value: unknown, current: string, arch: string): str
   const next = releaseVersion(entry.version);
   const installed = releaseVersion(current);
   if (!next || !installed || entry.name !== entry.version
-    || entry.url !== `${RELEASES_URL}/download/v${entry.version}/ByteQuay-darwin-${arch}-${entry.version}.zip`
+    || entry.url !== `${RELEASES_URL}/download/v${entry.version}/Shifting-darwin-${arch}-${entry.version}.zip`
     || typeof entry.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(entry.sha256)
     || !Number.isSafeInteger(entry.size) || Number(entry.size) <= 0) throw new Error('Invalid update manifest');
   const difference = next.findIndex((part, index) => part !== installed[index]);

@@ -173,7 +173,7 @@ final class ReviewWorktreeSync
     String fetchReviewHead(AgentReview review, WorkspaceRepositoryContext workspace)
     {
         String remote = workspace.pullRequestRemote();
-        String headRef = "refs/bytequay/review/" + review.number().orElseThrow();
+        String headRef = "refs/shifting/review/" + review.number().orElseThrow();
         PullRequestRead route = pullRequests.prepareRead(review.workspaceId(), review.repo(), review.number().orElseThrow());
         ImmutableList.Builder<String> fetch = ImmutableList.<String>builder()
                 .add("fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", remote, "+" + pullRequests.requestHeadRef(route) + ":" + headRef);

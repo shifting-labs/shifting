@@ -1010,7 +1010,7 @@ public class CiAutofixService
             repairWorkspace.inspectWorktree(task, run);
             ownership.require(run);
             String prompt = promptBuilder.build(snapshot, run.attempts().getLast(), run.scope().baseRef(), inheritedFailures.forPrompt(run, snapshot))
-                    + "\nByteQuay restarted while the previous turn was repairing CI, so the worktree may hold its unfinished changes."
+                    + "\nShifting restarted while the previous turn was repairing CI, so the worktree may hold its unfinished changes."
                     + " Check them and continue this repair.\n";
             AgentTurn resumed = turnService.start(new StartAgentTurnCommand(task.id(), prompt, ImmutableList.of(), "ci-restart:" + interrupted.id()));
             return Optional.of(store.update(run.clearCurrentTurn(interrupted.id().toString(), now).linkUserTurn(resumed.id().toString(), now)));
@@ -1166,7 +1166,7 @@ public class CiAutofixService
             // Usually a fork's author, who cannot rerun the upstream's jobs; a maintainer's rerun that passes lets the paused run finish.
             case REJECTED -> store.update(journaled.clearRerunJournal(now).pause(
                     PauseReason.RERUN_UNAVAILABLE,
-                    summary("Ask someone with write access to rerun the failed job. CI Autofix ends when CI passes. GitHub refused ByteQuay's rerun", result.reason()),
+                    summary("Ask someone with write access to rerun the failed job. CI Autofix ends when CI passes. GitHub refused Shifting's rerun", result.reason()),
                     now));
         };
     }

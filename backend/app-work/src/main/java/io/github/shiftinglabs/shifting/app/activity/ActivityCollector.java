@@ -54,7 +54,7 @@ import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Keeps the activity ledger: one row per thing the user did, collected from what ByteQuay already stores and from the finished-work
+ * Keeps the activity ledger: one row per thing the user did, collected from what Shifting already stores and from the finished-work
  * summary Home already reads, once a day.
  */
 @Component

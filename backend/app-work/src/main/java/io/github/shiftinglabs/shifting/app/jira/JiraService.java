@@ -189,7 +189,7 @@ public class JiraService
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "This ticket already has a development task.");
             }
             if (epic && issue.workspace().isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Assign a ByteQuay workspace before marking this ticket as an Epic.");
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Assign a Shifting workspace before marking this ticket as an Epic.");
             }
             if (!epic) {
                 // Unmarking removes the Epic's view first: a failure then leaves the ticket marked, and retrying unmarks it again.
@@ -221,7 +221,7 @@ public class JiraService
     public WorkItemView createLocalChild(String connectionId, String cloudId, String issueId, String id, String title, String description)
     {
         JiraIssue parent = issue(connectionId, cloudId, issueId);
-        String workspaceId = parent.workspace().orElseThrow(() -> new IllegalArgumentException("Assign a ByteQuay workspace before adding local work")).id();
+        String workspaceId = parent.workspace().orElseThrow(() -> new IllegalArgumentException("Assign a Shifting workspace before adding local work")).id();
         if (!parent.isEpic()) {
             epic(connectionId, cloudId, issueId, true);
         }

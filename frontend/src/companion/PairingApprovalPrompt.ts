@@ -47,8 +47,8 @@ export class PairingApprovalPrompt {
         app.focus({ steal: true });
         window.focus();
         const result = await dialog.showMessageBox(window, {
-          type: 'question', title: 'ByteQuay', message: `Approve ${request.name}?`,
-          detail: `Connect this iPhone to “${request.macName}” with ByteQuay. Only approve the iPhone you are pairing.`,
+          type: 'question', title: 'Shifting', message: `Approve ${request.name}?`,
+          detail: `Connect this iPhone to “${request.macName}” with Shifting. Only approve the iPhone you are pairing.`,
           buttons: ['Approve iPhone', 'Not now'], defaultId: 1, cancelId: 1, noLink: true,
         });
         if (result.response === 0 && this.matches(request)) await this.approve(request.invitationID, request.claimID);

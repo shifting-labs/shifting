@@ -203,7 +203,7 @@ final class CiBaseRebase
 
     private static String localBaseBranch(CiAutofixRun run)
     {
-        return "bytequay/ci-base/" + run.id();
+        return "shifting/ci-base/" + run.id();
     }
 
     private SynchronizeCiBaseCommand synchronizeBaseCommand(CiAutofixRun run, String baseSha)

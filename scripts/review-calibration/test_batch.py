@@ -253,7 +253,7 @@ class TestExecute(Experiment):
               mock.patch.object(batch.getpass, "getpass", asked)):
             batch.judge(plan, said.append)
         self.assertEqual((said[9:], asked.call_count), (["good pr-2_rep1: judged", f"Saved to {scores}"], 1))
-        self.assertEqual(self.tool_calls("security"), [["find-generic-password", "-s", "ByteQuay Lab DeepSeek", "-w"]] * 3)  # each time no key was in the environment
+        self.assertEqual(self.tool_calls("security"), [["find-generic-password", "-s", "Shifting Lab DeepSeek", "-w"]] * 3)  # each time no key was in the environment
 
     def test_a_round_runs_every_case_under_every_setting_once_more(self):
         self.save(repeats=1, cases=["pr-1"])
@@ -293,7 +293,7 @@ class TestSchedule(Experiment):
         home = mock.patch.dict(os.environ, {"HOME": str(self.folder.parent / "home")})  # where the LaunchAgent goes
         home.start()
         self.addCleanup(home.stop)
-        self.agent = self.folder.parent / "home" / "Library" / "LaunchAgents" / "com.bytequay.lab.plist"
+        self.agent = self.folder.parent / "home" / "Library" / "LaunchAgents" / "io.github.shifting-labs.shifting.lab.plist"
 
     def test_schedule_keeps_one_agent_that_starts_the_due_rounds_every_night(self):
         done = self.command("first", "--every", "week")
@@ -302,13 +302,13 @@ class TestSchedule(Experiment):
                                                                             f"{batch.next_round(chosen).astimezone():%Y-%m-%d}, judged with the key in the Keychain.\n"))
         agent = plistlib.loads(self.agent.read_bytes())
         self.assertEqual((agent["Label"], agent["ProgramArguments"][1:], agent["StartCalendarInterval"], agent["StandardOutPath"]),
-                         ("com.bytequay.lab", [str(SCRIPT.resolve()), "--due", "--folder", str(self.folder)], {"Hour": 3, "Minute": 0}, str(self.folder / "schedule.log")))
+                         ("io.github.shifting-labs.shifting.lab", [str(SCRIPT.resolve()), "--due", "--folder", str(self.folder)], {"Hour": 3, "Minute": 0}, str(self.folder / "schedule.log")))
         self.assertTrue(agent["EnvironmentVariables"]["PATH"].startswith(str(self.folder.parent / "tools")))  # the night finds the command lines where the day did
         domain = f"gui/{os.getuid()}"
-        self.assertEqual(self.tool_calls("launchctl"), [["bootout", f"{domain}/com.bytequay.lab"], ["bootstrap", domain, str(self.agent)]])
+        self.assertEqual(self.tool_calls("launchctl"), [["bootout", f"{domain}/io.github.shifting-labs.shifting.lab"], ["bootstrap", domain, str(self.agent)]])
         done = self.command("first", "--every", "never")
         self.assertEqual((done.returncode, done.stdout, self.agent.exists(), batch.schedule(self.folder)), (0, "first is not scheduled.\n", False, {}))
-        self.assertEqual(self.tool_calls("launchctl")[2:], [["bootout", f"{domain}/com.bytequay.lab"]])  # and nothing is loaded again
+        self.assertEqual(self.tool_calls("launchctl")[2:], [["bootout", f"{domain}/io.github.shifting-labs.shifting.lab"]])  # and nothing is loaded again
         refused = self.command("nothing", "--every", "week")
         self.assertEqual((refused.returncode, self.agent.exists(), batch.schedule(self.folder)), (2, False, {}))  # an experiment that cannot run is not scheduled
         with mock.patch.dict(os.environ, {"LAUNCHCTL_FAILS": "1"}):
@@ -354,7 +354,7 @@ class TestSchedule(Experiment):
         self.assertEqual((stored.returncode, stored.stdout), (0, "Paste your DeepSeek API key (not your Mac password) when asked for password data, then once more. "
                                                                   "Nothing shows as you type.\n"))
         # -w comes last, so `security` asks for the key itself and the key never passes through the lab.
-        self.assertEqual(self.tool_calls("security"), [["add-generic-password", "-U", "-a", getpass.getuser(), "-s", "ByteQuay Lab DeepSeek", "-w"]])
+        self.assertEqual(self.tool_calls("security"), [["add-generic-password", "-U", "-a", getpass.getuser(), "-s", "Shifting Lab DeepSeek", "-w"]])
         with mock.patch.object(subprocess, "run", side_effect=KeyboardInterrupt), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(batch.store_key(), 130)  # Ctrl+C at the prompt: nothing is stored, and no traceback
         self.assertFalse(batch.has_key())
@@ -362,7 +362,7 @@ class TestSchedule(Experiment):
             self.assertTrue(batch.has_key())
         with mock.patch.dict(os.environ, {"DEEPSEEK_API_KEY": "a-key"}):
             self.assertTrue(batch.has_key())
-        self.assertEqual(self.tool_calls("security")[1:], [["find-generic-password", "-s", "ByteQuay Lab DeepSeek"]] * 2)  # asked whether one is there, never for the key
+        self.assertEqual(self.tool_calls("security")[1:], [["find-generic-password", "-s", "Shifting Lab DeepSeek"]] * 2)  # asked whether one is there, never for the key
 
 
 class TestCommandLine(Experiment):

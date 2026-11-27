@@ -242,9 +242,9 @@ describe('global pinned items', () => {
 
   it('ignores malformed persisted pins instead of exposing a broken navigation control', () => {
     const { values } = storage();
-    values.set('bytequay.attention.pinned.v1', JSON.stringify([pull, { title: 'Broken' }, { ...task, target: { kind: 'task' } }]));
+    values.set('shifting.attention.pinned.v1', JSON.stringify([pull, { title: 'Broken' }, { ...task, target: { kind: 'task' } }]));
     expect(loadPinned()).toEqual([pull]);
-    values.set('bytequay.attention.pinned.v1', '{');
+    values.set('shifting.attention.pinned.v1', '{');
     expect(loadPinned()).toEqual([]);
   });
 });

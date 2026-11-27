@@ -2,15 +2,15 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>ByteQuayCloudKitEnabled</key>
-	<string>$(BYTEQUAY_CLOUDKIT_ENABLED)</string>
-	<key>ByteQuayCloudKitEnvironment</key>
-	<string>$(BYTEQUAY_CLOUDKIT_ENVIRONMENT)</string>
+	<key>ShiftingCloudKitEnabled</key>
+	<string>$(SHIFTING_CLOUDKIT_ENABLED)</string>
+	<key>ShiftingCloudKitEnvironment</key>
+	<string>$(SHIFTING_CLOUDKIT_ENVIRONMENT)</string>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_bytequay._tcp</string>
+		<string>_shifting._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>ByteQuay answers your paired iPhone directly on this network, faster than iCloud.</string>
+	<string>Shifting answers your paired iPhone directly on this network, faster than iCloud.</string>
 </dict>
 </plist>

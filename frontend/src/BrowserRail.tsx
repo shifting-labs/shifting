@@ -86,8 +86,8 @@ export default function BrowserRail({ state, expanded, error, onToggle, onApp, o
         {expanded && <span>Web pages</span>}
       </button>
       <button type="button" className={`browser-rail__action${state.activeTabId === null ? ' is-active' : ''}`}
-        onClick={onApp} title="Back to ByteQuay" aria-label="Back to ByteQuay" aria-current={state.activeTabId === null ? 'page' : undefined}>
-        <Ship size={16} strokeWidth={1.7} />{expanded && <span>ByteQuay</span>}
+        onClick={onApp} title="Back to Shifting" aria-label="Back to Shifting" aria-current={state.activeTabId === null ? 'page' : undefined}>
+        <Ship size={16} strokeWidth={1.7} />{expanded && <span>Shifting</span>}
       </button>
       <div className="browser-rail__pages">
         {pinned.length > 0 && <div className="browser-rail__group" role="group" aria-label="Pinned pages">{pinned.map(row)}</div>}

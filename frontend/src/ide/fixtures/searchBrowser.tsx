@@ -162,7 +162,7 @@ export async function verifySearch() {
     assert(rows().some(row => row.querySelector('.ide-search-module')?.textContent === 'tools') && rows().some(row => row.querySelector('.ide-search-module')?.textContent === 'rust'), 'Go and Rust results show their nearest module');
     assert([...host.querySelectorAll('nav button')].map(button => button.textContent).join(',') === 'All,Files,Text', 'Classes and symbols are searched directly in All without separate categories');
     assert(!host.querySelector('.ide-search-status') && !popup()?.textContent?.includes('limited set'), 'Results have no count or partial-result notice above them');
-    for (const [name, mode] of [['ByteQuay Darcula', 'dark'], ['ByteQuay IDEA Light', 'light'], ['GitHub Light', 'github'], ['GitHub Dark', 'github-dark']] as const) {
+    for (const [name, mode] of [['Shifting Darcula', 'dark'], ['Shifting IDEA Light', 'light'], ['GitHub Light', 'github'], ['GitHub Dark', 'github-dark']] as const) {
       const dark = mode === 'dark' || mode === 'github-dark';
       const palette = (await theme.getColorThemes()).find(item => item.settingsId === name);
       assert(palette !== undefined, 'Search palette is registered'); await theme.setColorTheme(palette.id, undefined);

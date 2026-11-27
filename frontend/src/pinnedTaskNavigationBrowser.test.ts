@@ -16,7 +16,7 @@ import { runBrowserFixture, deadline } from './fixtures/browserFixture';
 
 it('opens saved task pins over the current page through loading and failure', async () => {
   const results = await runBrowserFixture<{ name: string }[]>({
-    prefix: 'bytequay-pinned-task-navigation-',
+    prefix: 'shifting-pinned-task-navigation-',
     entry: 'src/fixtures/pinnedTaskNavigationBrowser.tsx',
     global: 'PinnedTaskNavigationTests',
     styles: true,

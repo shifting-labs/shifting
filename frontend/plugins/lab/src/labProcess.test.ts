@@ -71,18 +71,18 @@ afterEach(() => {
 it('refreshes before serving, using only bundled Python even with no system Python or uv', async () => {
   vi.stubEnv('PATH', '/no/tools');
   vi.stubEnv('PYTHONPATH', '/untrusted/modules');
-  vi.stubEnv('BYTEQUAY_DESKTOP_SESSION_TOKEN', 'private');
+  vi.stubEnv('SHIFTING_DESKTOP_SESSION_TOKEN', 'private');
   const lab = await import('./labProcess');
   const opened = lab.openLab();
   expect(lab.openLab()).toBe(opened);
   await flush();
   expect(children).toHaveLength(1);
   expect(mocks.spawn.mock.calls[0]).toEqual(['/installed/resources/lab/python/bin/python3',
-    ['-B', '-s', '/installed/resources/lab/app/desktop.py', '--folder', '/users/test/Library/Application Support/ByteQuay Lab',
-      '--runtime', '/users/test/Library/Application Support/ByteQuay/agent-runtime', '--database', '/users/test/Library/Application Support/ByteQuay/bytequay-055.db'],
-    expect.objectContaining({ detached: true, env: expect.objectContaining({ PATH: '/no/tools', BYTEQUAY_LAB_PARENT_PID: String(process.pid) }) })]);
+    ['-B', '-s', '/installed/resources/lab/app/desktop.py', '--folder', '/users/test/Library/Application Support/Shifting Lab',
+      '--runtime', '/users/test/Library/Application Support/Shifting/agent-runtime', '--database', '/users/test/Library/Application Support/Shifting/shifting.db'],
+    expect.objectContaining({ detached: true, env: expect.objectContaining({ PATH: '/no/tools', SHIFTING_LAB_PARENT_PID: String(process.pid) }) })]);
   expect(mocks.spawn.mock.calls[0][2].env).not.toHaveProperty('PYTHONPATH');
-  expect(mocks.spawn.mock.calls[0][2].env).not.toHaveProperty('BYTEQUAY_DESKTOP_SESSION_TOKEN');
+  expect(mocks.spawn.mock.calls[0][2].env).not.toHaveProperty('SHIFTING_DESKTOP_SESSION_TOKEN');
   expect(fetchMock).not.toHaveBeenCalled();
   children[0].end();
   expect(await opened).toBe('http://127.0.0.1:49152/lab-launch-id/');
@@ -177,7 +177,7 @@ it('stops a refresh on quit and never starts the dashboard afterward', async () 
   await expect(lab.openLab()).rejects.toThrow('shutting down');
 });
 
-it('stops a dashboard still waiting for readiness when ByteQuay quits', async () => {
+it('stops a dashboard still waiting for readiness when Shifting quits', async () => {
   fetchMock.mockImplementation(async () => new Response('starting', { status: 503 }));
   const lab = await import('./labProcess');
   const failed = expect(lab.openLab()).rejects.toThrow('shutting down');
@@ -189,17 +189,17 @@ it('stops a dashboard still waiting for readiness when ByteQuay quits', async ()
 it('takes a task only from a link on the running dashboard, with a repository and a bounded text', async () => {
   const lab = await import('./labProcess');
   const link = (query: string, base = 'http://127.0.0.1:49152/lab-launch-id/') => `${base}task?${query}`;
-  const good = link('repository=bytequay%2Fbytequay&text=Shorten%20it%0A%0ALab%20suggestion%3A%20Shorten%20it');
+  const good = link('repository=shifting%2Fshifting&text=Shorten%20it%0A%0ALab%20suggestion%3A%20Shorten%20it');
   expect(lab.labTask(good)).toBeNull();
   const opened = lab.openLab(); await flush(); children[0].end(); await opened;
-  expect(lab.labTask(good)).toEqual({ repository: 'bytequay/bytequay', text: 'Shorten it\n\nLab suggestion: Shorten it' });
+  expect(lab.labTask(good)).toEqual({ repository: 'shifting/shifting', text: 'Shorten it\n\nLab suggestion: Shorten it' });
   expect(lab.labTask(link(`repository=a%2Fb&text=${'x'.repeat(20_000)}`))?.text).toHaveLength(20_000);
   for (const url of [
     link('repository=a%2Fb&text=t', 'http://127.0.0.1:49153/lab-launch-id/'),
     link('repository=a%2Fb&text=t', 'http://127.0.0.1:49152/lab-another-launch/'),
     'http://127.0.0.1:49152/lab-launch-id/tasks?repository=a%2Fb&text=t',
     'http://127.0.0.1:49152/lab-launch-id/?repository=a%2Fb&text=t',
-    link('repository=bytequay&text=t'), link('repository=a%2Fb%2Fc&text=t'), link('repository=a%20b%2Fc&text=t'), link('text=t'),
+    link('repository=shifting&text=t'), link('repository=a%2Fb%2Fc&text=t'), link('repository=a%20b%2Fc&text=t'), link('text=t'),
     link('repository=a%2Fb&text=%20%0A'), link('repository=a%2Fb'), link(`repository=a%2Fb&text=${'x'.repeat(20_001)}`),
   ]) expect(lab.labTask(url), url.slice(0, 80)).toBeNull();
   children[1].end(1);

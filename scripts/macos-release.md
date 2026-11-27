@@ -1,13 +1,13 @@
 # Signed macOS releases
 
-The release workflow signs ByteQuay and its bundled native code with a Developer
+The release workflow signs Shifting and its bundled native code with a Developer
 ID Application certificate. Forge submits the app to Apple and staples its
 notarization ticket before making the ZIP and DMG. The workflow also signs,
 notarizes, and staples the DMG. Signature, ticket, Gatekeeper, and bundled-runtime
 checks must all pass before an installer is uploaded.
 
 Normal development and pull-request builds remain unsigned. Release builds set
-`BYTEQUAY_SIGN_RELEASE=1` and fail if signing or notarization credentials are missing.
+`SHIFTING_SIGN_RELEASE=1` and fail if signing or notarization credentials are missing.
 Existing unsigned downloads must be replaced by a newly built release; enabling
 signing does not change files users have already downloaded.
 
@@ -20,8 +20,8 @@ Set these GitHub Actions **secrets** on the release repository:
 | `APPLE_CERTIFICATE_P12_BASE64` | Base64 of a password-protected PKCS#12 export containing the Developer ID Application certificate and its private key |
 | `APPLE_CERTIFICATE_PASSWORD` | Password for that export |
 | `APPLE_API_KEY_P8` | Contents of the notarization App Store Connect team API key file |
-| `BYTEQUAY_HELPER_PROFILE_BASE64` | Base64 of the iPhone helper's Developer ID provisioning profile (below) |
-| `BYTEQUAY_APP_PROFILE_BASE64` | Base64 of the app's own Developer ID provisioning profile (below) |
+| `SHIFTING_HELPER_PROFILE_BASE64` | Base64 of the iPhone helper's Developer ID provisioning profile (below) |
+| `SHIFTING_APP_PROFILE_BASE64` | Base64 of the app's own Developer ID provisioning profile (below) |
 
 Set these Actions **variables**:
 
@@ -42,11 +42,11 @@ before building, and removes the keychain even if the build fails.
 
 Every release carries the iPhone companion helper, signed for Production
 iCloud. In the Apple Developer account, give the App ID
-`io.github.shifting-labs.bytequay.companion-helper` the iCloud capability with the container
-`iCloud.io.github.shifting-labs.bytequay`, and Push Notifications. Then create a
+`io.github.shifting-labs.shifting.companion-helper` the iCloud capability with the container
+`iCloud.io.github.shifting-labs.shifting`, and Push Notifications. Then create a
 **Developer ID** provisioning profile for that App ID with the Developer ID
 Application certificate, download it, and store it with
-`base64 -i ByteQuay_Helper.provisionprofile | gh secret set BYTEQUAY_HELPER_PROFILE_BASE64`.
+`base64 -i Shifting_Helper.provisionprofile | gh secret set SHIFTING_HELPER_PROFILE_BASE64`.
 Packaging checks the profile's team, App ID, container, push, and expiry,
 embeds it, and signs the helper itself; release signing keeps that signature.
 Renew the secret before the profile expires.
@@ -54,12 +54,12 @@ Renew the secret before the profile expires.
 ### App profile
 
 The browser keeps its Touch ID passkeys in the keychain group
-`<TEAMID>.io.github.shifting-labs.bytequay.webauthn`. macOS starts an app that
+`<TEAMID>.io.github.shifting-labs.shifting.webauthn`. macOS starts an app that
 claims a keychain group only when its embedded profile grants it. In the Apple
-Developer account, register the App ID `io.github.shifting-labs.bytequay`; it
+Developer account, register the App ID `io.github.shifting-labs.shifting`; it
 needs no extra capability. Create a **Developer ID** provisioning profile for it
 with the Developer ID Application certificate and store it with
-`base64 -i ByteQuay.provisionprofile | gh secret set BYTEQUAY_APP_PROFILE_BASE64`.
+`base64 -i Shifting.provisionprofile | gh secret set SHIFTING_APP_PROFILE_BASE64`.
 Signing embeds it and adds the group to the app's entitlements; verification
 checks that the profile grants the app's identifier and team keychain groups.
 Development builds lack the profile, so their browser offers no passkeys.
@@ -77,7 +77,7 @@ and size. It refuses a tag or ZIP version that differs from `frontend/package.js
 The app reads the latest stable release's manifest, then pins the native update
 feed to the version clicked. Do not remove a published ZIP or its manifest while
 that release is offered to users. Keep the bundle identifier
-(`io.github.shifting-labs.bytequay` from the release after 0.5.6) and signing
+(`io.github.shifting-labs.shifting` from the release after 0.5.6) and signing
 team consistent between releases. A signed build containing the updater must be
 installed once before future releases can be installed from the sidebar.
 

@@ -79,13 +79,13 @@ export function useWorkspaceAttention(workspaceId: string, repository: string, t
     };
     reload();
     const stopSync = window.bridge.onPullRequestsSynced(reload);
-    window.addEventListener('bytequay:pr-attention-updated', updated);
-    window.addEventListener('bytequay:pr-monitor-changed', reload);
+    window.addEventListener('shifting:pr-attention-updated', updated);
+    window.addEventListener('shifting:pr-monitor-changed', reload);
     return () => {
       active = false;
       stopSync();
-      window.removeEventListener('bytequay:pr-attention-updated', updated);
-      window.removeEventListener('bytequay:pr-monitor-changed', reload);
+      window.removeEventListener('shifting:pr-attention-updated', updated);
+      window.removeEventListener('shifting:pr-monitor-changed', reload);
     };
   }, [cacheKey, repository, workspaceId]);
   useEffect(() => {

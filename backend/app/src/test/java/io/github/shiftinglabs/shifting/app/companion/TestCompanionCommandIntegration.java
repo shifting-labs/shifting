@@ -121,7 +121,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "bytequay.agent.desktop-session-token=companion-integration-session")
+@SpringBootTest(properties = "shifting.agent.desktop-session-token=companion-integration-session")
 @AutoConfigureMockMvc
 @Import(TestCompanionCommandIntegration.Configuration.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -129,7 +129,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DirtiesContext
 class TestCompanionCommandIntegration
 {
-    private static final Path ROOT = Path.of(System.getProperty("java.io.tmpdir"), "bytequay-companion-integration-" + UUID.randomUUID());
+    private static final Path ROOT = Path.of(System.getProperty("java.io.tmpdir"), "shifting-companion-integration-" + UUID.randomUUID());
     private static final String WORKSPACE = "companion-fixture";
     @Autowired
     private MockMvc mvc;
@@ -198,8 +198,8 @@ class TestCompanionCommandIntegration
     {
         Files.createDirectories(ROOT);
         registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + ROOT.resolve("fixture.db") + "?foreign_keys=ON");
-        registry.add("bytequay.agent.runtime-root", () -> ROOT.resolve("runtime").toString());
-        registry.add("bytequay.workspace.root", () -> ROOT.resolve("workspaces").toString());
+        registry.add("shifting.agent.runtime-root", () -> ROOT.resolve("runtime").toString());
+        registry.add("shifting.workspace.root", () -> ROOT.resolve("workspaces").toString());
     }
 
     @BeforeAll
@@ -226,7 +226,7 @@ class TestCompanionCommandIntegration
                 "main", CompanionIntegrationFixture.URL, Optional.empty(), Optional.empty(), fixture.repository.toString(), Optional.of(now), Optional.of(now), 0,
                 now, now, HostingServer.GITHUB_COM);
         workspaces.createHosted(workspace, accountId, hosted.id(), Optional.empty());
-        Files.writeString(paths.workspace(WORKSPACE).resolve(".bytequay-workspace"), WORKSPACE + "\n101\n");
+        Files.writeString(paths.workspace(WORKSPACE).resolve(".shifting-workspace"), WORKSPACE + "\n101\n");
         when(provisioning.synchronizeCode(WORKSPACE)).thenReturn(WorkspaceCodeSyncResult.success(ImmutableSet.of()));
         catalogs.refreshCatalogs();
         models.setWorkspaceOverride(WORKSPACE, AgentModelType.DEVELOPMENT, AgentLaneId.CODEX_CLI.value(), "test-model", Optional.of("high"));
@@ -309,7 +309,7 @@ class TestCompanionCommandIntegration
     private JsonNode accept(SignedRequest signed)
             throws Exception
     {
-        String content = mvc.perform(post("/agent/companion/requests").header("X-ByteQuay-Session", "companion-integration-session")
+        String content = mvc.perform(post("/agent/companion/requests").header("X-Shifting-Session", "companion-integration-session")
                         .contentType("application/json").content(mapper.writeValueAsBytes(signed)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         return mapper.readTree(content);

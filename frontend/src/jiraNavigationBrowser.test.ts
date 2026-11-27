@@ -16,7 +16,7 @@ import { runBrowserFixture, deadline } from './fixtures/browserFixture';
 
 it('updates Jira visibility, history and native shortcut navigation in the running app', async () => {
   const results = await runBrowserFixture<{ name: string }[]>({
-    prefix: 'bytequay-jira-navigation-',
+    prefix: 'shifting-jira-navigation-',
     entry: 'src/fixtures/jiraNavigationBrowser.tsx',
     global: 'JiraNavigationTests',
     styles: true,

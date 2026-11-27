@@ -56,7 +56,7 @@ export default function GoogleMailComposer({ profile, email, reply, recipients, 
       notice={<>
         {rewriteError && <p className="google-compose__error" role="alert">{rewriteError}</p>}
         {confirm && <div className="google-compose__confirm" role="group" aria-label="Confirm send"><Send size={14} aria-hidden="true" />
-          <span>Send to <strong>{recipient}</strong>? It leaves ByteQuay immediately.</span>
+          <span>Send to <strong>{recipient}</strong>? It leaves Shifting immediately.</span>
           <button type="button" disabled={busy} onClick={() => setConfirm(false)}>Keep editing</button>
           <button type="button" className="is-primary" disabled={busy || sent} onClick={() => {
             if (attempted.current) return;

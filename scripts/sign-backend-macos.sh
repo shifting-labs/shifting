@@ -2,7 +2,7 @@
 set -euo pipefail
 
 : "${APPLE_SIGNING_IDENTITY:?Release signing identity is required}"
-: "${BYTEQUAY_SIGNING_KEYCHAIN:?Signing keychain is required}"
+: "${SHIFTING_SIGNING_KEYCHAIN:?Signing keychain is required}"
 backend="${1:?Backend JAR is required}"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
@@ -17,7 +17,7 @@ unzip -q "$stage/$sqlite" 'org/sqlite/native/Mac/*/*.dylib' -d "$stage/sqlite"
 cd "$stage/sqlite"
 libraries=(org/sqlite/native/Mac/*/*.dylib)
 for library in "${libraries[@]}"; do
-  codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" --keychain "$BYTEQUAY_SIGNING_KEYCHAIN" "$library"
+  codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" --keychain "$SHIFTING_SIGNING_KEYCHAIN" "$library"
   codesign --verify --strict "$library"
 done
 zip -q "$stage/$sqlite" "${libraries[@]}"

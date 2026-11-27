@@ -107,7 +107,7 @@ export async function verifyLineChanges() {
     await code.getAction('editor.unfoldAll')?.run(); await settle();
     const theme = await getService(IWorkbenchThemeService);
     for (const mode of ['dark', 'light']) {
-      const target = (await theme.getColorThemes()).find(item => item.settingsId === (mode === 'dark' ? 'ByteQuay Darcula' : 'ByteQuay IDEA Light'));
+      const target = (await theme.getColorThemes()).find(item => item.settingsId === (mode === 'dark' ? 'Shifting Darcula' : 'Shifting IDEA Light'));
       assert(target !== undefined, 'The workbench theme must exist'); await theme.setColorTheme(target.id, undefined);
       host.classList.toggle('is-dark', mode === 'dark'); host.style.colorScheme = mode;
       code.render(true); await settle();
@@ -132,8 +132,8 @@ export async function verifyLineChanges() {
     flushSync(() => element('[aria-label="Close change preview"]', host).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
     await settle(); assert(preview() === null && code.hasTextFocus(), 'Escape closes the preview and restores editor focus');
     code.setPosition({ lineNumber: 6, column: 1 });
-    assert(MenuRegistry.getMenuItems(MenuId.CommandPalette).some(item => 'command' in item && item.command.id === 'bytequay.showLineChange'), 'The show-change action is discoverable in the command palette');
-    await commands.executeCommand('bytequay.showLineChange'); await checkPreview(modifiedBefore, modifiedAfter);
+    assert(MenuRegistry.getMenuItems(MenuId.CommandPalette).some(item => 'command' in item && item.command.id === 'shifting.showLineChange'), 'The show-change action is discoverable in the command palette');
+    await commands.executeCommand('shifting.showLineChange'); await checkPreview(modifiedBefore, modifiedAfter);
     model.pushEditOperations([], [{ range: { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 }, text: 'unsaved\n' }], () => null);
     await settle(); assert(preview() === null, 'Editing closes an open preview');
     assert(changes().some(item => item.range.startLineNumber === 3 && item.range.endLineNumber === 5), 'Unsaved edits move the saved markers with their lines');

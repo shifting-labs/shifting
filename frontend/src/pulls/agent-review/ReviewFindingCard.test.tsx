@@ -139,7 +139,7 @@ describe('finding suggestions', () => {
   });
 
   it.each(['review', 'changes'] as const)('renders reviewer file citations in %s without exposing Markdown delimiters', projection => {
-    const path = '/Users/me/Library/Application Support/ByteQuay/worktree/BaseIcebergConnectorTest.java:4436';
+    const path = '/Users/me/Library/Application Support/Shifting/worktree/BaseIcebergConnectorTest.java:4436';
     const html = render(finding, undefined, projection, [{ ...reviewFixture().messages[1], findingId: finding.id,
       body: `In [BaseIcebergConnectorTest.java:4436](<${path}>), the limit is **100**:\n\n\`\`\`java\nassertUpdate("CREATE TABLE example");\n\`\`\``,
     }]);

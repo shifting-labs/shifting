@@ -145,7 +145,7 @@ it('deduplicates worktree opens and keeps native credentials out of renderer URL
   expect(first).toBe(second); expect(desktop.views).toHaveLength(1);
   expect(desktop.views[0].options.webPreferences).toMatchObject({ sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false,
     v8CacheOptions: 'bypassHeatCheck' });
-  expect(desktop.views[0].contents.loadURL).toHaveBeenCalledWith('bytequay-ide://app/ide/index.html');
+  expect(desktop.views[0].contents.loadURL).toHaveBeenCalledWith('shifting-ide://app/ide/index.html');
   expect(invoke('ide:bootstrap', child())).toEqual({ connection, context: null });
   expect(() => invoke('ide:bootstrap', parent())).toThrow('Unknown IDE view');
   expect(() => invoke('ide:present', { sender, senderFrame: {} }, first, null)).toThrow('Unknown IDE owner');
@@ -215,7 +215,7 @@ it('reads repository avatars directly while the parent review surface is unmount
   fetchMock.mockResolvedValueOnce(new Response('image', { headers: { 'content-type': 'image/png' } }));
   expect(await invoke('ide:request', child(), 'getRepositoryAvatar', ['Owner', false], false)).toBe('data:image/png;base64,aW1hZ2U=');
   expect(fetchMock).toHaveBeenLastCalledWith('http://127.0.0.1:9527/api/avatars/repositories/owner?refresh=false',
-    expect.objectContaining({ headers: { 'X-ByteQuay-Session': 'desktop-only-token' } }));
+    expect.objectContaining({ headers: { 'X-Shifting-Session': 'desktop-only-token' } }));
   expect(sender.send).not.toHaveBeenCalledWith('ide:request', expect.anything());
 });
 
@@ -531,7 +531,7 @@ it.each([host, { kind: 'review', reviewId: 'review' }])('reads retained $kind ed
     expect(parsed.pathname).toBe((owner.kind === 'task' ? '/agent/tasks/task/code' : '/api/agent-review/review/code') + test.endpoint);
     expect(Object.fromEntries(parsed.searchParams)).toEqual({ ...(owner.kind === 'task' ? { workspaceId: 'workspace' } : {}), ...test.params });
     expect(options.method ?? 'GET').toBe('GET');
-    expect(new Headers(options.headers).get('X-ByteQuay-Session')).toBe('desktop-only-token');
+    expect(new Headers(options.headers).get('X-Shifting-Session')).toBe('desktop-only-token');
     expect(() => invoke('ide:request', child(), test.method, [{ kind: 'review', reviewId: 'other' }, ...test.args], false)).toThrow('different task');
   }
   expect(sender.send).not.toHaveBeenCalledWith('ide:request', expect.anything());

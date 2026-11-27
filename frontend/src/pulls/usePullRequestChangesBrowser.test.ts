@@ -17,7 +17,7 @@ import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
 
 it('loads selected PR commits and rejects stale comparison responses in Chromium', async () => {
   const results = await runBrowserFixture<string[]>({
-    prefix: 'bytequay-pull-changes-',
+    prefix: 'shifting-pull-changes-',
     entry: 'src/pulls/fixtures/pullRequestChangesBrowser.tsx',
     global: 'PullChangesTests',
     styles: true,

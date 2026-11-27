@@ -52,7 +52,7 @@ export async function run() {
     title: kind === 'QUESTION' ? 'Improve task recovery' : 'Review the settings screen',
     pullRequest: null, pullRequestTitle: null, changes: null,
     message: kind === 'QUESTION' ? 'Should interrupted tasks resume automatically?' : 'The latest response is ready to read.',
-    laneId: 'codex', repository: 'bytequay/bytequay', occurredAt: new Date(Date.now() - minutesAgo * 60_000).toISOString() });
+    laneId: 'codex', repository: 'shifting/shifting', occurredAt: new Date(Date.now() - minutesAgo * 60_000).toISOString() });
   const alert = () => host.querySelector<HTMLElement>('.app-notice');
   const action = () => alert()?.querySelector<HTMLButtonElement>('.app-notice__actions button') ?? null;
   const originalTimeout = window.setTimeout.bind(window);
@@ -83,17 +83,17 @@ export async function run() {
       'Tasks without PR context keep their title and omit change counts');
     assert(front.querySelector('.app-notice__head')?.textContent?.startsWith('Work delivered') && front.querySelector('.app-notice__time')?.textContent === 'just now'
       && !front.querySelector('.app-notice__message'), 'Completed tasks state the outcome and its age without a generic message');
-    assert(action()?.textContent === 'View result' && front.querySelector('.app-notice__actions span')?.textContent === 'bytequay/bytequay',
+    assert(action()?.textContent === 'View result' && front.querySelector('.app-notice__actions span')?.textContent === 'shifting/shifting',
       'A completion opens its result, and the action row names the task repository');
-    state = { ...state, notices: state.notices.map(notice => notice.id !== 'done' ? notice : { ...notice, pullRequest: 'bytequay/bytequay#58',
+    state = { ...state, notices: state.notices.map(notice => notice.id !== 'done' ? notice : { ...notice, pullRequest: 'shifting/shifting#58',
       message: 'Draft PR #58 · checks running' }) }; listener(state); await wait();
     front = alert(); assert(front, 'Delivered alert missing');
-    assert(front.querySelector('.app-notice__ref')?.textContent === 'bytequay/bytequay#58'
+    assert(front.querySelector('.app-notice__ref')?.textContent === 'shifting/shifting#58'
       && front.querySelector('.app-notice__message')?.textContent === 'Draft PR #58 · checks running', 'A completion with a pull request says where it stands');
-    state = { ...state, notices: state.notices.map(notice => notice.id !== 'done' ? notice : { ...notice, title: 'Review bytequay/bytequay#42', reviewId: 'review',
-      pullRequest: 'bytequay/bytequay#42', pullRequestTitle, changes: { update: false, commits: 2, files: 3, additions: 42, deletions: 12 } }) }; listener(state); await wait();
+    state = { ...state, notices: state.notices.map(notice => notice.id !== 'done' ? notice : { ...notice, title: 'Review shifting/shifting#42', reviewId: 'review',
+      pullRequest: 'shifting/shifting#42', pullRequestTitle, changes: { update: false, commits: 2, files: 3, additions: 42, deletions: 12 } }) }; listener(state); await wait();
     front = alert(); assert(front, 'Review alert missing');
-    assert(front.querySelector('h2')?.textContent === pullRequestTitle && front.querySelector('.app-notice__ref')?.textContent === 'bytequay/bytequay#42',
+    assert(front.querySelector('h2')?.textContent === pullRequestTitle && front.querySelector('.app-notice__ref')?.textContent === 'shifting/shifting#42',
       'Review alerts show both the PR title and its identity');
     assert(front.querySelector('.app-notice__head')?.textContent?.startsWith('Review finished'), 'Review completions name the review');
     const counts = [...front.querySelectorAll('.app-notice__changes span')];

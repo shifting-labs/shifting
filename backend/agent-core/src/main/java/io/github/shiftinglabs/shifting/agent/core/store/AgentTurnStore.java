@@ -42,7 +42,7 @@ public interface AgentTurnStore
     void insert(AgentTurn turn);
 
     /**
-     * Finds a turn by its ByteQuay identifier.
+     * Finds a turn by its Shifting identifier.
      *
      * @param turnId turn identifier
      * @return stored turn, or empty when absent

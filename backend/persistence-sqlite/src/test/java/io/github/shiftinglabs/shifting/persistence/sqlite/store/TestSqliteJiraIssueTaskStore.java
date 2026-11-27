@@ -59,7 +59,7 @@ class TestSqliteJiraIssueTaskStore
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry)
     {
-        registerSqliteProperties(registry, newDatabaseUrl("bytequay-jira-task-") + "?foreign_keys=ON", "create-drop");
+        registerSqliteProperties(registry, newDatabaseUrl("shifting-jira-task-") + "?foreign_keys=ON", "create-drop");
     }
 
     @Test
@@ -134,6 +134,6 @@ class TestSqliteJiraIssueTaskStore
     private static AgentTask task()
     {
         return created(TaskId.random(), Optional.of("workspace"), true, "Jira development", AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("owner", "repo"), Path.of("/tmp/bytequay-jira-worktree"), AgentPermissionPolicy.AUTO, NOW);
+                new RepositoryIdentity("owner", "repo"), Path.of("/tmp/shifting-jira-worktree"), AgentPermissionPolicy.AUTO, NOW);
     }
 }

@@ -79,7 +79,7 @@ class TestMemorySources
     private final MemorySources sources = new MemorySources(turns, logs, reviews, assignments, git);
     private final List<AgentEventEnvelope> log = new ArrayList<>();
     private final AgentTask task = created(taskId, true, "Development", TitleSource.USER, AgentLaneId.CODEX_CLI,
-            new TaskWorktree(taskId, "workspace", new RepositoryIdentity("owner", "repository"), worktree, "bytequay/task/" + taskId, "a".repeat(40)),
+            new TaskWorktree(taskId, "workspace", new RepositoryIdentity("owner", "repository"), worktree, "shifting/task/" + taskId, "a".repeat(40)),
             AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
 
     @BeforeEach

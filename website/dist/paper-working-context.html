@@ -5,38 +5,38 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="A design paper: how ByteQuay records each developer's work, learns their focus, keeps finished agent work quiet unless it matters, puts what waits on the user in one prepared queue, recommends the next work with a reason, and makes the gains of finished work visible."
+      content="A design paper: how Shifting records each developer's work, learns their focus, keeps finished agent work quiet unless it matters, puts what waits on the user in one prepared queue, recommends the next work with a reason, and makes the gains of finished work visible."
     />
     <meta property="og:type" content="article" />
-    <meta property="og:title" content="Quiet by default — ByteQuay" />
+    <meta property="og:title" content="Quiet by default — Shifting" />
     <meta
       property="og:description"
       content="A working-context framework, a work recommender and a reward model for developer assistants."
     />
-    <meta property="og:image" content="https://shifting-labs.github.io/bytequay/assets/app-development.jpg" />
+    <meta property="og:image" content="https://shifting-labs.github.io/shifting/assets/app-development.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#000000" />
-    <title>Quiet by default — ByteQuay</title>
+    <title>Quiet by default — Shifting</title>
     <link rel="icon" href="assets/logo.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="style.css?v=paper2" />
   </head>
   <body class="doc-page">
     <a class="skip" href="#main">Skip to content</a>
     <header class="header">
-      <a class="brand" href="index.html" aria-label="ByteQuay home"
-        ><img src="assets/logo.svg" width="34" height="34" alt="" />ByteQuay</a
+      <a class="brand" href="index.html" aria-label="Shifting home"
+        ><img src="assets/logo.svg" width="34" height="34" alt="" />Shifting</a
       >
       <nav aria-label="Main navigation">
         <a href="lab.html">Lab</a><a href="documentation.html">Docs</a
         ><a href="design.html">Design</a
-        ><a class="nav-source" href="https://github.com/shifting-labs/bytequay">GitHub</a>
+        ><a class="nav-source" href="https://github.com/shifting-labs/shifting">GitHub</a>
       </nav>
     </header>
     <main id="main" class="wrap">
       <div class="design-hero paper-hero">
         <p class="eyebrow">Design paper</p>
         <h1>Quiet by default: working context, work recommendation and reward for developer assistants</h1>
-        <p class="paper-meta">The ByteQuay team · Shifting Labs</p>
+        <p class="paper-meta">The Shifting team · Shifting Labs</p>
         <button class="button paper-pdf" type="button" onclick="print()">
           <svg viewBox="0 0 256 256" aria-hidden="true">
             <path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z" />
@@ -47,7 +47,7 @@
           <p>
             Coding agents increase the volume of work a developer must follow and erode the developer's working
             context: what was done, where attention went, and which work deserves attention next. We present a
-            working-context framework for developer assistants and its design and implementation in ByteQuay, a desktop application for
+            working-context framework for developer assistants and its design and implementation in Shifting, a desktop application for
             pull-request review and local agent work. The framework records user actions in a local ledger, derives
             repository areas without configuration, and maintains a recency-weighted focus profile. On this
             foundation we define three policies:
@@ -275,7 +275,7 @@
             <p>
               DeepSeek's dsh-superagent prototype [<a href="#ref-deepseek">78</a>] describes a router that never waits,
               sends each follow-up to the worker that owns the task, stays quiet by default, reports back
-              to the conversation that asked, and asks one question at a time. ByteQuay's assistant follows the same
+              to the conversation that asked, and asks one question at a time. Shifting's assistant follows the same
               router structure; the quiet-finishes rule in section 5 applies the same restraint to finished work.
               Calendar.help schedules meetings from e-mail like a human assistant: it splits common requests into small
               steps that are automated where possible and done by human workers otherwise [<a href="#ref-cranshaw">79</a>].
@@ -314,7 +314,7 @@
           <section id="goals">
             <h2>3 Problem and goals</h2>
             <p>
-              <strong>Setting.</strong> A single user runs ByteQuay on a Mac to review pull requests on a code host
+              <strong>Setting.</strong> A single user runs Shifting on a Mac to review pull requests on a code host
               such as GitHub (the host), run agent tasks in separate local working copies, and plan work. The user
               adds the repositories they follow, called watched repositories. Work items are planned pieces of work
               kept in the application, and tickets are issues in an external tracker. A lesson is a short rule the user
@@ -1427,7 +1427,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
             <h2>12 Evaluation</h2>
             <h3>12.1 Pilot</h3>
             <p>
-              One developer on the team used ByteQuay for their own work. There was no comparison condition and no
+              One developer on the team used Shifting for their own work. There was no comparison condition and no
               other user.
             </p>
             <ul>
@@ -1475,7 +1475,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
           <section id="status">
             <h2>13 Status and future work</h2>
             <p>
-              <strong>Implemented.</strong> Everything sections 5 to 11 describe is implemented in ByteQuay: quiet
+              <strong>Implemented.</strong> Everything sections 5 to 11 describe is implemented in Shifting: quiet
               finishes, quiet asks and the queue with its holds and prepared steps, the hand-over of agents' decisions,
               rules with their levels, the built-in rules and the assistant's account, outcome notes for agents, chores and their hand-off, rules that only watch where the user grows, the ledger and its collectors, generic area keys, the focus profile and its daily model step, the context in
               the assistant panel and chat, picks with their controls, and gains with effort, mastery, levels, medals,
@@ -1695,14 +1695,14 @@ recap(window):                         <span class="algo-note"># a stretch, a da
     </main>
     <footer class="footer wrap">
       <a class="brand" href="index.html"
-        ><img src="assets/logo.svg" width="26" height="26" alt="" />ByteQuay</a
+        ><img src="assets/logo.svg" width="26" height="26" alt="" />Shifting</a
       >
       <p>Review is all you need.</p>
       <nav aria-label="Footer navigation">
         <a href="lab.html">Lab</a><a href="documentation.html">Docs</a
         ><a href="design.html">Design</a
-        ><a href="https://github.com/shifting-labs/bytequay">Source</a
-        ><a href="https://github.com/shifting-labs/bytequay/blob/main/LICENSE"
+        ><a href="https://github.com/shifting-labs/shifting">Source</a
+        ><a href="https://github.com/shifting-labs/shifting/blob/main/LICENSE"
           >Apache 2.0</a
         >
       </nav>

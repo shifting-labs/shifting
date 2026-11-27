@@ -34,12 +34,12 @@ def programs(folder):
         if action.button("Stop", key=f"stop-{row['pid']}"):
             processes.stop(row["pid"])
             st.rerun()
-    st.caption("Stopping the page you are on closes it. " + ("Choose Open Lab in ByteQuay to start it again." if os.environ.get("BYTEQUAY_LAB_PARENT_PID") else
+    st.caption("Stopping the page you are on closes it. " + ("Choose Open Lab in Shifting to start it again." if os.environ.get("SHIFTING_LAB_PARENT_PID") else
                                                            "Start it again in the lab's folder with `uv run dashboard.py`"))
     st.subheader("Resource monitoring")
     try:
         if monitor.session_pid() is not None:
-            st.write("The monitor is on for this Lab session. It stops when you close Lab or quit ByteQuay.")
+            st.write("The monitor is on for this Lab session. It stops when you close Lab or quit Shifting.")
             if st.button("Stop the monitor"):
                 monitor.stop_session()
                 st.rerun()

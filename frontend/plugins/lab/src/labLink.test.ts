@@ -38,7 +38,7 @@ describe('lab link', () => {
     const { values } = storage();
     expect(readLabLink()).toEqual({ enabled: false });
     for (const stored of ['{', 'null', '[]', '{}', '{"enabled":"yes"}']) {
-      values.set('bytequay.lab-link', stored);
+      values.set('shifting.lab-link', stored);
       expect(readLabLink()).toEqual({ enabled: false });
     }
   });
@@ -46,7 +46,7 @@ describe('lab link', () => {
   it('keeps only sidebar visibility on this Mac and announces changes', () => {
     const { values, dispatchEvent } = storage();
     saveLabLink({ enabled: true });
-    expect(JSON.parse(values.get('bytequay.lab-link') ?? '')).toEqual({ enabled: true });
+    expect(JSON.parse(values.get('shifting.lab-link') ?? '')).toEqual({ enabled: true });
     expect(readLabLink()).toEqual({ enabled: true });
     expect(dispatchEvent.mock.calls.map(call => (call[0] as Event).type)).toEqual([LAB_LINK_CHANGED]);
     saveLabLink({ enabled: false });
@@ -105,7 +105,7 @@ describe('opening the Lab', () => {
 });
 
 describe('a task from the dashboard', () => {
-  const task = { repository: 'bytequay/bytequay', text: '  Shorten it\n\nLab suggestion: Shorten it\n' };
+  const task = { repository: 'shifting/shifting', text: '  Shorten it\n\nLab suggestion: Shorten it\n' };
   const host = (startTask: LabHost['startTask']) => ({ openLab: vi.fn(), openInAppBrowser: vi.fn(), openSettings: vi.fn(), startTask });
 
   it('hands the text unchanged to the repository that watches it and stays there', async () => {

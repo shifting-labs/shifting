@@ -255,7 +255,7 @@ public class GitHubActionsClient
     public String readJobLog(HostingTarget target, int number, long jobId)
     {
         try {
-            Path temporary = Files.createTempFile("bytequay-ci-", ".log");
+            Path temporary = Files.createTempFile("shifting-ci-", ".log");
             try {
                 Optional<String> unavailable = downloadLog(target, number, jobId, temporary);
                 if (unavailable.isPresent()) {

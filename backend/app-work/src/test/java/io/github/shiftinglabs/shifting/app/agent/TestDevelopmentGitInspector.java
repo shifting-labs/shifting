@@ -124,10 +124,10 @@ class TestDevelopmentGitInspector
         repository = paths.repository(WORKSPACE_ID);
         bareRemote = temporaryDirectory.resolve("remote.git");
         Files.createDirectories(repository);
-        Files.writeString(paths.workspace(WORKSPACE_ID).resolve(".bytequay-workspace"), WORKSPACE_ID + "\n1\n");
+        Files.writeString(paths.workspace(WORKSPACE_ID).resolve(".shifting-workspace"), WORKSPACE_ID + "\n1\n");
         git = new TestGitRunner();
         run(repository, "init", "--initial-branch=main");
-        configureUser(repository, "ByteQuay Test", "test@example.invalid");
+        configureUser(repository, "Shifting Test", "test@example.invalid");
         run(repository, "remote", "add", "origin", ORIGIN);
         Files.writeString(repository.resolve("README.md"), "initial\n");
         Files.writeString(repository.resolve(".gitignore"), "build/\n");
@@ -190,7 +190,7 @@ class TestDevelopmentGitInspector
             throws IOException
     {
         DevelopmentBaseline initial = inspector.capture(task);
-        String branch = "user/bytequay/rename-without-changing-code";
+        String branch = "user/shifting/rename-without-changing-code";
         AtomicReference<AgentTask> saved = new AtomicReference<>(task);
         DevelopmentBranchRenameJournal journal = journal();
 
@@ -220,7 +220,7 @@ class TestDevelopmentGitInspector
     void recoversOnlyTheRecordedRenameAcrossCrashWindows(String phase)
     {
         DevelopmentBaseline baseline = inspector.capture(task);
-        String branch = "user/bytequay/recover-the-recorded-name";
+        String branch = "user/shifting/recover-the-recorded-name";
         DevelopmentBranchRename intent = new DevelopmentBranchRename(worktree.generatedBranch(), branch, baseSha);
         DevelopmentBranchRenameJournal journal = journal();
         AtomicReference<AgentTask> saved = new AtomicReference<>(task);
@@ -263,12 +263,12 @@ class TestDevelopmentGitInspector
     @ValueSource(strings = {"unrelated", "head", "old-ref", "target-ref", "detached"})
     void recoveryRefusesUnrelatedGitChanges(String change)
     {
-        String branch = "user/bytequay/recover-the-recorded-name";
+        String branch = "user/shifting/recover-the-recorded-name";
         DevelopmentBranchRename intent = new DevelopmentBranchRename(worktree.generatedBranch(), branch, baseSha);
         DevelopmentBranchRenameJournal journal = journal();
         journal.write(task.id(), intent);
         switch (change) {
-            case "unrelated" -> run(worktree.canonicalWorktree(), "checkout", "-b", "user/bytequay/unrelated");
+            case "unrelated" -> run(worktree.canonicalWorktree(), "checkout", "-b", "user/shifting/unrelated");
             case "head" -> run(worktree.canonicalWorktree(), "commit", "--allow-empty", "-m", "Unrelated work");
             case "old-ref" -> {
                 run(worktree.canonicalWorktree(), "branch", "-m", branch);
@@ -402,7 +402,7 @@ class TestDevelopmentGitInspector
         commit("Convert storage time millis");
         String head = run(worktree.canonicalWorktree(), "rev-parse", "HEAD");
         Files.writeString(worktree.canonicalWorktree().resolve("README.md"), "uncommitted work\n");
-        String branch = "user/bytequay/convert-storage-time-millis-to-micro";
+        String branch = "user/shifting/convert-storage-time-millis-to-micro";
         List<TaskWorktree> recorded = new ArrayList<>();
 
         TaskWorktree renamed = inspector.renameBranch(baseline, branch, ignored -> {}, recorded::add);
@@ -440,7 +440,7 @@ class TestDevelopmentGitInspector
             run(repository, "config", "branch." + worktree.generatedBranch() + ".merge", "refs/heads/" + worktree.generatedBranch());
         }
         List<TaskWorktree> recorded = new ArrayList<>();
-        assertThat(inspector.renameBranch(baseline, "user/bytequay/convert-storage-time-millis-to-micro", ignored -> {}, recorded::add)).isEqualTo(worktree);
+        assertThat(inspector.renameBranch(baseline, "user/shifting/convert-storage-time-millis-to-micro", ignored -> {}, recorded::add)).isEqualTo(worktree);
         assertThat(recorded).isEmpty();
         assertThat(worktreeService.currentBranch(worktree)).contains(worktree.generatedBranch());
     }
@@ -450,7 +450,7 @@ class TestDevelopmentGitInspector
     void renameFailuresPreserveTheOriginalBranch(String kind)
     {
         DevelopmentBaseline baseline = inspector.capture(task);
-        String branch = (kind.equals("namespace") ? "other" : "user") + "/bytequay/convert-storage-time-millis-to-micro";
+        String branch = (kind.equals("namespace") ? "other" : "user") + "/shifting/convert-storage-time-millis-to-micro";
         if (kind.equals("local")) {
             run(repository, "branch", branch, baseSha);
         }

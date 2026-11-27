@@ -146,7 +146,7 @@ export function mayLoad(reset: boolean, inFlight: boolean): boolean {
 export function streamErrorMessage(failure: unknown): string {
   const message = errorMessage(failure);
   if (/fetch failed|ECONNREFUSED|ECONNRESET|socket hang up/i.test(message)) {
-    return 'The ByteQuay backend is not answering. Recent is stored on this Mac, '
+    return 'The Shifting backend is not answering. Recent is stored on this Mac, '
       + 'so nothing is lost — the stream fills back in once the backend is running.';
   }
   return message || 'Recent could not be loaded.';

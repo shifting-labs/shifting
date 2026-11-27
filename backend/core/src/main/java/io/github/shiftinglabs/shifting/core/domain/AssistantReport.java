@@ -26,7 +26,7 @@ import static java.util.Objects.requireNonNull;
 /**
  * App-owned card facts with an optional read-only interpretation. Interpretation never changes the card's state or authority.
  *
- * @param offer a step the result handed back to the user that ByteQuay can do for them, which only the user's click sends to the task
+ * @param offer a step the result handed back to the user that Shifting can do for them, which only the user's click sends to the task
  * @param options messages the Assistant suggests the user send the task next, its recommendation first; only the user's click sends one
  */
 public record AssistantReport(State state, String noticeId, AgendaTarget target, Optional<String> sourceTurnId, Optional<String> assessment,
@@ -38,7 +38,7 @@ public record AssistantReport(State state, String noticeId, AgendaTarget target,
     /** {@code ANNOUNCE} tells the user once, for work that was delivered; {@code INTERRUPT} waits on them until they act. */
     public enum Delivery { PASSIVE, ANNOUNCE, INTERRUPT }
 
-    /** Pushing the task's branch, or closing its pull request, through the task's own ByteQuay tools. */
+    /** Pushing the task's branch, or closing its pull request, through the task's own Shifting tools. */
     public enum Offer { PUSH, CLOSE }
 
     public enum State

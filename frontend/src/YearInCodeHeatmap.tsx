@@ -125,7 +125,7 @@ type PopoverState = UserCommitDto[] | 'loading' | 'error';
 
 /** Floating list of commits for one cube. Anchored by the click's
  *  viewport coords (position:fixed) and clamped to stay inside the
- *  window. Each row opens the commit on github.com in ByteQuay's
+ *  window. Each row opens the commit on github.com in Shifting's
  *  browser overlay. */
 const CommitPopover = forwardRef<HTMLDivElement, {
   day: HeatmapDay;

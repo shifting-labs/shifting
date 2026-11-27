@@ -63,7 +63,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * Pushes a development task's branch; closes, renames, edits, readies or drafts its own pull request; asks for reviews and comments on it; and
- * replies to and resolves its review threads, all with ByteQuay's credentials, so the task's agent never asks the user to run git or gh. Each
+ * replies to and resolves its review threads, all with Shifting's credentials, so the task's agent never asks the user to run git or gh. Each
  * action is prepared with what it will do, runs at once when the user's own words in the turn ask for it and otherwise after an Allow once, and
  * rechecks the task, the branch and the remote right before it writes.
  */
@@ -143,7 +143,7 @@ public class TaskPublicationService
         Optional<String> authorization = authorization(id, turnId, said, "push");
         if (authorization.isEmpty() && publishesAfterTurn(id, turnId)) {
             return new Prepared(preview, () -> "Nothing was pushed now. This task's automation pushes " + abbreviate(head) + " to " + where
-                    + " after this turn, through ByteQuay's publication step, once you report readyForDelivery=true; no approval is needed.",
+                    + " after this turn, through Shifting's publication step, once you report readyForDelivery=true; no approval is needed.",
                     Optional.of("the task's automation publishes after the turn"));
         }
         return new Prepared(preview, () -> withLock(operations.get(id), () -> pushNow(id, turnId, baseline, head, remote, where)), authorization);

@@ -28,11 +28,11 @@ public record TaskPullRequestReplacementBridge(BiFunction<String, Optional<Strin
     public static final String TOOL_NAME = "replace_task_pull_request";
     public static final String INSTRUCTION = """
             When the user asks to replace this task's pull request under another branch name, use replace_task_pull_request.
-            Supply the exact new branch name. ByteQuay prepares the replacement from this task's linked pull request and
+            Supply the exact new branch name. Shifting prepares the replacement from this task's linked pull request and
             verified revision. When the user's message in this turn asks for the replacement, pass their exact words, including
-            the new branch name, in words, and ByteQuay replaces at once; otherwise it shows an in-app Allow once / Deny card and
+            the new branch name, in words, and Shifting replaces at once; otherwise it shows an in-app Allow once / Deny card and
             waits for the answer. Do not ask the user to run git or gh commands or approve an action only in prose. Do not duplicate this operation through shell or HTTP.
-            ByteQuay creates and verifies the replacement before closing the old pull request and keeps the replacement
+            Shifting creates and verifies the replacement before closing the old pull request and keeps the replacement
             connected to this task. Report the returned result faithfully, including any partial completion.
             A denial or expired approval performs no replacement; preserve it and do not retry without a new user request.
             If execution reports a partial completion, retry only as instructed with the same branch so completed writes

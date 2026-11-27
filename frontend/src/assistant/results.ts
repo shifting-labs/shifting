@@ -16,7 +16,7 @@ import { flag, list, object, oneOf, optionalCount, optionalText, text } from '..
 
 /*
  * What a result card decides from: the backend's digest of its pull request, its review and the agent's own report, then the card's one
- * recommended action and where it sits in Results. Every chip and line comes from here, so a card never shows a fact ByteQuay lacks.
+ * recommended action and where it sits in Results. Every chip and line comes from here, so a card never shows a fact Shifting lacks.
  */
 
 const CHECK_STATES = ['failing', 'pending', 'successful', 'neutral', 'skipped', 'cancelled'] as const;

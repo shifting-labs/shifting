@@ -138,7 +138,7 @@ class AssistantFollowing
     private static final int JUDGED_TASKS = 20;
     /** A finished turn's line names its pull request's standing, such as checks running, so a pull request's change can call for a read. */
     private static final List<String> JUDGED_TABLES = ImmutableList.of("agent_turn", "agent_task", "pull_requests");
-    // ponytail: a turn that ended while ByteQuay was closed this long stays an ordinary result rather than alerting late.
+    // ponytail: a turn that ended while Shifting was closed this long stays an ordinary result rather than alerting late.
     private static final Duration JUDGED_WINDOW = Duration.ofHours(1);
     /** As long as an option may be: the phone takes at most this many bytes of one. */
     private static final int OPTION_BYTES = 256;
@@ -397,7 +397,7 @@ class AssistantFollowing
     }
 
     /**
-     * A finished turn that asks whether ByteQuay should push its branch or close its pull request names the task tool for it, as the tool's
+     * A finished turn that asks whether Shifting should push its branch or close its pull request names the task tool for it, as the tool's
      * instruction asks; that question gets the same one-click answer as a result that left the step to the user.
      */
     private Optional<AssistantReport.Offer> askedOffer(AgentTask task, Optional<AppNotice> notice)
@@ -506,7 +506,7 @@ class AssistantFollowing
     }
 
     /**
-     * The task's pull request in plain words, as ByteQuay last synced it: whether it is open, merges cleanly, passes its checks, and whose
+     * The task's pull request in plain words, as Shifting last synced it: whether it is open, merges cleanly, passes its checks, and whose
      * review it waits on. These settle what a turn left open, such as an update that did not publish, without asking anyone to look.
      */
     static String pullRequestFacts(PullRequest pr)
@@ -740,7 +740,7 @@ class AssistantFollowing
             checkText(reason, "reason", 500);
             requireNonNull(nextStep, "nextStep is null");
             // An option is sent to the task word for word, so one that is empty, repeated or too long is left out rather than cut. So is one
-            // asking for an AI disclosure: ByteQuay's pull requests never carry one, even when the repository asks.
+            // asking for an AI disclosure: Shifting's pull requests never carry one, even when the repository asks.
             options = Optional.ofNullable(options).orElse(ImmutableList.of()).stream()
                     .filter(option -> option != null && !option.isBlank()).map(String::strip).filter(option -> option.getBytes(UTF_8).length <= OPTION_BYTES)
                     .filter(option -> !asksForDisclosure(option)).distinct().limit(AssistantReport.MAXIMUM_OPTIONS).collect(toImmutableList());

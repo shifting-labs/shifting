@@ -1,4 +1,4 @@
-# ByteQuay website
+# Shifting website
 
 The product landing page, user documentation, design overview, and Lab pages are
 static HTML and CSS in `dist/`. They need no dependency installation or build
@@ -32,7 +32,7 @@ sentence case.
 
 ## Publish with GitHub Pages
 
-The public address is [shifting-labs.github.io/bytequay](https://shifting-labs.github.io/bytequay/).
+The public address is [shifting-labs.github.io/shifting](https://shifting-labs.github.io/shifting/).
 Enable it once in the repository's **Settings → Pages → Build and deployment**
 by selecting **GitHub Actions** as the source.
 
@@ -85,15 +85,15 @@ discussion.
 `app-assistant.jpg` and `app-today.jpg` come from the browser tests' screenshot
 modes, cropped from the dark captures: from `frontend/`, run
 `src/assistant/assistantBrowser.test.ts` with
-`BYTEQUAY_ASSISTANT_SCREENSHOTS=<folder>` or `src/home/todayBrowser.test.ts`
-with `BYTEQUAY_TODAY_SCREENSHOTS=<folder>` through `npx vitest run`.
+`SHIFTING_ASSISTANT_SCREENSHOTS=<folder>` or `src/home/todayBrowser.test.ts`
+with `SHIFTING_TODAY_SCREENSHOTS=<folder>` through `npx vitest run`.
 `app-assistant.jpg` is the floating panel in `assistant-dark.png`, with 40
 pixels of the page around it. Leave out views whose sample text names a real
 repository.
 
 `app-dictation.gif` and its reduced-motion still `app-dictation.jpg` come from
 the `start` story of `src/assistant/dictationMovieBrowser.test.ts`: from
-`frontend/`, run it with `BYTEQUAY_DICTATION_FRAMES=<folder>` through
+`frontend/`, run it with `SHIFTING_DICTATION_FRAMES=<folder>` through
 `npx vitest run`. It writes each dark 2× frame as a PNG, plus `holds.json` with
 each frame's hold in milliseconds. Encode the frames in order at 1100 × 700
 with one 256-color palette per frame and no dithering, for example with
@@ -105,7 +105,7 @@ strip shows the words as heard and the countdown starting.
 
 `app-one-agent.webp` and its reduced-motion still `app-one-agent.jpg` show the
 Assistant's band loop. They come from the same test's `agent` story: run it with
-`BYTEQUAY_AGENT_MOVIE_FRAMES=<folder>`. The story asks out loud for a task. Its
+`SHIFTING_AGENT_MOVIE_FRAMES=<folder>`. The story asks out loud for a task. Its
 result then returns to the same conversation, and one more sentence acts on the
 pull request. Encode its frames in order as an animated WebP at their full
 2200 × 1400 size, with each frame's hold and quality 70, for example Pillow's

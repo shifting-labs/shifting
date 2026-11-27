@@ -14,7 +14,7 @@
 package io.github.shiftinglabs.shifting.agent.core;
 
 /**
- * Owns the ByteQuay runtime files allocated for an agent task.
+ * Owns the Shifting runtime files allocated for an agent task.
  *
  * <p>These resources live outside the Git worktree and include the event log,
  * blobs, and provider scratch directory. Provider account files and provider-
@@ -87,7 +87,7 @@ public interface AgentResourceService
     void deleteExceptTranscript(TaskId taskId);
 
     /**
-     * Deletes all ByteQuay-owned runtime resources for a task.
+     * Deletes all Shifting-owned runtime resources for a task.
      *
      * <p>Deletion is idempotent and must reject paths outside the configured
      * runtime root. Retention eligibility is enforced by the caller.

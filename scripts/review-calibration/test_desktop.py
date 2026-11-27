@@ -40,7 +40,7 @@ class TestRefresh(unittest.TestCase):
         self.root = Path(temporary.name)
         self.folder = self.root / "Lab results"
         self.runtime = self.root / "task logs"
-        self.database = database(self.root / "ByteQuay data.db")
+        self.database = database(self.root / "Shifting data.db")
         self.logs = self.root / "logs"
 
     def refresh(self):

@@ -60,8 +60,8 @@ class TestReviewChecker
     private static final TaskId TASK_ID = TaskId.valueOf("11111111-1111-4111-8111-111111111111");
     private static final AgentReview REVIEW = pullRequestReview("review", "workspace", "owner/repo", 7, TASK_ID.toString(), NOW);
     private static final AgentTask TASK = created(TASK_ID, true, "Review owner/repo#7", TitleSource.USER, new AgentLaneId("codex"),
-            new TaskWorktree(TASK_ID, "workspace", new RepositoryIdentity("owner", "repo"), Path.of("/tmp/bytequay/worktrees").resolve(TASK_ID.toString()),
-                    "bytequay/task/" + TASK_ID, HEAD), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
+            new TaskWorktree(TASK_ID, "workspace", new RepositoryIdentity("owner", "repo"), Path.of("/tmp/shifting/worktrees").resolve(TASK_ID.toString()),
+                    "shifting/task/" + TASK_ID, HEAD), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
 
     private InMemoryReviewStore store;
     private ReviewTools tools;

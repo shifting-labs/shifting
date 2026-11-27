@@ -539,7 +539,7 @@ export default function AgentReviewTab({
         <div className="agr-empty">
           <div className="agr-empty__title">Agent review needs a watched repository</div>
           <p>
-            Watch {repository ?? 'this repository'} to start a private review. ByteQuay uses that workspace&apos;s managed
+            Watch {repository ?? 'this repository'} to start a private review. Shifting uses that workspace&apos;s managed
             worktree, and the review is available here or from the workspace.
           </p>
           {repository && <div className="agr-empty__actions">

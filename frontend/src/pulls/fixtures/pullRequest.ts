@@ -19,11 +19,11 @@ import { EMPTY_TIMELINE_PAYLOAD } from '../model';
 export function pr(overrides: Partial<PullRequestDto>): PullRequestDto {
   return {
     id: 1,
-    repo: 'bytequay/app',
+    repo: 'shifting/app',
     number: 42,
     title: 'Keep PR details',
     author: 'riley',
-    htmlUrl: 'https://github.com/bytequay/app/pull/42',
+    htmlUrl: 'https://github.com/shifting/app/pull/42',
     createdAt: null,
     updatedAt: '2026-08-15T00:00:00Z',
     origin: 'AUTHORED',
@@ -50,10 +50,10 @@ export function pr(overrides: Partial<PullRequestDto>): PullRequestDto {
 export function prDetail(overrides: Partial<PullRequestDetailDto>): PullRequestDetailDto {
   return {
     id: 1,
-    repo: 'bytequay/app',
+    repo: 'shifting/app',
     number: 42,
     title: 'Keep PR details',
-    htmlUrl: 'https://github.com/bytequay/app/pull/42',
+    htmlUrl: 'https://github.com/shifting/app/pull/42',
     state: 'open',
     draft: false,
     mergeable: true,

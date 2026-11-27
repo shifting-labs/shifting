@@ -219,7 +219,7 @@ export function NoPullRequestView({ branch, onCheck, checking = false }: {
         type="button"
         className="agt-nopr__check"
         disabled={onCheck === undefined || checking}
-        title="Reads this branch's pull requests again. ByteQuay also reads them when the task opens and after every turn."
+        title="Reads this branch's pull requests again. Shifting also reads them when the task opens and after every turn."
         onClick={onCheck}
       >
         {checking ? 'Checking…' : 'Check again'}

@@ -135,7 +135,7 @@ public class ArtifactService
             """;
     // Fixed, so every turn runs with the same setup.
     static final String INSTRUCTIONS = """
-            You help the user learn about the repository checked out in your working directory, in a conversation inside ByteQuay.
+            You help the user learn about the repository checked out in your working directory, in a conversation inside Shifting.
             Answer what the user asks, reading the code you need with your tools. You cannot change files or reach the web.
             Keep replies short, a few paragraphs or a short list: say what you found, cite code as path:line at the commit named in the
             message, and leave the full walk-through for the page. A citation is plain text with the path from the repository root, such as
@@ -195,7 +195,7 @@ public class ArtifactService
     }
 
     /**
-     * Saves a story ByteQuay drafted from the user's finished work as the first page of a new conversation, with no turn behind it.
+     * Saves a story Shifting drafted from the user's finished work as the first page of a new conversation, with no turn behind it.
      * The page follows the same rules as one the agent saves; asking for changes later goes to the workspace's agent as usual.
      *
      * @param commit the commit the work ended at, which the reader shows under the page
@@ -349,7 +349,7 @@ public class ArtifactService
                 }
             }
             open.forEach((id, source) -> write(artifact, turn, source, new AgentEventPayload.ApprovalResolved(id, AgentEventPayload.ApprovalOutcome.CANCELLED, false)));
-            write(artifact, turn, lifecycle(AgentEventPayload.LifecyclePhase.INTERRUPTED, "Stopped when ByteQuay closed"));
+            write(artifact, turn, lifecycle(AgentEventPayload.LifecyclePhase.INTERRUPTED, "Stopped when Shifting closed"));
             store.save(artifact.working(false, clock.instant()));
         }
     }

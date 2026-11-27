@@ -40,10 +40,10 @@ final class E2eGitRepository
 
     private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(10);
     private static final Map<String, String> DETERMINISTIC_IDENTITY = ImmutableMap.of(
-            "GIT_AUTHOR_NAME", "ByteQuay E2E",
-            "GIT_AUTHOR_EMAIL", "ci-e2e@bytequay.local",
-            "GIT_COMMITTER_NAME", "ByteQuay E2E",
-            "GIT_COMMITTER_EMAIL", "ci-e2e@bytequay.local");
+            "GIT_AUTHOR_NAME", "Shifting E2E",
+            "GIT_AUTHOR_EMAIL", "ci-e2e@shifting.local",
+            "GIT_COMMITTER_NAME", "Shifting E2E",
+            "GIT_COMMITTER_EMAIL", "ci-e2e@shifting.local");
 
     private final PullRequestRef pullRequest;
     private final Path bareRemote;

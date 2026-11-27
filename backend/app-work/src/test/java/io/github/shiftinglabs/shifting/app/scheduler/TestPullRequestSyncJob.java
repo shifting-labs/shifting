@@ -273,7 +273,7 @@ class TestPullRequestSyncJob
                 "https://github.com/" + repository.fullName() + ".git",
                 Optional.empty(),
                 Optional.empty(),
-                "/tmp/bytequay-pr-refresh/" + id,
+                "/tmp/shifting-pr-refresh/" + id,
                 Optional.of(now),
                 Optional.of(now),
                 0,

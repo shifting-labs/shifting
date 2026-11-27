@@ -1,6 +1,6 @@
-# Contributing to ByteQuay
+# Contributing to Shifting
 
-ByteQuay is a macOS desktop app for daily GitHub pull-request and local agent
+Shifting is a macOS desktop app for daily GitHub pull-request and local agent
 work. An Electron + React + TypeScript frontend talks to a local Spring Boot
 sidecar on `127.0.0.1`. It first tries port `9527`, falls back to an OS-assigned
 port if that port is occupied, and reports the selected port to Electron.
@@ -35,13 +35,13 @@ and its version starts with that Codex release (`0.169.0-3`). Packaging runs
 `scripts/codex-bundle.mjs`, which takes OpenAI's files from its npm package and
 keeps only files whose SHA-256 the SDK's jar records. They ship unchanged, with
 OpenAI's signature. To package without downloading, point
-`BYTEQUAY_CODEX_FROM` at a local install's vendor folder, such as
+`SHIFTING_CODEX_FROM` at a local install's vendor folder, such as
 `$(npm root -g)/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin`.
 
 When running from source, the SDK downloads and verifies its pinned Codex on
 first use and caches it for later runs. Rebuilding with a new SDK release picks
 up its corresponding CLI automatically. After a failed download, restart the
-backend to retry. To use a separate install, set `BYTEQUAY_CODEX_EXECUTABLE` to
+backend to retry. To use a separate install, set `SHIFTING_CODEX_EXECUTABLE` to
 an executable that reports the pinned release or newer. The current SDK
 records download checksums for Apple Silicon, so source runs on Intel Macs
 require this override.
@@ -50,26 +50,26 @@ To move to a newer Codex, release shifting-codej on it, as its repository
 describes, then set `shifting-codej.version` to that release. The next package
 then carries the new Codex.
 
-To try an SDK change in ByteQuay before it is released, install the SDK from its
-checkout with `mvn install`, then build ByteQuay with
+To try an SDK change in Shifting before it is released, install the SDK from its
+checkout with `mvn install`, then build Shifting with
 `-Dshifting-codej.version=` set to the SDK's `-SNAPSHOT` version.
 
 To try Antigravity locally, install CodeJ from its current `main` with
-`mvn -Ppublish install -DskipTests`. Run ByteQuay with
+`mvn -Ppublish install -DskipTests`. Run Shifting with
 `MAVEN_ARGS=-Dshifting-codej.version=0.169.0-3-SNAPSHOT ./dev.sh`.
 Install Antigravity CLI 1.5.10 or newer, then choose **Sign in** and **Check**
 under **Settings → Agents → Models → Antigravity CLI**. Select it for
-Development or Review there. If ByteQuay cannot find `agy` on `PATH`, set
-`BYTEQUAY_ANTIGRAVITY_EXECUTABLE` to its absolute path before starting.
+Development or Review there. If Shifting cannot find `agy` on `PATH`, set
+`SHIFTING_ANTIGRAVITY_EXECUTABLE` to its absolute path before starting.
 Attended Antigravity turns request approval for sandboxed commands. Review
 turns in a shared checkout use read-only file tools. The connector currently
 supports text input and runs without native web search, subagents, or steering.
 
-ByteQuay never installs or updates Claude Code; an older Claude CLI asks for
+Shifting never installs or updates Claude Code; an older Claude CLI asks for
 `claude update`. Choose **Check** after upgrading.
 
 The `0.169.0` minimum includes the GPT-6.1 Sol catalog added in Codex `0.159.1`.
-ByteQuay discovers available models through the CLI's `model/list` response;
+Shifting discovers available models through the CLI's `model/list` response;
 model names are not hard-coded in the picker. Model discovery refreshes at
 startup and when a provider is checked again. Account availability still determines which
 models the CLI exposes.
@@ -77,8 +77,8 @@ models the CLI exposes.
 ## Quick start
 
 ```bash
-git clone https://github.com/shifting-labs/bytequay.git
-cd bytequay
+git clone https://github.com/shifting-labs/shifting.git
+cd shifting
 nvm install
 ./dev.sh
 ```
@@ -89,18 +89,18 @@ The dev backend runs a temporary copy of its built JAR so later Maven builds
 cannot overwrite classes used by the running JVM. Restart `./dev.sh` to load
 backend changes; the temporary copy is removed when that dev session exits.
 The backend writes its ready port into that session's temporary directory;
-`dev.sh` verifies `/hello`, prints the URL, and passes `BYTEQUAY_BACKEND_PORT`
+`dev.sh` verifies `/hello`, prints the URL, and passes `SHIFTING_BACKEND_PORT`
 to the frontend. When starting the backend and frontend separately, set that
 variable for `npm start` if the backend selected a port other than `9527`.
-Also set the same non-empty `BYTEQUAY_DESKTOP_SESSION_TOKEN` in both processes.
+Also set the same non-empty `SHIFTING_DESKTOP_SESSION_TOKEN` in both processes.
 Every endpoint except `/hello` and avatar images requires this secret in the
-`X-ByteQuay-Session` header, which Electron supplies automatically, and
+`X-Shifting-Session` header, which Electron supplies automatically, and
 requests must address `127.0.0.1` or `localhost`.
 `./dev.sh` and the packaged app configure the shared secret for you.
 
 Agent turns have no wall-clock limit by default. Use **Stop this turn** to cancel
-ongoing work. Set `bytequay.agent.maximum-turn-runtime` to a positive duration
-such as `2h` to impose a limit; `0` disables it. Restart ByteQuay to apply the
+ongoing work. Set `shifting.agent.maximum-turn-runtime` to a positive duration
+such as `2h` to impose a limit; `0` disables it. Restart Shifting to apply the
 setting to newly accepted turns. Login checks and other short helper operations
 keep their separate timeouts.
 
@@ -117,7 +117,7 @@ Time between the Codex turn acknowledgement and first output includes Codex
 processing and network time, which these local timestamps cannot separate.
 Eligible Codex conversations retain their task's idle process for up to five
 minutes, with at most four idle processes. Set
-`--bytequay.agent.codex-process-reuse=false` to compare cold starts or disable
+`--shifting.agent.codex-process-reuse=false` to compare cold starts or disable
 retention. The `codex.session.retained` and `turn.session.reused` timing phases
 distinguish actual reuse from a conservative restart.
 
@@ -130,7 +130,7 @@ read the app's database. Run them while other builds are idle:
 - From `frontend/`, `npx vitest bench --run src/agents/transcript.bench.ts`
   measures transcript projection for 300, 1,500, and 3,000 tool events.
 - From `backend/`, after the test-free install described below, run
-  `mvn -pl :agent-core -Dtest=TestFileTaskLogStoreBenchmark -Dbytequay.agent.log-benchmark=true test`
+  `mvn -pl :agent-core -Dtest=TestFileTaskLogStoreBenchmark -Dshifting.agent.log-benchmark=true test`
   to measure validation, history paging, and replay of a 10,000-event log.
 
 The benchmarks check their results but impose no timing thresholds on CI.
@@ -206,9 +206,9 @@ For separate work and personal ChatGPT logins, open **Settings → Models →
 Codex accounts → Add Codex account**, choose **Codex login**, and enter a name
 and email. **Add and sign in** opens Codex's browser flow for that account's
 isolated profile. Choose the intended email and ChatGPT workspace in the browser;
-Codex does not offer an email-prefill CLI flag. ByteQuay checks the returned email
+Codex does not offer an email-prefill CLI flag. Shifting checks the returned email
 after sign-in and again before task startup, refusing a different account.
-Codex owns the OAuth credentials; ByteQuay does not copy the terminal's login.
+Codex owns the OAuth credentials; Shifting does not copy the terminal's login.
 
 To keep a work account to an internal repository, add it in that repository's
 **Model overrides**, sign in, then select it for **Development** and **Review**.
@@ -228,7 +228,7 @@ accounts are selected for Development and Review after successful model discover
 **Use only here** restricts an existing global account. Existing tasks retain
 their account; removing it deletes its encrypted token and prevents later turns.
 
-Each account has an isolated Codex home. ByteQuay configures a custom provider
+Each account has an isolated Codex home. Shifting configures a custom provider
 with `wire_api = "responses"`, `requires_openai_auth = false`, and an `env_key`
 pointing at its process-only `CODEJ_CODEX_GATEWAY_TOKEN`. Tokens are encrypted
 with the saved API keys, omitted from launch arguments and configuration files,
@@ -247,7 +247,7 @@ global settings.
 For a different account, in a repository's **Model overrides**, use **Claude accounts → Add Claude
 account**, enter a display name such as Work or Personal and the account's
 email, then choose **Add and sign in**. Claude pre-fills that email in its
-browser login. ByteQuay checks that the authenticated email matches before
+browser login. Shifting checks that the authenticated email matches before
 marking the account ready; the account row shows the email reported by Claude.
 Accounts added in repository settings belong only to that repository and are
 selected for both Development and Review immediately. Other repositories cannot
@@ -269,10 +269,10 @@ For an account previously saved globally, open the intended repository's
 its sign-in and selects it for both task types while preventing later turns in
 other repositories from using it.
 
-Each account uses its own ByteQuay profile and macOS Keychain entry, selected
+Each account uses its own Shifting profile and macOS Keychain entry, selected
 automatically during both sign-in and execution. No password or OAuth token is
-stored by ByteQuay. No manual profile path or shell configuration is needed.
-Profiles stay in ByteQuay's application data directory, outside repositories
+stored by Shifting. No manual profile path or shell configuration is needed.
+Profiles stay in Shifting's application data directory, outside repositories
 and their worktrees, so Git cannot accidentally commit or clean them.
 
 Tears of time terminals for Claude tasks start with that task's account profile,
@@ -283,7 +283,7 @@ Readiness checks run with network access disabled: Claude's short status command
 can otherwise start token rotation and exit before saving its replacement.
 Usage probes keep their input open while the CLI's refresh lock or stored token
 expiry indicates a pending refresh, including when usage is returned from cache.
-ByteQuay inspects the CLI-owned credential entry for this shutdown check but
+Shifting inspects the CLI-owned credential entry for this shutdown check but
 does not persist tokens, refresh them itself, or write the credential store.
 
 Choose Development and Review directly from their account/model selectors. Account names are shown with the selection. New tasks use that choice; existing tasks keep the
@@ -297,7 +297,7 @@ remain disabled in the selector.
 
 The login profile does not change the task's working directory or the user's
 `HOME`. Tasks still run in their own worktrees and use the usual build caches,
-including `~/.m2`; ByteQuay supplies `JAVA_HOME` for Java and Maven in Claude's
+including `~/.m2`; Shifting supplies `JAVA_HOME` for Java and Maven in Claude's
 macOS sandbox.
 
 Claude development and CI repair sessions run Maven outside the sandbox, because
@@ -313,7 +313,7 @@ Claude development, review, and CI repair sessions can use a running Docker
 Desktop or OrbStack daemon for container-backed tests. The sandbox allows the
 standard Docker sockets at `/var/run/docker.sock`, `~/.docker/run/docker.sock`,
 and `~/.orbstack/run/docker.sock`. Read-only, text-only, and cherry-pick sessions
-do not receive this allowance. Restart ByteQuay after changing its sandbox
+do not receive this allowance. Restart Shifting after changing its sandbox
 configuration so newly opened or resumed provider sessions load the change.
 Docker access includes control of the daemon's containers and host bind mounts;
 it is not confined to the task worktree.
@@ -323,7 +323,7 @@ it is not confined to the task worktree.
 The optional Gmail and Calendar integration uses the Google Workspace extension
 for Gemini CLI. Install Gemini CLI and Node.js, then choose **Settings →
 Integrations → Google Apps → Install connector** and **Sign in with Google**.
-ByteQuay does not require a Gemini model subscription and does not register its
+Shifting does not require a Gemini model subscription and does not register its
 own OAuth client. The extension's existing hosted authentication infrastructure
 and the Google account's permissions still determine whether sign-in succeeds.
 
@@ -331,8 +331,8 @@ New connector installations pin the upstream revision in `WorkspaceConnector`.
 An existing `google-workspace` installation is reused. Setup installs its npm
 dependencies; subsequent reads launch its built MCP server directly without
 Gemini inference or debug logging. The default directory is
-`~/.gemini/extensions/google-workspace`. `bytequay.google.extension-directory`,
-`bytequay.google.node`, `bytequay.google.gemini`, and `bytequay.google.npm` can
+`~/.gemini/extensions/google-workspace`. `shifting.google.extension-directory`,
+`shifting.google.node`, `shifting.google.gemini`, and `shifting.google.npm` can
 select non-default development installations.
 
 Google Apps keeps mail pages and calendar selections in backend memory, per
@@ -341,7 +341,7 @@ email labels are stored in SQLite; each restart begins with empty caches and
 agent consent off. Refresh and mail writes verify the account identity first.
 
 Each account uses a separate connector credential namespace and fallback root
-under `google-accounts` in ByteQuay's application data directory. A small Node
+under `google-accounts` in Shifting's application data directory. A small Node
 bootstrap loads the installed bundle with that namespace; it does not edit the
 installation or the terminal's shared login. It checks the upstream credential
 and email-scope markers and fails closed if the installed bundle has an unsupported layout.
@@ -349,7 +349,7 @@ The isolated sign-in also requests the primary email scope for account labels.
 The extension still owns OAuth sign-in, token refresh, and credential storage.
 
 The Google settings page saves a user-supplied Gemini API key in the
-`com.bytequay.gemini` macOS Keychain service. Validation lists models without
+`io.github.shifting-labs.shifting.gemini` macOS Keychain service. Validation lists models without
 inference. Electron runs Gemini CLI in ACP mode with Gemini 3.8 Flash for the
 Google Apps composer, with a separate session per account, an allowlist of Gmail/Calendar MCP tools,
 and one-time approval for writes. There are no coding or shell tools in this
@@ -496,7 +496,7 @@ works without a `jmods` directory. ZIP level 6 compresses runtime resources whil
 preserving this module set and its license notices. It is rebuilt when the
 source JDK changes.
 Release CI uses the latest Temurin 25 patch; Java security updates reach users
-through new ByteQuay releases.
+through new Shifting releases.
 
 GitHub releases use Developer ID signing and Apple notarization. See the
 [macOS release runbook](scripts/macos-release.md) for certificate secrets,
@@ -538,13 +538,13 @@ the build script and, after packaging, `node scripts/test-packaged-dictation.mjs
 to check the bundled helper.
 
 Forge also bundles the native iPhone connection helper from
-`apple/ByteQuay.xcodeproj`. When `apple/Local.xcconfig` sets `DEVELOPMENT_TEAM`,
+`apple/Shifting.xcodeproj`. When `apple/Local.xcconfig` sets `DEVELOPMENT_TEAM`,
 development and local packaging build it signed for that team with CloudKit on,
 letting Xcode update its development profile; if that signed build fails, the
 start stops and names the fix rather than quietly turning iPhone access off.
 Without a team, it builds unsigned with CloudKit disabled. To use a helper built
-elsewhere, set `BYTEQUAY_COMPANION_HELPER_APP` to the complete, already
-provisioned `ByteQuayMacHelper.app`; it is copied without changing its signature
+elsewhere, set `SHIFTING_COMPANION_HELPER_APP` to the complete, already
+provisioned `ShiftingMacHelper.app`; it is copied without changing its signature
 or embedded profile. A development helper cannot be included in a signed
 release; production CloudKit provisioning remains separate. See the
 [Apple development guide](apple/README.md) for signing and pairing setup.
@@ -559,13 +559,13 @@ resource samples, with local suggestions and task briefs. Choose **Analyze now**
 at the top of Lab to run the analysis again at any time. Use **Agent activity**
 for the turn and review measurements. **Start resource monitoring** explicitly
 enables sampling for the current Lab session. Closing the last Lab tab or quitting
-ByteQuay stops the dashboard, sampler, and sampling helpers. Reopening Lab leaves
+Shifting stops the dashboard, sampler, and sampling helpers. Reopening Lab leaves
 monitoring off; **Processes** can stop it sooner. No model key is needed
 for health suggestions. Log coverage and stale or unavailable sources stay visible.
 
 Electron 44 requires a code-signed macOS app to display native PR and task
 notifications. Unsigned development and packaged builds still show PR updates
-and task alerts inside ByteQuay.
+and task alerts inside Shifting.
 
 ## Code style
 
@@ -613,8 +613,8 @@ code.
 
 ## Database
 
-- Runtime database: `~/Library/Application Support/ByteQuay/bytequay-055.db`
-- Managed clones and task worktrees: `~/.bytequay/workspaces`, outside
+- Runtime database: `~/Library/Application Support/Shifting/shifting.db`
+- Managed clones and task worktrees: `~/.shifting/workspaces`, outside
   Application Support because a space in a checkout's path breaks project
   tests that turn file paths into URLs. On its first start, a backend moves
   workspaces it finds beside its database to that root. Folders an older
@@ -622,7 +622,7 @@ code.
   folders; nothing removes them on its own.
 - Test databases: unique SQLite files under the system temporary directory
 - Single backend: startup locks `backend.lock` in the runtime directory and
-  exits when another backend holds it, so quit a running ByteQuay or `./dev.sh`
+  exits when another backend holds it, so quit a running Shifting or `./dev.sh`
   before starting a second one
 - Schema management: `spring.jpa.hibernate.ddl-auto=update` in production and
   `create-drop` in tests

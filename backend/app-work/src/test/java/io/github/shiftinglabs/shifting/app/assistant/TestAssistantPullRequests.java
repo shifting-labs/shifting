@@ -126,7 +126,7 @@ class TestAssistantPullRequests
 
         fresh("closed", false, "octocat", HEAD, ImmutableList.of());
         assertThatThrownBy(() -> pulls.close(REF, ALLOW_WRITE)).hasMessage("That pull request is not open");
-        assertThatThrownBy(() -> pulls.close("pr:owner/repository#59", ALLOW_WRITE)).hasMessage("ByteQuay no longer holds that pull request");
+        assertThatThrownBy(() -> pulls.close("pr:owner/repository#59", ALLOW_WRITE)).hasMessage("Shifting no longer holds that pull request");
         when(workspaces.isWatched("ws1")).thenReturn(false);
         assertThatThrownBy(() -> pulls.close(REF, ALLOW_WRITE)).hasMessage("That pull request's repository is not watched");
     }
@@ -237,8 +237,8 @@ class TestAssistantPullRequests
     void movesOnlyTheUsersOwnPullRequestThatNoTaskFollows()
     {
         renamable(ImmutableList.of());
-        assertThatThrownBy(() -> pulls.renameBranch(REF, "fix cache")).hasMessage("“fix cache” isn't a branch name ByteQuay can use");
-        assertThatThrownBy(() -> pulls.renameBranch(REF, "fix..cache")).hasMessage("“fix..cache” isn't a branch name ByteQuay can use");
+        assertThatThrownBy(() -> pulls.renameBranch(REF, "fix cache")).hasMessage("“fix cache” isn't a branch name Shifting can use");
+        assertThatThrownBy(() -> pulls.renameBranch(REF, "fix..cache")).hasMessage("“fix..cache” isn't a branch name Shifting can use");
         assertThatThrownBy(() -> pulls.renameBranch(REF, "fix-cache")).hasMessage("It's already on fix-cache");
         fresh("open", false, "octocat", HEAD, ImmutableList.of());
         assertThatThrownBy(() -> pulls.renameBranch(REF, "fix-cache-v2")).hasMessage("Only your own pull request can move to a new branch");

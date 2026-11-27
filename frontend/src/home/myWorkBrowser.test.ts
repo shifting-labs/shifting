@@ -16,7 +16,7 @@ import { deadline, runBrowserFixture, type ScenarioResult } from '../fixtures/br
 
 it('merges a ready My work pull request directly with its revision and account in Chromium', async () => {
   const results = await runBrowserFixture<ScenarioResult[]>({
-    prefix: 'bytequay-my-work-',
+    prefix: 'shifting-my-work-',
     entry: 'src/home/fixtures/myWorkBrowser.tsx',
     global: 'MyWorkTests',
     styles: true,
@@ -24,7 +24,7 @@ it('merges a ready My work pull request directly with its revision and account i
     height: 700,
     body: `
       const results = await window.webContents.executeJavaScript('MyWorkTests.run()');
-      const screenshots = process.env.BYTEQUAY_MY_WORK_SCREENSHOTS;
+      const screenshots = process.env.SHIFTING_MY_WORK_SCREENSHOTS;
       if (screenshots) {
         const { mkdir, writeFile } = require('node:fs/promises');
         const { join } = require('node:path');

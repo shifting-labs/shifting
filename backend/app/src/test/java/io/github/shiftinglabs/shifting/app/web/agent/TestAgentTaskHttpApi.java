@@ -383,7 +383,7 @@ class TestAgentTaskHttpApi
         String path = "/agent/tasks/" + taskId + "/pull-requests";
         assertThat(get(path + "?workspaceId=" + workspaceId).getBody()).isEmpty();
         useWorkspaceHosting("alice");
-        discoverPullRequest(RepoRef.of("bytequay", "agent-e2e"), fetchedPullRequest(488, branch));
+        discoverPullRequest(RepoRef.of("shifting", "agent-e2e"), fetchedPullRequest(488, branch));
 
         ResponseEntity<JsonNode> response = post(path + "/sync?workspaceId=" + workspaceId, ImmutableMap.of(), null);
 
@@ -393,7 +393,7 @@ class TestAgentTaskHttpApi
         assertThat(response.getBody().get(0).get("headRef").asText()).isEqualTo(branch);
         assertThat(get(path + "?workspaceId=" + workspaceId).getBody()).hasSize(1);
         assertThat(post(path + "/sync?workspaceId=another-workspace", ImmutableMap.of(), null).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        verify(gitHub, times(1)).fetchPullRequestIdentities("pat", RepoRef.of("bytequay", "agent-e2e"), RepoRef.of("bytequay", "agent-e2e"), branch);
+        verify(gitHub, times(1)).fetchPullRequestIdentities("pat", RepoRef.of("shifting", "agent-e2e"), RepoRef.of("shifting", "agent-e2e"), branch);
     }
 
     @Test

@@ -234,9 +234,9 @@ export type AgentReviewDto = {
   /** Why the queue stopped after a turn that did not succeed; it waits for the user to resume it. */
   queuePause: string | null;
   pendingApprovals: number;
-  byteQuayTurnIds: string[];
+  shiftingTurnIds: string[];
   draft: ReviewDraftDto | null;
-  /** The stored pull request's title and state; null until ByteQuay has stored the pull request. */
+  /** The stored pull request's title and state; null until Shifting has stored the pull request. */
   pullRequest: { title: string; state: string; draft: boolean; htmlUrl: string } | null;
   /** Set on one side of a replay: the merged pull request it reviews at a past head, and whether this side has memory. */
   replay?: { id: string; number: number; memory: boolean };
@@ -593,7 +593,7 @@ export function parseAgentReview(value: unknown): AgentReviewDto {
     queuedInputIds: strings(review.queuedInputIds),
     queuePause: optionalText(review.queuePause),
     pendingApprovals: count(review.pendingApprovals, 'pending approvals'),
-    byteQuayTurnIds: strings(review.byteQuayTurnIds),
+    shiftingTurnIds: strings(review.shiftingTurnIds),
     draft: review.draft === null || review.draft === undefined ? null : parseReviewDraft(review.draft),
     pullRequest: pullRequest === null ? null : {
       htmlUrl: text(pullRequest.htmlUrl, 'pull request URL'),

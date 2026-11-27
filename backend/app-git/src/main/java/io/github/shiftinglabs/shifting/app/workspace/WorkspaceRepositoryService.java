@@ -248,7 +248,7 @@ public class WorkspaceRepositoryService
     /**
      * Loads routing, path ownership, and independent sync state for Workspace Home.
      *
-     * @param workspaceId ByteQuay workspace identifier
+     * @param workspaceId Shifting workspace identifier
      * @return the workspace summary
      * @throws WorkspaceException when the workspace does not exist
      */
@@ -266,7 +266,7 @@ public class WorkspaceRepositoryService
     /**
      * Resolves a backend-owned checkout for Git or cherry-pick operations, synchronizing it first when needed.
      *
-     * @param workspaceId ByteQuay workspace identifier
+     * @param workspaceId Shifting workspace identifier
      * @return normalized managed path and persisted remote/base routing
      * @throws WorkspaceException when the workspace is absent, not ready, or outside the managed root
      */
@@ -278,7 +278,7 @@ public class WorkspaceRepositoryService
     /**
      * Resolves an already provisioned checkout without synchronizing, cloning or fetching.
      *
-     * @param workspaceId ByteQuay workspace identifier
+     * @param workspaceId Shifting workspace identifier
      * @return the existing managed path and monitored repository routing
      * @throws WorkspaceException when the workspace has never completed code synchronization
      */
@@ -325,7 +325,7 @@ public class WorkspaceRepositoryService
     /**
      * Requests code and metadata synchronization without creating another workspace.
      *
-     * @param workspaceId ByteQuay workspace identifier
+     * @param workspaceId Shifting workspace identifier
      * @return the unchanged durable workspace while process-local refresh work runs
      */
     public Workspace requestSync(String workspaceId)
@@ -424,7 +424,7 @@ public class WorkspaceRepositoryService
     /**
      * Hides a workspace from watched lists while retaining its repository, settings, tasks, and history.
      *
-     * @param workspaceId ByteQuay workspace identifier
+     * @param workspaceId Shifting workspace identifier
      * @throws WorkspaceException when the workspace is missing
      */
     public void unwatch(String workspaceId)

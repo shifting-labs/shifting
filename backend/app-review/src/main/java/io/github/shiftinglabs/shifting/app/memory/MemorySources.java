@@ -44,7 +44,7 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Binds the source of a memory an agent remembers, so it can only rest on what ByteQuay recorded: the user's words in the turn it
+ * Binds the source of a memory an agent remembers, so it can only rest on what Shifting recorded: the user's words in the turn it
  * answers, or a command that finished with exit code 0 in its task. A model never names a source itself.
  */
 @Component
@@ -71,7 +71,7 @@ public class MemorySources
 
     /**
      * The user's words the turn answers: a review discussion question, or the messages the user sent in the turn, including steers.
-     * A quote must be the user's own words from them; without one, the first message is quoted. ByteQuay's own requests, such as a
+     * A quote must be the user's own words from them; without one, the first message is quoted. Shifting's own requests, such as a
      * review step or a generated follow-up, carry no user words.
      */
     public MemorySource userWords(AgentTask task, TurnId turnId, Optional<String> quote)

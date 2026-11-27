@@ -26,7 +26,7 @@ const notice = (id: string, kind: AppNotice['kind'] = 'TURN_FINISHED', taskId = 
 let directory: string;
 let file: string;
 beforeEach(() => {
-  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'bytequay-notice-store-'));
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-notice-store-'));
   file = path.join(directory, 'dismissed-notices.json');
 });
 afterEach(() => { vi.restoreAllMocks(); fs.rmSync(directory, { recursive: true, force: true }); });

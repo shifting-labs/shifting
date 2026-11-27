@@ -35,7 +35,7 @@ import static java.util.stream.Collectors.counting;
 import static java.util.stream.Collectors.groupingBy;
 
 /**
- * The areas of one repository, found from the changed paths ByteQuay has seen rather than from configuration: a top folder whose changes
+ * The areas of one repository, found from the changed paths Shifting has seen rather than from configuration: a top folder whose changes
  * fall into five or more sibling folders, such as {@code plugin/} or {@code packages/}, is a container whose children are the areas, and
  * any other top folder is an area of its own.
  */

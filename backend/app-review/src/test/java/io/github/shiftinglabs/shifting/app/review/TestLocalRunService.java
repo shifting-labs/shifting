@@ -132,9 +132,9 @@ class TestLocalRunService
         WorkspacePaths paths = new WorkspacePaths(directory.resolve("managed").toString());
         Path repository = paths.repository(WORKSPACE_ID);
         Files.createDirectories(repository);
-        Files.writeString(paths.workspace(WORKSPACE_ID).resolve(".bytequay-workspace"), WORKSPACE_ID + "\n1\n");
+        Files.writeString(paths.workspace(WORKSPACE_ID).resolve(".shifting-workspace"), WORKSPACE_ID + "\n1\n");
         git(repository, "init", "--initial-branch=main");
-        configureUser(repository, "ByteQuay Test", "test@example.invalid");
+        configureUser(repository, "Shifting Test", "test@example.invalid");
         git(repository, "config", "core.hooksPath", "/dev/null");
         git(repository, "remote", "add", "origin", ORIGIN);
         write(repository, "mvnw", "#!/bin/sh\n");
@@ -155,7 +155,7 @@ class TestLocalRunService
         GitCommandRunner runner = new GitCommandRunner();
         worktrees = new ManagedWorktreeService(paths, workspaceStore, runner, mock(IdeRuntimeService.class));
         TaskId taskId = TaskId.random();
-        worktree = worktrees.provision(new ProvisionWorktreeCommand(taskId, WORKSPACE_ID, RepositoryIdentity.valueOf(REPOSITORY.fullName()), head, "bytequay/task/" + taskId));
+        worktree = worktrees.provision(new ProvisionWorktreeCommand(taskId, WORKSPACE_ID, RepositoryIdentity.valueOf(REPOSITORY.fullName()), head, "shifting/task/" + taskId));
         checkout = worktree.canonicalWorktree();
 
         when(reviewStore.findReview(REVIEW_ID)).thenReturn(Optional.of(review(true)));

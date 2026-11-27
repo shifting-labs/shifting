@@ -1,6 +1,6 @@
-# ByteQuay architecture
+# Shifting architecture
 
-Each ByteQuay Mac has one desktop shell, one local application backend, one
+Each Shifting Mac has one desktop shell, one local application backend, one
 SQLite application database, and provider processes that execute agent work. The
 [product design](design.md) describes why these pieces exist; the
 [user guide](../website/documentation.md) describes what people can do with them.
@@ -36,7 +36,7 @@ release's provisioning profile grants; Electron keeps them per browser session.
 Packaged apps own their Java runtime alongside the backend JAR. The release
 build creates it from JDK 25 for the target Mac architecture, and Electron
 starts that bundled executable directly. Installed system Java does not
-determine app startup; runtime updates ship with ByteQuay releases.
+determine app startup; runtime updates ship with Shifting releases.
 
 Signed macOS builds check public GitHub release metadata in Electron main at
 startup and hourly. Only the main window's top-level renderer can request an
@@ -56,7 +56,7 @@ read-only agent session on the workspace's Development model in a scratch
 checkout of the default branch, recorded as the same agent events a task
 records. The pages the agent saves are stored in SQLite with their versions and
 shown in a sandboxed `WebContentsView` with its own in-memory partition and no
-preload. An app-owned reader on the `bytequay-artifact` scheme stacks the saved
+preload. An app-owned reader on the `shifting-artifact` scheme stacks the saved
 pages in opaque-origin sandboxed frames. Each page is served from its stored HTML
 under a content security policy that allows only inline scripts and styles and
 the app theme. Pages report their height and headings to the reader for continuous
@@ -120,19 +120,19 @@ description edit that turn then raises carries out the same decision and is
 read like any card; no other card in that turn is. Any other question is a
 choice, which stops at Suggest. A question's pick is compared with the user's
 reply when the reply is one of the offered options. The read counts only the
-user's own messages; text ByteQuay wrote for its own turns is left out.
+user's own messages; text Shifting wrote for its own turns is left out.
 
 Dictation runs in a bundled Swift helper that Electron main starts per command,
 one dictation at a time; the backend takes no part. The helper records the
 microphone and turns speech into text, and optionally into another language,
 with Apple's on-device speech and translation frameworks, so audio never leaves
-the Mac. Because ByteQuay starts it, macOS charges microphone access to
-ByteQuay. Events go only to the window that started the dictation, and only the
+the Mac. Because Shifting starts it, macOS charges microphone access to
+Shifting. Events go only to the window that started the dictation, and only the
 finished text enters that composer's draft. The user sends it, or, once the
 user stops talking, the composer presses its own Send after a visible countdown
 that typing, a click or Esc stops. A
 recording stays in the app's data folder only until its text is inserted, it is
-discarded, or ByteQuay quits. Apple supplies the speech models and translation
+discarded, or Shifting quits. Apple supplies the speech models and translation
 pairs; a pair downloads only after the user agrees in Apple's own sheet, which
 the helper shows in a small window of its own. The Voice switch and languages
 are a per-Mac setting kept by Electron main; the automatic send and its
@@ -168,8 +168,8 @@ native transport owns CloudKit access and synchronization. Provider adapters
 remain unaware of mobile transport. No cloud message can choose an arbitrary
 backend URL, shell command outside an existing authorized action, or local path.
 
-The native targets live in `apple/ByteQuay.xcodeproj` and share the local
-`ByteQuaySync` Swift package. Both use the `iCloud.io.github.shifting-labs.bytequay`
+The native targets live in `apple/Shifting.xcodeproj` and share the local
+`ShiftingSync` Swift package. Both use the `iCloud.io.github.shifting-labs.shifting`
 container, with Development data for Debug and Production data for Release.
 The standalone Mac helper accepts bounded JSON lines over stdin/stdout. Its
 connection-check operation writes, reads back, and deletes a synthetic private
@@ -191,7 +191,7 @@ queryable; walking the zone's change history would replay every write and
 delete the account ever made.
 
 The phone's existing signed claim also proves possession of the invitation
-secret. A native ByteQuay popup names the phone and Mac; only explicit approval
+secret. A native Shifting popup names the phone and Mac; only explicit approval
 consumes the invitation and grants authority. Deferring the popup preserves the
 Settings fallback without prompting again for the same claim. Cloud
 acknowledgements and bounded task snapshots are signed by the pinned Mac key.
@@ -226,14 +226,14 @@ surface does not itself admit remote commands.
 
 ### Accounts, Macs, and authority
 
-ByteQuay configures one CloudKit container. Each user has a private database,
+Shifting configures one CloudKit container. Each user has a private database,
 accessed by their iPhone and Macs signed into the same iCloud account. Remote
 access is opt-in on each Mac and requires a revocable pairing grant for the
 phone. An iCloud account identifies the data owner; it does not by itself grant
 authority to execute every operation on a Mac. Pairing registers a device key
 with the Mac; authenticated requests prove possession of that key rather than
 trusting a device-ID field. Private pairing keys stay in device Keychains.
-Revocation withdraws ByteQuay command authority when the Mac receives it, not a
+Revocation withdraws Shifting command authority when the Mac receives it, not a
 device's underlying access to that Apple account's private database or copies
 already downloaded. Projections are shared within that user's database, not
 private to each phone. Revoking one phone clears its local views on reconnect
@@ -267,7 +267,7 @@ account requires fresh opt-in and pairing. Already accepted local work keeps
 its existing lifecycle. Revoked or unsupported clients cannot submit work.
 Last contact is freshness evidence, not proof that the Mac is awake or that an
 operation was accepted. Execution requires the destination Mac to be awake and
-running ByteQuay.
+running Shifting.
 
 ### Pull requests from GitHub and GitLab
 
@@ -353,7 +353,7 @@ be requested from the owning Mac while its source remains available.
 While the iPhone app is open on the same network as a paired Mac, the phone can
 also reach that Mac's native transport directly. The transport listens only
 while iPhone access is on and a phone is paired, accepts TLS 1.3 from the local
-network only, and advertises a `_bytequay._tcp` service whose name is random and
+network only, and advertises a `_shifting._tcp` service whose name is random and
 whose TXT record holds only a short hash of the Mac's ID. The link carries the
 same signed requests, reads, receipts, and projections as CloudKit and adds no
 authority. The phone signs a hello with its pairing key over the Mac's challenge,
@@ -416,7 +416,7 @@ the returned text on the phone. Model assets and voice settings are device-local
 
 ### Storage limits and cleanup
 
-ByteQuay keeps its iCloud use small by design rather than by a shared counter.
+Shifting keeps its iCloud use small by design rather than by a shared counter.
 Every record has a size cap, the largest being a Mac's status snapshot or a
 requested view at 384 KB. Every kind has a fixed lifetime, and lists have count
 caps, such as the latest 50 Assistant messages per chat and 64 queued phone
@@ -496,13 +496,13 @@ ownership boundaries; they are not independently deployed services.
 | Module | Responsibility |
 | --- | --- |
 | `core` | Shared domain values and feature storage contracts. |
-| `agent-spi` | ByteQuay's agent contract: lane ids, saved conversation references, permission scopes, approval requests, turn results, and the task-tool bridges. |
+| `agent-spi` | Shifting's agent contract: lane ids, saved conversation references, permission scopes, approval requests, turn results, and the task-tool bridges. |
 | `agent-core` | Task and turn coordination, approvals, queues, lifecycle rules, and agent storage contracts. |
 | `persistence-sqlite` | Hibernate entities, repositories, credential persistence, and implementations of storage contracts. |
 | `plugins/google` | Google connector processes, accounts, and bounded in-memory mail/calendar caches. |
 | `plugins/jira` | Jira authentication, remote API operations, mapping, and cached provider data. |
 | `plugins/github`, `plugins/gitlab` | Hosting account verification, repository resolution and normalized request metadata reads. |
-| `app-base` | Agent workflow helpers, model settings, text helpers, the Git command runner, the supervisor for processes ByteQuay starts itself (the IDE), configuration, and shared utilities. |
+| `app-base` | Agent workflow helpers, model settings, text helpers, the Git command runner, the supervisor for processes Shifting starts itself (the IDE), configuration, and shared utilities. |
 | `app-github` | Existing GitHub API and Actions clients, hosting connections and credentials, repository services and recent items. |
 | `app-git` | Git history, workspaces and task worktrees, and pull-request snapshots and refresh. |
 | `app-review` | Agent and local reviews, discussions, context and spec checks, memory, and artifacts. |
@@ -530,7 +530,7 @@ integration-gitlab -> core
 Dependencies point toward framework-free contracts. No module depends on `app`;
 it is the composition root and executable. The agent SDK, `shifting-codej`,
 is one jar from Maven Central at the `shifting-codej.version` in
-`backend/pom.xml`; its source lives in its own repository. ByteQuay reaches it
+`backend/pom.xml`; its source lives in its own repository. Shifting reaches it
 only through its public API: a Checkstyle rule refuses imports of its internals,
 including the Guava and Jackson copies it carries. The application modules between
 `app-base` and `app` each use only modules below them, so a change runs the
@@ -556,7 +556,7 @@ rendering, navigation, task/work-item actions, backend access, and lifecycle
 coordination through concrete integration contracts. It composes the typed
 preload bridge and preserves the existing IPC authorization checks.
 
-These are bundled, first-party modules with one ByteQuay release version. Build
+These are bundled, first-party modules with one Shifting release version. Build
 independence does not change activation or consent: Lab starts on Open Lab,
 connected Jira scopes keep their background refresh, and Google agenda/task
 access still requires its existing consent. Lab's separately locked Python
@@ -593,7 +593,7 @@ Connected credentials retain whether they came from a personal token or a CLI.
 GitLab CLI owns browser authorization and OAuth refresh; its adapter supplies
 current credentials through the shared hosting connection flow. Each CLI-backed
 read verifies the remote account before using the selected account's cache.
-Tokens stay in the backend, and disconnect removes ByteQuay's connection without
+Tokens stay in the backend, and disconnect removes Shifting's connection without
 changing the CLI's login.
 GitLab setup checks local CLI readiness without authenticating. An explicit
 installation click runs the fixed Homebrew command, verifies readiness, then
@@ -671,7 +671,7 @@ Workspace request lists read the shared cache without credentials or remote
 verification. Explicit bindings select their account directly; unbound GitHub
 workspaces retain the last verified cache target for local reads after restart.
 The same workspace home, navigation, request list, detail, review and work-item
-components render both providers. Rich readers return the existing ByteQuay DTOs;
+components render both providers. Rich readers return the existing Shifting DTOs;
 provider response records do not reach the UI. Workspace identity accompanies
 remote calls, and the backend resolves the retained repository and selected
 account before choosing an adapter. Local PR IDs identify monitoring, review
@@ -925,7 +925,7 @@ handles the OAuth callback and refresh. A task stores the IDs its user selected.
 In an interactive task the shared tool catalog offers connected servers within
 that repository's grants as root-only host tools across Claude, Codex, and
 DeepSeek, and names selected servers that have no tools yet. Calls run only in
-turns the user sends, never in ByteQuay's follow-up turns such as a commit or a
+turns the user sends, never in Shifting's follow-up turns such as a commit or a
 draft pull request, and each requires a one-time approval. Before dispatch the
 backend checks the current task selection, repository grant, and connection
 revision.
@@ -944,7 +944,7 @@ today and the coming days it shows in one read when it asks, kept in memory for
 ten minutes, again as times only. Its consent
 is saved apart from task access because it runs while nobody is there to approve.
 
-The extension owns OAuth and token refresh. ByteQuay isolates its credential
+The extension owns OAuth and token refresh. Shifting isolates its credential
 namespace and encrypted-file fallback per account without changing the shared
 terminal installation. The bootstrap verifies the expected upstream credential
 and email-scope layout and rejects unsupported bundles. Connector processes do not inherit
@@ -965,11 +965,11 @@ and billing remain with Google.
 Application features reuse the current agent service. Provider adapters translate
 Codex, Claude, and Antigravity activity into a common conversation, while
 retaining differences in capabilities and permissions. Antigravity routes
-sandboxed commands in attended turns through ByteQuay's approvals.
+sandboxed commands in attended turns through Shifting's approvals.
 
-Task tools support live discovery: `bytequay_list_tools` returns names and
-descriptions, `bytequay_get_tool` returns current usage and parameter schemas,
-and `bytequay_call_tool` invokes a tool within the task's existing permissions.
+Task tools support live discovery: `shifting_list_tools` returns names and
+descriptions, `shifting_get_tool` returns current usage and parameter schemas,
+and `shifting_call_tool` invokes a tool within the task's existing permissions.
 Codex conversations persist the stable dispatcher instead of individual review
 write-tool schemas, so resumed turns can discover changed capabilities. Child
 agents retain their read-only review scope. Conversations created with the old
@@ -993,7 +993,7 @@ recovery examines launch receipts even when the last turn completed; an
 unverifiable process continues to block its worktree. A lost turn acknowledgement
 is never automatically resent.
 
-Each turn keeps a short name for its session's setup: a digest of ByteQuay's
+Each turn keeps a short name for its session's setup: a digest of Shifting's
 own instructions for the session, and one of the tools it was given. A task's
 own context, such as its pull request, is left out of the name. Turns with one
 name ran with the same setup, so a change to either can be judged by the turns
@@ -1208,7 +1208,7 @@ set its title or description. Each reads the pull request from its
 host again first and writes through the page's own service under the
 workspace's account. Reviewers, labels and text must be in the user's words, a
 number the words give must be that pull request's, and approving goes through
-an empty review draft bound to the head commit ByteQuay held when the user asked.
+an empty review draft bound to the head commit Shifting held when the user asked.
 Updating a branch is bound to that head too: it merges the base in, or rebases
 only when the user's words say rebase, since a rebase rewrites the branch's
 commits and is GitLab's only way. Moving the user's own pull request to a new
@@ -1219,7 +1219,7 @@ GitHub closes one whose head branch is renamed; a retry reuses the branch and re
 pull request a task follows is left to its task.
 Merging needs the user's own word merge, and the pull request open, approved
 with no changes requested, its checks passing, no review thread open and
-nothing on the host blocking it, at the head commit ByteQuay held when the user
+nothing on the host blocking it, at the head commit Shifting held when the user
 asked; it goes through the card's merge service with the card's method, or the
 squash, rebase or merge commit the words name. A pull request's discussion is
 read from its stored detail, never from its host on the turn: a copy older
@@ -1251,7 +1251,7 @@ command outcomes and lifecycle events, without copying task logs or blobs into
 another transcript. It checks source freshness before publishing. Changed
 sources supersede the old job; missing or invalid model output keeps the
 app-owned result without an interpretation. Every accepted interpretation remains readable. The report separately records
-passive, announce or interrupt delivery and its reason. A turn whose publication ByteQuay verified, or that reached a
+passive, announce or interrupt delivery and its reason. A turn whose publication Shifting verified, or that reached a
 review's verdict, announces itself once without counting as waiting on the user. A development turn that finished in
 the last hour in a task no chat follows gets the same read, checked only after a turn or task changed. Directly
 requested completion is passive by default; real blockers and serious risks interrupt, and a development turn's then
@@ -1338,7 +1338,7 @@ observed process identities across reparenting and separates app sessions when
 comparing growth. Opening Lab does not start model runs or install a background monitor.
 The Lab measures how the app and its agents work, so product changes can be
 chosen from its numbers and then checked against them. A link the dashboard
-opens under its own per-launch address can hand ByteQuay a task brief; Electron
+opens under its own per-launch address can hand Shifting a task brief; Electron
 takes that link instead of loading it and fills the composer of the workspace
 that watches the brief's repository. The user still reads and sends the task.
 
@@ -1412,7 +1412,7 @@ GitHub login's noreply email. This is last-author attribution, not an inference
 from the user's conversation history.
 
 The existing draft-publication turn receives a `publicPublication` flag resolved
-by ByteQuay through the selected hosting account. Either a public push repository
+by Shifting through the selected hosting account. Either a public push repository
 or public PR target makes the flag true; private and internal destinations skip
 the publication privacy inspection. Unknown visibility holds publication without
 asking the agent to discover it. The publication tool rechecks visibility and
@@ -1423,7 +1423,7 @@ publishing. Unresolved disclosures stop that publication turn without editing it
 verified revision. No separate model reviewer or content size limit is involved.
 CI repair agents also inspect their commits and proposed descriptions within their
 repair scope.
-Source-backed provider sessions withhold direct GitHub commands; ByteQuay's own
+Source-backed provider sessions withhold direct GitHub commands; Shifting's own
 publication action retains destination, revision, lease and authorization checks.
 Cancellation and uncertain remote outcomes still hold delivery.
 

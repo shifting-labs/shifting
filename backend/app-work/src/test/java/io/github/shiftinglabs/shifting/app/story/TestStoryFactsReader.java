@@ -151,7 +151,7 @@ class TestStoryFactsReader
                         AgentEventPayload.DeliveryKind.TURN)),
                 event(task.id(), mine, 25_000, "2026-11-03T09:30", new AgentEventPayload.AssistantMessage(AgentEventPayload.MessageKind.ANSWER,
                         AgentEventPayload.MessagePhase.FINAL, "Joins on equal keys can move.")),
-                // ByteQuay's own fix turn speaks for itself, not for the user.
+                // Shifting's own fix turn speaks for itself, not for the user.
                 event(task.id(), machine, 25_001, "2026-11-09T09:00", new AgentEventPayload.UserMessage("Fix the review comment", ImmutableList.of(),
                         AgentEventPayload.DeliveryKind.TURN)));
         when(logs.readMarked(eq(task.id()), any())).thenAnswer(invocation -> logged.stream()

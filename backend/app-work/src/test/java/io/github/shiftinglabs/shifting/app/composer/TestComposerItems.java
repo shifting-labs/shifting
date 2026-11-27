@@ -132,7 +132,7 @@ class TestComposerItems
         assertThat(items.describe(message)).isEqualTo(message + """
 
 
-                The items the message names, as ByteQuay has them stored:
+                The items the message names, as Shifting has them stored:
 
                 pr:owner/project#31402: owner/project#31402 Retry commit on conflict
                 Link: https://github.com/owner/project/pull/31402

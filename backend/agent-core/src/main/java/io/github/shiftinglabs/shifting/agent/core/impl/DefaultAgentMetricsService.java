@@ -53,7 +53,7 @@ import static java.util.Objects.requireNonNull;
 public final class DefaultAgentMetricsService
         implements AgentMetricsService
 {
-    private static final Set<String> EXPLORE_TOOLS = ImmutableSet.of("Read", "Grep", "Glob", "LS", "code_query", "bytequay/code_query", "mcp__bytequay__code_query");
+    private static final Set<String> EXPLORE_TOOLS = ImmutableSet.of("Read", "Grep", "Glob", "LS", "code_query", "shifting/code_query", "mcp__shifting__code_query");
     private static final Set<CommandActionKind> EXPLORE_ACTIONS = ImmutableSet.of(CommandActionKind.READ, CommandActionKind.LIST_FILES, CommandActionKind.SEARCH);
 
     private final AgentTaskStore taskStore;

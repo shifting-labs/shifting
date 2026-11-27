@@ -16,7 +16,7 @@ import { runBrowserFixture, deadline } from './fixtures/browserFixture';
 
 it('gives every page a stationary window handle without blocking its controls', async () => {
   expect(await runBrowserFixture<boolean>({
-    prefix: 'bytequay-window-drag-',
+    prefix: 'shifting-window-drag-',
     entry: 'src/fixtures/windowDragBrowser.ts',
     global: 'WindowDragTests',
     styles: true,

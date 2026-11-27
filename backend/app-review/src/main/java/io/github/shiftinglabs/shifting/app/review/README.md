@@ -1,4 +1,4 @@
-# ByteQuay review discovery and validation
+# Shifting review discovery and validation
 
 This is the implemented review contract. The discovery instructions and durable
 reporting rules are described below. The controlled quality evaluation remains
@@ -6,7 +6,7 @@ pending; implementation tests do not establish improved review recall or precisi
 
 ## Purpose
 
-Improve the concerns ByteQuay discovers before strengthening its filtering.
+Improve the concerns Shifting discovers before strengthening its filtering.
 Organize investigation around changed responsibilities, give reviewers
 complementary questions, and record source-grounded hypotheses before expensive
 verification. Then validate, classify, deduplicate, and select the useful results.
@@ -114,7 +114,7 @@ review task's provider and model with the provider's default effort. It has no
 review tools and cannot edit. [ReviewSweep](ReviewSweep.java) starts it beside
 the investigation turn and gives it everything in one request:
 
-- its assignment, `agent-skills/bytequay-review-sweep.md`: one read of the whole
+- its assignment, `agent-skills/shifting-review-sweep.md`: one read of the whole
   change per lens (words, mechanisms, siblings, tests, rules, facts), and the
   four kinds a lead may be;
 - where to read the frozen change from Git objects, because the working files
@@ -131,7 +131,7 @@ the investigation turn and gives it everything in one request:
 
 It answers with at most thirty leads, one for each topic, the surest and most
 concrete first and questions last. A lead is a claim nobody has checked, so
-it never becomes a finding directly. When the investigation is sealed, ByteQuay
+it never becomes a finding directly. When the investigation is sealed, Shifting
 waits for the reader to end, appends its leads to the sealed report as candidates
 attributed to `second reader` with no evidence refs, and only then starts
 validation, which must settle every numbered candidate. Leads beyond the run's
@@ -164,7 +164,7 @@ in the meantime. It runs one disposable read-only session at a time per review,
 on the review task's provider and model with the provider's default effort,
 over at most four unchecked candidates: the investigation's own in the order it
 saved them, then the leads once the second reader has ended. Its assignment,
-`agent-skills/bytequay-review-check.md`, asks for validation's judgement from
+`agent-skills/shifting-review-check.md`, asks for validation's judgement from
 frozen source alone. A batch starts when the investigation records discovery,
 when the second reader ends, and when the previous batch ends; each candidate
 is offered to one batch, so one left without a verdict goes to validation. A
@@ -208,7 +208,7 @@ read.
 When it does, and every open finding stands exactly as that review left it, no
 agent turn runs. A finding stands that way when it is validated at the reviewed
 head, supported there at its current revision, and its lines map onto the new
-diff. The working copy moves to the new head as for any update. ByteQuay stores a
+diff. The working copy moves to the new head as for any update. Shifting stores a
 run for the new head that is already accepted and holds the reviewed run's report,
 coverage and evidence, and it moves each open finding to the new head and its
 mapped lines without changing its revision. The run's outcome names the head whose
@@ -244,7 +244,7 @@ It reports one of four outcomes (`core.review.ReviewTestCheck`):
 The candidate is what turns a test that guards nothing into a claim validation
 must settle. The rules ask for a defect in the tests with severity, not a nit.
 
-ByteQuay already records the working copy each Maven command of the agent
+Shifting already records the working copy each Maven command of the agent
 started on ([LocalRunService](LocalRunService.java)). The seal compares the two
 cited runs with those records. It refuses a head run that started at another
 commit or with local changes to the change's non-test files, and an undone run
@@ -777,11 +777,11 @@ The implementation is concentrated in the current review service:
 | Contract | Main surfaces |
 | --- | --- |
 | Append-only discovery and sealed-report identity | `core.review`, [ReviewTools](ReviewTools.java), existing SQLite JSON storage |
-| Responsibility mapping, concrete contrasts and parent fallback | [ReviewPrompts](ReviewPrompts.java), `agent-skills/bytequay-review.md` |
+| Responsibility mapping, concrete contrasts and parent fallback | [ReviewPrompts](ReviewPrompts.java), `agent-skills/shifting-review.md` |
 | Investigation, validation and bounded evidence collection | [AgentReviewService](AgentReviewService.java), `ReviewStep` |
 | Supported pool, final selection and discussion origin | `ReviewValidation`, `ReviewFinding`, [ReviewSelection](ReviewSelection.java), publication checks |
-| Second reader, its facts and its leads | [ReviewSweep](ReviewSweep.java), [ReviewFacts](ReviewFacts.java), [ReviewLead](ReviewLead.java), `agent-skills/bytequay-review-sweep.md` |
-| Checker batches, their tools and verdicts | [ReviewChecker](ReviewChecker.java), `checkerTools` in [ReviewTools](ReviewTools.java), `core.review.ReviewCandidateCheck`, `agent-skills/bytequay-review-check.md` |
+| Second reader, its facts and its leads | [ReviewSweep](ReviewSweep.java), [ReviewFacts](ReviewFacts.java), [ReviewLead](ReviewLead.java), `agent-skills/shifting-review-sweep.md` |
+| Checker batches, their tools and verdicts | [ReviewChecker](ReviewChecker.java), `checkerTools` in [ReviewTools](ReviewTools.java), `core.review.ReviewCandidateCheck`, `agent-skills/shifting-review-check.md` |
 | Carrying an accepted review to a head with the same change | [ReviewHeadCheck](ReviewHeadCheck.java), `followHead` in [AgentReviewService](AgentReviewService.java), `ReviewFinding.carried` |
 | Test check gate, its outcomes and the comparison with recorded runs | `core.review.ReviewTestCheck`, [ReviewTools](ReviewTools.java), [ReviewFacts](ReviewFacts.java), `LocalRun` records |
 | Private Maven repository per reviewed head | [ReviewMavenRepository](ReviewMavenRepository.java), `assignment` context, `end` in [AgentReviewService](AgentReviewService.java) |

@@ -105,8 +105,8 @@ export default function OnboardingScreen({ onSaved, embedded = false }: Props) {
   return (
     <div className={`onboarding${embedded ? ' onboarding--embedded' : ''}`}>
       <section className="onboarding__card" aria-label="Connect GitHub">
-        {!embedded && <><LogoLoading size={130} label="ByteQuay" variant="onboarding" />
-          <h1 id="onboarding-title" className="onboarding__title">Welcome to ByteQuay</h1></>}
+        {!embedded && <><LogoLoading size={130} label="Shifting" variant="onboarding" />
+          <h1 id="onboarding-title" className="onboarding__title">Welcome to Shifting</h1></>}
         <p className="onboarding__lede">
           Connect your GitHub account to start. We'll surface mentions, reviews,
           and CI failures — never the noise.
@@ -143,7 +143,7 @@ export default function OnboardingScreen({ onSaved, embedded = false }: Props) {
         {ghAvailable === false && (
           <div className="onboarding__oauth">
             <p className="onboarding__hint">
-              ByteQuay can reuse a GitHub CLI login instead of a token — install it
+              Shifting can reuse a GitHub CLI login instead of a token — install it
               with <code>brew install gh</code>, run <code>gh auth login</code>, then
               reopen this screen.
             </p>

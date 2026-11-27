@@ -94,7 +94,7 @@ class TestBackendServerConfiguration
                 "--spring.main.banner-mode=off",
                 "--server.address=127.0.0.1",
                 "--server.port=" + port,
-                "--bytequay.backend.port-file=" + temporaryDirectory.resolve("backend.port"));
+                "--shifting.backend.port-file=" + temporaryDirectory.resolve("backend.port"));
     }
 
     private void assertReady(ServletWebServerApplicationContext context, CapturedOutput output)
@@ -103,7 +103,7 @@ class TestBackendServerConfiguration
         int port = context.getWebServer().getPort();
         assertThat(port).isBetween(1, 65535);
         assertThat(Files.readString(temporaryDirectory.resolve("backend.port"))).isEqualTo(port + "\n");
-        assertThat(output.getOut().lines()).contains("BYTEQUAY_BACKEND_PORT=" + port);
+        assertThat(output.getOut().lines()).contains("SHIFTING_BACKEND_PORT=" + port);
         TomcatWebServer server = (TomcatWebServer) context.getWebServer();
         Http11NioProtocol protocol = (Http11NioProtocol) server.getTomcat().getConnector().getProtocolHandler();
         assertThat(protocol.getAddress().getHostAddress()).isEqualTo("127.0.0.1");

@@ -31,10 +31,10 @@ import static java.util.Objects.requireNonNull;
  * Everything the pull-request pane shows for one review, read from durable facts. Runs are sent
  * without their frozen patches; the diff the user sees is the Changes tab's own.
  *
- * @param byteQuayTurnIds the turns ByteQuay started with review requests, whose input the transcript attributes to ByteQuay
+ * @param shiftingTurnIds the turns Shifting started with review requests, whose input the transcript attributes to Shifting
  * @param queuedInputIds queue rows still waiting, so a question that names one is shown as queued
  * @param queuePause why the queue stopped after a turn that did not succeed; it waits for the user to resume it
- * @param pullRequest the stored row for the reviewed pull request, which names it in lists; absent until ByteQuay has stored it
+ * @param pullRequest the stored row for the reviewed pull request, which names it in lists; absent until Shifting has stored it
  */
 public record AgentReviewProjection(
         AgentReview review,
@@ -46,7 +46,7 @@ public record AgentReviewProjection(
         List<String> queuedInputIds,
         Optional<String> queuePause,
         int pendingApprovals,
-        List<String> byteQuayTurnIds,
+        List<String> shiftingTurnIds,
         Optional<ReviewDraft> draft,
         Optional<PullRequest> pullRequest,
         Optional<WorktreeSyncView> worktreeSync)
@@ -61,7 +61,7 @@ public record AgentReviewProjection(
         requireNonNull(activeTurn, "activeTurn is null");
         queuedInputIds = ImmutableList.copyOf(queuedInputIds);
         requireNonNull(queuePause, "queuePause is null");
-        byteQuayTurnIds = ImmutableList.copyOf(byteQuayTurnIds);
+        shiftingTurnIds = ImmutableList.copyOf(shiftingTurnIds);
         requireNonNull(draft, "draft is null");
         requireNonNull(pullRequest, "pullRequest is null");
         requireNonNull(worktreeSync, "worktreeSync is null");

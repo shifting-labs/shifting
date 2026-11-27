@@ -77,7 +77,7 @@ class TestAgentEventAdapter
     void logsNoticesAsTheTaskViewShowsThem()
     {
         AgentEventAdapter adapter = new AgentEventAdapter();
-        // ByteQuay logs a turn's start itself.
+        // Shifting logs a turn's start itself.
         assertThat(adapter.adapt(new AgentEvent.Started(Source.root()))).isEmpty();
         assertThat(adapter.adapt(new AgentEvent.Notice(Source.root(), AgentEvent.NoticeKind.CONTEXT_COMPACTED, "Compacted")).orElseThrow().payload())
                 .isEqualTo(new AgentEventPayload.ToolActivity(AgentEventPayload.CONTEXT_COMPACTION, AgentEventPayload.ActivityState.COMPLETED, "Compacted", Optional.empty(),

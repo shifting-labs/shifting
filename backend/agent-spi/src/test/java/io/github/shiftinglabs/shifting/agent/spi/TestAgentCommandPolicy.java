@@ -45,20 +45,20 @@ class TestAgentCommandPolicy
                 "expected remote revision",
                 "whole shell chain",
                 "without exposing their values",
-                "ByteQuay tool that does it if one is offered",
+                "Shifting tool that does it if one is offered",
                 "Never ask the user to run a command by hand",
                 "native denials still apply",
                 "reviewer approves it",
-                "ByteQuay checks",
+                "Shifting checks",
                 "requests it receives");
-        assertThat(DEVELOPMENT_POLICY).startsWith("## ByteQuay Development Scope").doesNotContain("Automatic Approval Scope", "sandbox weakening");
+        assertThat(DEVELOPMENT_POLICY).startsWith("## Shifting Development Scope").doesNotContain("Automatic Approval Scope", "sandbox weakening");
         assertThat(AgentCommandPolicy.instructions(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true)))
-                .startsWith("## ByteQuay Private Review Scope").doesNotContain("Automatic Approval Scope")
+                .startsWith("## Shifting Private Review Scope").doesNotContain("Automatic Approval Scope")
                 .contains("Never ask the user to run a command by hand");
     }
 
     @Test
-    void publicationToolsFollowTheSessionScopeAndKeepReplacementInByteQuay()
+    void publicationToolsFollowTheSessionScopeAndKeepReplacementInShifting()
     {
         assertThat(DevelopmentResultBridge.INSTRUCTION).contains(
                 "use your tool for asking the user a\nquestion with options",
@@ -67,10 +67,10 @@ class TestAgentCommandPolicy
                 "can review uncommitted changes; a review request does not require a commit",
                 "Keep readyForDelivery=false while publication",
                 "Missing or invalid reports never authorize delivery",
-                "During ByteQuay's generated draft-publication step",
+                "During Shifting's generated draft-publication step",
                 "use the tool without duplicating its writes",
                 "command-based publication is available only when the session's command scope permits it",
-                "Source-backed tasks must use ByteQuay's publication actions",
+                "Source-backed tasks must use Shifting's publication actions",
                 "replace_task_pull_request action when available");
         assertThat(DevelopmentResultBridge.INSTRUCTION).doesNotContain("never run git push", "never ask\nfor credentials");
     }

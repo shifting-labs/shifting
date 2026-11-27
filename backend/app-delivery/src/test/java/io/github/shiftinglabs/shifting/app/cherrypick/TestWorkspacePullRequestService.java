@@ -513,7 +513,7 @@ class TestWorkspacePullRequestService
                                 workspace.upstreamRepositoryId().isPresent() ? "upstream" : "origin",
                                 workspace.upstreamRepositoryId().isPresent() ? "upstream" : "origin",
                                 targetBranch,
-                                "bytequay-base",
+                                "shifting-base",
                                 WORK_BRANCH,
                                 temporaryDirectory,
                                 "lane", Optional.empty(), Optional.empty(), Optional.empty()),

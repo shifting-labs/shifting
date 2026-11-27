@@ -67,7 +67,7 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
   const { IssueActions: JiraIssueActions, Launch: JiraLaunch } = host;
   const initial = host.location(window.location.hash);
   const savedSite = (() => {
-    try { const value = JSON.parse(localStorage.getItem('bytequay:jira-site') ?? 'null') as { connectionId?: unknown; cloudId?: unknown } | null; return typeof value?.connectionId === 'string' && typeof value?.cloudId === 'string' ? { connectionId: value.connectionId, cloudId: value.cloudId } : null; }
+    try { const value = JSON.parse(localStorage.getItem('shifting:jira-site') ?? 'null') as { connectionId?: unknown; cloudId?: unknown } | null; return typeof value?.connectionId === 'string' && typeof value?.cloudId === 'string' ? { connectionId: value.connectionId, cloudId: value.cloudId } : null; }
     catch { return null; }
   })();
   const [connections, setConnections] = useState<JiraConnection[]>([]);
@@ -114,7 +114,7 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
     return () => { active = false; window.removeEventListener(JIRA_CHANGED, load); };
   }, [applyConnections, host.bridge]);
   useEffect(() => {
-    if (actualConnectionId && actualCloudId) { try { localStorage.setItem('bytequay:jira-site', JSON.stringify({ connectionId: actualConnectionId, cloudId: actualCloudId })); } catch { /* Optional view preference. */ } }
+    if (actualConnectionId && actualCloudId) { try { localStorage.setItem('shifting:jira-site', JSON.stringify({ connectionId: actualConnectionId, cloudId: actualCloudId })); } catch { /* Optional view preference. */ } }
   }, [actualConnectionId, actualCloudId]);
   useEffect(() => {
     const changed = () => {
@@ -387,7 +387,7 @@ function GroupHead({ label, tone, count }: { label: string; tone: string; count:
 }
 
 export function JiraWorkspaceBadge({ workspace }: { workspace: JiraIssue['workspace'] }) {
-  return workspace && <span className="jira-workspace" title={`ByteQuay workspace: ${workspace.name}`}><FolderGit2 size={11} aria-hidden="true" />{workspace.name}</span>;
+  return workspace && <span className="jira-workspace" title={`Shifting workspace: ${workspace.name}`}><FolderGit2 size={11} aria-hidden="true" />{workspace.name}</span>;
 }
 
 function JiraParent({ parent, onOpen }: { parent: NonNullable<JiraIssue['parent']>; onOpen: () => void }) {
@@ -540,7 +540,7 @@ function JiraWorkItems({ detail, location, busy, mutate }: { detail: JiraIssueDe
           <button type="submit" className="jira-btn is-primary" disabled={busy || creatingChild || !issue.workspace || !summary.trim()}>Create</button>
           <button type="button" className="jira-btn" disabled={busy} onClick={() => setForm(null)}>Cancel</button>
         </div>
-        <p className={`jira-work__hint${loadError ? ' is-error' : ''}`}>{loadError ?? (issue.workspace ? 'Creates private local work under this Epic. Publish later from Work items.' : 'Assign this ticket to a ByteQuay workspace first.')}</p>
+        <p className={`jira-work__hint${loadError ? ' is-error' : ''}`}>{loadError ?? (issue.workspace ? 'Creates private local work under this Epic. Publish later from Work items.' : 'Assign this ticket to a Shifting workspace first.')}</p>
       </form>}
     </section>}
     <section aria-label="Linked work items">
@@ -709,7 +709,7 @@ function JiraDetail({ location, scope, sprints, boardId, onClose, onChanged, onS
       </form>
       : <><MarkdownBody body={value.body} /><div className="jira-comment__actions">
         <button type="button" className="bq-iconbtn" disabled={busy} aria-label={`Reply to ${value.author.displayName}`} title="Reply" onClick={() => setReply(current => ({ threadId, parentId, to: value.author.displayName, body: current?.threadId === threadId ? current.body : '' }))}><Reply size={14} /></button>
-        {value.mine && <button type="button" className="bq-iconbtn" disabled={busy} aria-label={value.editableText === null ? 'Edit comment in Jira' : 'Edit comment'} title={value.editableText === null ? 'Edit in Jira: this comment has formatting ByteQuay cannot edit' : 'Edit'}
+        {value.mine && <button type="button" className="bq-iconbtn" disabled={busy} aria-label={value.editableText === null ? 'Edit comment in Jira' : 'Edit comment'} title={value.editableText === null ? 'Edit in Jira: this comment has formatting Shifting cannot edit' : 'Edit'}
           onClick={() => { if (value.editableText !== null) setCommentEdit({ id: value.id, body: value.editableText, updated: value.updated }); else if (issue) void host.openInAppBrowser(`${issue.url}?focusedCommentId=${encodeURIComponent(value.id)}`); }}><Pencil size={13} /></button>}
       </div></>}
   </JiraCommentRow>;
@@ -813,12 +813,12 @@ function JiraDetail({ location, scope, sprints, boardId, onClose, onChanged, onS
               {issue.parent && <><span className="jira-fields__label">Parent</span><JiraParent parent={issue.parent} onOpen={() => { if (issue.parent) host.openTicket({ ...location, issueId: issue.parent.id }); }} /></>}
             </div>
           </section>}
-        <section className="jira-side__bytequay" aria-label="ByteQuay">
-          <div className="jira-side__head"><h3>ByteQuay</h3></div>
+        <section className="jira-side__shifting" aria-label="Shifting">
+          <div className="jira-side__head"><h3>Shifting</h3></div>
           <div className="jira-fields">
             <span className="jira-fields__label">Workspace</span>{issue.task
               ? <span className="jira-fields__stack"><span>{issue.workspace?.name ?? 'Unavailable'}</span><span className="jira-muted">Set by the linked development task.</span></span>
-              : <button type="button" className={`jira-field-button${issue.workspace ? '' : ' is-empty'}`} aria-label={issue.workspace ? `Change ByteQuay workspace: ${issue.workspace.name}` : undefined} aria-haspopup="dialog" disabled={busy || loading} onClick={() => { closeMenu(); setAssigningWorkspace(true); }}>
+              : <button type="button" className={`jira-field-button${issue.workspace ? '' : ' is-empty'}`} aria-label={issue.workspace ? `Change Shifting workspace: ${issue.workspace.name}` : undefined} aria-haspopup="dialog" disabled={busy || loading} onClick={() => { closeMenu(); setAssigningWorkspace(true); }}>
                 <FolderGit2 size={12} aria-hidden="true" /><span>{issue.workspace?.name ?? 'Assign workspace'}</span><ChevronDown size={11} strokeWidth={2.4} aria-hidden="true" /></button>}
             <span className="jira-fields__label">Task</span>{issue.task ? <>{tasks[issue.task.id]}</> : <span className="jira-dim">Not started</span>}
             <span className="jira-fields__label">Epic</span>{issue.isEpic ? <span className="jira-fields__epic">Yes{issue.workspace ? ` · ${issue.workspace.name}` : ''}</span> : <span className="jira-dim">No</span>}

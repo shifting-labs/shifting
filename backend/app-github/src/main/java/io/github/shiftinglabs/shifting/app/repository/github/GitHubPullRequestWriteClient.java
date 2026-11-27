@@ -515,7 +515,7 @@ public class GitHubPullRequestWriteClient
         return read(data, NodeIdData.class, "GitHub pullRequestNodeId returned incomplete GraphQL data").repository().pullRequest().id();
     }
 
-    /** How a merge lands: by rebase, ByteQuay's default, unless the repository turns rebasing off; then by squash, then by a merge commit. */
+    /** How a merge lands: by rebase, Shifting's default, unless the repository turns rebasing off; then by squash, then by a merge commit. */
     public String mergeMethod(String pat, PullRequestRef pr)
     {
         String query = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { rebaseMergeAllowed squashMergeAllowed mergeCommitAllowed } }";

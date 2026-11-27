@@ -18,7 +18,7 @@ import io.github.shiftinglabs.shifting.core.hosting.HostingVersion;
 
 import java.util.Optional;
 
-/** What ByteQuay reads differently from older GitLab releases; every other call is the same from 14.10 on. */
+/** What Shifting reads differently from older GitLab releases; every other call is the same from 14.10 on. */
 public enum GitLabRelease
 {
     /** 16.11 and later: paged merge request diffs, pipeline messages in GraphQL, work items and token self-inspection. */

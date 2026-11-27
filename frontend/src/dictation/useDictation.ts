@@ -76,7 +76,7 @@ export function nextView(view: DictationView, event: DictationEvent, now = Date.
 /** Why a dictation stopped before any audio, in the user's words; each points at the Voice setting that fixes it. */
 export function startFailure(code: string): string {
   switch (code) {
-    case 'microphone-denied': return 'ByteQuay can’t use the microphone.';
+    case 'microphone-denied': return 'Shifting can’t use the microphone.';
     case 'no-microphone': return 'No microphone found.';
     case 'model-missing': return 'The speech model isn’t downloaded yet.';
     case 'translation-missing': return 'The translation isn’t downloaded yet.';
@@ -124,7 +124,7 @@ export function countdown(view: DictationView, now: number, wait: number): numbe
 export type AutoSend = { on: boolean; seconds: number };
 export const AUTO_SEND: AutoSend = { on: true, seconds: 3 };
 export const AUTO_SEND_SECONDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-const AUTO_SEND_KEY = 'bytequay.dictation.auto-send';
+const AUTO_SEND_KEY = 'shifting.dictation.auto-send';
 
 export function readAutoSend(saved: string | null): AutoSend {
   try {

@@ -39,7 +39,7 @@ import static com.google.common.base.Preconditions.checkState;
 /**
  * Encrypts and decrypts stored credentials using AES-256-GCM with a local
  * master key. The master key is a 32-byte random blob stored at
- * {@code ~/Library/Application Support/ByteQuay/credentials.key} with 0600
+ * {@code ~/Library/Application Support/Shifting/credentials.key} with 0600
  * permissions. If the file doesn't exist it is generated on first use.
  *
  * <p>Storage format for each ciphertext is {@code base64(IV || ciphertext || tag)}
@@ -105,7 +105,7 @@ public class CredentialCipher
     private static Path defaultKeyPath()
     {
         String home = System.getProperty("user.home");
-        return Paths.get(home, "Library", "Application Support", "ByteQuay", KEY_FILENAME);
+        return Paths.get(home, "Library", "Application Support", "Shifting", KEY_FILENAME);
     }
 
     private static SecretKeySpec loadOrCreateMasterKey(Path path)

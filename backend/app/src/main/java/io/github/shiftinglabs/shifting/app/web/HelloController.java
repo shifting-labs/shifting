@@ -22,6 +22,6 @@ public class HelloController
     @GetMapping("/hello")
     public String hello()
     {
-        return "ByteQuay-backend ok";
+        return "Shifting-backend ok";
     }
 }

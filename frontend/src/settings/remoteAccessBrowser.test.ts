@@ -15,5 +15,5 @@ import { testBrowserScenarios } from '../fixtures/browserScenarios';
 
 testBrowserScenarios([{
   name: 'pairs only after explicit approval and allows disabling during a connection check', expected: 2, timeout: 20_000,
-  fixture: { prefix: 'bytequay-companion-settings-', entry: 'src/settings/fixtures/remoteAccessBrowser.tsx', global: 'RemoteAccessTests', styles: true, width: 1000, height: 800 },
+  fixture: { prefix: 'shifting-companion-settings-', entry: 'src/settings/fixtures/remoteAccessBrowser.tsx', global: 'RemoteAccessTests', styles: true, width: 1000, height: 800 },
 }]);

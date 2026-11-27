@@ -155,7 +155,7 @@ describe('code terminals', () => {
   it('runs a provider sign-in as a one-shot shell whose exit is the sign-in result', async () => {
     const { terminals, processes, commands, cwd } = setup();
     const sender = new FakeSender();
-    const command = 'CLAUDE_CONFIG_DIR="/homes/ByteQuay/claude-home" claude auth login';
+    const command = 'CLAUDE_CONFIG_DIR="/homes/Shifting/claude-home" claude auth login';
 
     const launch = async () => ({ ...await cwd(), command });
     const { terminalId } = await terminals.open(sender, 'provider:claude', 80, 24, launch);
@@ -218,7 +218,7 @@ describe('code terminals', () => {
   });
 
   it('drops the app variables and defaults the locale', () => {
-    expect(terminalEnvironment({ PATH: '/bin', BYTEQUAY_SESSION: 'secret', TERM: 'dumb' })).toEqual({ PATH: '/bin', TERM: 'xterm-256color', LANG: 'en_US.UTF-8' });
+    expect(terminalEnvironment({ PATH: '/bin', SHIFTING_SESSION: 'secret', TERM: 'dumb' })).toEqual({ PATH: '/bin', TERM: 'xterm-256color', LANG: 'en_US.UTF-8' });
     expect(terminalEnvironment({ LANG: 'de_DE.UTF-8' }).LANG).toBe('de_DE.UTF-8');
   });
 
@@ -232,7 +232,7 @@ describe('code terminals', () => {
     expect(launches.map(launch => launch.claudeConfigDirectory)).toEqual(['/profiles/work', '/profiles/personal']);
     const env = terminalEnvironment({
       PATH: '/bin', CLAUDE_CONFIG_DIR: '/profiles/global', ANTHROPIC_API_KEY: 'other-key', ANTHROPIC_AUTH_TOKEN: 'other-token',
-      ANTHROPIC_BASE_URL: 'https://other.invalid', CLAUDE_CODE_OAUTH_TOKEN: 'other-login', BYTEQUAY_SESSION: 'desktop-secret',
+      ANTHROPIC_BASE_URL: 'https://other.invalid', CLAUDE_CODE_OAUTH_TOKEN: 'other-login', SHIFTING_SESSION: 'desktop-secret',
     }, launches[0].claudeConfigDirectory);
     expect(env).toEqual({ PATH: '/bin', CLAUDE_CONFIG_DIR: '/profiles/work', TERM: 'xterm-256color', LANG: 'en_US.UTF-8' });
     expect(terminalEnvironment({ ANTHROPIC_API_KEY: 'user-key' }).ANTHROPIC_API_KEY).toBe('user-key');

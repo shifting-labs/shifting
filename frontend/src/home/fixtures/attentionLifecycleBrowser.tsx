@@ -91,8 +91,8 @@ function mount(initial: AttentionItem[], myPrs = false) {
     const [handled, setHandled] = useState(loadHandled);
     useEffect(() => {
       const changed = () => setHandled(loadHandled());
-      window.addEventListener('bytequay:attention-handled-changed', changed);
-      return () => window.removeEventListener('bytequay:attention-handled-changed', changed);
+      window.addEventListener('shifting:attention-handled-changed', changed);
+      return () => window.removeEventListener('shifting:attention-handled-changed', changed);
     }, []);
     const viewed = items.find(candidate => candidate.key === selected);
     return <>
@@ -310,7 +310,7 @@ async function pinning(): Promise<void> {
     window.bridge.findStoredPullRequest = () => new Promise(resolve => { finishRead = resolve; });
     synced();
     stored = { ...stored, state: 'merged' };
-    window.dispatchEvent(new CustomEvent('bytequay:pr-attention-updated', { detail: [stored] }));
+    window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', { detail: [stored] }));
     await settle();
     color('rgb(130, 80, 223)');
     finishRead(original.pr); await settle();
@@ -511,7 +511,7 @@ async function latestSummary(): Promise<void> {
     synced.forEach(callback => callback()); await settle();
     assert(pending.length === 2 && host.querySelectorAll('[aria-label="Approved by me"] .item-row').length === 2,
       'Both Homes keep the stored approval while their next refresh is pending');
-    window.dispatchEvent(new CustomEvent('bytequay:pr-attention-updated', { detail: [newest] }));
+    window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', { detail: [newest] }));
     await settle();
     pending.pop()?.([newest]); await settle();
     assert(host.querySelector('.item-row')?.textContent?.includes(newest.title) === true
@@ -537,7 +537,7 @@ async function workspacePushes(): Promise<void> {
   const mine = item(71).pr;
   const other = item(72).pr;
   assert(mine !== null && other !== null, 'Push fixtures are pull requests');
-  const push = (detail?: PullRequestDto[]) => window.dispatchEvent(new CustomEvent('bytequay:pr-attention-updated', { detail }));
+  const push = (detail?: PullRequestDto[]) => window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', { detail }));
   function Workspace() {
     useWorkspaceAttention('ws-1', 'octo/app', { items: [], tasks: [], readStartedAt: {}, activity: {}, refresh: noOp });
     return null;

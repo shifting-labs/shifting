@@ -316,12 +316,12 @@ class TestAgendaReader
                 // A re-review waits from the push after the user's review, or from a re-request after it, whichever is newer.
                 .containsEntry("pr:owner/repository#31379", Optional.of(NOW.minus(Duration.ofDays(6))))
                 .containsEntry("pr:owner/repository#31380", Optional.of(NOW.minus(Duration.ofDays(2))))
-                // A mention waits from the newest activity by someone else, not from when ByteQuay last noticed the change.
+                // A mention waits from the newest activity by someone else, not from when Shifting last noticed the change.
                 .containsEntry("pr:owner/repository#31381", Optional.of(NOW.minus(Duration.ofHours(5))))
                 .hasSize(5);
     }
 
-    /** A pull request asking the user, last changed an hour ago, seen by ByteQuay a minute ago, pushed 6 days ago and opened 10 days ago. */
+    /** A pull request asking the user, last changed an hour ago, seen by Shifting a minute ago, pushed 6 days ago and opened 10 days ago. */
     private static PullRequest asking(int number, List<String> requested, Instant reviewedAt, Instant reviewRequestedAt)
     {
         return new PullRequest(number, "owner/repository", number, "PR " + number, "marlo-t", "https://github.com/owner/repository/pull/" + number, NOW.minus(Duration.ofDays(10)),

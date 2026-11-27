@@ -170,7 +170,7 @@ export function settingsLocationFromRoute(hash: string): { section: SettingsSect
 }
 
 /** Which page settings reopens on. Personal, this Mac, not worth a backend row. */
-const LAST_SECTION_KEY = 'bytequay.settings.section';
+const LAST_SECTION_KEY = 'shifting.settings.section';
 
 export function readLastSection(): SettingsSection {
   try {

@@ -86,7 +86,7 @@ const errorText = () => document.querySelector('.setw-page [role="alert"]')?.tex
 const DASHBOARD = 'http://127.0.0.1:42311/';
 
 export async function run(): Promise<{ name: string; error?: string }[]> {
-  window.localStorage.removeItem('bytequay.lab-link');
+  window.localStorage.removeItem('shifting.lab-link');
   const opened: string[] = [];
   let launches = 0;
   let failNext = false;
@@ -129,7 +129,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       const spinner = openButton()?.querySelector('.bq-spinner');
       assert(spinner !== null && spinner !== undefined && getComputedStyle(spinner).animationName === 'bq-spin', 'Opening has an animated indicator');
       const status = document.querySelector('.setw-page [role="status"]')?.textContent ?? '';
-      assert(status.includes('Analyzing local logs') && status.includes('may take a few minutes') && status.includes('keep using ByteQuay'), 'The live status explains the work, wait, and background behavior');
+      assert(status.includes('Analyzing local logs') && status.includes('may take a few minutes') && status.includes('keep using Shifting'), 'The live status explains the work, wait, and background behavior');
       assert(opened.length === 0, 'No web page opens before the dashboard is ready');
       await finishOpening();
       assert(document.querySelector('.setw-page [role="status"]') === null && openButton()?.querySelector('.bq-spinner') === null, 'Readiness clears the loading indicator and status');
@@ -188,7 +188,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       toggle()?.click();
       await until(() => labItem() === null, 'The Lab item goes away');
       assert(openButton()?.textContent?.trim() === 'Open Lab' && openButton()?.disabled === false, 'Open Lab remains available');
-      assert(JSON.stringify(JSON.parse(window.localStorage.getItem('bytequay.lab-link') ?? '{}')) === '{"enabled":false}', 'Only shortcut visibility is saved');
+      assert(JSON.stringify(JSON.parse(window.localStorage.getItem('shifting.lab-link') ?? '{}')) === '{"enabled":false}', 'Only shortcut visibility is saved');
     });
 
     await step('A task from the dashboard fills its repository\'s task box and waits there to be sent', async () => {
@@ -197,16 +197,16 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       window.location.hash = '#/recent';
       await until(() => document.querySelector('[aria-label="Recent"][aria-current="page"]') !== null, 'The app is on Recent');
       assert(desktop.labTask !== undefined, 'The app listens for the dashboard\'s tasks');
-      desktop.labTask({ repository: 'bytequay/bytequay', text: brief });
-      await until(() => errorText().includes('Add bytequay/bytequay as a watched repository'), 'Without that repository, Lab Settings says what to add');
+      desktop.labTask({ repository: 'shifting/shifting', text: brief });
+      await until(() => errorText().includes('Add shifting/shifting as a watched repository'), 'Without that repository, Lab Settings says what to add');
       assert(window.location.hash === settingsRoute('lab'), 'The missing repository is explained in Lab Settings');
 
-      desktop.workspaces.push(workspaceFixture({ id: 'bytequay', name: 'bytequay', monitoredOwner: 'ByteQuay', monitoredRepo: 'ByteQuay' }));
-      desktop.labTask({ repository: 'bytequay/bytequay', text: brief });
+      desktop.workspaces.push(workspaceFixture({ id: 'shifting', name: 'shifting', monitoredOwner: 'Shifting', monitoredRepo: 'Shifting' }));
+      desktop.labTask({ repository: 'shifting/shifting', text: brief });
       await until(() => box()?.value === brief, 'The task box of the repository that watches it holds the brief as it was');
-      assert(window.location.hash === workspaceRoute('bytequay', 'tasks'), 'The task box is that repository\'s Tasks');
+      assert(window.location.hash === workspaceRoute('shifting', 'tasks'), 'The task box is that repository\'s Tasks');
       const later = `${brief}\n\nA second look`;
-      desktop.labTask({ repository: 'bytequay/bytequay', text: later });
+      desktop.labTask({ repository: 'shifting/shifting', text: later });
       await until(() => box()?.value === later, 'A task box already on screen takes the next brief');
       assert(!desktop.preview.commands.some(command => command.name === 'createAgentTask'), 'Nothing is sent until the user sends it');
       window.location.hash = settingsRoute('lab');
@@ -217,6 +217,6 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
   }
   finally {
     stop();
-    window.localStorage.removeItem('bytequay.lab-link');
+    window.localStorage.removeItem('shifting.lab-link');
   }
 }

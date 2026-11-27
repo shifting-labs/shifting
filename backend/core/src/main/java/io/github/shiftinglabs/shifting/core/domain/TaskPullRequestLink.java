@@ -20,7 +20,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
-/** A pull request the user linked to a task by hand; it lives only in ByteQuay and is never written to GitHub. */
+/** A pull request the user linked to a task by hand; it lives only in Shifting and is never written to GitHub. */
 public record TaskPullRequestLink(String taskId, String repo, int number, Instant linkedAt)
 {
     public TaskPullRequestLink

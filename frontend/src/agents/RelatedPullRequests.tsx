@@ -119,7 +119,7 @@ export function RelatedPrList({ items, current, ownRepo, onPick, onLink, onUnlin
               <span className="rel-row__gap" />
               {item.pullRequest !== null ? <PrStateChip state={item.pullRequest.state} draft={item.pullRequest.draft} />
                 : live && <span className="rel-row__live"><i aria-hidden="true" />{item.task?.state === 'NEEDS_YOU' ? 'Needs you' : 'Running'}</span>}
-              {item.relation === 'LINKED' && onUnlink !== undefined && <button type="button" className="rel-unlink" title="Unlink from this task (ByteQuay only)"
+              {item.relation === 'LINKED' && onUnlink !== undefined && <button type="button" className="rel-unlink" title="Unlink from this task (Shifting only)"
                 aria-label={`Unlink #${item.pullRequest?.number ?? ''}`} onClick={event => { event.stopPropagation(); onUnlink(item); }}><X aria-hidden="true" /></button>}
             </div>
             <div className="rel-row__line">
@@ -200,7 +200,7 @@ export function parsePullRequestRef(text: string): { repo: string; number: numbe
   return match === null || Number(match[3]) <= 0 ? null : { repo: `${match[1]}/${match[2]}`, number: Number(match[3]) };
 }
 
-/** Links a pull request to the task by hand; kept in ByteQuay only. */
+/** Links a pull request to the task by hand; kept in Shifting only. */
 function LinkPrInput({ items, onLink }: { items: RelatedPullRequestDto[]; onLink: (repo: string, number: number) => Promise<void> }): React.JSX.Element {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');

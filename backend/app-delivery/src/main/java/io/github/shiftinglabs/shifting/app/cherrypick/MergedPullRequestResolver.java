@@ -99,7 +99,7 @@ public class MergedPullRequestResolver
         context.sourceRepositoryId(sourceRemote).ifPresent(id -> requireEvidence(id == merged.repositoryId(), "The source repository ID changed"));
 
         // Private refs keep simultaneous resolutions independent, without sharing FETCH_HEAD or moving workspace branches.
-        String prefix = "refs/bytequay/merged-pr/" + UUID.randomUUID();
+        String prefix = "refs/shifting/merged-pr/" + UUID.randomUUID();
         try {
             String branch = merged.identity().baseBranch();
             requireEvidence(git.run(repository, "check-ref-format", "refs/heads/" + branch).successful(), "The pull-request base branch is invalid");

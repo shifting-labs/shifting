@@ -66,10 +66,10 @@ class TestRecords(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.path = Path(directory.name) / "bytequay with a space.db"
+        self.path = Path(directory.name) / "shifting with a space.db"
 
     def test_one_record_for_every_started_turn_under_its_task_and_turn_id(self):
-        database(self.path, tasks=[("aaaa", "codex", "owner", "repository"), ("bbbb", "claude-account-68c1ba6e-4573", "bytequay", "bytequay")], turns=[
+        database(self.path, tasks=[("aaaa", "codex", "owner", "repository"), ("bbbb", "claude-account-68c1ba6e-4573", "shifting", "shifting")], turns=[
             ("aaaa", "t1", "2026-01-01T00:00:00.500004Z", 600_000, None, "gpt-6-astra", "max", "COMPLETED", 1000, 900, 50, None, 12, 1),
             ("bbbb", "t1", "2026-01-02T08:00:00+08:00", 90_500, "opus-actual", "opus", "Extra", "INTERRUPTED", 2000, 0, 80, 1.25, None, None),
             ("gone", "t7", "2026-01-03T00:00:00Z", None, "", None, None, None, 500, 400, 30, None, None, None),
@@ -171,7 +171,7 @@ class TestRecords(unittest.TestCase):
             self.assertEqual(records.read(self.path), {})
         (address,), options = opened.call_args
         self.assertEqual((address.startswith("file:"), address.endswith("?mode=ro"), options["uri"]), (True, True, True))
-        self.assertIn("bytequay%20with%20a%20space.db", address)
+        self.assertIn("shifting%20with%20a%20space.db", address)
         with self.assertRaises(sqlite3.OperationalError):
             sqlite3.connect(address, uri=True).execute("DELETE FROM agent_turn")
 

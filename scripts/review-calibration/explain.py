@@ -1,6 +1,6 @@
 """Why the numbers of the lab report moved. A total such as agent time or cost is what every model and effort gave, added
 up, so the report names the ones that moved it most with their turns, and says when the turns ran with other models and
-efforts than in the days before. Then what changed in ByteQuay itself on those days: the setups that first ran, and the
+efforts than in the days before. Then what changed in Shifting itself on those days: the setups that first ran, and the
 commits that reached the agent code."""
 
 from __future__ import annotations
@@ -14,8 +14,8 @@ import pandas
 import activity
 import charts
 
-ROOT = Path(__file__).resolve().parents[2]  # ByteQuay's repository, which the lab lives in
-# Where a commit to the agent code landed, by the folders and files of ByteQuay that make up each part. The agent SDK's
+ROOT = Path(__file__).resolve().parents[2]  # Shifting's repository, which the lab lives in
+# Where a commit to the agent code landed, by the folders and files of Shifting that make up each part. The agent SDK's
 # folders, backend/shifting-codej-cli among them, now live in the SDK's own repository; they stay for the commits before.
 AREAS = {
     "instructions and context": ("backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/ProviderInstructions.java",
@@ -110,7 +110,7 @@ def why(shown_before, shown, before, now, facts, written):
 
 
 def commits(first, last, zone=None, root=ROOT):
-    """The commits that reached ByteQuay's agent code from the start of `first` to the end of `last`, in the reader's own
+    """The commits that reached Shifting's agent code from the start of `first` to the end of `last`, in the reader's own
     time zone, as (time, subject, paths), the latest first. None when git cannot say."""
     zone = zone or datetime.now().astimezone().tzinfo
     start, end = (datetime.combine(day, time.min, zone) for day in (first, last + timedelta(days=1)))
@@ -134,7 +134,7 @@ def area(path):
 
 
 def changed(turns, first, last, found):
-    """The lines of "what changed in ByteQuay": the setups that first ran from `first` to `last`, each with the half of its
+    """The lines of "what changed in Shifting": the setups that first ran from `first` to `last`, each with the half of its
     name no earlier setup had, and the commits that reached the agent code, by where they landed. `turns` is every saved
     turn and `found` is what `commits` gave, or None when the commits were not read."""
     named, lines = turns[turns["setup"].notna()], []

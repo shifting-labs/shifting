@@ -154,7 +154,7 @@ for (let run = 0; run < runs; run++) {
     await writeFile(script, `
       const { app, BrowserWindow, WebContentsView, protocol, net, ipcMain } = require('electron');
       const { join } = require('node:path'); const { pathToFileURL } = require('node:url');
-      protocol.registerSchemesAsPrivileged([{ scheme: 'bytequay-ide', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, codeCache: true } }]);
+      protocol.registerSchemesAsPrivileged([{ scheme: 'shifting-ide', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, codeCache: true } }]);
       app.setPath('userData', ${JSON.stringify(join(trial, 'electron-profile'))});
       const deadline = setTimeout(() => { console.error('Benchmark timed out'); app.exit(2); }, 240000);
       app.whenReady().then(async () => {
@@ -163,11 +163,11 @@ for (let run = 0; run < runs; run++) {
         view.setBounds({ x: 0, y: 0, width: 1000, height: 700 }); owner.contentView.addChildView(view);
         const contents = view.webContents;
         contents.on('console-message', event => console.error(event.message));
-        contents.session.protocol.handle('bytequay-ide', request => net.fetch(pathToFileURL(join(${JSON.stringify(dist)}, decodeURIComponent(new URL(request.url).pathname))).href));
+        contents.session.protocol.handle('shifting-ide', request => net.fetch(pathToFileURL(join(${JSON.stringify(dist)}, decodeURIComponent(new URL(request.url).pathname))).href));
         contents.session.protocol.handle('https', request => {
           const url = new URL(request.url); let path;
           try { path = require('node:fs').realpathSync(decodeURIComponent(url.pathname)); } catch { return new Response('Not found', { status: 404 }); }
-          return url.hostname === 'ide-assets.bytequay.invalid' && path.startsWith(${JSON.stringify(bundle + '/')}) ? net.fetch(pathToFileURL(path).href) : new Response('Forbidden', { status: 403 });
+          return url.hostname === 'ide-assets.shifting.invalid' && path.startsWith(${JSON.stringify(bundle + '/')}) ? net.fetch(pathToFileURL(path).href) : new Response('Forbidden', { status: 403 });
         });
         ipcMain.handle('benchmark.phase', (_event, phase) => process.stdout.write('PHASE:' + phase + '\\n'));
         ipcMain.handle('benchmark.integration', () => ${integration});
@@ -179,7 +179,7 @@ for (let run = 0; run < runs; run++) {
           return { ...execution, status: result.failed ? 'FAILED' : 'SUCCEEDED', treeUnverified: false };
         });
         try {
-          await contents.loadURL('bytequay-ide://app/index.html');
+          await contents.loadURL('shifting-ide://app/index.html');
           const result = await contents.executeJavaScript('window.result');
           if (${integration}) {
             try { require('node:fs').writeFileSync(${JSON.stringify(join(resultsDirectory, 'editor.png'))}, (await contents.capturePage()).toPNG()); }

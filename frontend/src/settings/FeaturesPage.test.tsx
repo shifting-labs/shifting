@@ -55,7 +55,7 @@ describe('Voice card', () => {
     ['unavailable', 'This Mac can’t run on-device dictation.', null],
     ['language-unsupported', 'Dictation doesn’t support Chinese (China mainland) yet.', null],
     ['no-microphone', 'No microphone found. Connect one, then check again.', 'Check again'],
-    ['microphone-denied', 'ByteQuay can’t use the microphone.', 'Open Privacy settings'],
+    ['microphone-denied', 'Shifting can’t use the microphone.', 'Open Privacy settings'],
     ['needs-model', 'Chinese (China mainland) speech model needed.', 'Download'],
     ['needs-translation', 'Chinese (China mainland) to English translation needed.', 'Download'],
   ] as const)('says what %s needs', (state, text, action) => {

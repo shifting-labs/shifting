@@ -90,7 +90,7 @@ describe('previewMarkdown', () => {
 
 it('positions reference cards, follows changed links, and refreshes reopened previews in Chromium', async () => {
   await runBrowserFixture({
-    prefix: 'bytequay-reference-card-',
+    prefix: 'shifting-reference-card-',
     entry: 'src/fixtures/referenceCardBrowser.tsx',
     global: 'ReferenceCardTests',
     styles: true,

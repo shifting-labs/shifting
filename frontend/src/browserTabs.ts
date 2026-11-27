@@ -133,7 +133,7 @@ export class BrowserTabs {
   private surface: { id: string; bounds: Rectangle; allowFocusRestore: boolean } | null = null;
   private attached: WebContentsView | null = null;
 
-  /** `claim` takes a link a page opens before any tab does, for links that act in ByteQuay rather than load a page. */
+  /** `claim` takes a link a page opens before any tab does, for links that act in Shifting rather than load a page. */
   constructor(private readonly window: () => BrowserWindow | null, private readonly storagePath: () => string, private readonly onPresent: () => void = () => {},
     private readonly claim: (url: string) => boolean = () => false, private readonly changed: (state: InAppBrowserState) => void = () => {}) {}
 

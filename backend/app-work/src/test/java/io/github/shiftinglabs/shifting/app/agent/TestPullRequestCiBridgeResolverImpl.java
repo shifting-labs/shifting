@@ -139,7 +139,7 @@ class TestPullRequestCiBridgeResolverImpl
             rawLogs, ciRuns, mock(AgentTurnStore.class), mock(ObjectProvider.class), assignments);
     private final TaskId taskId = TaskId.random();
     private final TaskWorktree worktree = new TaskWorktree(taskId, "workspace", RepositoryIdentity.valueOf(FORK.fullName()),
-            Path.of("/tmp", taskId.toString()), "bytequay/task/" + taskId, BASE);
+            Path.of("/tmp", taskId.toString()), "shifting/task/" + taskId, BASE);
     private final AgentTask task = created(taskId, true, "Fix sample validation", TitleSource.USER, AgentLaneId.CODEX_CLI,
             worktree, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
     private final CiHeadSnapshot failing = snapshot(PR, HEAD, 1, "check-commit-messages", "failure");

@@ -430,14 +430,14 @@ async function needsYou() {
   assert(document.querySelectorAll('.cir-needs .item-row').length === 1, 'Undo must bring the row back');
   const reads = f.workspaceReads;
   const activityReads = f.queries.length;
-  window.dispatchEvent(new CustomEvent('bytequay:pr-attention-updated', { detail: [alicePr()] }));
+  window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', { detail: [alicePr()] }));
   await settled();
   assert(f.workspaceReads > reads, 'Attention updates must reread watched issue snapshots as well as PR rows');
   assert(f.queries.length > activityReads && f.refreshes === 0, 'The automatic attention broadcast must reread cached Circle activity without starting another remote refresh');
   f.watchWorkspace();
-  window.dispatchEvent(new CustomEvent('bytequay:pr-attention-updated', { detail: [alicePr()] }));
+  window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', { detail: [alicePr()] }));
   await settled();
-  window.dispatchEvent(new CustomEvent('bytequay:pr-attention-updated', { detail: [alicePr()] }));
+  window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', { detail: [alicePr()] }));
   await settled();
   assert(f.issueEtags.join() === ',issues-1', 'A later attention update must send the issue snapshot’s ETag, so an unchanged workspace answers without its issues');
 }

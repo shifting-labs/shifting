@@ -361,7 +361,7 @@ public class ContextSpecCheckService
     }
 
     /**
-     * Records one reproduction. A confirmed or refuted result names the test file and the command that ran it in this turn; ByteQuay
+     * Records one reproduction. A confirmed or refuted result names the test file and the command that ran it in this turn; Shifting
      * takes that command's exit code and output from the provider's events. A confirmed gap's issue draft is composed from them.
      */
     public Candidate saveResult(ContextBuild build, TurnId turn, Result result)
@@ -632,7 +632,7 @@ public class ContextSpecCheckService
     /** A search result a candidate may cite as its duplicate. */
     public record Report(int number, String title, String state, String kind, String url, List<String> labels, String excerpt) {}
 
-    /** One candidate as the planning turn found it; ByteQuay derives its type from the predicted outcome. */
+    /** One candidate as the planning turn found it; Shifting derives its type from the predicted outcome. */
     public record Found(ContextSpecCheck.Predicted predicted, String title, String rule, String specUrl, List<String> code, String reasoning, int severity,
             Optional<Integer> duplicate) {}
 

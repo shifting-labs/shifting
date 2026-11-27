@@ -1,5 +1,5 @@
 {
-  "purpose": "Original continuous animal footage for ByteQuay focus breaks. This is an asset production brief, not a runtime configuration.",
+  "purpose": "Original continuous animal footage for Shifting focus breaks. This is an asset production brief, not a runtime configuration.",
   "completion": "The user supplied the orange cat entrance/rest and wake-up/leave clips. Transparent WebM playback includes the breathing loop and natural exit.",
   "generationTool": "Built-in image_gen created the reference PNGs and closed-eyelid reference crop. The user generated the orange cat source videos externally; Runway removed their backgrounds and upscaled them.",
   "videoProvider": "Runway removed the background and upscaled the user-supplied orange cat footage. Local processing refines its alpha edge, repairs missing walking fur and pre-renders a stable breathing loop. A generated still supplies only the closed eyelids, composited into the existing footage.",
@@ -26,7 +26,7 @@
       "id": "chubby-cat",
       "reference": "chubby-cat-reference.png",
       "referenceSource": "chubby-cat-walk.png",
-      "referencePrompt": "Use case: photorealistic-natural. Asset type: a single high-resolution character reference and first frame for an original continuous animal video in the ByteQuay break screen. The attached sprite sheet is ONLY a character identity reference. Create ONE SINGLE full-body fat orange tabby cat, not a grid, not multiple cats. Preserve the reference character: very round plush body, short sturdy legs, thick ginger tabby stripes, broad round face, amber eyes, white muzzle and small white paws, thick gently raised tail. It must look like a real photographic animal with detailed individual fur and convincing anatomy, not a toy or illustration. Pose: standing naturally on all four paws, body facing LEFT in side view with face gently angled toward the viewer, relaxed alert expression. Full body including all paws, both ears, whiskers and entire tail inside frame. Square canvas, cat centered horizontally, virtual ground at 86% image height, occupy approximately 75% canvas width, generous transparent space above to support later pose changes. Soft neutral studio illumination from upper left, no dramatic rim light, no cast backdrop, no accessories, no collar, no text or logos. Background genuinely transparent with clean fine fur edges and no white halo or colored fringe. This is a clean single character reference for later video generation, not an animation or sprite sheet.",
+      "referencePrompt": "Use case: photorealistic-natural. Asset type: a single high-resolution character reference and first frame for an original continuous animal video in the Shifting break screen. The attached sprite sheet is ONLY a character identity reference. Create ONE SINGLE full-body fat orange tabby cat, not a grid, not multiple cats. Preserve the reference character: very round plush body, short sturdy legs, thick ginger tabby stripes, broad round face, amber eyes, white muzzle and small white paws, thick gently raised tail. It must look like a real photographic animal with detailed individual fur and convincing anatomy, not a toy or illustration. Pose: standing naturally on all four paws, body facing LEFT in side view with face gently angled toward the viewer, relaxed alert expression. Full body including all paws, both ears, whiskers and entire tail inside frame. Square canvas, cat centered horizontally, virtual ground at 86% image height, occupy approximately 75% canvas width, generous transparent space above to support later pose changes. Soft neutral studio illumination from upper left, no dramatic rim light, no cast backdrop, no accessories, no collar, no text or logos. Background genuinely transparent with clean fine fur edges and no white halo or colored fringe. This is a clean single character reference for later video generation, not an animation or sprite sheet.",
       "clips": [
         {
           "output": "chubby-cat-walk.webm",
@@ -73,7 +73,7 @@
     "Verify true alpha by decoding pixels and compositing in Electron over light and dark backgrounds.",
     "Measure actual playback frames and dropped frames in the packaged Electron version, not just container metadata.",
     "Exercise delayed playback, rejection, errors, reduced motion, visibility changes and unmount cleanup.",
-    "Confirm ByteQuay stays usable during entrance and locks only after actual arrival.",
+    "Confirm Shifting stays usable during entrance and locks only after actual arrival.",
     "Run repository-required frontend verification after the replacement is integrated."
   ],
   "catDelivery": {

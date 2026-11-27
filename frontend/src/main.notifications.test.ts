@@ -109,7 +109,7 @@ beforeEach(() => {
   desktop.show.mockReset();
   desktop.send.mockClear();
   desktop.openExternal.mockClear();
-  desktop.userData = fs.mkdtempSync(path.join(os.tmpdir(), 'bytequay-notifications-test-'));
+  desktop.userData = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-notifications-test-'));
   vi.stubGlobal('MAIN_WINDOW_VITE_DEV_SERVER_URL', 'http://127.0.0.1:5173');
   vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/prs/attention') ? prs : {}))));
   vi.spyOn(console, 'warn').mockImplementation(() => {});

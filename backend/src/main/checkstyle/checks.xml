@@ -87,7 +87,7 @@
     <module name="TreeWalker">
         <module name="SuppressWarningsHolder" />
 
-        <!-- ByteQuay uses only codej's public API; its jar also carries Guava and Jackson relocated under internal. -->
+        <!-- Shifting uses only codej's public API; its jar also carries Guava and Jackson relocated under internal. -->
         <module name="IllegalImport">
             <property name="illegalPkgs" value="io.github.shiftinglabs.codej.cli, io.github.shiftinglabs.codej.sdk.impl, io.github.shiftinglabs.codej.internal"/>
         </module>

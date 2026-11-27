@@ -16,7 +16,7 @@ import { expect, it } from 'vitest';
 import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
 
 it('refreshes opened PR groups without overlap or hidden-window polling', async () => {
-  const result = await runBrowserFixture<string>({ prefix: 'bytequay-pr-poll-',
+  const result = await runBrowserFixture<string>({ prefix: 'shifting-pr-poll-',
     entry: 'src/pulls/fixtures/pullRequestDetailBrowser.tsx', global: 'PullDetailTests' });
   expect(result).toContain('no overlap');
 }, deadline(30_000));

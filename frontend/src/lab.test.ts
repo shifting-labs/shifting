@@ -29,11 +29,11 @@ it('opens a task from the dashboard in the workspace that watches its repository
   vi.stubGlobal('window', { location, bridge: {
     onLabTask: (callback: (task: LabTask) => void) => { deliver = callback; return stop; },
     listWorkspaces: async () => [workspaceFixture({ id: 'repository', monitoredOwner: 'owner', monitoredRepo: 'repository' }),
-      workspaceFixture({ id: 'bytequay', monitoredOwner: 'ByteQuay', monitoredRepo: 'ByteQuay' })],
+      workspaceFixture({ id: 'shifting', monitoredOwner: 'Shifting', monitoredRepo: 'Shifting' })],
   } });
   const unsubscribe = listenForLabTasks();
-  deliver({ repository: 'bytequay/bytequay', text: 'Shorten it' });
-  await vi.waitFor(() => expect(started).toHaveBeenCalledWith({ workspaceId: 'bytequay', draft: 'Shorten it' }));
+  deliver({ repository: 'shifting/shifting', text: 'Shorten it' });
+  await vi.waitFor(() => expect(started).toHaveBeenCalledWith({ workspaceId: 'shifting', draft: 'Shorten it' }));
   deliver({ repository: 'apache/iceberg', text: 'Shorten it' });
   await vi.waitFor(() => expect(location.hash).toBe(settingsRoute('lab')));
   expect(started).toHaveBeenCalledOnce();

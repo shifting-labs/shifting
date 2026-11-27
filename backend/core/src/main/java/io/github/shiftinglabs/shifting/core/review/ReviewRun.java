@@ -31,8 +31,8 @@ import static java.util.Objects.requireNonNull;
  * One attempt to review one frozen head. The diff is frozen with the run so anchors and snapshots keep
  * resolving after the pull request cache moves on.
  *
- * @param turnIds the review-request turns ByteQuay started for this run, in order; the transcript
- *        labels their input as ByteQuay's, not the user's
+ * @param turnIds the review-request turns Shifting started for this run, in order; the transcript
+ *        labels their input as Shifting's, not the user's
  * @param operations replay results by assignment, tool and operation key, committed with the write they name
  * @param evidence retained source excerpts by reference
  * @param checks the checker's verdicts on candidates, one per candidate, given while the investigation runs

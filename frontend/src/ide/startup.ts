@@ -19,14 +19,14 @@ type WorkbenchStartup = { runtime: IdeRuntime; connection: IdeConnection };
 
 declare global {
   interface Window {
-    bytequayWorkbenchStartup?: Promise<WorkbenchStartup>;
+    shiftingWorkbenchStartup?: Promise<WorkbenchStartup>;
   }
 }
 
 export function startWorkbench(connection: IdeConnection): Promise<WorkbenchStartup> {
   // Native services live for the page, including React remounts and development module refreshes.
   // Keep failures too: partially initialized services cannot safely be initialized again in this page.
-  return window.bytequayWorkbenchStartup ??= startRuntime(connection, document.body).then(runtime => {
+  return window.shiftingWorkbenchStartup ??= startRuntime(connection, document.body).then(runtime => {
     installSemanticQueries(runtime.workspace);
     return { runtime, connection };
   });

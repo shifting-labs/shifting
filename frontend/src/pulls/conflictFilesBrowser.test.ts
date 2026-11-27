@@ -16,7 +16,7 @@ import { expect, it } from 'vitest';
 import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
 
 it('lists conflict paths in the merge box as plain text and retries errors', async () => {
-  const result = await runBrowserFixture<string>({ prefix: 'bytequay-conflict-files-',
+  const result = await runBrowserFixture<string>({ prefix: 'shifting-conflict-files-',
     entry: 'src/pulls/fixtures/conflictFilesBrowser.tsx', global: 'ConflictFilesTests', styles: true, width: 480 });
   expect(result).toBe('Conflict files stay plain, narrow and retryable');
 }, deadline(30_000));

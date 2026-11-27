@@ -16,7 +16,7 @@ import { deadline, runBrowserFixture } from '../fixtures/browserFixture';
 
 it('keeps large artifact histories bounded while preserving sends and current approval authority across pages', async () => {
   expect(await runBrowserFixture<boolean>({
-    prefix: 'bytequay-artifact-history-', entry: 'src/artifacts/fixtures/historyBrowser.tsx', global: 'ArtifactHistoryTests',
+    prefix: 'shifting-artifact-history-', entry: 'src/artifacts/fixtures/historyBrowser.tsx', global: 'ArtifactHistoryTests',
     styles: true, width: 1000, height: 700,
   })).toBe(true);
 }, deadline(30_000));

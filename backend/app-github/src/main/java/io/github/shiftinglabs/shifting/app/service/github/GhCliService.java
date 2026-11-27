@@ -81,7 +81,7 @@ public class GhCliService
         return HostingProvider.GITHUB;
     }
 
-    /** ByteQuay does not drive {@code gh auth login}; connecting needs a {@code gh} that is already signed in to github.com. */
+    /** Shifting does not drive {@code gh auth login}; connecting needs a {@code gh} that is already signed in to github.com. */
     @Override
     public void login(HostingServer server)
     {
@@ -109,7 +109,7 @@ public class GhCliService
     {
         return readToken(findBinary().orElseThrow(() -> new ResponseStatusException(
                 HttpStatusCode.valueOf(503),
-                "The GitHub CLI (gh) isn't installed, or isn't in a location ByteQuay looks in "
+                "The GitHub CLI (gh) isn't installed, or isn't in a location Shifting looks in "
                         + "(/opt/homebrew/bin, /usr/local/bin, or PATH).")));
     }
 

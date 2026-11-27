@@ -44,7 +44,7 @@ public final class ShiftingApplication
         LauncherExitWatch.watchLauncher();
         // Create the app data directory before Spring Boot initialises SQLite.
         Path home = Path.of(System.getProperty("user.home"), "Library", "Application Support");
-        Path dbDir = home.resolve("ByteQuay");
+        Path dbDir = home.resolve("Shifting");
         Files.createDirectories(dbDir);
         log.debug("Database directory ready: {}", dbDir);
         // The previous backend drains requests for at most spring.lifecycle.timeout-per-shutdown-phase after a quit.
@@ -52,7 +52,7 @@ public final class ShiftingApplication
             System.exit(1);
             return;
         }
-        if (Boolean.getBoolean("bytequay.dev.reset-data")) {
+        if (Boolean.getBoolean("shifting.dev.reset-data")) {
             backUpDatabases(dbDir);
         }
         SpringApplication application = new SpringApplication(ShiftingApplication.class);
@@ -65,7 +65,7 @@ public final class ShiftingApplication
             throws IOException
     {
         List<Path> files = new ArrayList<>();
-        try (var databases = Files.newDirectoryStream(directory, "bytequay-*.db*")) {
+        try (var databases = Files.newDirectoryStream(directory, "shifting-*.db*")) {
             databases.forEach(files::add);
         }
         if (files.isEmpty()) {

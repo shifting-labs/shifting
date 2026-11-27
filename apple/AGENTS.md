@@ -1,6 +1,6 @@
-# ByteQuay Apple development contract
+# Shifting Apple development contract
 
-Read the repository's `ByteQuay.md`, `CONTRIBUTING.md`, and `AGENTS.md` first.
+Read the repository's `Shifting.md`, `CONTRIBUTING.md`, and `AGENTS.md` first.
 The product and trust boundaries in `docs/design.md` and `docs/architecture.md`
 also apply here.
 
@@ -15,7 +15,7 @@ legacy MVVM code. Follow the new-code guidance. Its
 uses SwiftFormat with two-space indentation.
 
 This is a reference for conventions, not an upstream code dependency. Write
-ByteQuay's implementation independently. Do not copy its application code,
+Shifting's implementation independently. Do not copy its application code,
 assets, dependencies, or project configuration.
 
 ## Swift and SwiftUI
@@ -38,7 +38,7 @@ assets, dependencies, or project configuration.
   accessibility labels. Preview meaningful empty, loaded, error, offline,
   dark-mode, and large-text states using deterministic sample data.
 
-## ByteQuay boundaries
+## Shifting boundaries
 
 - Keep the iPhone app and native Mac transport as separate targets. Share only
   their real common contracts and sync behavior in local Swift packages.
@@ -83,6 +83,6 @@ assets, dependencies, or project configuration.
   package tests do not establish that the iOS app builds or CloudKit works.
 - Keep production success states separate from preview fixtures. Unimplemented
   actions must not report successful pairing, sync, or remote execution.
-- Keep changes focused and preserve ByteQuay's existing desktop checks. Do not
+- Keep changes focused and preserve Shifting's existing desktop checks. Do not
   introduce additional architecture or libraries merely because Ice Cubes uses
   them. Keep implementation plans out of `docs/`.

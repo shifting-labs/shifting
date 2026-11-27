@@ -47,7 +47,7 @@ export default function ReviewComposer({
   ariaLabel: string;
   primaryLabel: string;
   sendingLabel?: string;
-  /** Where the text will be posted, when it leaves ByteQuay; private when absent, and empty when the page already says where. */
+  /** Where the text will be posted, when it leaves Shifting; private when absent, and empty when the page already says where. */
   outgoing?: string | null;
   suggestion?: SuggestionBase;
   busy?: boolean;

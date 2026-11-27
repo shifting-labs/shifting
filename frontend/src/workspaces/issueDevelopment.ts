@@ -16,7 +16,7 @@ import { setCached } from '../dataCache';
 import type { RepositoryIssueSnapshotDto } from '../types';
 
 export type DevelopmentIssue = RepositoryIssueSnapshotDto['issues'][number];
-export const ISSUE_DEVELOPMENT_CHANGED = 'bytequay:issue-development-changed';
+export const ISSUE_DEVELOPMENT_CHANGED = 'shifting:issue-development-changed';
 
 export function notifyIssueDevelopmentChanged(issueId?: number): void {
   // Clear before navigation so Home cannot seed an already-started suggestion.

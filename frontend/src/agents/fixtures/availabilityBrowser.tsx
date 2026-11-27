@@ -48,11 +48,11 @@ async function readinessAndScope() {
     await settle();
     assert(probes === 1 && host.querySelector('button') === null, 'Missing CLI must hide new actions after one startup check');
     settings = { ...settings, providers: [{ ...settings.providers[0], readiness: 'READY' }] };
-    window.dispatchEvent(new Event('bytequay:models-changed'));
+    window.dispatchEvent(new Event('shifting:models-changed'));
     await settle();
     assert(host.querySelectorAll('button').length === 2, 'Saving a usable agent must unlock global and workspace actions');
     settings = { ...settings, providers: [{ ...settings.providers[0], workspaceId: 'work' }] };
-    window.dispatchEvent(new Event('bytequay:models-changed'));
+    window.dispatchEvent(new Event('shifting:models-changed'));
     await settle();
     assert(host.querySelector('[data-scope="global"] button') === null && host.querySelector('[data-scope="work"] button') !== null,
       'Repository-only accounts must not unlock global features');
@@ -93,7 +93,7 @@ async function workspaceComposers() {
 
     settings = { ...settings, providers: [{ id: 'codex', label: 'Codex', readiness: 'READY', diagnostic: '', selectedModel: 'sol', selectedEffort: '',
       capabilities: { ...NO_AGENT_CAPABILITIES, permissionPolicies: ['AUTO'] }, models: [{ id: 'sol', name: 'Sol', description: '', efforts: [] }] }] };
-    window.dispatchEvent(new Event('bytequay:models-changed'));
+    window.dispatchEvent(new Event('shifting:models-changed'));
     await settle();
     assert(host.querySelectorAll('textarea[aria-label="Describe a task"]').length === 2 && notices().length === 0,
       'Both composers appear once the workspace has a usable agent');

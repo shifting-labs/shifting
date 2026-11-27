@@ -87,7 +87,7 @@ import static io.github.shiftinglabs.shifting.core.domain.RuleRun.Verdict.PENDIN
 import static java.util.Objects.requireNonNull;
 
 /**
- * Keeps the records of rules, with no model: every minute it reads the events rules start from out of what ByteQuay already synced and
+ * Keeps the records of rules, with no model: every minute it reads the events rules start from out of what Shifting already synced and
  * adds a run for each event a rule matches. In Observe the run is agreed once the user does what the rule agrees with; in Suggest the rule
  * does the work itself, through {@link RuleWork}, and the run takes what the user then did with it. Either is disagreed when the rule's
  * time passes first. A rule that would start a review or a task only observes where the user is growing, whatever its level, and its run
@@ -130,7 +130,7 @@ public class RuleObserver
     private final AtomicBoolean checking = new AtomicBoolean();
     private final Set<String> misses = ConcurrentHashMap.newKeySet();
     // ponytail: nothing stores when a pull request fell behind or an issue was assigned, so those count only when seen starting: each
-    // check keeps what was so, and the first check after a start only learns it. One that starts while ByteQuay is closed is missed.
+    // check keeps what was so, and the first check after a start only learns it. One that starts while Shifting is closed is missed.
     private final Map<RuleDefinition.Event, Set<String>> before = new EnumMap<>(RuleDefinition.Event.class);
 
     public RuleObserver(AgentRuleService rules, RuleRunStore runs, RuleWork work, PullRequestStore pullRequests, PrDiffStore diffs, WorkspaceStore workspaces,
@@ -276,7 +276,7 @@ public class RuleObserver
                 }
                 if (run.starting()) {
                     if (!work.starting(run)) {
-                        runs.save(run.skip("ByteQuay stopped before the work started"));
+                        runs.save(run.skip("Shifting stopped before the work started"));
                     }
                     continue;
                 }
@@ -461,7 +461,7 @@ public class RuleObserver
         return wanted.isEmpty() || value.filter(found -> wanted.stream().anyMatch(found::equalsIgnoreCase)).isPresent();
     }
 
-    // ponytail: the files ByteQuay stored when the pull request was last opened or warmed, which can be a head behind; one whose files
+    // ponytail: the files Shifting stored when the pull request was last opened or warmed, which can be a head behind; one whose files
     // were never read waits for them.
     private boolean touches(AgentRuleView rule, Happened event)
     {

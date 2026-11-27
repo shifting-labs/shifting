@@ -22,7 +22,7 @@ export function PrStateChip({ state, draft }: { state: string; draft: boolean })
   const normalized = state.toLowerCase();
   if (normalized === 'merged') return <Pill tone="purple">Merged</Pill>;
   if (normalized === 'closed') return <Pill tone="red">Closed</Pill>;
-  // A linked pull request ByteQuay has not read yet has no known state.
+  // A linked pull request Shifting has not read yet has no known state.
   if (normalized !== 'open') return null;
   return draft ? <Pill tone="neutral">Draft</Pill> : <Pill tone="green">Open</Pill>;
 }

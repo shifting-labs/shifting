@@ -226,7 +226,7 @@ public class ContextSpecCheckTools
     private Tool resultTool(String taskId, Optional<TurnId> turn)
     {
         return ReviewTool.of("repository_context_spec_result", "Record this turn's reproduction once. CONFIRMED and REFUTED pass testPath and the "
-                + "command exactly as you ran it in this turn; ByteQuay reads its exit code and output from the command's recorded run, and the test "
+                + "command exactly as you ran it in this turn; Shifting reads its exit code and output from the command's recorded run, and the test "
                 + "file from the worktree. CONFIRMED needs a failing run and writes the issue: summary, impact, proposal, labels from the brief and an "
                 + "optional title. REFUTED needs a passing run. NOT_REPRODUCED gives the reason.",
                 object(ImmutableMap.<String, Object>builder()
@@ -258,7 +258,7 @@ public class ContextSpecCheckTools
         record(build, turn, ImmutableMap.of(ContextBuildService.CHECKED, settled.status().name()), Optional.empty(), line, ContextBuild.Activity.Tone.DONE);
         ObjectNode response = mapper.createObjectNode().put("status", settled.status().name()).put("candidateId", settled.id());
         settled.test().ifPresent(test -> response.put("exitCode", test.exitCode()));
-        return response.put("note", "Recorded. End the turn; ByteQuay removes the test from the worktree and the report keeps it.");
+        return response.put("note", "Recorded. End the turn; Shifting removes the test from the worktree and the report keeps it.");
     }
 
     /** Records attempt keys, an optional limitation and one activity line on the turn's build, after checking the turn again. */

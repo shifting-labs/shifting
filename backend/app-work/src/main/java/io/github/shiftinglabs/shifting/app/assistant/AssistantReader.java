@@ -97,7 +97,7 @@ import static java.util.stream.Collectors.joining;
  * Reads what the assistant's {@code assistant_context} answers, fresh on every call: the agenda's pages over the stores as they are
  * now, the tasks at work, the cards a message lists as visible, the page it was sent from, any item named by its ref or found by its
  * title, number or key, what a task said last, what was said on a pull request, and what a new task can start with. Like the agenda's
- * reader, it reads only what ByteQuay stores: no hosting, Jira, calendar or provider request is waited for here.
+ * reader, it reads only what Shifting stores: no hosting, Jira, calendar or provider request is waited for here.
  */
 @Component
 class AssistantReader
@@ -321,7 +321,7 @@ class AssistantReader
         return facts("lookup", ref).orElseGet(() -> nothing("lookup"));
     }
 
-    /** What was said on a pull request, newest first, from the copy ByteQuay stored; a stale copy says so and is read again in the background. */
+    /** What was said on a pull request, newest first, from the copy Shifting stored; a stale copy says so and is read again in the background. */
     Page discussion(String ref, int page)
     {
         return discussions.read(ref, page);

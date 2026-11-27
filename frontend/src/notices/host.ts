@@ -186,7 +186,7 @@ export class NoticeHost {
     try {
       const shown = new Notification({ title: `${noticeLabel(notice)} · ${until === null ? notice.repository : `until ${until}`}`, body: notice.title });
       shown.on('click', () => {
-        // ponytail: a reopened window's page may not listen yet, so then the click only brings ByteQuay back and keeps the alert.
+        // ponytail: a reopened window's page may not listen yet, so then the click only brings Shifting back and keeps the alert.
         const window = this.window();
         const ready = Boolean(window && !window.isDestroyed());
         void this.reveal().then(() => ready ? this.open(notice.id, true) : undefined).catch(error => console.warn('Unable to open a task notice', error));
@@ -204,7 +204,7 @@ export class NoticeHost {
   private disableNative(error: unknown): void {
     if (this.nativeDisabled) return;
     this.nativeDisabled = true;
-    console.warn('macOS task notifications paused until restart; ByteQuay still shows them. Use a signed build and allow notifications in System Settings.', error);
+    console.warn('macOS task notifications paused until restart; Shifting still shows them. Use a signed build and allow notifications in System Settings.', error);
   }
 
   private snapshot(): NoticeSnapshot {

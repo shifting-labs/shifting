@@ -112,8 +112,8 @@ class TestCiAutofixMonitoring
                 false,
                 "CI Autofix",
                 AgentLaneId.CLAUDE_CLI,
-                new RepositoryIdentity("bytequay", "sample"),
-                Path.of("/tmp/bytequay-ci-monitor"),
+                new RepositoryIdentity("shifting", "sample"),
+                Path.of("/tmp/shifting-ci-monitor"),
                 AgentPermissionPolicy.CI_AUTOFIX,
                 Instant.parse(updatedAt));
         when(taskStore.listLive()).thenReturn(ImmutableList.of(task));
@@ -140,8 +140,8 @@ class TestCiAutofixMonitoring
                         false,
                         "CI Autofix",
                         AgentLaneId.CODEX_CLI,
-                        new RepositoryIdentity("bytequay", "sample"),
-                        Path.of("/tmp/bytequay-ci-cleanup-monitor"),
+                        new RepositoryIdentity("shifting", "sample"),
+                        Path.of("/tmp/shifting-ci-cleanup-monitor"),
                         AgentPermissionPolicy.CI_AUTOFIX,
                         now)
                 .fail("finished", now.plusSeconds(1), now.plus(Duration.ofDays(7)));
@@ -151,8 +151,8 @@ class TestCiAutofixMonitoring
                         false,
                         "CI Autofix",
                         AgentLaneId.CODEX_CLI,
-                        new RepositoryIdentity("bytequay", "sample"),
-                        Path.of("/tmp/bytequay-ci-blocked-cleanup-monitor"),
+                        new RepositoryIdentity("shifting", "sample"),
+                        Path.of("/tmp/shifting-ci-blocked-cleanup-monitor"),
                         AgentPermissionPolicy.CI_AUTOFIX,
                         now.minusSeconds(1))
                 .fail("finished", now, now.plus(Duration.ofDays(7)));
@@ -219,7 +219,7 @@ class TestCiAutofixMonitoring
     private static AgentTask liveTask()
     {
         return created(TaskId.random(), Optional.empty(), false, "CI Autofix", AgentLaneId.CODEX_CLI,
-                new RepositoryIdentity("bytequay", "sample"), Path.of("/tmp/bytequay-ci-monitor"), AgentPermissionPolicy.CI_AUTOFIX, MONITOR_NOW.minusSeconds(120));
+                new RepositoryIdentity("shifting", "sample"), Path.of("/tmp/shifting-ci-monitor"), AgentPermissionPolicy.CI_AUTOFIX, MONITOR_NOW.minusSeconds(120));
     }
 
     private static WorkflowMonitorJob monitor(CiAutofixStore store, AgentTaskStore taskStore, CiAutofixService service, AgentServingGate gate, Clock clock)
@@ -241,10 +241,10 @@ class TestCiAutofixMonitoring
                 id,
                 id.toString(),
                 new Scope(
-                        PullRequestRef.of("bytequay", "sample", 1),
-                        RepoRef.of("bytequay", "sample"),
+                        PullRequestRef.of("shifting", "sample", 1),
+                        RepoRef.of("shifting", "sample"),
                         "workspace-1",
-                        RepoRef.of("bytequay", "sample"),
+                        RepoRef.of("shifting", "sample"),
                         "author",
                         "feature",
                         "main",

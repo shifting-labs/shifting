@@ -27,8 +27,8 @@ BACKEND = Path(__file__).resolve().parents[2] / "backend/agent-core/src/main/jav
 ENTITIES = Path(__file__).resolve().parents[2] / "backend/persistence-sqlite/src/main/java/io/github/shiftinglabs/shifting/persistence/sqlite/entity"
 OPEN_TASK, IDLE_TASK, DONE_TASK, GONE_TASK = (f"{digit * 8}-{digit * 4}-{digit * 4}-{digit * 4}-{digit * 12}" for digit in "1234")
 NOW = 1_800_000_000.0
-ELECTRON = "/Users/me/src/bytequay/frontend/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
-HELPER = "/Users/me/src/bytequay/frontend/node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Helper.app/Contents/MacOS/Electron Helper"
+ELECTRON = "/Users/me/src/shifting/frontend/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
+HELPER = "/Users/me/src/shifting/frontend/node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Helper.app/Contents/MacOS/Electron Helper"
 
 
 class Folder(unittest.TestCase):
@@ -39,17 +39,17 @@ class Folder(unittest.TestCase):
 
 
 class TestParts(unittest.TestCase):
-    def test_every_process_of_bytequay_gets_its_part_and_nothing_else_does(self):
+    def test_every_process_of_shifting_gets_its_part_and_nothing_else_does(self):
         programs = {
             200: (ELECTRON, [ELECTRON, "."]), 201: (HELPER, [HELPER, "--type=renderer", "--lang=en"]), 202: (HELPER, [HELPER, "--type=gpu-process"]),
             203: (HELPER, [HELPER, "--type=utility"]), 204: ("/x/Electron Framework.framework/Helpers/chrome_crashpad_handler", ["chrome_crashpad_handler"]),
             205: ("/bin/zsh", ["-zsh"]),  # a terminal of the app
             300: (ELECTRON, [ELECTRON, "/var/folders/x/main.cjs"]), 301: (HELPER, [HELPER, "--type=renderer"]),  # a browser test's Electron
-            400: ("/usr/bin/java", ["java", "-jar", "/Users/me/src/bytequay/backend/app/target/shifting-backend.jar"]),
+            400: ("/usr/bin/java", ["java", "-jar", "/Users/me/src/shifting/backend/app/target/shifting-backend.jar"]),
             401: ("/opt/homebrew/bin/codex", ["/opt/homebrew/bin/codex", "app-server"]), 402: ("/opt/homebrew/bin/node", ["node", "/x/bin/claude", "--print"]),
             403: ("/bin/zsh", ["/bin/zsh", "-c", "mvn test"]), 404: ("/usr/bin/git", ["git", "status"]),
-            500: ("/Applications/ByteQuay.app/Contents/MacOS/ByteQuay", ["/Applications/ByteQuay.app/Contents/MacOS/ByteQuay"]),
-            501: ("/Applications/ByteQuay.app/Contents/Resources/jre/bin/java", ["java", "-jar", "shifting-backend.jar"]),
+            500: ("/Applications/Shifting.app/Contents/MacOS/Shifting", ["/Applications/Shifting.app/Contents/MacOS/Shifting"]),
+            501: ("/Applications/Shifting.app/Contents/Resources/jre/bin/java", ["java", "-jar", "shifting-backend.jar"]),
             600: ("/Applications/Slack.app/Contents/MacOS/Slack", ["Slack"]), 601: ("/usr/bin/java", ["java", "-jar", "other.jar"]),
         }
         parents = {200: 199, 201: 200, 202: 200, 203: 200, 204: 200, 205: 200, 300: 298, 301: 300, 400: 399, 401: 400, 402: 400, 403: 401, 404: 403,
@@ -73,7 +73,7 @@ class TestParts(unittest.TestCase):
                 cached.extend(mock.Mock(pid=pid, info={"ppid": parent, "exe": executable, "create_time": 100.0}) for pid, (parent, executable, _) in table.items())
             return cached
 
-        watch = monitor.Watch(database=Path("/nowhere/bytequay.db"))
+        watch = monitor.Watch(database=Path("/nowhere/shifting.db"))
         with mock.patch.object(monitor.psutil, "process_iter", side_effect=listed) as inventory, mock.patch.object(monitor, "program", program):
             inventory.cache_clear.side_effect = cached.clear
             self.assertNotIn("backend", watch.parts().values())
@@ -87,7 +87,7 @@ class TestParts(unittest.TestCase):
                  101: (100, "/bin/sh", ["sh"], 11.0), 102: (101, "/bin/sleep", ["sleep", "30"], 12.0)}
         listed = lambda attributes: [mock.Mock(pid=pid, info={"ppid": parent, "exe": executable, "create_time": created})
                                      for pid, (parent, executable, _, created) in table.items()]
-        watch = monitor.Watch(database=Path("/nowhere/bytequay.db"))
+        watch = monitor.Watch(database=Path("/nowhere/shifting.db"))
         with mock.patch.object(monitor.psutil, "process_iter", side_effect=listed), mock.patch.object(monitor, "program", side_effect=lambda pid: table[pid][1:3]):
             self.assertEqual(watch.parts()[102], "commands")
             session = watch.sessions["backend_session"]
@@ -97,7 +97,7 @@ class TestParts(unittest.TestCase):
             table[103] = (102, "/bin/sleep", ["sleep", "30"], 13.0)
             self.assertEqual(watch.parts()[103], "orphaned")
             watch.counted[102] = object()
-            # The OS reuses the PID for the same executable; it is no longer ByteQuay's process.
+            # The OS reuses the PID for the same executable; it is no longer Shifting's process.
             table[102] = (*table[102][:3], 20.0)
             del table[103]
             self.assertNotIn(102, watch.parts())
@@ -111,7 +111,7 @@ class TestParts(unittest.TestCase):
         table = {100: (1, "/jdk/bin/java", ["java", "-jar", "shifting-backend.jar"]), 101: (100, "/bin/sleep", ["sleep", "30"])}
         listed = lambda attributes: [mock.Mock(pid=pid, info={"ppid": parent, "exe": executable, "create_time": None})
                                      for pid, (parent, executable, _) in table.items()]
-        watch = monitor.Watch(database=Path("/nowhere/bytequay.db"))
+        watch = monitor.Watch(database=Path("/nowhere/shifting.db"))
         with mock.patch.object(monitor.psutil, "process_iter", side_effect=listed), mock.patch.object(monitor, "program", side_effect=lambda pid: table[pid][1:]):
             self.assertEqual(watch.parts()[101], "commands")
             self.assertIsNone(watch.sessions["backend_session"])
@@ -122,10 +122,10 @@ class TestParts(unittest.TestCase):
         child = subprocess.Popen(["sleep", "30"])
         self.addCleanup(child.wait)
         self.addCleanup(child.kill)
-        self.assertEqual(monitor.Watch(database=Path("/nowhere/bytequay.db")).parts().get(child.pid), "monitor")  # as its disk count runs
+        self.assertEqual(monitor.Watch(database=Path("/nowhere/shifting.db")).parts().get(child.pid), "monitor")  # as its disk count runs
 
     def test_this_process_is_counted_as_the_monitor_with_real_numbers(self):
-        watch = monitor.Watch(database=Path("/nowhere/bytequay.db"))
+        watch = monitor.Watch(database=Path("/nowhere/shifting.db"))
         watch.sample()
         busy = time.perf_counter() + 0.3
         while time.perf_counter() < busy:  # keep one core busy between the two looks
@@ -157,7 +157,7 @@ class TestParts(unittest.TestCase):
 class TestRecords(Folder):
     def test_running_turns_open_tasks_and_waiting_inputs_are_counted_without_writing(self):
         self.folder.mkdir()
-        database = self.folder / "bytequay.db"
+        database = self.folder / "shifting.db"
         with sqlite3.connect(database) as connection:
             connection.executescript("CREATE TABLE agent_turn (state TEXT); CREATE TABLE agent_task (state TEXT); CREATE TABLE agent_queued_input (state TEXT);")
             connection.executemany("INSERT INTO agent_turn VALUES (?)", [(state,) for state in ("ACCEPTED", "RUNNING", "COMPLETED", "FAILED", "INTERRUPTED")])
@@ -265,8 +265,8 @@ class TestSpace(Folder):
             ("workspaces", "w", "worktrees", "open-tree"): monitor.OPEN, ("workspaces", "w", "worktrees", "rebase-tree"): monitor.APP,
             ("workspaces", "w", "worktrees", "gone-tree"): monitor.REMOVED, ("workspaces", "w", "lock"): monitor.APP,
             ("repos",): monitor.RETIRED, ("new-flow-worktrees",): monitor.RETIRED, ("database-backup-20260921T172146",): monitor.COPIES,
-            ("backup-before-local-run-20260916T181723",): monitor.COPIES, ("bytequay.db",): monitor.COPIES, ("bytequay-1.0.db",): monitor.COPIES,
-            ("bytequay-1.0.db-wal",): monitor.COPIES, ("bytequay-055.db",): monitor.APP, ("Cache",): monitor.APP,
+            ("backup-before-local-run-20260916T181723",): monitor.COPIES,
+            ("shifting.db",): monitor.APP, ("Cache",): monitor.APP,
         }
         self.assertEqual({names: monitor.owner(names, self.KNOWN) for names in cases}, cases)
         # With no database, nothing is said about whose task data is whose; what the path alone tells still holds.
@@ -276,7 +276,7 @@ class TestSpace(Folder):
 
     def test_owners_are_read_from_the_database_without_writing(self):
         self.folder.mkdir()
-        database = self.folder / "bytequay.db"
+        database = self.folder / "shifting.db"
         stamp = lambda days: datetime.fromtimestamp(NOW - days * 86400, timezone.utc).isoformat().replace("+00:00", "Z")
         with sqlite3.connect(database) as connection:
             connection.executescript("CREATE TABLE agent_task (id TEXT, state TEXT, updated_at TEXT, worktree TEXT); CREATE TABLE branch_rebase (worktree TEXT);"
@@ -327,7 +327,7 @@ class TestSpace(Folder):
             self.skipTest("this file system makes no copy-on-write copies")
 
     def test_the_workspaces_outside_the_app_data_count_as_its_workspaces_folder(self):
-        data, workspaces = self.folder / "data", self.folder / "home/.bytequay/workspaces"
+        data, workspaces = self.folder / "data", self.folder / "home/.shifting/workspaces"
         self.write(data / "Cache" / "entry", 100)
         self.write(workspaces / "w" / "worktrees" / "open-tree" / "file", 100)
         with mock.patch.object(monitor, "APP_DATA", data), mock.patch.object(monitor, "WORKSPACES", workspaces):
@@ -458,7 +458,7 @@ class TestCommandLine(Folder):
         environment = mock.patch.dict(os.environ, {"PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "TOOL_CALLS": str(self.calls), "HOME": str(self.folder.parent / "home")})
         environment.start()
         self.addCleanup(environment.stop)
-        self.agent = self.folder.parent / "home" / "Library" / "LaunchAgents" / "com.bytequay.lab.monitor.plist"
+        self.agent = self.folder.parent / "home" / "Library" / "LaunchAgents" / "io.github.shifting-labs.shifting.lab.monitor.plist"
 
     def command(self, *arguments):
         return subprocess.run([sys.executable, str(SCRIPT), *arguments, "--folder", str(self.folder)], capture_output=True, text=True, stdin=subprocess.DEVNULL)
@@ -473,8 +473,8 @@ class TestCommandLine(Folder):
         self.assertEqual((stopped.returncode, stopped.stdout, self.agent.exists()), (0, "The monitor is stopped.\n", False))
         domain = f"gui/{os.getuid()}"
         self.assertEqual([line for line in self.calls.read_text().splitlines()],
-                         [f'["launchctl", "bootout", "{domain}/com.bytequay.lab.monitor"]', f'["launchctl", "bootstrap", "{domain}", "{self.agent}"]',
-                          f'["launchctl", "bootout", "{domain}/com.bytequay.lab.monitor"]'])
+                         [f'["launchctl", "bootout", "{domain}/io.github.shifting-labs.shifting.lab.monitor"]', f'["launchctl", "bootstrap", "{domain}", "{self.agent}"]',
+                          f'["launchctl", "bootout", "{domain}/io.github.shifting-labs.shifting.lab.monitor"]'])
 
     def test_with_no_option_it_prints_how_the_parts_stand_now(self):
         done = self.command()

@@ -17,6 +17,6 @@ testBrowserScenarios([
   {
     name: 'opens Calendar in Month, works on Day picks, and opens weekly reports',
     expected: 2, timeout: 20_000,
-    fixture: { prefix: 'bytequay-calendar-page-', entry: 'src/calendar/fixtures/calendarPageBrowser.tsx', global: 'CalendarPageTests' },
+    fixture: { prefix: 'shifting-calendar-page-', entry: 'src/calendar/fixtures/calendarPageBrowser.tsx', global: 'CalendarPageTests' },
   },
 ]);

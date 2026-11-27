@@ -233,7 +233,7 @@ export function usePullRequestDetail(
       if (reference.kind === 'pull' && pullRequestKey(reference) === key) resume();
     };
     document.addEventListener('visibilitychange', resume);
-    window.addEventListener('bytequay:pr-attention-updated', changed);
+    window.addEventListener('shifting:pr-attention-updated', changed);
     window.addEventListener(ZOOM_REFERENCE, reopened);
 
     // Backend group freshness makes the initial conditional refresh cheap when the cache is current.
@@ -253,7 +253,7 @@ export function usePullRequestDetail(
     return () => {
       cancelled = true;
       document.removeEventListener('visibilitychange', resume);
-      window.removeEventListener('bytequay:pr-attention-updated', changed);
+      window.removeEventListener('shifting:pr-attention-updated', changed);
       window.removeEventListener(ZOOM_REFERENCE, reopened);
       clearTimer();
     };

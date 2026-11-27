@@ -690,7 +690,7 @@ final class GitHubDiscussionReader
         public record Users(int totalCount) {}
     }
 
-    /** GitHub timeline fields consumed by ByteQuay. */
+    /** GitHub timeline fields consumed by Shifting. */
     private record GitHubTimelineEvent(
             Long id,
             @JsonProperty("node_id") Optional<String> nodeId,

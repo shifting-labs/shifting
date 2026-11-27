@@ -36,7 +36,7 @@ SLOW = ["Long single commands", "Waiting for you", "Rate limits and retries"]
 TOOLS = ["Worth a tool?", "Every command and tool", "Why commands failed", "What commands hand back", "Would merging or caching pay?", "By provider"]
 MODELS = ["Typical turn, by model and effort", "How long a turn took", "How each split its time", "How the turns ended"]
 COST = ["Tokens by kind", "Tokens by model and effort", "Tokens per day", "The tasks that used the most tokens", "Cost in dollars"]
-REVIEWS = ["Reviews ByteQuay ran", "Scored against a human reviewer"]
+REVIEWS = ["Reviews Shifting ran", "Scored against a human reviewer"]
 NO_REVIEWS = ["Nothing saved yet. Save the reviews with Analyze now at the top of the page", "No experiment yet. An experiment is a folder under experiments/ in the lab's folder with a plan.json; once there is one, it runs and is judged here."]
 FIXTURE = Path(__file__).with_name("fixture")
 
@@ -60,7 +60,7 @@ def captions(page):
     return [caption.value for caption in page.caption]
 
 
-def started_by_bytequay(case):
+def started_by_shifting(case):
     """What the desktop's start-up sets for the test's pages: a path of the page's own and a port it picked."""
     for name, value, default in (("server.baseUrlPath", "lab-session", ""), ("server.port", 49152, 8501)):
         config.set_option(name, value)
@@ -68,7 +68,7 @@ def started_by_bytequay(case):
 
 
 def write_fix(runtime, *events):
-    """The log of a ByteQuay task, with only the events the lab reads to find a fix."""
+    """The log of a Shifting task, with only the events the lab reads to find a fix."""
     log = runtime / "fix-1" / "events.jsonl"
     log.parent.mkdir(parents=True)
     log.write_text("".join(json.dumps(event) + "\n" for event in events))
@@ -122,7 +122,7 @@ class Page(unittest.TestCase):
         self.save()
         page = self.page()
         self.assertEqual(list(page.exception), [])
-        self.assertEqual([title.value for title in page.title], ["ByteQuay Lab"])
+        self.assertEqual([title.value for title in page.title], ["Shifting Lab"])
         self.assertEqual([(tile.label, tile.value) for tile in page.metric][:5],
                          [("Turn time", "0.3 h"), ("Tasks", "2"), ("Turns", "3"), ("Typical turn", "5.0 min"), ("Longest turn", "10 min")])
         self.assertEqual(headings(page), OVERVIEW + TIME + SLOW + TOOLS + COST + REVIEWS)  # the models tab has too few turns to draw
@@ -132,7 +132,7 @@ class Page(unittest.TestCase):
         self.assertEqual(len(page.get("plotly_chart")), 22)  # three, six, four, four, none and five on the six tabs
         self.assertIn("Two or more tools ran at once for 1.3 minutes; the most at once was 2.", captions(page))  # 60 seconds in one turn and 20 in another
         self.assertIn("4 of 4 turns. Days are in your own time zone.", captions(page))
-        self.assertIn("With a log, so the time split is known: 3. In ByteQuay's records, so the model is known: 3. In both: 2.", captions(page))
+        self.assertIn("With a log, so the time split is known: 3. In Shifting's records, so the model is known: 3. In both: 2.", captions(page))
         self.assertEqual(table(page, "runs").values.tolist(), [["maven", 2, 1], ["npm", 2, 1], ["git", 0.7, 1]])
 
     def test_models_tab_lists_every_model_and_effort_and_draws_only_those_with_enough_turns(self):
@@ -227,15 +227,15 @@ class Page(unittest.TestCase):
         self.assertIn("No command line ran twice in a task.", captions(page))
         self.assertEqual([frame for frame in page.dataframe if "the call" in frame.value.columns], [])  # no short hop to list
         saved = json.loads(EXAMPLE.read_text())
-        first = {**saved["turns"][0], "hops": saved["turns"][0]["hops"] + [{"from": "other shell commands", "to": "ByteQuay tools", "gap": "short hop", "times": 3, "seconds": 12},
-                                                                            {"from": "ByteQuay tools", "to": "ByteQuay tools", "gap": "in one answer", "times": 5, "seconds": 0.5}],
+        first = {**saved["turns"][0], "hops": saved["turns"][0]["hops"] + [{"from": "other shell commands", "to": "Shifting tools", "gap": "short hop", "times": 3, "seconds": 12},
+                                                                            {"from": "Shifting tools", "to": "Shifting tools", "gap": "in one answer", "times": 5, "seconds": 0.5}],
                  "repeats": [{"program": "maven", "runs": 2, "seconds": 60, "unchangedRuns": 1, "unchangedSeconds": 18}]}
         self.save(json.dumps({**saved, "turns": [first, *saved["turns"][1:]]}))
         busy = self.page()
         self.assertEqual(list(busy.exception), [])
         # Of 1,020 seconds of logged turn time: 12 in short hops and 18 in a run a cache could have answered. Five of the twelve calls came in one answer.
         self.assertEqual([(tile.label, tile.value) for tile in busy.metric][10:13], [("Merging, at most", "1.2%"), ("Caching, at most", "1.8%"), ("Already together", "42%")])
-        self.assertEqual(table(busy, "the call").values.tolist(), [["other shell commands", "ByteQuay tools", 3, 0.2]])
+        self.assertEqual(table(busy, "the call").values.tolist(), [["other shell commands", "Shifting tools", 3, 0.2]])
         self.assertEqual(len(busy.get("plotly_chart")) - len(page.get("plotly_chart")), 1)  # the repeats are drawn
         busy.sidebar.multiselect[0].set_value(["gpt-6-astra · medium"]).run()
         self.assertEqual([(tile.label, tile.value) for tile in busy.metric][10:13], [("Merging, at most", "0.0%"), ("Caching, at most", "0.0%"), ("Already together", "no calls")])
@@ -278,7 +278,7 @@ class Page(unittest.TestCase):
     def test_choosing_a_repository_narrows_every_tab(self):
         self.save()
         page = self.page()
-        self.assertEqual(page.sidebar.multiselect[1].options, ["bytequay/bytequay", "owner/repository"])
+        self.assertEqual(page.sidebar.multiselect[1].options, ["owner/repository", "shifting/shifting"])
         page.sidebar.multiselect[1].set_value(["owner/repository"]).run()
         self.assertEqual(list(page.exception), [])
         self.assertEqual([(tile.label, tile.value) for tile in page.metric][:3], [("Turn time", "0.2 h"), ("Tasks", "1"), ("Turns", "2")])
@@ -325,7 +325,7 @@ class Page(unittest.TestCase):
         page.sidebar.multiselect[0].set_value(["gpt-6-astra · max"]).run()
         self.assertEqual([(tile.label, tile.value) for tile in page.metric][-5:], [("Reviews", "1"), ("Runs", "1"), ("Findings", "3"), ("Held up", "50%"), ("Still open", "1")])
         page.sidebar.multiselect[0].set_value([]).run()
-        page.sidebar.multiselect[1].set_value(["bytequay/bytequay"]).run()
+        page.sidebar.multiselect[1].set_value(["shifting/shifting"]).run()
         self.assertIn("No review run matches this choice.", [note.value for note in page.info])  # the reviews were of other repositories
         page.sidebar.multiselect[1].set_value([]).run()
         last = charts.frames(json.loads(EXAMPLE.read_text()))["turns"]["day"].max()
@@ -646,14 +646,14 @@ class Page(unittest.TestCase):
         self.assertEqual(([text.value for text in page.markdown if text.value.startswith("##### 1.")], json.loads((self.folder / "record.json").read_text())["suggestions"]),
                          (["##### 1. Make long maven runs shorter"], []))
 
-    def test_suggestions_tab_hands_its_brief_to_bytequay_only_on_the_page_bytequay_started(self):
+    def test_suggestions_tab_hands_its_brief_to_shifting_only_on_the_page_shifting_started(self):
         self.save_turns(test_suggest.row("2026-01-11T12:00:00Z", seconds=1200.0, long_runs=[("maven", 900.0)]))
         page = self.page()
         (brief,) = [code.value for code in page.tabs[0].code]
         self.assertTrue(brief.startswith("Make long maven runs shorter\n\nWhat the lab saw: "))
         self.assertEqual(brief.splitlines()[-1], f"{suggest.LINE}Make long maven runs shorter")
-        self.assertEqual(page.get("link_button"), [], "started from the terminal, ByteQuay would not take the link")
-        started_by_bytequay(self)
+        self.assertEqual(page.get("link_button"), [], "started from the terminal, Shifting would not take the link")
+        started_by_shifting(self)
         page = self.page()
         self.assertEqual(list(page.exception), [])
         (link,) = page.get("link_button")
@@ -665,10 +665,10 @@ class Page(unittest.TestCase):
 
     def test_a_task_started_from_a_brief_is_on_it_and_needs_no_mark(self):
         self.save_turns(test_suggest.row("2026-01-11T12:00:00Z", seconds=1200.0, long_runs=[("maven", 900.0)]))
-        started_by_bytequay(self)
+        started_by_shifting(self)
         write_fix(self.runtime, {"type": "user_message", "occurredAt": "2026-01-12T09:00:00Z", "payload": {"text": f"edited\n{suggest.LINE}Make long maven runs shorter"}})
         page = self.page()
-        self.assertIn(f"A ByteQuay task is on it since {suggest.said(date(2026, 1, 12))}. Completing that task notes the change here.", captions(page))
+        self.assertIn(f"A Shifting task is on it since {suggest.said(date(2026, 1, 12))}. Completing that task notes the change here.", captions(page))
         self.assertEqual((page.get("link_button"), (self.folder / "changes.json").exists(), (self.folder / "record.json").exists()), ([], False, False))
 
     def test_a_completed_task_started_from_a_brief_notes_the_change_on_its_day(self):
@@ -692,7 +692,7 @@ class Page(unittest.TestCase):
         page = self.page()
         page.button(key="refresh").click().run()
         self.assertEqual([note.value for note in page.warning], ["Application records could not be refreshed; agent statistics may be stale."])
-        database(self.folder / "bytequay-055.db")
+        database(self.folder / "shifting.db")
         self.write_log(ended(43200, 43800))
         page.button(key="refresh").click().run()
         self.assertEqual((list(page.error), list(page.exception)), ([], []))
@@ -718,7 +718,7 @@ class Page(unittest.TestCase):
 
     def test_external_refresh_also_invalidates_completed_fix_status(self):
         import test_record
-        started_by_bytequay(self)
+        started_by_shifting(self)
         self.save_turns(*[test_suggest.row("2026-01-01T12:00:00Z", task=f"task-{number}", long_runs=[("maven", 600)]) for number in range(3)])
         page = self.page()
         self.assertTrue(any(button.label == "Fix it" for button in page.get("link_button")))
@@ -806,7 +806,7 @@ class TestStart(unittest.TestCase):
         self.assertEqual(seen[seen.index("--"):], ["--", "/lab", "--runtime", "/logs", "--database", "/db", "--logs", "/backend-logs"])
 
     def test_managed_dashboard_exits_when_its_parent_disappears(self):
-        with mock.patch.dict(os.environ, {"BYTEQUAY_LAB_PARENT_PID": "321"}), mock.patch.object(dashboard.threading, "Thread") as thread:
+        with mock.patch.dict(os.environ, {"SHIFTING_LAB_PARENT_PID": "321"}), mock.patch.object(dashboard.threading, "Thread") as thread:
             dashboard.stop_with_parent()
         with mock.patch.object(os, "getppid", side_effect=[321, 1]), mock.patch.object(dashboard.clock, "sleep") as sleep, mock.patch.object(os, "_exit") as exit:
             thread.call_args.kwargs["target"]()

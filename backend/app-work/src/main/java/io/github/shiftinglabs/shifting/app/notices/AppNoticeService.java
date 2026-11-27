@@ -526,7 +526,7 @@ public class AppNoticeService
         if (recovery.isPresent()) {
             WorktreeMutationClaim claim = recovery.orElseThrow();
             return Optional.of(notice(task, review, overview, latest, "recovery:" + task.id() + ":" + claim.ownerId(), AppNotice.Kind.RECOVERY,
-                    "ByteQuay could not verify that the agent stopped. New work is blocked; your files are kept.",
+                    "Shifting could not verify that the agent stopped. New work is blocked; your files are kept.",
                     latest.flatMap(AgentTurn::endedAt).orElse(claim.acquiredAt())));
         }
         Optional<AgentTurn> active = latest.filter(turn -> turn.state().active());
@@ -597,7 +597,7 @@ public class AppNoticeService
         if (review.isPresent() && ruleFollow.isPresent()) {
             return ruleReviewResult(task, latest, review.orElseThrow(), overview, ruleFollow.orElseThrow().ruleRun().orElseThrow());
         }
-        // ByteQuay's publication turn reports ready only once it verified the pushed branch and its pull request; a summary refinement can follow it.
+        // Shifting's publication turn reports ready only once it verified the pushed branch and its pull request; a summary refinement can follow it.
         Optional<AgentTurn> published = report.filter(turn -> turn.state() == TurnState.COMPLETED && !task.developmentDeliveryPending() && origin(turn, CREATE_DRAFT_PR)
                 && turn.developmentResult().filter(DevelopmentResultReport::readyForDelivery).isPresent()
                 && latest.filter(last -> last.id().equals(turn.id()) || origin(last, REFINE_SUMMARY)).isPresent());

@@ -16,6 +16,6 @@ import { deadline, runBrowserFixture } from '../fixtures/browserFixture';
 
 it('reports failed comments and close actions without losing or repeating the comment', async () => {
   expect(await runBrowserFixture<string>({
-    prefix: 'bytequay-discussion-composer-', entry: 'src/pulls/fixtures/discussionComposerBrowser.tsx', global: 'DiscussionComposerTests',
+    prefix: 'shifting-discussion-composer-', entry: 'src/pulls/fixtures/discussionComposerBrowser.tsx', global: 'DiscussionComposerTests',
   })).toBe('Comment and close recovery passed');
 }, deadline(40_000));

@@ -22,7 +22,7 @@ import java.util.Optional;
 import static java.util.Objects.requireNonNull;
 
 /**
- * The last change ByteQuay saw on a cached ticket, found by comparing a refreshed ticket with the one
+ * The last change Shifting saw on a cached ticket, found by comparing a refreshed ticket with the one
  * it replaced. Jira's changelog is never read, so a status or field change names no actor.
  *
  * @param note the opening text of a comment that arrived with a status change

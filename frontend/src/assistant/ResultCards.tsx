@@ -538,7 +538,7 @@ function FindingBox({ finding, full, acts, onOpenAt, repository, workspaceId }: 
 
 /**
  * A development task's result: the agent's own outcome, shortened, with the whole report on expand; its pull request as chips; then the
- * one click the state recommends, such as Mark ready, Merge, Let ByteQuay fix CI or push it.
+ * one click the state recommends, such as Mark ready, Merge, Let Shifting fix CI or push it.
  */
 function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
   const [replying, setReplying] = useState(false);
@@ -570,7 +570,7 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
         settleCard({ noticeId: notice.id, icon: GitPullRequestArrow, lead: 'Marked ready', rest: name, link: { label: 'Open PR', open: () => { if (target !== null) host.show(target); } } });
       } };
       case 'merge': return mergeAction(notice, pull, name, digest, host);
-      case 'fix-ci': return { id: 'fix-ci', label: 'Let ByteQuay fix CI', icon: Wrench, run: words(
+      case 'fix-ci': return { id: 'fix-ci', label: 'Let Shifting fix CI', icon: Wrench, run: words(
         `Checks are failing on PR #${pull?.number}: ${failing.map(check => check.url === null ? check.name : `${check.name} (${check.url})`).join(', ')}. Read their logs and fix them.`,
         'Fixing CI') };
       case 'push':
@@ -658,7 +658,7 @@ function FailureCard({ notice, lane, host, children }: CardProps) {
 
 const OUTCOMES: Record<string, string> = {
   STARTING: 'Starting the work', STARTED: 'Started the work', WAITING: 'Waits for its checks or an approval', QUEUED: 'In the merge queue', MERGED: 'Merged it',
-  RESULT_READY: 'Finished; the result is ready', FAILED: 'Failed', CANCELLED: 'Stopped before it acted', UNKNOWN: 'May have acted before ByteQuay stopped; check the pull request',
+  RESULT_READY: 'Finished; the result is ready', FAILED: 'Failed', CANCELLED: 'Stopped before it acted', UNKNOWN: 'May have acted before Shifting stopped; check the pull request',
 };
 
 /** What a rule did with one run, from its record: what happened, at which level, its work, and what the user did with it. */

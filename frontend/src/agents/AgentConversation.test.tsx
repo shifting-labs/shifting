@@ -33,8 +33,8 @@ import { projectTranscript, type CommandAction, type TranscriptTurn } from './tr
 import type { LocalReviewMessageDto, LocalReviewThreadDto } from '../pulls/local-review/types';
 
 describe('memberLabel', () => {
-  it('names a ByteQuay tool step by what its result says it did', () => {
-    const tool = { kind: 'tool' as const, id: 'review-1', name: 'mcp__bytequay__review_get_context', state: 'COMPLETED' as const, durationMs: null, description: null };
+  it('names a Shifting tool step by what its result says it did', () => {
+    const tool = { kind: 'tool' as const, id: 'review-1', name: 'mcp__shifting__review_get_context', state: 'COMPLETED' as const, durationMs: null, description: null };
     expect(memberLabel({ ...tool, summary: '{"path":"src/A.java","activityLine":"Read src/A.java · lines 1–40"}' })).toBe('Read src/A.java · lines 1–40');
     expect(memberLabel({ ...tool, summary: '{"path":"src/A.java"}' })).toBe('review_get_context');
     expect(memberLabel({ ...tool, summary: '' })).toBe('review_get_context');
@@ -100,7 +100,7 @@ describe('the queue behind a running turn', () => {
   }
 
   it('steers and edits queued messages while preserving drafts in Chromium', async () => {
-    const result = await runBrowserFixture<string>({ prefix: 'bytequay-queue-', entry: 'src/agents/fixtures/queueBrowser.tsx',
+    const result = await runBrowserFixture<string>({ prefix: 'shifting-queue-', entry: 'src/agents/fixtures/queueBrowser.tsx',
       global: 'QueueTests', styles: true, charset: true, width: 1280, height: 800, timeoutMs: 30_000 });
     expect(result).toContain('queued steering preserves drafts');
     expect(result).toContain('queued editing restores full drafts');
@@ -275,7 +275,7 @@ describe('the step a running task card shows', () => {
       .toMatchObject({ text: 'core/main/DomainTranslator.java · lines 240–380' });
     expect(step([tool('Grep', 'Searched extractDecimal in plugin/files')])).toMatchObject({ text: 'extractDecimal in plugin/files' });
     expect(step([tool('Glob', 'Listed **/*.java')])).toMatchObject({ text: '**/*.java' });
-    expect(step([tool('mcp__bytequay__work_items', null)])).toMatchObject({ text: 'work_items' });
+    expect(step([tool('mcp__shifting__work_items', null)])).toMatchObject({ text: 'work_items' });
   });
 });
 
@@ -380,13 +380,13 @@ describe('generated development request presentation', () => {
 
   it('shows the create-PR action and branches over the sent prompt', () => {
     const ordinary: AgentTurnDto = { ...baseTurn, taskId: 'c587a121' };
-    const branch = 'contributor/bytequay/find-and-refactor-minor-issue-c587a121';
+    const branch = 'contributor/shifting/find-and-refactor-minor-issue-c587a121';
     const route = { action: 'Open draft pull request', head: branch, base: 'master' };
     const generated: AgentTurnDto = { ...ordinary, developmentOrigin: { kind: 'CREATE_DRAFT_PR', parentUserTurnId: 'source-turn' } };
     const said = (text: string, attachments: unknown[] = []) => ({ text, attachments });
     // The lines DevelopmentFollowupCoordinator.publicationPrompt writes for a fork route, the last one naming any PR to reuse.
     const publication = (base = "'master'", pullRequest = 'No pull request tracked this branch at verification.') => [
-      'ByteQuay · Create draft PR',
+      'Shifting · Create draft PR',
       `Worktree: '/w/worktrees/t'. Branch: '${branch}'. Exact clean HEAD to publish: e5083dc3.`,
       `Base repository/branch: owner/repository / ${base}. Push repository: alice/repository.`,
       `and never read or ask for credentials. ${pullRequest}`,
@@ -421,7 +421,7 @@ describe('generated development request presentation', () => {
   });
 
   it('folds only trusted generated development requests while preserving user messages and steering', () => {
-    const prompt = 'ByteQuay · Refining summary\nRefresh this development task’s private Review & Learning cards from the final code and actual commits.';
+    const prompt = 'Shifting · Refining summary\nRefresh this development task’s private Review & Learning cards from the final code and actual commits.';
     const promptHtml = prompt.replace('&', '&amp;');
     const user: TranscriptTurn['users'][number] = { id: 'request', text: prompt, attachments: [], delivery: 'TURN', at: '2026-01-01T12:00:00Z' };
     const html = (durable: AgentTurnDto | undefined, users = [user]) => renderToStaticMarkup(<TurnView
@@ -453,8 +453,8 @@ describe('generated development request presentation', () => {
     }
   });
 
-  it('holds an opening request until its durable turn says whether ByteQuay generated it', () => {
-    const prompt = 'ByteQuay · Refining summary\nRefresh this task’s private Review & Learning cards.';
+  it('holds an opening request until its durable turn says whether Shifting generated it', () => {
+    const prompt = 'Shifting · Refining summary\nRefresh this task’s private Review & Learning cards.';
     const steer = 'Also check the docs.';
     const html = (durable: AgentTurnDto | undefined, loading: boolean) => renderToStaticMarkup(<TurnView
       turn={{ turnId: baseTurn.id, ordinal: 1, blocks: [], answer: null, startedAt: null, endedAt: null, outcome: null,
@@ -473,7 +473,7 @@ describe('generated development request presentation', () => {
       activityChoice={{}} previews={{}} agentLabels={{}} onToggle={() => {}} onToggleActivity={() => {}} />)).toContain(steer);
     const generated = { ...baseTurn, developmentOrigin: { kind: 'REFINE_SUMMARY' as const, parentUserTurnId: 'source-turn' } };
     expect(html(generated, true)).toContain('Refresh the change intention');
-    expect(html(generated, true)).toContain('<pre>ByteQuay · Refining summary');
+    expect(html(generated, true)).toContain('<pre>Shifting · Refining summary');
     // Without a load in flight, a missing record leaves the message as sent.
     expect(html(undefined, false)).toContain('Refining summary');
     // A CI repair is recognized only by its durable settings, so its prompt waits the same way.

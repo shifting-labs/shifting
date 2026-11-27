@@ -92,7 +92,7 @@ public class AreaNamer
     // Looking, being asked and opening a pick are no work of the user's in an area.
     private static final Set<Activity.Verb> WEAK = ImmutableSet.of(Activity.Verb.READ, Activity.Verb.ASKED, Activity.Verb.PICK_OPENED);
     private static final String INSTRUCTIONS = """
-            You name a developer's areas of recent work, sum up their focus and suggest where to explore, from facts ByteQuay counted. Reply \
+            You name a developer's areas of recent work, sum up their focus and suggest where to explore, from facts Shifting counted. Reply \
             with one JSON object and nothing else: {"summary": "...", "names": [{"area": "<area key>", "name": "..."}], \
             "explore": [{"area": "<area key>", "why": "..."}]}
             - summary: at most 20 words on what the user has been working on, plain and factual, with no praise and no advice.

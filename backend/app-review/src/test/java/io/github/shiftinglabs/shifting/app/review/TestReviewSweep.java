@@ -79,7 +79,7 @@ class TestReviewSweep
 {
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
     private static final TaskId TASK_ID = TaskId.valueOf("11111111-1111-4111-8111-111111111111");
-    private static final Path CHECKOUT = Path.of("/tmp/bytequay/worktrees").resolve(TASK_ID.toString());
+    private static final Path CHECKOUT = Path.of("/tmp/shifting/worktrees").resolve(TASK_ID.toString());
     private static final String BASE = "a".repeat(40);
     private static final String HEAD = "b".repeat(40);
     private static final String ANSWER = """
@@ -200,7 +200,7 @@ class TestReviewSweep
         sweep.start(review(Optional.of(new AgentReview.Replay("replay", 7, false, NOW))), run(), task(), settled::incrementAndGet);
 
         verifyNoInteractions(pullRequests);
-        assertThat(prompt.get()).contains("Repository: owner/repo\nFrozen head: " + HEAD).doesNotContain("## Description", "## Facts ByteQuay measured", "## Repository rules");
+        assertThat(prompt.get()).contains("Repository: owner/repo\nFrozen head: " + HEAD).doesNotContain("## Description", "## Facts Shifting measured", "## Repository rules");
         assertThat(sweep.take("review", "run")).isEmpty();
     }
 
@@ -364,7 +364,7 @@ class TestReviewSweep
 
     private static AgentTask task()
     {
-        TaskWorktree worktree = new TaskWorktree(TASK_ID, "workspace", new RepositoryIdentity("owner", "repo"), CHECKOUT, "bytequay/task/" + TASK_ID, HEAD);
+        TaskWorktree worktree = new TaskWorktree(TASK_ID, "workspace", new RepositoryIdentity("owner", "repo"), CHECKOUT, "shifting/task/" + TASK_ID, HEAD);
         return created(TASK_ID, true, "Review owner/repo#7", TitleSource.USER, new AgentLaneId("codex"), worktree,
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
     }

@@ -98,22 +98,22 @@ describe('review comment browser', () => {
     expect(showTextDocument).toHaveBeenLastCalledWith('{"path":"/worktree/src/A.java"}', { preview: false, selection: range });
     expect(revealRange).toHaveBeenLastCalledWith(range, 1);
     await openReviewComment(runtime, { ...target, revision: 'old' }, files);
-    expect(withUri).toHaveBeenLastCalledWith({ scheme: 'bytequay-git', authority: '', path: '/src/A.java', query: '{"revision":"old"}' });
+    expect(withUri).toHaveBeenLastCalledWith({ scheme: 'shifting-git', authority: '', path: '/src/A.java', query: '{"revision":"old"}' });
     await openReviewComment(runtime, target, { ...files, files: [{ path: target.path, uncommitted: true }] } as ReviewCodeFilesDto);
-    expect(withUri).toHaveBeenLastCalledWith({ scheme: 'bytequay-git', authority: '', path: '/src/A.java', query: '{"revision":"head"}' });
+    expect(withUri).toHaveBeenLastCalledWith({ scheme: 'shifting-git', authority: '', path: '/src/A.java', query: '{"revision":"head"}' });
     isDirty.mockReturnValueOnce(true);
     await openReviewComment(runtime, target, files);
-    expect(withUri).toHaveBeenLastCalledWith({ scheme: 'bytequay-git', authority: '', path: '/src/A.java', query: '{"revision":"head"}' });
+    expect(withUri).toHaveBeenLastCalledWith({ scheme: 'shifting-git', authority: '', path: '/src/A.java', query: '{"revision":"head"}' });
     await expect(openReviewComment(runtime, { ...target, path: '../private' }, files)).rejects.toThrow('Invalid workspace path');
     showTextDocument.mockRejectedValueOnce(new Error('File unavailable'));
     await expect(openReviewComment(runtime, target, files)).rejects.toThrow('File unavailable');
   });
 
   it('filters live files, supports keyboard tabs, reads cards, and reports navigation failures in a browser', async () => {
-    expect(await runBrowserFixture<boolean>({ prefix: 'bytequay-review-comments-', entry: 'src/ide/fixtures/commentBrowser.tsx',
+    expect(await runBrowserFixture<boolean>({ prefix: 'shifting-review-comments-', entry: 'src/ide/fixtures/commentBrowser.tsx',
       global: 'CommentBrowserTests', styles: true, width: 1200, height: 800,
       body: `const results = await window.webContents.executeJavaScript('CommentBrowserTests.run()');
-        if (process.env.BYTEQUAY_COMMENT_CAPTURE) require('fs').writeFileSync(process.env.BYTEQUAY_COMMENT_CAPTURE, (await window.webContents.capturePage()).toPNG());`,
+        if (process.env.SHIFTING_COMMENT_CAPTURE) require('fs').writeFileSync(process.env.SHIFTING_COMMENT_CAPTURE, (await window.webContents.capturePage()).toPNG());`,
     })).toBe(true);
   }, deadline(30_000));
 });

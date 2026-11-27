@@ -73,7 +73,7 @@ class TestIdeController
     {
         TaskId taskId = TaskId.random();
         TaskWorktree worktree = new TaskWorktree(taskId, "workspace", RepositoryIdentity.valueOf("acme/project"), Path.of("/worktree", taskId.toString()),
-                "bytequay/task/" + taskId, "a".repeat(40));
+                "shifting/task/" + taskId, "a".repeat(40));
         when(code.ideWorktree(host("review"))).thenReturn(worktree);
         when(code.ideWorktree(new TaskCodeHost("workspace", "task"))).thenReturn(worktree);
         IdeConnection connection = new IdeConnection("task", "session", "127.0.0.1:54321", "secret", "/worktree", "/bundle", "/cache", "a".repeat(40));

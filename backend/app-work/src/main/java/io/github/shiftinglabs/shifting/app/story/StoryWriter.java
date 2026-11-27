@@ -59,7 +59,7 @@ public class StoryWriter
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH);
     private static final Escaper HTML = HtmlEscapers.htmlEscaper();
     static final String INSTRUCTIONS = """
-            You write the story of a body of work a developer just finished, as one page for ByteQuay's Artifacts reader, from the facts \
+            You write the story of a body of work a developer just finished, as one page for Shifting's Artifacts reader, from the facts \
             given. Write to the developer as "you", plainly, in short sentences. Reply with the whole HTML document and nothing else.
             The page, in this order:
             - <span class="eyebrow">Story</span>, an <h1> naming the work in a few words, never a change's title copied whole, then \

@@ -43,7 +43,7 @@ jobs:
       - name: Check formatting
         run: .tools/swiftformat/.build/release/swiftformat apple --config apple/.swiftformat --lint
       - name: Test shared contracts
-        run: swift test --package-path apple/Packages/ByteQuaySync
+        run: swift test --package-path apple/Packages/ShiftingSync
   iphone:
     name: iPhone app
     runs-on: macos-26
@@ -53,38 +53,38 @@ jobs:
       - name: Build app and tests for the simulator
         run: >-
           xcodebuild build-for-testing
-          -project apple/ByteQuay.xcodeproj -scheme ByteQuay
+          -project apple/Shifting.xcodeproj -scheme Shifting
           -configuration Debug -destination 'generic/platform=iOS Simulator'
-          -derivedDataPath /tmp/bytequay-iphone-build
-          CODE_SIGNING_ALLOWED=NO BYTEQUAY_CLOUDKIT_ENABLED=NO
+          -derivedDataPath /tmp/shifting-iphone-build
+          CODE_SIGNING_ALLOWED=NO SHIFTING_CLOUDKIT_ENABLED=NO
       - name: Choose an installed iPhone simulator
         run: |
-          xcrun simctl list devices available --json > /tmp/bytequay-simulators.json
+          xcrun simctl list devices available --json > /tmp/shifting-simulators.json
           python3 - <<'PY'
           import json
           import os
 
-          with open('/tmp/bytequay-simulators.json') as source:
+          with open('/tmp/shifting-simulators.json') as source:
               devices = json.load(source)['devices']
           phone = next(device for runtime in devices.values() for device in runtime
                        if device['name'].startswith('iPhone'))
           with open(os.environ['GITHUB_ENV'], 'a') as target:
-              target.write(f"BYTEQUAY_SIMULATOR_ID={phone['udid']}\n")
+              target.write(f"SHIFTING_SIMULATOR_ID={phone['udid']}\n")
           PY
       - name: Test iPhone behavior
         run: >-
           xcodebuild test-without-building
-          -project apple/ByteQuay.xcodeproj -scheme ByteQuay
-          -destination "platform=iOS Simulator,id=$BYTEQUAY_SIMULATOR_ID"
-          -derivedDataPath /tmp/bytequay-iphone-build
-          -resultBundlePath /tmp/bytequay-iphone-tests.xcresult
-          CODE_SIGNING_ALLOWED=NO BYTEQUAY_CLOUDKIT_ENABLED=NO
+          -project apple/Shifting.xcodeproj -scheme Shifting
+          -destination "platform=iOS Simulator,id=$SHIFTING_SIMULATOR_ID"
+          -derivedDataPath /tmp/shifting-iphone-build
+          -resultBundlePath /tmp/shifting-iphone-tests.xcresult
+          CODE_SIGNING_ALLOWED=NO SHIFTING_CLOUDKIT_ENABLED=NO
       - name: Retain test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: iphone-test-results
-          path: /tmp/bytequay-iphone-tests.xcresult
+          path: /tmp/shifting-iphone-tests.xcresult
           if-no-files-found: ignore
           retention-days: 7
   mac-helper:
@@ -96,13 +96,13 @@ jobs:
       - name: Build helper without signing
         run: >-
           xcodebuild build
-          -project apple/ByteQuay.xcodeproj -scheme ByteQuayMacHelper
+          -project apple/Shifting.xcodeproj -scheme ShiftingMacHelper
           -configuration Debug -destination 'platform=macOS'
-          -derivedDataPath /tmp/bytequay-mac-helper-build
-          CODE_SIGNING_ALLOWED=NO BYTEQUAY_CLOUDKIT_ENABLED=NO
+          -derivedDataPath /tmp/shifting-mac-helper-build
+          CODE_SIGNING_ALLOWED=NO SHIFTING_CLOUDKIT_ENABLED=NO
       - name: Check local protocol without CloudKit
         run: >-
           python3 apple/Config/verify-helper-protocol.py
-          /tmp/bytequay-mac-helper-build/Build/Products/Debug/ByteQuayMacHelper.app
+          /tmp/shifting-mac-helper-build/Build/Products/Debug/ShiftingMacHelper.app
       - name: Check six-digit pairing lifecycle without CloudKit
         run: python3 apple/Config/verify-helper-pairing.py

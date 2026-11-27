@@ -43,9 +43,9 @@ public record TaskPullRequestEditBridge(
             Use update_task_pull_request_description to edit this task's existing linked PR description after publication.
             Read the full current body first with lookup_pull_requests READ, then send it unchanged as expectedBody and
             supply the complete replacement as body. Preserve unrelated content and make only the requested change.
-            ByteQuay refuses an update if the remote description changed. For a public destination, inspect the proposed
+            Shifting refuses an update if the remote description changed. For a public destination, inspect the proposed
             text for private repository details before calling. Do not include credentials or local execution details.
-            Pass the user's exact words from this turn in words when they asked for the edit; otherwise ByteQuay shows
+            Pass the user's exact words from this turn in words when they asked for the edit; otherwise Shifting shows
             an in-app Allow once / Deny preview and waits. A denial or expired approval changes nothing; do not retry
             without a new user request. Report the verified result. Only the root agent may call this tool.
 

@@ -28,13 +28,13 @@ class TestTaskBranches
     void generatesReadableNamesFromTheAuthenticatedLoginAndInitialPrompt()
     {
         assertThat(TaskBranches.generate(TASK_ID, "Contributor", "Find and refactor a minor issue"))
-                .isEqualTo("contributor/bytequay/find-and-refactor-c587a121");
+                .isEqualTo("contributor/shifting/find-and-refactor-c587a121");
         assertThat(TaskBranches.generate(TASK_ID, "user", "## Réparer [CSV](https://example.test) / types!\nMore details"))
-                .isEqualTo("user/bytequay/reparer-csv-types-c587a121");
+                .isEqualTo("user/shifting/reparer-csv-types-c587a121");
         assertThat(TaskBranches.generate(TASK_ID, "user", "修复问题"))
-                .isEqualTo("user/bytequay/task-c587a121");
+                .isEqualTo("user/shifting/task-c587a121");
         String longBranch = TaskBranches.generate(TASK_ID, "user", "a".repeat(1000));
-        assertThat(longBranch).isEqualTo("user/bytequay/" + "a".repeat(32) + "-c587a121");
+        assertThat(longBranch).isEqualTo("user/shifting/" + "a".repeat(32) + "-c587a121");
         assertThat(TaskBranches.matches(longBranch)).isTrue();
         assertThat(TaskBranches.matches(TaskBranches.generate(TASK_ID, "u".repeat(39), "ﬃ".repeat(100)))).isTrue();
     }
@@ -43,7 +43,7 @@ class TestTaskBranches
     void preservesGitLabLoginCharacters()
     {
         String branch = TaskBranches.generate(TASK_ID, "First.Last_Name", "Fix bug");
-        assertThat(branch).isEqualTo("first.last_name/bytequay/fix-bug-c587a121");
+        assertThat(branch).isEqualTo("first.last_name/shifting/fix-bug-c587a121");
         TaskWorktree.checkGeneratedBranch(TASK_ID, branch);
         assertThat(branch).startsWith(TaskBranches.prefix(branch.split("/", 2)[0]));
     }
@@ -57,29 +57,29 @@ class TestTaskBranches
                 "I would like to please "}) {
             assertThat(TaskBranches.generate(TASK_ID, "contributor", prefix + "refactor nits in table store"))
                     .as(prefix)
-                    .isEqualTo("contributor/bytequay/refactor-nits-in-table-c587a121");
+                    .isEqualTo("contributor/shifting/refactor-nits-in-table-c587a121");
         }
         assertThat(TaskBranches.generate(TASK_ID, "user", "Could you please help me to refactor nit in table store"))
-                .isEqualTo("user/bytequay/refactor-nit-in-table-c587a121");
+                .isEqualTo("user/shifting/refactor-nit-in-table-c587a121");
         assertThat(TaskBranches.generate(TASK_ID, "user", "Please, let's refactor nits in table store"))
-                .isEqualTo("user/bytequay/refactor-nits-in-table-c587a121");
+                .isEqualTo("user/shifting/refactor-nits-in-table-c587a121");
         assertThat(TaskBranches.generate(TASK_ID, "user", "Please help me"))
-                .isEqualTo("user/bytequay/task-c587a121");
+                .isEqualTo("user/shifting/task-c587a121");
         assertThat(TaskBranches.generate(TASK_ID, "user", "please ".repeat(10000) + "refactor nits in table store"))
-                .isEqualTo("user/bytequay/refactor-nits-in-table-c587a121");
+                .isEqualTo("user/shifting/refactor-nits-in-table-c587a121");
         assertThat(TaskBranches.generate(TASK_ID, "user", "Help messaging clients connect"))
-                .isEqualTo("user/bytequay/help-messaging-clients-connect-c587a121");
+                .isEqualTo("user/shifting/help-messaging-clients-connect-c587a121");
     }
 
     @Test
     void keepsWholeWordsWithoutDanglingConnectorsOrLosingNegation()
     {
         assertThat(TaskBranches.generate(TASK_ID, "user", "Refactor the authentication layer"))
-                .isEqualTo("user/bytequay/refactor-the-authentication-c587a121");
+                .isEqualTo("user/shifting/refactor-the-authentication-c587a121");
         assertThat(TaskBranches.generate(TASK_ID, "user", "Fix flaky tests in the backend"))
-                .isEqualTo("user/bytequay/fix-flaky-tests-c587a121");
+                .isEqualTo("user/shifting/fix-flaky-tests-c587a121");
         assertThat(TaskBranches.generate(TASK_ID, "user", "Please do not remove authentication"))
-                .isEqualTo("user/bytequay/do-not-remove-authentication-c587a121");
+                .isEqualTo("user/shifting/do-not-remove-authentication-c587a121");
     }
 
     @Test
@@ -97,11 +97,11 @@ class TestTaskBranches
     @Test
     void rejectsUnsafeOrWrongTaskBranchesAndRetainsRecordedBranches()
     {
-        TaskWorktree.checkGeneratedBranch(TASK_ID, "contributor/bytequay/fix-dup-table-sample-issue-4012");
+        TaskWorktree.checkGeneratedBranch(TASK_ID, "contributor/shifting/fix-dup-table-sample-issue-4012");
         String branch = TaskBranches.generate(TASK_ID, "user", "Fix bug");
         TaskWorktree.checkGeneratedBranch(TASK_ID, branch);
-        TaskWorktree.checkGeneratedBranch(TASK_ID, "bytequay/task/" + TASK_ID);
-        TaskWorktree.checkGeneratedBranch(TASK_ID, "user/bytequay/let-s-refactor-nits-in-table-store-c587a121");
+        TaskWorktree.checkGeneratedBranch(TASK_ID, "shifting/task/" + TASK_ID);
+        TaskWorktree.checkGeneratedBranch(TASK_ID, "user/shifting/let-s-refactor-nits-in-table-store-c587a121");
         for (String login : new String[] {"../user", "user..name", "user.lock"}) {
             assertThatThrownBy(() -> TaskBranches.generate(TASK_ID, login, "Fix bug"))
                     .isInstanceOf(IllegalArgumentException.class);
@@ -109,10 +109,10 @@ class TestTaskBranches
         assertThatThrownBy(() -> TaskBranches.generate(TASK_ID, "user", " "))
                 .isInstanceOf(IllegalArgumentException.class);
         for (String invalid : new String[] {
-                "other/branch", "user/bytequay/../fix-c587a121", "user/bytequay/fix.lock-c587a121",
-                "user..name/bytequay/fix-c587a121", "user.lock/bytequay/fix-c587a121", ".user/bytequay/fix-c587a121",
-                "user/bytequay/fix@{1}-c587a121", "fix-dup-table-sample-issue-4012",
-                "bytequay/task/00000000-a71d-40a1-9755-3f6ee9db0547"}) {
+                "other/branch", "user/shifting/../fix-c587a121", "user/shifting/fix.lock-c587a121",
+                "user..name/shifting/fix-c587a121", "user.lock/shifting/fix-c587a121", ".user/shifting/fix-c587a121",
+                "user/shifting/fix@{1}-c587a121", "fix-dup-table-sample-issue-4012",
+                "shifting/task/00000000-a71d-40a1-9755-3f6ee9db0547"}) {
             assertThatThrownBy(() -> new TaskWorktree(TASK_ID, "workspace", RepositoryIdentity.valueOf("org/repo"),
                     Path.of("/tmp").resolve(TASK_ID.toString()), invalid, "a".repeat(40)))
                     .isInstanceOf(IllegalArgumentException.class)

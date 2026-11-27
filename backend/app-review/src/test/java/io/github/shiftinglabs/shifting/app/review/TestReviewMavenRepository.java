@@ -31,7 +31,7 @@ class TestReviewMavenRepository
             throws IOException
     {
         Path first = ReviewMavenRepository.local("3f0c1a52-review", "1111111111111111111111111111111111111111");
-        assertThat(first).isEqualTo(Path.of(System.getProperty("java.io.tmpdir")).toRealPath().resolve("bytequay-review-m2/3f0c1a52-review/111111111111"));
+        assertThat(first).isEqualTo(Path.of(System.getProperty("java.io.tmpdir")).toRealPath().resolve("shifting-review-m2/3f0c1a52-review/111111111111"));
         assertThat(ReviewMavenRepository.local("3f0c1a52-review", "2222222222222222222222222222222222222222")).isNotEqualTo(first);
         assertThat(ReviewMavenRepository.shared()).isEqualTo(Path.of(System.getProperty("user.home"), ".m2", "repository"));
 

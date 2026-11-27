@@ -207,7 +207,7 @@ class TestMemoryHarvestTools
                 1,
                 RepoRef.of("owner", "repository"),
                 "a".repeat(40),
-                "bytequay/learn",
+                "shifting/learn",
                 "codex",
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO),
                 Instant.EPOCH,

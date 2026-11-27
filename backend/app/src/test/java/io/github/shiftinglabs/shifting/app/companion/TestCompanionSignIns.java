@@ -150,7 +150,7 @@ class TestCompanionSignIns
         agreement.init(phone);
         agreement.doPhase(KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(macKey)), true);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(CompanionSignIns.hkdf(agreement.generateSecret(), macKey, ("ByteQuay.signIn.v1\n" + requestId).getBytes(UTF_8)), "AES"),
+        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(CompanionSignIns.hkdf(agreement.generateSecret(), macKey, ("Shifting.signIn.v1\n" + requestId).getBytes(UTF_8)), "AES"),
                 new GCMParameterSpec(128, data, 91, 12));
         return cipher.doFinal(data, 103, data.length - 103);
     }

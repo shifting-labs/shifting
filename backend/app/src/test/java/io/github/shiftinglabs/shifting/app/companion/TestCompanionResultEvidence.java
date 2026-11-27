@@ -171,7 +171,7 @@ class TestCompanionResultEvidence
     private static AgentTask task(String start)
     {
         TaskId id = TaskId.random();
-        TaskWorktree worktree = new TaskWorktree(id, "workspace", RepositoryIdentity.valueOf("owner/repo"), Path.of("/worktrees", id.toString()), "bytequay/task/" + id, start);
+        TaskWorktree worktree = new TaskWorktree(id, "workspace", RepositoryIdentity.valueOf("owner/repo"), Path.of("/worktrees", id.toString()), "shifting/task/" + id, start);
         return created(id, true, "Fix the date picker", TitleSource.USER, AgentLaneId.CODEX_CLI, worktree, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
     }
 

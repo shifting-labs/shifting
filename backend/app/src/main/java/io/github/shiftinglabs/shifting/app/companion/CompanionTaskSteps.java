@@ -166,7 +166,7 @@ final class CompanionTaskSteps
                     default -> "tool";
                 };
                 String name = tool.name().replaceFirst("^mcp__[^_]+(?:_[^_]+)*?__", "");
-                // A ByteQuay tool says what it did in its result's activity line, which the Mac's task view shows too.
+                // A Shifting tool says what it did in its result's activity line, which the Mac's task view shows too.
                 Optional<String> line = tool.description().filter(value -> !value.isBlank()).or(() -> activityLine(tool.summary()));
                 // A JSON result is the tool's output, not a name for the row.
                 String named = line.orElse(tool.summary().isBlank() || tool.summary().startsWith("{") ? name : tool.summary());
@@ -303,7 +303,7 @@ final class CompanionTaskSteps
         return new Diff(Optional.of(added), Optional.of(removed));
     }
 
-    /** The line a ByteQuay tool's JSON result gives for what it did, such as "Read Foo.java · lines 1–40". */
+    /** The line a Shifting tool's JSON result gives for what it did, such as "Read Foo.java · lines 1–40". */
     private static Optional<String> activityLine(String summary)
     {
         if (!summary.startsWith("{")) {

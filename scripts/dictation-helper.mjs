@@ -50,7 +50,7 @@ const marker = createHash('sha256')
   .digest('hex');
 const vendor = join(root, 'frontend', 'vendor');
 const target = join(vendor, 'dictation');
-const binary = join(target, 'bytequay-dictate');
+const binary = join(target, 'shifting-dictate');
 const current = await readFile(join(target, '.manifest'), 'utf8').catch(error => {
   if (error.code !== 'ENOENT') throw error;
 });
@@ -64,7 +64,7 @@ const staging = await mkdtemp(join(vendor, '.dictation-'));
 try {
   const built = join(staging, 'dictation');
   await mkdir(built);
-  execFileSync('xcrun', ['swiftc', ...options, source, '-o', join(built, 'bytequay-dictate')], { stdio: 'inherit' });
+  execFileSync('xcrun', ['swiftc', ...options, source, '-o', join(built, 'shifting-dictate')], { stdio: 'inherit' });
   await writeFile(join(built, '.manifest'), marker);
   await rm(target, { recursive: true, force: true });
   await rename(built, target);

@@ -137,7 +137,7 @@ class TestSqliteReviewStores
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry)
     {
-        registerSqliteProperties(registry, newDatabaseUrl("bytequay-review-store-") + "?foreign_keys=ON", "create-drop");
+        registerSqliteProperties(registry, newDatabaseUrl("shifting-review-store-") + "?foreign_keys=ON", "create-drop");
     }
 
     @Test
@@ -146,7 +146,7 @@ class TestSqliteReviewStores
         AgentReview review = new AgentReview(
                 "local-review",
                 "workspace-a",
-                "bytequay/sample",
+                "shifting/sample",
                 OptionalInt.empty(),
                 OptionalLong.empty(),
                 "reviewer",
@@ -167,14 +167,14 @@ class TestSqliteReviewStores
 
         assertThat(store.findReview("local-review")).contains(review);
         assertThat(store.findReviewByTask("reviewer")).contains(review);
-        assertThat(store.findOpenReview("workspace-a", "bytequay/sample", 7)).isEmpty();
+        assertThat(store.findOpenReview("workspace-a", "shifting/sample", 7)).isEmpty();
         assertThat(store.listReviews("workspace-a")).containsExactly(review);
     }
 
     @Test
     void workingCopyBaselineRoundTripsIndependentlyOfTheAssessedAndObservedHeads()
     {
-        AgentReview review = store.insertReview(newReview("review-sync", "workspace-a", "bytequay/sample", 7, "task-sync", NOW)
+        AgentReview review = store.insertReview(newReview("review-sync", "workspace-a", "shifting/sample", 7, "task-sync", NOW)
                 .withObservedHead(NEXT_HEAD_SHA, NOW).withWorktreeHead(PRIOR_HEAD_SHA, NOW));
         ReviewRun run = store.insertRun(newRun("run-sync", review.id()));
         entityManager.clear();
@@ -232,7 +232,7 @@ class TestSqliteReviewStores
     @Test
     void roundTripsEveryReviewRecordThroughSqlite()
     {
-        AgentReview review = newReview("review-1", "workspace-a", "bytequay/sample", 7, "task-1", NOW);
+        AgentReview review = newReview("review-1", "workspace-a", "shifting/sample", 7, "task-1", NOW);
         ReviewRun run = newRun("run-1", "review-1")
                 .withTurn("turn-2", NOW.plusSeconds(1))
                 .withSummary(SUMMARY, NOW.plusSeconds(2))
@@ -317,20 +317,20 @@ class TestSqliteReviewStores
                 .isInstanceOf(IllegalArgumentException.class);
 
         // A replay has no pull request number, so the pull request's own review lookup never finds it.
-        AgentReview replay = new AgentReview("review-replay", "workspace-a", "bytequay/sample", OptionalInt.empty(), OptionalLong.empty(), "task-replay",
+        AgentReview replay = new AgentReview("review-replay", "workspace-a", "shifting/sample", OptionalInt.empty(), OptionalLong.empty(), "task-replay",
                 Optional.empty(), AgentReview.State.OPEN, false, Optional.empty(), Optional.of(HEAD_SHA), Optional.of(HEAD_SHA), 0, NOW, NOW, Optional.empty(),
                 Optional.of(new AgentReview.Replay("replay-1", 7, true, NOW.minusSeconds(60))));
         store.insertReview(replay);
         entityManager.clear();
         assertThat(store.findReview("review-replay")).contains(replay);
         assertThat(store.findReviewByTask("task-replay")).contains(replay);
-        assertThat(store.findOpenReview("workspace-a", "bytequay/sample", 7)).map(AgentReview::id).contains("review-1");
+        assertThat(store.findOpenReview("workspace-a", "shifting/sample", 7)).map(AgentReview::id).contains("review-1");
     }
 
     @Test
     void roundTripsTheSealedEvidenceRequestResponseAndFinalSelection()
     {
-        AgentReview review = newReview("review-loop", "workspace-a", "bytequay/sample", 7, "task-loop", NOW);
+        AgentReview review = newReview("review-loop", "workspace-a", "shifting/sample", 7, "task-loop", NOW);
         ReviewInvestigation initial = new ReviewInvestigation("Caller lifetime", ImmutableList.of(REVIEW_TOOLS), ImmutableList.of("ev-1"),
                 ImmutableList.of(candidate("The resource may leak")), ImmutableList.of(), ImmutableList.of(),
                 Optional.of(new ReviewVerification("Run the focused check using the recorded temporary directory", ImmutableList.of("ev-1"))), perspectives(), Optional.empty());
@@ -395,7 +395,7 @@ class TestSqliteReviewStores
     @Test
     void changeMapCheckpointRoundTripsWithoutBecomingASealedReport()
     {
-        AgentReview review = newReview("review-draft", "workspace-a", "bytequay/sample", 7, "task-draft", NOW);
+        AgentReview review = newReview("review-draft", "workspace-a", "shifting/sample", 7, "task-draft", NOW);
         ReviewInvestigation draft = new ReviewInvestigation("Trace the publication counter from initialization to its callers", ImmutableList.of(), ImmutableList.of("ev-1"),
                 ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), Optional.empty(), ImmutableList.of(), Optional.empty());
         ReviewRun run = newRun("run-draft", review.id()).withInvestigation(draft, NOW);
@@ -417,7 +417,7 @@ class TestSqliteReviewStores
                 ReviewPublication.State.PUBLISHED,
                 OptionalLong.of(9001),
                 OptionalLong.of(9002),
-                Optional.of("https://github.com/bytequay/sample/pull/7#discussion_r9002"),
+                Optional.of("https://github.com/shifting/sample/pull/7#discussion_r9002"),
                 NOW.plusSeconds(10));
         ReviewDraftItem manual = new ReviewDraftItem(
                 "item-1",
@@ -451,7 +451,7 @@ class TestSqliteReviewStores
                 "RIGHT", 42, OptionalInt.empty(), "Reply to the existing discussion", true, Optional.empty(), Optional.empty(), OptionalLong.of(61));
         reply = reply.withPublication(Optional.of(new ReviewPublication(
                 "attempt-2", ReviewPublication.State.UNCERTAIN, OptionalLong.empty(), OptionalLong.empty(), Optional.empty(), NOW.plusSeconds(11))));
-        ReviewDraft draft = ReviewDraft.empty("bytequay/sample#7", "ByteQuay/Sample", 7, NOW)
+        ReviewDraft draft = ReviewDraft.empty("shifting/sample#7", "Shifting/Sample", 7, NOW)
                 .withSubmission(HEAD_SHA, NOW)
                 .withReview("Close, but the counter is wrong.", "REQUEST_CHANGES", NOW.plusSeconds(1))
                 .withItems(ImmutableList.of(manual, promoted, reply), NOW.plusSeconds(2))
@@ -463,8 +463,8 @@ class TestSqliteReviewStores
         entityManager.clear();
 
         assertThat(saved).isEqualTo(draft);
-        assertThat(draftStore.find("bytequay/sample#7")).contains(draft);
-        ReviewDraft stored = draftStore.find("bytequay/sample#7").orElseThrow();
+        assertThat(draftStore.find("shifting/sample#7")).contains(draft);
+        ReviewDraft stored = draftStore.find("shifting/sample#7").orElseThrow();
         assertThat(stored.items()).containsExactly(manual, promoted, reply);
         assertThat(stored.items().get(0).published()).isFalse();
         assertThat(stored.items().get(1).published()).isTrue();
@@ -473,7 +473,7 @@ class TestSqliteReviewStores
         ReviewDraftItem edited = manual.withBody("Clarify what it returns.");
         draftStore.save(stored.withReviewPublication(Optional.empty(), NOW.plusSeconds(5)).withItems(ImmutableList.of(edited, promoted, reply), NOW.plusSeconds(5)));
         entityManager.clear();
-        ReviewDraft updated = draftStore.find("bytequay/sample#7").orElseThrow();
+        ReviewDraft updated = draftStore.find("shifting/sample#7").orElseThrow();
         assertThat(updated.reviewPublication()).isEmpty();
         assertThat(updated.submittedAt(HEAD_SHA)).contains(NOW);
         assertThat(updated.items().getFirst().codeLines()).containsExactly(new CodeLine(42, "+", "    return count;"));
@@ -482,7 +482,7 @@ class TestSqliteReviewStores
     @Test
     void readsFindingAnchorsSavedWithoutAddedLinesAsContext()
     {
-        store.insertReview(newReview("review-1", "workspace-a", "bytequay/sample", 7, "task-1", NOW));
+        store.insertReview(newReview("review-1", "workspace-a", "shifting/sample", 7, "task-1", NOW));
         store.insertRun(newRun("run-1", "review-1"));
         store.insertFinding(newFinding("finding-1", "review-1", "run-1"));
         NativeSql.update(entityManager, "UPDATE agent_review_finding SET anchor_json = json_remove(anchor_json, '$.addedLines') WHERE id = ?", "finding-1");
@@ -496,12 +496,12 @@ class TestSqliteReviewStores
     {
         ReviewDraftItem item = new ReviewDraftItem("item-retained", ReviewDraftItem.Source.MANUAL, Optional.empty(), OptionalInt.empty(), REVIEW_TOOLS,
                 "RIGHT", 42, OptionalInt.empty(), "User-edited wording", true, Optional.empty(), Optional.of(HEAD_SHA), OptionalLong.empty());
-        ReviewDraft saved = draftStore.save(ReviewDraft.empty("bytequay/sample#7", "bytequay/sample", 7, NOW)
+        ReviewDraft saved = draftStore.save(ReviewDraft.empty("shifting/sample#7", "shifting/sample", 7, NOW)
                 .withReview("Retained summary", "REQUEST_CHANGES", NOW).withItems(ImmutableList.of(item), NOW));
         NativeSql.update(entityManager, "UPDATE pr_review_draft SET items_json = json_remove(items_json, '$[0].commitId', '$[0].codeLines') WHERE id = ?", saved.id());
         entityManager.clear();
 
-        ReviewDraft retained = draftStore.find("bytequay/sample#7").orElseThrow();
+        ReviewDraft retained = draftStore.find("shifting/sample#7").orElseThrow();
 
         assertThat(retained.body()).isEqualTo("Retained summary");
         assertThat(retained.event()).isEqualTo("REQUEST_CHANGES");
@@ -522,14 +522,14 @@ class TestSqliteReviewStores
         ReviewPublication uncertain = new ReviewPublication("unconfirmed", ReviewPublication.State.UNCERTAIN,
                 OptionalLong.empty(), OptionalLong.empty(), Optional.empty(), NOW);
         ReviewPublication published = new ReviewPublication("confirmed", ReviewPublication.State.PUBLISHED,
-                OptionalLong.of(9001), OptionalLong.of(9002), Optional.of("https://github.com/bytequay/sample/pull/7#discussion_r9002"), NOW);
+                OptionalLong.of(9001), OptionalLong.of(9002), Optional.of("https://github.com/shifting/sample/pull/7#discussion_r9002"), NOW);
         ReviewDraftItem manual = new ReviewDraftItem("manual", ReviewDraftItem.Source.MANUAL, Optional.empty(), OptionalInt.empty(), REVIEW_TOOLS,
                 "RIGHT", 42, OptionalInt.empty(), "Retained wording", true, Optional.empty(), Optional.of(HEAD_SHA), OptionalLong.empty());
         ReviewDraftItem promoted = new ReviewDraftItem("finding", ReviewDraftItem.Source.AGENT_FINDING, Optional.of("finding-1"), OptionalInt.of(2), REVIEW_TOOLS,
                 "RIGHT", 42, OptionalInt.empty(), "Published wording", true, Optional.of(published), Optional.of(HEAD_SHA), OptionalLong.empty());
         ReviewDraftItem reply = new ReviewDraftItem("reply", ReviewDraftItem.Source.MANUAL, Optional.empty(), OptionalInt.empty(), REVIEW_TOOLS,
                 "RIGHT", 42, OptionalInt.empty(), "Unconfirmed reply", true, Optional.of(uncertain), Optional.empty(), OptionalLong.of(91));
-        ReviewDraft original = draftStore.save(ReviewDraft.empty("bytequay/sample#7", "ByteQuay/Sample", 7, NOW)
+        ReviewDraft original = draftStore.save(ReviewDraft.empty("shifting/sample#7", "Shifting/Sample", 7, NOW)
                 .withItems(ImmutableList.of(manual, promoted, reply), NOW)
                 .withSummaryFindings(ImmutableList.of("pending-finding"), ImmutableList.of("posted-finding"), NOW)
                 .withOfferedFindings(ImmutableList.of("removed-finding"), NOW)
@@ -554,7 +554,7 @@ class TestSqliteReviewStores
     @Test
     void leavesRetainedGitHubDraftSeparateFromOtherServers()
     {
-        ReviewDraft retained = draftStore.save(ReviewDraft.empty("bytequay/sample#7", "bytequay/sample", 7, NOW).withReview("GitHub text", "COMMENT", NOW));
+        ReviewDraft retained = draftStore.save(ReviewDraft.empty("shifting/sample#7", "shifting/sample", 7, NOW).withReview("GitHub text", "COMMENT", NOW));
         HostingRepository gitLab = draftRepository(GITLAB, "https://gitlab.example.com", "99");
         HostingRepository enterprise = draftRepository(GITHUB, "https://github.example.com", "99");
 
@@ -566,7 +566,7 @@ class TestSqliteReviewStores
     @Test
     void doesNotAdoptDraftWhenGitHubRepositoryPathIsAmbiguous()
     {
-        ReviewDraft retained = draftStore.save(ReviewDraft.empty("bytequay/sample#7", "bytequay/sample", 7, NOW).withReview("Retained text", "COMMENT", NOW));
+        ReviewDraft retained = draftStore.save(ReviewDraft.empty("shifting/sample#7", "shifting/sample", 7, NOW).withReview("Retained text", "COMMENT", NOW));
         HostingRepository first = draftRepository(GITHUB, "https://github.com", "99");
         HostingRepository replacement = draftRepository(GITHUB, "https://github.com", "100");
 
@@ -581,7 +581,7 @@ class TestSqliteReviewStores
     {
         retainDraftWorkspace(99, monitored);
         HostingRepository repository = draftRepository(GITHUB, "https://github.com", "99");
-        ReviewDraft retained = draftStore.save(ReviewDraft.empty("bytequay/sample#7", "bytequay/sample", 7, NOW).withReview("Retained text", "COMMENT", NOW));
+        ReviewDraft retained = draftStore.save(ReviewDraft.empty("shifting/sample#7", "shifting/sample", 7, NOW).withReview("Retained text", "COMMENT", NOW));
 
         assertThat(draftStore.find(repository.id(), 7)).contains(retained.withId(repository.id() + "#7"));
         assertThat(draftStore.find(retained.id())).isEmpty();
@@ -593,7 +593,7 @@ class TestSqliteReviewStores
     {
         retainDraftWorkspace(99, monitored);
         HostingRepository replacement = draftRepository(GITHUB, "https://github.com", "100");
-        ReviewDraft retained = draftStore.save(ReviewDraft.empty("bytequay/sample#7", "bytequay/sample", 7, NOW).withReview("Retained text", "COMMENT", NOW));
+        ReviewDraft retained = draftStore.save(ReviewDraft.empty("shifting/sample#7", "shifting/sample", 7, NOW).withReview("Retained text", "COMMENT", NOW));
 
         assertThatThrownBy(() -> draftStore.find(replacement.id(), 7))
                 .isInstanceOf(ReviewConflictException.class).hasMessageContaining("text is preserved");
@@ -605,8 +605,8 @@ class TestSqliteReviewStores
     void keepsExistingScopedDraftWhenRetainedDraftAlsoExists()
     {
         HostingRepository repository = draftRepository(GITHUB, "https://github.com", "99");
-        ReviewDraft retained = draftStore.save(ReviewDraft.empty("bytequay/sample#7", "bytequay/sample", 7, NOW).withReview("Retained text", "COMMENT", NOW));
-        ReviewDraft scoped = draftStore.save(ReviewDraft.empty(repository.id() + "#7", "bytequay/sample", 7, NOW).withReview("Current text", "COMMENT", NOW));
+        ReviewDraft retained = draftStore.save(ReviewDraft.empty("shifting/sample#7", "shifting/sample", 7, NOW).withReview("Retained text", "COMMENT", NOW));
+        ReviewDraft scoped = draftStore.save(ReviewDraft.empty(repository.id() + "#7", "shifting/sample", 7, NOW).withReview("Current text", "COMMENT", NOW));
 
         assertThat(draftStore.find(repository.id(), 7)).contains(scoped);
         assertThat(draftStore.find(retained.id())).contains(retained);
@@ -616,18 +616,18 @@ class TestSqliteReviewStores
     {
         String api = provider == GITHUB ? (base.equals("https://github.com") ? "https://api.github.com" : base + "/api/v3") : base + "/api/v4";
         HostingInstance instance = identities.upsertInstance(new HostingServer(provider, URI.create(base), URI.create(api)));
-        return identities.upsertRepository(instance.id(), new RemoteHostingRepository(remoteId, "ByteQuay/Sample", URI.create(base + "/ByteQuay/Sample"),
-                URI.create(base + "/ByteQuay/Sample.git"), Optional.empty(), Optional.of("main")));
+        return identities.upsertRepository(instance.id(), new RemoteHostingRepository(remoteId, "Shifting/Sample", URI.create(base + "/Shifting/Sample"),
+                URI.create(base + "/Shifting/Sample.git"), Optional.empty(), Optional.of("main")));
     }
 
     private void retainDraftWorkspace(long remoteId, boolean monitored)
     {
-        RepoRef target = new RepoRef("bytequay", "sample");
+        RepoRef target = new RepoRef("shifting", "sample");
         RepoRef selected = monitored ? new RepoRef("fork", "sample") : target;
         Workspace workspace = new Workspace("draft-workspace", "Draft workspace", monitored ? remoteId + 1 : remoteId, selected,
                 monitored ? Optional.of(remoteId) : Optional.empty(), monitored ? Optional.of(target) : Optional.empty(), remoteId, target,
                 monitored ? Workspace.Topology.FORK : Workspace.Topology.DIRECT, "main", "https://github.com/" + selected.fullName() + ".git",
-                monitored ? Optional.of("main") : Optional.empty(), monitored ? Optional.of("https://github.com/bytequay/sample.git") : Optional.empty(),
+                monitored ? Optional.of("main") : Optional.empty(), monitored ? Optional.of("https://github.com/shifting/sample.git") : Optional.empty(),
                 "/tmp/draft-workspace", Optional.empty(), Optional.empty(), 0, NOW, NOW, HostingServer.GITHUB_COM);
         HostingInstance instance = identities.upsertInstance(HostingServer.GITHUB_COM);
         HostingAccount account = identities.upsertAccount(instance.id(), new RemoteHostingAccount("1", "alice"));
@@ -645,7 +645,7 @@ class TestSqliteReviewStores
     @Test
     void enforcesOptimisticVersionsOnReviewsRunsAndFindings()
     {
-        AgentReview review = store.insertReview(newReview("review-1", "workspace-a", "bytequay/sample", 7, "task-1", NOW));
+        AgentReview review = store.insertReview(newReview("review-1", "workspace-a", "shifting/sample", 7, "task-1", NOW));
         ReviewRun run = store.insertRun(newRun("run-1", "review-1"));
         ReviewFinding finding = store.insertFinding(newFinding("finding-1", "review-1", "run-1"));
 
@@ -673,7 +673,7 @@ class TestSqliteReviewStores
     @Test
     void rejectsDuplicateReviewIdentifierInsteadOfMerging()
     {
-        AgentReview review = newReview("review-1", "workspace-a", "bytequay/sample", 7, "task-1", NOW);
+        AgentReview review = newReview("review-1", "workspace-a", "shifting/sample", 7, "task-1", NOW);
         store.insertReview(review);
 
         assertThatThrownBy(() -> store.insertReview(review))
@@ -684,15 +684,15 @@ class TestSqliteReviewStores
     @Test
     void findsOnlyOpenReviewsAndIgnoresRepositoryCase()
     {
-        AgentReview open = store.insertReview(newReview("review-1", "workspace-a", "bytequay/sample", 7, "task-1", NOW));
-        AgentReview other = store.insertReview(newReview("review-2", "workspace-a", "bytequay/other", 9, "task-2", NOW.plusSeconds(1)));
-        AgentReview inserted = store.insertReview(newReview("review-3", "workspace-a", "bytequay/sample", 11, "task-3", NOW.plusSeconds(2)));
+        AgentReview open = store.insertReview(newReview("review-1", "workspace-a", "shifting/sample", 7, "task-1", NOW));
+        AgentReview other = store.insertReview(newReview("review-2", "workspace-a", "shifting/other", 9, "task-2", NOW.plusSeconds(1)));
+        AgentReview inserted = store.insertReview(newReview("review-3", "workspace-a", "shifting/sample", 11, "task-3", NOW.plusSeconds(2)));
         AgentReview closed = store.updateReview(inserted.closed(NOW.plusSeconds(3)));
         entityManager.clear();
 
-        assertThat(store.findOpenReview("workspace-a", "ByteQuay/Sample", 7)).contains(open);
-        assertThat(store.findOpenReview("workspace-a", "BYTEQUAY/SAMPLE", 11)).isEmpty();
-        assertThat(store.findOpenReview("workspace-b", "bytequay/sample", 7)).isEmpty();
+        assertThat(store.findOpenReview("workspace-a", "Shifting/Sample", 7)).contains(open);
+        assertThat(store.findOpenReview("workspace-a", "SHIFTING/SAMPLE", 11)).isEmpty();
+        assertThat(store.findOpenReview("workspace-b", "shifting/sample", 7)).isEmpty();
         assertThat(store.findReviewByTask("task-3")).contains(closed);
         assertThat(store.findReviewByTask("task-missing")).isEmpty();
         assertThat(store.listOpenReviews()).containsExactly(open, other);
@@ -701,25 +701,25 @@ class TestSqliteReviewStores
     @Test
     void keepsReviewsOfTheSameNumberInDifferentWorkspacesApart()
     {
-        AgentReview mine = store.insertReview(newReview("review-1", "workspace-a", "bytequay/sample", 7, "task-1", NOW));
-        AgentReview theirs = store.insertReview(newReview("review-2", "workspace-b", "bytequay/sample", 7, "task-2", NOW.plusSeconds(1)));
-        AgentReview forked = store.insertReview(newReview("review-3", "workspace-a", "bytequay/fork", 7, "task-3", NOW.plusSeconds(2)));
+        AgentReview mine = store.insertReview(newReview("review-1", "workspace-a", "shifting/sample", 7, "task-1", NOW));
+        AgentReview theirs = store.insertReview(newReview("review-2", "workspace-b", "shifting/sample", 7, "task-2", NOW.plusSeconds(1)));
+        AgentReview forked = store.insertReview(newReview("review-3", "workspace-a", "shifting/fork", 7, "task-3", NOW.plusSeconds(2)));
         entityManager.clear();
 
-        assertThat(store.findOpenReview("workspace-a", "bytequay/sample", 7)).contains(mine);
-        assertThat(store.findOpenReview("workspace-b", "bytequay/sample", 7)).contains(theirs);
-        assertThat(store.findOpenReview("workspace-a", "bytequay/fork", 7)).contains(forked);
+        assertThat(store.findOpenReview("workspace-a", "shifting/sample", 7)).contains(mine);
+        assertThat(store.findOpenReview("workspace-b", "shifting/sample", 7)).contains(theirs);
+        assertThat(store.findOpenReview("workspace-a", "shifting/fork", 7)).contains(forked);
         assertThat(store.listOpenReviews()).containsExactly(mine, theirs, forked);
     }
 
     @Test
     void listsOpenAndClosedWorkspaceReviewsInStableUpdateOrder()
     {
-        AgentReview older = store.insertReview(newReview("review-old", "workspace-a", "bytequay/sample", 7, "task-old", NOW));
-        AgentReview ended = store.insertReview(newReview("review-ended", "workspace-a", "bytequay/sample", 7, "task-ended", NOW.minusSeconds(10))
+        AgentReview older = store.insertReview(newReview("review-old", "workspace-a", "shifting/sample", 7, "task-old", NOW));
+        AgentReview ended = store.insertReview(newReview("review-ended", "workspace-a", "shifting/sample", 7, "task-ended", NOW.minusSeconds(10))
                 .closed(NOW.plusSeconds(5)));
-        AgentReview tied = store.insertReview(newReview("review-tied", "workspace-a", "bytequay/sample", 9, "task-tied", NOW.plusSeconds(5)));
-        store.insertReview(newReview("review-other", "workspace-b", "bytequay/sample", 7, "task-other", NOW.plusSeconds(10)));
+        AgentReview tied = store.insertReview(newReview("review-tied", "workspace-a", "shifting/sample", 9, "task-tied", NOW.plusSeconds(5)));
+        store.insertReview(newReview("review-other", "workspace-b", "shifting/sample", 7, "task-other", NOW.plusSeconds(10)));
         entityManager.clear();
 
         assertThat(store.listReviews("workspace-a")).containsExactly(ended, tied, older);
@@ -729,21 +729,21 @@ class TestSqliteReviewStores
     @Test
     void savesDraftOnFirstWriteAndRejectsStaleVersions()
     {
-        ReviewDraft saved = draftStore.save(ReviewDraft.empty("bytequay/sample#7", "ByteQuay/Sample", 7, NOW));
+        ReviewDraft saved = draftStore.save(ReviewDraft.empty("shifting/sample#7", "Shifting/Sample", 7, NOW));
 
         assertThat(saved.version()).isEqualTo(0);
-        assertThat(saved.repo()).isEqualTo("bytequay/sample");
-        assertThat(draftStore.find("bytequay/sample#7")).contains(saved);
-        assertThat(draftStore.find("bytequay/sample#9")).isEmpty();
+        assertThat(saved.repo()).isEqualTo("shifting/sample");
+        assertThat(draftStore.find("shifting/sample#7")).contains(saved);
+        assertThat(draftStore.find("shifting/sample#9")).isEmpty();
 
         ReviewDraft updated = draftStore.save(saved.withReview("Looks good.", "APPROVE", NOW.plusSeconds(1)));
 
         assertThat(updated.version()).isEqualTo(1);
-        assertThat(draftStore.find("bytequay/sample#7")).contains(updated);
+        assertThat(draftStore.find("shifting/sample#7")).contains(updated);
         assertThatThrownBy(() -> draftStore.save(saved.withReview("Written against the old draft.", "COMMENT", NOW.plusSeconds(2))))
                 .isInstanceOf(ReviewConflictException.class)
                 .hasMessageContaining("version changed");
-        assertThatThrownBy(() -> draftStore.save(ReviewDraft.empty("bytequay/other#9", "bytequay/other", 9, NOW).withVersion(3)))
+        assertThatThrownBy(() -> draftStore.save(ReviewDraft.empty("shifting/other#9", "shifting/other", 9, NOW).withVersion(3)))
                 .isInstanceOf(ReviewConflictException.class)
                 .hasMessageContaining("version changed");
     }
@@ -751,7 +751,7 @@ class TestSqliteReviewStores
     @Test
     void acceptRunCommitsTheRunAndTheReviewCursorTogether()
     {
-        AgentReview review = store.insertReview(newReview("review-1", "workspace-a", "bytequay/sample", 7, "task-1", NOW));
+        AgentReview review = store.insertReview(newReview("review-1", "workspace-a", "shifting/sample", 7, "task-1", NOW));
         ReviewRun run = store.insertRun(newRun("run-1", "review-1"));
 
         store.acceptRun(
@@ -774,10 +774,10 @@ class TestSqliteReviewStores
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void publicationAndFindingResolutionCommitTogetherOrBothRollBack()
     {
-        store.insertReview(newReview("review-published", "workspace-published", "bytequay/published", 7, "task-published", NOW).closed(NOW));
+        store.insertReview(newReview("review-published", "workspace-published", "shifting/published", 7, "task-published", NOW).closed(NOW));
         store.insertRun(newRun("run-published", "review-published"));
         ReviewFinding finding = store.insertFinding(newFinding("finding-published", "review-published", "run-published"));
-        ReviewDraft pending = draftStore.save(ReviewDraft.empty("bytequay/published#7", "bytequay/published", 7, NOW)
+        ReviewDraft pending = draftStore.save(ReviewDraft.empty("shifting/published#7", "shifting/published", 7, NOW)
                 .withSummaryFindings(ImmutableList.of(finding.id()), ImmutableList.of(), NOW));
         ReviewDraft published = pending.withSummaryFindings(ImmutableList.of(), ImmutableList.of(finding.id()), NOW.plusSeconds(1));
         ReviewFinding concurrent = store.updateFinding(finding.withMemories(ImmutableList.of(new ReviewFinding.MemoryCitation("m1", "Keep the guard"))));
@@ -801,7 +801,7 @@ class TestSqliteReviewStores
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void carryingARunCommitsItsFindingsAndTheReviewCursorTogetherOrRollsBack()
     {
-        AgentReview review = store.insertReview(newReview("review-carried", "workspace-carried", "bytequay/carried", 7, "task-carried", NOW));
+        AgentReview review = store.insertReview(newReview("review-carried", "workspace-carried", "shifting/carried", 7, "task-carried", NOW));
         store.insertRun(newRun("run-reviewed", "review-carried"));
         ReviewFinding finding = store.insertFinding(newFinding("finding-carried", "review-carried", "run-reviewed"));
         ReviewFinding concurrent = store.updateFinding(finding.withMemories(ImmutableList.of(new ReviewFinding.MemoryCitation("m1", "Keep the guard"))));
@@ -825,7 +825,7 @@ class TestSqliteReviewStores
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void withdrawalCommitsTheFindingItsMessageAndTheRunTogetherOrRollsBack()
     {
-        store.insertReview(newReview("review-withdrawn", "workspace-withdrawn", "bytequay/withdrawn", 7, "task-withdrawn", NOW));
+        store.insertReview(newReview("review-withdrawn", "workspace-withdrawn", "shifting/withdrawn", 7, "task-withdrawn", NOW));
         ReviewRun run = store.insertRun(newRun("run-withdrawn", "review-withdrawn"));
         ReviewFinding finding = store.insertFinding(newFinding("finding-withdrawn", "review-withdrawn", "run-withdrawn"));
         ReviewFinding withdrawn = finding.withState(ReviewFinding.State.WITHDRAWN, Optional.of("Unreachable"), NOW.plusSeconds(1));

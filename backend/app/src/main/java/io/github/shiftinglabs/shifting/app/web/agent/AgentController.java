@@ -122,7 +122,7 @@ import static java.util.Objects.requireNonNull;
 @RequestMapping("/agent")
 public class AgentController
 {
-    public static final String SESSION_HEADER = "X-ByteQuay-Session";
+    public static final String SESSION_HEADER = "X-Shifting-Session";
 
     private static final Logger log = LoggerFactory.getLogger(AgentController.class);
     private static final Logger sendTiming = LoggerFactory.getLogger("io.github.shiftinglabs.shifting.agent.SendTiming");
@@ -361,7 +361,7 @@ public class AgentController
     }
 
     /**
-     * Removes a task and everything ByteQuay keeps for it, generated branch included: the one place
+     * Removes a task and everything Shifting keeps for it, generated branch included: the one place
      * that branch may be destroyed. Delivery children stop first; repeating the request is a no-op.
      */
     @DeleteMapping("/tasks/{taskId}")

@@ -107,7 +107,7 @@ class TestTaskTurnWords
     }
 
     @Test
-    void turnsByteQuayStartedNeverAuthorize()
+    void turnsShiftingStartedNeverAuthorize()
     {
         said(turn, AgentEventSource.root(), "push it");
         for (AgentTurn started : ImmutableList.of(

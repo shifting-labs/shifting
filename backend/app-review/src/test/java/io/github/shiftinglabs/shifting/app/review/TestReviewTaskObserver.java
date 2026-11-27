@@ -61,11 +61,11 @@ class TestReviewTaskObserver
     @Test
     void savedDiscoveryFromEitherProviderNudgesTheChecker()
     {
-        assertThat(ReviewTaskObserver.recordsDiscovery(tool("mcp__bytequay__review_record_discovery", ActivityState.COMPLETED))).isTrue();
+        assertThat(ReviewTaskObserver.recordsDiscovery(tool("mcp__shifting__review_record_discovery", ActivityState.COMPLETED))).isTrue();
         assertThat(ReviewTaskObserver.recordsDiscovery(tool("review_record_discovery", ActivityState.COMPLETED))).isTrue();
         assertThat(ReviewTaskObserver.recordsDiscovery(tool("review_record_discovery", ActivityState.STARTED))).isFalse();
         // The hook runs before the call has saved anything.
-        assertThat(ReviewTaskObserver.recordsDiscovery(tool("hook/PreToolUse:mcp__bytequay__review_record_discovery", ActivityState.COMPLETED))).isFalse();
+        assertThat(ReviewTaskObserver.recordsDiscovery(tool("hook/PreToolUse:mcp__shifting__review_record_discovery", ActivityState.COMPLETED))).isFalse();
         assertThat(ReviewTaskObserver.recordsDiscovery(tool("review_save_investigation", ActivityState.COMPLETED))).isFalse();
     }
 

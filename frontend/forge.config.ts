@@ -42,7 +42,7 @@ const config: ForgeConfig = {
     asar: { unpack: '**/node_modules/node-pty/**' },
     // Product name shown in Finder, the menu bar, About box, and the
     // dock — without this Electron defaults to its own name.
-    name: 'ByteQuay',
+    name: 'Shifting',
     appBundleId: APP_BUNDLE_ID,
     // App icon embedded in the .app bundle. Extension is omitted on
     // purpose — electron-packager appends .icns on macOS.
@@ -52,10 +52,10 @@ const config: ForgeConfig = {
     // path process.resourcesPath resolves to at runtime).
     extraResource: [BACKEND_JAR, IDE_BUNDLE, JAVA_RUNTIME, LAB_RUNTIME, DICTATION, COMPANION, CODEX],
     extendInfo: {
-      NSMicrophoneUsageDescription: 'ByteQuay uses the microphone for dictation. Speech is turned into text on this Mac.',
-      // The iPhone helper advertises the same-Wi-Fi link, and macOS asks the app that launched it, so the prompt names ByteQuay.
-      NSLocalNetworkUsageDescription: 'ByteQuay answers your paired iPhone directly on this network, faster than iCloud.',
-      NSBonjourServices: ['_bytequay._tcp'],
+      NSMicrophoneUsageDescription: 'Shifting uses the microphone for dictation. Speech is turned into text on this Mac.',
+      // The iPhone helper advertises the same-Wi-Fi link, and macOS asks the app that launched it, so the prompt names Shifting.
+      NSLocalNetworkUsageDescription: 'Shifting answers your paired iPhone directly on this network, faster than iCloud.',
+      NSBonjourServices: ['_shifting._tcp'],
     },
   },
   hooks: {
@@ -69,15 +69,15 @@ const config: ForgeConfig = {
         cwd: join(root, 'backend'),
         stdio: 'inherit',
       });
-      if (process.env.BYTEQUAY_SIGN_RELEASE === '1') {
+      if (process.env.SHIFTING_SIGN_RELEASE === '1') {
         execFileSync('bash', ['scripts/sign-backend-macos.sh', BACKEND_JAR], { cwd: root, stdio: 'inherit' });
       }
       execFileSync(process.execPath, ['scripts/java-runtime.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
       // Asset generation may have skipped the helper for lack of the macOS 26 SDK; a package must not.
       execFileSync(process.execPath, ['scripts/dictation-helper.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
       execFileSync(process.execPath, ['scripts/companion-helper.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
-      // BYTEQUAY_CODEX_FROM names a local Codex install's vendor folder, so a local package needs no download.
-      const from = process.env.BYTEQUAY_CODEX_FROM ? ['--from', process.env.BYTEQUAY_CODEX_FROM] : [];
+      // SHIFTING_CODEX_FROM names a local Codex install's vendor folder, so a local package needs no download.
+      const from = process.env.SHIFTING_CODEX_FROM ? ['--from', process.env.SHIFTING_CODEX_FROM] : [];
       execFileSync(process.execPath, ['scripts/codex-bundle.mjs', `${platform}-${arch}`, ...from], { cwd: root, stdio: 'inherit' });
     },
     // The Vite plugin ships only its bundles, so the one runtime native module is copied in: its JS, license and

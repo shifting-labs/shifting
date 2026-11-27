@@ -18,7 +18,7 @@ testBrowserScenarios([
     name: 'sends private comments through shared diff and task controls in Chromium',
     expected: 23, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-diff-agent-comments-',
+      prefix: 'shifting-diff-agent-comments-',
       entry: 'src/pulls/fixtures/diffAgentCommentBrowser.tsx',
       global: 'DiffAgentCommentTests',
       charset: true,
@@ -38,7 +38,7 @@ testBrowserScenarios([
     name: 'retains diff controls and navigates older findings in Chromium',
     expected: 2, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-diff-viewer-',
+      prefix: 'shifting-diff-viewer-',
       entry: 'src/pulls/fixtures/diffViewerBrowser.tsx',
       global: 'DiffViewerTests',
     },
@@ -47,7 +47,7 @@ testBrowserScenarios([
     name: 'renders persistent private review cards and safe diff anchors in Chromium',
     expected: 16, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-local-review-cards-',
+      prefix: 'shifting-local-review-cards-',
       entry: 'src/pulls/local-review/fixtures/localReviewBrowser.tsx',
       global: 'LocalReviewTests',
       styles: true,
@@ -63,7 +63,7 @@ testBrowserScenarios([
     name: 'keeps private threads local until the user posts a drafted reply, in Chromium',
     expected: 10, timeout: 30_000,
     fixture: {
-      prefix: 'bytequay-private-thread-',
+      prefix: 'shifting-private-thread-',
       entry: 'src/pulls/fixtures/privateThreadBrowser.tsx',
       global: 'PrivateThreadTests',
       styles: true,

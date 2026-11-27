@@ -40,7 +40,7 @@ public record MemoryBridge(Function<String, String> call)
             + "this turn, or a RECIPE with the command exactly as it passed in this task, both with a title and optional scope paths; with an id it "
             + "replaces a rule or recipe an agent saved, keeping the old one as its previous version.";
     public static final String INSTRUCTION = """
-            ByteQuay keeps this repository's memory: short rules its maintainers enforce and specifications that govern its code, saved from pull
+            Shifting keeps this repository's memory: short rules its maintainers enforce and specifications that govern its code, saved from pull
             request reviews and spec checks with their sources. Before changing code in an area you don't know, search repository_memory for its
             paths. SEARCH returns a compact index: compare the titles to your current work, page through matches or narrow the query when many
             share a path, then READ only the relevant memories for their full text and sources before relying on them.

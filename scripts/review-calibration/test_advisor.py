@@ -129,12 +129,12 @@ class TestTools(Kept):
             with self.subTest(arguments=arguments), self.assertRaisesRegex(agent.ToolError, wrong):
                 advisor.series(self.sight(), arguments)
 
-    def test_the_busiest_moments_are_apart_and_say_what_bytequay_took(self):
+    def test_the_busiest_moments_are_apart_and_say_what_shifting_took(self):
         lines = advisor.peaks(self.sight(), {"amount": "cpu", "top": 3}).splitlines()
         self.assertEqual([line.split(": the Mac ")[0].strip() for line in lines[1:]], [advisor.local(START + moment) for moment in (5400, 120, 3660)])  # 11 cores came a minute after 12
-        self.assertEqual(lines[1], f"  {advisor.local(START + 5400)}: the Mac 15.5 cores; ByteQuay 1.10 cores, most of it Java backend 0.50 cores, "
+        self.assertEqual(lines[1], f"  {advisor.local(START + 5400)}: the Mac 15.5 cores; Shifting 1.10 cores, most of it Java backend 0.50 cores, "
                                    "app, main process 0.10 cores, app windows 0.10 cores; 1 agent turns running")
-        self.assertIn("ByteQuay 7.10 cores, most of it commands they run 6.00 cores", lines[2])
+        self.assertIn("Shifting 7.10 cores, most of it commands they run 6.00 cores", lines[2])
         for arguments, wrong in (({"amount": "disk"}, "amount must be"), ({"amount": "cpu", "top": 11}, "top must be")):
             with self.subTest(arguments=arguments), self.assertRaisesRegex(agent.ToolError, wrong):
                 advisor.peaks(self.sight(), arguments)
@@ -167,12 +167,12 @@ class TestAnswer(unittest.TestCase):
         first = ANSWER["suggestions"][0]
         watch_only = {**first, "do": "Watch the idle backend memory.", "action": "none"}
         self.assertIn("an action of fix, clean_up", advisor.problem_of({**ANSWER, "suggestions": [watch_only]}, cleanable=True))
-        nowhere = {**first, "where": "ByteQuay backend agent command lines"}
-        self.assertIn("must name the place in ByteQuay to change", advisor.problem_of({**ANSWER, "suggestions": [nowhere]}, cleanable=True))
+        nowhere = {**first, "where": "Shifting backend agent command lines"}
+        self.assertIn("must name the place in Shifting to change", advisor.problem_of({**ANSWER, "suggestions": [nowhere]}, cleanable=True))
         for where in ("Backend JVM flags in dev.sh (JVM_ARGS)", "frontend/src/backendProcess.ts", "the backend's DefaultAgentCompletionService"):
             self.assertIsNone(advisor.problem_of({**ANSWER, "suggestions": [{**first, "where": where}]}, cleanable=True), where)
 
-    def test_every_place_a_fix_may_name_is_still_in_bytequay_and_taught_to_the_agent(self):
+    def test_every_place_a_fix_may_name_is_still_in_shifting_and_taught_to_the_agent(self):
         root = SCRIPT.parents[2]
         if not (root / "backend").is_dir():
             self.skipTest("the application's source is not beside the lab")

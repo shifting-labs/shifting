@@ -15,7 +15,7 @@ import type { Bridge, PullRequestRoute } from '../types';
 import type { ReviewDraftDto } from './agent-review/contracts';
 import { latestReviewDraft } from './agent-review/model';
 
-const CHANGED = 'bytequay:review-draft-changed';
+const CHANGED = 'shifting:review-draft-changed';
 type DraftUpdate = { repo: string; number: number; route: PullRequestRoute | undefined; draft?: ReviewDraftDto; submitted?: true };
 const drafts = new WeakMap<Bridge, Map<string, ReviewDraftDto>>();
 

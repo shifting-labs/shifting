@@ -406,7 +406,7 @@ class TestAssistantDecisions
         when(turns.list(TASK)).thenReturn(ImmutableList.of(turn, answered));
         logged(
                 event(1, Optional.of(TURN), new AgentEventPayload.UserMessage("Make the failing check pass.", ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN)),
-                event(2, Optional.of(answerTurn), new AgentEventPayload.UserMessage("ByteQuay · Decided for the user: Push it", ImmutableList.of(),
+                event(2, Optional.of(answerTurn), new AgentEventPayload.UserMessage("Shifting · Decided for the user: Push it", ImmutableList.of(),
                         AgentEventPayload.DeliveryKind.TURN)));
         reading("{\"pick\":\"LEAVE\",\"answer\":\"\",\"goOn\":true,\"because\":\"You did not say whether to wait.\",\"confident\":false}");
 
@@ -455,7 +455,7 @@ class TestAssistantDecisions
     }
 
     @Test
-    void readsNothingByteQuayStartedOrTheUserTurnedOff()
+    void readsNothingShiftingStartedOrTheUserTurnedOff()
     {
         when(turn.developmentOrigin()).thenReturn(Optional.of(new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.AUTO_COMMIT, TURN)));
         decisions.decide(card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb"));

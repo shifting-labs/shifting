@@ -400,7 +400,7 @@ public class DocumentationHttpReader
                 .disableRedirectHandling()
                 .disableAutomaticRetries()
                 .disableContentCompression()
-                .setUserAgent("ByteQuay documentation reader")
+                .setUserAgent("Shifting documentation reader")
                 .build();
     }
 

@@ -3,8 +3,8 @@ set -euo pipefail
 
 : "${APPLE_TEAM_ID:?Release Team ID is required}"
 : "${APPLE_SIGNING_IDENTITY:?Release signing identity is required}"
-: "${BYTEQUAY_SIGNING_KEYCHAIN:?Signing keychain is required}"
-: "${BYTEQUAY_NOTARY_PROFILE:?Notarization profile is required}"
+: "${SHIFTING_SIGNING_KEYCHAIN:?Signing keychain is required}"
+: "${SHIFTING_NOTARY_PROFILE:?Notarization profile is required}"
 : "${RUNNER_TEMP:?Temporary directory is required}"
 
 # OpenAI's Developer ID team. The app carries Codex exactly as OpenAI signed it.
@@ -29,7 +29,7 @@ entry() {
 
 # The iPhone helper keeps its own signature: Developer ID, Production iCloud and push, and its embedded profile.
 verify_companion() {
-  helper="$1/Contents/Resources/companion/ByteQuayMacHelper.app"
+  helper="$1/Contents/Resources/companion/ShiftingMacHelper.app"
   codesign --verify --strict --verbose=2 "$helper"
   details=$(codesign --display --verbose=4 "$helper" 2>&1)
   printf '%s\n' "$details" | grep -Fx "TeamIdentifier=$APPLE_TEAM_ID"
@@ -37,21 +37,21 @@ verify_companion() {
   printf '%s\n' "$details" | grep -F '(runtime)'
   printf '%s\n' "$details" | grep -E '^Timestamp='
   test -f "$helper/Contents/embedded.provisionprofile"
-  entitlements="$RUNNER_TEMP/bytequay-helper-entitlements.plist"
+  entitlements="$RUNNER_TEMP/shifting-helper-entitlements.plist"
   codesign --display --entitlements - --xml "$helper" > "$entitlements"
   [ "$(entry "$entitlements" :com.apple.developer.icloud-container-environment)" = Production ]
   [ "$(entry "$entitlements" :com.apple.developer.aps-environment)" = production ]
-  [ "$(entry "$entitlements" :com.apple.application-identifier)" = "$APPLE_TEAM_ID.io.github.shifting-labs.bytequay.companion-helper" ]
-  [ "$(/usr/libexec/PlistBuddy -c 'Print :ByteQuayCloudKitEnabled' "$helper/Contents/Info.plist")" = YES ]
-  [ "$(/usr/libexec/PlistBuddy -c 'Print :ByteQuayCloudKitEnvironment' "$helper/Contents/Info.plist")" = Production ]
+  [ "$(entry "$entitlements" :com.apple.application-identifier)" = "$APPLE_TEAM_ID.io.github.shifting-labs.shifting.companion-helper" ]
+  [ "$(/usr/libexec/PlistBuddy -c 'Print :ShiftingCloudKitEnabled' "$helper/Contents/Info.plist")" = YES ]
+  [ "$(/usr/libexec/PlistBuddy -c 'Print :ShiftingCloudKitEnvironment' "$helper/Contents/Info.plist")" = Production ]
 }
 
 # Touch ID passkeys need the app's keychain group; macOS refuses to start the app unless its embedded
 # Developer ID profile grants that group and the app's identifier.
 verify_passkeys() {
-  app_id="$APPLE_TEAM_ID.io.github.shifting-labs.bytequay"
-  entitlements="$RUNNER_TEMP/bytequay-app-entitlements.plist"
-  profile="$RUNNER_TEMP/bytequay-app-profile.plist"
+  app_id="$APPLE_TEAM_ID.io.github.shifting-labs.shifting"
+  entitlements="$RUNNER_TEMP/shifting-app-entitlements.plist"
+  profile="$RUNNER_TEMP/shifting-app-profile.plist"
   codesign --display --entitlements - --xml "$1" > "$entitlements"
   security cms -D -i "$1/Contents/embedded.provisionprofile" > "$profile"
   [ "$(entry "$entitlements" :com.apple.application-identifier)" = "$app_id" ]
@@ -76,18 +76,18 @@ verify_app() {
 }
 
 shopt -s nullglob
-apps=(frontend/out/ByteQuay-darwin-*/ByteQuay.app)
+apps=(frontend/out/Shifting-darwin-*/Shifting.app)
 if [ "${#apps[@]}" -ne 1 ]; then
-  echo 'Expected exactly one packaged ByteQuay app' >&2
+  echo 'Expected exactly one packaged Shifting app' >&2
   exit 1
 fi
 verify_app "${apps[0]}"
 
 count=0
 while IFS= read -r -d '' zip; do
-  extracted=$(mktemp -d "$RUNNER_TEMP/bytequay-zip.XXXXXX")
+  extracted=$(mktemp -d "$RUNNER_TEMP/shifting-zip.XXXXXX")
   ditto -x -k "$zip" "$extracted"
-  verify_app "$extracted/ByteQuay.app"
+  verify_app "$extracted/Shifting.app"
   rm -rf "$extracted"
   count=$((count + 1))
 done < <(find frontend/out/make -type f -name '*.zip' -print0)
@@ -95,12 +95,12 @@ done < <(find frontend/out/make -type f -name '*.zip' -print0)
 
 count=0
 while IFS= read -r -d '' dmg; do
-  codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" --keychain "$BYTEQUAY_SIGNING_KEYCHAIN" "$dmg"
-  result="$RUNNER_TEMP/bytequay-notary-result.json"
-  xcrun notarytool submit "$dmg" --keychain-profile "$BYTEQUAY_NOTARY_PROFILE" --keychain "$BYTEQUAY_SIGNING_KEYCHAIN" \
+  codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" --keychain "$SHIFTING_SIGNING_KEYCHAIN" "$dmg"
+  result="$RUNNER_TEMP/shifting-notary-result.json"
+  xcrun notarytool submit "$dmg" --keychain-profile "$SHIFTING_NOTARY_PROFILE" --keychain "$SHIFTING_SIGNING_KEYCHAIN" \
     --wait --timeout 30m --output-format json > "$result"
   if ! jq -e '.status == "Accepted"' "$result" > /dev/null; then
-    xcrun notarytool log "$(jq -r '.id' "$result")" --keychain-profile "$BYTEQUAY_NOTARY_PROFILE" --keychain "$BYTEQUAY_SIGNING_KEYCHAIN"
+    xcrun notarytool log "$(jq -r '.id' "$result")" --keychain-profile "$SHIFTING_NOTARY_PROFILE" --keychain "$SHIFTING_SIGNING_KEYCHAIN"
     exit 1
   fi
   xcrun stapler staple "$dmg"

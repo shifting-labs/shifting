@@ -54,7 +54,7 @@ export default function SetupFlow({ initial, connected, revisit = false, onSaved
   const report = useCallback((failure: unknown) => setError(errorMessage(failure)), []);
   const receiveModels = useCallback((value: ModelSettingsDto) => {
     setModels(value);
-    window.dispatchEvent(new Event('bytequay:models-changed'));
+    window.dispatchEvent(new Event('shifting:models-changed'));
   }, []);
   const load = useCallback(async () => {
     setError(null);
@@ -129,7 +129,7 @@ export default function SetupFlow({ initial, connected, revisit = false, onSaved
   return <div className="setup-shell">
     <aside className="setup-sidebar">
       <WindowControls />
-      <div className="setup-brand">ByteQuay<span>Your work, together.</span></div>
+      <div className="setup-brand">Shifting<span>Your work, together.</span></div>
       <ol aria-label="Setup progress">{SETUP_STEPS.map((item, position) => <li key={item.id} aria-current={item.id === step ? 'step' : undefined}>
         <span>{position < index ? <Check size={14} /> : position + 1}</span>{item.label}
       </li>)}</ol>
@@ -206,7 +206,7 @@ export default function SetupFlow({ initial, connected, revisit = false, onSaved
         {connected && index >= 2 && <button type="button" className="setup-text-button" disabled={busy || checking || connecting} onClick={() => { void act(() => saveStep('COMPLETE', initial.assistantEnabled)); }}>
           {ready.any ? 'Skip remaining setup' : 'Continue without an agent'}
         </button>}
-        <button type="button" className="setup-next" disabled={nextDisabled} onClick={() => { void next(); }}>{busy ? 'Saving…' : step === 'FEATURES' ? 'Open ByteQuay' : 'Continue'}<ArrowRight size={15} /></button>
+        <button type="button" className="setup-next" disabled={nextDisabled} onClick={() => { void next(); }}>{busy ? 'Saving…' : step === 'FEATURES' ? 'Open Shifting' : 'Continue'}<ArrowRight size={15} /></button>
       </footer>
     </main>
   </div>;

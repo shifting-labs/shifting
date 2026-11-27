@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""How the context of an agent turn grows from one model call to the next, and what fills it, from ByteQuay's task logs.
+"""How the context of an agent turn grows from one model call to the next, and what fills it, from Shifting's task logs.
 
-ByteQuay logs the tokens a Codex turn has spent after every model call, as a running total. The step from one total to
+Shifting logs the tokens a Codex turn has spent after every model call, as a running total. The step from one total to
 the next is what that call was sent, the whole context, and what it wrote. Codex logs a call's tokens after the commands
 and tools the call started, whose results come into the next call. A call is sent what the call before it was sent, what
 that call wrote, and the results of what that call ran. So what came in is the step less the two, shared out evenly among
@@ -10,7 +10,7 @@ part and parts for what it is sent and what it writes. Claude reports a turn's t
 no calls here.
 
 `--save` keeps `context.json` for the dashboard's Context page: names, counts and times only, never a command's
-arguments, a path or what a tool returned. Model and effort come read-only from ByteQuay's database."""
+arguments, a path or what a tool returned. Model and effort come read-only from Shifting's database."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def calls(events, known=None):
     a call's tokens after the commands and tools the call started, so what started before a call's tokens were logged is
     what that call ran. A subagent's own calls and items are left out: they fill its context.
 
-    `known` maps a turn to the input and output tokens ByteQuay's database holds for the whole turn. Some turns logged the
+    `known` maps a turn to the input and output tokens Shifting's database holds for the whole turn. Some turns logged the
     session's running total under the turn's own name (a Codex count since fixed), and the database's total says where the
     turn's running total started. Without it a turn's own total starts at zero, and a session's goes on from the turn
     before; when that is not in the log, the turn's first call is left out."""
@@ -180,7 +180,7 @@ def timing(made):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--runtime", type=Path, default=activity.RUNTIME, help="Folder with one sub-folder per task, each holding an events.jsonl")
-    parser.add_argument("--database", type=Path, help="ByteQuay's database, read without writing (default: beside the runtime folder)")
+    parser.add_argument("--database", type=Path, help="Shifting's database, read without writing (default: beside the runtime folder)")
     parser.add_argument("--save", type=Path, nargs="?", const=saved.FOLDER, metavar="FOLDER", help="Also save the calls as context.json for the dashboard")
     args = parser.parse_args()
     made = table(args.runtime, args.database or args.runtime.parent / monitor.DATABASE.name, datetime.now(timezone.utc).timestamp())

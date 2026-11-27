@@ -93,7 +93,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Gathers a story's facts from what ByteQuay stores, with no provider or network call: each finished item, the tasks behind its changes,
+ * Gathers a story's facts from what Shifting stores, with no provider or network call: each finished item, the tasks behind its changes,
  * what the user told those agents and answered them, the questions they asked about the work in the Assistant and Artifacts, the lessons
  * and memories kept, the reviews and fixes, and the merges. Every read is bounded and every text clipped.
  */
@@ -108,7 +108,7 @@ public class StoryFactsReader
     private static final Duration KEPT = Duration.ofDays(90);
     private static final Duration AROUND = Duration.ofDays(1);
     private static final String MAKE_THE_PAGE = "Make the page.";
-    // Turns ByteQuay sends on its own, whose words are not the user's.
+    // Turns Shifting sends on its own, whose words are not the user's.
     private static final List<String> MACHINE_TURNS = ImmutableList.of("review-fix:", "assistant-continuation:", "related-work:", "ci-restart:", "ci-autofix:");
     private static final Set<Activity.Verb> REVIEWS = ImmutableSet.of(Activity.Verb.APPROVED, Activity.Verb.CHANGES_REQUESTED, Activity.Verb.REVIEWED);
 

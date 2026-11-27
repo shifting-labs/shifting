@@ -251,7 +251,7 @@ class TestJiraDevelopment
         JiraIssue unassigned = issue(SOURCE.title(), false, "indeterminate", NOW).withMetadata(false, Optional.empty(), Optional.empty());
         when(jira.issue("connection", "cloud", "10001")).thenReturn(unassigned);
         assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", ignored -> task, () -> {}, false))
-                .isInstanceOf(AgentConflictException.class).hasMessageContaining("Assign a ByteQuay workspace");
+                .isInstanceOf(AgentConflictException.class).hasMessageContaining("Assign a Shifting workspace");
         verify(jira, never()).refreshIssue(anyString(), anyString(), anyString());
         verifyNoInteractions(taskStore);
     }

@@ -64,7 +64,7 @@ async function exercise(surface: 'task' | 'review', verifyCaching: boolean) {
     turn: turns['history-99'], turns, events, lastSequence: 1000, latestTurnId: 'history-99', connection: 'open',
     capabilities: { ...NO_AGENT_CAPABILITIES, nestedAgentActivity: true },
     historyPages: [{ events, firstSequence: events[0]?.sequence ?? null, lastSequence: events.at(-1)?.sequence ?? null, beforeCursor: null, afterCursor: null, latestSequence: 1000 }] };
-  const reviewBase = reviewFixture({ runs: [], messages: [], byteQuayTurnIds: [] });
+  const reviewBase = reviewFixture({ runs: [], messages: [], shiftingTurnIds: [] });
   const review = { ...reviewBase, task: { ...reviewBase.task, id: TASK_ID, nestedAgents: true } };
   const { host, root, dispose } = createFixtureRoot();
   host.style.cssText = 'height: 640px; width: 840px; display: flex; flex-direction: column';
@@ -344,7 +344,7 @@ export async function firstMessageProgress(): Promise<string> {
     const Creation = () => {
       const creation = useAgentTaskCreation({ workspaceId: 'workspace-1', bridge: live, onOpenTask: open });
       const props = { ...creation.composer, tasks: creation.tasks, error: creation.error,
-        startup: creation.startup, repository: 'bytequay/bytequay', onOpenTask: open };
+        startup: creation.startup, repository: 'shifting/shifting', onOpenTask: open };
       return surface === 'home' ? <AgentHomeView {...props} onOpenReview={() => {}} onShowAll={() => {}} />
         : <AgentTaskList {...props} loading={creation.loading} />;
     };
@@ -396,7 +396,7 @@ export async function firstMessageFailures(): Promise<{ name: string; error?: st
     const Creation = () => {
       const creation = useAgentTaskCreation({ workspaceId: 'workspace-1', bridge: live, onOpenTask: open });
       const props = { ...creation.composer, tasks: creation.tasks, error: creation.error,
-        startup: creation.startup, repository: 'bytequay/bytequay', onOpenTask: open };
+        startup: creation.startup, repository: 'shifting/shifting', onOpenTask: open };
       return surface === 'home' ? <AgentHomeView {...props} onOpenReview={() => {}} onShowAll={() => {}} />
         : <AgentTaskList {...props} loading={creation.loading} />;
     };

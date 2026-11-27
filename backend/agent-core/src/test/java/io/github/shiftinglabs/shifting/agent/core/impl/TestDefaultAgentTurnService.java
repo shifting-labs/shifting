@@ -214,7 +214,7 @@ class TestDefaultAgentTurnService
                 taskId,
                 "workspace-a",
                 DeterministicAgent.LANE_ID,
-                new RepositoryIdentity("bytequay", "bytequay"),
+                new RepositoryIdentity("shifting", "shifting"),
                 "0123456789012345678901234567890123456789",
                 TaskBranches.generate(taskId, "user", "Lifecycle test"),
                 "Lifecycle test",
@@ -251,7 +251,7 @@ class TestDefaultAgentTurnService
     }
 
     @Test
-    void aReviewSessionCarriesTheScopeByteQuayFinds()
+    void aReviewSessionCarriesTheScopeShiftingFinds()
     {
         TaskId reviewerId = TaskId.random();
         stores.insert(created(reviewerId, false, "Reviewer", TitleSource.USER, task.laneId(), task.taskWorktree().orElseThrow(), task.defaults(), NOW));
@@ -284,7 +284,7 @@ class TestDefaultAgentTurnService
         assertThat(approvals.requests).hasSize(1);
     }
 
-    /** What ByteQuay planned for the task's open session; the agent gives its driver only what the agent API carries. */
+    /** What Shifting planned for the task's open session; the agent gives its driver only what the agent API carries. */
     private TaskSessions.Key planned(TaskId taskId)
     {
         return runtimeRegistry.session(taskId).orElseThrow().key();
@@ -331,7 +331,7 @@ class TestDefaultAgentTurnService
     }
 
     @Test
-    void anIssueBoundTaskPublishesOnlyThroughByteQuay()
+    void anIssueBoundTaskPublishesOnlyThroughShifting()
     {
         issueBoundTasks.add(task.id().toString());
 
@@ -764,7 +764,7 @@ class TestDefaultAgentTurnService
     {
         service.start(command("First", "first"));
         driver.complete("Done");
-        String branch = "user/bytequay/recovered-branch";
+        String branch = "user/shifting/recovered-branch";
         AtomicInteger preparations = new AtomicInteger();
         idleWorktreePreparation = current -> {
             assertThat(stores.findActive(current.id())).isEmpty();
@@ -1070,7 +1070,7 @@ class TestDefaultAgentTurnService
         service = service(driver, runtimeRegistry);
         TaskId taskId = TaskId.random();
         AgentTask deepSeek = taskService.createInteractive(new CreateInteractiveAgentTaskCommand(
-                taskId, "workspace-a", lane, new RepositoryIdentity("bytequay", "bytequay"),
+                taskId, "workspace-a", lane, new RepositoryIdentity("shifting", "shifting"),
                 "0123456789012345678901234567890123456789",
                 TaskBranches.generate(taskId, "user", "DeepSeek task"), "DeepSeek task",
                 new AgentTaskDefaults(Optional.of("deepseek-flash"), Optional.of("high"), AgentPermissionPolicy.AUTO)
@@ -1392,7 +1392,7 @@ class TestDefaultAgentTurnService
     void worktreeSynchronizationAcceptsItsRequestedVersionBeforeRecoveringTheBranch()
     {
         long expectedVersion = task.version();
-        String branch = "user/bytequay/recovered-review-branch";
+        String branch = "user/shifting/recovered-review-branch";
         AtomicInteger preparations = new AtomicInteger();
         idleWorktreePreparation = current -> {
             assertThat(current.version()).isEqualTo(expectedVersion);
@@ -1474,7 +1474,7 @@ class TestDefaultAgentTurnService
                 taskId,
                 "workspace-a",
                 DeterministicAgent.LANE_ID,
-                new RepositoryIdentity("bytequay", "bytequay"),
+                new RepositoryIdentity("shifting", "shifting"),
                 "0123456789012345678901234567890123456789",
                 TaskBranches.generate(taskId, "user", firstMessage),
                 firstMessage,
@@ -3028,7 +3028,7 @@ class TestDefaultAgentTurnService
 
     private static AgentEvent.ToolCall reportCall(String receipt, Source source, String callId)
     {
-        return new AgentEvent.ToolCall(source, callId, "bytequay/" + DevelopmentResultBridge.TOOL_NAME, AgentEvent.Activity.COMPLETED,
+        return new AgentEvent.ToolCall(source, callId, "shifting/" + DevelopmentResultBridge.TOOL_NAME, AgentEvent.Activity.COMPLETED,
                 Optional.of(DevelopmentResultBridge.TOOL_NAME), Optional.empty(), Optional.of(receipt));
     }
 

@@ -89,7 +89,7 @@ class TestManagedWorktreeService
         Files.writeString(paths.workspace(WORKSPACE_ID).resolve(ManagedWorkspaceGit.OWNERSHIP_FILE), WORKSPACE_ID + "\n1\n");
         git = new RecordingGitCommandRunner();
         run(repository, "init", "--initial-branch=main");
-        configureUser(repository, "ByteQuay Test", "bytequay@example.test");
+        configureUser(repository, "Shifting Test", "shifting@example.test");
         run(repository, "remote", "add", "origin", ORIGIN);
         Files.writeString(repository.resolve("README.md"), "start\n");
         run(repository, "add", "README.md");
@@ -200,7 +200,7 @@ class TestManagedWorktreeService
     void recordedUuidBranchesStillInspectAndCleanUp()
     {
         TaskId taskId = TaskId.random();
-        TaskWorktree existing = service.provision(new ProvisionWorktreeCommand(taskId, WORKSPACE_ID, REPOSITORY, startCommit, "bytequay/task/" + taskId));
+        TaskWorktree existing = service.provision(new ProvisionWorktreeCommand(taskId, WORKSPACE_ID, REPOSITORY, startCommit, "shifting/task/" + taskId));
 
         assertThat(service.inspect(existing).head()).isEqualTo(startCommit);
         service.cleanup(existing);

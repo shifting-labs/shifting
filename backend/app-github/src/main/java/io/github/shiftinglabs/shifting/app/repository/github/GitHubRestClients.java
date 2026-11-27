@@ -28,7 +28,7 @@ public class GitHubRestClients
     private static final String GITHUB_API_BASE_URL = "https://api.github.com";
     private static final String GITHUB_ACCEPT = "application/vnd.github+json";
     private static final String GITHUB_API_VERSION = "2022-11-28";
-    private static final String USER_AGENT = "bytequay-app";
+    private static final String USER_AGENT = "shifting-app";
 
     private static final String GITHUB_GRAPHQL_API_URL = "https://api.github.com/graphql";
 

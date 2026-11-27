@@ -67,7 +67,7 @@ import static org.mockito.Mockito.mock;
 class TestDefaultAgentTaskService
 {
     private static final Instant NOW = Instant.parse("2026-08-16T00:00:00Z");
-    private static final RepositoryIdentity REPOSITORY = new RepositoryIdentity("bytequay", "bytequay");
+    private static final RepositoryIdentity REPOSITORY = new RepositoryIdentity("shifting", "shifting");
     private static final String WORKSPACE_ID = "workspace-a";
 
     @TempDir
@@ -147,11 +147,11 @@ class TestDefaultAgentTaskService
         CreateInteractiveAgentTaskCommand input = interactiveCommand(TaskId.random());
         TaskNames names = new TaskNames("Fix duplicate table samples", "fix-dup-table-sample-issue-4012");
         AgentTask task = service.createInteractive(new CreateInteractiveAgentTaskCommand(
-                input.taskId(), input.workspaceId(), input.laneId(), input.physicalRepository(), input.startCommit(), "user/bytequay/" + names.branch(),
+                input.taskId(), input.workspaceId(), input.laneId(), input.physicalRepository(), input.startCommit(), "user/shifting/" + names.branch(),
                 "Develop the following GitHub issue", input.defaults(), input.creationFingerprint(), Optional.of(names), false));
         assertThat(task.title()).isEqualTo(names.title());
         assertThat(task.titleSource()).isEqualTo(TitleSource.AGENT);
-        assertThat(task.taskWorktree().orElseThrow().generatedBranch()).isEqualTo("user/bytequay/" + names.branch());
+        assertThat(task.taskWorktree().orElseThrow().generatedBranch()).isEqualTo("user/shifting/" + names.branch());
     }
 
     @Test

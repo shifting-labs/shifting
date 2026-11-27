@@ -127,7 +127,7 @@ function Workbench({ runtime, context, connection }: { runtime: IdeRuntime; cont
   const [history, setHistory] = useState<HistoryComparison | null>(null);
   const [gitHistory, setGitHistory] = useState<ReturnType<typeof installGitHistory> | null>(null);
   const [recovered, setRecovered] = useState<SourceDraft[]>([]);
-  const [theme, setTheme] = useState(localStorage.getItem('bytequay.ide.theme') ?? 'Follow app');
+  const [theme, setTheme] = useState(localStorage.getItem('shifting.ide.theme') ?? 'Follow app');
   const [resolvedTheme, setResolvedTheme] = useState(() => resolveIdeTheme(theme));
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)');
@@ -135,7 +135,7 @@ function Workbench({ runtime, context, connection }: { runtime: IdeRuntime; cont
       const value = resolveIdeTheme(theme);
       setResolvedTheme(value);
       // Set the scheme at the document root so editor portals and native menus agree too.
-      document.documentElement.style.colorScheme = ['ByteQuay Darcula', 'GitHub Dark'].includes(value) ? 'dark' : 'light';
+      document.documentElement.style.colorScheme = ['Shifting Darcula', 'GitHub Dark'].includes(value) ? 'dark' : 'light';
       void runtime.api.workspace.getConfiguration().update('workbench.colorTheme', value, runtime.api.ConfigurationTarget.Global)
         .then(undefined, cause => setError(String(cause)));
     };
@@ -238,7 +238,7 @@ function Workbench({ runtime, context, connection }: { runtime: IdeRuntime; cont
 
   const selected = active?.document.uri.scheme === 'vscode-remote' && active.document.uri.path.startsWith(connection.root + '/')
     ? active.document.uri.path.slice(connection.root.length + 1) : null;
-  const commentPath = active?.document.uri.scheme === 'bytequay-git' ? active.document.uri.path.slice(1) : selected;
+  const commentPath = active?.document.uri.scheme === 'shifting-git' ? active.document.uri.path.slice(1) : selected;
   useEffect(() => {
     let live = true;
     setFile(null);
@@ -298,7 +298,7 @@ function Workbench({ runtime, context, connection }: { runtime: IdeRuntime; cont
     catch (cause) { setError(String(cause)); }
   };
 
-  return <main className={`ide-workbench ${['ByteQuay Darcula', 'GitHub Dark'].includes(resolvedTheme) ? 'is-dark' : ''}`} data-theme={resolvedTheme}>
+  return <main className={`ide-workbench ${['Shifting Darcula', 'GitHub Dark'].includes(resolvedTheme) ? 'is-dark' : ''}`} data-theme={resolvedTheme}>
     <header className="ide-toolbar">
       <button aria-label="Back" onClick={() => command('workbench.action.navigateBack')} title="Back"><ArrowLeft size={15} /></button>
       <button aria-label="Forward" onClick={() => command('workbench.action.navigateForward')} title="Forward"><ArrowRight size={15} /></button>
@@ -309,8 +309,8 @@ function Workbench({ runtime, context, connection }: { runtime: IdeRuntime; cont
         onHistory={commit => { setBottom('history'); setPanelCollapsed(false); void chooseCommit(commit); }} />
       <select aria-label="IDE theme" value={theme} onChange={event => {
         const value = event.target.value;
-        localStorage.setItem('bytequay.ide.theme', value); setTheme(value);
-      }}><option>Follow app</option><option value="ByteQuay IDEA Light">ByteQuay Light</option><option>ByteQuay Darcula</option><option>GitHub Light</option><option>GitHub Dark</option></select>
+        localStorage.setItem('shifting.ide.theme', value); setTheme(value);
+      }}><option>Follow app</option><option value="Shifting IDEA Light">Shifting Light</option><option>Shifting Darcula</option><option>GitHub Light</option><option>GitHub Dark</option></select>
     </header>
     {behindNotice !== null && <div className="ide-notice" role="status"><span>{behindNotice}</span>
       {worktreeReview !== null && <button disabled={catchingUp} onClick={() => { void catchUp(); }}>{catchingUp ? 'Updating…' : 'Update code'}</button>}</div>}
@@ -383,9 +383,9 @@ function Workbench({ runtime, context, connection }: { runtime: IdeRuntime; cont
 function DraftWorkbench(props: Parameters<typeof Workbench>[0]) {
   const [error, setError] = useState<string | null>(null);
   const draftStorage = useMemo(() => ({
-    read: (key: string): unknown => { const value = localStorage.getItem(`bytequay.ide.reviewDraft:${key}`); return value === null ? undefined : JSON.parse(value); },
+    read: (key: string): unknown => { const value = localStorage.getItem(`shifting.ide.reviewDraft:${key}`); return value === null ? undefined : JSON.parse(value); },
     write: (key: string, value: unknown) => {
-      try { if (value === undefined) localStorage.removeItem(`bytequay.ide.reviewDraft:${key}`); else localStorage.setItem(`bytequay.ide.reviewDraft:${key}`, JSON.stringify(value)); }
+      try { if (value === undefined) localStorage.removeItem(`shifting.ide.reviewDraft:${key}`); else localStorage.setItem(`shifting.ide.reviewDraft:${key}`, JSON.stringify(value)); }
       catch { setError('Review draft storage is full. Keep this editor open until your reply is saved.'); }
     },
   }), []);

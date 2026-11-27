@@ -37,7 +37,7 @@ class Problem extends Error {
 }
 const invalid = () => new Problem(400, 'INVALID_REQUEST', 'The request is invalid.');
 const upstream = () => new Problem(502, 'ATLASSIAN_UNAVAILABLE', 'Atlassian could not complete this request. Try again.');
-const reconnect = () => new Problem(401, 'RECONNECT_REQUIRED', 'Reconnect Jira in ByteQuay.');
+const reconnect = () => new Problem(401, 'RECONNECT_REQUIRED', 'Reconnect Jira in Shifting.');
 
 export function readConfig(env = process.env) {
   const required = name => {
@@ -147,9 +147,9 @@ async function jsonBody(request) {
 }
 
 function html(message, form = '') {
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Connect Jira to ByteQuay</title>
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Connect Jira to Shifting</title>
 <style>body{font:17px system-ui;line-height:1.6;max-width:32rem;margin:12vh auto;padding:24px}input,button{font:inherit;padding:10px;margin-top:12px}input{display:block;text-transform:uppercase;letter-spacing:.2em}button{cursor:pointer}</style>
-<main><h1>Connect Jira to ByteQuay</h1><p>${message}</p>${form}</main></html>`;
+<main><h1>Connect Jira to Shifting</h1><p>${message}</p>${form}</main></html>`;
 }
 
 export async function createBroker(config, { now = Date.now } = {}) {
@@ -178,7 +178,7 @@ export async function createBroker(config, { now = Date.now } = {}) {
     for (const id of store.ids) {
       const record = await store.read(id);
       if (expired(record)) await store.remove(id);
-      else if (record.inFlight) await fail(record, 'The previous connection request was interrupted. Reconnect Jira in ByteQuay.', record.state === 'pending');
+      else if (record.inFlight) await fail(record, 'The previous connection request was interrupted. Reconnect Jira in Shifting.', record.state === 'pending');
     }
   }
   catch { await store.close(); throw new Error('Cannot read Jira auth storage. Check the encryption key and data directory.'); }
@@ -238,7 +238,7 @@ export async function createBroker(config, { now = Date.now } = {}) {
   const pending = async (record, state) => {
     if (record.state !== 'pending' || !equal(record.stateHash, hash(state))) throw new Problem(400, 'INVALID_STATE', 'This connection link is invalid or has already been used.');
     if (now() >= record.authExpiresAt) {
-      await failAuthorization(record, 'The connection link expired. Start connecting again in ByteQuay.');
+      await failAuthorization(record, 'The connection link expired. Start connecting again in Shifting.');
       throw new Problem(410, 'AUTH_EXPIRED', record.error);
     }
   };
@@ -274,7 +274,7 @@ export async function createBroker(config, { now = Date.now } = {}) {
       if (config.secure && request.headers['x-forwarded-proto'] !== 'https') throw new Problem(400, 'HTTPS_REQUIRED', 'HTTPS is required.');
       url = new URL(request.url, config.publicOrigin);
       if (url.pathname.startsWith('/v1/') && (request.headers.origin !== undefined || request.headers['sec-fetch-site'] !== undefined)) {
-        throw new Problem(403, 'DESKTOP_ONLY', 'Use this endpoint from the ByteQuay backend.');
+        throw new Problem(403, 'DESKTOP_ONLY', 'Use this endpoint from the Shifting backend.');
       }
       if (url.pathname === '/health' && request.method === 'GET') return send(response, 200, { status: 'ok' });
       if (url.pathname === '/v1/connections' && request.method === 'POST') {
@@ -305,23 +305,23 @@ export async function createBroker(config, { now = Date.now } = {}) {
           const record = await store.read(id);
           await pending(record, state);
           if (url.pathname === '/oauth/start') {
-            if (record.browserHash) throw new Problem(409, 'AUTH_STARTED', 'Sign-in has already started. Complete the Atlassian page or reconnect in ByteQuay.');
+            if (record.browserHash) throw new Problem(409, 'AUTH_STARTED', 'Sign-in has already started. Complete the Atlassian page or reconnect in Shifting.');
             if (request.method === 'GET') {
               const nonce = random();
               setCookie(response, id, `${nonce}.${signCookie(state, nonce)}`);
-              return page(response, 200, 'Enter the eight-character code shown in your ByteQuay app. Do not enter a code sent by someone else.',
+              return page(response, 200, 'Enter the eight-character code shown in your Shifting app. Do not enter a code sent by someone else.',
                 `<form method="post" action="/oauth/start?state=${state}"><label for="code">Connection code</label><input id="code" name="code" required minlength="8" maxlength="8" autocomplete="off" pattern="[A-Fa-f0-9]{8}" autofocus><button type="submit">Continue to Atlassian</button></form>`);
             }
             if (request.method !== 'POST' || request.headers.origin !== config.publicOrigin
                 || request.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded'
-                || !validCookie(cookie(request, id), state)) throw new Problem(403, 'INVALID_BROWSER', 'Open the connection link again from ByteQuay.');
+                || !validCookie(cookie(request, id), state)) throw new Problem(403, 'INVALID_BROWSER', 'Open the connection link again from Shifting.');
             const form = new URLSearchParams(await boundedBody(request, 1024));
             const code = form.get('code')?.toUpperCase() ?? '';
             if (form.getAll('code').length !== 1 || !/^[A-F0-9]{8}$/.test(code) || !equal(record.codeHash, hash(code))) {
               record.attempts++;
-              if (record.attempts >= 5) await failAuthorization(record, 'Too many incorrect connection codes. Start connecting again in ByteQuay.');
+              if (record.attempts >= 5) await failAuthorization(record, 'Too many incorrect connection codes. Start connecting again in Shifting.');
               else await store.save(record);
-              throw new Problem(400, 'INVALID_CODE', 'The connection code is incorrect. Open the link from ByteQuay and try again.');
+              throw new Problem(400, 'INVALID_CODE', 'The connection code is incorrect. Open the link from Shifting and try again.');
             }
             record.browserHash = hash(cookie(request, id)); delete record.codeHash;
             await store.save(record);
@@ -338,12 +338,12 @@ export async function createBroker(config, { now = Date.now } = {}) {
           setCookie(response, id, '', 0);
           try {
             const code = url.searchParams.get('code');
-            if (url.searchParams.has('error')) throw new Problem(400, 'AUTH_DENIED', 'Atlassian sign-in was not completed. Start connecting again in ByteQuay.');
+            if (url.searchParams.has('error')) throw new Problem(400, 'AUTH_DENIED', 'Atlassian sign-in was not completed. Start connecting again in Shifting.');
             if (!code || code.length > 2048 || url.searchParams.getAll('code').length !== 1) throw invalid();
             const tokens = await exchange({ grant_type: 'authorization_code', code, redirect_uri: `${config.publicOrigin}/oauth/callback` });
             const account = await accountFor(tokens.accessToken);
             if (record.account && record.account.accountId !== account.accountId) {
-              throw new Problem(409, 'ACCOUNT_MISMATCH', 'Sign in with the original Atlassian account to reconnect. Use Add account in ByteQuay to connect a different account.');
+              throw new Problem(409, 'ACCOUNT_MISMATCH', 'Sign in with the original Atlassian account to reconnect. Use Add account in Shifting to connect a different account.');
             }
             const sites = await sitesFor(tokens.accessToken);
             if (!sites.length) throw new Problem(403, 'NO_JIRA_SITES', 'No Jira sites were authorized. Check app access with your Jira administrator.');
@@ -351,9 +351,9 @@ export async function createBroker(config, { now = Date.now } = {}) {
             record.state = 'connected'; record.updatedAt = now();
             delete record.inFlight; delete record.browserHash;
             await store.save(record);
-            return page(response, 200, 'Jira is connected. Return to ByteQuay to choose your site and board. You can close this page.');
+            return page(response, 200, 'Jira is connected. Return to Shifting to choose your site and board. You can close this page.');
           }
-          catch (error) { await failAuthorization(record, error instanceof Problem ? error.message : 'Connection could not be saved. Reconnect Jira in ByteQuay.'); throw error; }
+          catch (error) { await failAuthorization(record, error instanceof Problem ? error.message : 'Connection could not be saved. Reconnect Jira in Shifting.'); throw error; }
         });
       }
       const match = url.pathname.match(/^\/v1\/connections\/([a-f0-9-]+)(\/token|\/reconnect)?$/);
@@ -370,10 +370,10 @@ export async function createBroker(config, { now = Date.now } = {}) {
           return send(response, 200, await beginAuthorization(record));
         }
         if (record.inFlight || now() - record.updatedAt > RETENTION) {
-          await fail(record, 'The Jira session must be connected again in ByteQuay.');
+          await fail(record, 'The Jira session must be connected again in Shifting.');
           throw reconnect();
         }
-        if (record.state === 'pending' && now() >= record.authExpiresAt) await failAuthorization(record, 'The connection link expired. Start connecting again in ByteQuay.');
+        if (record.state === 'pending' && now() >= record.authExpiresAt) await failAuthorization(record, 'The connection link expired. Start connecting again in Shifting.');
         if (!match[2] && request.method === 'GET') return send(response, 200, { id: record.id, state: record.state, sites: record.sites,
           account: record.state === 'pending' ? null : record.account ?? null, ...(record.error ? { error: record.error } : {}) });
         if (match[2] === '/token' && request.method === 'POST') {
@@ -388,7 +388,7 @@ export async function createBroker(config, { now = Date.now } = {}) {
               delete record.inFlight; record.updatedAt = now();
               await store.save(record);
             }
-            catch { await fail(record, 'The Jira session could not be renewed. Reconnect Jira in ByteQuay.'); throw reconnect(); }
+            catch { await fail(record, 'The Jira session could not be renewed. Reconnect Jira in Shifting.'); throw reconnect(); }
           }
           try { record.sites = await sitesFor(record.tokens.accessToken); }
           catch (error) { if (error.status === 401) await fail(record, error.message); throw error; }

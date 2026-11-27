@@ -143,7 +143,7 @@ class TestCherryPickConflictScout
     {
         assertThat(git(repository, "worktree", "list", "--porcelain"))
                 .as("preview worktree is removed")
-                .doesNotContain("bytequay-preview-");
+                .doesNotContain("shifting-preview-");
         assertThat(git(repository, "rev-parse", "HEAD")).isEqualTo(expectedHead);
         assertThat(git(repository, "status", "--porcelain")).isEmpty();
     }

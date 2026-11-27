@@ -77,8 +77,8 @@ public class EpicDrafts
     private static final String UNREADABLE = "The model did not answer in the expected shape. Send your message again.";
     private static final ObjectMapper MAPPER = JsonContracts.mapper();
     private static final String INSTRUCTIONS = """
-            You help a software developer plan a new Epic in ByteQuay, a desktop app for their pull-request work. An Epic is
-            ByteQuay's local planning group for one larger change: several pieces of work and pull requests the developer tracks together.
+            You help a software developer plan a new Epic in Shifting, a desktop app for their pull-request work. An Epic is
+            Shifting's local planning group for one larger change: several pieces of work and pull requests the developer tracks together.
             The Epic belongs to the workspace in <workspace>, the developer's clone of that one repository; "the issue" or "the repo" means
             an issue of that repository or the repository itself.
 
@@ -99,7 +99,7 @@ public class EpicDrafts
             Write only what the developer said or agreed to; never invent requirements.
 
             Set create to true only when the developer's latest message clearly approves the draft in your previous reply as it stands,
-            such as "yes, create it". Otherwise create is false. Creating it makes only a local ByteQuay Epic; nothing is published.
+            such as "yes, create it". Otherwise create is false. Creating it makes only a local Shifting Epic; nothing is published.
 
             You can search the repository's open issues, and nothing else: never claim to have read code or files. When the developer
             mentions an issue, or the Epic may grow from one, search before asking about it by replying with only {"search": "words"}.

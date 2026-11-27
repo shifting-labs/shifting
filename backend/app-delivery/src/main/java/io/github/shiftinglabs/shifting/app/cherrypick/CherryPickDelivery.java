@@ -256,7 +256,7 @@ public class CherryPickDelivery
         }
         CherryPickBranch.Inspection inspection = branch.inspect(worktree, base, remoteHead, CherryPickBranch.appliedSources(execution), execution.lifecycle().commits(), origin);
         if (inspection.problem().isPresent()) {
-            return hold(execution, Reason.CI_FAILED, "CI Autofix left a branch ByteQuay cannot fold: " + inspection.problem().orElseThrow());
+            return hold(execution, Reason.CI_FAILED, "CI Autofix left a branch Shifting cannot fold: " + inspection.problem().orElseThrow());
         }
         String forkPoint = base;
         CherryPickExecution current = remoteHead.equals(tip) ? execution : execution.withTip(remoteHead, clock.instant());

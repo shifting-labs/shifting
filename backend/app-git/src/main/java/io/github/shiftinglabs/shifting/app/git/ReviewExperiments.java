@@ -233,7 +233,7 @@ public class ReviewExperiments
 
     private static String prefix(TaskWorktree worktree)
     {
-        return "bytequay-review-experiment:" + worktree.taskId() + ":";
+        return "shifting-review-experiment:" + worktree.taskId() + ":";
     }
 
     private String output(TaskWorktree worktree, String... arguments)

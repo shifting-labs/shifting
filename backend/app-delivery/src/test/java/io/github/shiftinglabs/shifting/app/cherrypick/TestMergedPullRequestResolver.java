@@ -223,7 +223,7 @@ class TestMergedPullRequestResolver
         assertThat(preview.repository()).isEqualTo(RepoRef.of("internal", "p2"));
         assertThat(preview.commits()).noneMatch(CherryPickCommitPreview::alreadyOnTarget);
         assertThat(git(clone, "status", "--porcelain")).isEmpty();
-        assertThat(git(clone, "for-each-ref", "--format=%(refname)", "refs/bytequay/merged-pr")).isEmpty();
+        assertThat(git(clone, "for-each-ref", "--format=%(refname)", "refs/shifting/merged-pr")).isEmpty();
         assertThatThrownBy(() -> previews.preview(command(range.commits().getFirst(), range.mergeSha()), range))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("saved merged pull request");
         server.verify();
@@ -289,7 +289,7 @@ class TestMergedPullRequestResolver
         git(source, "merge", "--no-ff", "-m", "Merge PR", "feature");
         expectEvidence(detail(head(source)), original);
         assertHold(resolver, "merge-commit replay is unsupported");
-        assertThat(git(clone, "for-each-ref", "--format=%(refname)", "refs/bytequay/merged-pr")).isEmpty();
+        assertThat(git(clone, "for-each-ref", "--format=%(refname)", "refs/shifting/merged-pr")).isEmpty();
     }
 
     @Test
@@ -371,7 +371,7 @@ class TestMergedPullRequestResolver
         assertThat(range.commits()).containsExactlyElementsOf(expected).hasSize(shape == Shape.SQUASH ? 1 : 3);
         assertThat(range.originalCommits()).containsExactlyElementsOf(original);
         assertThat(git(clone, "status", "--porcelain")).isEmpty();
-        assertThat(git(clone, "for-each-ref", "--format=%(refname)", "refs/bytequay/merged-pr")).isEmpty();
+        assertThat(git(clone, "for-each-ref", "--format=%(refname)", "refs/shifting/merged-pr")).isEmpty();
         server.verify();
     }
 

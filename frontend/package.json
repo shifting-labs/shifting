@@ -1,6 +1,6 @@
 {
   "name": "shifting",
-  "productName": "ByteQuay",
+  "productName": "Shifting",
   "version": "0.5.6",
   "description": "GitHub pull requests and local coding agents for macOS",
   "main": ".vite/build/main.js",
