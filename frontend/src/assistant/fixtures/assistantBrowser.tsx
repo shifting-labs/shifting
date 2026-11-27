@@ -2381,6 +2381,14 @@ async function centersTheSendArrowInACardsComposer(): Promise<void> {
     const radius = getComputedStyle(send).borderRadius;
     assert(!send.disabled && box.width === 28 && box.height === 28 && radius === '50%' && off <= 0.5,
       `The send is a round 28px button with its arrow centered: ${box.width}×${box.height}, radius ${radius}, arrow off by ${off}px`);
+    // A highlighted @word shows the keyword layer under the draft, which must take the draft's own box or the caret leaves the text.
+    const input = element<HTMLTextAreaElement>('.card-composer .agt-compose__input', view.host, 'The card holds the draft');
+    changeInput(input, '@dev sas');
+    await settle();
+    const layer = element<HTMLElement>('.card-composer .agt-compose__highlights', view.host, 'The keyword layer is drawn');
+    const metrics = (node: Element) => { const style = getComputedStyle(node); return [style.paddingTop, style.paddingLeft, style.lineHeight, style.fontSize].join(' '); };
+    assert(layer.querySelector('.agt-compose__keyword')?.textContent === '@dev' && metrics(layer) === metrics(input),
+      `The keyword layer lines up with the draft: ${metrics(layer)} against ${metrics(input)}`);
   }
   finally { view.dispose(); }
 }

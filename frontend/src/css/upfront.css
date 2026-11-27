@@ -771,7 +771,9 @@
 /* The shared composer inside: the card's frame is the border, so its own goes. */
 .card-composer .agt-compose.card-composer__box { max-width: none; border: 0; border-radius: 0 0 12px 12px; background: transparent; }
 .card-composer .card-composer__box .agt-compose__streamer { display: none; }
-.card-composer .card-composer__box .agt-compose__input { min-height: 52px; max-height: 200px; padding: 10px 12px 4px; line-height: 20px; }
+/* The keyword layer under the draft takes the same box, or a highlighted @word moves the text away from the caret. */
+.card-composer .card-composer__box :is(.agt-compose__input, .agt-compose__highlights) { padding: 10px 12px 4px; line-height: 20px; }
+.card-composer .card-composer__box .agt-compose__input { min-height: 52px; max-height: 200px; }
 .card-composer .card-composer__box .agt-compose__row { padding: 4px 8px 8px 12px; }
 /* The arrow comes as the button's content, which the shared composer pads as a text label; the design's send is a round 28px button. */
 .card-composer .card-composer__box .agt-send { width: 28px; height: 28px; padding: 0; border-radius: 50%; background: var(--fg-default); color: var(--surface-canvas); }
