@@ -70,6 +70,7 @@
 .cal-head__actions { display: flex; gap: 6px; margin-left: auto; }
 .cal-primary { height: 24px; padding: 0 10px; border-radius: 7px; border: 0; background: var(--cal-btn); color: var(--cal-btn-fg); font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px; }
 .cal-primary:hover { opacity: 0.9; }
+.cal-primary:disabled { opacity: 0.5; cursor: default; }
 .cal-secondary { height: 24px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--cal-border); background: transparent; color: var(--cal-text); font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px; }
 .cal-secondary:hover { background: var(--cal-hover); }
 .cal-secondary:disabled { opacity: 0.5; cursor: default; }
@@ -161,10 +162,12 @@
 .cal-plan__ref { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--cal-text2); }
 .cal-plan__est { color: var(--cal-text3); }
 .cal-plan__title { font-size: 14px; line-height: 19px; color: var(--cal-text); text-wrap: pretty; overflow-wrap: anywhere; }
+button.cal-plan__title { align-self: flex-start; min-width: 0; max-width: 100%; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
+button.cal-plan__title:hover { text-decoration: underline; }
 .cal-plan__title.is-done { text-decoration: line-through; }
 .cal-plan__who { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--cal-text2); }
 .cal-plan__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
-.cal-plan__done { height: 24px; padding: 0 10px; border-radius: 6px; border: 0; background: var(--cal-btn); color: var(--cal-btn-fg); font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 5px; }
+.cal-plan__pick > .cal-note { margin-top: 0; }
 .cal-plan__later { height: 24px; padding: 0 10px; border-radius: 6px; border: 0; background: transparent; color: var(--cal-text2); font-size: 13px; cursor: pointer; }
 .cal-plan__later:hover, .cal-plan__less:hover { background: var(--cal-hover); }
 .cal-plan__less { height: 24px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--cal-border); background: transparent; color: var(--cal-text2); font-size: 13px; cursor: pointer; }

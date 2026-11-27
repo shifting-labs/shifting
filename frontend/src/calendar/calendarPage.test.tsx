@@ -26,8 +26,8 @@ const finished = (kind: CalendarFinishedDto['kind'], title: string, extra: Parti
 });
 
 const pick = (number: number, action: AgendaItemDto['action'], size: AgendaItemDto['size'], status: AgendaItemDto['status'] = 'open'): AgendaItemDto => ({
-  ref: `owner/repo#${number}`, reason: 'asked', action, title: `Review quota headers for storage responses ${number}`, why: '', at: null, workspaceId: null,
-  target: { kind: 'PULL', workspaceId: null, repo: 'owner/repo', number, id: null, connectionId: null, cloudId: null },
+  ref: `owner/repo#${number}`, reason: 'asked', action, title: `Review quota headers for storage responses ${number}`, why: '', at: null, workspaceId: 'ws1',
+  target: { kind: action === 'start' ? 'ISSUE' : 'PULL', workspaceId: 'ws1', repo: 'owner/repo', number, id: null, connectionId: null, cloudId: null },
   where: null, area: null, size, upNextOf: null, explore: null, status, byYou: status !== 'open', doneText: null, doneAt: null, finish: null,
 });
 
@@ -74,7 +74,7 @@ function data(extra: Partial<CalendarData> = {}): CalendarData {
 
 const render = (view: CalendarView, cursor: string, from: string, shown: CalendarData | null, reports: WeeklyReportMarkDto[] = []) => renderToStaticMarkup(
   <CalendarBody view={view} cursor={cursor} from={from} data={shown} selected={null} reports={reports} onOpenReport={() => {}}
-    onOpenDay={() => {}} onSelect={() => {}} onMark={() => {}} />);
+    onOpenDay={() => {}} onSelect={() => {}} onMark={() => {}} onStart={async () => {}} />);
 
 describe('the Calendar page', () => {
   it('shows a week of finished days, today with its picks, and what comes back on coming days', () => {
@@ -142,9 +142,22 @@ describe('the Calendar page', () => {
     expect(html).toContain('12:00–13:30');
     expect(html).toContain('Free · ');
     expect(html).toContain('>Busy<');
+    expect(html).toContain('>Review</button>');
+    expect(html).toContain('>Start</button>');
+    expect(html).toContain('>Done</button>');
+    expect(html).not.toContain('>Reply</button>');
     expect(html).toContain('Less like this');
     expect(html).toContain('Undo');
     expect(html).toContain('>FINISHED SO FAR<');
+  });
+
+  it('offers Open PR for a review pick outside a workspace', () => {
+    const review = pick(2215, 'review', 'L');
+    const html = render('day', TODAY, TODAY, data({ agenda: { day: TODAY, items: [{
+      ...review, workspaceId: null, target: { ...review.target, workspaceId: null },
+    }] } as AgendaDto }));
+    expect(html).toContain('>Open PR</button>');
+    expect(html).not.toContain('>Review</button>');
   });
 
   it('shows what is dated on a coming day', () => {

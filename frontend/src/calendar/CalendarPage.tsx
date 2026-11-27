@@ -13,14 +13,14 @@
  */
 
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowRight, Calendar1, CalendarDays, CalendarRange, Check, ChevronLeft, ChevronRight, Clapperboard, FileText, Sparkles, Target, ThumbsDown, ThumbsUp, Undo2, type LucideIcon } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Calendar1, CalendarDays, CalendarRange, Check, ChevronLeft, ChevronRight, Clapperboard, FileText, Sparkles, Target, ThumbsDown, ThumbsUp, Undo2, type LucideIcon } from 'lucide-react';
 import Avatar from '../Avatar';
 import { openArtifact } from '../artifacts/ArtifactsPage';
 import { errorMessage } from '../errorMessage';
-import { areaFolder } from '../home/today';
-import { openTarget } from '../home/TodayList';
+import { areaFolder, pickKey } from '../home/today';
+import { openTarget, usePickStep } from '../home/TodayList';
 import { useHandled } from '../home/useHandled';
-import { useTodayAgenda, type PickMark } from '../home/useTodayAgenda';
+import { useTodayAgenda, type PickMark, type TodayAgenda } from '../home/useTodayAgenda';
 import { isoDay, shiftDay } from '../recent/model';
 import { settingsRoute } from '../settings/routes';
 import type {
@@ -132,8 +132,8 @@ function useViewer(): string | null {
 
 /** Any day, week or month of the user's work: what they finished, what happened on it, and what is already dated ahead. */
 export default function CalendarPage() {
-  const [view, setView] = useState<CalendarView>('week');
   // Home's Report opens the page at its week with the report beside it.
+  const [view, setView] = useState<CalendarView>(() => askedReport() === null ? 'month' : 'week');
   const [cursor, setCursor] = useState(() => askedReport() ?? isoDay(new Date()));
   const [sheet, setSheet] = useState(() => askedReport() !== null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -143,7 +143,7 @@ export default function CalendarPage() {
   const [closedHere, setClosedHere] = useState<ReadonlySet<string>>(new Set());
   const { from, to } = viewSpan(view, cursor);
   const { range, busy, error } = useCalendarRange(from, to);
-  const { agenda, mark } = useTodayAgenda();
+  const { agenda, mark, start } = useTodayAgenda();
   const handled = useHandled();
   const viewer = useViewer();
   const today = range?.today ?? isoDay(new Date());
@@ -249,7 +249,7 @@ export default function CalendarPage() {
             // The picked day becomes the one Day and Week open on.
             setCursor(day);
             setSelected(day);
-          }} onMark={markPick} />
+          }} onMark={markPick} onStart={start} />
       </div>
       </div>
       {shownReport !== null && (
@@ -278,13 +278,14 @@ type BodyProps = {
   onOpenDay: (day: string) => void;
   onSelect: (day: string) => void;
   onMark: (ref: string, mark: PickMark | null) => void;
+  onStart: TodayAgenda['start'];
 };
 
 /** The view under the toolbar; drawn from data alone so each state can be shown without the app. */
-export function CalendarBody({ view, cursor, from, data, selected, reports, onOpenReport, onOpenDay, onSelect, onMark }: BodyProps) {
+export function CalendarBody({ view, cursor, from, data, selected, reports, onOpenReport, onOpenDay, onSelect, onMark, onStart }: BodyProps) {
   if (view === 'week') return data === null ? <WeekSkeleton from={from} /> : <WeekView from={from} data={data} onOpenDay={onOpenDay} />;
   if (data === null) return null;
-  if (view === 'day') return <DayView day={cursor} data={data} onMark={onMark} />;
+  if (view === 'day') return <DayView day={cursor} data={data} onMark={onMark} onStart={onStart} />;
   return <MonthView cursor={cursor} from={from} data={data} selected={selected} reports={reports} onOpenReport={onOpenReport} onSelect={onSelect} onOpenDay={onOpenDay} />;
 }
 
@@ -525,8 +526,12 @@ function finishedMeta(row: CalendarFinishedDto, viewer: string | null): ReactNod
 
 const STATUS_TEXT: Partial<Record<AgendaItemDto['status'], string>> = { done: 'Done', tomorrow: 'Moved to tomorrow', less: 'You’ll see fewer like this' };
 
-function PlanPick({ item, viewer, onMark }: { item: AgendaItemDto; viewer: string | null; onMark: (ref: string, mark: PickMark | null) => void }) {
+function PlanPick({ item, viewer, onMark, onStart }: { item: AgendaItemDto; viewer: string | null } & Pick<BodyProps, 'onMark' | 'onStart'>) {
   const open = item.status === 'open';
+  const key = pickKey(item.target, 'global', item.where);
+  const step = usePickStep(item, key, openTarget, onStart);
+  const opensPull = item.target.kind === 'PULL' && step.opens && !step.opensReview && step.action !== 'reply';
+  const Primary = opensPull ? ArrowUpRight : step.icon;
   return (
     <div className={`cal-plan__pick${open ? '' : ' is-closed'}`}>
       <div className="cal-plan__ref">
@@ -534,13 +539,18 @@ function PlanPick({ item, viewer, onMark }: { item: AgendaItemDto; viewer: strin
         {pickRef(item) !== '' && <span>{pickRef(item)}</span>}
         <span className="cal-plan__est">· {duration(estimate(item))}</span>
       </div>
-      <div className={`cal-plan__title${item.status === 'done' ? ' is-done' : ''}`}>{item.title}</div>
+      {open ? <button type="button" className="cal-plan__title" onClick={step.open}>{item.title}</button>
+        : <div className={`cal-plan__title${item.status === 'done' ? ' is-done' : ''}`}>{item.title}</div>}
       {item.author != null && item.author.toLowerCase() !== viewer?.toLowerCase() && (
         <div className="cal-plan__who"><Avatar login={item.author} size={16} className="cal-avatar" /><span>{item.author}</span></div>
       )}
       {open ? (
         <div className="cal-plan__actions">
-          <button type="button" className="cal-plan__done" onClick={() => onMark(item.ref, 'DONE')}><Check size={13} aria-hidden="true" />Done</button>
+          <button type="button" className="cal-primary" title={opensPull ? `Open ${key}` : step.title} disabled={step.starting || step.rerunning} onClick={step.run}>
+            {step.starting || step.rerunning ? <Spinner /> : <Primary size={13} aria-hidden="true" />}
+            {step.rerunning ? 'Rerunning checks' : opensPull ? 'Open PR' : step.label}
+          </button>
+          <button type="button" className="cal-secondary" onClick={() => onMark(item.ref, 'DONE')}><Check size={13} aria-hidden="true" />Done</button>
           <button type="button" className="cal-plan__later" onClick={() => onMark(item.ref, 'TOMORROW')}>Tomorrow</button>
           <button type="button" className="cal-plan__less" onClick={() => onMark(item.ref, 'LESS')}>Less like this</button>
         </div>
@@ -550,11 +560,12 @@ function PlanPick({ item, viewer, onMark }: { item: AgendaItemDto; viewer: strin
           {item.byYou && <button type="button" className="cal-plan__undo" onClick={() => onMark(item.ref, null)}><Undo2 size={12} aria-hidden="true" />Undo</button>}
         </div>
       )}
+      {open && step.refusal !== null && <div className="cal-note" role="alert">{step.refusal}</div>}
     </div>
   );
 }
 
-function DayView({ day, data, onMark }: { day: string; data: CalendarData; onMark: (ref: string, mark: PickMark | null) => void }) {
+function DayView({ day, data, onMark, onStart }: { day: string; data: CalendarData } & Pick<BodyProps, 'onMark' | 'onStart'>) {
   const { used, missing } = calendarState(data);
   const after = daysAfter(day, data.today);
   const isToday = after === 0;
@@ -586,7 +597,7 @@ function DayView({ day, data, onMark }: { day: string; data: CalendarData; onMar
             <div className="cal-plan__main">
               {segment.type === 'busy' && <div className="cal-plan__busy" title="Busy">Busy</div>}
               {segment.type === 'free' && <div className="cal-plan__free">Free · {duration(segment.e - segment.s)}</div>}
-              {segment.type === 'pick' && <PlanPick item={segment.item} viewer={data.viewer} onMark={onMark} />}
+              {segment.type === 'pick' && <PlanPick item={segment.item} viewer={data.viewer} onMark={onMark} onStart={onStart} />}
             </div>
           </div>
         ))}

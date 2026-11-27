@@ -294,13 +294,15 @@ list uses no model. It never writes to GitHub or starts work on its own.
   item told in a story shows **Story** on its done card or line, in the
   recaps, on the medal it earned, and on its concluded Epic.
 
-**Calendar** opens any day, week or month of your work. A week lists what you
-finished each day, today's picks placed in the free time your calendar leaves
-when **Use my calendar's busy times** is on, and what comes back on the days
-ahead. **Make a story** tells the week's work as one story. A day shows what you
-finished, what others did on your pull requests and issues, and its recap; a
-month shades each day by how much you finished. Days older than 90 days keep
-only finished work with its size, and lessons.
+**Calendar** opens in Month view. Week lists what you finished each day,
+today's picks placed in the free time your calendar leaves when **Use my
+calendar's busy times** is on, and what comes back on the days ahead.
+**Make a story** tells the week's work as one story. A day shows what you
+finished, what others did on your pull requests and issues, and its recap. In
+today's Day view, choose a pick's title to open it, use its action to start or
+review work, or choose **Done** to mark it finished. A month shades each day by
+how much you finished. Days older than 90 days keep only finished work with its
+size, and lessons.
 
 **Write report** drafts the week's status update for your team: the Assistant
 writes two or three sentences on your model, and the lists come straight from
