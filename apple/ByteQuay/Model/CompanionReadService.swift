@@ -264,15 +264,20 @@ final class CompanionReadService {
         document = try await cloud.document(for: CloudDocument.key(.readProjection, id: id), accountScope: grant.accountScope)
         guard generation == current, sources[grant.macID] == source, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID else { return }
       }
-      guard let signed = try linked ?? document.map({ try SignedPayload.decode($0.payload) }) else { return }
-      let decoded = try ReadProjection.decode(signed.payload)
-      // A prior response may still occupy this deterministic cache key while the Mac handles this attempt.
-      guard decoded.requestID == record.interest.requestID else { return }
-      let projection = try signed.verifiedReadProjection(interest: record.interest, mac: mac, accountScope: grant.accountScope, now: max(milliseconds, Int64(clock().timeIntervalSince1970 * 1000)))
-      guard projection.source == source else { throw PairingError.invalidData }
-      if let document {
-        guard document.kind == .readProjection, document.macID == mac.id, document.expiresAt == Date(milliseconds: projection.expiresAt) else { throw PairingError.invalidData }
+      guard linked != nil || document != nil else { return }
+      // Checked off the main thread, which each answer held for 10–25 ms on the phone. Only the read still waiting for it takes the
+      // checked answer, or its failure: the page may have gone, the Mac been forgotten, or a newer read answered meanwhile.
+      let checked: Checked?
+      do {
+        checked = try await Self.check(linked: linked, document: document, interest: record.interest, mac: mac, accountScope: grant.accountScope,
+                                       source: source, query: query, now: milliseconds, clock: clock)
+      } catch {
+        guard generation == current, sources[grant.macID] == source, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID else { return }
+        throw error
       }
+      guard let checked, generation == current, sources[grant.macID] == source, active.contains(address),
+            pending[address]?.interest.requestID == record.interest.requestID else { return }
+      let projection = checked.projection
       if projection.status == .failed {
         // A failed refresh neither replaces the last signed success nor renews its action authority.
         states[address, default: ReadViewState()].message = "This view could not be refreshed. Showing the last received data, if available."
@@ -284,14 +289,12 @@ final class CompanionReadService {
         return
       }
       guard projection.source == sources[grant.macID] else { throw PairingError.invalidData }
-      let value = try projection.data.map { try ReadData.decode($0, query: query) }
-      let stored = StoredRead(interest: record.interest, projection: signed)
       // Persist an unavailable scope too: an older success must not reappear as usable after the Mac invalidates it.
       if projection.status == .unavailable {
         cache.remove(documentID: id, scope: grant.accountScope)
       }
-      try cache.save(JSONEncoder().encode(stored), documentID: id, scope: grant.accountScope)
-      states[address] = ReadViewState(sourceGrant: grant, data: value, generatedAt: Date(milliseconds: projection.generatedAt),
+      cache.save(checked.stored, documentID: id, scope: grant.accountScope)
+      states[address] = ReadViewState(sourceGrant: grant, data: checked.value, generatedAt: Date(milliseconds: projection.generatedAt),
                                       isUnavailable: projection.status == .unavailable)
       scheduleExpiry(for: states[address])
       record.completedAt = now
@@ -308,6 +311,36 @@ final class CompanionReadService {
       let hasCachedData = states[address]?.data != nil
       states[address]?.isCached = hasCachedData
     }
+  }
+
+  /// An answer as checked: its verified projection, its data and the entry the cache keeps. A failed refresh carries neither.
+  private struct Checked: Sendable {
+    let projection: ReadProjection
+    let value: ReadData?
+    let stored: Data
+  }
+
+  /// The Mac's answer to `interest`, from the link or iCloud, checked as it always was and in the same order: decoded, matched to
+  /// this attempt, its signature, grant and expiry verified, its source and iCloud record checked, then its data decoded. Runs off
+  /// the main thread and stops when its task is cancelled. Nil when there is no answer yet, or it answers an earlier attempt.
+  @concurrent nonisolated private static func check(linked: SignedPayload?, document: CloudDocument?, interest: ReadInterest, mac: DevicePublicIdentity,
+                                                    accountScope: String, source: SourceRevision, query: ReadQuery, now: Int64,
+                                                    clock: @Sendable () -> Date) async throws -> Checked?
+  {
+    try Task.checkCancellation()
+    guard let signed = try linked ?? document.map({ try SignedPayload.decode($0.payload) }) else { return nil }
+    let decoded = try ReadProjection.decode(signed.payload)
+    // A prior response may still occupy this deterministic cache key while the Mac handles this attempt.
+    guard decoded.requestID == interest.requestID else { return nil }
+    let projection = try signed.verifiedReadProjection(interest: interest, mac: mac, accountScope: accountScope, now: max(now, Int64(clock().timeIntervalSince1970 * 1000)))
+    guard projection.source == source else { throw PairingError.invalidData }
+    if let document {
+      guard document.kind == .readProjection, document.macID == mac.id, document.expiresAt == Date(milliseconds: projection.expiresAt) else { throw PairingError.invalidData }
+    }
+    guard projection.status != .failed else { return Checked(projection: projection, value: nil, stored: Data()) }
+    try Task.checkCancellation()
+    let value = try projection.data.map { try ReadData.decode($0, query: query) }
+    return try Checked(projection: projection, value: value, stored: JSONEncoder().encode(StoredRead(interest: interest, projection: signed)))
   }
 
   func release(_ query: ReadQuery, macID: UUID, via cloud: any CompanionCloud) async {

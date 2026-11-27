@@ -653,6 +653,126 @@ struct CompanionReadServiceTests {
   }
 }
 
+/// Answers checked off the main thread. One at a time: each holds a thread of the shared pool while its check waits.
+@MainActor
+@Suite(.serialized, .timeLimit(.minutes(1)))
+struct ReadCheckTests {
+  /// The Mac's answer is decoded, verified and checked off the main thread: on it, each answer held the phone's main thread for
+  /// 10–25 ms as the read arrived.
+  @Test func anAnswerIsCheckedOffTheMainThread() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let gate = CheckGate()
+    defer { gate.release() }
+    let service = f.service(clock: gate.now)
+    let loading = Task {
+      await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now) { message, _ in
+        guard case let .interest(signed) = message else { return nil }
+        gate.arm()
+        return try? f.answer(signed).2
+      }
+    }
+    try #require(await gate.waitUntilHeld(), "the answer was checked on the main thread")
+    gate.release()
+    await loading.value
+    #expect(service.state(.catalog, macID: f.mac.id).generatedAt == f.now)
+  }
+
+  /// An answer still being checked when a newer one has shown is dropped: a late older answer never replaces a newer one, in memory
+  /// or on disk.
+  @Test func aLateOlderAnswerNeverReplacesANewerOne() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let gate = CheckGate()
+    defer { gate.release() }
+    let service = f.service(clock: gate.now)
+    let older = Task {
+      await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now) { message, _ in
+        guard case let .interest(signed) = message else { return nil }
+        gate.arm()
+        return try? f.answer(signed).2
+      }
+    }
+    try #require(await gate.waitUntilHeld())
+    // Meanwhile the account comes back and the Mac answers again, newer.
+    service.suspend()
+    service.activate(accountScope: f.scope)
+    try service.adoptSource(SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: f.mac.id)
+    let later = f.now.addingTimeInterval(5)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: later) { message, _ in
+      guard case let .interest(signed) = message else { return nil }
+      return try? f.answer(signed, now: later).2
+    }
+    #expect(service.state(.catalog, macID: f.mac.id).generatedAt == later)
+    gate.release()
+    await older.value
+    #expect(service.state(.catalog, macID: f.mac.id).generatedAt == later)
+    let restarted = f.service()
+    #expect(restarted.showSaved(.catalog, grant: f.grant, phoneID: f.phone.id, now: later))
+    #expect(restarted.state(.catalog, macID: f.mac.id).generatedAt == later)
+  }
+
+  /// An answer still being checked when its Mac is forgotten never shows, and never reaches the disk.
+  @Test func anAnswerForAForgottenMacIsDropped() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let gate = CheckGate()
+    defer { gate.release() }
+    let service = f.service(clock: gate.now)
+    let loading = Task {
+      await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now) { message, _ in
+        guard case let .interest(signed) = message else { return nil }
+        gate.arm()
+        return try? f.answer(signed).2
+      }
+    }
+    try #require(await gate.waitUntilHeld())
+    service.clear(macID: f.mac.id)
+    gate.release()
+    await loading.value
+    #expect(service.state(.catalog, macID: f.mac.id).data == nil)
+    #expect(!f.service().showSaved(.catalog, grant: f.grant, phoneID: f.phone.id, now: f.now))
+  }
+}
+
+/// Holds the next answer's check where it reads the service's clock, off the main thread, until let go.
+private final class CheckGate: Sendable {
+  private let state = OSAllocatedUnfairLock(initialState: (armed: false, held: false))
+  private let gate = DispatchSemaphore(value: 0)
+
+  func arm() {
+    state.withLock { $0.armed = true }
+  }
+
+  func release() {
+    gate.signal()
+  }
+
+  /// The service's clock: once armed, the first reading off the main thread waits until let go.
+  func now() -> Date {
+    let hold = pthread_main_np() == 0 && state.withLock { state in
+      defer { state.armed = false }
+      state.held = state.held || state.armed
+      return state.armed
+    }
+    if hold {
+      gate.wait()
+    }
+    return .now
+  }
+
+  /// Whether a check is held, waiting up to 2 seconds for one; when none comes, no later check is held either.
+  @MainActor func waitUntilHeld() async -> Bool {
+    for _ in 0 ..< 400 where !state.withLock({ $0.held }) {
+      try? await Task.sleep(for: .milliseconds(5))
+    }
+    return state.withLock { state in
+      state.armed = false
+      return state.held
+    }
+  }
+}
+
 @MainActor
 private struct ReadServiceFixture {
   let mac: DeviceIdentity
