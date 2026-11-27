@@ -271,7 +271,8 @@ export function useCardAct(): (words: HoldWords, run: () => Promise<void>, subje
 /**
  * A card's footer: up to two secondary actions and Ask on the left; Dismiss and the one recommended primary on the right, the primary
  * last. An action that asks first swaps the row for its question; a failed action says why under the row. In Home's Up front window
- * every action but an open waits in the hold instead, which is its own chance to take it back, and an FYI card's Dismiss reads Mark read.
+ * every action but an open waits in the hold instead, which is its own chance to take it back, an FYI card's Dismiss reads Mark read, and a
+ * card with its own Ask pill drops this Ask.
  */
 export function ActionBar({ primary: given, secondary = [], onAsk, asking = false, onClear, extra }: {
   primary?: CardAction | null;
@@ -315,7 +316,7 @@ export function ActionBar({ primary: given, secondary = [], onAsk, asking = fals
     start={<>
       {secondary.slice(0, 2).map(action => button(action, false))}
       {extra}
-      {onAsk !== undefined && <button type="button" className="assistant-text-button" aria-expanded={asking} onClick={onAsk}><MessageCircleQuestion size={12} aria-hidden="true" />Ask</button>}
+      {onAsk !== undefined && scope?.ask === undefined && <button type="button" className="assistant-text-button" aria-expanded={asking} onClick={onAsk}><MessageCircleQuestion size={12} aria-hidden="true" />Ask</button>}
     </>}
     end={<>
       {dismiss !== undefined && <button type="button" className="assistant-text-button is-dismiss" title="Hide it without acting" onClick={dismiss}>

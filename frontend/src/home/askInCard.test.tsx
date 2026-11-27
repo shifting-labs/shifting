@@ -13,8 +13,10 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { ActionBar } from '../assistant/Cards';
 import type { AssistantItemDto } from '../types';
-import { ASSISTANT, AskContext, CardComposer, CardThread, PICK_QUESTIONS, askAfter, pickQuestions, threadMessages, type Ask, type ThreadMessage } from './askInCard';
+import { HoldContext, type HoldScope } from './hold';
+import { ASSISTANT, AskContext, AskPill, CardComposer, CardThread, PICK_QUESTIONS, askAfter, pickQuestions, threadMessages, type Ask, type ThreadMessage } from './askInCard';
 import { cardAgents } from './cardAgents';
 
 describe('Where the composer goes', () => {
@@ -81,6 +83,18 @@ describe('A card’s thread', () => {
 
   it('draws nothing before the first question', () => {
     expect(renderToStaticMarkup(<CardThread messages={[]} active={false} running={false} answerer={ASSISTANT} />)).toBe('');
+  });
+});
+
+describe('A card’s footer', () => {
+  const footer = (scope: HoldScope | null) => renderToStaticMarkup(<HoldContext.Provider value={scope}><ActionBar onAsk={() => {}} /></HoldContext.Provider>);
+  const asks = (html: string) => html.match(/>Ask</g)?.length ?? 0;
+
+  it('offers one Ask: its own outside Up front, and only the card’s Ask box inside', () => {
+    expect(asks(footer(null))).toBe(1);
+    const html = footer({ hold: () => {}, ask: { active: false, pill: <AskPill id="c" placeholder="Ask about this…" />, thread: null, composer: null } });
+    expect(html).toContain('upfront-ask');
+    expect(asks(html)).toBe(0);
   });
 });
 
