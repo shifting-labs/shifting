@@ -20,12 +20,12 @@ import { areaFolder, shortKey } from './today';
 import type { PickReason, PicksDto } from '../types';
 import { REASONS, ReasonTile } from './PickParts';
 
-/** The points a pick earns from facts, as the backend's rules give them; the largest one is its why line. */
+/**
+ * The points a pick earns from facts, as the backend's rules give them; the largest one is its why line. People's asks and the user's
+ * own pull requests wait in Decide's queue instead, so they earn none.
+ */
 const POINTS: [fact: string, points: string][] = [
-  ['Your change is approved and can be merged', '60'],
-  ['Someone asked: a review, re-review, mention or assignment', '50'],
-  ['Changes requested on your change', '50'],
-  ['Your change needs you: a failed check, a draft whose checks pass', '40'],
+  ['An issue or ticket assigned to you', '50'],
   ['The next ready item of an Epic', '30'],
   ['A small change linked to your work', '30'],
   ['In one of your areas, more for the busiest', '20–40'],

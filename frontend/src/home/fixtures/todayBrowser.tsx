@@ -281,8 +281,8 @@ async function sheetChangesThePicks(): Promise<void> {
     assert(!points.open, 'The points start folded, so the controls stay near the top');
     flushSync(() => element<HTMLElement>('summary', points, 'The points open from their name').click());
     await settle();
-    assert(points.open && points.querySelectorAll('.picks-sheet__point').length === 16, 'Opened, the points list every fact');
-    assert(points.querySelector('.picks-sheet__point')?.textContent === 'Your change is approved and can be merged60', 'Each fact says its points');
+    assert(points.open && points.querySelectorAll('.picks-sheet__point').length === 13, 'Opened, the points list every fact');
+    assert(points.querySelector('.picks-sheet__point')?.textContent === 'An issue or ticket assigned to you50', 'Each fact says its points');
     assert(sheet.scrollWidth <= sheet.clientWidth, 'The points fit the panel without a sideways scroll');
     assert(sheet.textContent?.includes('Explore resting in plugin/metastore') === true, 'An area resting from explore picks is listed with what was learned');
     flushSync(() => [...sheet.querySelectorAll<HTMLButtonElement>('.picks-sheet__chip')][0].click());
