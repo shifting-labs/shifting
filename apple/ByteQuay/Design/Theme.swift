@@ -43,6 +43,13 @@ enum BQ {
   static let gold = color(0xD4A72C, 0xD4A72C)
   static let pill = color(0xEFF1F3, 0x30353E)
   static let strip0 = color(0xD0D7DE, 0x596372)
+  /// The edge of a comment, line comment or finding card.
+  static let cardLine = color(0xD0D3D8, 0x3A3F48)
+  /// The tinted header of a line comment or finding card, with the file's place, and the line under it.
+  static let cardHeader = color(0xDDF4FF, 0x1B2A40)
+  static let cardHeaderLine = color(0xB6E3FF, 0x2A4366)
+  /// A text field's fill inside a card.
+  static let field = color(0xF2F3F5, 0x292D35)
   /// The glass behind floating bars and round header buttons, over a blur.
   static let glass = Color(uiColor: UIColor { traits in
     traits.userInterfaceStyle == .dark ? UIColor(red: 41 / 255, green: 45 / 255, blue: 53 / 255, alpha: 0.86) : UIColor(white: 1, alpha: 0.84)

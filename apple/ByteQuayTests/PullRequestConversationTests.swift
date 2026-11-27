@@ -23,8 +23,8 @@ struct PullRequestConversationTests {
                 truncated: false, subject: subject, review: review)
   }
 
-  /// A review's line comments follow it as their own entries, and only once; events 32 points apart, sections 8 from the rail's
-  /// lines, back-to-back line comments touching.
+  /// A review's line comments follow it as their own entries, and only once; events 32 points apart, cards 10 from the rail's
+  /// lines, back-to-back line comments 12 apart.
   @Test func reviewsHeadTheirLineCommentsAndRowsKeepTheDrawnSpacing() {
     let events = [event(1, "committed"), event(2, "changes_requested", review: "r", subject: "r"), event(3, "review_comment", review: "r", path: "a.ts"),
                   event(4, "review_comment", review: "r", path: "b.ts"), event(5, "commented"), event(6, "merged")]
@@ -32,7 +32,7 @@ struct PullRequestConversationTests {
     #expect(rows.map(\.id) == [1, 2, 3, 4, 5, 6])
     #expect(rows.map(\.isLine) == [true, true, false, false, false, true] && rows.map(\.isThread) == [false, false, true, true, false, false])
     #expect(PullRequestTimeline.top(rows[1], after: rows[0]) == 2 && PullRequestTimeline.bottom(rows[1], before: rows[2]) == 2)
-    #expect(PullRequestTimeline.bottom(rows[2], before: rows[3]) == 0 && PullRequestTimeline.top(rows[3], after: rows[2]) == 0)
+    #expect(PullRequestTimeline.bottom(rows[2], before: rows[3]) == 6 && PullRequestTimeline.top(rows[3], after: rows[2]) == 6)
     #expect(PullRequestTimeline.top(rows[4], after: rows[3]) == 10 && PullRequestTimeline.top(rows[5], after: rows[4]) == 10)
   }
 

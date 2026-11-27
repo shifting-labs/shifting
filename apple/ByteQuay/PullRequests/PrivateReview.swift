@@ -109,7 +109,7 @@ struct PrivateReviewCard: View {
         }
         if let summary = review?.review, !summary.active {
           let named = paths + findings.compactMap(\.path)
-          VStack(spacing: 0) {
+          VStack(spacing: 12) {
             ForEach(findings, id: \.id) { finding in
               FindingSection(finding: finding, place: finding.path.map { PullRequestScreen.place($0, line: finding.startLine, among: named) },
                              hunk: Self.hunk(finding, patch: finding.path.flatMap(patch)), state: states[finding.id] ?? FindingState(), open: open,
@@ -150,9 +150,9 @@ struct PrivateReviewCard: View {
   }
 }
 
-/// A finding laid out like a line comment, on a deeper fill: its severity and short place, which opens the code, with ✓ once in your
-/// review or Posted; the lines it is on; the Reviewer's words, its title and explanation, 2 lines each until tapped, and the full
-/// path once opened; your questions and the answers; Add to review and Post now; then the Ask field and ✕, which dismisses it.
+/// A finding as a card like a line comment's: its severity and short place, which opens the code, with ✓ once in your review or
+/// Posted, and the fold; the lines it is on; the Reviewer's words, its title and explanation, 2 lines each until tapped, and the
+/// full path once opened; your questions and the answers; Add to review and Post now; then the Ask field and ✕, which dismisses it.
 struct FindingSection: View {
   @Environment(Talk.self) private var talk
   let finding: ReadPRFinding
@@ -164,6 +164,7 @@ struct FindingSection: View {
   let act: ((String, String?) -> Void)?
   let asking: Binding<String?>
   @State private var expanded = false
+  @State private var folded = false
   @State private var question = ""
   @FocusState private var focused: Bool
 
@@ -181,13 +182,14 @@ struct FindingSection: View {
           SeverityTag(severity: severity)
           if let path = finding.path, let place {
             Button { open(path, finding.startLine) } label: {
-              Text(verbatim: place).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.brandText).lineLimit(1)
+              Text(verbatim: place).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.fg).lineLimit(1)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .drawnAt(height: 34)
             .accessibilityLabel(String(localized: "View in code: \(full ?? path)"))
           } else {
-            Spacer(minLength: 0).frame(minHeight: 44)
+            Spacer(minLength: 0).frame(minHeight: 34)
           }
           if state.posted {
             Label { Text("Posted") } icon: { DesignIcon("message-square", size: 13) }
@@ -195,133 +197,142 @@ struct FindingSection: View {
           } else if state.inReview {
             DesignIcon("circle-check", size: 15).foregroundStyle(BQ.ok).accessibilityLabel("In your review")
           }
+          CardFold(folded: $folded, what: String(localized: "finding"), width: 40, height: 34)
         }
-        .padding(.horizontal, 16).frame(minHeight: 44)
-        .background(BQ.raised)
-        .overlay(alignment: .bottom) { Rectangle().fill(BQ.color(0xE3E3E6, 0x353A43)).frame(height: 0.5) }
-        if !hunk.isEmpty {
+        .padding(.leading, 12).padding(.trailing, 2).frame(minHeight: 34)
+        .background(BQ.cardHeader)
+        .overlay(alignment: .bottom) { Rectangle().fill(BQ.cardHeaderLine).frame(height: 0.5) }
+        if !hunk.isEmpty, !folded {
           HunkRows(lines: hunk)
         }
       }
-      .padding(.horizontal, -16)
-      Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: {
-        VStack(alignment: .leading, spacing: 4) {
-          HStack(spacing: 10) {
-            DesignIcon("sparkles", size: 14).foregroundStyle(BQ.brandText).frame(width: 28, height: 28).background(BQ.brandTint, in: Circle())
-            (Text("Reviewer").fontWeight(.medium).foregroundColor(BQ.fg) + Text(" · private").foregroundColor(BQ.fg2)).bqFont(15, 20, relativeTo: .subheadline)
-          }
-          Text(Self.inline(finding.title)).bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(expanded ? nil : 2)
-          if !finding.body.isEmpty {
-            Text(Self.inline(finding.body)).bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(expanded ? nil : 2)
-          }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel([severity.capitalized, finding.title, full].compactMap(\.self).joined(separator: ", "))
-      .accessibilityHint(expanded ? "" : "Opens the whole finding")
-      if expanded, let path = finding.path, let full {
-        Button { open(path, finding.startLine) } label: {
-          Text(verbatim: full).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.brandText).multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Opens the file at this line")
-      }
-      let messages = (finding.messages ?? []).enumerated().map { ThreadMessage(id: "\(finding.id)-\($0.offset)", mine: $0.element.mine, text: $0.element.text,
-                                                                               at: Date(milliseconds: $0.element.at)) }
-        + state.asked.enumerated().map { ThreadMessage(id: "\(finding.id)-asked-\($0.offset)", mine: true, text: $0.element, at: .now) }
-      let replying = finding.replying == true || !state.asked.isEmpty
-      if !messages.isEmpty || replying {
-        ThreadList(messages: messages, answerer: String(localized: "Reviewer"), replying: replying)
-      }
-      if let failure = state.failure {
-        Label { Text(failure) } icon: { DesignIcon("circle-alert", size: 14) }
-          .bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.bad)
-      }
-      if let act {
-        // A finding without a line joins the review's own text on the Mac, so the phone leaves it to the Mac.
-        if !state.posted, finding.path != nil {
-          HStack(spacing: 6) {
-            Button { act(state.inReview ? "remove" : "add", nil) } label: {
-              Label { state.inReview ? Text("In your review") : Text("Add to review") } icon: { DesignIcon(state.inReview ? "check" : "plus", size: 16) }
-                .bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(state.inReview ? BQ.ok : BQ.fg).lineLimit(1)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(state.inReview ? BQ.okTint : BQ.surface, in: Capsule())
-                .overlay { Capsule().strokeBorder(state.inReview ? .clear : BQ.line, lineWidth: 1) }
-            }
-            .buttonStyle(.plain).disabled(state.posting)
-            .accessibilityAddTraits(state.inReview ? .isSelected : [])
-            Button { act("post", nil) } label: {
-              HStack(spacing: 6) {
-                if state.posting {
-                  Spinner(size: 16, color: BQ.fg2)
-                  Text("Posting…")
-                } else {
-                  DesignIcon("send", size: 15)
-                  Text("Post now")
-                }
-              }
-              .bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1)
-              .frame(maxWidth: .infinity, minHeight: 44)
-              .background(BQ.surface, in: Capsule())
-              .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
-            }
-            .buttonStyle(.plain).disabled(state.posting)
-          }
-        }
-        HStack(spacing: 4) {
-          HStack(spacing: 6) {
-            DesignIcon("sparkles", size: 15).foregroundStyle(BQ.brandText)
-            Group {
-              if talk.target == talkTarget {
-                TalkPanel(verb: "Asking", now: "Ask")
-              } else {
-                TextField(String(localized: "Ask the agent about this…"), text: $question,
-                          prompt: Text("Ask the agent about this…").foregroundStyle(BQ.fg3), axis: .vertical)
-                  .lineLimit(1 ... 6)
-                  .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-                  .padding(.vertical, 11)
-                  .focused($focused)
-                  .submitLabel(.send)
-                  .onSubmit(ask)
-                  .accessibilityLabel("Ask the agent about this finding, press and hold to talk")
-                  .measuredOnce()
-              }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .modifier(TalkHold(target: talkTarget, delay: .milliseconds(450), active: !focused, tap: { focused = true }, send: { words in
-              question = words
-              focused = true
-            }, edit: { words in
-              question = words
-              focused = true
-            }))
-            if !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-              Button(action: ask) {
-                DesignIcon("arrow-up", size: 17).foregroundStyle(BQ.inverse).frame(width: 36, height: 36).background(BQ.fg, in: Circle())
-              }
-              .buttonStyle(.plain).accessibilityLabel("Ask")
-            }
-          }
-          .padding(.leading, 14).padding(.trailing, 4).frame(minHeight: 44)
-          .background(BQ.surface, in: RoundedRectangle(cornerRadius: 22))
-          Button { act("dismiss", nil) } label: {
-            DesignIcon("x", size: 18).foregroundStyle(BQ.fg2).frame(width: 44, height: 44)
-          }
-          .buttonStyle(.plain).accessibilityLabel("Dismiss finding")
-        }
+      .padding(.horizontal, -12)
+      if !folded {
+        details(severity: severity, full: full)
       }
     }
-    .padding(.horizontal, 16).padding(.bottom, 14)
-    .timelineSection(BQ.grouped)
+    .padding(.horizontal, 12).padding(.bottom, folded ? 0 : 12)
+    .timelineCard()
     .accessibilityElement(children: .contain)
     .onChange(of: focused) { _, now in
       if now {
         asking.wrappedValue = finding.id
       } else if asking.wrappedValue == finding.id {
         asking.wrappedValue = nil
+      }
+    }
+  }
+
+  /// Everything under the header and its lines, which the fold hides.
+  @ViewBuilder private func details(severity: String, full: String?) -> some View {
+    Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: {
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 10) {
+          DesignIcon("sparkles", size: 14).foregroundStyle(BQ.brandText).frame(width: 28, height: 28).background(BQ.brandTint, in: Circle())
+          (Text("Reviewer").fontWeight(.medium).foregroundColor(BQ.fg) + Text(" · private").foregroundColor(BQ.fg2)).bqFont(15, 20, relativeTo: .subheadline)
+        }
+        Text(Self.inline(finding.title)).bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(expanded ? nil : 2)
+        if !finding.body.isEmpty {
+          Text(Self.inline(finding.body)).bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(expanded ? nil : 2)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel([severity.capitalized, finding.title, full].compactMap(\.self).joined(separator: ", "))
+    .accessibilityHint(expanded ? "" : "Opens the whole finding")
+    if expanded, let path = finding.path, let full {
+      Button { open(path, finding.startLine) } label: {
+        Text(verbatim: full).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.brandText).multilineTextAlignment(.leading)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .buttonStyle(.plain)
+      .accessibilityHint("Opens the file at this line")
+    }
+    let messages = (finding.messages ?? []).enumerated().map { ThreadMessage(id: "\(finding.id)-\($0.offset)", mine: $0.element.mine, text: $0.element.text,
+                                                                             at: Date(milliseconds: $0.element.at)) }
+      + state.asked.enumerated().map { ThreadMessage(id: "\(finding.id)-asked-\($0.offset)", mine: true, text: $0.element, at: .now) }
+    let replying = finding.replying == true || !state.asked.isEmpty
+    if !messages.isEmpty || replying {
+      ThreadList(messages: messages, answerer: String(localized: "Reviewer"), replying: replying)
+    }
+    if let failure = state.failure {
+      Label { Text(failure) } icon: { DesignIcon("circle-alert", size: 14) }
+        .bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.bad)
+    }
+    if let act {
+      // A finding without a line joins the review's own text on the Mac, so the phone leaves it to the Mac.
+      if !state.posted, finding.path != nil {
+        HStack(spacing: 6) {
+          Button { act(state.inReview ? "remove" : "add", nil) } label: {
+            Label { state.inReview ? Text("In your review") : Text("Add to review") } icon: { DesignIcon(state.inReview ? "check" : "plus", size: 16) }
+              .bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(state.inReview ? BQ.ok : BQ.fg).lineLimit(1)
+              .frame(maxWidth: .infinity, minHeight: 44)
+              .background(state.inReview ? BQ.okTint : BQ.surface, in: Capsule())
+              .overlay { Capsule().strokeBorder(state.inReview ? .clear : BQ.line, lineWidth: 1) }
+          }
+          .buttonStyle(.plain).disabled(state.posting)
+          .accessibilityAddTraits(state.inReview ? .isSelected : [])
+          Button { act("post", nil) } label: {
+            HStack(spacing: 6) {
+              if state.posting {
+                Spinner(size: 16, color: BQ.fg2)
+                Text("Posting…")
+              } else {
+                DesignIcon("send", size: 15)
+                Text("Post now")
+              }
+            }
+            .bqFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(BQ.surface, in: Capsule())
+            .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+          }
+          .buttonStyle(.plain).disabled(state.posting)
+        }
+      }
+      HStack(spacing: 4) {
+        HStack(spacing: 6) {
+          DesignIcon("sparkles", size: 15).foregroundStyle(BQ.brandText)
+          Group {
+            if talk.target == talkTarget {
+              TalkPanel(verb: "Asking", now: "Ask")
+            } else {
+              TextField(String(localized: "Ask the agent about this…"), text: $question,
+                        prompt: Text("Ask the agent about this…").foregroundStyle(BQ.fg3), axis: .vertical)
+                .lineLimit(1 ... 6)
+                .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+                .padding(.vertical, 8)
+                .focused($focused)
+                .submitLabel(.send)
+                .onSubmit(ask)
+                .accessibilityLabel("Ask the agent about this finding, press and hold to talk")
+                .measuredOnce()
+            }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .contentShape(Rectangle())
+          .modifier(TalkHold(target: talkTarget, delay: .milliseconds(450), active: !focused, tap: { focused = true }, send: { words in
+            question = words
+            focused = true
+          }, edit: { words in
+            question = words
+            focused = true
+          }))
+          if !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Button(action: ask) {
+              DesignIcon("arrow-up", size: 17).foregroundStyle(BQ.inverse).frame(width: 30, height: 30).background(BQ.fg, in: Circle())
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).drawnAt(width: 30, height: 30).accessibilityLabel("Ask")
+          }
+        }
+        .padding(.leading, 12).padding(.trailing, 3).frame(minHeight: 36)
+        .background(BQ.field, in: RoundedRectangle(cornerRadius: 18))
+        Button { act("dismiss", nil) } label: {
+          DesignIcon("x", size: 18).foregroundStyle(BQ.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).drawnAt(width: 40, height: 36).accessibilityLabel("Dismiss finding")
       }
     }
   }

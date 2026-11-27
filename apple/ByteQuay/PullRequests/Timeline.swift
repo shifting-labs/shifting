@@ -22,7 +22,7 @@ struct ReplyTarget: Equatable {
 }
 
 /// The pull request's timeline as GitHub's app draws it: events and review verdicts as lines on a rail, comments and each line
-/// comment as full-width sections the rail passes behind. More than 8 entries keep the first and the latest 6, the rest behind
+/// comment as cards the rail passes behind. More than 8 entries keep the first and the latest 6, the rest behind
 /// "Load N more items".
 struct PullRequestTimeline: View {
   let events: [ReadPREvent]
@@ -94,12 +94,12 @@ struct PullRequestTimeline: View {
     }
   }
 
-  /// Rows 32 points apart between events; 8 around a section; none between a review's line comments.
+  /// Rows 32 points apart between events; 10 around a card; 12 between a review's line comments.
   static func top(_ row: Row, after previous: Row?) -> CGFloat {
     if row.isLine {
       return previous?.isLine == true ? 2 : 10
     }
-    return row.isThread && previous?.isThread == true ? 0 : 10
+    return row.isThread && previous?.isThread == true ? 6 : 10
   }
 
   static func bottom(_ row: Row, before next: Row?) -> CGFloat {
@@ -109,7 +109,7 @@ struct PullRequestTimeline: View {
       }
       return next?.isLine == true ? 2 : 10
     }
-    return row.isThread && next?.isThread == true ? 0 : 10
+    return row.isThread && next?.isThread == true ? 6 : 10
   }
 
   /// Each review's line comments follow it as their own sections; back-to-back review requests read as one line.
@@ -279,22 +279,46 @@ extension PullRequestTimeline {
   }
 }
 
-/// The hairline above and below a full-width section.
-private let hairline = BQ.color(0xE3E3E6, 0x353A43)
-
 extension View {
-  /// A section across the page between hairlines, as GitHub's app sets comments.
-  func timelineSection(_ fill: Color = BQ.page) -> some View {
+  /// A card 6 points from the screen's edges, past the page's text: a hairline edge and a faint shadow, as the design sets
+  /// comments, line comments and findings. Its content keeps 12 points inside, where a permalink's embed reaches the edges.
+  func timelineCard() -> some View {
     frame(maxWidth: .infinity, alignment: .leading)
-      .background(fill)
-      .overlay(alignment: .top) { Rectangle().fill(hairline).frame(height: 0.5) }
-      .overlay(alignment: .bottom) { Rectangle().fill(hairline).frame(height: 0.5) }
-      .padding(.horizontal, -16)
+      .environment(\.snippetBleed, 12)
+      .clipShape(.rect(cornerRadius: 14))
+      // The shadow is the shape's alone, so the rows inside cast none.
+      .background { RoundedRectangle(cornerRadius: 14).fill(BQ.page).shadow(color: .black.opacity(0.05), radius: 1, y: 1) }
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.cardLine, lineWidth: 0.5) }
+      .padding(.horizontal, -10)
+  }
+
+  /// Takes the drawn `width` × `height` in its row while a control 44 points each way keeps its whole tap and VoiceOver area,
+  /// reaching past the drawing evenly; the design draws some controls smaller than a finger.
+  func drawnAt(width: CGFloat = 44, height: CGFloat = 44) -> some View {
+    padding(.horizontal, (width - 44) / 2).padding(.vertical, (height - 44) / 2)
   }
 }
 
-/// A comment as a section across the page: the face, name, age and the author's badges with ··· beside them, the text, then
-/// its reactions. A bot has a square face and a "bot" badge.
+/// The chevron that folds a card to its header and opens it again.
+struct CardFold: View {
+  @Binding var folded: Bool
+  /// What it folds, as VoiceOver names it, such as "comment".
+  let what: String
+  var width: CGFloat = 44
+  var height: CGFloat = 44
+
+  var body: some View {
+    Button { withAnimation(.easeOut(duration: 0.2)) { folded.toggle() } } label: {
+      DesignIcon(folded ? "chevron-down" : "chevron-up", size: 17).foregroundStyle(BQ.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .drawnAt(width: width, height: height)
+    .accessibilityLabel(folded ? String(localized: "Unfold \(what)") : String(localized: "Fold \(what)"))
+  }
+}
+
+/// A comment as a card: the face, name, age and the author's badges with ··· and the fold beside them, the text, then its
+/// reactions. A bot has a square face and a "bot" badge.
 struct CommentSection: View {
   @Environment(\.openURL) private var openURL
   let event: ReadPREvent
@@ -303,6 +327,7 @@ struct CommentSection: View {
   let time: String
   /// The comment on its host's page, for Copy link and Open on GitHub.
   var link: URL?
+  @State private var folded = false
 
   var body: some View {
     let actor = event.actor ?? "?"
@@ -337,18 +362,20 @@ struct CommentSection: View {
           DesignIcon("ellipsis", size: 18).foregroundStyle(BQ.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .accessibilityLabel("More")
-        .padding(.trailing, -12)
+        CardFold(folded: $folded, what: String(localized: "comment")).padding(.trailing, -12)
       }
       .accessibilityElement(children: .contain)
-      BotFold(bot: bot) {
-        MarkdownView(text: text, size: 16, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
-      }
-      if !bot, let subject = event.subject {
-        ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
+      if !folded {
+        BotFold(bot: bot) {
+          MarkdownView(text: text, size: 16, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+        }
+        if !bot, let subject = event.subject {
+          ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
+        }
       }
     }
-    .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 16)
-    .timelineSection()
+    .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 14)
+    .timelineCard()
   }
 }
 
@@ -372,7 +399,7 @@ struct HunkRows: View {
       ForEach(lines.indices, id: \.self) { index in
         let line = lines[index]
         HStack(alignment: .top, spacing: 0) {
-          Text(line.number.map(String.init) ?? "").foregroundStyle(BQ.fg3).frame(width: 34, alignment: .trailing).padding(.trailing, 6)
+          Text(line.number.map(String.init) ?? "").foregroundStyle(BQ.fg3).frame(width: 32, alignment: .trailing).padding(.trailing, 6).padding(.leading, 8)
           Text(line.kind == .added ? "+" : line.kind == .removed ? "−" : " ").foregroundStyle(line.kind == .added ? BQ.ok : line.kind == .removed ? BQ.bad : BQ.fg3)
             .frame(width: 14, alignment: .leading)
           Text(verbatim: line.text).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 10)
@@ -386,9 +413,9 @@ struct HunkRows: View {
   }
 }
 
-/// A line comment as its own section: the short place, which opens the file at that line, and Outdated when the line moved; the
-/// last 4 lines of the diff; the comments, the middle ones folded when there are more than 3; then reactions, Reply and the
-/// ✓ that resolves it. A resolved one folds to a line until tapped.
+/// A line comment as its own card: the short place, which opens the file at that line, Outdated when the line moved, and the
+/// fold; the last 4 lines of the diff; the comments, the middle ones folded when there are more than 3; then reactions, Reply
+/// and the ✓ that resolves it. A resolved one starts folded to a line; any folds and opens with a tap.
 struct ThreadCard: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -399,7 +426,8 @@ struct ThreadCard: View {
   let paths: [String]
   let openThread: ((ReadPRThread) -> Void)?
   let reply: ((ReplyTarget, String) -> Void)?
-  @State private var unfolded = false
+  /// Open or folded by a tap; until then, open while unresolved.
+  @State private var opened: Bool?
   /// What a tap just made it, until the conversation is read again.
   @State private var resolvedNow: Bool?
   @State private var sending = false
@@ -415,20 +443,20 @@ struct ThreadCard: View {
     let place = PullRequestScreen.place(path, line: line, among: paths)
     let full = String(localized: "Conversation on \(path)") + (line.map { String(localized: ", line \($0)") } ?? "")
     Group {
-      if resolved, !unfolded {
-        fold(place: place, full: full)
-      } else {
+      if opened ?? !resolved {
         card(thread, place: place, full: full, resolved: resolved)
+      } else {
+        fold(place: place, full: full, resolved: resolved)
       }
     }
     .onChange(of: thread?.resolved) { resolvedNow = nil }
   }
 
-  private func fold(place: String, full: String) -> some View {
-    Button { unfolded = true } label: {
+  private func fold(place: String, full: String, resolved: Bool) -> some View {
+    Button { opened = true } label: {
       HStack(spacing: 8) {
-        DesignIcon("circle-check", size: 15).foregroundStyle(BQ.ok)
-        (Text("Resolved · ") + Text(verbatim: place).font(.system(size: 13.5, design: .monospaced)))
+        DesignIcon(resolved ? "circle-check" : "message-square", size: 15).foregroundStyle(resolved ? BQ.ok : BQ.fg2)
+        ((resolved ? Text("Resolved · ") : Text(verbatim: "")) + Text(verbatim: place).font(.system(size: 13.5, design: .monospaced)))
           .foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.tail)
           .frame(maxWidth: .infinity, alignment: .leading)
         DesignIcon("chevron-down", size: 15).foregroundStyle(BQ.fg2)
@@ -436,14 +464,16 @@ struct ThreadCard: View {
       .bqFont(14.5, 19, relativeTo: .subheadline)
       .padding(.horizontal, 12).frame(minHeight: 44)
       // Filled, so the timeline's rail passes behind it.
-      .background(BQ.raised, in: RoundedRectangle(cornerRadius: 12))
-      .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
+      .background(BQ.raised, in: RoundedRectangle(cornerRadius: 14))
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.cardLine, lineWidth: 0.5) }
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    // As wide as the cards, with 10 points more below it.
+    .padding(.horizontal, -10).padding(.bottom, 10)
     // The short name shows; VoiceOver reads the full path.
-    .accessibilityLabel(String(localized: "Resolved · \(full)"))
-    .accessibilityHint("Shows the resolved conversation")
+    .accessibilityLabel(resolved ? String(localized: "Resolved · \(full)") : full)
+    .accessibilityHint(resolved ? "Shows the resolved conversation" : "Shows the conversation")
   }
 
   private func card(_ thread: ReadPRThread?, place: String, full: String, resolved: Bool) -> some View {
@@ -456,31 +486,30 @@ struct ThreadCard: View {
           Button { thread.map { openThread?($0) } } label: {
             HStack(spacing: 6) {
               DesignIcon("file-code", size: 14).foregroundStyle(BQ.fg2)
-              Text(verbatim: place).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.brandText).lineLimit(1).truncationMode(.middle)
+              Text(verbatim: place).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.fg).lineLimit(1).truncationMode(.middle)
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
           }
           .buttonStyle(.plain)
+          .drawnAt(height: 34)
           .accessibilityLabel(full)
           .accessibilityHint("Opens the file at this line")
           if thread?.outdated == true {
             Badge(text: String(localized: "Outdated"))
           }
-          if resolved {
-            Button { unfolded = false } label: {
-              DesignIcon("chevron-up", size: 16).foregroundStyle(BQ.fg2).frame(width: 44, height: 44)
-            }
-            .buttonStyle(.plain).accessibilityLabel("Fold")
+          Button { opened = false } label: {
+            DesignIcon("chevron-up", size: 16).foregroundStyle(BQ.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
           }
+          .buttonStyle(.plain).drawnAt(width: 40, height: 34).accessibilityLabel("Fold")
         }
-        .padding(.leading, 12).padding(.trailing, resolved ? 4 : 12).frame(minHeight: 44)
-        .background(BQ.raised)
-        .overlay(alignment: .bottom) { Rectangle().fill(BQ.line).frame(height: 1) }
+        .padding(.leading, 12).padding(.trailing, 2).frame(minHeight: 34)
+        .background(BQ.cardHeader)
+        .overlay(alignment: .bottom) { Rectangle().fill(BQ.cardHeaderLine).frame(height: 0.5) }
         if let hunk = thread?.hunk {
           HunkRows(lines: PatchView.tail(hunk)).opacity(thread?.outdated == true ? 0.75 : 1)
         }
       }
-      .padding(.horizontal, -16)
+      .padding(.horizontal, -12)
       VStack(alignment: .leading, spacing: 14) {
         ForEach(Array(shown.enumerated()), id: \.offset) { index, comment in
           if index == 1, hidden > 0 {
@@ -516,16 +545,19 @@ struct ThreadCard: View {
             let target = ReplyTarget(thread: id, to: comments.first?.actor ?? "", place: place)
             Text("Reply").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg3)
               .frame(maxWidth: .infinity, alignment: .leading)
-              .padding(.leading, 37).frame(minHeight: 44)
-              .overlay(alignment: .leading) { DesignIcon("corner-up-left", size: 15).foregroundStyle(BQ.fg2).padding(.leading, 14) }
+              .padding(.leading, 35).frame(minHeight: 36)
+              .overlay(alignment: .leading) { DesignIcon("corner-up-left", size: 15).foregroundStyle(BQ.fg2).padding(.leading, 12) }
               .background(BQ.pill, in: Capsule())
-              .contentShape(Capsule())
+              // Drawn 36 high; tapped across 44.
+              .padding(.vertical, 4)
+              .contentShape(Rectangle())
               // A tap types the reply; a hold talks it, and the words wait in the composer.
               .modifier(TalkHold(target: "reply:\(id)", delay: .milliseconds(450), tap: { reply(target, "") }, send: { reply(target, $0) }, edit: { reply(target, $0) }))
               .accessibilityElement(children: .ignore)
               .accessibilityLabel("Reply, or press and hold to talk")
               .accessibilityAddTraits(.isButton)
               .accessibilityAction { reply(target, "") }
+              .padding(.vertical, -4)
           } else {
             Spacer(minLength: 0)
           }
@@ -535,8 +567,8 @@ struct ThreadCard: View {
         }
       }
     }
-    .padding(.horizontal, 16).padding(.bottom, 14)
-    .timelineSection()
+    .padding(.horizontal, 12).padding(.bottom, 12)
+    .timelineCard()
     .accessibilityElement(children: .contain)
     .accessibilityLabel(full)
   }
@@ -551,7 +583,7 @@ struct ThreadCard: View {
         if await PullRequestScreen.resolve(id, resolved: !resolved, request: request, sync: sync, store: store, overlays: overlays) {
           overlays.show(toast: resolved ? String(localized: "Conversation unresolved") : String(localized: "Conversation resolved"))
           resolvedNow = !resolved
-          unfolded = false
+          opened = nil
         } else if !store.isPreview {
           failed = true
           overlays.show(toast: resolved ? String(localized: "Couldn’t unresolve on GitHub") : String(localized: "Couldn’t resolve on GitHub"))
@@ -569,6 +601,7 @@ struct ThreadCard: View {
       .frame(width: 44, height: 44).contentShape(Rectangle())
     }
     .buttonStyle(.plain).disabled(sending)
+    .drawnAt(width: 40, height: 36)
     .accessibilityLabel(sending ? (resolved ? String(localized: "Unresolving…") : String(localized: "Resolving…"))
       : resolved ? String(localized: "Unresolve") : String(localized: "Resolve conversation"))
   }

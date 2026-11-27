@@ -16,14 +16,17 @@ import SwiftUI
 extension EnvironmentValues {
   /// Reads the lines a permalink to code names, with this iPhone's sign-in; nil where nothing can.
   @Entry var codeLines: (@MainActor @Sendable (URL) async -> [String]?)?
+  /// How far an embed reaches past the text on each side: to the page's edges, or a card's.
+  @Entry var snippetBleed: CGFloat = 16
 }
 
-/// A permalink to code alone on its line, embedded as GitHub embeds it, across the section between hairlines: a header with the
+/// A permalink to code alone on its line, embedded as GitHub embeds it, across the page or card between hairlines: a header with the
 /// file, its lines and the commit, which opens it, then up to 4 numbered lines that wrap. Until the lines are read, or without
 /// a sign-in, its short link.
 struct PermalinkSnippet: View {
   @Environment(\.codeLines) private var codeLines
   @Environment(\.openURL) private var openURL
+  @Environment(\.snippetBleed) private var snippetBleed
   let url: URL
   let short: AttributedString
   let size: CGFloat
@@ -68,7 +71,7 @@ struct PermalinkSnippet: View {
         }
         .overlay(alignment: .top) { Rectangle().fill(BQ.color(0xE3E3E6, 0x353A43)).frame(height: 0.5) }
         .overlay(alignment: .bottom) { Rectangle().fill(BQ.color(0xE3E3E6, 0x353A43)).frame(height: 0.5) }
-        .padding(.horizontal, -16)
+        .padding(.horizontal, -snippetBleed)
       } else {
         Text(short).bqFont(size, size + 7)
       }

@@ -172,6 +172,25 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
   }
 
+  /// The design draws the cards' headers and small buttons 30 to 36 points tall; each still takes a tap across 44 × 44.
+  @MainActor
+  func testCardControlsKeepA44PointTapArea() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
+    app.launch()
+    let place = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "View in code:")).firstMatch
+    XCTAssertTrue(place.waitForExistence(timeout: 10))
+    showWholeTimeline(app)
+    let header = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Conversation on")).firstMatch
+    let controls = [place, app.buttons["Fold finding"], app.buttons["Dismiss finding"], header, app.buttons["Fold"], app.buttons["Resolve conversation"],
+                    app.buttons["Reply, or press and hold to talk"], app.buttons["Fold comment"]]
+    for control in controls.map(\.firstMatch) {
+      XCTAssertTrue(control.exists, control.description)
+      XCTAssertGreaterThanOrEqual(control.frame.width, 44, control.label)
+      XCTAssertGreaterThanOrEqual(control.frame.height, 44, control.label)
+    }
+  }
+
   /// Taps the timeline's "Load N more items", which shows the entries it folds.
   @MainActor
   private func showWholeTimeline(_ app: XCUIApplication) {
