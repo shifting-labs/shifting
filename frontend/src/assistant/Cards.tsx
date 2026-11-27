@@ -906,9 +906,12 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
   );
 }
 
-/** A message past this many characters no longer fits the card's two lines: its first sentence, at most `HEADLINE` long, heads it. */
+/**
+ * A message past this many characters no longer fits the card's two lines: its first sentence heads it, up to about three lines on Home's
+ * card, and the whole message folds into Context.
+ */
 const LONG_MESSAGE = 180;
-const HEADLINE = 90;
+const HEADLINE = 280;
 
 /** The answers or next steps a card offers, one click each and all the same width; the first is the recommendation and looks like it. */
 export function Options({ options, label, busy, onPick }: { options: string[]; label: string; busy: boolean; onPick: (option: string, index: number) => void }) {

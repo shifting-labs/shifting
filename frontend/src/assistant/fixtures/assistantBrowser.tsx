@@ -2513,13 +2513,18 @@ async function suggestsWhatToSendNext(): Promise<void> {
   const why = 'The description still shows the first benchmark numbers.';
   const stopped: AppNotice = { ...notice('question:turn-s', 'QUESTION', 'task-s', 'Update the benchmark'), message: why,
     report: read('question:turn-s', 'task-s', why, ['Update the description', 'Leave it']) };
+  // A long stop leads with its whole first sentence, over two or three lines, and folds the rest into Context.
+  const lead = 'The migration plan needs your call on whether the old cache keys stay readable for one more release, since two services still read '
+    + 'them and their owners asked for a week of notice.';
+  const long: AppNotice = { ...notice('question:turn-l', 'QUESTION', 'task-l', 'Plan the cache migration'),
+    message: `${lead} Both services pass their tests with either choice.`, report: read('question:turn-l', 'task-l', lead, ['Keep them one more release']) };
   // Delivered work leads with the Assistant's sentence, and suggests what to send next.
   const delivered: AppNotice = { ...notice('finished:turn-d', 'TURN_FINISHED', 'task-d', 'Add the parser'), delivery: 'ANNOUNCE', deliveryReason: 'Its work was delivered.',
     message: 'It opened a draft pull request for the parser. Checks are running.',
     report: { ...read('finished:turn-d', 'task-d', 'It opened a draft pull request for the parser. Checks are running.', ['Add a test for empty input']),
       delivery: 'ANNOUNCE', state: 'RESULT_READY' } };
   const words: unknown[][] = [];
-  const view = mount(VIEW, 0, [stopped, delivered], [], undefined, undefined, {
+  const view = mount(VIEW, 0, [stopped, delivered, long], [], undefined, undefined, {
     readNoticeDigests: digests({ [delivered.id]: digestOf(delivered.id, { report: 'Created the draft pull request from the parser branch.' }) }),
     sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; },
   });
@@ -2529,6 +2534,9 @@ async function suggestsWhatToSendNext(): Promise<void> {
     await settle();
     const card = element<HTMLElement>(`.assistant-card[data-card="${stopped.id}"]`, view.host, 'The stop waits on the user');
     assert(card.querySelector('.assistant-card__verdict')?.textContent === why, `It says why it stopped: ${card.textContent}`);
+    const longVerdict = element<HTMLElement>(`.assistant-card[data-card="${long.id}"]`, view.host, 'The long stop waits on the user')
+      .querySelector('.assistant-card__verdict')?.textContent;
+    assert(longVerdict === lead, `A long stop leads with its whole first sentence, not a cut one: ${longVerdict}`);
     const answers = [...card.querySelectorAll('.assistant-choice')];
     assert(answers.map(row => row.querySelector('.assistant-choice__label')?.textContent).join('|') === 'Update the description|Leave it' && answers[0].classList.contains('is-picked'),
       'The Assistant’s suggestions are the answers, its recommendation picked first');
