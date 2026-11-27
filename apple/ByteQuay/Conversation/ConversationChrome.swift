@@ -175,7 +175,7 @@ private struct SubagentRow: View {
   var body: some View {
     HStack(spacing: 8) {
       Group {
-        if row.live && !row.still {
+        if row.live, !row.still {
           Pulse(size: 14, color: Hue.amber.color)
         } else {
           DesignIcon(row.icon, size: 14)

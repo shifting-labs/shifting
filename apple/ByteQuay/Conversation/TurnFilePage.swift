@@ -39,7 +39,11 @@ struct TurnFilePage: View {
     let query = ReadQuery.taskTurnFile(workspaceID: route.workspaceID, taskID: route.taskID, turnID: route.turnID, path: path)
     let state = sync.reads.state(query, macID: route.macID)
     VStack(spacing: 0) {
-      let read: ReadTaskTurnFile? = if case let .taskTurnFile(value) = state.data { value } else { nil }
+      let read: ReadTaskTurnFile? = if case let .taskTurnFile(value) = state.data {
+        value
+      } else {
+        nil
+      }
       let counts = file.map { ($0.added, $0.removed) } ?? read.map { ($0.added, $0.removed) }
       NavHeader(title: (path as NSString).lastPathComponent, subtitle: counts.map { "+\($0.0) −\($0.1)" }) { BackButton() } trailing: {
         if let index, route.files.count > 1 {
