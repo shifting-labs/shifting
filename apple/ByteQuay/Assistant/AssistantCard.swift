@@ -612,6 +612,7 @@ struct DraftField: View {
         .background(BQ.raised, in: RoundedRectangle(cornerRadius: 12))
         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
         .accessibilityLabel("Draft reply")
+        .measuredOnce()
     }
   }
 }
@@ -697,6 +698,7 @@ struct OwnWordsField: View {
       VStack(spacing: 8) {
         TextField("Your answer", text: $text.sendingOnReturn(submit), axis: .vertical).lineLimit(2 ... 5)
           .bqFont(16, 21, relativeTo: .callout).focused($focused).submitLabel(.send)
+          .measuredOnce()
         HStack {
           Button("Cancel") { open = false }.buttonStyle(BQButtonStyle(fill: false))
           HoldToTalkButton(target: target) { words in

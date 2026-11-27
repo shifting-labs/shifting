@@ -321,6 +321,7 @@ struct PromptField: View {
           .padding(.horizontal, 14).padding(.vertical, 12)
           .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
           .submitLabel(.send).accessibilityLabel("Prompt")
+          .measuredOnce()
       }
       HoldToTalkButton(target: target) { words in
         text = words

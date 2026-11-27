@@ -286,6 +286,7 @@ struct FindingSection: View {
                   .submitLabel(.send)
                   .onSubmit(ask)
                   .accessibilityLabel("Ask the agent about this finding, press and hold to talk")
+                  .measuredOnce()
               }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

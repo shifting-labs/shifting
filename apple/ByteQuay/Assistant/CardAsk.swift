@@ -296,6 +296,7 @@ struct InCardComposer: View {
           .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
           .focused($focused).submitLabel(.send)
           .onSubmit(submit)
+          .measuredOnce()
           .frame(minHeight: 44)
         Button(action: submit) {
           DesignIcon("arrow-up", size: 17).foregroundStyle(text.isEmpty ? BQ.fg3 : BQ.inverse)

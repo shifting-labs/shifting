@@ -169,6 +169,7 @@ struct PullRequestBar: View {
         .padding(.horizontal, 4).padding(.vertical, 10)
         .focused($focused)
         .accessibilityLabel(prompt)
+        .measuredOnce()
       Button {
         draft += draft.isEmpty || draft.hasSuffix(" ") || draft.hasSuffix("\n") ? "@" : " @"
       } label: {

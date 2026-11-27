@@ -67,6 +67,7 @@ struct Composer: View {
               .padding(.vertical, 11)
               .focused($focused).submitLabel(.send)
               .accessibilityLabel("Message, or press and hold to talk")
+              .measuredOnce()
           } else {
             // An area kept alive behind the one showing must not answer for it, and a text field escapes the area's own
             // hiding, so a hidden area holds one line's room instead.

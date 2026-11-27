@@ -159,6 +159,7 @@ struct MentionField: View {
         .padding(12).background(BQ.page, in: RoundedRectangle(cornerRadius: 14))
         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
         .focused($focused).accessibilityLabel(label)
+        .measuredOnce()
       if let typed = CommentSheet.mention(text) {
         let matches = people.filter { $0.lowercased().hasPrefix(typed.lowercased()) }
         ScrollView(.horizontal, showsIndicators: false) {
@@ -283,6 +284,7 @@ struct ReviewSheet: View {
         .padding(.horizontal, 14).padding(.vertical, 12)
         .background(BQ.page, in: RoundedRectangle(cornerRadius: 14))
         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+        .measuredOnce()
       if stale {
         HStack(spacing: 10) {
           DesignIcon("git-commit-horizontal", size: 16)

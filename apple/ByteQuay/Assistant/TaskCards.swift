@@ -378,6 +378,7 @@ struct InlineField: View {
         TextField(kind == .guide ? "Guide this task" : "Continue this work", text: $text.sendingOnReturn { send() }, axis: .vertical).lineLimit(2 ... 6)
           .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
           .focused($focused).submitLabel(.send)
+          .measuredOnce()
       }
       HStack(spacing: 8) {
         Button("Cancel", action: close).buttonStyle(BQButtonStyle(kind: .outline, height: 40, fill: false))

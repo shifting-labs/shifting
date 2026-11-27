@@ -608,3 +608,46 @@ extension Binding<String> {
     })
   }
 }
+
+/// Answers each size question about a multi-line text field from the first answer, until the field changes. Such a field is a
+/// UITextView, which SwiftUI asks again for every question of every layout pass, and each answer lays out all its text: a long
+/// card asks several per pass, and a pass runs every frame while anything on screen moves, so each keystroke cost more than the
+/// last.
+struct MeasuredOnce: Layout {
+  /// Sizes by proposal, until SwiftUI updates the field and so starts a new cache.
+  typealias Cache = [(proposal: ProposedViewSize, size: CGSize)]
+
+  func makeCache(subviews _: Subviews) -> Cache {
+    []
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+    guard let field = subviews.first else { return .zero }
+    if let known = cache.first(where: { $0.proposal == proposal }) {
+      return known.size
+    }
+    let size = field.sizeThatFits(proposal)
+    cache.append((proposal, size))
+    return size
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache _: inout Cache) {
+    subviews.first?.place(at: bounds.origin, proposal: proposal)
+  }
+
+  /// No guides of its own, such as a text baseline, so an alignment never measures the field again.
+  func explicitAlignment(of _: HorizontalAlignment, in _: CGRect, proposal _: ProposedViewSize, subviews _: Subviews, cache _: inout Cache) -> CGFloat? {
+    nil
+  }
+
+  func explicitAlignment(of _: VerticalAlignment, in _: CGRect, proposal _: ProposedViewSize, subviews _: Subviews, cache _: inout Cache) -> CGFloat? {
+    nil
+  }
+}
+
+extension View {
+  /// For a multi-line text field: see `MeasuredOnce`.
+  func measuredOnce() -> some View {
+    MeasuredOnce { self }
+  }
+}
