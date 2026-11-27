@@ -647,6 +647,12 @@ describe('agent task side panel', () => {
     expect(declarations('.agt-pr-chip:focus-visible')).toContain('outline: 2px solid var(--accent)');
   });
 
+  it('draws no frame on a review card a link jumped to', () => {
+    // The group's last selector carries the declarations for all three.
+    expect(declarations('[data-finding-id]:focus')).toEqual(['outline: none']);
+    expect(css).toContain('[data-review-card]:focus,\n[data-local-review-thread]:focus,\n[data-finding-id]:focus {');
+  });
+
   it('keeps the subagent list unchanged under its own tab', () => {
     const markup = renderBody(state, { panelOpen: true, panelTab: 'agents', utilityTabs: ['agents'], pullRequests: [] });
     expect(markup).toContain('aria-label="Subagents"');
