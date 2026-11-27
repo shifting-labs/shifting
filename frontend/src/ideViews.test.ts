@@ -273,7 +273,7 @@ it.each([false, true])('keeps only the selected editor warm across minimize, inc
   expect(desktop.views[1].contents.close).not.toHaveBeenCalled();
   expect(sender.send).toHaveBeenCalledWith('ide:event', expect.objectContaining({ id: first, closed: true, suspended: true }));
   expect(() => invoke('ide:present', parent(), first, bounds)).not.toThrow();
-  expect(() => invoke('ide:update', parent(), first, { host })).not.toThrow();
+  expect(() => invoke('ide:update', parent(), first, { host, review: null, task: null, detail: null })).not.toThrow();
   windowMinimized = false; views.refreshVisibility();
   const reopened = await invoke('ide:resume', parent(), host, first);
   expect(reopened).not.toBe(first);
@@ -467,7 +467,7 @@ it.each([true, false])('waits for backend cleanup before reopening an editor (na
   expect(view.webContents).toBe(destroyed ? undefined : view.contents);
   expect(() => invoke('ide:present', parent(), id, null)).not.toThrow();
   expect(() => invoke('ide:present', parent(), id, { x: 0, y: 0, width: 900, height: 700 })).toThrow('The editor is closing');
-  expect(() => invoke('ide:update', parent(), id, { host })).toThrow('The editor is closing');
+  expect(() => invoke('ide:update', parent(), id, { host, review: null, task: null, detail: null })).toThrow('The editor is closing');
   const reopening = invoke('ide:open', parent(), host);
   expect(desktop.views).toHaveLength(1);
   view.contents.destroyed = true;
@@ -707,7 +707,7 @@ it('binds execution metadata to the owning task and keeps cleanup-pending runs a
 
 it('stops an accepted execution after its start response is lost, using only its editor session', async () => {
   const id = await invoke('ide:open', parent(), host);
-  invoke('ide:update', parent(), id, { host });
+  invoke('ide:update', parent(), id, { host, review: null, task: null, detail: null });
   const start: ExecutionRequest = { operation: 'start', request: { scope: 'RUN', label: 'Example', path: null } };
   fetchMock.mockRejectedValueOnce(new TypeError('Response connection closed'));
   await expect(invoke('ide:execution', child(), start)).rejects.toThrow('request may still finish');
@@ -730,7 +730,7 @@ it('retains a live or opening terminal even when its command stays silent for ho
   views = new IdeViews(() => window, terminal); views.register();
   const id = await invoke('ide:open', parent(), host);
   expect(() => views.terminalHost(child() as unknown as IpcMainInvokeEvent)).toThrow('Unknown');
-  invoke('ide:update', parent(), id, { host });
+  invoke('ide:update', parent(), id, { host, review: null, task: null, detail: null });
   expect(views.terminalHost(child() as unknown as IpcMainInvokeEvent)).toEqual(host);
   expect(() => views.terminalHost(parent() as unknown as IpcMainInvokeEvent)).toThrow('Unknown');
   await vi.advanceTimersByTimeAsync(150_000);
