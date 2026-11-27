@@ -13,7 +13,9 @@
  */
 package com.bytequay.app.activity;
 
+import com.bytequay.app.agenda.PickSettingsService;
 import com.bytequay.app.agent.runtime.LaneAgents;
+import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.settings.ModelSettingsService;
@@ -63,8 +65,12 @@ class TestAreaNamer
     private final AreaProfiles profiles = mock(AreaProfiles.class);
     private final AgendaStore agendas = mock(AgendaStore.class);
     private final ActivityStore activities = mock(ActivityStore.class);
-    private final AreaNamer namer = new AreaNamer(profiles, mock(AreaNamingStore.class), agendas, activities, mock(PullRequestStore.class), mock(CredentialService.class),
-            mock(ModelSettingsService.class), mock(LaneAgents.class), mock(TextOnlyHelper.class), new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
+    // A reset, when a test makes one, happens 14 days before now.
+    private final PickSettingsService picks = new PickSettingsService(new InMemoryAppSettingsStore(), new ObjectMapper().findAndRegisterModules(),
+            Clock.fixed(NOW.minus(Duration.ofDays(14)), ZoneOffset.UTC));
+    private final AreaNamer namer = new AreaNamer(profiles, mock(AreaNamingStore.class), agendas, picks, activities, mock(PullRequestStore.class),
+            mock(CredentialService.class), mock(ModelSettingsService.class), mock(LaneAgents.class), mock(TextOnlyHelper.class), new ObjectMapper(),
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void givesTheModelOnlyCountedFacts()
@@ -113,6 +119,19 @@ class TestAreaNamer
         assertThat(namer.explored(NOW)).containsExactly(new AreaNamer.Explored("owner/repo:connectors", AreaNamer.Followed.LESS, 0),
                 new AreaNamer.Explored("owner/repo:docs/guides", AreaNamer.Followed.NOTHING, 0),
                 new AreaNamer.Explored("owner/repo:plugin/metastore", AreaNamer.Followed.CAME_BACK, 2));
+    }
+
+    @Test
+    void forgetsTheAreasOfferedToExploreBeforeAReset()
+    {
+        when(agendas.recent(31)).thenReturn(ImmutableList.of(
+                day(NOW.minus(Duration.ofDays(10)), explore(4030, "owner/repo:connectors"), ImmutableMap.of("pr:owner/repo#4030", AgendaDay.Mark.LESS)),
+                day(NOW.minus(Duration.ofDays(18)), explore(4029, "owner/repo:docs/guides"), ImmutableMap.of("pr:owner/repo#4029", AgendaDay.Mark.LESS))));
+        when(activities.since(any())).thenReturn(ImmutableList.of());
+        assertThat(namer.explored(NOW)).extracting(AreaNamer.Explored::area).containsExactly("owner/repo:connectors", "owner/repo:docs/guides");
+
+        picks.reset();
+        assertThat(namer.explored(NOW)).extracting(AreaNamer.Explored::area).containsExactly("owner/repo:connectors");
     }
 
     private static AgendaDay day(Instant generated, AgendaItem item, Map<String, AgendaDay.Mark> marks)

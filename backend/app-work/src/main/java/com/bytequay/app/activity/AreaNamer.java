@@ -14,6 +14,7 @@
 package com.bytequay.app.activity;
 
 import com.bytequay.agent.spi.AgentLaneId;
+import com.bytequay.app.agenda.PickSettingsService;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
 import com.bytequay.app.service.ai.TextOnlyHelper;
@@ -104,6 +105,7 @@ public class AreaNamer
     private final AreaProfiles profiles;
     private final AreaNamingStore namings;
     private final AgendaStore agendas;
+    private final PickSettingsService picks;
     private final ActivityStore activities;
     private final PullRequestStore pullRequests;
     private final CredentialService credentials;
@@ -114,12 +116,13 @@ public class AreaNamer
     private final Clock clock;
     private volatile Instant tried = Instant.MIN;
 
-    public AreaNamer(AreaProfiles profiles, AreaNamingStore namings, AgendaStore agendas, ActivityStore activities, PullRequestStore pullRequests,
+    public AreaNamer(AreaProfiles profiles, AreaNamingStore namings, AgendaStore agendas, PickSettingsService picks, ActivityStore activities, PullRequestStore pullRequests,
             CredentialService credentials, ModelSettingsService models, LaneAgents agents, TextOnlyHelper textOnly, ObjectMapper mapper, Clock clock)
     {
         this.profiles = requireNonNull(profiles, "profiles is null");
         this.namings = requireNonNull(namings, "namings is null");
         this.agendas = requireNonNull(agendas, "agendas is null");
+        this.picks = requireNonNull(picks, "picks is null");
         this.activities = requireNonNull(activities, "activities is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
@@ -209,10 +212,11 @@ public class AreaNamer
     /**
      * The areas offered to explore in the last 30 days, the latest offer of each first: asked for less on that pick, came back with work of
      * the user's own there within 14 days, or nothing once the 14 days passed. One still within its 14 days without work is not judged yet.
+     * A reset of the picks forgets the offers before it here too.
      */
     List<Explored> explored(Instant now)
     {
-        Instant since = now.minus(EXPLORED);
+        Instant since = picks.get().forgetBefore().filter(reset -> reset.isAfter(now.minus(EXPLORED))).orElse(now.minus(EXPLORED));
         Map<String, Offer> offers = new LinkedHashMap<>();
         for (AgendaDay day : agendas.recent((int) EXPLORED.toDays() + 1)) {
             if (!day.generatedAt().isBefore(since)) {
