@@ -55,7 +55,7 @@
           <ol>
             <li><em>Quiet finishes</em> and <em>quiet asks</em>, which surface finished agent work, and other people's activity on the user's work, only when it delivered a result or requires the user, and keep what then waits on the user in one queue, people first, with each item prepared so that one action can finish it, and everything the assistant does unasked written as a rule that starts by watching and reports what it did and why;</li>
             <li><em>Picks</em>, a finite, explainable work recommender adapted from industrial feed recommenders;</li>
-            <li><em>Gains</em>, a reward model that presents finished work in proportion to its effort, tells large bodies of work as stories, links each reward to the next task, and tells agents, as facts, what went well and what did not.</li>
+            <li><em>Gains</em>, a reward model that presents finished work in proportion to its effort, tells large bodies of work as stories, links each reward to the next task, and tells agents, as facts, what went well and what did not, and where the user is growing, so that the work there stays the user's while chores that bring no gain go to agents.</li>
           </ol>
           <p>
             Ranking and scoring are deterministic; a language model is used only in bounded, validated steps. We
@@ -650,6 +650,12 @@ on settled(i):         queue.remove(i)   <span class="algo-note"># withdrawn, me
               action waits five seconds with Undo before it runs, and the window lists what the user handled in the last
               day, so the queue shows what was done as well as what waits.
             </p>
+            <p>
+              Four of the user's own steps bring them no gain: fixing failing checks, resolving a conflict, marking a
+              draft ready and merging. The queue marks each as a chore, with how it can leave the user's hands on
+              hover; answering the changes reviewers asked for is the user's own work and is not marked. A rule takes
+              the first two off the user's hands once they activate it (section 5.6), and Merge when ready the last.
+            </p>
             <h3>5.5 Handing decisions over</h3>
             <p>
               A secretary who knows what the user wants also answers routine questions for them. For each card an agent
@@ -679,15 +685,16 @@ on settled(i):         queue.remove(i)   <span class="algo-note"># withdrawn, me
               The less the assistant asks of the user, the more it does unasked, and work done unasked can be neither
               trusted nor corrected unless the user sees it. Everything the assistant does without a request is
               therefore a named rule with one of the three levels of section 5.5, and every result names its rule and
-              opens its history. Seven rules ship with the application, so that a new user meets rules on the first
+              opens its history. Eight rules ship with the application, so that a new user meets rules on the first
               day rather than after weeks of history. Four are the behaviors of sections 5.1, 5.2, 5.5 and 8, each
               with one switch: quiet finishes, the read of asks, the hand-over of decisions and the day's picks. The
-              other three are written in the format of the user's own rules and start at watch:
+              other four are written in the format of the user's own rules and start at watch:
             </p>
             <ul>
               <li><strong>Prepare reviews.</strong> A review is requested of the user: an agent review, whose findings stay drafts.</li>
               <li><strong>Start on assigned issues.</strong> An issue is assigned to the user: a task, whose commits stay on the device.</li>
               <li><strong>Merge when ready.</strong> The user's pull request is approved and its checks pass: merge it.</li>
+              <li><strong>Hand off chores.</strong> Checks fail on the user's own pull request, or it conflicts with its base: send the fix to the pull request's task, as the queue's Fix does (section 5.4).</li>
             </ul>
             <p>
               A built-in rule's text is fixed and shown read-only, so that it teaches the format; to change one, the
@@ -706,7 +713,18 @@ on settled(i):         queue.remove(i)   <span class="algo-note"># withdrawn, me
               activated, checked again immediately before each action: an edit returns an active rule to watch, and
               an edit that changes when it fires also starts a new record. No rule moves itself up. A rule posts no
               comment or review; the one write to the host it can make is a merge, which Merge when ready reaches only
-              by the user's activation, never by an offer. Records are kept for 30 days.
+              by the user's activation, never by an offer. Hand off chores also moves from watch to act only by
+              activation, since Fix already finishes its item in one click; it writes nothing itself, and the push of
+              the task it sends the fix to still goes through that task's approval or the hand-over (section 5.5).
+              Records are kept for 30 days.
+            </p>
+            <p>
+              Rules leave the user's growth to the user. Where the user is growing (section 9.7), a rule that would
+              prepare a review or start a task only watches, whatever its level. The event's work is placed in its
+              main area as the picks place it (section 7.1): a pull request by its changed paths, an issue by a label
+              naming one of the user's areas or its title's tag. This is decided once per event, before the daily
+              limit, and the run is judged like any watching run, so the record still counts; its history says why it
+              only watched. Calling that area's growth note wrong lets the rule act there again.
             </p>
             <p>
               Every card a rule shaped carries a label with the rule's name and level, such as "Read what people ask
@@ -1290,7 +1308,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               <li><strong>Reviews</strong> learn which findings the user uses. For each severity over 90 days, a finding is used when it was posted or fixed by a task, and left when the user resolved it without either or it stayed open on unchanged code when its review closed. Five settled findings that lean three to one or more make a Keep doing or Change note.</li>
               <li><strong>Development tasks</strong> learn how the user's merged changes went, for the repository and for each area. Two of the latest five that needed two or more extra review rounds or a fixed check make a Change note; otherwise two in three that merged after the first round with nothing to fix make a Keep doing note, from three changes on. A task gets the repository's note until it changes files, then the notes of the areas it touches.</li>
               <li><strong>The hand-over</strong> (section 5.5) learns from the user's corrections: each read also sees up to three recent cards of its kind in the same repository that the user decided otherwise.</li>
-              <li><strong>Growth</strong> tells reviews and development tasks where the user is building skill: an area whose work of the last two weeks is new or rising and whose mastery is below Go-to. There they are told to explain the why behind what they do and to leave design decisions to the user, so agents coach where the user learns instead of finishing the work for them.</li>
+              <li><strong>Growth</strong> tells reviews and development tasks where the user is building skill: an area whose work of the last two weeks is new or rising and whose mastery is below Go-to. There they are told to explain the why behind what they do and to leave design decisions to the user, and rules that would prepare a review or start a task only watch there (section 5.6), so agents coach where the user learns instead of finishing the work for them.</li>
               <li><strong>Exploration</strong> learns what was worth trying. The daily model step (section 7.3) also hears, for each area offered to explore in the last 30 days, whether the user came back with work of their own there within 14 days, did nothing, or asked for less, and proposes areas close to the ones the user came back to.</li>
             </ul>
             <p>
@@ -1408,7 +1426,8 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               <li><strong>Caught-up days:</strong> days that end with nothing open.</li>
               <li><strong>Perceived worth:</strong> the share of daily ratings marked worthwhile, the reward's own measure.</li>
               <li><strong>Return to growth:</strong> the share of gains followed by the user's own action in the same area within three days.</li>
-              <li><strong>Effortful work:</strong> the share of finished changes with effort 6 or more; a guardrail that rewards do not shift users toward easy work, and that outcome notes do not shift agents toward small changes.</li>
+              <li><strong>Effortful work:</strong> the share of finished changes with effort 6 or more; a guardrail that rewards do not shift users toward easy work, that outcome notes do not shift agents toward small changes, and that handing work to agents does not take the effortful work from the user.</li>
+              <li><strong>Split of work:</strong> the share of chores on the user's own pull requests that rules hand off, and of runs held back in growing areas that the user then did themselves.</li>
               <li><strong>Outcome notes:</strong> per area, the extra review rounds and check repairs of changes made with a task, before and after the notes; the share of review findings used, by severity; and how often the hand-over's pick matches the user's answer.</li>
               <li><strong>Lessons:</strong> lessons kept per week, including kept drafts.</li>
               <li><strong>After-hours work:</strong> the share of actions outside the user's usual hours; a guardrail that must not rise.</li>
@@ -1427,7 +1446,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
             <p>
               <strong>Implemented.</strong> Everything sections 5 to 11 describe is implemented in ByteQuay: quiet
               finishes, quiet asks and the queue with its holds and prepared steps, the hand-over of agents' decisions,
-              rules with their levels, the built-in rules and the assistant's account, outcome notes for agents, the ledger and its collectors, generic area keys, the focus profile and its daily model step, the context in
+              rules with their levels, the built-in rules and the assistant's account, outcome notes for agents, chores and their hand-off, rules that only watch where the user grows, the ledger and its collectors, generic area keys, the focus profile and its daily model step, the context in
               the assistant panel and chat, picks with their controls, and gains with effort, mastery, levels, medals,
               done cards, recaps, stories and the growth view.
             </p>
@@ -1436,9 +1455,9 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               <li>Computing the measures of section 12 on the device, then tuning the points from them after two to four weeks of use.</li>
               <li>Keeping each day's candidates and their points, so that new weights can be replayed on them before they change.</li>
               <li>Counting in the account what it does not read yet (section 5.6): finishes kept quiet, drafted replies, and agent work that finished before the user first opened the item, which needs a record of that first open.</li>
-              <li>Rules that fix failing checks or update a branch that fell behind, each of which needs a step that stops before pushing.</li>
+              <li>A rule that updates a branch that fell behind its base without conflicting, which needs a step that stops before pushing.</li>
               <li>Review notes per area rather than per repository, and development notes that name the check that failed, which needs the check's name kept when it is fixed.</li>
-              <li>Splitting the work further from the same outcomes: rules that only watch where the user is growing, and a rule that hands chores that bring the user no gain, such as rebases and failed checks, to agents.</li>
+              <li>Splitting the work further from the same outcomes: in a growing area, keeping an agent review's findings folded until the user has reviewed, then showing what the agent also found; and moving rules up sooner where the user is the go-to person.</li>
               <li>Quiet asks for failing checks, which need the check logs read in the background.</li>
               <li>Quiet asks for review requests sent to a team the user belongs to, which need the user's team memberships.</li>
               <li>A daily model step that merges near-duplicate areas, such as a test folder and the code it tests, and groups the titles of items without paths into areas.</li>
@@ -1470,6 +1489,8 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               <li>A watching rule judges itself by one action of the user's within its window, so a user who does the same work later, or another way, counts as disagreeing, which delays the offer to move up.</li>
               <li>Waiting removed assumes the user would have taken their usual time; for a kind with few answers of the user's own, the median rests on little data.</li>
               <li>Outcome notes rest on what the records hold: many findings carry no severity and fall into one unrated group, and a change counts only in the area it changed most.</li>
+              <li>Holding rules back rests on placement: an issue with neither a label naming one of the user's areas nor a title tag counts for its repository, so a rule can start work in an area where the user grows.</li>
+              <li>Hand off chores judges a watching run by a push after the chore, so a check that passes on a rerun counts as disagreeing.</li>
             </ul>
           </section>
 
@@ -1483,7 +1504,8 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               Keeping what waits on the user in one prepared queue, apart from the work the user chooses, is meant to
               answer the people who wait without costing the user their plan. Presenting each gain in proportion to its
               effort and linking it to the next step is meant to close the motivational loop that most tools leave open,
-              and telling agents the same outcomes as facts is meant to close it for them; section 12 describes how this will be tested.
+              and telling agents the same outcomes as facts is meant to close it for them, with the work where the user
+              grows left to the user and the chores handed to agents; section 12 describes how this will be tested.
             </p>
           </section>
 
@@ -1509,6 +1531,8 @@ recap(window):                         <span class="algo-note"># a stretch, a da
                   <tr><td>Rules</td><td>Check; window</td><td>Every minute; 3 days unless the rule states another, 7 for assigned issues</td><td>5.6</td></tr>
                   <tr><td></td><td>Moving up</td><td>An offer to suggest after 10 answered records with 80% agreeing; an offer to activate a review rule after 10 answered prepared reviews with 80% used as written; act only by the user's activation</td><td>5.6</td></tr>
                   <tr><td></td><td>Daily limit; record</td><td>3 starts per rule and 10 in all, merges aside; 30 days</td><td>5.6</td></tr>
+                  <tr><td></td><td>Chores; hand-off</td><td>Failing checks, a conflict, marking ready and merging on the user's own pull request; Hand off chores takes failing checks, else a conflict, once per push, and none while changes are requested</td><td>5.4, 5.6</td></tr>
+                  <tr><td></td><td>Held back</td><td>Review and task rules only watch in an area whose work is new or rising and whose level is below Go-to, unless the user called its note wrong</td><td>5.6, 9.7</td></tr>
                   <tr><td>Account</td><td>Home; Assistant tab</td><td>The last day; the last 7 days</td><td>5.6</td></tr>
                   <tr><td></td><td>Waiting removed</td><td>The median of the user's own answers to each kind of card over 30 days</td><td>5.6</td></tr>
                   <tr><td>Outcome notes</td><td>Window; evidence</td><td>90 days; 5 settled findings of a severity, 3 merged changes in an area</td><td>9.7</td></tr>
