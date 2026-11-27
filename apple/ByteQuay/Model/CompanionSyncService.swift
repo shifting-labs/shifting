@@ -427,8 +427,9 @@ final class CompanionSyncService {
           if paired.first(where: { $0.id == entry.id })?.unconfirmedSince != nil {
             message = "\(entry.grant.macName) isn't confirming this iPhone. If its iPhone access settings don't list this iPhone, forget that Mac here and pair again."
             noteFailure(error, during: "refresh", linked: linked, shown: true)
-          } else if asked || snapshots[entry.id] == nil {
-            // A record that didn't check out is iCloud trailing or racing the link, not a pairing problem.
+          } else if asked || snapshots[entry.id] == nil && !linked {
+            // A record that didn't check out is iCloud trailing or racing the link, not a pairing problem. A linked Mac's reads and
+            // requests go over the link, so iCloud trailing it is nothing the user needs to hear about.
             message = error as? PairingError == .invalidData
               ? "What iCloud has for \(entry.grant.macName) didn't check out. ByteQuay reads it again on the next refresh." : Self.safeMessage(error)
             noteFailure(error, during: "refresh", linked: linked, shown: true)
@@ -496,8 +497,9 @@ final class CompanionSyncService {
         if let savedScope, accountVerified {
           store.activateRecent(scope: savedScope)
         }
-        // An expired sign-in renews only in Settings, so retrying never clears it.
-        let shown = asked || snapshots.isEmpty || error as? CloudKitConnectionError == .signInNeeded
+        // An expired sign-in renews only in Settings, so retrying never clears it. With every Mac on the link, its data comes that
+        // way, so a refresh no one asked for fails quietly even before a snapshot.
+        let shown = asked || error as? CloudKitConnectionError == .signInNeeded || snapshots.isEmpty && !allMacsLinked
         if shown {
           message = Self.safeMessage(error)
         }

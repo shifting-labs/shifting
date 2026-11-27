@@ -291,6 +291,33 @@ struct CompanionSyncServiceTests {
     #expect(SyncNotice(message) == .notSent && message.contains("Test Mac didn’t get your request") && message.contains("iCloud couldn’t be reached"))
   }
 
+  /// With the Mac on the link, a refresh no one asked for that iCloud fails shows nothing, even before the first snapshot; it is
+  /// kept in the failure log with iCloud's word for it. One the user asked for still says what went wrong.
+  @Test func aBackgroundICloudHiccupIsQuietWhileTheMacIsLinked() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let service = f.service()
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.grant(claim: claim)
+    await service.refresh(store: store)
+    let grant = try #require(service.paired.first).grant
+    #expect(service.snapshots.isEmpty)
+    let channel = AnsweringMac(mac: f.mac, link: service.link)
+    service.link.start(grants: [grant], phone: f.phone, browse: false)
+    service.link.attach(channel, to: f.mac.id)
+    service.link.opened(channel, to: f.mac.id, certificate: channel.certificate)
+    try channel.handshake(grant: grant)
+    #expect(service.allMacsLinked)
+    await f.cloud.failReads(true, with: .connectionFailed)
+    #expect(await service.refresh(store: store) == .failed)
+    #expect(service.message == nil)
+    let line = try String(contentsOf: f.failureLog, encoding: .utf8).split(separator: "\n").last.map(String.init)
+    #expect(line?.hasSuffix("refresh connectionFailed cloudkit=- linked=true shown=false") == true, "\(line ?? "no line")")
+    #expect(await service.refresh(store: store, asked: true) == .failed)
+    #expect(service.message.map(SyncNotice.init) == .offline)
+  }
+
   @Test func eachSyncMessageIsTitledByWhatWentWrong() {
     #expect(SyncNotice(CloudKitConnectionError.signInNeeded.localizedDescription) == .signIn)
     #expect(SyncNotice(CloudKitConnectionError.temporarilyUnavailable.localizedDescription) == .wait)
