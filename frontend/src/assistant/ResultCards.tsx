@@ -664,14 +664,15 @@ const OUTCOMES: Record<string, string> = {
 /** What a rule did with one run, from its record: what happened, at which level, its work, and what the user did with it. */
 export function ruleRunHistory(run: AgentRuleRunDto, name: string): RuleHistory {
   const level = run.authorization !== null ? 'Act' : run.suggestion ? 'Suggest' : 'Watch';
-  const did = run.skipped !== null ? `Skipped: ${run.skipped}` : run.outcome === null ? null : OUTCOMES[run.outcome] ?? run.outcome.toLowerCase();
+  // A watched run's reason says why a rule that starts work only watched, so it is the run's why rather than something it did.
+  const did = run.skipped !== null && level !== 'Watch' ? `Skipped: ${run.skipped}` : run.outcome === null ? null : OUTCOMES[run.outcome] ?? run.outcome.toLowerCase();
   // An action the user authorized has nothing of theirs to judge; a suggestion and a watched run do.
   const answer = level === 'Act' ? null : run.verdict === 'AGREED' ? 'You agreed' : run.verdict === 'EDITED' ? 'You changed it first'
     : run.verdict === 'DISAGREED' ? run.suggestion ? 'You did not take it' : 'You did not, in time' : 'Waiting for you';
   return { rule: name, level, steps: [
     { label: 'What happened', text: `${run.subject} · ${run.title} · ${shortDate(run.occurredAt)}` },
     { label: 'Why', text: level === 'Act' ? 'You activated it, so it acts without asking'
-      : level === 'Suggest' ? 'It prepares the work for you to check' : 'It only records what it would have done' },
+      : level === 'Suggest' ? 'It prepares the work for you to check' : run.skipped ?? 'It only records what it would have done' },
     ...did === null ? [] : [{ label: 'What it did' as const, text: did }],
     ...answer === null ? [] : [{ label: 'Your answer' as const, text: answer }],
   ] };

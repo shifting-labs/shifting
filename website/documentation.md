@@ -1003,6 +1003,10 @@ Agents → Rules**. Each has a switch that turns it off and on again:
   **Fix** does; the task still asks before it pushes, unless Decide for me
   allows pushes.
 
+Where you're growing, as **Memory → Outcomes** lists, a rule that would prepare
+a review or start a task only watches, whatever its level, and its record says
+why. **That's wrong** on that area's note lets it act there again.
+
 **View** shows a built-in rule's text and what it says. Its text can't be
 edited and the rule can't be removed; to change what one does, write your own.
 
@@ -1185,7 +1189,9 @@ last 90 days:
   rounds or a check fix say **Change**. It takes three merged changes.
 - **Growing areas** are where your recent work is new or rising and you are
   not yet the go-to person. Reviews and development tasks there explain the why
-  behind what they do and leave design decisions to you.
+  behind what they do and leave design decisions to you. Rules that prepare a
+  review or start a task only watch there, whatever their level; their record
+  says why.
 
 Choose **That's wrong** to stop agents getting a note, or **Show again**.
 

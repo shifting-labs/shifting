@@ -29,7 +29,7 @@ import static java.util.Objects.requireNonNull;
  * @param occurredAt when the event happened; the user's action counts only after it
  * @param suggestion whether the rule did the work itself, in Suggest, rather than only recording it
  * @param work the work a suggestion started, "review:" and the review's id or "task:" and the task's id
- * @param skipped why a suggestion has no work to judge, such as the daily limit
+ * @param skipped why a suggestion has no work to judge, such as the daily limit, or why a rule that starts work only watched this time
  */
 public record RuleRun(String ruleId, String key, String subject, String title, Instant occurredAt, Verdict verdict, boolean suggestion, Optional<String> work,
         Optional<String> skipped, Optional<RuleAuthorization> authorization, Optional<Outcome> outcome)
@@ -46,7 +46,7 @@ public record RuleRun(String ruleId, String key, String subject, String title, I
         requireNonNull(skipped, "skipped is null");
         requireNonNull(authorization, "authorization is null");
         requireNonNull(outcome, "outcome is null");
-        checkArgument(suggestion || work.isEmpty() && skipped.isEmpty(), "only a suggestion has work or a reason it was skipped");
+        checkArgument(suggestion || work.isEmpty(), "only a suggestion has work");
         checkArgument(work.isEmpty() || skipped.isEmpty(), "a suggestion either has work or was skipped");
         checkArgument(verdict != Verdict.EDITED || suggestion, "only a suggestion can be edited");
     }

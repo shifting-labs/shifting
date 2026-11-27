@@ -41,7 +41,9 @@ const SUGGESTIONS: AgentRuleRunDto[] = [
 const RUNS: AgentRuleRunDto[] = [
   { subject: 'acme/warehouse#4524', title: 'Cache block reads', occurredAt: '2026-11-04T09:00:00Z', verdict: 'PENDING', suggestion: false, authorization: null, outcome: null, skipped: null },
   { subject: 'acme/warehouse#4523', title: 'Retry flaky uploads', occurredAt: '2026-11-03T16:00:00Z', verdict: 'DISAGREED', suggestion: false, authorization: null, outcome: null, skipped: null },
-  { subject: 'acme/warehouse#4522', title: 'Split the storage writer', occurredAt: '2026-11-03T12:00:00Z', verdict: 'AGREED', suggestion: false, authorization: null, outcome: null, skipped: null },
+  // At Suggest it would have prepared this review, but the user is growing there, so it only watched and the user's own review agreed.
+  { subject: 'acme/warehouse#4522', title: 'Split the storage writer', occurredAt: '2026-11-03T12:00:00Z', verdict: 'AGREED', suggestion: false, authorization: null, outcome: null,
+    skipped: 'You’re growing in plugin/storage (Contributor, rising), so it only watched' },
   { subject: 'acme/warehouse#4521', title: 'Fix the page cache', occurredAt: '2026-11-03T10:00:00Z', verdict: 'AGREED', suggestion: false, authorization: null, outcome: null, skipped: null },
 ];
 
@@ -207,7 +209,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     await view.click('Edit Review PRs that need me');
     const record = view.record();
     assert(record.length === 4 && record[0].startsWith('Waiting for you acme/warehouse#4524Cache block reads')
-      && record[1].startsWith('You did not, in time acme/warehouse#4523') && record[3].startsWith('You agreed acme/warehouse#4521'),
+      && record[1].startsWith('You did not, in time acme/warehouse#4523') && record[3].startsWith('You agreed acme/warehouse#4521')
+      && record[2].startsWith('You agreed · You’re growing in plugin/storage (Contributor, rising), so it only watched acme/warehouse#4522'),
     `The box lists each run with what you did: ${record.join(' | ')}`);
     await view.click('Cancel');
     await view.click('Edit Review PRs that ask for me');

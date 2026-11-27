@@ -13,7 +13,10 @@
  */
 package com.bytequay.app.rules;
 
+import com.bytequay.app.activity.AreaProfile;
+import com.bytequay.app.activity.AreaProfiles;
 import com.bytequay.app.jira.JiraService;
+import com.bytequay.app.memory.GrowthNotes;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.pr.PullRequestService;
@@ -98,8 +101,10 @@ class TestRuleObserver
     private final RuleWork work = mock(RuleWork.class);
     private final WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
     private final PrDetailStore details = mock(PrDetailStore.class);
+    private final GrowthNotes growthNotes = mock(GrowthNotes.class);
+    private final AreaProfiles areas = mock(AreaProfiles.class);
     private final RuleObserver observer = new RuleObserver(rules, runs, work, pullRequests, diffs, workspaces, issues, issueTasks, jira, mock(JiraIssueTaskStore.class),
-            mock(BackportChainStore.class), credentials, clock, details, mock(PullRequestService.class), mock(RuleLineOwnership.class), hosting);
+            mock(BackportChainStore.class), credentials, clock, details, mock(PullRequestService.class), mock(RuleLineOwnership.class), hosting, growthNotes, areas);
 
     @BeforeEach
     void setUp()
@@ -415,6 +420,61 @@ class TestRuleObserver
     }
 
     @Test
+    void aRuleThatStartsWorkOnlyWatchesWhereYouAreGrowingAndItsRecordStillCounts()
+    {
+        String id = suggesting("""
+                when: review-requested
+                does: review
+                agrees-when: reviewed
+                """);
+        when(work.starting(any(RuleRun.class))).thenReturn(true);
+        // Growing in plugin/storage; catalog's note the user called wrong, and the repository's root is no growing area.
+        growing(new GrowthNotes.Note("grow:plugin/storage", "plugin/storage", "Contributor, rising", false),
+                new GrowthNotes.Note("grow:catalog", "catalog", "New, just started", true));
+        placed(30, "acme/warehouse:plugin/storage");
+        placed(31, "acme/warehouse:catalog");
+        placed(32, "acme/warehouse");
+        candidates(pullRequest(30, "octocat", SAVED.plusSeconds(60), null, null, "clean"), pullRequest(31, "octocat", SAVED.plusSeconds(61), null, null, "clean"),
+                pullRequest(32, "octocat", SAVED.plusSeconds(62), null, null, "clean"));
+
+        tick(Duration.ofMinutes(2));
+        assertThat(rules.record(id)).filteredOn(run -> !run.subject().startsWith("acme/warehouse#9"))
+                .extracting(RuleRun::subject, RuleRun::suggestion, run -> run.skipped().orElse("")).containsExactlyInAnyOrder(
+                        tuple("acme/warehouse#30", false, "You’re growing in plugin/storage (Contributor, rising), so it only watched"),
+                        tuple("acme/warehouse#31", true, ""),
+                        tuple("acme/warehouse#32", true, ""));
+        verify(work, times(2)).start(any(), any());
+
+        when(pullRequests.findById(30)).thenReturn(Optional.of(pullRequest(30, "octocat", SAVED.plusSeconds(60), clock.instant().plusSeconds(30), null, "clean")));
+        tick(Duration.ofMinutes(1));
+        assertThat(rules.record(id)).filteredOn(run -> run.subject().equals("acme/warehouse#30")).singleElement().extracting(RuleRun::verdict).isEqualTo(AGREED);
+    }
+
+    @Test
+    void anActiveReviewRuleOnlyWatchesWhereYouAreGrowingDecidedOncePerEvent()
+    {
+        String id = rule("""
+                when: review-requested
+                does: review
+                agrees-when: reviewed
+                """);
+        rules.activate(id, rules.list().getFirst().version());
+        growing(new GrowthNotes.Note("grow:plugin/storage", "plugin/storage", "Contributor, rising", false));
+        placed(30, "acme/warehouse:plugin/storage");
+        candidates(pullRequest(30, "octocat", SAVED.plusSeconds(60), null, null, "clean"));
+
+        tick(Duration.ofMinutes(2));
+        tick(Duration.ofMinutes(1));
+        assertThat(rules.record(id)).singleElement().satisfies(run -> {
+            assertThat(run.authorization()).isEmpty();
+            assertThat(run.key()).isEqualTo("pr:30:rule:" + rules.list().getFirst().version() + ":requested:0");
+            assertThat(run.skipped()).hasValueSatisfying(reason -> assertThat(reason).startsWith("You’re growing in plugin/storage"));
+        });
+        verify(work, never()).start(any(), any());
+        verify(growthNotes, times(1)).notes(WAREHOUSE.id());
+    }
+
+    @Test
     void aRuleInSuggestStartsItsWorkUpToItsDailyLimit()
     {
         String id = suggesting("""
@@ -492,6 +552,18 @@ class TestRuleObserver
     private List<String> subjects(String id)
     {
         return rules.record(id).stream().map(RuleRun::subject).toList();
+    }
+
+    private void growing(GrowthNotes.Note... notes)
+    {
+        when(growthNotes.notes(WAREHOUSE.id())).thenReturn(ImmutableList.copyOf(notes));
+        when(areas.current()).thenReturn(new AreaProfile(Optional.empty(), ImmutableList.of(), ImmutableMap.of()));
+    }
+
+    /** Where Today places the pull request's work, as an area key. */
+    private void placed(long id, String area)
+    {
+        when(areas.areaOf(eq("acme/warehouse"), eq(id), eq("Change " + id), any(AreaProfile.class))).thenReturn(area);
     }
 
     private void candidates(PullRequest... rows)

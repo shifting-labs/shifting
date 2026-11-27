@@ -126,6 +126,20 @@ class TestAssistantFinished
     }
 
     @Test
+    void aRunThatOnlyWatchedWhereTheUserIsGrowingSaysWhy()
+    {
+        when(picks.listAfter(any())).thenReturn(ImmutableList.of());
+        runs.save(RuleRun.observed("builtin-prepare-reviews", "pr:8:requested:0", "owner/repo#4022", "Split the storage writer", hoursAgo(2))
+                .skip("You’re growing in plugin/storage (Contributor, rising), so it only watched"));
+
+        assertThat(finished.within(1)).singleElement().satisfies(item -> {
+            assertThat(item.kind()).isEqualTo(Kind.WATCHED);
+            assertThat(item.did()).isEqualTo("Would have prepared a review");
+            assertThat(item.because()).contains("You’re growing in plugin/storage (Contributor, rising), so it only watched");
+        });
+    }
+
+    @Test
     void readsUpToAWeek()
     {
         when(picks.listAfter(any())).thenReturn(ImmutableList.of());

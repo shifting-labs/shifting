@@ -256,6 +256,12 @@ describe('The rule behind a card', () => {
       { label: 'Your answer', text: 'You did not, in time' },
     ]);
     expect(ruleRunHistory({ ...run, skipped: 'Daily limit' }, 'Prepare reviews').steps[2]).toEqual({ label: 'What it did', text: 'Skipped: Daily limit' });
+    // A rule that starts work only watched where the user is growing: that is its why, and it did nothing to report.
+    const growing = 'You’re growing in plugin/storage (Contributor, rising), so it only watched';
+    expect(ruleRunHistory({ ...run, suggestion: false, outcome: null, verdict: 'AGREED', skipped: growing }, 'Prepare reviews').steps.slice(1)).toEqual([
+      { label: 'Why', text: growing },
+      { label: 'Your answer', text: 'You agreed' },
+    ]);
     const acted = ruleRunHistory({ ...run, suggestion: false, outcome: 'MERGED', authorization: { ruleId: 'merge', ruleName: 'Merge when ready', ruleVersion: 3 } },
       'Merge when ready');
     expect(acted.level).toBe('Act');

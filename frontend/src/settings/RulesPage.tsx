@@ -100,14 +100,15 @@ const VERDICTS: Record<AgentRuleVerdict, { label: string; icon: typeof Check }> 
   PENDING: { label: 'Waiting for you', icon: Clock },
 };
 
-/** How a run shows in the record: what the user did, or why a suggestion had nothing to judge. */
+/** How a run shows in the record: what the user did, or why a suggestion had nothing to judge; a run that only watched says why beside it. */
 const shown = (run: AgentRuleRunDto): { label: string; icon: typeof Check; tone: string } => run.authorization !== null
   ? { label: `${run.outcome?.toLowerCase().replaceAll('_', ' ') ?? (run.skipped === null ? 'Recorded' : 'Skipped')}${run.skipped === null ? '' : `: ${run.skipped}`} under ${run.authorization.ruleName}`,
     icon: ShieldCheck, tone: 'automatic' }
-  : run.skipped !== null
+  : run.skipped !== null && run.suggestion
   ? { label: run.skipped, icon: CircleSlash, tone: 'skipped' }
   // A suggestion is turned down by Dismiss or by leaving it, not only by its time passing.
-  : { ...VERDICTS[run.verdict], ...(run.suggestion && run.verdict === 'DISAGREED' ? { label: 'You did not take it' } : {}), tone: run.verdict.toLowerCase() };
+  : { ...VERDICTS[run.verdict], ...(run.suggestion && run.verdict === 'DISAGREED' ? { label: 'You did not take it' } : {}),
+    ...(run.skipped !== null ? { label: `${VERDICTS[run.verdict].label} · ${run.skipped}` } : {}), tone: run.verdict.toLowerCase() };
 
 // Narrower than the built-in Prepare reviews, so the example is a rule worth adding beside it.
 const EXAMPLE = `---

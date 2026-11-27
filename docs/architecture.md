@@ -1376,6 +1376,16 @@ same merge twice. A queue entry remains progress. An uncertain outcome remains
 attention and prevents an automatic resend. Reconciliation of an accepted merge
 continues after its rule is paused, edited, or removed.
 
+Where the user is growing, a rule that would prepare a review or start a task
+only observes, whatever its level. The event's work is placed in its main area
+as Today places it, by a pull request's changed paths, else by labels or the
+title's tag; when that is a growing area whose note the user has not called
+wrong, the run is saved observing, under the key its level would use, with the
+area and how the user grows there as its reason. This is decided once per
+event, before the daily limits, and the run is judged by the rule's agreement
+like any observation, so the record still counts. Merges, permissions and
+chore hand-offs are not held back.
+
 Hand off chores reads the queue's chores on the user's own open pull requests
 in a watched repository: red checks, else a conflict with the base, once per
 head and chore, and none while a review asks for changes. Watching, a run

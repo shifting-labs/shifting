@@ -13,7 +13,10 @@
  */
 package com.bytequay.app.rules;
 
+import com.bytequay.app.activity.AreaProfile;
+import com.bytequay.app.activity.AreaProfiles;
 import com.bytequay.app.jira.JiraService;
+import com.bytequay.app.memory.GrowthNotes;
 import com.bytequay.app.merge.AutoMergeService;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.pr.PullRequestDetailRefreshed;
@@ -87,7 +90,8 @@ import static java.util.Objects.requireNonNull;
  * Keeps the records of rules, with no model: every minute it reads the events rules start from out of what ByteQuay already synced and
  * adds a run for each event a rule matches. In Observe the run is agreed once the user does what the rule agrees with; in Suggest the rule
  * does the work itself, through {@link RuleWork}, and the run takes what the user then did with it. Either is disagreed when the rule's
- * time passes first.
+ * time passes first. A rule that would start a review or a task only observes where the user is growing, whatever its level, and its run
+ * says so.
  */
 @Component
 public class RuleObserver
@@ -120,6 +124,8 @@ public class RuleObserver
     private final PullRequestService reads;
     private final RuleLineOwnership lineOwnership;
     private final WorkspaceHostingService hosting;
+    private final GrowthNotes growthNotes;
+    private final AreaProfiles areas;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("rule-observer-", 0).factory());
     private final AtomicBoolean checking = new AtomicBoolean();
     private final Set<String> misses = ConcurrentHashMap.newKeySet();
@@ -129,7 +135,8 @@ public class RuleObserver
 
     public RuleObserver(AgentRuleService rules, RuleRunStore runs, RuleWork work, PullRequestStore pullRequests, PrDiffStore diffs, WorkspaceStore workspaces,
             RepositoryIssueStore issues, IssueDevelopmentStore issueTasks, JiraService jira, JiraIssueTaskStore jiraTasks, BackportChainStore backports,
-            CredentialService credentials, Clock clock, PrDetailStore details, PullRequestService reads, RuleLineOwnership lineOwnership, WorkspaceHostingService hosting)
+            CredentialService credentials, Clock clock, PrDetailStore details, PullRequestService reads, RuleLineOwnership lineOwnership, WorkspaceHostingService hosting,
+            GrowthNotes growthNotes, AreaProfiles areas)
     {
         this.rules = requireNonNull(rules, "rules is null");
         this.runs = requireNonNull(runs, "runs is null");
@@ -148,6 +155,8 @@ public class RuleObserver
         this.reads = requireNonNull(reads, "reads is null");
         this.lineOwnership = requireNonNull(lineOwnership, "lineOwnership is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
+        this.growthNotes = requireNonNull(growthNotes, "growthNotes is null");
+        this.areas = requireNonNull(areas, "areas is null");
     }
 
     /**
@@ -222,6 +231,13 @@ public class RuleObserver
                 }
                 if (!suggests && !automatic) {
                     runs.save(RuleRun.observed(rule.id(), event.key(), event.subject(), event.title(), event.at()));
+                    continue;
+                }
+                // Work where the user is growing stays theirs to learn from; decided once per event, before it takes one of the day's starts.
+                Optional<String> growing = startsWork(rule.rule()) ? growingArea(event) : Optional.empty();
+                if (growing.isPresent()) {
+                    runs.save(RuleRun.observed(rule.id(), key, event.subject(), event.title(), event.at())
+                            .skip("You’re growing in " + growing.orElseThrow() + ", so it only watched"));
                     continue;
                 }
                 RuleRun run;
@@ -384,6 +400,37 @@ public class RuleObserver
         return jira.attention().stream().filter(ticket -> ticket.task().isEmpty())
                 .map(ticket -> new Happened("jira:" + ticket.cloudId() + ":" + ticket.id(), ticket.key(), ticket.title(), now, Optional.empty(),
                         ticket.labels(), Optional.empty(), OptionalLong.empty()));
+    }
+
+    private static boolean startsWork(RuleDefinition rule)
+    {
+        return rule.action() == RuleDefinition.Action.REVIEW || rule.action() == RuleDefinition.Action.TASK;
+    }
+
+    /**
+     * The area the event's work falls in, with how the user grows there, when it is one of their growing areas: its main area, as Today
+     * places work, by a pull request's changed paths, else by its labels or title. An area whose growth note the user called wrong is not one.
+     */
+    private Optional<String> growingArea(Happened event)
+    {
+        Optional<String> repository = event.repository();
+        Optional<Workspace> workspace = repository.flatMap(name -> workspaces.findAll().stream()
+                .filter(each -> each.monitoredRepository().fullName().equalsIgnoreCase(name)).findFirst());
+        if (workspace.isEmpty()) {
+            return Optional.empty();
+        }
+        Map<String, String> growing = growthNotes.notes(workspace.orElseThrow().id()).stream().filter(note -> !note.hidden())
+                .collect(toImmutableMap(GrowthNotes.Note::area, GrowthNotes.Note::how, (first, ignored) -> first));
+        if (growing.isEmpty()) {
+            return Optional.empty();
+        }
+        String prefix = repository.orElseThrow() + ":";
+        AreaProfile profile = areas.current();
+        String area = event.pullRequestId().isPresent()
+                ? areas.areaOf(repository.orElseThrow(), event.pullRequestId().getAsLong(), event.title(), profile)
+                : areas.areaOf(repository.orElseThrow(), event.labels(), event.title(), profile);
+        return Optional.of(area).filter(key -> key.startsWith(prefix)).map(key -> key.substring(prefix.length())).filter(growing::containsKey)
+                .map(folder -> folder + " (" + growing.get(folder) + ")");
     }
 
     private boolean matches(AgentRuleView rule, Happened event)

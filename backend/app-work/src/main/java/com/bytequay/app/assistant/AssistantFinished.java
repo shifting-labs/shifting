@@ -103,7 +103,7 @@ public class AssistantFinished
      * @param level Watch, Suggest or Act
      * @param what the task, pull request or issue it was about
      * @param key the pull request or issue, as owner/repo#number, when there is one
-     * @param because why Decide for me picked it
+     * @param because why Decide for me picked it, or why a rule that starts work only watched
      * @param answer what the user then did, as the rule's record judges it
      * @param decided whether Decide for me answered it, which the user can mark wrong
      * @param waitRemovedSeconds for a card Decide for me answered, how long the user takes to answer that kind themselves: the wait it removed
@@ -189,7 +189,9 @@ public class AssistantFinished
 
     private static Item item(String id, Kind kind, String rule, String level, String did, RuleRun run, Optional<String> answer)
     {
-        return new Item(id, kind, rule, level, did, run.title(), Optional.of(run.subject()), Optional.empty(), answer, run.occurredAt(), false, false, OptionalLong.empty());
+        // A watched run's reason says why a rule that starts work only watched, as where the user is growing.
+        return new Item(id, kind, rule, level, did, run.title(), Optional.of(run.subject()), run.suggestion() ? Optional.empty() : run.skipped(), answer, run.occurredAt(),
+                false, false, OptionalLong.empty());
     }
 
     private static Optional<String> acted(RuleRun.Outcome outcome, boolean review, boolean fix)

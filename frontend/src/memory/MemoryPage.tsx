@@ -368,7 +368,7 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
                   <div className="mem-group__label">Growing areas · {page.outcomes.growing.length}</div>
                   <div className="mem-box">{page.outcomes.growing.map(note => <OutcomeRow key={note.key} tone="grow" hidden={note.hidden} who="Agents"
                     title={note.area} count={note.how} busy={busy}
-                    tip="You are building skill here, so reviews and development tasks explain the why behind what they do and leave design decisions to you."
+                    tip="You are building skill here, so reviews and development tasks explain the why behind what they do and leave design decisions to you, and rules that would prepare a review or start a task only watch."
                     onHide={hidden => hideNote(note.key, hidden, 'Agents')} />)}</div>
                 </div>}
                 {page.outcomes.reviews.length > 0 && <div className="mem-group">

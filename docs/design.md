@@ -234,6 +234,11 @@ merging when ready and handing chores to a pull request's task. Each can be
 turned off. ByteQuay owns their text, so a user
 changes what one does by writing their own rule.
 
+Rules leave the user's growth to them. Where the user is growing, a rule that
+would prepare a review or start a task only watches, whatever its level, and
+its record says why; calling that area's growth note wrong lets it act there
+again.
+
 ### Reward finished work
 
 Picks come from the user's own actions by fixed rules, so the list works
