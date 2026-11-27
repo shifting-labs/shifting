@@ -17,7 +17,7 @@ release-notes link also offers the ZIP. Verify the resolver with
 
 The landing page stays short: a headline with one line, one app screenshot,
 the Assistant's band with its loop, four steps, and links to its guide and the
-design paper, three feature rows led by Today, and link cards,
+design paper, three feature rows led by Today, the iPhone row, and link cards,
 each with a sentence or less. Framed bands separate the sections, feature rows alternate
 sides, and screenshots sit on flat gray panels. Put details in the guides, not
 on the landing page.
@@ -80,8 +80,8 @@ The `dist/assets/app-*.jpg` images show development tasks, PR review,
 cherry-pick, the Assistant, Today, Epics, private review discussions, and link
 previews using the app's actual React components and dark palette. Most are
 captured at 2880 × 1800, rendering a 1440 × 900 workspace at 2× scale. The
-landing page shows development, the Assistant on Home, Today, review, and
-private discussion.
+landing page shows development, the Assistant on Home, Today, review, private
+discussion, and the iPhone app.
 
 `app-assistant.jpg` comes from the Assistant browser test's screenshot mode,
 cropped from the dark capture: from `frontend/`, run
@@ -115,6 +115,16 @@ full 2200 × 1400 size, with each frame's hold and quality 70, for example
 Pillow's `save_all` with `duration` and `method=6`. The still is the first
 frame as a JPEG. `app-today.jpg` is `frame-10.png`, where Today offers its
 pick, cropped to Home's column at 1640 × 1400 from x = 540.
+
+`app-iphone.webp` and its still `app-iphone.jpg` show the iPhone app on its
+sample data, as the App Store screenshots in `apple/AppStore/` do. Build the
+Debug app for an iPhone 17 Pro simulator, set the status bar to 9:41 and the
+appearance to dark, and launch it with `--ui-sample`. Take
+`xcrun simctl io <id> screenshot` on Decide, after Allow once with its Undo,
+on the next card, then on Today, Work, a pull request, and its Checks; the
+last frame is a launch with `--ui-screen chat`. Encode the eight frames at
+half size, 603 × 1311, as an animated WebP like the Home loop. The still is the
+first frame.
 
 Capture through an isolated browser fixture with sample bridge data, blocked
 external images and connections, and no live provider or backend. Development

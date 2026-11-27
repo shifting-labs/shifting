@@ -47,6 +47,16 @@ How the Assistant keeps your working context, picks what comes next, and shows
 what finished work gained is in the paper
 [Quiet by default: working context, work recommendation and reward for developer assistants](https://shifting-labs.github.io/shifting/paper-working-context.html).
 
+## Shifting for iPhone is on the way.
+
+Decide, follow your agents, and check pull requests away from your desk. The
+iPhone app pairs with your Mac over Wi-Fi and iCloud, and is coming soon to
+the App Store.
+
+<p align="center">
+  <img src="website/dist/assets/app-iphone.webp" width="300" alt="Shifting on iPhone: a decision with Undo, Today, a pull request and its checks, and an Assistant chat">
+</p>
+
 ## Your work, on your local.
 
 Conversations, reviews, settings, and working copies stay on your computer.
