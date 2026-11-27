@@ -16,6 +16,7 @@ package com.bytequay.core.store;
 import com.bytequay.core.domain.Activity;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 public interface ActivityStore
@@ -27,4 +28,7 @@ public interface ActivityStore
     List<Activity> since(Instant from);
 
     void deleteBefore(Instant cutoff);
+
+    /** Removes the activities saved under these keys; a key with none saved is skipped. */
+    void delete(Collection<String> keys);
 }

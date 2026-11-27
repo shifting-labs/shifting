@@ -21,6 +21,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -55,5 +56,14 @@ public class SqliteActivityStore
     public void deleteBefore(Instant cutoff)
     {
         activities.deleteBefore(cutoff);
+    }
+
+    @Override
+    @Transactional
+    public void delete(Collection<String> keys)
+    {
+        if (!keys.isEmpty()) {
+            activities.deleteIds(keys);
+        }
     }
 }

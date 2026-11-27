@@ -20,6 +20,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 public interface ActivityJpaRepository
@@ -30,4 +31,8 @@ public interface ActivityJpaRepository
     @Modifying
     @Query("DELETE FROM ActivityEntity e WHERE e.occurredAt < :cutoff")
     void deleteBefore(@Param("cutoff") Instant cutoff);
+
+    @Modifying
+    @Query("DELETE FROM ActivityEntity e WHERE e.id IN :ids")
+    void deleteIds(@Param("ids") Collection<String> ids);
 }

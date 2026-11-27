@@ -48,6 +48,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -102,8 +103,10 @@ class TestActivityCollector
         when(agents.answered(any(), any())).thenReturn(ImmutableList.of(new AgentAttention("a1", AgentAttention.Kind.DECISION, "ws-1", task, Optional.empty(),
                 "Add a cache", NOW.minusSeconds(60), Optional.empty(), Optional.of(NOW), Optional.of(AgentEventPayload.ApprovalOutcome.ALLOWED))));
         MemoryActivities activities = new MemoryActivities();
+        // An earlier pass saw #12 only read today; the approval since replaces that row, so the day's one action on it counts once.
         activities.saveAll(ImmutableList.of(new Activity("READ:pr:9@2026-08-01", NOW.minus(ActivityCollector.KEPT).minusSeconds(1), Activity.Verb.READ, Optional.empty(),
-                "pr:9", "Old")));
+                "pr:9", "Old"), new Activity("READ:owner/repo#12@" + today, NOW.minusSeconds(600), Activity.Verb.READ, Optional.of("owner/repo"), "owner/repo#12",
+                "Fix the flaky test")));
         ActivityCollector collector = new ActivityCollector(recent, memories, pullRequests, workspaces, done, agents, credentials, activities, new WriteVersion(),
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -181,6 +184,12 @@ class TestActivityCollector
         public void deleteBefore(Instant cutoff)
         {
             saved.values().removeIf(activity -> activity.at().isBefore(cutoff));
+        }
+
+        @Override
+        public void delete(Collection<String> keys)
+        {
+            keys.forEach(saved::remove);
         }
     }
 }

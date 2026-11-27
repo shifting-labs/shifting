@@ -23,6 +23,7 @@ import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.DoneActivity;
 import com.bytequay.core.domain.DoneItem;
 import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.domain.RecentReason;
 import com.bytequay.core.domain.RecentTouch;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.memory.Memory;
@@ -43,10 +44,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
 
@@ -115,11 +118,15 @@ public class ActivityCollector
         Map<String, String> repositories = workspaces.findAll().stream()
                 .collect(toImmutableMap(Workspace::id, workspace -> workspace.monitoredRepository().fullName(), (kept, ignored) -> kept));
         List<Activity> found = new ArrayList<>();
+        List<String> weaker = new ArrayList<>();
         String version = writes.current(SOURCES) + "@" + today;
         boolean changed = !version.equals(seen);
         if (changed) {
             // The first pass after a start fills the whole window; later ones reread yesterday and today, where touches still change.
-            recent.findTouches(filled ? today.minusDays(1) : first, today).forEach(touch -> found.add(touched(touch)));
+            recent.findTouches(filled ? today.minusDays(1) : first, today).forEach(touch -> {
+                found.add(touched(touch));
+                weaker.addAll(weaker(touch));
+            });
             repositories.forEach((workspaceId, repository) -> memories.list(workspaceId).stream()
                     .filter(memory -> memory.origin().user() && !memory.updatedAt().isBefore(now.minus(KEPT)))
                     .forEach(memory -> found.add(kept(memory, repository, zone))));
@@ -140,6 +147,7 @@ public class ActivityCollector
             finishedTried = now;
             finished(finishedThrough.orElse(first), today, repositories, zone, found);
         }
+        activities.delete(weaker);
         activities.saveAll(found);
         activities.deleteBefore(now.minus(KEPT));
         if (changed) {
@@ -197,6 +205,17 @@ public class ActivityCollector
                 answer.title());
     }
 
+    /**
+     * The keys of the weaker in-app actions on the touch's item and day, saved by a pass before the day's touch grew stronger, such as a
+     * read before an approval: the ledger keeps only the strongest.
+     */
+    static List<String> weaker(RecentTouch touch)
+    {
+        String subject = touched(touch).subject();
+        return Arrays.stream(RecentReason.values()).filter(touch.reason()::strongerThan)
+                .map(reason -> key(Activity.Verb.valueOf(reason.name()), subject, touch.day())).collect(toImmutableList());
+    }
+
     /** An in-app action: the day's strongest reason for one item, so a weaker action on the same item and day is not kept. */
     static Activity touched(RecentTouch touch)
     {
@@ -222,7 +241,12 @@ public class ActivityCollector
     private static Activity activity(Activity.Verb verb, Instant at, LocalDate day, Optional<String> repository, String subject, String title)
     {
         // One action on one item on one day is one row, whichever source saw it: an approval made here and read back from the host counts once.
-        return new Activity(verb + ":" + subject + "@" + day, at, verb, repository, subject, title);
+        return new Activity(key(verb, subject, day), at, verb, repository, subject, title);
+    }
+
+    private static String key(Activity.Verb verb, String subject, LocalDate day)
+    {
+        return verb + ":" + subject + "@" + day;
     }
 
     private static Activity.Verb verb(DoneItem.Kind kind)
