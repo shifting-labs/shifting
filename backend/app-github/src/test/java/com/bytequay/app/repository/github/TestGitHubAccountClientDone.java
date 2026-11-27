@@ -36,6 +36,7 @@ class TestGitHubAccountClientDone
     private static final ZonedDateTime FROM = ZonedDateTime.of(2026, 11, 2, 0, 0, 0, 0, ZoneOffset.ofHours(8));
     private static final ZonedDateTime TO = FROM.plusDays(1).minusSeconds(1);
 
+    /** An issue closed by hand counts as closed; one a merged change closed counts only as that merge. */
     @Test
     void sortsMergesReviewsAndIssuesIntoOneRowEach()
     {
@@ -59,7 +60,10 @@ class TestGitHubAccountClientDone
                              "mergedBy": {"login": "lead"}, "repository": {"nameWithOwner": "acme/app"}}
                           ]},
                           "issues": {"nodes": [
-                            {"number": 9, "title": "Closed bug", "closedAt": "2026-11-02T04:00:00Z", "repository": {"nameWithOwner": "acme/lib"}}
+                            {"number": 9, "title": "Closed bug", "closedAt": "2026-11-02T04:00:00Z", "repository": {"nameWithOwner": "acme/lib"},
+                             "timelineItems": {"nodes": [{"closer": null}]}},
+                            {"number": 8, "title": "Fixed by Mine", "closedAt": "2026-11-02T01:00:00Z", "repository": {"nameWithOwner": "acme/app"},
+                             "timelineItems": {"nodes": [{"closer": {"number": 1}}]}}
                           ]},
                           "user": {"contributionsCollection": {"pullRequestReviewContributions": {"nodes": [
                             {"occurredAt": "2026-11-02T05:00:00Z", "pullRequestReview": {"state": "APPROVED"},

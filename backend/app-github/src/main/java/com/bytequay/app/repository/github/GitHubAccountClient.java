@@ -71,7 +71,10 @@ public class GitHubAccountClient
             query($login: String!, $authored: String!, $reviewed: String!, $issues: String!, $from: DateTime!, $to: DateTime!) {
               authored: search(query: $authored, type: ISSUE, first: 100) { nodes { ...pull } }
               reviewed: search(query: $reviewed, type: ISSUE, first: 100) { nodes { ...pull } }
-              issues: search(query: $issues, type: ISSUE, first: 100) { nodes { ... on Issue { number title closedAt repository { nameWithOwner } } } }
+              issues: search(query: $issues, type: ISSUE, first: 100) {
+                nodes { ... on Issue { number title closedAt repository { nameWithOwner }
+                  timelineItems(itemTypes: [CLOSED_EVENT], last: 1) { nodes { ... on ClosedEvent { closer { ... on PullRequest { number } } } } } } }
+              }
               user(login: $login) {
                 contributionsCollection(from: $from, to: $to) {
                   pullRequestReviewContributions(first: 100) {
@@ -251,7 +254,8 @@ public class GitHubAccountClient
             }
         }
         List<DoneItem> items = Lists.newArrayList(merges.values());
-        nodes(data.issues()).stream().filter(issue -> issue.complete() && issue.closedAt() != null)
+        // An issue a merged change closed counts as that merge, or as no work of the user's: only one closed by hand counts here.
+        nodes(data.issues()).stream().filter(issue -> issue.complete() && issue.closedAt() != null && !issue.closedByPullRequest())
                 .map(issue -> DoneItem.github(DoneItem.Kind.ISSUE_CLOSED, issue.title(), issue.repo(), issue.number(), Instant.parse(issue.closedAt())))
                 .forEach(items::add);
         // One row per reviewed pull request: a verdict outranks a later comment, and a merge says more than the review before it.
@@ -277,8 +281,9 @@ public class GitHubAccountClient
 
     record DoneGqlSearch(List<DoneGqlNode> nodes) {}
 
-    /** A pull request or issue; search answers other kinds with an empty node. */
-    record DoneGqlNode(Integer number, String title, String mergedAt, String closedAt, DoneGqlLogin author, DoneGqlLogin mergedBy, DoneGqlRepository repository)
+    /** A pull request or issue; search answers other kinds with an empty node. An issue's timeline holds its last close. */
+    record DoneGqlNode(Integer number, String title, String mergedAt, String closedAt, DoneGqlLogin author, DoneGqlLogin mergedBy, DoneGqlRepository repository,
+            DoneGqlTimeline timelineItems)
     {
         boolean complete()
         {
@@ -299,7 +304,19 @@ public class GitHubAccountClient
         {
             return author == null ? null : author.login();
         }
+
+        /** Whether a pull request closed this issue on its merge, rather than someone closing it by hand or a commit closing it. */
+        boolean closedByPullRequest()
+        {
+            return timelineItems != null && timelineItems.nodes() != null && timelineItems.nodes().stream()
+                    .anyMatch(event -> event != null && event.closer() != null && event.closer().number() != null);
+        }
     }
+
+    record DoneGqlTimeline(List<DoneGqlClosed> nodes) {}
+
+    /** A close event; its closer has a number only when it is a pull request. */
+    record DoneGqlClosed(DoneGqlNode closer) {}
 
     record DoneGqlLogin(String login) {}
 
