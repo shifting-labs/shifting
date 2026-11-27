@@ -44,10 +44,11 @@ Pair this iPhone with ByteQuay on your Macs, then:
 • Read pull requests with their checks, discussion, and diffs
 • Approve, merge, or close pull requests on GitHub or GitLab
 • Ask your Mac for a private review of all commits or a chosen range
+• Reach a Mac on the same Wi-Fi directly, so taps show results right away
 
-Private by design: requests travel through your own private iCloud database,
-and pull requests load straight from GitHub or GitLab with your own token.
-ByteQuay collects nothing.
+Private by design: requests go directly to your Mac on the same Wi-Fi, or
+through your own private iCloud database. Pull requests load straight from
+GitHub or GitLab with your own token. ByteQuay collects nothing.
 
 Requires ByteQuay for Mac, free at shifting-labs.github.io/bytequay, and the
 same iCloud account on your iPhone and Macs. To look around first, open
@@ -71,8 +72,15 @@ Notes:
 ByteQuay for iPhone is a companion to ByteQuay for Mac, a free, open-source
 desktop app (https://github.com/shifting-labs/bytequay). It has no accounts of
 its own. To see every screen without a Mac, open Settings and tap "Explore with
-sample data"; the sample shows the Assistant, decisions, tasks, issues, pull
-requests, and settings.
+sample data". Actions in the sample show "Sample data · nothing was sent".
+
+• Assistant: Home's Up front card has Decide, Today, and Finished. Swipe a
+  card sideways to set it aside, or swipe beside the cards to change tabs.
+• Work › Pull requests › #142: checks, the discussion with review comments and
+  findings as cards, and the Review button, which asks the Mac for a private
+  review.
+• Settings: Studio Mac is on the Wi-Fi link and Travel Mac on iCloud. Tap a Mac
+  to see how the phone reaches it.
 
 With a real Mac, the phone pairs using a six-digit code shown on the Mac, then
 both use the user's own private iCloud database (CloudKit). Pull requests load
@@ -83,6 +91,13 @@ adds what happened, read from the Mac's signed status in the user's iCloud.
 The microphone and speech recognition are used only
 for on-device dictation while the user holds the message to talk; dictated text
 sends after a 3-second countdown the user can cancel or edit.
+
+Local Network: right after pairing, the app explains the same-Wi-Fi link
+("Faster on the same Wi-Fi"), and iOS asks for Local Network access only if the
+user taps Continue. The app looks for ByteQuay Macs with the Bonjour service
+`_bytequay._tcp` and connects only to the user's paired Macs, over TLS 1.3.
+With Not now, or with access off, everything still works through iCloud. Sample
+data never asks.
 
 ## App Privacy
 
@@ -97,5 +112,14 @@ The app has no unrestricted web browsing; links open in Safari.
 
 ## Export compliance
 
-The app's Info.plist sets `ITSAppUsesNonExemptEncryption` to `NO`: it uses only
-HTTPS and signatures that prove which device sent a request.
+The app's Info.plist sets `ITSAppUsesNonExemptEncryption` to `NO`. Answer App
+Store Connect's encryption questions from what the app uses, all of it to
+protect the user's own data and sign-ins:
+
+• From iOS: HTTPS to GitHub, GitLab, and iCloud; TLS 1.3 for the same-Wi-Fi
+  link to a paired Mac; P-256 signatures that prove which device sent a
+  request; AES-GCM to seal the pairing details; and P-256 key agreement with
+  AES-GCM to seal a sign-in passed from the Mac.
+• From the bundled open-source swift-crypto library (BoringSSL), not iOS:
+  SPAKE2, a standard exchange that turns the six-digit pairing code into a
+  shared key.
