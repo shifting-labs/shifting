@@ -432,16 +432,17 @@ final class AppStore {
       let ids = Set(value.workspaces.map(\.id))
       pullRequests.removeAll { $0.macID == macID && !ids.contains($0.workspaceID) }
     case let .pullRequests(value):
-      if value.page == 1 {
-        pullRequests.removeAll { $0.macID == macID && $0.workspaceID == value.workspaceID }
-      }
-      for row in value.summaries(macID: macID) {
-        pullRequests.removeAll { $0.scopedID == row.scopedID }
-        pullRequests.append(row)
-      }
-      for card in pullRequests where recent.lastVisit(to: card, now: .now, days: recentDays) != nil {
-        recentCards.removeAll { $0.scopedID == card.scopedID }
-        recentCards.append(card.recentCard)
+      // One pass over the kept rows per page, not one per arriving row: a page of 30 against 500 kept rows built 15,000 ids.
+      var arriving = Set<String>()
+      // A row listed twice keeps its last copy, as appending each in turn did.
+      let rows = value.summaries(macID: macID).reversed().filter { arriving.insert($0.scopedID).inserted }.reversed()
+      var kept = pullRequests
+      kept.removeAll { $0.macID == macID && (value.page == 1 && $0.workspaceID == value.workspaceID || arriving.contains($0.scopedID)) }
+      pullRequests = kept + rows
+      let visited = pullRequests.filter { recent.lastVisit(to: $0, now: .now, days: recentDays) != nil }
+      if !visited.isEmpty {
+        let ids = Set(visited.map(\.scopedID))
+        recentCards = recentCards.filter { !ids.contains($0.scopedID) } + visited.map(\.recentCard)
       }
       persistRecent()
       if pullRequests.count > 500 {

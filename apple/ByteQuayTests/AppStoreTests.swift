@@ -54,6 +54,47 @@ struct AppStoreTests {
     #expect(store.tasks.first?.pullRequestNumber == 42)
   }
 
+  /// A pull request page merges in one pass over the kept rows: an arriving row replaces its old copy and comes last, a row the
+  /// page lists twice keeps its last copy, and page 1 drops the repository's rows the Mac no longer lists. Merging row by row rebuilt
+  /// every kept row's id for each arriving row, so a page cost the list's length squared; one as long as the store keeps now
+  /// merges in a small part of a second.
+  @Test func aPullRequestPageMergesInOnePass() throws {
+    let suite = "ByteQuayPullMerge.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = AppStore(defaults: defaults)
+    let mac = UUID()
+    let now = Date(timeIntervalSince1970: 2_000_000_000)
+    let at = Int64(now.timeIntervalSince1970 * 1000)
+    let snapshot = try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: mac,
+                                   accountScope: String(repeating: "a", count: 64), macName: "Test Mac", publishedAt: at,
+                                   expiresAt: at + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
+    store.replaceConnectedSnapshots([snapshot], now: now)
+    func page(_ number: Int, _ ids: [Int64], title: String = "Change") {
+      let rows = ids.map { ReadPullRequest(id: $0, number: Int($0), repository: "owner/repo", title: "\(title) \($0)", author: "riley", state: "open", draft: false,
+                                           updatedAt: at, expiresAt: nil, origin: "REVIEW_REQUESTED", requestedReviewers: [], reviewRequester: nil,
+                                           ciStatus: nil, expectedHead: nil, truncated: false, comments: 0) }
+      let list = ReadPullRequests(version: 1, generatedAt: at, workspaceID: "workspace", hostingAccountID: 1, hostingRepositoryID: 2, provider: "GITHUB",
+                                  serverHost: "github.com", lastMetadataSyncAt: nil, page: number, pageSize: ids.count, pullRequests: rows, hasNext: false,
+                                  truncated: false)
+      store.apply(ReadViewState(data: .pullRequests(list), generatedAt: now), query: .pullRequests(workspaceID: "workspace", page: number, pageSize: ids.count),
+                  macID: mac)
+    }
+    page(1, [1, 2, 3])
+    page(2, [4, 2, 5, 2], title: "Again")
+    #expect(store.pullRequests.map(\.number) == [1, 3, 4, 5, 2])
+    #expect(store.pullRequests.last?.title == "Again 2")
+    page(1, [3])
+    #expect(store.pullRequests.map(\.number) == [3])
+
+    let kept = Array(Int64(10000) ..< 10400)
+    page(1, kept)
+    let started = ContinuousClock.now
+    page(2, Array(Int64(20000) ..< 22000))
+    #expect(ContinuousClock.now - started < .seconds(1), "a 2,000-row page against 400 kept rows")
+    #expect(store.pullRequests.count == 500)
+  }
+
   @Test func selectedRepositoryKeepsWorkItemsOnTheirOriginMac() throws {
     let suite = "ByteQuayWorkScope.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
