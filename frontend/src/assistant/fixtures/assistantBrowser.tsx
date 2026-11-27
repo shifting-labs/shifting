@@ -2941,6 +2941,7 @@ async function opensTheConversationOverHome(): Promise<void> {
 /** With Async on, Home's composer sends without opening the Assistant; the running tasks show below the panel tabs. */
 async function sendsAsyncFromHome(): Promise<void> {
   const fixture = createFixtureRoot();
+  const question = notice('question:home-layout', 'QUESTION', 'home-layout', 'Choose the retry setting');
   const requests: AssistantRequest[] = [];
   const listen = (event: Event) => requests.push((event as CustomEvent<AssistantRequest>).detail);
   window.addEventListener('bytequay:assistant-open', listen);
@@ -2970,10 +2971,13 @@ async function sendsAsyncFromHome(): Promise<void> {
       status: 'RUNNING', startedAt: at(55_000), expiresAt: null, pullRequestNumber: 41, branch: null }],
     readAgentHistory: async () => ({ events: [], firstSequence: null, lastSequence: null, beforeCursor: null, afterCursor: null, latestSequence: 0 }),
     readAgentPendingApprovals: async () => [],
+    readNoticeDigests: digests({}),
   } as unknown as Bridge;
   try {
     window.localStorage.removeItem('bytequay.assistant.async');
-    flushSync(() => fixture.root.render(<HomePage assistantChat onSelectRepo={() => {}} onOpenWorkspace={() => {}} />));
+    window.localStorage.removeItem('bytequay.home.composerFirst');
+    const home = <HomePage assistantChat notices={[question]} onSelectRepo={() => {}} onOpenWorkspace={() => {}} />;
+    flushSync(() => fixture.root.render(home));
     await settle();
     element<HTMLButtonElement>('.assistant-async', fixture.host, 'Home’s composer has the Async switch').click();
     await settle();
@@ -3001,10 +3005,32 @@ async function sendsAsyncFromHome(): Promise<void> {
       && pill.querySelector('.task-pill__type .lucide-code-xml') !== null && pill.querySelector('.task-pill__bar') !== null && !pill.classList.contains('is-new'),
       `The running task's pill shows its development icon, title, step, clock and moving line without a new-task border: ${pill?.outerHTML}`);
     const pillBox = pill.getBoundingClientRect();
-    const composerBox = element('.assistant-home__box', fixture.host, 'Home has a composer box').getBoundingClientRect();
-    const toolbarBox = element('.assistant-doors', fixture.host, 'Home has the Assistant toolbar').getBoundingClientRect();
+    const composer = element('.assistant-home__box', fixture.host, 'Home has a composer box');
+    const composerBox = composer.getBoundingClientRect();
+    const toolbar = element('.assistant-doors', fixture.host, 'Home has the Assistant toolbar');
+    const toolbarBox = toolbar.getBoundingClientRect();
     assert(composerBox.bottom <= toolbarBox.top && toolbarBox.bottom <= pillBox.top, 'The Assistant toolbar sits between the composer and Tasks');
     assert(Math.round(pillBox.height) === 36 && pill.scrollWidth <= pill.clientWidth, `A pill is one 36px line that fits its column: ${pillBox.height} ${pill.scrollWidth}/${pill.clientWidth}`);
+    const decisions = element('.upfront', fixture.host, 'Home has the decision area');
+    const layout = element<HTMLButtonElement>('button[aria-label="Show composer and Tasks first"]', decisions);
+    assert(layout.getAttribute('aria-pressed') === 'false' && decisions.getBoundingClientRect().bottom <= composerBox.top,
+      'Decisions appear above the composer by default');
+    const draft = 'Keep this draft while changing the layout';
+    changeInput(input, draft);
+    layout.click();
+    await settle();
+    const movedComposer = composer.getBoundingClientRect();
+    const movedToolbar = toolbar.getBoundingClientRect();
+    const movedPill = pill.getBoundingClientRect();
+    assert(layout.getAttribute('aria-pressed') === 'true' && movedComposer.bottom <= movedToolbar.top && movedToolbar.bottom <= movedPill.top
+      && movedPill.bottom <= decisions.getBoundingClientRect().top,
+      'The composer, toolbar and Tasks move above Decisions');
+    assert(input.isConnected && input.value === draft, 'The composer keeps its draft after moving');
+    layout.click();
+    await settle();
+    assert(layout.getAttribute('aria-pressed') === 'false' && decisions.getBoundingClientRect().bottom <= composer.getBoundingClientRect().top,
+      'The same button restores Decisions to the top');
+    assert(input.isConnected && input.value === draft, 'The composer keeps its draft after restoring the layout');
     pill.click();
     assert(requests.at(-1)?.view === 'running' && requests.at(-1)?.card === 't41', `A pill opens its task in Running: ${JSON.stringify(requests.at(-1))}`);
     element<HTMLButtonElement>('button[aria-label="Conversations"]', fixture.host, 'The history is one click away').click();
@@ -3023,10 +3049,25 @@ async function sendsAsyncFromHome(): Promise<void> {
     const last = requests.at(-1);
     assert(last?.quiet === false && last.message === 'What needs my attention first?' && typeof last.conversation === 'string' && last.conversation !== sent.conversation,
       `Without Async, each send opens a new conversation: ${JSON.stringify(last)}`);
+    element<HTMLButtonElement>('.upfront-ask', decisions, 'The decision offers Ask').click();
+    await settle();
+    const cardInput = element<HTMLTextAreaElement>('.card-composer textarea', decisions, 'The question has its own composer');
+    const away = element('.ask-away__text', fixture.host);
+    assert(away.textContent?.endsWith('above'), 'The return bar points up to the decision at the top');
+    changeInput(cardInput, 'What are the options?');
+    flushSync(() => layout.click());
+    assert(away.textContent?.endsWith('below') && decisions.querySelector('.card-composer__leave .lucide-corner-right-up') !== null,
+      'The return bar points down and Leave points up after moving the decision');
+    assert(cardInput.isConnected && cardInput.value === 'What are the options?', 'The question keeps its open composer and draft');
+    flushSync(() => fixture.root.render(null));
+    flushSync(() => fixture.root.render(home));
+    assert(element('button[aria-label="Show composer and Tasks first"]', fixture.host).getAttribute('aria-pressed') === 'true',
+      'Home remembers the preferred layout on the next visit');
   }
   finally {
     window.removeEventListener('bytequay:assistant-open', listen);
     window.localStorage.removeItem('bytequay.assistant.async');
+    window.localStorage.removeItem('bytequay.home.composerFirst');
     fixture.dispose();
     window.bridge = base;
   }

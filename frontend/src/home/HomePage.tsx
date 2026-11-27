@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { jiraIssueLocation } from '../jira/contracts';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import AddRepoModal from '../AddRepoModal';
 import AttentionList from './AttentionList';
 import HomeComposer from '../assistant/HomeComposer';
@@ -45,6 +45,8 @@ import { useTeams } from '../teams/useTeams';
 import { zoomReference } from '../githubReference';
 import { workspaceAgentTaskRoute } from '../workspaces/model';
 
+const COMPOSER_FIRST_KEY = 'bytequay.home.composerFirst';
+
 type Props = {
   onSelectRepo: (owner: string, repo: string, prNumber?: number) => void;
   onOpenWorkspace: (workspaceId: string) => void;
@@ -76,12 +78,23 @@ function HomePage({
   useEffect(() => () => publishShownWork(null), []);
   const teams = useTeams();
   const [showModal, setShowModal] = useState(false);
+  const [savedComposerFirst, setComposerFirst] = useState(() => {
+    try { return window.localStorage.getItem(COMPOSER_FIRST_KEY) === 'true'; }
+    catch { return false; }
+  });
+  const composerFirst = assistantChat && savedComposerFirst;
+  const toggleComposerFirst = () => {
+    const next = !composerFirst;
+    setComposerFirst(next);
+    try { window.localStorage.setItem(COMPOSER_FIRST_KEY, String(next)); }
+    catch { /* The toggle still works for this visit. */ }
+  };
   // The card Home's composer moved into, if any.
   const [askId, setAskId] = useState<string | null>(null);
   const moveAsk = useCallback((event: AskEvent) => setAskId(current => askAfter(current, event)), []);
   const leaveAsk = useCallback(() => moveAsk({ type: 'leave' }), [moveAsk]);
-  const ask = useMemo<Ask>(() => ({ id: askId, move: moveAsk, enter: id => moveAsk({ type: 'enter', id }), leave: leaveAsk,
-    viewer: profile === null ? null : { login: profile.login, avatarUrl: profile.avatarUrl } }), [askId, moveAsk, leaveAsk, profile]);
+  const ask = useMemo<Ask>(() => ({ id: askId, move: moveAsk, enter: id => moveAsk({ type: 'enter', id }), leave: leaveAsk, composerFirst,
+    viewer: profile === null ? null : { login: profile.login, avatarUrl: profile.avatarUrl } }), [askId, moveAsk, leaveAsk, composerFirst, profile]);
   // Esc brings the composer back to Home, unless a layer over Home answers it first.
   useEffect(() => {
     if (askId === null) return;
@@ -124,6 +137,16 @@ function HomePage({
     );
   }
 
+  const decisions = <UpFront key="decisions" notices={notices} today={today} recap={recap} rate={rate} work={work}
+    onOpenPanel={view => openAssistant({ view })} composerFirst={composerFirst} onToggleLayout={assistantChat ? toggleComposerFirst : undefined} />;
+  const composer = (
+    <Fragment key="composer">
+      {assistantChat && <HomeComposer away={askId === null ? undefined : leaveAsk} />}
+      <AssistantDoors lately={lately} agenda={today.agenda} work={work} panelOpen={assistantDocked} onTogglePanel={onToggleAssistant} />
+      {assistantChat && <TaskPills />}
+    </Fragment>
+  );
+
   return (
     <div className="home-page">
       <main className="home-main">
@@ -131,10 +154,7 @@ function HomePage({
       <AskContext.Provider value={ask}>
       <div className="mw-home">
         {moment.node}
-        <UpFront notices={notices} today={today} recap={recap} rate={rate} work={work} onOpenPanel={view => openAssistant({ view })} />
-        {assistantChat && <HomeComposer away={askId === null ? undefined : leaveAsk} />}
-        <AssistantDoors lately={lately} agenda={today.agenda} work={work} panelOpen={assistantDocked} onTogglePanel={onToggleAssistant} />
-        {assistantChat && <TaskPills />}
+        {composerFirst ? [composer, decisions] : [decisions, composer]}
       </div>
       </AskContext.Provider>
 

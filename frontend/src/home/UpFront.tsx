@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import {
-  AlarmClock, Check, ChevronDown, ChevronUp, CircleHelp, CircleMinus, Clock, CornerDownRight, Eye, GitMerge, History, Hourglass, Moon, Scale, Send, Sun, Wrench,
+  AlarmClock, ArrowDownUp, Check, ChevronDown, ChevronUp, CircleHelp, CircleMinus, Clock, CornerDownRight, Eye, GitMerge, History, Hourglass, Moon, Scale, Send, Sun, Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
@@ -276,7 +276,7 @@ const HOST: CardHost = {
  * then the agents' cards, then the user's own pull requests; Today one pick with the next two as lines; Finished what the user handled today
  * and decided in the last day. Every action waits five seconds with Undo before it runs, then stays a moment in the past tense.
  */
-export default function UpFront({ notices, today, recap, rate, work, onOpenPanel }: {
+export default function UpFront({ notices, today, recap, rate, work, onOpenPanel, composerFirst = false, onToggleLayout }: {
   /** Null until the app's first read, so the decisions already waiting are not taken for new ones. */
   notices: AppNotice[] | null;
   today: TodayAgenda;
@@ -285,6 +285,8 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   work: WorkItem[];
   /** Opens the Assistant panel on a view, such as Lately for the week. */
   onOpenPanel: (view: 'lately') => void;
+  composerFirst?: boolean;
+  onToggleLayout?: () => void;
 }) {
   const { cards, tasks, ready } = useDecisionCards(notices);
   const { holds, hold: holdAction, undo, toggle, heldOf, ran } = useHolds();
@@ -438,6 +440,12 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
           <button type="button" className="upfront__why" aria-haspopup="dialog"
             title="How picks are chosen: the four reasons, and controls to pin, mute or turn personalization off" onClick={() => setSheet(true)}>
             <CircleHelp size={13} aria-hidden="true" />Why these
+          </button>
+        )}
+        {onToggleLayout !== undefined && (
+          <button type="button" className="upfront__layout" aria-label="Show composer and Tasks first" aria-pressed={composerFirst}
+            title={composerFirst ? 'Move decision cards back to the top' : 'Show composer and Tasks first'} onClick={onToggleLayout}>
+            <ArrowDownUp size={14} aria-hidden="true" />
           </button>
         )}
         <button type="button" className="upfront__scheme" aria-label="Dark style" aria-pressed={dark}

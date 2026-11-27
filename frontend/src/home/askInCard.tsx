@@ -13,8 +13,8 @@
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  ArrowUp, Asterisk, Bot, ChevronDown, ChevronRight, CornerLeftUp, CornerRightDown, LoaderCircle, MessageCircleQuestion, MessagesSquare, Sparkles,
-  type LucideIcon,
+  ArrowUp, Asterisk, Bot, ChevronDown, ChevronRight, CornerLeftDown, CornerLeftUp, CornerRightDown, CornerRightUp, LoaderCircle,
+  MessageCircleQuestion, MessagesSquare, Sparkles, type LucideIcon,
 } from 'lucide-react';
 import { relativeTime } from '@bytequay/ui/relativeTime';
 import Avatar from '../Avatar';
@@ -37,6 +37,7 @@ export type Ask = {
   move: (event: AskEvent) => void;
   enter: (id: string) => void;
   leave: () => void;
+  composerFirst?: boolean;
   /** Whose words the thread shows as "You". */
   viewer: { login: string; avatarUrl: string | null } | null;
 };
@@ -289,6 +290,7 @@ export function CardComposer({ id, answerer: card, agents = [], about, placehold
     void onSend(words).then(sent => { if (!sent) setDraft(current => current === '' ? words : current); });
   };
   const Icon = answerer.icon;
+  const Back = ask.composerFirst ? CornerRightUp : CornerRightDown;
   return (
     <div className="card-composer" data-ask={id}>
       <div className="card-composer__head">
@@ -297,7 +299,7 @@ export function CardComposer({ id, answerer: card, agents = [], about, placehold
         <span className="card-composer__about" title={about}>{about}</span>
         <span className="upfront__spacer" />
         <button type="button" className="card-composer__leave" title="Move the composer back to Home (Esc)" onMouseDown={event => event.preventDefault()} onClick={ask.leave}>
-          <CornerRightDown size={13} aria-hidden="true" />Leave<kbd>Esc</kbd>
+          <Back size={13} aria-hidden="true" />Leave<kbd>Esc</kbd>
         </button>
       </div>
       {quick.length > 0 && draft === '' && (
@@ -327,9 +329,11 @@ export function CardComposer({ id, answerer: card, agents = [], about, placehold
 
 /** Where Home's composer was while it is in a card: a click brings it back, as Esc does. */
 export function AskAwayBar({ onBack }: { onBack: () => void }) {
+  const { composerFirst } = useAsk();
+  const Direction = composerFirst ? CornerLeftDown : CornerLeftUp;
   return (
     <button type="button" className="ask-away" title="Bring the composer back here (Esc)" onClick={onBack}>
-      <CornerLeftUp size={14} aria-hidden="true" /><span className="ask-away__text">The composer is in the card above</span>
+      <Direction size={14} aria-hidden="true" /><span className="ask-away__text">The composer is in the card {composerFirst ? 'below' : 'above'}</span>
       <span className="upfront__spacer" /><span className="ask-away__hint">Click or Esc to bring it back</span>
     </button>
   );
