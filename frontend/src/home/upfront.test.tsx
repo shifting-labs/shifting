@@ -23,7 +23,7 @@ import { finishedHistory, minutesText, waitRemoved } from '../assistant/Assistan
 import { ruleRunHistory } from '../assistant/ResultCards';
 import { pickHistory } from './PickParts';
 import { areaFolder } from './today';
-import { INITIAL_WINDOW, decideGroup, decideQueue, holdChoices, isFyi, nextWindow, pinnedHead, queueHistory, shownTab, upFrontQueue,
+import { INITIAL_WINDOW, decideGroup, decideQueue, holdChoices, isFyi, nextWindow, pinnedHead, queueHistory, shownTab, todayHead, upFrontQueue,
   type WindowState } from './UpFront';
 
 const notice = (id: string, fields: Partial<AppNotice> = {}): AppNotice => ({
@@ -92,6 +92,24 @@ describe('The whole queue', () => {
     expect(keys(pinnedHead(after, before[0].key))).toEqual(['question', 'wait:pr:owner/repo#34']);
     // Once the shown card leaves, the queue's own order leads again.
     expect(keys(pinnedHead(after, 'gone'))).toEqual(keys(after));
+  });
+});
+
+describe('Today’s card', () => {
+  const picks = [34, 35, 36].map(number => ask(number, 'people', 'review', null).item);
+  const head = (...args: Parameters<typeof todayHead>) => todayHead(...args)?.target.number;
+  const none = () => false;
+
+  it('steps a pick under way behind the next one, and leads with it again once its work ends', () => {
+    expect(head(picks, none, null, item => item.target.number === 34)).toBe(35);
+    expect(head(picks, none, null, none)).toBe(34);
+    // With every pick under way, the first still shows.
+    expect(head(picks, none, null, () => true)).toBe(34);
+  });
+
+  it('keeps a held pick, then the one the user chose, ahead of one under way', () => {
+    expect(head(picks, item => item.target.number === 36, 'pr:owner/repo#35', () => true)).toBe(36);
+    expect(head(picks, none, 'pr:owner/repo#34', item => item.target.number === 34)).toBe(34);
   });
 });
 

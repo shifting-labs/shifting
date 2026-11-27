@@ -68,12 +68,17 @@ async function reviewPull(workspaceId: string, repo: string, number: number): Pr
 
 const reviewTarget = (workspaceId: string, id: string): AgendaTargetDto => ({ kind: 'REVIEW', workspaceId, repo: null, number: null, id, connectionId: null, cloudId: null });
 
+const onPull = (task: RunningTask, { kind, repo, number }: AgendaTargetDto): boolean =>
+  kind === 'PULL' && repo !== null && number !== null && task.pullRequestNumber === number && task.repository.toLowerCase() === repo.toLowerCase();
+
 /** The agent work running or waiting on a pick's pull request, such as its review. */
-export function pullTask(tasks: RunningTask[], { kind, repo, number }: AgendaTargetDto): RunningTask | undefined {
-  return kind === 'PULL' && repo !== null && number !== null
-    ? tasks.find(each => (each.status === 'RUNNING' || each.status === 'WAITING') && each.pullRequestNumber === number && each.repository.toLowerCase() === repo.toLowerCase())
-    : undefined;
+export function pullTask(tasks: RunningTask[], target: AgendaTargetDto): RunningTask | undefined {
+  return tasks.find(each => (each.status === 'RUNNING' || each.status === 'WAITING') && onPull(each, target));
 }
+
+/** What a pick's work says on its pill; a review just started and not yet listed is reviewing. */
+export const workState = (task: RunningTask | undefined): string =>
+  task?.status === 'WAITING' ? 'Needs you' : task === undefined || task.kind === 'REVIEW' ? 'Reviewing' : 'Working';
 
 /** From this window width a Home's Today sits in its own column on the right; below it, Today joins the main column. */
 const WIDE_QUERY = '(min-width: 1440px)';
@@ -223,7 +228,9 @@ export function keptIn(agenda: AgendaDto, item: AgendaItemDto): KeptLessonDto | 
  * A pick's main step and what it says: start its pull request's review or open the one at work, rerun its failed checks, start a task
  * for it, or else open it. `perform` does the step and rejects with why it could not; `opens` says the step only opens something.
  */
-export function usePickStep(item: AgendaItemDto, key: string, onOpen: (target: AgendaTargetDto) => void, onStart: TodayAgenda['start']) {
+export function usePickStep(item: AgendaItemDto, key: string, onOpen: (target: AgendaTargetDto) => void, onStart: TodayAgenda['start'],
+  /** When the day's list was made: a review of the pick's pull request started since is the pick's own, and opens once it ends too. */
+  since?: string) {
   const [starting, setStarting] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [rerunning, setRerunning] = useState(false);
@@ -249,9 +256,12 @@ export function usePickStep(item: AgendaItemDto, key: string, onOpen: (target: A
     const timer = window.setTimeout(() => setStarted(null), 30_000);
     return () => window.clearTimeout(timer);
   }, [started, listed]);
-  const reviewId = task?.kind === 'REVIEW' ? task.targetId : started;
+  // The running list keeps a finished task for hours, so the pick opens what its review found instead of offering another.
+  const ended = since === undefined ? undefined
+    : tasks.find(each => each.kind === 'REVIEW' && onPull(each, item.target) && Date.parse(each.startedAt) >= Date.parse(since));
+  const reviewId = task?.kind === 'REVIEW' ? task.targetId : started ?? ended?.targetId ?? null;
   const working = task !== undefined || started !== null;
-  const state = task?.status === 'WAITING' ? 'Needs you' : task === undefined || task.kind === 'REVIEW' ? 'Reviewing' : 'Working';
+  const state = workState(task);
   const opensReview = reviews && reviewId !== null;
   // The button opens a change to merge or a draft to mark ready, so it says Open rather than a step it does not take.
   const action: AgendaAction = item.action === 'merge' || item.action === 'mark_ready' ? 'open' : item.action;

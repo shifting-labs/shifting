@@ -40,7 +40,7 @@ import PicksSheet from './PicksSheet';
 import { DayRecap } from './Recaps';
 import { RefChips, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
 import { dayText, pickKey, waitedText } from './today';
-import { openTarget, pullTask, usePickStep } from './TodayList';
+import { openTarget, pullTask, usePickStep, workState } from './TodayList';
 import { ChoiceMenu } from './AttentionList';
 import type { TodayAgenda } from './useTodayAgenda';
 import '../css/upfront.css';
@@ -446,7 +446,7 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
             <BackBanner back={state.back} verdict={cardVerdict(queue[0])} now={now}
               onStay={() => pick('today')} onGo={() => setState(current => ({ ...current, back: null, tab: null }))} />
           )}
-          <Today today={today} picks={picks} holds={pickHolds} now={now} hold={hold} undo={undo} heldOf={heldOf} ran={ran} recap={recap} rate={rate} work={work}
+          <Today today={today} picks={picks} tasks={tasks} holds={pickHolds} now={now} hold={hold} undo={undo} heldOf={heldOf} ran={ran} recap={recap} rate={rate} work={work}
             quiet={count === 0} onWeek={() => onOpenPanel('lately')} />
         </>}
         {tab === 'finished' && <Finished picks={handledPicks} decisions={finished} assistant={assistantDone} now={now} />}
@@ -658,11 +658,21 @@ const PICK_WORDS: Record<'tomorrow' | 'less', HoldWords> = {
   less: { pending: 'Fewer like this', done: 'Less like this', icon: CircleMinus, tone: 'muted' },
 };
 
+/**
+ * The pick Today shows as its card: the one whose action waits out its hold, else the one the user chose, else the first nothing works on.
+ * A pick under way, such as its review, steps behind the next so the card is always something to do; it leads again once the work ends.
+ */
+export function todayHead(open: AgendaItemDto[], held: (item: AgendaItemDto) => boolean, chosen: string | null,
+  busy: (item: AgendaItemDto) => boolean): AgendaItemDto | undefined {
+  return open.find(held) ?? open.find(item => item.ref === chosen) ?? open.find(item => !busy(item)) ?? open[0];
+}
+
 /** Today: one pick as a card (held in place while its action waits out its hold) with the next two as lines, how many more, and the day's
  * wrap-up once nothing is left. */
-function Today({ today, picks, holds, now, hold, undo, heldOf, ran, recap, rate, work, quiet, onWeek }: {
+function Today({ today, picks, tasks, holds, now, hold, undo, heldOf, ran, recap, rate, work, quiet, onWeek }: {
   today: TodayAgenda;
   picks: AgendaItemDto[];
+  tasks: RunningTask[];
   holds: Held[];
   now: number;
   hold: ReturnType<typeof useHolds>['hold'];
@@ -678,7 +688,8 @@ function Today({ today, picks, holds, now, hold, undo, heldOf, ran, recap, rate,
 }) {
   const [headRef, setHeadRef] = useState<string | null>(null);
   const open = picks.filter(item => item.status === 'open' && !ran(`pick:${item.ref}`));
-  const head = open.find(item => heldOf(`pick:${item.ref}`) !== null) ?? open.find(item => item.ref === headRef) ?? open[0];
+  // A task waiting on the user keeps its pick in front.
+  const head = todayHead(open, item => heldOf(`pick:${item.ref}`) !== null, headRef, item => pullTask(tasks, item.target)?.status === 'RUNNING');
   const ordered = head === undefined ? [] : [head, ...open.filter(item => item !== head)];
   const [shown] = shownHolds(holds, now).sort((left, right) => (right.doneAt ?? right.at) - (left.doneAt ?? left.at));
   const done = picks.filter(item => item.status === 'done').length;
@@ -713,7 +724,10 @@ function Today({ today, picks, holds, now, hold, undo, heldOf, ran, recap, rate,
     </div>
     {shown !== undefined && <HeldRow key={shown.key} held={shown} onToggle={() => undefined} />}
     {ordered.slice(0, 3).map((item, index) => {
-      if (index > 0) return <PickPeek key={item.ref} item={item} now={now} onHead={() => setHeadRef(item.ref)} />;
+      if (index > 0) {
+        const task = pullTask(tasks, item.target);
+        return <PickPeek key={item.ref} item={item} now={now} state={task === undefined ? undefined : workState(task)} onHead={() => setHeadRef(item.ref)} />;
+      }
       const held = heldOf(`pick:${item.ref}`);
       return <PickHead key={item.ref} item={item} today={today} now={now} hold={hold}
         holding={holdingOf(held, now, `${held?.pending ?? ''} · ${item.title}`, () => undo(`pick:${item.ref}`))} />;
@@ -749,7 +763,7 @@ function PickHead({ item, today, now, hold, holding }: {
   holding?: Holding;
 }) {
   const key = pickKey(item.target, 'global', item.where);
-  const step = usePickStep(item, key, openTarget, today.start);
+  const step = usePickStep(item, key, openTarget, today.start, today.agenda?.generatedAt);
   // What works on it now and what holds it, as the Today list shows them; a read that needs the user says why in place of the pick's own line.
   const read = today.agenda?.reads[item.ref];
   const running = step.rerunning ? 'Its checks are rerunning.' : item.running ?? null;
@@ -766,8 +780,9 @@ function PickHead({ item, today, now, hold, holding }: {
   const thread = useCardThread(askId, active);
   const primary = () => {
     if (step.opens) { step.run(); return; }
+    // A started review keeps its pick: it waits behind the next one while the review runs, then leads again to open what it found.
     held({ pending: step.reviews ? 'Starting review' : step.reruns ? 'Rerunning checks' : 'Starting', done: step.reviews ? 'Review started' : step.reruns ? 'Checks rerun' : 'Started',
-      icon: step.icon, tone: 'link' }, step.perform);
+      icon: step.icon, tone: 'link', returns: step.reviews }, step.perform);
   };
   return (
     <div className={`upfront-pick${step.working ? ' is-working' : ''}${active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
@@ -806,13 +821,14 @@ function PickHead({ item, today, now, hold, holding }: {
   );
 }
 
-/** An open pick after the head, one line; a click makes it the head. */
-function PickPeek({ item, now, onHead }: { item: AgendaItemDto; now: number; onHead: () => void }) {
+/** An open pick after the head, one line, saying what works on it; a click makes it the head. */
+function PickPeek({ item, now, state, onHead }: { item: AgendaItemDto; now: number; state?: string; onHead: () => void }) {
   const key = pickKey(item.target, 'global', item.where);
   const waited = item.reason === 'asked' && item.at !== null ? waitedText(item.at, now) : null;
   return (
     <button type="button" className="upfront-peek" title={`${item.title} · ${key} · ${item.why}`} onClick={onHead}>
       <ReasonTag item={item} />
+      {state !== undefined && <StatePill text={state} spinning />}
       <span className="upfront-peek__title">{item.title}</span>
       <span className="upfront-peek__key">{pickShort(item, key)}</span>
       <span className="upfront__spacer" />

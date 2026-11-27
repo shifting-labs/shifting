@@ -1972,9 +1972,10 @@ const QUEUE_CHANGES: WaitingDto = { group: 'work', checks: 'passing', fixable: t
  * @param done what the Assistant did on its own in the last day, for Finished
  * @param notices additional agent cards in the queue
  */
-function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up', reads = {}, question = true, loading = false, done = [], notices = [], items = AGENDA.items }: {
+function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up', reads = {}, question = true, loading = false, done = [], notices = [], items = AGENDA.items,
+  running = [] }: {
   asking?: boolean; waiting?: WaitingDto[]; id?: string; reads?: Record<string, EventReadDto>; question?: boolean; loading?: boolean; done?: AssistantFinishedDto[];
-  notices?: AppNotice[]; items?: AgendaDto['items'] } = {}): {
+  notices?: AppNotice[]; items?: AgendaDto['items']; running?: RunningTask[] } = {}): {
   host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; held: unknown[][]; wrongs: unknown[];
   redraw: () => void; queue: (next: WaitingDto[]) => void; dispose: () => void } {
   const asked = { ...notice(id, 'QUESTION', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
@@ -1985,7 +1986,7 @@ function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up',
   const wrongs: unknown[] = [];
   const base = window.bridge;
   window.bridge = { ...base, readNoticeDigests: digests({ [asked.id]: digestOf(asked.id, { options: ['Keep it for one more release', 'Remove it'] }) }),
-    sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; }, listRunningTasks: async () => [],
+    sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; }, listRunningTasks: async () => running,
     homeDecisions: async () => [], recordHomeDecision: async () => {},
     fixAgendaItem: async () => AGENDA, gotItPick: async () => AGENDA, commentPr: async () => ({}), assistantFinished: async () => done,
     markAssistantDecisionWrong: async (target: unknown) => { wrongs.push(target); } } as unknown as Bridge;
@@ -2520,6 +2521,17 @@ async function holdsAnUpFrontActionInItsCard(): Promise<void> {
       && head.querySelector('.upfront-pick__why')?.textContent === 'riley asks you to look again', `The head pick shows what runs, what holds it and the read's why: ${head.textContent}`);
   }
   finally { live.dispose(); }
+  // A pick whose review runs waits behind the next one as a line saying so, so Today's card is something to do.
+  const aside = upFrontFixture({ question: false, items: [AGENDA.items[1], AGENDA.items[0]], running: [RUNNING] });
+  try {
+    await settle();
+    element<HTMLButtonElement>('.upfront__tab.is-today', aside.host, 'The window has a Today tab').click();
+    await settle();
+    const line = element<HTMLElement>('.upfront-peek', aside.host, 'The reviewed pick waits as a line');
+    assert(element<HTMLElement>('.upfront-pick', aside.host, 'Today shows a card').getAttribute('aria-label') === AGENDA.items[0].title
+      && line.textContent?.includes(`Reviewing${AGENDA.items[1].title}`) === true, `The next pick leads while the review runs: ${aside.host.textContent}`);
+  }
+  finally { aside.dispose(); }
 }
 
 async function countsDownSentRowsIndependently(): Promise<void> {
@@ -3173,7 +3185,7 @@ const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
 };
 
 export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week' | 'growth' | 'medal' | 'upfront'
-  | 'upfront-today' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'assistant-week'): Promise<void> {
+  | 'upfront-today' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'assistant-week'): Promise<void> {
   preview?.dispose();
   if (name === 'assistant-week') {
     // The Assistant's tab with Would have opened.
@@ -3214,6 +3226,17 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
       element<HTMLButtonElement>('.upfront-pick .rule-source', view.host, 'The card names its rule').click();
       await new Promise(resolve => setTimeout(resolve, 300));
     }
+    return;
+  }
+  if (name === 'upfront-aside') {
+    // Today while the first pick's review runs: the next pick leads, with Done, and the reviewed one waits as a line.
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--bg)';
+    const view = upFrontFixture({ question: false, items: [AGENDA.items[1], AGENDA.items[0]], running: [RUNNING] });
+    preview = view;
+    await new Promise(resolve => setTimeout(resolve, 300));
+    element<HTMLButtonElement>('.upfront__tab.is-today', view.host, 'The window has a Today tab').click();
+    await new Promise(resolve => setTimeout(resolve, 300));
     return;
   }
   if (name === 'upfront' || name === 'upfront-today' || name === 'upfront-ask') {
