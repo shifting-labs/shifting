@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { shortSha } from '@bytequay/ui/displayText';
+import { shortSha } from '@shifting/ui/displayText';
 import { useCallback, useEffect, useState } from 'react';
 import { Eye } from 'lucide-react';
 import type { ReviewCardFocus } from '../../agents/InstructionCard';

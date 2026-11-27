@@ -13,7 +13,7 @@
  */
 
 import type { ComponentProps } from 'react';
-import { JiraScreen as IntegrationScreen, JiraTicketLayer as IntegrationTicketLayer } from '@bytequay/jira/renderer';
+import { JiraScreen as IntegrationScreen, JiraTicketLayer as IntegrationTicketLayer } from '@shifting/jira/renderer';
 import { JiraIntegration } from './JiraHost';
 
 export default function JiraScreen(props: ComponentProps<typeof IntegrationScreen>) {

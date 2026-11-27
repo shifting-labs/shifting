@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { PullRequestWorkspaceProvider, readPullRequestViewer, useHostingPresentation, usePullRequestBridge, usePullRequestWorkspace } from './PullRequestWorkspace';
-import { shortSha } from '@bytequay/ui/displayText';
+import { shortSha } from '@shifting/ui/displayText';
 import type { LucideIcon } from 'lucide-react';
 import { Bell, Bot, Check, CircleSlash, Ellipsis, Eye, GitPullRequest, Maximize2, MessageCircle, PanelRight, RefreshCw, SearchCheck, UserRound, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
@@ -37,7 +37,7 @@ import type { NavigationMode } from '../navigationHistory';
 import { useRecentTouch } from '../recent/useRecentTouch';
 import Toast from '../Toast';
 import type { AgentTaskDto, Bridge, HostingCapabilitiesDto, HostingServerDto, DiffCommitDto, DiffFileDto, InlineReviewCommentDto, PullRequestDetailDto, PullRequestDto, PullRequestPageDto, PullRequestTaskLink, PullRequestViewer } from '../types';
-import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import UserAvatar from '../UserAvatar';
 import { useResizablePane } from '../useResizablePane';
 import { workspaceReviewTaskRoute } from '../workspaces/model';

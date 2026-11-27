@@ -1,5 +1,5 @@
 {
-  "name": "bytequay",
+  "name": "shifting",
   "productName": "ByteQuay",
   "version": "0.5.6",
   "description": "GitHub pull requests and local coding agents for macOS",
@@ -17,7 +17,7 @@
     "postinstall": "install-electron --no && chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper",
     "lint": "eslint --ext .ts,.tsx .",
     "test": "vitest run",
-    "check:licenses": "license-checker-rseidelsohn --production --onlyAllow 'Apache-2.0;MIT;BSD-2-Clause;BSD-3-Clause;ISC;CC0-1.0;0BSD;CC-BY-4.0;CC-BY-3.0;Python-2.0;Unlicense;BlueOak-1.0.0' --excludePackagesStartingWith 'bytequay;@bytequay/'",
+    "check:licenses": "license-checker-rseidelsohn --production --onlyAllow 'Apache-2.0;MIT;BSD-2-Clause;BSD-3-Clause;ISC;CC0-1.0;0BSD;CC-BY-4.0;CC-BY-3.0;Python-2.0;Unlicense;BlueOak-1.0.0' --excludePackagesStartingWith 'shifting;@shifting/'",
     "build:plugins": "npm run build --workspaces --if-present",
     "prestart": "npm run build:plugins",
     "prepackage": "npm run build:plugins",
@@ -96,10 +96,10 @@
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "vscode": "npm:@codingame/monaco-vscode-extension-api@33.0.9",
-    "@bytequay/ui": "0.5.6",
-    "@bytequay/google": "0.5.6",
-    "@bytequay/lab": "0.5.6",
-    "@bytequay/jira": "0.5.6"
+    "@shifting/ui": "0.5.6",
+    "@shifting/google": "0.5.6",
+    "@shifting/lab": "0.5.6",
+    "@shifting/jira": "0.5.6"
   },
   "workspaces": [
     "packages/*",

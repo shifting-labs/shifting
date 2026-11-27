@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { shortSha } from '@bytequay/ui/displayText';
+import { shortSha } from '@shifting/ui/displayText';
 import type { ReactNode } from 'react';
 import { GitCommitHorizontal, Lock, Target } from 'lucide-react';
 import { shortPath } from '../agent-review/model';

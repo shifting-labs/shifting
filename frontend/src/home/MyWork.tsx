@@ -16,7 +16,7 @@ import {
   ArrowRight, Check, CircleDot, ExternalLink, GitMerge, GitPullRequest, GitPullRequestDraft, Hand, Hourglass, Laptop, LoaderCircle, MessageCircleQuestion,
   SquareKanban, TimerOff, X, type LucideIcon,
 } from 'lucide-react';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import Avatar from '../Avatar';
 import { mergePull } from '../assistant/pullActions';
 import { CardActions, CardAge, Card } from '../cards/Card';

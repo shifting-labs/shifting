@@ -23,7 +23,7 @@ import { applyViewerReaction, nextViewerReaction, submitPullReaction } from './P
 import { displayedMetadataPickerOptions, MAX_UNSELECTED_PEOPLE_PICKER_OPTIONS, MetadataPicker, peoplePickerCandidates } from './PullMetadata';
 import MergeBox, { checkJobId, hasMergeConflicts, isAutoMergeEnabled, mergeAction, unresolvedReviewCount } from './MergeBox';
 import { mergePullRequestWriteDetail, updatePullReactionDetail } from './pullDetail';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import PullsScreen, { PullDetailHeader, ReviewDialog } from './PullsScreen';
 import type { AgentReviewDto } from './agent-review/contracts';
 import { reviewDraftFixture, reviewFixture, runningReviewFixture } from './agent-review/fixtures/review';

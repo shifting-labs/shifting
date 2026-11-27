@@ -19,7 +19,7 @@ import {
 import { weekStart } from '../calendar/model';
 import { openWeekReport, reportButton } from '../calendar/report';
 import { Spinner } from '../calendar/ReportSheet';
-import CopyLinkButton from '@bytequay/ui/CopyLinkButton';
+import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import { LevelRings } from '../assistant/Lately';
 import { StoryButton, storyOf } from '../artifacts/StoryButton';
 import { IconButton } from '../cards/Card';

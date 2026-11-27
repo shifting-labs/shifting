@@ -13,7 +13,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { plural } from '@bytequay/ui/displayText';
+import { plural } from '@shifting/ui/displayText';
 import { AlarmClock, Check, ChevronDown, ChevronUp, EyeOff, LoaderCircle, Undo2, X, type LucideIcon } from 'lucide-react';
 import Toast from '../Toast';
 import Avatar from '../Avatar';

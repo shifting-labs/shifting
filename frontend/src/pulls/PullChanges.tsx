@@ -12,16 +12,16 @@
  * limitations under the License.
  */
 import { useHostingPresentation, usePullRequestBridge } from './PullRequestWorkspace';
-import { shortSha } from '@bytequay/ui/displayText';
+import { shortSha } from '@shifting/ui/displayText';
 import { Check, ChevronRight, FileDiff, Folder, GitCommitHorizontal, PanelLeft } from 'lucide-react';
 import { Fragment, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import Avatar from '../Avatar';
-import CopyLinkButton from '@bytequay/ui/CopyLinkButton';
+import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import { lineCommentBlocker, parseUnifiedDiff, type DiffRow } from '../diffParse';
 import { pullRequestAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import type {
   Bridge,
   DiffCommitDto,
@@ -33,7 +33,7 @@ import type {
   PullRequestRoute,
   PullRequestViewer,
 } from '../types';
-import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { useResizablePane } from '../useResizablePane';
 import { useAsyncAction } from '../useAsyncAction';
 import type { ReviewNavigationTarget } from './agent-review/AgentReviewTab';

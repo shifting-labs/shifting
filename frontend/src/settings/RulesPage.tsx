@@ -13,7 +13,7 @@
  */
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Check, CircleSlash, Clock, Eye, Minus, Pencil, PencilLine, ShieldCheck } from 'lucide-react';
-import { plural, shortDate } from '@bytequay/ui/displayText';
+import { plural, shortDate } from '@shifting/ui/displayText';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import type {

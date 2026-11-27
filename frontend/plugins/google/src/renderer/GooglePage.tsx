@@ -15,7 +15,7 @@ import { useGoogleHost } from './host';
 import { useState } from 'react';
 import { CalendarDays, Mail, UserPlus } from 'lucide-react';
 import { useGoogle } from './useGoogle';
-import { Badge, SettingsCard, SettingsRow, Toggle } from '@bytequay/ui/settings';
+import { Badge, SettingsCard, SettingsRow, Toggle } from '@shifting/ui/settings';
 import GeminiSetupCard from './GeminiSetupCard';
 
 export default function GooglePage() {

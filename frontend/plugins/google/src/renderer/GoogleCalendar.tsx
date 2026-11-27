@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useGoogleHost } from './host';
-import { clock, shortDate } from '@bytequay/ui/displayText';
+import { clock, shortDate } from '@shifting/ui/displayText';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Calendar, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Clock, ExternalLink, LoaderCircle, RefreshCw, Sparkles, X } from 'lucide-react';
 import type { GoogleEvent, GoogleSnapshot, GoogleStatus } from '../contracts';

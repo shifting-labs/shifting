@@ -16,7 +16,7 @@ import { useReviewDraft } from '../ReviewDrafts';
 import Avatar from '../../Avatar';
 import { ProviderAvatar } from '../../agents/ProviderIcon';
 import UserAvatar from '../../UserAvatar';
-import CopyLinkButton from '@bytequay/ui/CopyLinkButton';
+import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import BetterWordsButton from '../BetterWordsButton';
 import CodeExcerpt from '../CodeExcerpt';
 import MarkdownBody from '../MarkdownBody';

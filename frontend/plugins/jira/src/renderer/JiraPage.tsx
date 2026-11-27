@@ -14,10 +14,10 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ExternalLink, LoaderCircle, Plus } from 'lucide-react';
-import CopyLinkButton from '@bytequay/ui/CopyLinkButton';
+import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import JiraIcon from './JiraIcon';
 import { jiraAccountLabel, jiraSiteDomain, notifyJiraChanged, type JiraConnection, type JiraTokenRequest } from '../contracts';
-import { Badge, SettingsCard, SettingsRow, StatusDot } from '@bytequay/ui/settings';
+import { Badge, SettingsCard, SettingsRow, StatusDot } from '@shifting/ui/settings';
 import { useJiraHost } from './host';
 import './jira-settings.css';
 

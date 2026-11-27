@@ -13,12 +13,12 @@
  */
 import type { ReactNode } from 'react';
 import { CircleDot, GitPullRequest, LockKeyhole, SquareCheck } from 'lucide-react';
-import { JiraIcon } from '@bytequay/jira/renderer';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { JiraIcon } from '@shifting/jira/renderer';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import type { AttentionSource } from '../home/attention';
-import { Clickable } from '@bytequay/ui/cards';
+import { Clickable } from '@shifting/ui/cards';
 
-export { Card, Clickable, IconButton, Pill } from '@bytequay/ui/cards';
+export { Card, Clickable, IconButton, Pill } from '@shifting/ui/cards';
 
 /*
  * The one base every card and card row draws with: Needs attention, Circles, the Tasks page, a workspace's

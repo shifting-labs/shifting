@@ -16,7 +16,7 @@ import {
   ArrowUp, Asterisk, Bot, ChevronDown, ChevronRight, CornerLeftDown, CornerLeftUp, CornerRightDown, CornerRightUp, LoaderCircle,
   MessageCircleQuestion, MessagesSquare, Sparkles, type LucideIcon,
 } from 'lucide-react';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import Avatar from '../Avatar';
 import Composer from '../Composer';
 import { renderMarkdown } from '../agents/markdown';

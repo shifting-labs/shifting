@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import CopyLinkButton from '@bytequay/ui/CopyLinkButton';
+import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import './css/error-details.css';
 
 export default function ErrorDetails({ message, className = '' }: { message: string; className?: string }) {

@@ -13,7 +13,7 @@
  */
 
 import type * as agentContracts from './agents/contracts';
-import type { LabBridge } from '@bytequay/lab/contracts';
+import type { LabBridge } from '@shifting/lab/contracts';
 import type { ArtifactBridge } from './artifacts/contracts';
 import type { FocusBreakBackground } from './focus/contracts';
 import type { VoiceBridge } from './dictation/contracts';
@@ -22,7 +22,7 @@ import type { WorkItemBridge, CreateWorkItem, EpicDraftMessage, EpicDraftReply, 
 import type { NoticeSnapshot } from './notices/contracts';
 import type { DigestRequest } from './assistant/results';
 import type { RunningTask } from './agents/runningTaskModel';
-import type { GoogleBridge } from '@bytequay/google/contracts';
+import type { GoogleBridge } from '@shifting/google/contracts';
 import type { JiraBridge, JiraSourceRequest, JiraTaskSource } from './jira/contracts';
 import type { TeamActivityQuery, TeamActivitySnapshot, TeamCircleInput, TeamCreateInput, TeamDirectory, TeamMemberInput } from './teams/types';
 import { AgentEventEnvelope } from './agents/events';

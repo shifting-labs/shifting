@@ -18,7 +18,7 @@ import { Archive, ArrowUpRight, CalendarDays, ChevronDown, ChevronRight, Chevron
 import { gmailLink, type GoogleMail as Mail, type GoogleSnapshot, type GoogleStatus } from '../contracts';
 import { githubNotification, mailGroups, mailLinks, mailParagraphs, mailSender, mailSource, mailSubject, mailTime, mergedNotice, type MailBlock, type MailSource, type MailSubject } from './mailView';
 import GoogleMailComposer from './GoogleMailComposer';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 
 export type MailDraft = { reply: Mail | null; recipients: string[] };
 

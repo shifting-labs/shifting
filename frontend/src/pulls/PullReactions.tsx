@@ -13,7 +13,7 @@
  */
 import { SmilePlus } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { recordPullRequestAttentionAction } from '../home/useAttentionVisit';
 import { errorMessage } from '../errorMessage';
 import type { Bridge, PullReactionContent, PullReactionDto, PullReactionTarget } from '../types';

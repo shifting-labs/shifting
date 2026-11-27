@@ -59,7 +59,7 @@ import { FindingsHead, shownRound } from './SummaryTimeline';
 import type { AgentReviewDto, ReviewFindingDto, ReviewRunDto } from './contracts';
 import { findingLines } from './contracts';
 import { explanationRun, findingInResults, isExplanationRun, latestRun, newCommits, openFindings, provisional, reviewConversationEvents, reviewElapsed, reviewPasses, reviewProgress, reviewRecoveryRequired, reviewRequests, reviewRunning, reviewStatus, reviewWorktreeNotice, shortSha } from './model';
-import { plural } from '@bytequay/ui/displayText';
+import { plural } from '@shifting/ui/displayText';
 import { recordReviewAttentionAction, useFindingActions } from './useFindingActions';
 
 export type ReviewNavigationTarget = {

@@ -23,8 +23,8 @@ const electron = vi.hoisted(() => ({
   views: [] as unknown[], handlers: new Map<string, (...args: unknown[]) => unknown>(), appForProtocol: vi.fn(), showMessageBox: vi.fn(), showMessageBoxSync: vi.fn(),
 }));
 const lab = vi.hoisted(() => ({ resolve: vi.fn() }));
-vi.mock('@bytequay/lab/main', async importOriginal => ({
-  ...await importOriginal<typeof import('@bytequay/lab/main')>(), resolveLabPage: lab.resolve,
+vi.mock('@shifting/lab/main', async importOriginal => ({
+  ...await importOriginal<typeof import('@shifting/lab/main')>(), resolveLabPage: lab.resolve,
 }));
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events');

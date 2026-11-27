@@ -13,7 +13,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { X } from 'lucide-react';
-import { ago } from '@bytequay/ui/relativeTime';
+import { ago } from '@shifting/ui/relativeTime';
 import { useNow, useTimeLeft } from '../useNow';
 import { announces, needsAction, noticeAction, noticeLabel as label, shownAlert, type AppNotice, type NoticeBridge, type NoticeSnapshot } from './contracts';
 

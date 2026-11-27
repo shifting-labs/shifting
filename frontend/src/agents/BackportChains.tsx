@@ -13,7 +13,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { Check, Clock, GitMerge, GitPullRequest, Pause, Play, RotateCcw, Square, X } from 'lucide-react';
-import { Pill, type CardTone } from '@bytequay/ui/cards';
+import { Pill, type CardTone } from '@shifting/ui/cards';
 import { useAsyncAction } from '../useAsyncAction';
 import type { BackportChainPrDto, BackportChainViewDto, BackportChainRouteDto, GitCommitDto } from '../types';
 import { workspaceAgentTaskRoute, workspaceCherryPickRoute, workspacePullRequestRoute } from '../workspaces/model';

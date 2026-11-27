@@ -21,8 +21,8 @@ import type {
   WorkspaceDto,
   WorkspaceRelationshipsDto,
 } from '../types';
-import type { CardTone } from '@bytequay/ui/cards';
-import { shortSha } from '@bytequay/ui/displayText';
+import type { CardTone } from '@shifting/ui/cards';
+import { shortSha } from '@shifting/ui/displayText';
 
 /** One repository in the Commits tab's repo line. */
 export type LineRepo = {

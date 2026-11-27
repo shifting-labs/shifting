@@ -13,12 +13,12 @@
  */
 import { useCallback, useRef, type ReactNode, type RefObject } from 'react';
 import { Mic } from 'lucide-react';
-import SharedComposer, { type ComposerProps } from '@bytequay/ui/Composer';
-import { IconButton } from '@bytequay/ui/cards';
+import SharedComposer, { type ComposerProps } from '@shifting/ui/Composer';
+import { IconButton } from '@shifting/ui/cards';
 import { useDictation } from './dictation/useDictation';
 import './css/agents.css';
 
-export { ComposerAttachments } from '@bytequay/ui/Composer';
+export { ComposerAttachments } from '@shifting/ui/Composer';
 
 type Dictation = ReturnType<typeof useDictation>;
 

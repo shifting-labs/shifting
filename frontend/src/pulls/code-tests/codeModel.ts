@@ -121,4 +121,4 @@ export function githubCommentBlocker(facts: CommentAnchorFacts): string | null {
   return lineCommentBlocker(parseUnifiedDiff(facts.prPatch), 'RIGHT', facts.start, facts.end);
 }
 
-export { shortSha } from '@bytequay/ui/displayText';
+export { shortSha } from '@shifting/ui/displayText';

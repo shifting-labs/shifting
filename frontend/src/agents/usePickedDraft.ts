@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from 'react';
-import type { InlineHighlight } from '@bytequay/ui/Composer';
+import type { InlineHighlight } from '@shifting/ui/Composer';
 import type { ComposerItemDto } from '../types';
 import { editPicks, insertPick, removePickEndingAt, shownPicks } from './composerPicks';
 

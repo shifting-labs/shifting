@@ -14,9 +14,9 @@
 
 import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Flag, Play, RefreshCw, Unlink, X } from 'lucide-react';
-import { IconButton } from '@bytequay/ui/cards';
-import { relativeTime } from '@bytequay/ui/relativeTime';
-import { JiraHostProvider, JiraWorkspaceBadge, useJiraDialog, type JiraHost } from '@bytequay/jira/renderer';
+import { IconButton } from '@shifting/ui/cards';
+import { relativeTime } from '@shifting/ui/relativeTime';
+import { JiraHostProvider, JiraWorkspaceBadge, useJiraDialog, type JiraHost } from '@shifting/jira/renderer';
 import { useAgentAvailability } from '../agents/availability';
 import { TaskComposer, StartingAgentTask, useAgentTaskCreation } from '../agents/AgentTasksView';
 import { taskCardState, taskLinks } from '../agents/attention';

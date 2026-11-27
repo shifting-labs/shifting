@@ -13,8 +13,8 @@
  */
 import { useState, type ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { relativeTime } from '@bytequay/ui/relativeTime';
-import { plural } from '@bytequay/ui/displayText';
+import { relativeTime } from '@shifting/ui/relativeTime';
+import { plural } from '@shifting/ui/displayText';
 import MarkdownBody from '../MarkdownBody';
 import ReviewComposer from './ReviewComposer';
 import ReviewThread from './ReviewThread';

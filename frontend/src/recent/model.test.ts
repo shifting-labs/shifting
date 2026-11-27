@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { clock } from '@bytequay/ui/displayText';
+import { clock } from '@shifting/ui/displayText';
 import { describe, expect, it } from 'vitest';
 import {
   dayParts,

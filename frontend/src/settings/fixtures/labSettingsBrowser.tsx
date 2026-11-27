@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import type { LabTask } from '@bytequay/lab/contracts';
+import type { LabTask } from '@shifting/lab/contracts';
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import App from '../../App';

@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import type { LabHost } from '@bytequay/lab/contracts';
-import { openLab as launchLab, takeLabTask } from '@bytequay/lab/renderer';
+import type { LabHost } from '@shifting/lab/contracts';
+import { openLab as launchLab, takeLabTask } from '@shifting/lab/renderer';
 import { settingsRoute } from './settings/routes';
 import { startEpicWork } from './workspaces/epics';
 

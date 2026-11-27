@@ -18,8 +18,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { HOLD_MS, useHoldScope, type HoldSubject, type HoldWords, type Holding } from '../home/hold';
-import { clock, plural } from '@bytequay/ui/displayText';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { clock, plural } from '@shifting/ui/displayText';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import { latestStep, PendingApprovalCard, shellCommand, type ApprovalDecider, type TaskStep } from '../agents/AgentConversation';
 import { DECIDE_FOR_ME } from '../agents/contracts';
 import { useAssistantSuggestion } from '../agents/assistantSuggestion';

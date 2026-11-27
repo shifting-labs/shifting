@@ -13,9 +13,9 @@
  */
 import { Check, CircleAlert, CornerDownRight, Plus, RotateCw, X } from 'lucide-react';
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
-import { Pill } from '@bytequay/ui/cards';
-import { shortDate } from '@bytequay/ui/displayText';
-import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { Pill } from '@shifting/ui/cards';
+import { shortDate } from '@shifting/ui/displayText';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { AgentConversation, ConversationComposer, Spinner, useConversationHistory, type ConversationHistory } from '../agents/AgentConversation';
 import { TaskStats } from '../agents/TaskStats';
 import TaskPaneDivider from '../agents/TaskPaneDivider';

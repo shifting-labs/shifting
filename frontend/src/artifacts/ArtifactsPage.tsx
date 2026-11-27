@@ -20,7 +20,7 @@ import type { AgentEventEnvelope } from '../agents/events';
 import type { PendingMessage } from '../agents/model';
 import type { AgentHistoryPageDto } from '../types';
 import { projectTranscript, withApprovalAuthority } from '../agents/transcript';
-import { ago } from '@bytequay/ui/relativeTime';
+import { ago } from '@shifting/ui/relativeTime';
 import { useNoticeSource } from '../notices/useNoticeSource';
 import { errorMessage } from '../errorMessage';
 import { useNow } from '../useNow';

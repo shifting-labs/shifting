@@ -131,7 +131,7 @@ it('searches stored composer items in one repository or all of them', async () =
 
 it('imports login-shell tool directories before constructing Gemini setup', async () => {
   const backend = await import('./backendProcess');
-  const gemini = await import('@bytequay/google/main');
+  const gemini = await import('@shifting/google/main');
   const register = gemini.registerGoogleIpc;
   const paths: Array<string | undefined> = [];
   vi.stubEnv('PATH', '/usr/bin:/bin');
@@ -938,7 +938,7 @@ it('reads API-key usage by stable ID while retaining the alias and desktop authe
 });
 
 it('authenticates Google account, mail and Gemini connector requests without exposing the session token', async () => {
-  const { GeminiSetup } = await import('@bytequay/google/main');
+  const { GeminiSetup } = await import('@shifting/google/main');
   vi.spyOn(GeminiSetup.prototype, 'status').mockResolvedValue({ configured: true, installed: true });
   await startMain();
   const fetcher = vi.fn(async () => new Response('{}'));

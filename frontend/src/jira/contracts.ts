@@ -12,11 +12,11 @@
  * limitations under the License.
  */
 
-import type { JiraBridge as IntegrationJiraBridge, JiraLocation } from '@bytequay/jira/contracts';
+import type { JiraBridge as IntegrationJiraBridge, JiraLocation } from '@shifting/jira/contracts';
 import type { WorkItemDto } from '../workitems/contracts';
 import { workspaceRoute } from '../workspaces/model';
 
-export * from '@bytequay/jira/contracts';
+export * from '@shifting/jira/contracts';
 
 /** Creating local work remains an application action beside the Jira provider bridge. */
 export type JiraBridge = IntegrationJiraBridge & {

@@ -13,7 +13,7 @@
  */
 import { Check, User } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import Avatar from '../Avatar';
 import { pullRequestAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';

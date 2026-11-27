@@ -14,8 +14,8 @@
 import { forwardRef, useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ContributionDayDto, UserCommitDto } from './types';
-import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
-import { shortSha } from '@bytequay/ui/displayText';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
+import { shortSha } from '@shifting/ui/displayText';
 import { countLevel, useStoredRead, type HeatmapDay } from './home/calendar';
 import HeatmapGrid, { contributions, formatHeatmapDate } from './home/HeatmapGrid';
 

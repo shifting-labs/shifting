@@ -14,12 +14,12 @@
 import { Check, ChevronDown, Plus, X } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { useModalDialog } from '../useModalDialog';
-import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { formatMinuteOfDay, MINUTE_OPTIONS } from './model';
 
 const TIME_OPTIONS = MINUTE_OPTIONS.map(minute => ({ value: String(minute), label: formatMinuteOfDay(minute) }));
 
-export { SettingsCard, SettingsRow, Badge, StatusDot, dotTone, Toggle } from '@bytequay/ui/settings';
+export { SettingsCard, SettingsRow, Badge, StatusDot, dotTone, Toggle } from '@shifting/ui/settings';
 
 export type SegmentedOption<T extends string> = { value: T; label: string; disabled?: boolean };
 

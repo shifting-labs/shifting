@@ -14,7 +14,7 @@
 import { useAsyncAction } from '../useAsyncAction';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, CornerDownRight, GitMerge, GitPullRequest, Square, X } from 'lucide-react';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import { zoomReference } from '../githubReference';
 import type { LinkedWorkspaceWorkDto } from '../types';
 import { settingsRoute } from '../settings/routes';

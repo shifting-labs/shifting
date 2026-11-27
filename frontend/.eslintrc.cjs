@@ -36,7 +36,7 @@ module.exports = {
     "header"
   ],
   "rules": {
-    "import/no-unresolved": ["error", { "ignore": ["^@bytequay/"] }],
+    "import/no-unresolved": ["error", { "ignore": ["^@shifting/"] }],
     "@typescript-eslint/no-empty-function": [
       "error",
       {

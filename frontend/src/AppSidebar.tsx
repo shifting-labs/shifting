@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import UsageMeter from './usage/UsageMeter';
 import UpdateButton from './updates/UpdateButton';
-import { JiraIcon } from '@bytequay/jira/renderer';
+import { JiraIcon } from '@shifting/jira/renderer';
 import RepoAvatar, { HostMark, shortWorkspaceName } from './RepoAvatar';
 import type { WorkspaceDto } from './types';
 import { StoredPullRequestIcon } from './pulls/PullRequestStateIcon';
@@ -34,7 +34,7 @@ import { workspaceHasReadableCode, type WorkspaceTab } from './workspaces/model'
 import PinButton from './home/PinButton';
 import { useMemoryNeeds } from './memory/needs';
 import { openPinned, usePinnedItems } from './home/pinned';
-import { useLabLaunch, useLabLink } from '@bytequay/lab/renderer';
+import { useLabLaunch, useLabLink } from '@shifting/lab/renderer';
 import { openLab } from './lab';
 import { pinIsWorking, RunningTaskList, useRunningTasks, WorkingLabel } from './agents/RunningTasks';
 import { APP_NAVIGATION_SHORTCUTS } from './appNavigation';

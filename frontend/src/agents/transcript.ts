@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { plural } from '@bytequay/ui/displayText';
+import { plural } from '@shifting/ui/displayText';
 import type { AgentEventEnvelope } from './events';
 import type { AgentTurnDto, RuleAuthorization } from '../types';
 

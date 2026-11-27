@@ -13,7 +13,7 @@
  */
 import { ChevronDown, GitPullRequest, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
-import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import type { PullRequestDetailDto, PullRequestDto, RelatedPullRequestDto } from '../types';
 import { CheckCounts, PrStateChip } from '../pulls/PrChips';
 import PullOverview from '../pulls/PullOverview';

@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import { clock, shortDate } from '@bytequay/ui/displayText';
+import { clock, shortDate } from '@shifting/ui/displayText';
 import { CircleCheck, CircleStop, CircleX } from 'lucide-react';
 import { Chevron } from '../Chevron';
 import type { AgentChildSummaryDto } from '../types';

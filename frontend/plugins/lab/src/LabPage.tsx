@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { saveLabLink, useLabLaunch, useLabLink } from './labLink';
-import { SettingsCard, SettingsRow, Toggle } from '@bytequay/ui/settings';
+import { SettingsCard, SettingsRow, Toggle } from '@shifting/ui/settings';
 
 export default function LabPage({ onOpen }: { onOpen: () => Promise<void> }) {
   const link = useLabLink();

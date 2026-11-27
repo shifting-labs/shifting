@@ -1,5 +1,5 @@
 {
-  "name": "@bytequay/lab",
+  "name": "@shifting/lab",
   "version": "0.5.6",
   "private": true,
   "license": "Apache-2.0",
@@ -31,12 +31,12 @@
     "typecheck": "tsc -b && tsc -p tsconfig.test.json",
     "lint": "eslint --ext .ts,.tsx src",
     "test": "vitest run --config ../../vitest.config.ts",
-    "prebuild": "npm run build --workspace=@bytequay/ui",
+    "prebuild": "npm run build --workspace=@shifting/ui",
     "pretest": "npm run build",
     "prelint": "npm run build"
   },
   "dependencies": {
-    "@bytequay/ui": "0.5.6"
+    "@shifting/ui": "0.5.6"
   },
   "peerDependencies": {
     "react": "^19.3.0"

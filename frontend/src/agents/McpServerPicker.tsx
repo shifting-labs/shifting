@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Plug } from 'lucide-react';
-import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { errorMessage } from '../errorMessage';
 import { MCP_STATUSES } from '../settings/mcpContracts';
 import { settingsRoute } from '../settings/routes';

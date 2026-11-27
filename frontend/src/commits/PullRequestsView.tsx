@@ -13,7 +13,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { ExternalLink, GitMerge } from 'lucide-react';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import type { HostingServerDto, PullRequestDto } from '../types';
 import { useHostingPresentation, useProviderName } from '../pulls/PullRequestWorkspace';
 import { errorMessage } from '../errorMessage';

@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { clock } from '@bytequay/ui/displayText';
+import { clock } from '@shifting/ui/displayText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   DevelopmentAutomationDto,
@@ -42,7 +42,7 @@ import { WorkspaceHostingAccount } from '../hosting/WorkspaceHostingAccount';
 import GitHubPage from './GitHubPage';
 import JiraPage from './JiraPage';
 import { GooglePage } from '../integrations/google';
-import { LabPage } from '@bytequay/lab/renderer';
+import { LabPage } from '@shifting/lab/renderer';
 import { openLab } from '../lab';
 import { AppearancePage, BrowserPage, GeneralPage } from './PersonalPages';
 import {

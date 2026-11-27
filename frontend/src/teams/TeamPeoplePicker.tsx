@@ -14,7 +14,7 @@
 import { useEffect, useState } from 'react';
 import { MetadataPicker } from '../pulls/PullMetadata';
 import { errorMessage } from '../errorMessage';
-import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import type { RepositoryMetadataDto } from '../types';
 import type { TeamCircle, TeamMemberInput } from './types';
 

@@ -14,8 +14,8 @@
 import { createRoot, type Root } from 'react-dom/client';
 import { GoogleScreen, GooglePage } from '../google';
 import AppSidebar from '../../AppSidebar';
-import { useGoogle } from '@bytequay/google/renderer';
-import { GOOGLE_CHANGED, type GeminiSetupStatus, type GoogleChatState, type GoogleStatus } from '@bytequay/google/contracts';
+import { useGoogle } from '@shifting/google/renderer';
+import { GOOGLE_CHANGED, type GeminiSetupStatus, type GoogleChatState, type GoogleStatus } from '@shifting/google/contracts';
 import { ZOOM_REFERENCE, type ZoomedReference } from '../../githubReference';
 import type { Bridge } from '../../types';
 import { assert, changeInput, settle, element, runScenarios } from '../../fixtures/harness';

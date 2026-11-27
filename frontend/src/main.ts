@@ -12,9 +12,9 @@
  * limitations under the License.
  */
 import { backendJson, backendJsonIfChanged, sharedRead } from './backendJson';
-import { closeLab, labPage, labTask, openLab, resolveLabPage, stopLab } from '@bytequay/lab/main';
+import { closeLab, labPage, labTask, openLab, resolveLabPage, stopLab } from '@shifting/lab/main';
 import type { JiraLocation } from './jira/contracts';
-import { registerJiraIpc } from '@bytequay/jira/main';
+import { registerJiraIpc } from '@shifting/jira/main';
 import {
   parseTeamActivity, parseTeamContributors, parseTeamCreateInput, parseTeamDirectory, parseTeamInput, parseTeamMemberInput, parseTeamQuery, parseTeams, teamAccountId, teamId, teamMemberId,
 } from './teams/contracts';
@@ -36,7 +36,7 @@ import { NoticeHost } from './notices/host';
 import { mcpAuthorizationUrl, mcpConnectionAction, mcpServerId, parseMcpServers } from './settings/mcpContracts';
 import { isAssistantShortcut, isNextTaskShortcut } from './assistantShortcut';
 import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigation';
-import { registerGoogleIpc } from '@bytequay/google/main';
+import { registerGoogleIpc } from '@shifting/google/main';
 import { BrowserTabs, limitBrowserPermissions, registerBrowserTabIpc } from './browserTabs';
 import { registerFocusBreakBackground } from './focusBreakBackground';
 import { randomUUID } from 'node:crypto';

@@ -14,7 +14,7 @@
 import { useState } from 'react';
 import { ArrowUp, Bot, Check, Circle, CircleCheck, CircleDot, GitBranch, GitPullRequest, GitPullRequestDraft, LoaderCircle, MessageCircleQuestion, MessageSquare,
   NotebookPen, type LucideIcon } from 'lucide-react';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import { workingTaskType, type RunningTask } from '../agents/runningTaskModel';
 import type { PlanStep } from '../agents/transcript';
 import { SourceIcon } from '../cards/Card';

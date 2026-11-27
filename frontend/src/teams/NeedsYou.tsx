@@ -23,7 +23,7 @@ import {
 import { useSnoozedAttention } from '../home/useSnoozedAttention';
 import { useHandled, useSnoozeClock } from '../home/useHandled';
 import { errorMessage } from '../errorMessage';
-import { ago } from '@bytequay/ui/relativeTime';
+import { ago } from '@shifting/ui/relativeTime';
 import type { PullRequestDto } from '../types';
 import { ISSUE_DEVELOPMENT_CHANGED } from '../workspaces/issueDevelopment';
 import type { CircleNeed } from './priority';

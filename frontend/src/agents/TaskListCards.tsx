@@ -15,7 +15,7 @@
 import React from 'react';
 import { Archive, ArchiveRestore, Check, ChevronRight, Cherry, CodeXml, Eye, LayoutGrid, PanelLeft, Trash2, Wrench } from 'lucide-react';
 import { Card, CardActions, CardAge, Clickable, IconButton, LinkKey, Pill } from '../cards/Card';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import { ProviderAvatar, ProviderIcon, providerBrand } from './ProviderIcon';
 import { taskArchived, taskBusy } from './taskStatus';
 import { TASK_TYPES, type TaskListItem, type TaskListMessage, type TaskType } from './taskList';

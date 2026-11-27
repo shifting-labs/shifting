@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { afterEach, expect, it, vi } from 'vitest';
-import type { LabTask } from '@bytequay/lab/contracts';
+import type { LabTask } from '@shifting/lab/contracts';
 import { listenForLabTasks } from './lab';
 import { settingsRoute } from './settings/routes';
 import { workspaceFixture } from './workspaces/fixtures/workspace';

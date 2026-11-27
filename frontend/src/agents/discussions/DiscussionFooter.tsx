@@ -15,7 +15,7 @@
 
 import React from 'react';
 
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import type { DiscussionMessageDto, TaskDiscussionDto } from './contracts';
 
 /** The label budget, before the row's own pixel-width ellipsis. */

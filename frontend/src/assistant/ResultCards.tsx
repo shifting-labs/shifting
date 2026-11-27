@@ -31,8 +31,8 @@ import { findingInResults, findingPublication, findingReviewText, latestRun, pen
 import ReviewComposer from '../pulls/agent-review/ReviewComposer';
 import { recordReviewAttentionAction, useFindingActions } from '../pulls/agent-review/useFindingActions';
 import { findingFixPrompt } from '../pulls/local-review/conversation';
-import { relativeTime } from '@bytequay/ui/relativeTime';
-import { plural, shortDate, shortSha } from '@bytequay/ui/displayText';
+import { relativeTime } from '@shifting/ui/relativeTime';
+import { plural, shortDate, shortSha } from '@shifting/ui/displayText';
 import type { RuleHistory } from '../cards/RuleSource';
 import { laneLabel } from '../settings/model';
 import type { AgendaTargetDto, AgentRuleRunDto, AssistantReportDto, PullRequestDetailDto, WorkspaceDto } from '../types';

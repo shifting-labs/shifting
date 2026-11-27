@@ -1,5 +1,5 @@
 {
-  "name": "@bytequay/jira-auth",
+  "name": "@shifting/jira-auth",
   "private": true,
   "type": "module",
   "engines": { "node": ">=24 <25" },

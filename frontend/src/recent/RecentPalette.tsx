@@ -14,7 +14,7 @@
 import { History, MessageSquare, Search, SquareTerminal } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import '../css/recent.css';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import { PullRequestStateIcon, pullRequestState } from '../pulls/PullRequestStateIcon';
 import type { RecentChangeDto, RecentRowDto, RecentWordHitDto } from '../types';
 import { useModalDialog } from '../useModalDialog';

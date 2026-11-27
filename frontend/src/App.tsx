@@ -19,7 +19,7 @@ import BrowserRail from './BrowserRail';
 import FindBar from './FindBar';
 import { FocusBreakProvider } from './focus/FocusBreakProvider';
 import { GoogleScreen } from './integrations/google';
-import { useGoogle } from '@bytequay/google/renderer';
+import { useGoogle } from '@shifting/google/renderer';
 import JiraScreen, { JiraTicketLayer } from './jira/JiraScreen';
 import { listenForLabTasks } from './lab';
 import { JIRA_CHANGED, anyJiraConnected, type JiraConnection } from './jira/contracts';

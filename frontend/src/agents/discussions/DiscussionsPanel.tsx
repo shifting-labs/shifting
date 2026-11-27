@@ -16,7 +16,7 @@
 import React, { useEffect, useState } from 'react';
 import Composer from '../../Composer';
 
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import { renderMarkdown } from '../markdown';
 import { ProviderAvatar } from '../ProviderIcon';
 import type { TranscriptTurn } from '../transcript';

@@ -19,7 +19,7 @@ import {
   EyeOff, ListEnd, ListPlus, ListTodo, MessageSquare, MessageSquarePlus, MessageSquareReply, Pencil, Play, RefreshCw, RotateCw, ScrollText, Send, ShieldCheck,
   SquareLibrary, SquarePen, SquarePlus, SlidersHorizontal, Tag, TrendingUp, TriangleAlert, UserPlus, Wrench, X, type LucideIcon,
 } from 'lucide-react';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import Composer from '../Composer';
 import { renderMarkdown } from '../agents/markdown';
 import { runningTaskRoute } from '../agents/RunningTasks';

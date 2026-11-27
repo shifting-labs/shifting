@@ -29,7 +29,7 @@ import type { JiraConnection } from '../jira/contracts';
 import MarkdownBody from '../pulls/MarkdownBody';
 import { useProviderName } from '../pulls/PullRequestWorkspace';
 import { PaneIcon, RefreshIcon } from '../pulls/PullsScreen';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import { useResizablePane } from '../useResizablePane';
 import { epicWork, localEpicId, startEpicWork, useEpicGoals, useEpicLend } from '../workspaces/epics';
 import { EpicTabs, workProgress } from '../workspaces/EpicTabs';

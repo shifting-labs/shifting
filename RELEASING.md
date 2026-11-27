@@ -30,9 +30,9 @@ The app reads its own version from `frontend/package.json` through
 
 | File                                                      | Field                                   |
 |-----------------------------------------------------------|-----------------------------------------|
-| `frontend/package.json`                                   | `version` and the four `@bytequay/*` dependencies |
+| `frontend/package.json`                                   | `version` and the four `@shifting/*` dependencies |
 | `frontend/packages/ui/package.json`                       | `version`                               |
-| `frontend/plugins/{google,jira,lab}/package.json`         | `version` and the `@bytequay/ui` dependency |
+| `frontend/plugins/{google,jira,lab}/package.json`         | `version` and the `@shifting/ui` dependency |
 | `frontend/package-lock.json`                              | the same fields for the root and the four workspaces |
 | `backend/pom.xml`                                         | top-level `<version>`                   |
 | every module `pom.xml` under `backend/`                   | parent `<version>`                      |
@@ -46,7 +46,7 @@ The poms change together from `backend/`:
 mvn versions:set -DnewVersion=0.5.2 -DgenerateBackupPoms=false
 ```
 
-`npm version --workspaces` leaves the `@bytequay/*` dependency versions
+`npm version --workspaces` leaves the `@shifting/*` dependency versions
 behind, so edit the frontend rows by hand. Then check that
 `git grep -n '<old version>'` finds only unrelated dependency versions.
 The release workflow refuses a tag that differs from the version in

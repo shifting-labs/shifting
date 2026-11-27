@@ -12,9 +12,9 @@
  * limitations under the License.
  */
 
-import { clock, plural } from '@bytequay/ui/displayText';
+import { clock, plural } from '@shifting/ui/displayText';
 import type { JiraTaskSource } from '../jira/contracts';
-import { JiraIcon } from '@bytequay/jira/renderer';
+import { JiraIcon } from '@shifting/jira/renderer';
 import { BookMarked,BookOpen,Check,ChevronsDownUp,CircleAlert,CircleDot,CircleCheck,CircleDashed,CircleEllipsis,CircleX,CornerDownRight,FilePenLine,FolderOpen,GitPullRequest,Globe,Hand,Image,ListChecks,ListPlus,LoaderCircle,MessageSquare,Pencil,Search,ShieldCheck,ShieldX,Sparkles,SquareTerminal,Trash2,TriangleAlert,Wrench,type LucideIcon } from 'lucide-react';
 import hljs from 'highlight.js/lib/common';
 import React,{ useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useState } from 'react';

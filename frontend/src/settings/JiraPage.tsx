@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import { JiraPage as IntegrationPage } from '@bytequay/jira/renderer';
+import { JiraPage as IntegrationPage } from '@shifting/jira/renderer';
 import { JiraIntegration } from '../jira/JiraHost';
 
 export default function JiraPage() {

@@ -13,7 +13,7 @@
  */
 import type { ReactNode } from 'react';
 import { ChevronRight, CircleCheck } from 'lucide-react';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 
 export function threadLocation(path: string | null, line: number | null, side: string | null, startLine: number | null) {
   const prefix = side === 'RIGHT' ? 'R' : 'L';

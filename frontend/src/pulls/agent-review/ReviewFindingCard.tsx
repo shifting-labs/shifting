@@ -13,10 +13,10 @@
  */
 import { useReviewDraft } from '../ReviewDrafts';
 import { useState, type ReactNode } from 'react';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import { Chevron } from '../../Chevron';
 import { ProviderIcon } from '../../agents/ProviderIcon';
-import CopyLinkButton from '@bytequay/ui/CopyLinkButton';
+import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import MarkdownBody, { type SuggestionBase } from '../MarkdownBody';
 import CodeExcerpt from '../CodeExcerpt';
 import LocalCard, { CodeCardTitle } from '../local-review/LocalCard';

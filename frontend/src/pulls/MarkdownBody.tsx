@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useHostingPresentation } from './PullRequestWorkspace';
-import { shortSha } from '@bytequay/ui/displayText';
+import { shortSha } from '@shifting/ui/displayText';
 import hljs from './highlight';
 import { ArrowUpRight, CircleDot, GitPullRequest, Info, Lightbulb, MessageSquareWarning, OctagonAlert, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useId, useMemo, useState, type ChangeEvent, type MouseEvent, type ReactNode } from 'react';

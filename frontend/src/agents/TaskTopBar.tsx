@@ -13,7 +13,7 @@
  */
 import { Check, ChevronDown, CircleDashed, FileDiff, GitPullRequest, List, MessagesSquare, Network, PanelRight, SearchCheck, X } from 'lucide-react';
 import { useCallback, useState, type ReactNode } from 'react';
-import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { setPinned, usePinnedItems, type PinnedItem } from '../home/pinned';
 import { useRenameDraft } from '../renameDraft';
 import '../css/top-bar.css';

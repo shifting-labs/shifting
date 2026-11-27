@@ -15,7 +15,7 @@ import { useAgentAvailability } from '../agents/availability';
 import { ArrowRight, ArrowUpRight, Check, ChevronDown, GitBranch, GitFork, ListChecks, RefreshCw, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import '../css/commits.css';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import type {
   CherryPickExecution,
   CherryPickPreview,
@@ -28,7 +28,7 @@ import type {
   WorkspaceDto,
   WorkspaceSettingsDto,
 } from '../types';
-import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { ConfirmDialog } from '../ConfirmDialog';
 import Toast from '../Toast';
 import { workspaceCherryPickRoute, workspaceRoute } from '../workspaces/model';

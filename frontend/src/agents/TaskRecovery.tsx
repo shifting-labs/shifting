@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import { TriangleAlert } from 'lucide-react';
 import React from 'react';
 import { isDeepSeekKeyLane, laneLabel, providerAvailable, providerRemedy, remedyCommand } from '../settings/model';

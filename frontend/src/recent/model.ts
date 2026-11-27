@@ -13,7 +13,7 @@
  */
 import { CircleDot, GitCommitHorizontal, GitPullRequest, SquareCheck, type LucideIcon } from 'lucide-react';
 import type { RecentItemType, RecentRowDto } from '../types';
-import { JiraIcon } from '@bytequay/jira/renderer';
+import { JiraIcon } from '@shifting/jira/renderer';
 import { errorMessage } from '../errorMessage';
 
 /** Fixed by the backend's retention sweep; the calendar greys everything older. */

@@ -12,21 +12,21 @@
  * limitations under the License.
  */
 import { readPullRequestViewer, usePullRequestBridge, useHostingPresentation } from './PullRequestWorkspace';
-import { shortSha } from '@bytequay/ui/displayText';
+import { shortSha } from '@shifting/ui/displayText';
 import { Check, Copy, Ellipsis, ExternalLink, Eye, GitCommitHorizontal, GitPullRequestDraft, Link, LoaderCircle, Pencil, Quote, Tag } from 'lucide-react';
 import Toast from '../Toast';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { TaskDiscussionDto } from '../agents/discussions/contracts';
-import CopyLinkButton from '@bytequay/ui/CopyLinkButton';
+import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import { parseUnifiedDiff } from '../diffParse';
 import { openWebLink } from '../githubReference';
 import { pullRequestAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
 import LearnFromPullButton from '../memory/LearnFromPullButton';
 import ReplayReviewButton from '../memory/ReplayReviewButton';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import Avatar from '../Avatar';
 import RepoAvatar from '../RepoAvatar';
 import type {
@@ -38,7 +38,7 @@ import type {
   PullTimelinePayloadDto,
   PullRequestViewer,
 } from '../types';
-import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import UserAvatar from '../UserAvatar';
 import BetterWordsButton from './BetterWordsButton';
 import CodeExcerpt, { type ReviewCommentLine } from './CodeExcerpt';

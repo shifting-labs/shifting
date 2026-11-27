@@ -15,7 +15,7 @@
 import { ExternalLink } from 'lucide-react';
 import { zoomReference } from '../githubReference';
 import type { JiraTaskSource } from './contracts';
-import { JiraIcon } from '@bytequay/jira/renderer';
+import { JiraIcon } from '@shifting/jira/renderer';
 
 type Source = Pick<JiraTaskSource, 'connectionId' | 'cloudId' | 'issueId' | 'key' | 'title'>;
 export function JiraSourceAttachment({ source }: { source: Source }) {

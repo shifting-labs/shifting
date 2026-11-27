@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { GooglePage as Settings, GoogleScreen as Screen, type GoogleHost } from '@bytequay/google/renderer';
+import { GooglePage as Settings, GoogleScreen as Screen, type GoogleHost } from '@shifting/google/renderer';
 import MarkdownBody from '../pulls/MarkdownBody';
 import BetterWordsButton from '../pulls/BetterWordsButton';
 import { openWatchedGitHubLink } from '../githubReference';

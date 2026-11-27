@@ -14,7 +14,7 @@
 import { useGoogleHost } from './host';
 import { useEffect, useRef, useState } from 'react';
 import type { GeminiSetupStatus } from '../contracts';
-import { Badge, SettingsCard, SettingsRow } from '@bytequay/ui/settings';
+import { Badge, SettingsCard, SettingsRow } from '@shifting/ui/settings';
 
 export default function GeminiSetupCard() {
   const { bridge } = useGoogleHost();

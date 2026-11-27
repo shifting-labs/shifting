@@ -22,7 +22,7 @@ import {
   type UIEvent as ReactUIEvent,
 } from 'react';
 import Avatar from '../Avatar';
-import CopyLinkButton from '@bytequay/ui/CopyLinkButton';
+import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import { useZoom, ZoomActions, ZoomScrim } from '../Zoom';
 import type { TaskLaunch } from '../agents/AgentTasksView';
 import StartDevelopmentDialog from '../agents/StartDevelopmentDialog';
@@ -41,7 +41,7 @@ import { errorMessage } from '../errorMessage';
 import { CommentIcon, PaneIcon, RefreshIcon } from '../pulls/PullsScreen';
 import { parsePullSearch, pullRequestMatchesSearch } from '../pulls/model';
 import { useRecentTouch } from '../recent/useRecentTouch';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import type {
   Bridge,
   IssueDevelopmentTaskDto,
@@ -54,7 +54,7 @@ import type {
   WorkspaceIssueTimelineEventDto,
   WorkspaceIssueTypeDto,
 } from '../types';
-import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { useResizablePane } from '../useResizablePane';
 import { workItemRoute } from '../workitems/contracts';
 import { EpicTabs, workProgress } from './EpicTabs';

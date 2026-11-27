@@ -12,13 +12,13 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { GoogleStatus } from '@bytequay/google/contracts';
+import type { GoogleStatus } from '@shifting/google/contracts';
 import { useAgentAvailability } from '../agents/availability';
 import type { VoiceLanguages, VoiceSettings, VoiceState, VoiceSupport, VoiceToggle } from '../dictation/contracts';
 import { AUTO_SEND_SECONDS, saveAutoSend, useAutoSend } from '../dictation/useDictation';
 import { SETUP_CHANGED } from '../onboarding/setup';
 import { errorMessage } from '../errorMessage';
-import { plural } from '@bytequay/ui/displayText';
+import { plural } from '@shifting/ui/displayText';
 import type { AgendaDay, AgendaScheduleDto, AssistantPermissionsDto, SetupPreferencesDto } from '../types';
 import { SelectPill, SettingsCard, SettingsRow, Toggle } from './primitives';
 import { settingsRoute } from './routes';

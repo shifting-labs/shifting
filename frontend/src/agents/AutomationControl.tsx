@@ -17,7 +17,7 @@ import '../css/development-automation.css';
 import { Chevron } from '../Chevron';
 import type { AutomationLevel, DevelopmentAutomationDto, ModelProviderDto } from '../types';
 import { providerAvailable } from '../settings/model';
-import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { AUTOMATION_LEVELS } from './contracts';
 import { AUTOMATION_STEPS, levelIndex, levelTitle, type StepStatus } from './developmentAutomation';
 

@@ -11,10 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { createJiraBridge } from '@bytequay/jira/preload';
-import { createLabBridge } from '@bytequay/lab/preload';
+import { createJiraBridge } from '@shifting/jira/preload';
+import { createLabBridge } from '@shifting/lab/preload';
 import { ipcInvoke, subscribe } from './ipc';
-import { createGoogleBridge } from '@bytequay/google/preload';
+import { createGoogleBridge } from '@shifting/google/preload';
 import type { IdeDesktopBridge } from './ide/contracts';
 import { contextBridge, ipcRenderer } from 'electron';
 import { createAgentStreamReceiver } from './agents/sse';

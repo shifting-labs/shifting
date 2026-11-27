@@ -15,7 +15,7 @@ import { ListChecks, type LucideIcon } from 'lucide-react';
 import type { ReviewRequest, ReviewRequestTarget } from '../../agents/InstructionCard';
 import type { AgentEventEnvelope } from '../../agents/events';
 import { formatDuration } from '../../agents/transcript';
-import { shortSha } from '@bytequay/ui/displayText';
+import { shortSha } from '@shifting/ui/displayText';
 import type {
   AgentReviewDto,
   ReviewDraftDto,
@@ -577,4 +577,4 @@ export function reviewRequests(review: AgentReviewDto): ReviewRequest[] {
   return [...questions, ...generated];
 }
 
-export { shortSha } from '@bytequay/ui/displayText';
+export { shortSha } from '@shifting/ui/displayText';

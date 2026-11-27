@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import type { InAppBrowserState, InAppBrowserTab } from './types';
 import { normalizeWebAddress } from './webAddress';
-import { labPage, resolveLabPage } from '@bytequay/lab/main';
+import { labPage, resolveLabPage } from '@shifting/lab/main';
 
 type Tab = { state: InAppBrowserTab; view: WebContentsView | null; loadVersion: number; committedUrl: string; closing: boolean };
 type PinnedTab = Pick<InAppBrowserTab, 'id' | 'url' | 'title' | 'name' | 'favicon'>;

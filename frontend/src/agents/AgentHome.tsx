@@ -25,7 +25,7 @@ import type { AttentionItem, Handled } from '../home/attention';
 import type { WorkspaceAttention } from '../workspaces/workspaceAttention';
 import { zoomReference } from '../githubReference';
 import { jiraIssueLocation } from '../jira/contracts';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import { useRenameDraft } from '../renameDraft';
 import { errorMessage } from '../errorMessage';
 import { openArtifact } from '../artifacts/ArtifactsPage';

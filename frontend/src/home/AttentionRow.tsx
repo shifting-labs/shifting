@@ -20,7 +20,7 @@ import { jiraIssueLocation } from '../jira/contracts';
 import MarkdownBody from '../pulls/MarkdownBody';
 import { AccountPullRequestScope, WorkspacePullRequestScope } from '../pulls/PullRequestWorkspace';
 import ReferenceCard, { previewMarkdown, toneChip, useHoverCard, type HoverCard, type ReferenceCardItem } from '../ReferenceCard';
-import { ago, relativeTime } from '@bytequay/ui/relativeTime';
+import { ago, relativeTime } from '@shifting/ui/relativeTime';
 import { firstWords } from '../teams/activity';
 import type { TeamAttentionMatch } from '../teams/priority';
 import type { TeamCircle } from '../teams/types';

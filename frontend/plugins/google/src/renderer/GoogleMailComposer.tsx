@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Reply, Send, X } from 'lucide-react';
 import type { GoogleMail, GoogleStatus } from '../contracts';
 import { mailSender } from './mailView';
-import Composer from '@bytequay/ui/Composer';
+import Composer from '@shifting/ui/Composer';
 
 /** Writes a reply under the message being read, or a new email; nothing leaves before the confirmation. */
 export default function GoogleMailComposer({ profile, email, reply, recipients, status, busy, act, onClose, onSent }: {

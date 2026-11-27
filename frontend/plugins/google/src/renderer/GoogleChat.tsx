@@ -15,7 +15,7 @@ import { useGoogleHost } from './host';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, CalendarDays, Eraser, KeyRound, LoaderCircle, Lock, Mail, MailWarning, Reply, Search, ShieldQuestionMark, Sparkles, Square, X } from 'lucide-react';
 import type { GeminiSetupStatus, GoogleChatState } from '../contracts';
-import Composer from '@bytequay/ui/Composer';
+import Composer from '@shifting/ui/Composer';
 
 /** What the next question is about; it travels as part of the message so the conversation shows what was sent. */
 export type ChatContext = { kind: 'mail' | 'event'; label: string; detail: string };

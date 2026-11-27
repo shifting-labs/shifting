@@ -27,9 +27,9 @@ import '../css/memory.css';
 import '../css/recent.css';
 import '../css/repository-context.css';
 import '../css/code-tests.css';
-import '@bytequay/ui/cards.css';
+import '@shifting/ui/cards.css';
 import '../css/confirm-dialog.css';
-import '@bytequay/jira/styles.css';
+import '@shifting/jira/styles.css';
 import '../teams/teams.css';
 import '../css/today.css';
 

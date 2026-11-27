@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { clock } from '@bytequay/ui/displayText';
+import { clock } from '@shifting/ui/displayText';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUpRight, Calendar as CalendarIcon, Check, ChevronDown, Copy, Layers, Search } from 'lucide-react';
 import Avatar from '../Avatar';

@@ -16,7 +16,7 @@ import React, { useEffect, useMemo, useReducer, useRef } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { getCached, setCached } from '../dataCache';
 import { pollVisible } from '../ide/pollVisible';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import RepoAvatar from '../RepoAvatar';
 import { displayModelName, laneLabel } from '../settings/model';
 import { TurnView } from './AgentConversation';

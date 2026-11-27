@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import CopyLinkButton from '@bytequay/ui/CopyLinkButton';
+import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import { ChevronDown, MessageSquare, type LucideIcon } from 'lucide-react';
 import { useId, useState, type ComponentType, type ReactNode, type SVGProps } from 'react';
 

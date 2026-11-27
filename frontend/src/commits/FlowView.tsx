@@ -15,7 +15,7 @@ import { useAsyncAction } from '../useAsyncAction';
 import { AgentSetupNotice, useAgentAvailability } from '../agents/availability';
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { relativeTime } from '@bytequay/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import {
   developmentDefaults,
   displayModelName,
@@ -34,7 +34,7 @@ import type {
   ModelProviderDto,
 } from '../types';
 import { useModalDialog } from '../useModalDialog';
-import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { shortSha, toggledGroup } from './model';
 import { errorMessage } from '../errorMessage';
 

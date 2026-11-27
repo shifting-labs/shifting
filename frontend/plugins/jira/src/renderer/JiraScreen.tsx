@@ -14,10 +14,10 @@
 
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react';
 import { Bookmark, Bug, Check, ChevronDown, ChevronUp, ChevronsDown, ChevronsUp, ClipboardList, Columns3, CornerDownRight, Equal, ExternalLink, FolderGit2, List, LoaderCircle, Minus, Pencil, RefreshCw, Reply, Search, UserRound, UsersRound, X, Zap } from 'lucide-react';
-import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
-import { ago, relativeTime } from '@bytequay/ui/relativeTime';
-import { Card, Clickable, Pill } from '@bytequay/ui/cards';
-import CopyLinkButton from '@bytequay/ui/CopyLinkButton';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
+import { ago, relativeTime } from '@shifting/ui/relativeTime';
+import { Card, Clickable, Pill } from '@shifting/ui/cards';
+import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import { JIRA_CHANGED, jiraAccountLabel, jiraSiteDomain, jiraIssueKey, jiraIssueLocation, notifyJiraChanged, type JiraBoard, type JiraComment, type JiraConnection, type JiraField, type JiraIssue, type JiraIssueDetail, type JiraIssuePage, type JiraLinkType, type JiraLocation, type JiraRelatedIssue, type JiraSite, type JiraSprint, type JiraStatus, type JiraUser } from '../contracts';
 import JiraIcon from './JiraIcon';
 import { completedGroups, JIRA_WORKFLOW_GROUPS, jiraCommentThreads, jiraMentionMatches, jiraMentionPeople, jiraMentionQuery, jiraMentions, jiraPriorityLevel, jiraWorkflowGroup } from './presentation';

@@ -462,13 +462,13 @@ targets. For a change confined to an integration, these workspace checks are
 sufficient. From `frontend/`, for example:
 
 ```bash
-npm run build --workspace @bytequay/google
-npm run typecheck --workspace @bytequay/google
-npm run lint --workspace @bytequay/google
-npm test --workspace @bytequay/google
+npm run build --workspace @shifting/google
+npm run typecheck --workspace @shifting/google
+npm run lint --workspace @shifting/google
+npm test --workspace @shifting/google
 ```
 
-Use `@bytequay/jira` or `@bytequay/lab` for the other integrations. Application
+Use `@shifting/jira` or `@shifting/lab` for the other integrations. Application
 builds assemble the workspace packages before bundling. Keep application wiring
 and cross-feature browser tests in the host, and provider behavior tests in the
 owning package. Include checks for affected consuming packages and relevant
