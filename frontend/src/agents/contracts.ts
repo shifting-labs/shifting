@@ -684,6 +684,8 @@ export function parseAgentRules(value: unknown): AgentRuleDto[] {
       edited: count(source.edited, `${path}.edited`),
       disagreed: count(source.disagreed, `${path}.disagreed`),
       builtIn: flag(source.builtIn, `${path}.builtIn`),
+      suggestable: flag(source.suggestable, `${path}.suggestable`),
+      answeredSince: count(source.answeredSince, `${path}.answeredSince`),
     };
   });
 }

@@ -60,6 +60,8 @@ export type PillOption = {
   disabledReason?: string;
   /** Starts a new labelled block in the menu. */
   group?: string;
+  /** What choosing it means, on a line of its own under the label. */
+  description?: string;
 };
 
 /**
@@ -118,7 +120,8 @@ export function SelectPill({ value, label, icon, options, ariaLabel, quiet, disa
                   onClick={() => { onSelect(option.value); setOpen(false); }}
                 >
                   {option.icon}
-                  <span className="setw-menu-label">{option.label}</span>
+                  <span className="setw-menu-label">{option.label}
+                    {option.description !== undefined && <span className="setw-menu-desc">{option.description}</span>}</span>
                   {option.note !== undefined && <span className="setw-menu-note">{option.note}</span>}
                   <span className="setw-menu-tick">{option.value === value ? <Check size={12} /> : null}</span>
                 </button>

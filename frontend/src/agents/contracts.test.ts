@@ -90,10 +90,13 @@ describe('rule authorization bridge contract', () => {
 
   it('retains the displayed revision and exact permission scope', () => {
     const rule = { id: 'build', version: 2, text: 'rule', mode: 'AUTO', paused: false, recordSince: '2026-11-01T10:00:00Z', rule: definition,
-      runs: 3, agreed: 0, edited: 0, disagreed: 0, builtIn: false };
+      runs: 3, agreed: 0, edited: 0, disagreed: 0, builtIn: false, suggestable: true, answeredSince: 3 };
     expect(parseAgentRules([rule])).toEqual([rule]);
     expect(parseAgentRules([{ ...rule, builtIn: true }])[0].builtIn).toBe(true);
     expect(() => parseAgentRules([{ ...rule, version: '2' }])).toThrow(/version/);
+    // The level drop-down reads whether Suggest is open and how far the record is toward it.
+    expect(() => parseAgentRules([{ ...rule, suggestable: 'yes' }])).toThrow(/suggestable/);
+    expect(() => parseAgentRules([{ ...rule, answeredSince: '3' }])).toThrow(/answeredSince/);
     expect(() => parseAgentRuleDefinition({ ...definition, hosts: '*' })).toThrow(/hosts/);
   });
 

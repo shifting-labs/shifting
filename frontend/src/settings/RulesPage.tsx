@@ -17,10 +17,10 @@ import { plural, shortDate } from '@bytequay/ui/displayText';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import type {
-  AgentRuleAction, AgentRuleAgreement, AgentRuleDefinitionDto, AgentRuleDto, AgentRuleEvent, AgentRuleMode, AgentRuleRunDto, AgentRuleVerdict,
+  AgentRuleAction, AgentRuleAgreement, AgentRuleDefinitionDto, AgentRuleDto, AgentRuleEvent, AgentRuleLevel, AgentRuleMode, AgentRuleRunDto, AgentRuleVerdict,
   AssistantDecisionLevel, AssistantDecisionRecordDto, AssistantPermissionsDto,
 } from '../types';
-import { AddAction, Badge, Dialog, Segmented, SettingsCard, SettingsRow, Toggle, type SegmentedOption } from './primitives';
+import { AddAction, Badge, Dialog, Segmented, SelectPill, SettingsCard, SettingsRow, type PillOption, type SegmentedOption } from './primitives';
 import { settingsRoute } from './routes';
 
 /** Each event in the words a rule's row and its check show. */
@@ -90,8 +90,31 @@ const RULE_AGREEMENTS: Record<AgentRuleAgreement, string> = {
   MERGED: 'you merge the pull request',
 };
 
-// The same levels Decide for me uses, so every rule on the page reads alike.
-const MODES: Record<AgentRuleMode, string> = { OBSERVE: 'Watch', SUGGEST: 'Suggest', AUTO: 'Act' };
+/** A rule's level as its drop-down offers it, with what each means; the same levels Decide for me uses, so every rule reads alike. */
+type RuleLevel = 'OFF' | AgentRuleMode;
+const LEVELS: Record<RuleLevel, { label: string; means: string }> = {
+  OFF: { label: 'Off', means: 'Paused: records nothing, does nothing' },
+  OBSERVE: { label: 'Watch', means: 'Only records what it would have done' },
+  SUGGEST: { label: 'Suggest', means: 'Prepares the work for you to check' },
+  AUTO: { label: 'Act', means: 'Does it on its own; you confirm first' },
+};
+/** The actions a rule can be activated for. */
+const ACTIVATABLE: AgentRuleAction[] = ['REVIEW', 'MERGE', 'ALLOW', 'FIX'];
+const MOVE_UP_RUNS = 10;
+
+/**
+ * The levels a rule can reach: Suggest when its work stops before publishing, Act when its action can be authorized. While it watches,
+ * Suggest opens once its record earns it, and until then says how far along it is.
+ */
+export function ruleLevels(rule: AgentRuleDto): PillOption[] {
+  const suggests = rule.rule.action === 'REVIEW' || rule.rule.action === 'TASK' && rule.rule.event === 'ISSUE_ASSIGNED';
+  const levels: RuleLevel[] = ['OFF', 'OBSERVE', ...suggests ? ['SUGGEST' as const] : [], ...ACTIVATABLE.includes(rule.rule.action) ? ['AUTO' as const] : []];
+  const answered = rule.agreed + rule.edited + rule.disagreed;
+  const progress = rule.answeredSince < MOVE_UP_RUNS ? `${rule.answeredSince} of ${MOVE_UP_RUNS} so far` : `${Math.round(rule.agreed * 100 / Math.max(answered, 1))}% agree so far`;
+  return levels.map(level => level === 'SUGGEST' && !rule.suggestable
+    ? { value: level, label: LEVELS[level].label, disabled: true, description: `After ${MOVE_UP_RUNS} answered runs, 80% agreeing · ${progress}` }
+    : { value: level, label: LEVELS[level].label, description: LEVELS[level].means });
+}
 
 const VERDICTS: Record<AgentRuleVerdict, { label: string; icon: typeof Check }> = {
   AGREED: { label: 'You agreed', icon: Check },
@@ -146,7 +169,7 @@ function askedToActivate(): string | null {
   return new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('activate');
 }
 
-export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSave, onActivate, onPause, onMoveDown, onRemove }: {
+export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSave, onActivate, onLevel, onRemove }: {
   rules: AgentRuleDto[];
   busy: boolean;
   error: string | null;
@@ -155,9 +178,8 @@ export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSav
   onRecord: (id: string) => Promise<AgentRuleRunDto[]>;
   onSave: (text: string, id: string | null) => Promise<void>;
   onActivate: (rule: AgentRuleDto) => Promise<void>;
-  onPause: (rule: AgentRuleDto) => void;
-  /** Back from Suggest to Watch, which is always the user's to do. */
-  onMoveDown: (rule: AgentRuleDto) => void;
+  /** Off, Watch or Suggest as picked; Act opens the Activate dialog instead. */
+  onLevel: (rule: AgentRuleDto, level: AgentRuleLevel) => void;
   onRemove: (rule: AgentRuleDto) => void;
 }) {
   const [activating, setActivating] = useState<AgentRuleDto | null>(null);
@@ -190,16 +212,23 @@ export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSav
     opened.current = null;
     setEditing(null);
   };
-  const row = (rule: AgentRuleDto) => <SettingsRow key={rule.id} title={rule.rule.name}
-    subtitle={[RULE_EVENTS[rule.rule.event], rule.builtIn ? BUILT_IN_DOES[rule.rule.action] ?? '' : '', record(rule), rule.paused ? 'Paused' : MODES[rule.mode]]
-      .filter(part => part !== '').join(' · ')}>
-    {rule.mode !== 'AUTO' && ['REVIEW', 'MERGE', 'ALLOW', 'FIX'].includes(rule.rule.action) && <button type="button" className="setw-btn"
-      disabled={busy} aria-label={`Activate ${rule.rule.name}`} onClick={() => setActivating(rule)}>Activate…</button>}
-    <button type="button" className="setw-btn is-quiet" aria-label={`${rule.builtIn ? 'View' : 'Edit'} ${rule.rule.name}`} disabled={busy} onClick={() => edit(rule)}>
-      {rule.builtIn ? <Eye size={12} strokeWidth={2} /> : <Pencil size={12} strokeWidth={2} />}<span>{rule.builtIn ? 'View' : 'Edit'}</span>
-    </button>
-    <Toggle on={!rule.paused} label={`Run ${rule.rule.name}`} disabled={busy} onChange={() => onPause(rule)} />
-  </SettingsRow>;
+  // Act is never one click: from any other level, Off included, it opens the dialog that shows what the rule may do.
+  const pick = (rule: AgentRuleDto, level: string) => {
+    if (level === (rule.paused ? 'OFF' : rule.mode)) return;
+    if (level === 'AUTO') setActivating(rule);
+    else onLevel(rule, level === 'OBSERVE' ? 'WATCH' : level === 'SUGGEST' ? 'SUGGEST' : 'OFF');
+  };
+  const row = (rule: AgentRuleDto) => {
+    const level: RuleLevel = rule.paused ? 'OFF' : rule.mode;
+    return <SettingsRow key={rule.id} title={rule.rule.name}
+      subtitle={[RULE_EVENTS[rule.rule.event], rule.builtIn ? BUILT_IN_DOES[rule.rule.action] ?? '' : '', record(rule)].filter(part => part !== '').join(' · ')}>
+      <button type="button" className="setw-btn is-quiet" aria-label={`${rule.builtIn ? 'View' : 'Edit'} ${rule.rule.name}`} disabled={busy} onClick={() => edit(rule)}>
+        {rule.builtIn ? <Eye size={12} strokeWidth={2} /> : <Pencil size={12} strokeWidth={2} />}<span>{rule.builtIn ? 'View' : 'Edit'}</span>
+      </button>
+      <SelectPill quiet wide ariaLabel={`${rule.rule.name} level`} value={level} label={LEVELS[level].label} disabled={busy}
+        icon={level === 'AUTO' ? <ShieldCheck size={12} strokeWidth={2} aria-hidden="true" /> : undefined} options={ruleLevels(rule)} onSelect={choice => pick(rule, choice)} />
+    </SettingsRow>;
+  };
 
   return (
     <div className="setw-page">
@@ -235,7 +264,6 @@ export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSav
           onCheck={onCheck}
           onCancel={close}
           onSave={async text => { await onSave(text, editing === 'new' ? null : editing.id); close(); }}
-          onMoveDown={editing === 'new' || editing.mode === 'OBSERVE' ? undefined : () => { close(); onMoveDown(editing); }}
           onRemove={editing === 'new' || editing.builtIn ? undefined : () => { close(); onRemove(editing); }}
         />
       )}
@@ -274,7 +302,9 @@ function BuiltInBehaviors() {
     {problem !== null && <div className="setw-error" role="alert">{problem}</div>}
     {BEHAVIORS.map(behavior => <Fragment key={behavior.key}>
       <SettingsRow title={behavior.title} subtitle={behavior.subtitle}>
-        <Toggle label={`Run ${behavior.title}`} on={value[behavior.key]} disabled={busy} onChange={on => save({ ...value, [behavior.key]: on })} />
+        <SelectPill quiet wide ariaLabel={`Run ${behavior.title}`} value={value[behavior.key] ? 'on' : 'off'} label={value[behavior.key] ? 'On' : 'Off'}
+          disabled={busy} options={[{ value: 'on', label: 'On', description: 'Runs as described' }, { value: 'off', label: 'Off', description: 'Turned off' }]}
+          onSelect={choice => save({ ...value, [behavior.key]: choice === 'on' })} />
       </SettingsRow>
       {behavior.key === 'decideForMe' && value.decideForMe && records.length > 0 && <div className="setw-decide-kinds">
         {records.map(record => {
@@ -292,13 +322,12 @@ function BuiltInBehaviors() {
   </>;
 }
 
-function RuleDialog({ rule, runs, onCheck, onSave, onCancel, onMoveDown, onRemove }: {
+function RuleDialog({ rule, runs, onCheck, onSave, onCancel, onRemove }: {
   rule: AgentRuleDto | null;
   runs: AgentRuleRunDto[];
   onCheck: (text: string) => Promise<AgentRuleDefinitionDto>;
   onSave: (text: string) => Promise<void>;
   onCancel: () => void;
-  onMoveDown?: () => void;
   onRemove?: () => void;
 }) {
   // A built-in rule's text is ByteQuay's, so its box shows what the rule says and its record, and saves nothing.
@@ -344,7 +373,6 @@ function RuleDialog({ rule, runs, onCheck, onSave, onCancel, onMoveDown, onRemov
       />
       <div className="setw-rule-actions">
         {!fixed && <button type="button" className="setw-btn" disabled={!ready} onClick={check}>Check rule</button>}
-        {onMoveDown !== undefined && <button type="button" className="setw-btn" disabled={busy} onClick={onMoveDown}>Move down to Watch</button>}
       </div>
       {problem !== null && <div className="setw-error" role="alert">{problem}</div>}
       {checked !== null && (
@@ -401,6 +429,6 @@ function ActivateRule({ rule, onActivate, onCancel }: { rule: AgentRuleDto; onAc
       {rule.rule.action === 'ALLOW' && <div>Allows only the listed operation and exact hosts for each matching request.</div>}
       {rule.rule.action === 'FIX' && <div>Rechecks the chore before sending it. The task still asks before it pushes, unless Decide for me allows pushes.</div>}
     </div>
-    <div className="setw-dialog-hint">Matching actions run without another approval card. Their results include this rule’s name. Pause the rule at any time.</div>
+    <div className="setw-dialog-hint">Matching actions run without another approval card. Their results include this rule’s name. Set it to Off at any time.</div>
   </Dialog>;
 }

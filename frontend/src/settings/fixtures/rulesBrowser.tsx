@@ -57,7 +57,8 @@ function read(text: string): AgentRuleDefinitionDto {
 }
 
 function saved(id: string, text: string, paused = false): AgentRuleDto {
-  return { id, version: 1, text, mode: 'OBSERVE', paused, recordSince: '2026-11-03T08:00:00Z', rule: read(text), runs: 0, agreed: 0, edited: 0, disagreed: 0, builtIn: false };
+  return { id, version: 1, text, mode: 'OBSERVE', paused, recordSince: '2026-11-03T08:00:00Z', rule: read(text), runs: 0, agreed: 0, edited: 0, disagreed: 0, builtIn: false,
+    suggestable: false, answeredSince: 0 };
 }
 
 /** A rule ByteQuay ships, as the backend lists it. */
@@ -114,8 +115,8 @@ function Harness({ initial }: { initial: AgentRuleDto[] }) {
         assert(rule.version === 1, 'Activation binds the reviewed revision');
         setRules(current => current.map(each => each.id === rule.id ? { ...each, mode: 'AUTO', version: 2, paused: false } : each));
       }}
-      onPause={rule => setRules(current => current.map(each => (each.id === rule.id ? { ...each, paused: !each.paused } : each)))}
-      onMoveDown={rule => setRules(current => current.map(each => (each.id === rule.id ? { ...each, mode: 'OBSERVE' } : each)))}
+      onLevel={(rule, level) => setRules(current => current.map(each => each.id !== rule.id ? each
+        : level === 'OFF' ? { ...each, paused: true } : { ...each, paused: false, mode: level === 'WATCH' ? 'OBSERVE' : 'SUGGEST' }))}
       onRemove={rule => setRules(current => current.filter(each => each.id !== rule.id))}
     />
   );
@@ -132,7 +133,30 @@ function fixture(initial: AgentRuleDto[] = []) {
     rows: () => [...host.querySelectorAll('section[aria-label="Active rules"] .setw-row, section[aria-label="Learning and suggestions"] .setw-row')]
       .map(row => row.textContent ?? ''),
     builtIns: () => [...host.querySelectorAll('section[aria-label="Built in"] .setw-row')].map(row => row.textContent ?? ''),
-    switchOn: (label: string) => host.querySelector(`button[role="switch"][aria-label="${label}"]`)?.getAttribute('aria-checked') === 'true',
+    // A rule's level, or an on/off feature's state, as its drop-down shows it.
+    level: (label: string) => host.querySelector(`button[aria-label="${label}"] .setw-pill-label`)?.textContent ?? null,
+    /** The drop-down's choices: each one's name, what it says, and whether it can be picked. */
+    async options(label: string): Promise<[string, string, boolean][]> {
+      const pill = element<HTMLButtonElement>(`button[aria-label="${label}"]`, host, `${label} is missing`);
+      pill.click();
+      await settle();
+      const items = [...pill.parentElement?.querySelectorAll<HTMLButtonElement>('.setw-menu-item') ?? []].map(item => [
+        item.querySelector('.setw-menu-label')?.firstChild?.textContent ?? '', item.querySelector('.setw-menu-desc')?.textContent ?? '', !item.disabled] as [string, string, boolean]);
+      pill.click();
+      await settle();
+      return items;
+    },
+    async pick(label: string, option: string) {
+      const pill = element<HTMLButtonElement>(`button[aria-label="${label}"]`, host, `${label} is missing`);
+      assert(!pill.disabled, `${label} must be available`);
+      pill.click();
+      await settle();
+      const item = [...pill.parentElement?.querySelectorAll<HTMLButtonElement>('.setw-menu-item') ?? []]
+        .find(each => each.querySelector('.setw-menu-label')?.firstChild?.textContent === option);
+      assert(item !== undefined && !item.disabled, `${label} offers ${option}`);
+      item.click();
+      await settle();
+    },
     dialog: () => host.querySelector('.setw-dialog'),
     said: () => host.querySelector('[aria-label="What the rule says"]')?.textContent ?? null,
     alert: () => scope().querySelector('[role="alert"]')?.textContent ?? null,
@@ -175,8 +199,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(view.said() === null, 'Editing the text clears a check of the text before it');
     await view.click('Save rule');
     assert(view.dialog() === null, 'Saving closes the box');
-    assert(view.rows().length === 1 && view.rows()[0].includes('Review PRs that need me') && view.rows()[0].includes('A review is requested from you · Watch'),
-      `The saved rule is listed at Watch: ${view.rows().join(' | ')}`);
+    assert(view.rows().length === 1 && view.rows()[0].includes('Review PRs that need me') && view.rows()[0].includes('A review is requested from you')
+      && view.level('Review PRs that need me level') === 'Watch', `The saved rule is listed at Watch: ${view.rows().join(' | ')}`);
   });
 
   await check('says why a text is not a rule, on Check and on Save', async view => {
@@ -189,11 +213,11 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(view.rows().length === 0, 'Nothing was saved');
   });
 
-  await check('pauses, edits, and removes a saved rule', async view => {
-    await view.click('Run Review PRs that need me');
-    assert(view.rows()[0].includes('A review is requested from you · Paused'), `Pausing shows on the row: ${view.rows()[0]}`);
-    await view.click('Run Review PRs that need me');
-    assert(view.rows()[0].includes('· Watch'), 'Running it again shows its mode');
+  await check('turns a saved rule off and on, edits and removes it', async view => {
+    await view.pick('Review PRs that need me level', 'Off');
+    assert(view.level('Review PRs that need me level') === 'Off', `Off shows on the row: ${view.rows()[0]}`);
+    await view.pick('Review PRs that need me level', 'Watch');
+    assert(view.level('Review PRs that need me level') === 'Watch', 'Watch runs it again');
     await view.click('Edit Review PRs that need me');
     assert(view.text() === RULE, 'Edit opens the saved text');
     await view.type(RULE.replace('need me', 'ask for me'));
@@ -205,7 +229,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
   }, [saved('rule-1', RULE)]);
 
   await check('shows a rule\'s record on its row and each run in its box', async view => {
-    assert(view.rows()[0].includes('A review is requested from you · 4 runs · 67% agree · Watch'), `The row counts the record: ${view.rows()[0]}`);
+    assert(view.rows()[0].includes('A review is requested from you · 4 runs · 67% agree') && view.level('Review PRs that need me level') === 'Watch',
+      `The row counts the record: ${view.rows()[0]}`);
     await view.click('Edit Review PRs that need me');
     const record = view.record();
     assert(record.length === 4 && record[0].startsWith('Waiting for you acme/warehouse#4524Cache block reads')
@@ -218,33 +243,45 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
   }, [{ ...saved('rule-1', RULE), runs: 4, agreed: 2, disagreed: 1 }, saved('rule-2', RULE.replace('need me', 'ask for me'))]);
 
   await check('moves a rule in Suggest back to Watch and shows what you did with its suggestions', async view => {
-    assert(view.rows()[0].includes('A review is requested from you · 3 runs · 0% agree · Suggest'), `The row shows the rule in Suggest: ${view.rows()[0]}`);
+    assert(view.rows()[0].includes('A review is requested from you · 3 runs · 0% agree') && view.level('Review PRs that suggest level') === 'Suggest',
+      `The row shows the rule in Suggest: ${view.rows()[0]}`);
     await view.click('Edit Review PRs that suggest');
     const record = view.record();
     assert(record.length === 3 && record[0].startsWith('Daily limit acme/warehouse#4533') && record[1].startsWith('You changed it first acme/warehouse#4532')
       && record[2].startsWith('You did not take it acme/warehouse#4531'),
     `The box shows a skipped suggestion's reason, an edited one and one turned down: ${record.join(' | ')}`);
-    await view.click('Move down to Watch');
-    assert(view.dialog() === null && view.rows()[0].includes('· Watch'), `Move down closes the box and watches again: ${view.rows()[0]}`);
-    await view.click('Edit Review PRs that need me');
-    assert(!(view.dialog()?.textContent ?? '').includes('Move down to Watch'), 'A rule at Watch has nothing to move down');
-  }, [{ ...saved('rule-3', RULE.replace('need me', 'suggest')), mode: 'SUGGEST', runs: 3, edited: 1, disagreed: 1 }, saved('rule-1', RULE)]);
+    assert(!(view.dialog()?.textContent ?? '').includes('Move down'), 'The box no longer moves the rule; its level does');
+    await view.click('Cancel');
+    await view.pick('Review PRs that suggest level', 'Watch');
+    assert(view.level('Review PRs that suggest level') === 'Watch', `Watch moves it back down: ${view.rows()[0]}`);
+    // A rule still earning Suggest offers it greyed out, saying how far along it is.
+    const choices = await view.options('Review PRs that need me level');
+    assert(JSON.stringify(choices) === JSON.stringify([['Off', 'Paused: records nothing, does nothing', true], ['Watch', 'Only records what it would have done', true],
+      ['Suggest', 'After 10 answered runs, 80% agreeing · 0 of 10 so far', false], ['Act', 'Does it on its own; you confirm first', true]]),
+    `Each level says what it means, and Suggest waits on the record: ${JSON.stringify(choices)}`);
+  }, [{ ...saved('rule-3', RULE.replace('need me', 'suggest')), mode: 'SUGGEST', suggestable: true, runs: 3, edited: 1, disagreed: 1 }, saved('rule-1', RULE)]);
 
   await check('activates only the reviewed revision and returns edits to Watch', async view => {
-    assert(view.rows()[0].includes('· Watch'), 'A learned rule is not active');
-    await view.click('Activate Review PRs that need me');
+    assert(view.level('Review PRs that need me level') === 'Watch', 'A learned rule is not active');
+    await view.pick('Review PRs that need me level', 'Act');
     assert(view.dialog()?.querySelector('[aria-label="Authorization scope"]')?.textContent?.includes('acme/warehouse'), 'Activation presents its repository scope');
     assert(view.dialog()?.textContent?.includes('without another approval card'), 'Activation explains automatic authority');
     await view.click('Cancel');
-    assert(view.rows()[0].includes('· Watch'), 'Cancelling grants no authority');
-    await view.click('Activate Review PRs that need me');
+    assert(view.level('Review PRs that need me level') === 'Watch', 'Cancelling grants no authority');
+    await view.pick('Review PRs that need me level', 'Act');
     await view.click('Activate rule');
-    assert(view.dialog() === null && view.rows()[0].includes('· Act'), 'The explicit authorization activates the saved revision');
+    assert(view.dialog() === null && view.level('Review PRs that need me level') === 'Act', 'The explicit authorization activates the saved revision');
     await view.click('Edit Review PRs that need me');
     assert(view.dialog()?.textContent?.includes('Editing an active rule returns it to Watch'), 'Editing discloses that the authorization will stop');
     await view.type(`${RULE}\nCheck retry handling.`);
     await view.click('Save rule');
-    assert(view.rows()[0].includes('· Watch'), 'Changed instructions need fresh activation');
+    assert(view.level('Review PRs that need me level') === 'Watch', 'Changed instructions need fresh activation');
+    // Off is a pause, and coming back to Act from it asks again.
+    await view.pick('Review PRs that need me level', 'Off');
+    await view.pick('Review PRs that need me level', 'Act');
+    assert(view.dialog()?.querySelector('[aria-label="Authorization scope"]') !== null, 'Back from Off, Act shows what it may do again');
+    await view.click('Cancel');
+    assert(view.level('Review PRs that need me level') === 'Off', 'Cancelling keeps it off');
   }, [saved('rule-1', RULE)]);
 
   await check('opens the Activate dialog for the rule an Assistant card asks about, and lets the card ask again', async view => {
@@ -255,15 +292,15 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       assert(view.dialog()?.querySelector('[aria-label="Authorization scope"]')?.textContent?.includes('Review PRs that need me'),
         'The card opens the rule’s own Activate dialog');
       await view.click('Cancel');
-      assert(view.dialog() === null && window.location.hash === '#/settings/agents/rules' && view.rows()[0].includes('Suggest'),
+      assert(view.dialog() === null && window.location.hash === '#/settings/agents/rules' && view.level('Review PRs that need me level') === 'Suggest',
         `Cancelling grants nothing and drops the request: ${window.location.hash}`);
       window.location.hash = '#/settings/agents/rules?activate=rule-3';
       await settle();
       await view.click('Activate rule');
-      assert(view.dialog() === null && view.rows()[0].includes('· Act'), 'The explicit click activates the reviewed revision');
+      assert(view.dialog() === null && view.level('Review PRs that need me level') === 'Act', 'The explicit click activates the reviewed revision');
     }
     finally { window.location.hash = ''; }
-  }, [{ ...saved('rule-3', RULE), mode: 'SUGGEST' }]);
+  }, [{ ...saved('rule-3', RULE), mode: 'SUGGEST', suggestable: true }]);
 
   await check('shows an active rule’s skipped work with its reason and authorization', async view => {
     await view.click('Edit Review PRs that need me');
@@ -271,32 +308,37 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
   }, [{ ...saved('rule-4', RULE), mode: 'AUTO', version: 2, runs: 1 }]);
 
   await check('distinguishes a merge rule’s prose notes from enforced conditions', async view => {
-    await view.click('Activate Review PRs that need me');
+    await view.pick('Review PRs that need me level', 'Act');
     const scope = view.dialog()?.querySelector('[aria-label="Authorization scope"]')?.textContent ?? '';
     assert(scope.includes('Notes (not enforced)Only on Fridays.') && scope.includes('Conditions written in notes are not enforced.'),
       'Activation says the prose timing condition is not executable policy');
     await view.click('Cancel');
   }, [{ ...saved('rule-5', RULE), rule: { ...read(RULE), event: 'PULL_REQUEST_READY', action: 'MERGE', agreement: 'MERGED', body: 'Only on Fridays.' } }]);
 
-  await check('lists the built-in rules first, each with a switch that turns it off and on again', async view => {
+  await check('lists the built-in rules first, each with a drop-down that turns it off and on again', async view => {
     const rows = view.builtIns();
     assert(rows.length === 9 && rows[0].startsWith('Today’s picksEach morning') && rows[1].startsWith('Read what people ask') && rows[2].startsWith('Decide for me')
       && rows[3].startsWith('Pushes') && rows[4].startsWith('Quiet finishes')
-      && rows[5].includes('Prepare reviewsA review is requested from you · prepares a review, drafts only · Watch')
-      && rows[7].includes('Merge when readyYour pull request is approved and checks pass · merges it · Watch')
-      && rows[8].includes('Hand off choresYour pull request has failing checks or a conflict · hands the fix to its task · Watch'),
+      && rows[5].includes('Prepare reviewsA review is requested from you · prepares a review, drafts only')
+      && rows[7].includes('Merge when readyYour pull request is approved and checks pass · merges it')
+      && rows[8].includes('Hand off choresYour pull request has failing checks or a conflict · hands the fix to its task')
+      && ['Prepare reviews', 'Start on assigned issues', 'Merge when ready', 'Hand off chores'].every(name => view.level(`${name} level`) === 'Watch'),
     `The Assistant's own rules come first, then the rule files: ${rows.join(' | ')}`);
     assert(view.rows().length === 0, `Your own sections list none of them: ${view.rows().join(' | ')}`);
-    await view.click('Run Quiet finishes');
-    assert(assistant.saved.at(-1)?.quietFinishes === false && assistant.saved.at(-1)?.decideForMe === true && !view.switchOn('Run Quiet finishes'),
-      'Turning Quiet finishes off saves only that switch');
-    await view.click('Run Quiet finishes');
-    assert(assistant.saved.at(-1)?.quietFinishes === true && view.switchOn('Run Quiet finishes'), 'It turns on again');
-    await view.click('Run Decide for me');
+    // Each offers only the levels it can reach: an issue's task never acts, and a merge or a hand-off has nothing to prepare.
+    const names = async (label: string) => (await view.options(label)).map(([name]) => name).join('|');
+    assert(await names('Start on assigned issues level') === 'Off|Watch|Suggest' && await names('Merge when ready level') === 'Off|Watch|Act'
+      && await names('Hand off chores level') === 'Off|Watch|Act', 'Each rule offers the levels it can reach');
+    await view.pick('Run Quiet finishes', 'Off');
+    assert(assistant.saved.at(-1)?.quietFinishes === false && assistant.saved.at(-1)?.decideForMe === true && view.level('Run Quiet finishes') === 'Off',
+      'Turning Quiet finishes off saves only that setting');
+    await view.pick('Run Quiet finishes', 'On');
+    assert(assistant.saved.at(-1)?.quietFinishes === true && view.level('Run Quiet finishes') === 'On', 'It turns on again');
+    await view.pick('Run Decide for me', 'Off');
     assert(!view.builtIns().some(row => row.startsWith('Pushes')), 'Decide for me off hides its kinds');
-    await view.click('Run Prepare reviews');
-    assert(view.builtIns().find(row => row.startsWith('Prepare reviews'))?.includes('· Paused') === true, 'A built-in rule pauses like your own');
-    await view.click('Activate Hand off chores');
+    await view.pick('Prepare reviews level', 'Off');
+    assert(view.level('Prepare reviews level') === 'Off', 'A built-in rule turns off like your own');
+    await view.pick('Hand off chores level', 'Act');
     const scope = view.dialog()?.querySelector('[aria-label="Authorization scope"]')?.textContent ?? '';
     assert(scope.includes('Authorizes: Sends the fix to your pull request’s task') && scope.includes('The task still asks before it pushes'),
       `Activating the chore hand-off says what it sends and that pushes still ask: ${scope}`);

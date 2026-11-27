@@ -309,9 +309,11 @@
               did that work yourself.
             </p>
             <p>
-              ByteQuay comes with seven rules, listed first under
+              ByteQuay comes with eight rules, listed first under
               <strong>Built in</strong> in <strong>Settings → Agents →
-              Rules</strong>. Each has a switch that turns it off and on again:
+              Rules</strong>. A drop-down on each row turns it
+              <strong>On</strong> or <strong>Off</strong>, or, for a rule file,
+              picks its level:
             </p>
             <ul>
               <li>
@@ -343,7 +345,7 @@
                 <strong>Hand off chores</strong> also starts at
                 <strong>Watch</strong>: when checks fail or a conflict waits on
                 your own pull request, it records whether you pushed the fix.
-                Once you click <strong>Activate…</strong>, it sends the chore to
+                Once you choose <strong>Act</strong> and confirm, it sends the chore to
                 the pull request's task as <strong>Fix</strong> does; the task
                 still asks before it pushes, unless Decide for me allows pushes.
               </li>
@@ -426,14 +428,21 @@
               agree</strong>, and <strong>Edit</strong> lists each run. A run
               agrees when you review the pull request, start a task, update the
               branch, or open the backport in time. Records keep 30 days, and
-              changing the header starts a new one. The switch pauses a rule.
+              changing the header starts a new one. Its drop-down sets its
+              level: <strong>Off</strong> pauses it, <strong>Watch</strong> only
+              records, <strong>Suggest</strong> prepares the work for you to
+              check, and <strong>Act</strong> does it on its own once you confirm.
+              Each choice says what it means, and a rule offers only the levels it
+              can reach.
             </p>
             <p>
               When a rule’s record shows you agree with it (at least 10 answered
               runs, 80% agreeing), the Assistant asks whether to move it to
-              <strong>Suggest</strong>. Choose <strong>Move to Suggest</strong> or
-              <strong>Keep watching</strong>; nothing moves up by itself.
-              <strong>Move down to Watch</strong> in the rule’s box moves it back.
+              <strong>Suggest</strong>, and Suggest opens in its drop-down. Until
+              then Suggest is greyed out and says how far the record is, such as
+              <strong>4 of 10 so far</strong>. Choose <strong>Move to
+              Suggest</strong> or <strong>Keep watching</strong>; nothing moves up
+              by itself. Choosing <strong>Watch</strong> moves it back.
             </p>
             <p>
               In Suggest, a review rule reviews the pull request with its
@@ -454,7 +463,7 @@
               record never grants permission on its own.
             </p>
             <ol>
-              <li>Save and check a rule, then choose <strong>Activate…</strong> beside it.</li>
+              <li>Save and check a rule, then choose <strong>Act</strong> in its drop-down.</li>
               <li>
                 Review its event, repositories and other scope, instructions,
                 and the action it authorizes. For merge and permission rules,
@@ -468,8 +477,10 @@
                 records permission, not whether the work succeeded.
               </li>
               <li>
-                Pause a rule with its switch. Editing an active rule returns it
-                to <strong>Watch</strong>; review and activate the saved revision again.
+                Choose <strong>Off</strong> to pause a rule; choosing
+                <strong>Act</strong> again asks again. Editing an active rule
+                returns it to <strong>Watch</strong>; review and activate the saved
+                revision again.
               </li>
             </ol>
             <p>

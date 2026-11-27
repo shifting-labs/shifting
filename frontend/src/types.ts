@@ -1476,6 +1476,7 @@ export type AgentSkillDto = AgentSkillInput & {
 
 export type AgentRuleEvent = 'REVIEW_REQUESTED' | 'PULL_REQUEST_UPDATED' | 'ISSUE_ASSIGNED' | 'PULL_REQUEST_BEHIND' | 'PULL_REQUEST_MERGED' | 'PERMISSION_REQUESTED' | 'PULL_REQUEST_READY' | 'CHORE_WAITING';
 export type AgentRuleAction = 'REVIEW' | 'TASK' | 'REBASE' | 'BACKPORT' | 'ALLOW' | 'MERGE' | 'FIX';
+export type AgentRuleLevel = 'OFF' | 'WATCH' | 'SUGGEST';
 export type AgentRuleAgreement = 'REVIEWED' | 'STARTED_TASK' | 'UPDATED_BRANCH' | 'OPENED_BACKPORT' | 'ALLOWED' | 'MERGED';
 export type AgentRuleMode = 'OBSERVE' | 'SUGGEST' | 'AUTO';
 
@@ -1512,6 +1513,10 @@ export type AgentRuleDto = {
   disagreed: number;
   /** ByteQuay ships it: its text is fixed, and it can be paused but not removed. */
   builtIn: boolean;
+  /** The user may pick Suggest: the rule can suggest at all and, while it watches, its record earned it. */
+  suggestable: boolean;
+  /** Runs answered since it last moved down or was kept watching, which count toward Suggest. */
+  answeredSince: number;
 };
 
 export type AgentRuleVerdict = 'PENDING' | 'AGREED' | 'EDITED' | 'DISAGREED';
@@ -2526,14 +2531,14 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   checkAgentRule: (text: string) => Promise<AgentRuleDefinitionDto>;
   addAgentRule: (text: string) => Promise<AgentRuleDto[]>;
   updateAgentRule: (id: string, text: string) => Promise<AgentRuleDto[]>;
-  pauseAgentRule: (id: string, paused: boolean) => Promise<AgentRuleDto[]>;
+  /** Off, Watch or Suggest as the user picked it on the Rules page; Act is `activateAgentRule`. */
+  setAgentRuleLevel: (id: string, level: AgentRuleLevel) => Promise<AgentRuleDto[]>;
   removeAgentRule: (id: string) => Promise<AgentRuleDto[]>;
   /** The rule's runs since its record began, newest first. */
   getAgentRuleRuns: (id: string) => Promise<AgentRuleRunDto[]>;
   /** Moves a rule up to Suggest, which its record must allow, as the Assistant's card offers. */
   activateAgentRule: (id: string, version: number) => Promise<AgentRuleDto[]>;
   moveAgentRuleUp: (id: string) => Promise<AgentRuleDto[]>;
-  moveAgentRuleDown: (id: string) => Promise<AgentRuleDto[]>;
   keepAgentRuleObserving: (id: string) => Promise<AgentRuleDto[]>;
   /** Marks the work a suggestion did as not wanted, so its run disagrees. */
   dismissAgentRuleRun: (id: string, key: string) => Promise<AgentRuleDto[]>;

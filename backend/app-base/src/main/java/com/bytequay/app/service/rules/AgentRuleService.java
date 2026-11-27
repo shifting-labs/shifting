@@ -48,7 +48,7 @@ public class AgentRuleService
     // A rule may move up from Observe once the user answered this many of its runs and agreed with this share of them; a review rule in
     // Suggest is offered activation on the same counts of its suggestions, used as written.
     static final int MOVE_UP_RUNS = 10;
-    private static final int MOVE_UP_PERCENT = 80;
+    static final int MOVE_UP_PERCENT = 80;
 
     private final AppSettingsStore store;
     private final RuleRunStore runs;
@@ -161,10 +161,26 @@ public class AgentRuleService
                 .map(rule -> new RuleAuthorization(rule.id(), RuleText.parse(rule.text()).name(), rule.version())).findFirst();
     }
 
-    /** Moves a rule back to Observe; it is offered a move up again only once more of its runs are answered. */
-    public synchronized List<AgentRuleView> moveDown(String id)
+    /** A level the user picks on the Rules page; Act stays the Activate dialog's own click. */
+    public enum Level { OFF, WATCH, SUGGEST }
+
+    /**
+     * Sets the level the user picked. Off pauses the rule where it stands, so picking Act again asks again; Watch and Suggest also resume it.
+     * Leaving Suggest or Act for Watch restarts the count toward the next offer. Suggest is the user's to pick once the rule can suggest at all
+     * and, while it watches, once its record earns it.
+     */
+    public synchronized List<AgentRuleView> level(String id, Level level)
     {
-        return replace(id, rule -> new AgentRule(id, rule.text(), AgentRule.Mode.OBSERVE, rule.paused(), rule.recordSince(), Optional.of(clock.instant()), rule.version() + 1));
+        AgentRule current = rule(id);
+        return switch (level) {
+            case OFF -> replace(id, rule -> new AgentRule(id, rule.text(), rule.mode(), true, rule.recordSince(), rule.keptObserving(), rule.version() + 1));
+            case WATCH -> replace(id, rule -> new AgentRule(id, rule.text(), AgentRule.Mode.OBSERVE, false, rule.recordSince(),
+                    rule.mode() == AgentRule.Mode.OBSERVE ? rule.keptObserving() : Optional.of(clock.instant()), rule.version() + 1));
+            case SUGGEST -> {
+                checkArgument(AgentRuleView.of(current, record(current)).suggestable(), "That rule's record does not let it suggest yet");
+                yield replace(id, rule -> new AgentRule(id, rule.text(), AgentRule.Mode.SUGGEST, false, rule.recordSince(), rule.keptObserving(), rule.version() + 1));
+            }
+        };
     }
 
     /** Keeps a rule observing, or suggesting, for now; the Assistant asks again once more of its runs are answered. */
@@ -246,13 +262,7 @@ public class AgentRuleService
 
     private boolean movable(AgentRule rule)
     {
-        List<RuleRun> record = record(rule);
-        AgentRuleView view = AgentRuleView.of(rule, record);
-        long answeredSince = rule.keptObserving()
-                .map(at -> record.stream().filter(run -> run.authorization().isEmpty() && run.verdict() != RuleRun.Verdict.PENDING && run.occurredAt().isAfter(at)).count())
-                .orElse((long) view.answered());
-        return rule.mode() == AgentRule.Mode.OBSERVE && !rule.paused() && view.rule().suggests() && answeredSince >= MOVE_UP_RUNS
-                && view.answered() >= MOVE_UP_RUNS && view.agreed() * 100 >= MOVE_UP_PERCENT * view.answered();
+        return rule.mode() == AgentRule.Mode.OBSERVE && !rule.paused() && AgentRuleView.of(rule, record(rule)).suggestable();
     }
 
     private List<AgentRule> saved()

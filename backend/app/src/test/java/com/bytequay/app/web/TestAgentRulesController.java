@@ -107,9 +107,13 @@ class TestAgentRulesController
                 .andExpect(jsonPath("$[0].verdict").value("AGREED"));
         mvc.perform(get("/api/settings/agent-rules/missing/runs")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
 
-        mvc.perform(put("/api/settings/agent-rules/" + id + "/paused").contentType(MediaType.APPLICATION_JSON).content("{\"paused\":true}"))
+        mvc.perform(post("/api/settings/agent-rules/" + id + "/level").contentType(MediaType.APPLICATION_JSON).content("{\"level\":\"OFF\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].paused").value(true));
+                .andExpect(jsonPath("$[0].paused").value(true))
+                .andExpect(jsonPath("$[0].suggestable").value(false))
+                .andExpect(jsonPath("$[0].answeredSince").value(1));
+        mvc.perform(post("/api/settings/agent-rules/" + id + "/level").contentType(MediaType.APPLICATION_JSON).content("{\"level\":\"ACT\"}"))
+                .andExpect(status().isBadRequest());
         mvc.perform(put("/api/settings/agent-rules/" + id).contentType(MediaType.APPLICATION_JSON).content(body(RULE.replace("then nits", "then style"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].rule.body").value("Review it for correctness first, then style. Draft comments only."));
@@ -131,7 +135,8 @@ class TestAgentRulesController
                     .decide(RuleRun.Verdict.AGREED));
         }
         mvc.perform(post("/api/settings/agent-rules/" + id + "/move-up")).andExpect(status().isOk()).andExpect(jsonPath("$[0].mode").value("SUGGEST"));
-        mvc.perform(post("/api/settings/agent-rules/" + id + "/move-down")).andExpect(status().isOk()).andExpect(jsonPath("$[0].mode").value("OBSERVE"));
+        mvc.perform(post("/api/settings/agent-rules/" + id + "/level").contentType(MediaType.APPLICATION_JSON).content("{\"level\":\"WATCH\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].mode").value("OBSERVE"));
         mvc.perform(post("/api/settings/agent-rules/" + id + "/keep-observing")).andExpect(status().isOk()).andExpect(jsonPath("$[0].mode").value("OBSERVE"));
 
         runs.save(RuleRun.suggested(id, "pr:11:requested:0", "acme/warehouse#11", "Change 11", Instant.parse("2026-11-03T10:00:00Z")).started("review:review-1"));

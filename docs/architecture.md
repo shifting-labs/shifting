@@ -1359,7 +1359,11 @@ services. A rule revision is explicit prior authority; observation history never
 grants it. A review rule in Suggest whose suggestions since its last move or Not
 now reach 10 answered, 80% used as written, raises a passive question; its card
 only opens the rule's Activate dialog in Settings, where the user's click
-authorizes the revision shown. The approval boundary matches typed operations and exact hosts before
+authorizes the revision shown. The Rules page sets every level from one drop-down
+per rule, offering only the levels its action reaches: Off pauses the rule where it
+stands, Watch and Suggest resume it, and Act opens the Activate dialog, so a paused
+active rule asks again. While a rule watches, Suggest opens only once its record
+earns it; the rule's view reports that and the answered runs counting toward it. The approval boundary matches typed operations and exact hosts before
 publishing a pending request, and persists the resolution and rule attribution
 together. Generic shell text is insufficient to authorize a permission.
 

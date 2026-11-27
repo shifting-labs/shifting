@@ -506,14 +506,9 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
                 setRulesBusy(true);
                 return window.bridge.activateAgentRule(rule.id, rule.version).then(setRules).finally(() => setRulesBusy(false));
               }}
-              onPause={rule => {
+              onLevel={(rule, level) => {
                 setRulesBusy(true);
-                window.bridge.pauseAgentRule(rule.id, !rule.paused)
-                  .then(setRules).catch(report).finally(() => setRulesBusy(false));
-              }}
-              onMoveDown={rule => {
-                setRulesBusy(true);
-                window.bridge.moveAgentRuleDown(rule.id)
+                window.bridge.setAgentRuleLevel(rule.id, level)
                   .then(setRules).catch(report).finally(() => setRulesBusy(false));
               }}
               onRemove={rule => {

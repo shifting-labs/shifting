@@ -29,9 +29,12 @@ import static java.util.Objects.requireNonNull;
  * @param keptObserving when the user last kept it observing or moved it down
  * @param edited suggestions the user kept only after changing them
  * @param builtIn whether ByteQuay ships it, so its text is fixed and it can be paused but not removed
+ * @param suggestable whether the user may pick Suggest: the rule can suggest at all and, while it watches, its record earned it
+ * @param answeredSince the runs answered since it last moved down or was kept watching, which count toward that record
  */
 public record AgentRuleView(String id, String text, AgentRule.Mode mode, boolean paused, Instant recordSince, Optional<Instant> keptObserving, RuleDefinition rule,
-        int runs, int agreed, int edited, int disagreed, long version, boolean builtIn)
+        int runs, int agreed, int edited, int disagreed, long version, boolean builtIn,
+        boolean suggestable, int answeredSince)
 {
     public AgentRuleView
     {
@@ -46,10 +49,18 @@ public record AgentRuleView(String id, String text, AgentRule.Mode mode, boolean
     static AgentRuleView of(AgentRule saved, List<RuleRun> record)
     {
         List<RuleRun> observations = record.stream().filter(run -> run.authorization().isEmpty()).collect(toImmutableList());
-        return new AgentRuleView(saved.id(), saved.text(), saved.mode(), saved.paused(), saved.recordSince(), saved.keptObserving(),
-                RuleText.parse(saved.text()), observations.size(),
-                count(observations, RuleRun.Verdict.AGREED), count(observations, RuleRun.Verdict.EDITED), count(observations, RuleRun.Verdict.DISAGREED), saved.version(),
-                BuiltInRules.is(saved.id()));
+        RuleDefinition rule = RuleText.parse(saved.text());
+        int agreed = count(observations, RuleRun.Verdict.AGREED);
+        int answered = agreed + count(observations, RuleRun.Verdict.EDITED) + count(observations, RuleRun.Verdict.DISAGREED);
+        // Toward the next move up only what was answered since the rule last moved down or was kept watching counts.
+        int answeredSince = saved.keptObserving()
+                .map(at -> (int) observations.stream().filter(run -> run.verdict() != RuleRun.Verdict.PENDING && run.occurredAt().isAfter(at)).count())
+                .orElse(answered);
+        boolean earned = answeredSince >= AgentRuleService.MOVE_UP_RUNS && answered >= AgentRuleService.MOVE_UP_RUNS
+                && agreed * 100 >= AgentRuleService.MOVE_UP_PERCENT * answered;
+        return new AgentRuleView(saved.id(), saved.text(), saved.mode(), saved.paused(), saved.recordSince(), saved.keptObserving(), rule, observations.size(),
+                agreed, count(observations, RuleRun.Verdict.EDITED), count(observations, RuleRun.Verdict.DISAGREED), saved.version(), BuiltInRules.is(saved.id()),
+                rule.suggests() && (saved.mode() != AgentRule.Mode.OBSERVE || earned), answeredSince);
     }
 
     /** The runs the user answered, one way or another. */

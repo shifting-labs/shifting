@@ -234,11 +234,51 @@ class TestAgentRuleService
         assertThat(later.moveUp(id).getFirst().mode()).isEqualTo(AgentRule.Mode.SUGGEST);
         assertThat(later.movable()).isEmpty();
 
-        AgentRuleView down = service(SAVED.plusSeconds(7200)).moveDown(id).getFirst();
+        AgentRuleView down = service(SAVED.plusSeconds(7200)).level(id, AgentRuleService.Level.WATCH).getFirst();
         assertThat(down.mode()).isEqualTo(AgentRule.Mode.OBSERVE);
         assertThat(down.recordSince()).isEqualTo(SAVED);
         assertThat(down.keptObserving()).contains(SAVED.plusSeconds(7200));
         assertThat(later.movable()).isEmpty();
+    }
+
+    @Test
+    void theLevelTheUserPicksPausesResumesAndUnlocksSuggestOnlyOnceItsRecordEarnsIt()
+    {
+        AgentRuleService rules = service(SAVED);
+        String id = rules.add(STORAGE_REVIEW).getFirst().id();
+        AgentRuleView watching = rules.list().getFirst();
+        assertThat(watching.suggestable()).isFalse();
+        assertThatThrownBy(() -> rules.level(id, AgentRuleService.Level.SUGGEST)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("does not let it suggest yet");
+
+        // Off pauses it where it stands; Watch resumes it without restarting its count.
+        assertThat(rules.level(id, AgentRuleService.Level.OFF).getFirst()).satisfies(view -> {
+            assertThat(view.paused()).isTrue();
+            assertThat(view.mode()).isEqualTo(AgentRule.Mode.OBSERVE);
+        });
+        answer(id, 0, 4, AGREED);
+        assertThat(rules.list().getFirst().answeredSince()).isEqualTo(4);
+        assertThat(rules.level(id, AgentRuleService.Level.WATCH).getFirst()).satisfies(view -> {
+            assertThat(view.paused()).isFalse();
+            assertThat(view.keptObserving()).isEmpty();
+        });
+
+        // Ten answered, all agreeing: Suggest is the user's to pick, even while paused.
+        answer(id, 10, 6, AGREED);
+        rules.level(id, AgentRuleService.Level.OFF);
+        assertThat(rules.list().getFirst().suggestable()).isTrue();
+        assertThat(rules.level(id, AgentRuleService.Level.SUGGEST).getFirst()).satisfies(view -> {
+            assertThat(view.mode()).isEqualTo(AgentRule.Mode.SUGGEST);
+            assertThat(view.paused()).isFalse();
+        });
+
+        // Off on an active rule keeps it from acting; picking a level again resumes it only where it is picked.
+        AgentRuleView active = rules.activate(id, rules.list().getFirst().version()).getFirst();
+        AgentRuleView off = rules.level(id, AgentRuleService.Level.OFF).getFirst();
+        assertThat(off.mode()).isEqualTo(AgentRule.Mode.AUTO);
+        assertThat(rules.authorization(id, off.version())).isEmpty();
+        assertThat(rules.level(id, AgentRuleService.Level.SUGGEST).getFirst().mode()).isEqualTo(AgentRule.Mode.SUGGEST);
+        assertThat(active.mode()).isEqualTo(AgentRule.Mode.AUTO);
     }
 
     @Test

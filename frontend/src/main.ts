@@ -1602,14 +1602,14 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/settings/agent-rules`, jsonInit('POST', ruleBody(text))).then(parseAgentRules));
   ipcMain.handle('settings:agent-rules:update', (_event, id: string, text: unknown) =>
     backendJson(`${backendBase()}/api/settings/agent-rules/${encodeURIComponent(id)}`, jsonInit('PUT', ruleBody(text))).then(parseAgentRules));
-  ipcMain.handle('settings:agent-rules:pause', (_event, id: string, paused: unknown) =>
-    backendJson(`${backendBase()}/api/settings/agent-rules/${encodeURIComponent(id)}/paused`, jsonInit('PUT', { paused: paused === true }))
+  ipcMain.handle('settings:agent-rules:level', (_event, id: string, level: unknown) =>
+    backendJson(`${backendBase()}/api/settings/agent-rules/${encodeURIComponent(id)}/level`, jsonInit('POST', { level: String(level) }))
       .then(parseAgentRules));
   ipcMain.handle('settings:agent-rules:remove', (_event, id: string) =>
     backendJson(`${backendBase()}/api/settings/agent-rules/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(parseAgentRules));
   ipcMain.handle('settings:agent-rules:runs', (_event, id: string) =>
     backendJson(`${backendBase()}/api/settings/agent-rules/${encodeURIComponent(id)}/runs`).then(parseAgentRuleRuns));
-  for (const step of ['move-up', 'move-down', 'keep-observing'] as const) {
+  for (const step of ['move-up', 'keep-observing'] as const) {
     ipcMain.handle(`settings:agent-rules:${step}`, (_event, id: string) =>
       backendJson(`${backendBase()}/api/settings/agent-rules/${encodeURIComponent(id)}/${step}`, { method: 'POST' }).then(parseAgentRules));
   }

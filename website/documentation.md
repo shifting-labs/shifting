@@ -989,8 +989,9 @@ A rule names something that happens, such as a review requested from you, and
 the work ByteQuay could do then. A new rule only watches: it records what it
 would have done, and whether you then did that work yourself.
 
-ByteQuay comes with seven rules, listed first under **Built in** in **Settings →
-Agents → Rules**. Each has a switch that turns it off and on again:
+ByteQuay comes with eight rules, listed first under **Built in** in **Settings →
+Agents → Rules**. A drop-down on each row turns it **On** or **Off**, or, for a
+rule file, picks its level:
 
 - **Today's picks** picks a few things to do first each morning. Off, Today
   lists only what waits on you.
@@ -1005,7 +1006,7 @@ Agents → Rules**. Each has a switch that turns it off and on again:
   their record earns a move up, as your own rules do.
 - **Hand off chores** also starts at **Watch**: when checks fail or a conflict
   waits on your own pull request, it records whether you pushed the fix. Once
-  you click **Activate…**, it sends the chore to the pull request's task as
+  you choose **Act** and confirm, it sends the chore to the pull request's task as
   **Fix** does; the task still asks before it pushes, unless Decide for me
   allows pushes.
 
@@ -1060,12 +1061,16 @@ you want, then choose **Save rule** or **Not now**. A saved rule starts at
 A rule’s row shows its record, such as **12 runs · 83% agree**, and **Edit**
 lists each run. A run agrees when you review the pull request, start a task,
 update the branch, or open the backport in time. Records keep 30 days, and
-changing the header starts a new one. The switch pauses a rule.
+changing the header starts a new one. Its drop-down sets its level: **Off**
+pauses it, **Watch** only records, **Suggest** prepares the work for you to
+check, and **Act** does it on its own once you confirm. Each choice says what it
+means, and a rule offers only the levels it can reach.
 
 When a rule’s record shows you agree with it (at least 10 answered runs, 80%
-agreeing), the Assistant asks whether to move it to **Suggest**. Choose **Move
-to Suggest** or **Keep watching**; nothing moves up by itself. **Move down to
-Watch** in the rule’s box moves it back.
+agreeing), the Assistant asks whether to move it to **Suggest**, and Suggest
+opens in its drop-down. Until then Suggest is greyed out and says how far the
+record is, such as **4 of 10 so far**. Choose **Move to Suggest** or **Keep
+watching**; nothing moves up by itself. Choosing **Watch** moves it back.
 
 In Suggest, a review rule reviews the pull request with its instructions as the
 focus and keeps the findings as drafts, and an issue rule starts a task that
@@ -1086,7 +1091,7 @@ When a review rule in Suggest has 10 answered suggestions and you used at least
 activate** opens the rule's Activate dialog in Settings; nothing changes until
 you choose **Activate rule** there. **Not now** asks again after 10 more.
 
-1. Save and check a rule, then choose **Activate…** beside it.
+1. Save and check a rule, then choose **Act** in its drop-down.
 2. Review its event, repositories and other scope, instructions, and the action
    it authorizes. For merge and permission rules, prose notes add no enforced
    conditions. Choose **Activate rule** to authorize that saved revision.
@@ -1094,8 +1099,9 @@ you choose **Activate rule** there. **Not now** asks again after 10 more.
    rule; expand its receipt to inspect each action. A summary such as **Allowed
    3 requests under Build access** records permission, not whether the work
    succeeded.
-4. Pause a rule with its switch. Editing an active rule returns it to
-   **Watch**; review and activate the saved revision again.
+4. Choose **Off** to pause a rule; choosing **Act** again asks again. Editing an
+   active rule returns it to **Watch**; review and activate the saved revision
+   again.
 
 Active review rules prepare findings without posting them. A
 `pull-request-ready` rule with `does: merge` can merge your own approved PR

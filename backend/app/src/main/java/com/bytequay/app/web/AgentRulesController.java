@@ -74,10 +74,11 @@ public class AgentRulesController
         return rules.update(id, request.text());
     }
 
-    @PutMapping("/{id}/paused")
-    public List<AgentRuleView> pause(@PathVariable String id, @RequestBody PauseRequest request)
+    /** Off, Watch or Suggest as the user picked it; Act is {@code activate}. */
+    @PostMapping("/{id}/level")
+    public List<AgentRuleView> level(@PathVariable String id, @RequestBody LevelRequest request)
     {
-        return rules.pause(id, request.paused());
+        return rules.level(id, request.level());
     }
 
     @DeleteMapping("/{id}")
@@ -96,12 +97,6 @@ public class AgentRulesController
     public List<AgentRuleView> moveUp(@PathVariable String id)
     {
         return rules.moveUp(id);
-    }
-
-    @PostMapping("/{id}/move-down")
-    public List<AgentRuleView> moveDown(@PathVariable String id)
-    {
-        return rules.moveDown(id);
     }
 
     @PostMapping("/{id}/keep-observing")
@@ -125,7 +120,13 @@ public class AgentRulesController
         }
     }
 
-    public record PauseRequest(boolean paused) {}
+    public record LevelRequest(@JsonProperty(required = true) AgentRuleService.Level level)
+    {
+        public LevelRequest
+        {
+            requireNonNull(level, "level is null");
+        }
+    }
 
     public record ActivateRequest(@JsonProperty(required = true) long version)
     {

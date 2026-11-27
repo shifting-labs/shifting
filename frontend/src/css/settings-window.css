@@ -560,6 +560,14 @@
 .setw-menu-item:disabled { color: light-dark(#b6b6bb, var(--dark-disabled)); cursor: default; background: transparent; }
 .setw-menu-item:disabled:hover { background: transparent; }
 
+.setw-menu-desc {
+  display: block;
+  margin-top: 1px;
+  color: light-dark(#6e6e73, var(--dark-muted));
+  font-size: 11.5px;
+  white-space: normal;
+}
+
 .setw-menu-note {
   font-size: 11px;
   color: light-dark(#a1a1a6, var(--dark-dim));
