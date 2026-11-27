@@ -1,0 +1,210 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { flushSync } from 'react-dom';
+import { createFixtureRoot } from '../../fixtures/reactFixture';
+import '../../index.css';
+import AppSidebar from '../../AppSidebar';
+import HomePage from '../HomePage';
+import type { RunningTask } from '../../agents/runningTaskModel';
+import type { DigestRequest, ResultDigest } from '../../assistant/results';
+import type { AppNotice } from '../../notices/contracts';
+import type { AgendaDto, AgendaItemDto, AgendaTargetDto, EventReadDto, WaitingDto, WorkspaceDto } from '../../types';
+
+// The website's Home animation. Up front brings what waits on the user one card at a time, people first: a reply to send, an agent's
+// question and the user's own approved change. Each click waits five seconds with Undo, then runs. Once nothing waits, Today offers
+// the day's next pick, and starting it puts its task under the composer.
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+const WS = 'ws1';
+const REPO = 'example/harbor';
+const WORKSPACE = {
+  id: WS, name: REPO, selectedOwner: 'example', selectedRepo: 'harbor', monitoredOwner: 'example', monitoredRepo: 'harbor',
+  hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' }, localRepositoryPath: '/managed/ws1/harbor',
+  topology: 'DIRECT',
+} as unknown as WorkspaceDto;
+const target =(kind: AgendaTargetDto['kind'], extra: Partial<AgendaTargetDto>): AgendaTargetDto =>
+  ({ kind, workspaceId: WS, repo: null, number: null, id: null, connectionId: null, cloudId: null, ...extra });
+const pull = (number: number) => target('PULL', { repo: REPO, number });
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const pick = (fields: Pick<AgendaItemDto, 'ref' | 'reason' | 'action' | 'title' | 'why' | 'target'> & Partial<AgendaItemDto>): AgendaItemDto => ({
+  at: null, workspaceId: WS, where: null, area: null, size: null, upNextOf: null, explore: null, status: 'open', byYou: false, doneText: null, doneAt: null,
+  finish: null, ...fields,
+});
+
+/** sam's question in a mention, with the reply its read drafted. */
+const MENTION: WaitingDto = { group: 'people', checks: 'passing', fixable: false, chore: false, item: pick({ ref: `pr:${REPO}#61`, reason: 'asked',
+  action: 'reply', title: 'Cache tag lookups per connection', why: 'sam mentioned you', at: ago(26 * 60), target: pull(61) }) };
+const MENTION_READ: EventReadDto = { subject: MENTION.item.ref, newest: ago(26 * 60), at: ago(26 * 60 - 1), needsYou: true,
+  happening: 'sam asks whether the cache should be per connection.', why: 'sam asks you which way the cache should go.',
+  actions: [{ kind: 'REPLY', text: 'Per connection: a shared cache would leak tags across tenants.', thread: null }, { kind: 'OPEN', text: null, thread: null }] };
+/** The user's own change, approved with its checks passing. */
+const MERGE: WaitingDto = { group: 'work', checks: 'passing', fixable: false, chore: true, item: pick({ ref: `pr:${REPO}#55`, reason: 'unfinished',
+  action: 'merge', title: 'Keep sessions signed in', why: 'Approved, and checks pass', at: ago(3 * 60), target: pull(55) }) };
+/** An agent's question, which its task waits on. */
+const QUESTION: AppNotice = { delivery: 'INTERRUPT', deliveryReason: 'A decision needs your attention.', report: null, id: 'question:turn-retry',
+  kind: 'QUESTION', taskId: 'task-retry', workspaceId: WS, turnId: 'turn-retry', reviewId: null, title: 'Rename the retry setting',
+  pullRequest: `${REPO}#58`, pullRequestTitle: null, changes: null, message: 'Keep max_retries working for one more release?', repository: REPO,
+  laneId: 'claude', occurredAt: ago(12) };
+const KEEP = 'Keep it for one more release';
+const DIGEST: ResultDigest = { noticeId: QUESTION.id, host: 'GitHub', pull: null, review: null, report: null, options: [KEEP, 'Remove it'] };
+const START = pick({ ref: 'work:w7', reason: 'unfinished', action: 'start', title: 'Paginate the audit log export', why: 'Next in Audit log',
+  where: 'Audit log · 2/5', target: target('WORK', { id: 'w7' }) });
+const REVIEW = pick({ ref: `pr:${REPO}#64`, reason: 'asked', action: 'review', title: 'Add a metadata cache', why: 'riley asked for your review',
+  at: ago(2 * 24 * 60), target: pull(64), size: 'M' });
+// The approved change as the merge reads it again before merging.
+const DETAIL = { state: 'open', draft: false, viewerCanWrite: true, headSha: 'c0ffee1', baseRef: 'main', mergeableState: 'clean', checkRuns: [],
+  recentActivity: [] };
+
+const task = (id: string, title: string, status: RunningTask['status'], minutes: number, pullRequestNumber: number | null = null): RunningTask =>
+  ({ id, workspaceId: WS, title, repository: REPO, kind: 'TASK', targetId: id, status, startedAt: ago(minutes), expiresAt: null, pullRequestNumber, branch: null });
+
+// The agent's question arrives once the queue is on screen, so the person's ask stays first.
+let notices: AppNotice[] = [];
+let running: RunningTask[] = [task('task-webhook', 'Add retry backoff to the webhook client', 'RUNNING', 6),
+  task('task-retry', 'Rename the retry setting', 'WAITING', 18, 58)];
+let agenda: AgendaDto = { day: new Date().toLocaleDateString('en-CA'), generatedAt: ago(60), calendar: null, stepUp: null, lesson: null, lessons: {},
+  stories: {}, reads: { [MENTION.item.ref]: MENTION_READ }, items: [START, REVIEW], waiting: [MENTION, MERGE] };
+const without = (ref: string) => { agenda = { ...agenda, waiting: agenda.waiting?.filter(each => each.item.ref !== ref) }; };
+const sent: string[] = [];
+
+window.bridge = new Proxy({
+  getUserProfile: async () => null,
+  getVoiceSettings: async () => ({ enabled: true, spoken: null, written: null }),
+  listWorkspaces: async () => [WORKSPACE],
+  fetchWorkspaceIssueAttention: async () => ({ snapshot: null, etag: null }),
+  listAssistantConversations: async () => [],
+  getAgendaToday: async () => agenda,
+  readNoticeDigests: async (requests: DigestRequest[]) => requests.filter(request => request.noticeId === QUESTION.id).map(() => DIGEST),
+  listRunningTasks: async () => running,
+  homeDecisions: async () => [],
+  recordHomeDecision: async () => {},
+  assistantFinished: async () => [],
+  commentPr: async (_repo: string, _number: number, text: string) => { sent.push(text); return {}; },
+  gotItPick: async (ref: string) => without(ref),
+  // The task takes the answer and works on; the app then drops its question.
+  sendWordsToTask: async (taskId: string, text: string) => {
+    sent.push(text);
+    notices = notices.filter(each => each.taskId !== taskId);
+    running = running.map(each => each.id === taskId ? { ...each, status: 'RUNNING' } : each);
+    render();
+    return { queued: false };
+  },
+  findStoredPullRequest: async () => ({ id: 'pr-55' }),
+  refreshPullRequestDetailByRef: async () => {},
+  fetchPullRequestDetailByRef: async () => DETAIL,
+  fetchMergeMode: async () => ({ mergeQueue: false }),
+  mergePr: async () => { sent.push('merge'); without(MERGE.item.ref); },
+  startAgendaItem: async (ref: string) => {
+    sent.push(ref);
+    agenda = { ...agenda, items: agenda.items.map(each => each.ref === ref ? { ...each, running: 'task-audit' } : each) };
+    running = [task('task-audit', START.title, 'RUNNING', 0), ...running];
+    // The running list reads again on focus, as when the window comes back.
+    window.setTimeout(() => window.dispatchEvent(new Event('focus')), 0);
+  },
+}, {
+  // Home reads more than the movie needs; the rest answers empty.
+  get: (target, name: string) => (target as Record<string, unknown>)[name]
+    ?? (name.startsWith('on') ? () => () => {} : /^(list|fetch)/.test(name) ? async () => [] : async () => null),
+}) as unknown as typeof window.bridge;
+
+const { host, root } = createFixtureRoot();
+
+function render() {
+  flushSync(() => root.render(
+    <div className="browser-workspace is-web-rail-hidden">
+      <div className="app-surfaces">
+        <div className="app-shell">
+          <AppSidebar page="home" onNavigate={() => {}} canGoBack={false} canGoForward={false} onBack={() => {}} onForward={() => {}} workspace={null}
+            workspaceTab="tasks" onWorkspaceTab={() => {}} browserRailVisible={false} onToggleBrowserRail={() => {}} />
+          <main className="app-content">
+            <HomePage assistantChat notices={notices} onSelectRepo={() => {}} onOpenWorkspace={() => {}} />
+          </main>
+        </div>
+      </div>
+    </div>,
+  ));
+}
+
+// A render that throws leaves Home empty; its error goes into the failure message.
+const errors: string[] = [];
+window.addEventListener('error', event => errors.push(event.message));
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const until = async (done: () => boolean, what: string) => {
+  for (const started = Date.now(); !done(); await wait(20)) {
+    assert(Date.now() - started < 9000, `${what}: ${host.querySelector('.home-main')?.textContent?.slice(0, 1500)} ${errors.join(' | ')}`);
+  }
+};
+const shown = () => host.querySelector('.upfront__body')?.textContent ?? '';
+const upNext = () => host.querySelector('.upfront-next__title')?.textContent ?? null;
+const click = (label: string) => {
+  const found = [...host.querySelectorAll<HTMLButtonElement>('.upfront__body button')].find(each => each.textContent?.startsWith(label));
+  assert(found !== undefined, `Up front offers ${label}: ${shown()}`);
+  found.click();
+};
+
+/** One click on the card on screen: its hold counts down in real seconds with Undo, then it runs and the window moves on. */
+async function* act(label: string, after: () => boolean, what: string): AsyncGenerator<number> {
+  const before = sent.length;
+  click(label);
+  await until(() => shown().includes('acts in 5s'), `${label} waits with Undo`);
+  yield 1000;
+  await until(() => shown().includes('acts in 2s'), `${label} counts down`);
+  yield 700;
+  await until(() => sent.length > before, `${label} runs once its hold ends`);
+  await until(after, what);
+  await wait(300);
+}
+
+async function* home(): AsyncGenerator<number> {
+  document.body.style.margin = '0';
+  render();
+  await until(() => shown().includes(MENTION.item.title) && shown().includes('leak tags'), 'Decide shows sam’s question first, with the drafted reply');
+  notices = [QUESTION];
+  render();
+  await until(() => upNext() === QUESTION.message, 'The agent’s question waits behind the person');
+  await wait(400);
+  yield 2800;
+
+  yield* act('Send reply', () => upNext() === MERGE.item.title, 'The agent’s question comes next, the user’s own change after it');
+  assert(sent[0] === MENTION_READ.actions[0].text, `The drafted reply is what was sent: ${sent[0]}`);
+  yield 2400;
+
+  yield* act(KEEP, () => upNext() === null && shown().includes(MERGE.item.why), 'The user’s own approved change comes last');
+  assert(sent[1] === KEEP, `The task gets the chosen answer: ${sent[1]}`);
+  yield 2200;
+
+  yield* act('Merge', () => shown().includes('Merged'), 'The merge says it is done');
+  assert(sent[2] === 'merge', `The change merged: ${sent.join(', ')}`);
+  yield 1800;
+  host.querySelector<HTMLButtonElement>('.upfront__tab.is-today')?.click();
+  await until(() => shown().includes(START.why), 'With nothing left to decide, Today offers the next pick');
+  await wait(300);
+  yield 2400;
+
+  yield* act('Start', () => host.querySelector('.task-pills')?.textContent?.includes(START.title) === true, 'The started work runs under the composer');
+  assert(sent[3] === START.ref, `Start started the pick: ${sent.join(', ')}`);
+  yield 3200;
+}
+
+let movie: AsyncGenerator<number> | null = null;
+
+/** Draws the next frame of the story and returns how long it holds, or null after the last one. */
+export async function next(): Promise<number | null> {
+  movie ??= home();
+  const frame = await movie.next();
+  return frame.done === true ? null : frame.value;
+}

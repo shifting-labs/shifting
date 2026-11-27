@@ -16,8 +16,9 @@ release-notes link also offers the ZIP. Verify the resolver with
 `node --test scripts/website-download.test.mjs` from the repository root.
 
 The landing page stays short: a headline with one line, one app screenshot,
-the Assistant's band with its loop and four steps, three feature rows led by
-Today, and link cards, each with a sentence or less. Framed bands separate the sections, feature rows alternate
+the Assistant's band with its loop, four steps, and links to its guide and the
+design paper, three feature rows led by Today, and link cards,
+each with a sentence or less. Framed bands separate the sections, feature rows alternate
 sides, and screenshots sit on flat gray panels. Put details in the guides, not
 on the landing page.
 
@@ -79,44 +80,48 @@ The `dist/assets/app-*.jpg` images show development tasks, PR review,
 cherry-pick, the Assistant, Today, Epics, private review discussions, and link
 previews using the app's actual React components and dark palette. Most are
 captured at 2880 × 1800, rendering a 1440 × 900 workspace at 2× scale. The
-landing page shows development, the Assistant, Today, review, and private
-discussion.
+landing page shows development, the Assistant on Home, Today, review, and
+private discussion.
 
-`app-assistant.jpg` and `app-today.jpg` come from the browser tests' screenshot
-modes, cropped from the dark captures: from `frontend/`, run
+`app-assistant.jpg` comes from the Assistant browser test's screenshot mode,
+cropped from the dark capture: from `frontend/`, run
 `src/assistant/assistantBrowser.test.ts` with
-`SHIFTING_ASSISTANT_SCREENSHOTS=<folder>` or `src/home/todayBrowser.test.ts`
-with `SHIFTING_TODAY_SCREENSHOTS=<folder>` through `npx vitest run`.
-`app-assistant.jpg` is the floating panel in `assistant-dark.png`, with 40
-pixels of the page around it. Leave out views whose sample text names a real
-repository.
+`SHIFTING_ASSISTANT_SCREENSHOTS=<folder>` through `npx vitest run`. It is the
+floating panel in `assistant-dark.png`, with 40 pixels of the page around it.
+Leave out views whose sample text names a real repository.
 
 `app-dictation.gif` and its reduced-motion still `app-dictation.jpg` come from
 the `start` story of `src/assistant/dictationMovieBrowser.test.ts`: from
 `frontend/`, run it with `SHIFTING_DICTATION_FRAMES=<folder>` through
 `npx vitest run`. It writes each dark 2× frame as a PNG, plus `holds.json` with
-each frame's hold in milliseconds. Encode the frames in order at 1100 × 700
-with one 256-color palette per frame and no dithering, for example with
-Pillow's fast octree quantizer; one shared palette turns the window buttons and
-running spinner gray. Both stories talk hands-free with no pointer, as the
+each frame's hold in milliseconds. Encode the frames in order at 1100 × 700,
+halving each frame, with one 256-color palette per frame, no dithering, and
+unused colors dropped, for example with Pillow's `reduce(2)`, fast octree
+quantizer, and `optimize`; one shared palette turns the window buttons and
+running spinner gray. The story talks hands-free with no pointer, as the
 default Voice setting does: once the words stop, the strip counts down in real
 seconds and the words send themselves. The still is `frame-08.png`, where the
 strip shows the words as heard and the countdown starting.
 
-`app-one-agent.webp` and its reduced-motion still `app-one-agent.jpg` show the
-Assistant's band loop. They come from the same test's `agent` story: run it with
-`SHIFTING_AGENT_MOVIE_FRAMES=<folder>`. The story asks out loud for a task. Its
-result then returns to the same conversation, and one more sentence acts on the
-pull request. Encode its frames in order as an animated WebP at their full
-2200 × 1400 size, with each frame's hold and quality 70, for example Pillow's
-`save_all` with `duration` and `method=6`. The still is the last frame as a
-JPEG.
+`app-home.webp` and its reduced-motion still `app-home.jpg` show the
+Assistant's band loop on Home. They come from
+`src/home/homeMovieBrowser.test.ts`: from `frontend/`, run it with
+`SHIFTING_HOME_MOVIE_FRAMES=<folder>` through `npx vitest run`. Up front's
+Decide sends a drafted reply, answers an agent's question, and merges the
+user's approved pull request, one card at a time and each after its five
+seconds with Undo; Today then offers the next pick, and Start puts its task
+under the message box. Encode the frames in order as an animated WebP at their
+full 2200 × 1400 size, with each frame's hold and quality 70, for example
+Pillow's `save_all` with `duration` and `method=6`. The still is the first
+frame as a JPEG. `app-today.jpg` is `frame-10.png`, where Today offers its
+pick, cropped to Home's column at 1640 × 1400 from x = 540.
 
 Capture through an isolated browser fixture with sample bridge data, blocked
 external images and connections, and no live provider or backend. Development
 uses `AgentTaskScreen` with WorkBench Changes; review uses `AgentReviewTab`;
 cherry-pick uses its confirmation view; the Assistant uses `AssistantPanel`
-with anonymous conversation, receipt, and waiting-card fixtures; Epics use
+with anonymous conversation, receipt, and waiting-card fixtures; Home uses
+`HomePage` beside `AppSidebar` with queue, question, and pick fixtures; Epics use
 `WorkspaceIssuesScreen` in its zoom overlay with `openOnWork`, over Workspace
 home. Keep the zoom controls and workspace backdrop visible in Epic captures.
 The focused review-discussion image uses `ReviewThreadCard`,

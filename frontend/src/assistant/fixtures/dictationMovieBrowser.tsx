@@ -25,8 +25,8 @@ import type { AppNotice } from '../../notices/contracts';
 import type { DigestRequest, ResultDigest } from '../results';
 import type { AgendaTargetDto, AssistantItemDto, AssistantViewDto, ModelOptionDto, WorkspaceDto } from '../../types';
 
-// The website's spoken Assistant animations. In `start` the user talks to the Assistant to start a task, then asks it to open the running
-// task; in `agent` one conversation carries a task from the ask to its result and the next step on its pull request.
+// The Assistant spoken to. In `start`, the website's dictation animation, the user talks to the Assistant to start a task, then asks it
+// to open the running task; in `agent` one conversation carries a task from the ask to its result and the next step on its pull request.
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);

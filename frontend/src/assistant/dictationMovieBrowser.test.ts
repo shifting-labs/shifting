@@ -48,5 +48,5 @@ it('talks to the Assistant to start a task, then asks it to open the running tas
 }, deadline(60_000));
 
 it('carries a task in one conversation from the ask to its result and the next step on its pull request', async () => {
-  expect(await play('agent', process.env.SHIFTING_AGENT_MOVIE_FRAMES)).toHaveLength(25);
+  expect(await play('agent', undefined)).toHaveLength(25);
 }, deadline(60_000));
