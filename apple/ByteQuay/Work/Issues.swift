@@ -98,7 +98,7 @@ struct IssueList: View {
             .accessibilityIdentifier("issueRow.faces\(IssueRow.faces(item))")
           }
           if hosted, search.hasMore || search.loadingMore {
-            Spinner(size: 18).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity, minHeight: 64)
+            Spinner(size: 18, color: BQ.fg2).frame(maxWidth: .infinity, minHeight: 64)
               .task(id: search.rows.count) { await search.loadMore() }
           }
         }

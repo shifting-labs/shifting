@@ -253,7 +253,7 @@ struct ItemSuggestions: View {
         note(failed.text)
       } else {
         HStack(spacing: 8) {
-          Spinner(size: 14)
+          Spinner(size: 14, color: BQ.fg2)
           Text("Searching…")
         }
         .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)

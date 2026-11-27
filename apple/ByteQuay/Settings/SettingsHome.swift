@@ -346,7 +346,7 @@ struct PairPage: View {
           }
           if sync.isPairing || sync.isDiscoveringMacs {
             HStack(spacing: 8) {
-              Spinner(size: 16)
+              Spinner(size: 16, color: BQ.fg2)
               Text(sync.isPairing ? "Pairing…" : "Finding your Macs…")
             }
             .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
@@ -482,7 +482,7 @@ private struct AccountPage: View {
                   DesignIcon(mac.icon, size: 18).foregroundStyle(mac.color).frame(width: 30, height: 30).background(BQ.raised, in: RoundedRectangle(cornerRadius: 8))
                   Text("Use \(mac.name)'s sign-in").bqFont(17, 22).foregroundStyle(BQ.brandText).frame(maxWidth: .infinity, alignment: .leading)
                   if asking == mac.id {
-                    Spinner(size: 16)
+                    Spinner(size: 16, color: .primary)
                   }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52).contentShape(Rectangle()).rowSeparator()
@@ -511,7 +511,7 @@ private struct AccountPage: View {
         Button { Task { await signIn() } } label: {
           HStack(spacing: 8) {
             if checking {
-              Spinner(size: 16)
+              Spinner(size: 16, color: token.isEmpty ? BQ.fg3 : .white)
             }
             Text(checking ? "Checking…" : "Sign in")
           }
@@ -740,7 +740,7 @@ struct RequestsPage: View {
             HStack(spacing: 10) {
               Group {
                 if line.spinning {
-                  Spinner(size: 15, icon: line.icon)
+                  Spinner(size: 15, icon: line.icon, color: line.tone.foreground)
                 } else {
                   DesignIcon(line.icon, size: 15)
                 }

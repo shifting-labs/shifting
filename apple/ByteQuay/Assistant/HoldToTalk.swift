@@ -326,7 +326,7 @@ struct TalkPanel: View {
         .bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(cancel ? BQ.bad : BQ.fg2)
       case .transcribing:
         HStack(spacing: 8) {
-          Spinner(size: 16)
+          Spinner(size: 16, color: BQ.fg2)
           Text("Transcribing")
         }
         .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2).frame(minHeight: 30)

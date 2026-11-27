@@ -99,7 +99,7 @@ struct PatchView: View {
               .frame(maxWidth: .infinity).padding(.top, 60).padding(.horizontal, 24)
             } else {
               HStack(spacing: 8) {
-                Spinner(size: 16)
+                Spinner(size: 16, color: BQ.fg2)
                 Text("Loading the diff")
               }
               .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity).padding(.top, 60)

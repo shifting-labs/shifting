@@ -57,7 +57,7 @@ struct RunningRow: View {
   var body: some View {
     Button(action: open) {
       HStack(spacing: 10) {
-        Pulse(size: 16).foregroundStyle(Hue.amber.color)
+        Pulse(size: 16, color: Hue.amber.color)
           .frame(width: 30, height: 30).background(BQ.color(0xF2E6C6, 0x544A30), in: RoundedRectangle(cornerRadius: 9))
         VStack(alignment: .leading, spacing: 0) {
           Text(row.row.title).bqFont(15.5, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1).truncationMode(.tail)
@@ -100,16 +100,12 @@ private struct Slider: View {
   let still: Bool
 
   var body: some View {
-    GeometryReader { box in
+    Group {
       if still {
-        Rectangle().fill(Hue.amber.color.opacity(0.35)).frame(height: 2)
+        Rectangle().fill(Hue.amber.color.opacity(0.35))
       } else {
-        TimelineView(.animation) { context in
-          let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8) / 1.8
-          let eased = 0.5 - cos(phase * .pi * 2) / 2
-          Rectangle().fill(Hue.amber.color).frame(width: box.size.width * 0.35, height: 2)
-            .offset(x: box.size.width * 0.35 * (-1.1 + 4 * eased))
-        }
+        // Core Animation slides it: a per-frame clock here laid all of Home out again on every frame a task ran.
+        LayerLoop(kind: .slide, color: Hue.amber.color)
       }
     }
     .frame(height: 2)

@@ -103,7 +103,7 @@ struct ItemSheet: View {
             if state?.isUnavailable == true {
               Text(state?.message ?? String(localized: "Its Mac couldn’t show this item.")).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
             } else {
-              Spinner(size: 18).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity)
+              Spinner(size: 18, color: BQ.fg2).frame(maxWidth: .infinity)
             }
           }
         }

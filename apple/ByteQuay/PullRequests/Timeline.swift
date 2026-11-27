@@ -561,7 +561,7 @@ struct ThreadCard: View {
     } label: {
       Group {
         if sending {
-          Spinner(size: 16).foregroundStyle(BQ.fg2)
+          Spinner(size: 16, color: BQ.fg2)
         } else {
           DesignIcon(resolved ? "rotate-ccw" : "check", size: 19).foregroundStyle(BQ.fg)
         }

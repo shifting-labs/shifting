@@ -120,7 +120,7 @@ struct SyncNoticeRow: View {
         Text(reason).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
         if let action = look.action {
           if busy {
-            Spinner(size: 16).foregroundStyle(BQ.fg2).frame(minHeight: 36)
+            Spinner(size: 16, color: BQ.fg2).frame(minHeight: 36)
           } else {
             Button(action: act) {
               Text(action).bqFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.brandText)

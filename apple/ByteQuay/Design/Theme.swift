@@ -160,16 +160,16 @@ struct DesignIcon: View {
 struct Spinner: View {
   var size: CGFloat = 16
   var icon = "loader"
+  let color: Color
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var turning = false
+  @ScaledMetric private var scale: CGFloat = 1
 
   var body: some View {
-    // One repeating turn, which the renderer plays without running this view again each frame, as a clock would. It is scoped
-    // to the rotation, so a move the spinner's layout made while it appeared doesn't repeat with it and slide it forever.
-    DesignIcon(icon, size: size)
-      .animation(reduceMotion ? nil : .linear(duration: 0.9).repeatForever(autoreverses: false)) { icon in
-        icon.rotationEffect(.degrees(turning && !reduceMotion ? 360 : 0))
-      }
-      .onAppear { turning = true }
+    // Core Animation turns it, so no frame wakes the main thread or lays out the screen around it.
+    if reduceMotion {
+      DesignIcon(icon, size: size).foregroundStyle(color)
+    } else {
+      LayerLoop(kind: .turn(icon: icon), color: color).frame(width: size * min(scale, 1.6), height: size * min(scale, 1.6)).accessibilityHidden(true)
+    }
   }
 }

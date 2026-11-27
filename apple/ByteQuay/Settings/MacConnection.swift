@@ -114,7 +114,7 @@ struct MacConnection: View {
         Text(title).bqFont(17, 22).foregroundStyle(BQ.fg)
         HStack(spacing: 5) {
           if reconnecting {
-            Spinner(size: 13)
+            Spinner(size: 13, color: BQ.fg2)
           }
           Text(subtitle)
         }

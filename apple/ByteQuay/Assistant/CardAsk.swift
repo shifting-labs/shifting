@@ -28,7 +28,7 @@ struct AskPill: View {
     HStack(spacing: 8) {
       Group {
         if listening {
-          Pulse(size: 16)
+          Pulse(size: 16, color: BQ.brandText)
         } else {
           DesignIcon("sparkles", size: 15)
         }
@@ -231,7 +231,7 @@ struct ThreadList: View {
       }
       if replying {
         HStack(spacing: 8) {
-          Spinner(size: 14, icon: "loader-circle")
+          Spinner(size: 14, icon: "loader-circle", color: BQ.fg2)
           Text("\(answerer) is replying…")
         }
         .bqFont(14, 18, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.leading, 30).frame(minHeight: 22)

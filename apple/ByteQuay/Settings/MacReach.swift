@@ -126,7 +126,7 @@ struct TintTile: View {
   var body: some View {
     Group {
       if spinning {
-        Spinner(size: 17, icon: icon)
+        Spinner(size: 17, icon: icon, color: color)
       } else {
         DesignIcon(icon, size: 17)
       }

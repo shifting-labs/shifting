@@ -101,7 +101,7 @@ private struct UpdateLine: View {
 struct LoadingLine: View {
   var body: some View {
     HStack(spacing: 8) {
-      Spinner(size: 16)
+      Spinner(size: 16, color: BQ.fg2)
       Text("Loading")
     }
     .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)

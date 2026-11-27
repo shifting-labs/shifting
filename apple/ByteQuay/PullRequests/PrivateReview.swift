@@ -118,7 +118,7 @@ struct PrivateReviewCard: View {
           }
         } else if review?.review?.active == true {
           HStack(spacing: 8) {
-            Spinner(size: 16).foregroundStyle(BQ.info)
+            Spinner(size: 16, color: BQ.info)
             Text("Reviewing on \(mac.name)")
           }
           .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
@@ -255,7 +255,7 @@ struct FindingSection: View {
             Button { act("post", nil) } label: {
               HStack(spacing: 6) {
                 if state.posting {
-                  Spinner(size: 16).foregroundStyle(BQ.fg2)
+                  Spinner(size: 16, color: BQ.fg2)
                   Text("Posting…")
                 } else {
                   DesignIcon("send", size: 15)

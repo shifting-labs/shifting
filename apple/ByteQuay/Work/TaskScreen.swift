@@ -184,7 +184,7 @@ struct TaskScreen: View {
       HStack(spacing: 4) {
         Group {
           if page.running, page.stuck == nil, page.offline == nil {
-            Pulse(size: 12)
+            Pulse(size: 12, color: hue.color)
           } else {
             DesignIcon(icon, size: 12)
           }

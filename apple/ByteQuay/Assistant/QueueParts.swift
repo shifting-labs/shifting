@@ -315,15 +315,22 @@ struct DrainBar: View {
   let color: Color
 
   var body: some View {
-    TimelineView(.animation(minimumInterval: reduceMotion ? 1 : nil, paused: memory.frozen)) { context in
-      let now = memory.frozenAt ?? context.date
-      let raw = 1 - now.timeIntervalSince(start) / duration
-      let left = reduceMotion ? (raw * duration).rounded(.up) / duration : raw
-      GeometryReader { box in
-        Rectangle().fill(color).frame(width: box.size.width * max(0, min(1, left)))
+    Group {
+      if reduceMotion || memory.frozen {
+        // Whole seconds with Reduce Motion; held still for a design capture.
+        TimelineView(.periodic(from: start, by: 1)) { context in
+          let raw = 1 - (memory.frozenAt ?? context.date).timeIntervalSince(start) / duration
+          let left = memory.frozen ? raw : (raw * duration).rounded(.up) / duration
+          GeometryReader { box in
+            Rectangle().fill(color).frame(width: box.size.width * max(0, min(1, left)))
+          }
+        }
+      } else {
+        // Core Animation drains it, so the hold's seconds cost no frames on the main thread.
+        LayerLoop(kind: .drain(start: start, duration: duration), color: color)
       }
-      .frame(height: 3)
     }
+    .frame(height: 3)
     .accessibilityHidden(true)
   }
 }

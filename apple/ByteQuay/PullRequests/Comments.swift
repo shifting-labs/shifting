@@ -65,7 +65,7 @@ struct CommentSheet: View {
         Button(action: submit) {
           Group {
             if sending {
-              Spinner(size: 16)
+              Spinner(size: 16, color: ready ? .white : BQ.fg3)
             } else {
               Text("Comment")
             }
@@ -311,7 +311,7 @@ struct ReviewSheet: View {
       Button { send(choice, message) } label: {
         Group {
           if sending {
-            Spinner(size: 18)
+            Spinner(size: 18, color: ready ? .white : BQ.fg3)
           } else {
             Text(comments.isEmpty ? String(localized: "Submit review")
               : comments.count == 1 ? String(localized: "Submit review · 1 comment") : String(localized: "Submit review · \(comments.count) comments"))

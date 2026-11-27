@@ -36,7 +36,7 @@ struct FoldedRow: View {
           HStack(spacing: 10) {
             Group {
               if look.spinning {
-                Spinner(size: 15, icon: look.icon)
+                Spinner(size: 15, icon: look.icon, color: look.hue.color)
               } else {
                 DesignIcon(look.icon, size: 15)
               }

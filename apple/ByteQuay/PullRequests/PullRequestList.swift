@@ -107,7 +107,7 @@ struct PullRequestList: View {
           }
           // The next page loads as the list reaches its end, and again whenever rows arrive while this is still on screen.
           if hosted, search.hasMore || search.loadingMore {
-            Spinner(size: 18).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity, minHeight: 64)
+            Spinner(size: 18, color: BQ.fg2).frame(maxWidth: .infinity, minHeight: 64)
               .task(id: search.rows.count) { await search.loadMore() }
           }
         }

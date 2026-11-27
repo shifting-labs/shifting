@@ -179,7 +179,7 @@ struct PullRequestBar: View {
       Button(action: post) {
         Group {
           if posting {
-            Spinner(size: 16)
+            Spinner(size: 16, color: ready ? BQ.inverse : BQ.fg3)
           } else {
             DesignIcon("arrow-up", size: 18)
           }

@@ -105,17 +105,12 @@ struct LinkedTaskButtons: View {
   }
 }
 
-/// A small dot that fades in and out slowly while something runs.
+/// A small dot that fades in and out slowly while something runs, as Core Animation plays it.
 struct PulsingDot: View {
   let color: Color
-  @State private var dim = false
 
   var body: some View {
-    Circle().fill(color).frame(width: 7, height: 7).opacity(dim ? 0.25 : 1)
-      .onAppear {
-        withAnimation(.easeInOut(duration: 1).repeatForever(autoreverses: true)) { dim = true }
-      }
-      .accessibilityHidden(true)
+    LayerLoop(kind: .dot, color: color).frame(width: 7, height: 7).accessibilityHidden(true)
   }
 }
 

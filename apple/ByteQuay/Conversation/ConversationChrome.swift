@@ -92,7 +92,7 @@ struct StepDetailBox: View {
           .padding(.leading, 12).padding(.trailing, 4).frame(minHeight: 36)
         }
       } else if step.detail != nil {
-        Spinner(size: 15).foregroundStyle(BQ.fg2).padding(.horizontal, 12).frame(minHeight: 36)
+        Spinner(size: 15, color: BQ.fg2).padding(.horizontal, 12).frame(minHeight: 36)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -176,7 +176,7 @@ private struct SubagentRow: View {
     HStack(spacing: 8) {
       Group {
         if row.live && !row.still {
-          Pulse(size: 14)
+          Pulse(size: 14, color: Hue.amber.color)
         } else {
           DesignIcon(row.icon, size: 14)
         }
@@ -329,7 +329,7 @@ struct LiveDock: View {
             if stuck {
               DesignIcon("hourglass", size: 15)
             } else {
-              Pulse(size: 16)
+              Pulse(size: 16, color: Hue.amber.color)
             }
           }
           .foregroundStyle(Hue.amber.color)

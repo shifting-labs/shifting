@@ -168,7 +168,7 @@ struct StepRow: View {
         HStack(spacing: 8) {
           Group {
             if step.state == .running, !step.stuck, !step.still {
-              Pulse(size: 16)
+              Pulse(size: 16, color: iconColor)
             } else {
               DesignIcon(step.icon, size: 16)
             }
@@ -462,7 +462,7 @@ struct EarlierTurns: View {
     Button(action: action) {
       HStack(spacing: 6) {
         if loading {
-          Spinner(size: 15)
+          Spinner(size: 15, color: BQ.fg2)
         } else {
           DesignIcon("arrow-up", size: 15)
         }

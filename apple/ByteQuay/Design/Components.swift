@@ -136,7 +136,7 @@ struct CardKicker: View {
     HStack(spacing: 6) {
       Group {
         if spinning {
-          Spinner(size: 16)
+          Spinner(size: 16, color: color)
         } else {
           DesignIcon(icon, size: 16)
         }
@@ -216,7 +216,7 @@ struct StatusChip: View {
   private var chip: some View {
     HStack(spacing: 4) {
       if spinning {
-        Spinner(size: 13)
+        Spinner(size: 13, color: tone.foreground)
       } else if let icon {
         DesignIcon(icon, size: 13)
       }
@@ -539,7 +539,7 @@ struct NoticeRow: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       if busy {
-        Spinner(size: 16).foregroundStyle(BQ.fg2).padding(.horizontal, 10)
+        Spinner(size: 16, color: BQ.fg2).padding(.horizontal, 10)
       } else if let action {
         Button(action, action: perform).buttonStyle(BQButtonStyle(kind: .onTint, height: 36, fill: false))
       }
