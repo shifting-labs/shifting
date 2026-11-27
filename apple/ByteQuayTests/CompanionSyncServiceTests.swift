@@ -263,6 +263,32 @@ struct CompanionSyncServiceTests {
     #expect(service.message.map(SyncNotice.init) == .wait)
   }
 
+  /// Next to the Mac, a send goes over the link without first asking iCloud for the Mac's checkpoint, which a refresh fetched a
+  /// moment ago, and whatever iCloud answers holds nothing up. Off the link, a send waits for iCloud as before.
+  @Test func aSendNextToTheMacGoesOverTheLinkWhateverICloudSays() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let service = f.service()
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    await service.refresh(store: store)
+    let grant = try #require(service.paired.first).grant
+    let channel = AnsweringMac(mac: f.mac, link: service.link)
+    service.link.start(grants: [grant], phone: f.phone, browse: false)
+    service.link.attach(channel, to: f.mac.id)
+    service.link.opened(channel, to: f.mac.id, certificate: channel.certificate)
+    try channel.handshake(grant: grant)
+    let reads = await f.cloud.readCount
+    #expect(await service.send(.startTask(workspaceID: "workspace-1", prompt: "Inspect the build"), macID: f.mac.id, store: store) != nil)
+    #expect(await f.cloud.readCount == reads)
+    await f.cloud.failReads(true, with: .connectionFailed)
+    #expect(await service.send(.startTask(workspaceID: "workspace-1", prompt: "Inspect the build"), macID: f.mac.id, store: store) != nil)
+    #expect(service.message == nil)
+    service.link.stop()
+    #expect(await service.send(.startTask(workspaceID: "workspace-1", prompt: "Inspect the build"), macID: f.mac.id, store: store) == nil)
+  }
+
   @Test func eachSyncMessageIsTitledByWhatWentWrong() {
     #expect(SyncNotice(CloudKitConnectionError.signInNeeded.localizedDescription) == .signIn)
     #expect(SyncNotice(CloudKitConnectionError.temporarilyUnavailable.localizedDescription) == .wait)

@@ -614,14 +614,7 @@ final class CompanionSyncService {
       let phone = try await identity()
       try checkGeneration(current)
       try Task.checkCancellation()
-      do {
-        try await synchronizeSources(grant: grant, store: store, generation: current, reusingRecent: true)
-      } catch CloudKitConnectionError.temporarilyUnavailable where lane(macID) != nil
-        && paired.first(where: { $0.id == macID })?.sources?.needsRebuild(at: Self.now) == false
-      {
-        // iCloud asked this iPhone to wait, as after many relaunches: a linked Mac still answers, under the checkpoint last
-        // verified. Its answer must carry that same source, so nothing a deletion since then removed can come back.
-      }
+      try await checkSources(grant, store: store, generation: current, reusingRecent: true)
       await reads.load(query, grant: grant, phone: phone, via: connection(), forceRefresh: forceRefresh, background: background, viaLink: lane(macID))
       try Task.checkCancellation()
       try checkGeneration(current)
@@ -996,14 +989,7 @@ final class CompanionSyncService {
     do {
       let phone = try await identity()
       try checkGeneration(current)
-      do {
-        try await synchronizeSources(grant: grant, store: store, generation: current)
-      } catch CloudKitConnectionError.temporarilyUnavailable where lane(macID) != nil
-        && paired.first(where: { $0.id == macID })?.sources?.needsRebuild(at: Self.now) == false
-      {
-        // As for a read: iCloud asked this iPhone to wait, and a linked Mac still takes the request under the checkpoint last
-        // verified. The Mac refuses one about a source deleted since.
-      }
+      try await checkSources(grant, store: store, generation: current)
       let id = try outbox.enqueue(operation, grant: grant, phone: phone, inspectionOrigin: inspectionOrigin)
       Task { await outbox.deliver(id, via: connection(), grant: grant, viaLink: lane(macID)) }
       return id
@@ -1014,6 +1000,18 @@ final class CompanionSyncService {
       }
       noteFailure(error, during: "send", linked: lane(macID) != nil, shown: shown)
       return nil
+    }
+  }
+
+  /// The Mac's source checkpoint before a read or a request. A linked Mac answers under the checkpoint last verified and refuses a
+  /// read or request about a source deleted since, so while it is linked, iCloud being slow, busy or out of reach holds nothing
+  /// up, and a checkpoint fetched in the last minute stands.
+  private func checkSources(_ grant: PairingGrant, store: AppStore, generation current: UUID, reusingRecent: Bool = false) async throws {
+    let linked = lane(grant.macID) != nil
+    do {
+      try await synchronizeSources(grant: grant, store: store, generation: current, reusingRecent: reusingRecent || linked)
+    } catch let error as CloudKitConnectionError where linked && paired.first(where: { $0.id == grant.macID })?.sources?.needsRebuild(at: Self.now) == false {
+      noteFailure(error, during: "checkpoint", linked: true, shown: false)
     }
   }
 
@@ -1102,7 +1100,7 @@ final class CompanionSyncService {
   func retryRequest(_ id: UUID, store: AppStore) async {
     guard let entry = outbox.visibleEntries.first(where: { $0.id == id }), let grant = activeGrant(entry.request.destinationMacID) else { return }
     do {
-      try await synchronizeSources(grant: grant, store: store, generation: generation)
+      try await checkSources(grant, store: store, generation: generation)
       await outbox.deliver(id, via: connection(), grant: grant, viaLink: lane(entry.request.destinationMacID))
     } catch {
       message = Self.safeMessage(error)
@@ -1199,8 +1197,8 @@ final class CompanionSyncService {
     store.replaceConnectedSnapshots(Array(snapshots.values))
   }
 
-  /// `reusingRecent` lets a read rely on a checkpoint fetched in the last minute: each refresh and every request still fetches it,
-  /// so a deletion shows on the phone within about a minute while reads skip a round trip each.
+  /// `reusingRecent` lets a read, or a request a linked Mac takes, rely on a checkpoint fetched in the last minute: each refresh and
+  /// every other request still fetches it, so a deletion shows on the phone within about a minute while those skip a round trip.
   private func synchronizeSources(grant: PairingGrant, store: AppStore, generation current: UUID, reusingRecent: Bool = false,
                                   prefetched: [String: CloudDocument]? = nil) async throws
   {
