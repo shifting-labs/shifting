@@ -81,6 +81,10 @@ struct PrivateReviewCard: View {
   var act: ((ReadPRFinding, String, String?) -> Void)?
   /// The finding whose Ask field is being typed in, which hides the page's bar.
   var asking: Binding<String?> = .constant(nil)
+  /// How many findings are drawn: two with the page, then four more each frame. All 16 at once, each with its text field, held the
+  /// phone's main thread for about 340 ms as the review arrived. A lazy stack draws only what's on screen, but guesses the height of
+  /// the rest, so the page jumped as they came in.
+  @State private var drawn = 2
 
   var body: some View {
     let review: ReadPRReview? = if case let .pullRequestReview(value) = read {
@@ -111,7 +115,7 @@ struct PrivateReviewCard: View {
           let named = paths + findings.compactMap(\.path)
           let scope = "\(head) \(summary.id) \(act != nil)"
           VStack(spacing: 12) {
-            ForEach(findings, id: \.id) { finding in
+            ForEach(findings.prefix(drawn), id: \.id) { finding in
               FindingSection(finding: finding, place: finding.path.map { PullRequestScreen.place($0, line: finding.startLine, among: named) },
                              hunk: Self.hunk(finding, lines: finding.path.flatMap(patch).map(Self.lines)), state: states[finding.id] ?? FindingState(),
                              scope: scope, open: open, act: act.map { act in { action, text in act(finding, action, text) } })
@@ -123,6 +127,12 @@ struct PrivateReviewCard: View {
                 }
               }
               .equatable()
+            }
+          }
+          .task(id: findings.count > drawn) {
+            while drawn < findings.count {
+              do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+              drawn += 4
             }
           }
         } else if review?.review?.active == true {

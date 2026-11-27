@@ -88,4 +88,40 @@ struct FindingSkipTests {
     // Drawn again, each finding's text field measured its text again, about 24 times an update here.
     #expect(layouts <= 10, "\(layouts) text layouts of the findings' fields for 10 updates of the page")
   }
+
+  /// The findings are drawn a few at a time, a frame apart: all 16 at once, each with its text field, held the phone's main thread for
+  /// about 340 ms as the review arrived.
+  @Test func findingsAreDrawnAFewAtATime() async throws {
+    let request = try #require(SampleData.pullRequests(now: .now).first)
+    let findings = (0 ..< 16).map { index in
+      ReadPRFinding(id: "f\(index)", title: "Finding \(index)", body: "Why it matters.", severity: "low", state: "OPEN",
+                    validatedHead: String(repeating: "c", count: 40), outdated: false, path: "src/a.ts", side: "RIGHT", startLine: 3, endLine: 3,
+                    truncated: false, code: "let x = 1")
+    }
+    let summary = ReadPRReviewSummary(id: "review", state: "done", taskID: UUID().uuidString, updatedAt: 1000, observedHead: nil, active: false,
+                                      runState: nil)
+    let review = ReadPRReview(version: 1, generatedAt: 1000, workspaceID: request.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1,
+                              number: request.number, expectedHead: "head", validatedAt: 1000, stale: false, page: 1, pageSize: 20, review: summary,
+                              findings: findings, hasNext: false, truncated: false)
+    let mac = MacBadge(id: request.macID, name: "Studio", icon: "laptop", colorIndex: 0, online: true, needsUpdate: false, lastContact: .now)
+    await OnScreen.take()
+    defer { OnScreen.free() }
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.isHidden = false
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+    }
+    window.rootViewController = UIHostingController(rootView: ScrollView {
+      PrivateReviewCard(request: request, head: "head", read: .pullRequestReview(review), mac: mac, act: { _, _, _ in })
+    }
+    .environment(CompanionSyncService(isEnabled: false)).environment(Talk()).environment(Overlays()).environment(Shell()).environment(HomeMemory()))
+    window.layoutIfNeeded()
+    let first = TextLayouts.textViews(in: window).count
+    #expect(first <= 2, "\(first) findings drawn in the first frame")
+    try await Task.sleep(for: .milliseconds(600))
+    let all = TextLayouts.textViews(in: window).count
+    #expect(all == 16, "\(all) of 16 findings drawn")
+  }
 }
