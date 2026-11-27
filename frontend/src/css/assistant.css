@@ -491,23 +491,27 @@
   font-size: 11px;
 }
 
+/* Each step reads like Markdown: its label a heading, and its text under it across the panel's whole width. */
 .rule-history__steps {
   display: grid;
-  gap: 6px;
+  gap: 10px;
   margin: 0;
 }
 
 .rule-history__step {
   display: grid;
-  grid-template-columns: 96px 1fr;
-  gap: 8px;
+  gap: 2px;
 }
 
-.rule-history__step dt { color: var(--fg-muted); }
+.rule-history__step dt {
+  color: var(--fg-strong);
+  font-weight: 600;
+}
 
 .rule-history__step dd {
   margin: 0;
   color: var(--fg-default);
+  line-height: 17px;
   overflow-wrap: anywhere;
 }
 

@@ -27,7 +27,8 @@ export type RuleHistory = {
 
 const WIDTH = 300;
 const HEAD = 40;
-const STEP = 34;
+// A step's heading over about two lines of its text, so the panel opens where it fits.
+const STEP = 52;
 
 /** The rule behind a card, named small; a click opens what the rule did, and where to switch it off. */
 export function RuleSource({ history }: { history: RuleHistory }) {
