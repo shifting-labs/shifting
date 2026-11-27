@@ -23,10 +23,10 @@ file order.
 | Marketing URL | https://shifting-labs.github.io/shifting/ |
 | Copyright | 2026 Shifting Labs |
 
-Availability: all countries and regions, iPhone only. Leave Apple silicon Macs and
-Apple Vision Pro off; the app isn't tested there, and the Mac app ships separately.
-China mainland also needs the AIGC declaration and security assessment in App
-Compliance.
+Availability: every country and region except China mainland, iPhone only. Leave
+Apple silicon Macs and Apple Vision Pro off; the app isn't tested there, and the
+Mac app ships separately. China mainland needs an ICP filing number, an AIGC
+declaration, and a security assessment in App Compliance before it can be added.
 
 ## Promotional text
 
