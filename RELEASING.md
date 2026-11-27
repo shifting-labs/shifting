@@ -167,9 +167,10 @@ published ZIP or its manifest while that release is the latest.
 
 The release after 0.5.6 changes the bundle identifier from
 `com.electron.shifting` to `io.github.shifting-labs.shifting`, so 0.5.6
-can't update to it from the sidebar. Its release notes must ask people to
-download it once and to allow the microphone and notifications again;
-saved settings and credentials carry over.
+can't update to it from the sidebar, and it starts with none of 0.5.6's
+data. Its release notes must ask people to download it once, sign in and
+add their repositories again, and allow the microphone and notifications
+again.
 
 ---
 
