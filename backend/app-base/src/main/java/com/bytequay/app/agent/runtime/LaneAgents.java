@@ -89,6 +89,8 @@ public class LaneAgents
     private static final String TOOL_SERVER = "bytequay";
     /** How long the CLIs keep a conversation's transcript after its last use; an older one can no longer be resumed. */
     public static final Duration KEEP_SESSIONS = Duration.ofDays(30);
+    /** How long a passed check stands in for the next readiness check of its lane; one Start review checks three times. */
+    private static final Duration READY_REUSE = Duration.ofMinutes(2);
 
     private final List<CliLane> cliLanes;
     private final ClaudeAccounts claudeAccounts;
@@ -102,6 +104,8 @@ public class LaneAgents
     private final Map<Lane, Agent> agents = new ConcurrentHashMap<>();
     // Each lane's last status check, so a capability read never waits for the CLI.
     private final Map<AgentLaneId, AgentProviderStatus> checked = new ConcurrentHashMap<>();
+    // System.nanoTime() until which each lane's last passed check is reused. A failed check is never kept.
+    private final Map<AgentLaneId, Long> readyUntil = new ConcurrentHashMap<>();
 
     public LaneAgents(
             List<CliLane> cliLanes,
@@ -286,7 +290,8 @@ public class LaneAgents
     private AgentProviderStatus checked(AgentLaneId lane, String failed)
     {
         try {
-            return status(lane);
+            // Settings' Check always asks the CLI again.
+            return probe(lane, require(lane));
         }
         catch (RuntimeException failure) {
             // A provider's failure can carry its raw response, which Settings never shows.
@@ -297,7 +302,17 @@ public class LaneAgents
     @Override
     public AgentProviderStatus status(AgentLaneId lane)
     {
+        // A removed account or key fails in require even while its last check is still reused.
         Agent agent = require(lane);
+        Long until = readyUntil.get(lane);
+        if (!(agent instanceof DeepSeekAgent) && until != null && until - System.nanoTime() > 0) {
+            return checked.get(lane);
+        }
+        return probe(lane, agent);
+    }
+
+    private AgentProviderStatus probe(AgentLaneId lane, Agent agent)
+    {
         return remember(agent instanceof DeepSeekAgent deepSeek ? deepSeek.check() : status(lane, agent.status()));
     }
 
@@ -369,6 +384,12 @@ public class LaneAgents
     private AgentProviderStatus remember(AgentProviderStatus status)
     {
         checked.put(status.laneId(), status);
+        if (status.available()) {
+            readyUntil.put(status.laneId(), System.nanoTime() + READY_REUSE.toNanos());
+        }
+        else {
+            readyUntil.remove(status.laneId());
+        }
         return status;
     }
 

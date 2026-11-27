@@ -248,6 +248,24 @@ class TestLaneAgents
         assertThat(codex.statusChecks()).isEqualTo(2);
     }
 
+    @Test
+    void aPassedCheckSparesTheNextReadinessCheckButNotSettings()
+    {
+        FakeAgent claude = new FakeAgent("claude");
+        agents = agents(true, LaneFixtures.lane(AgentLaneId.CLAUDE_CLI, claude));
+        assertThat(agents.status(AgentLaneId.CLAUDE_CLI).available()).isTrue();
+        assertThat(agents.status(AgentLaneId.CLAUDE_CLI).available()).isTrue();
+        assertThat(claude.statusChecks()).isEqualTo(1);
+
+        claude.status(AgentStatus.Readiness.SIGN_IN_REQUIRED, "Sign in to Claude");
+        assertThat(agents.statuses().getFirst().readiness()).isEqualTo(AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED);
+        assertThat(claude.statusChecks()).isEqualTo(2);
+        // A failed check is never kept, so a sign-in applies to the next check.
+        claude.status(AgentStatus.Readiness.READY, "Ready");
+        assertThat(agents.status(AgentLaneId.CLAUDE_CLI).available()).isTrue();
+        assertThat(claude.statusChecks()).isEqualTo(3);
+    }
+
     /** A lane that builds a new agent for each setup, as a Claude lane does. */
     private static CliLane lane(AgentLaneId lane)
     {
