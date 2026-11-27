@@ -162,6 +162,7 @@ enum SyncNotice: Equatable {
     self = switch message {
     case _ where CloudKitConnectionError.isFixedInSettings(message): .signIn
     case CloudKitConnectionError.temporarilyUnavailable.localizedDescription, CloudKitConnectionError.busy.localizedDescription: .wait
+    case _ where message.hasPrefix("iCloud asked ByteQuay to wait"): .wait
     case CloudKitConnectionError.storageFull.localizedDescription: .full
     case CloudKitConnectionError.connectionFailed.localizedDescription: .offline
     case CloudKitConnectionError.unsupportedVersion.localizedDescription, PairingError.unsupportedVersion.localizedDescription: .update(mac: nil)

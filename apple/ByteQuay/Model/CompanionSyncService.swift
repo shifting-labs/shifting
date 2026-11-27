@@ -26,12 +26,18 @@ protocol CompanionCloud: Sendable {
   func putDocument(_ document: CloudDocument, accountScope: String) async throws
   func removeDocument(_ key: String, accountScope: String, matchingPayload: Data?) async throws
   func contentBytes(accountScope: String) async -> Int64?
+  /// How long iCloud asked this device to wait, nil when it didn't.
+  func retryAfterSeconds() async -> Double?
   func cleanExpiredDocuments(accountScope: String) async throws
   func presence(macID: UUID, accountScope: String) async throws -> MacPresence?
   func documentHints(of kind: CloudDocument.Kind, limit: Int, accountScope: String) async throws -> [CloudDocumentChange]
 }
 
 extension CompanionCloud {
+  func retryAfterSeconds() async -> Double? {
+    nil
+  }
+
   /// Test transports have no presence marks; status then shows its own publication time.
   func presence(macID _: UUID, accountScope _: String) async throws -> MacPresence? {
     nil
@@ -171,6 +177,8 @@ final class CompanionSyncService {
   private(set) var navigationID = UUID()
   private var savedScope: String?
   private var generation = UUID()
+  /// Refreshes that failed one after another; a passing iCloud problem shows only once it lasts this many.
+  private var failedInARow = 0
   private var refreshingGeneration: UUID?
   /// This iPhone's identity as saved at launch, which names its saved reads before the keys are unlocked.
   private var savedPhoneID: UUID?
@@ -427,7 +435,7 @@ final class CompanionSyncService {
           if paired.first(where: { $0.id == entry.id })?.unconfirmedSince != nil {
             message = "\(entry.grant.macName) isn't confirming this iPhone. If its iPhone access settings don't list this iPhone, forget that Mac here and pair again."
             noteFailure(error, during: "refresh", linked: linked, shown: true)
-          } else if asked || snapshots[entry.id] == nil && !linked {
+          } else if asked || snapshots[entry.id] == nil && !linked && lasting(error) {
             // A record that didn't check out is iCloud trailing or racing the link, not a pairing problem. A linked Mac's reads and
             // requests go over the link, so iCloud trailing it is nothing the user needs to hear about.
             message = error as? PairingError == .invalidData
@@ -471,7 +479,11 @@ final class CompanionSyncService {
       store.replaceConnectedSnapshots(Array(snapshots.values))
       store.activateRecent(scope: scope)
       persist()
-      guard complete, receiptsComplete else { return .failed }
+      guard complete, receiptsComplete else {
+        failedInARow += 1
+        return .failed
+      }
+      failedInARow = 0
       lastSyncedAt = .now
       if oldSnapshots != snapshots || oldGrants != paired.map(\.grant) || oldReceipts != outbox.visibleEntries.compactMap(\.signedReceipt) {
         return .newData
@@ -490,6 +502,7 @@ final class CompanionSyncService {
           dropConnectedData(store: store)
           message = Self.safeMessage(error)
           noteFailure(error, during: "refresh", linked: false, shown: true)
+          failedInARow += 1
           return .failed
         }
         expireSnapshots()
@@ -499,12 +512,17 @@ final class CompanionSyncService {
         }
         // An expired sign-in renews only in Settings, so retrying never clears it. With every Mac on the link, its data comes that
         // way, so a refresh no one asked for fails quietly even before a snapshot.
-        let shown = asked || error as? CloudKitConnectionError == .signInNeeded || snapshots.isEmpty && !allMacsLinked
+        let shown = asked || error as? CloudKitConnectionError == .signInNeeded || snapshots.isEmpty && !allMacsLinked && lasting(error)
         if shown {
-          message = Self.safeMessage(error)
+          message = if error as? CloudKitConnectionError == .temporarilyUnavailable, let seconds = await connection().retryAfterSeconds() {
+            Self.waitMessage(seconds)
+          } else {
+            Self.safeMessage(error)
+          }
         }
         noteFailure(error, during: "refresh", linked: allMacsLinked, shown: shown)
       }
+      failedInARow += 1
       return .failed
     }
   }
@@ -1450,6 +1468,20 @@ final class CompanionSyncService {
 
   /// How a note about a Mac too old for this iPhone ends; its notice is titled "Update ByteQuay on" that Mac.
   nonisolated static let olderMac = " runs an older version that can’t read requests from this iPhone."
+
+  /// A refresh nobody asked for shows a passing problem, such as iCloud being out of reach, busy or asking to wait, or a record
+  /// iCloud hasn't caught up on, only once refreshes have failed a few times in a row; what only the user can fix shows at once.
+  private func lasting(_ error: any Error) -> Bool {
+    let passing: [CloudKitConnectionError] = [.connectionFailed, .temporarilyUnavailable, .busy, .uncertainOutcome, .invalidCloudData]
+    let transient = (error as? CloudKitConnectionError).map { passing.contains($0) } ?? (error as? PairingError).map { $0 == .invalidData } ?? true
+    return !transient || failedInARow >= 2
+  }
+
+  /// iCloud asked this iPhone to wait: for how long, since every request fails at once until then.
+  nonisolated static func waitMessage(_ seconds: Double) -> String {
+    let minutes = max(1, Int((seconds / 60).rounded(.up)))
+    return "iCloud asked ByteQuay to wait, after too many requests. It tries again on its own in about \(minutes) min."
+  }
 
   private static func safeMessage(_ error: any Error) -> String {
     if let error = error as? PairingError {

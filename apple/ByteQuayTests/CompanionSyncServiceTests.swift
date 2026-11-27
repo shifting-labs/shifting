@@ -318,9 +318,35 @@ struct CompanionSyncServiceTests {
     #expect(service.message.map(SyncNotice.init) == .offline)
   }
 
+  /// With nothing from the Mac on screen yet, a refresh nobody asked for shows iCloud being out of reach only once it has failed
+  /// three times in a row; one the user asks for shows it at once.
+  @Test func aPassingICloudProblemShowsOnlyOnceItLasts() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let service = f.service()
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim, snapshot: false)
+    await service.refresh(store: store)
+    #expect(service.message == nil && service.snapshots.isEmpty)
+    await f.cloud.failReads(true)
+    await service.refresh(store: store)
+    await service.refresh(store: store)
+    #expect(service.message == nil)
+    await service.refresh(store: store)
+    #expect(service.message.map(SyncNotice.init) == .offline)
+    await f.cloud.failReads(false)
+    await service.refresh(store: store)
+    #expect(service.message == nil)
+    await f.cloud.failReads(true)
+    await service.refresh(store: store, asked: true)
+    #expect(service.message.map(SyncNotice.init) == .offline)
+  }
+
   @Test func eachSyncMessageIsTitledByWhatWentWrong() {
     #expect(SyncNotice(CloudKitConnectionError.signInNeeded.localizedDescription) == .signIn)
     #expect(SyncNotice(CloudKitConnectionError.temporarilyUnavailable.localizedDescription) == .wait)
+    #expect(SyncNotice(CompanionSyncService.waitMessage(130)) == .wait && CompanionSyncService.waitMessage(130).hasSuffix("about 3 min."))
     #expect(SyncNotice(CloudKitConnectionError.connectionFailed.localizedDescription) == .offline)
     #expect(SyncNotice(CloudKitConnectionError.storageFull.localizedDescription) == .full)
     #expect(SyncNotice(CompanionSyncService.versionNote(CompanionProtocol.version + 1, macName: "Studio Mac") ?? "") == .update(mac: nil))
@@ -1159,14 +1185,16 @@ private struct SyncFixture {
     return try PairingClaimPayload.decode(#require(service.pending.first).claim.payload)
   }
 
-  func publish(claim: PairingClaimPayload) async throws {
+  func publish(claim: PairingClaimPayload, snapshot published: Bool = true) async throws {
     try await grant(claim: claim)
     let source = try SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0)
     let checkpoint = try SourceCheckpoint(macID: mac.id, accountScope: scope, source: source, recent: [], publishedAt: now, expiresAt: now + SourceDeletion.retention)
     let signed = try mac.sign(payload: checkpoint.encoded(), purpose: .sourceCheckpoint)
     try await cloud.set(CloudDocument(key: CloudDocument.key(.sourceCheckpoint, id: mac.id), kind: .sourceCheckpoint, macID: mac.id,
                                       expiresAt: Date(timeIntervalSince1970: Double(checkpoint.expiresAt) / 1000), payload: signed.encoded()))
-    try await snapshot(publishedAt: now, title: "Sample task")
+    if published {
+      try await snapshot(publishedAt: now, title: "Sample task")
+    }
   }
 
   func grant(claim: PairingClaimPayload, status: PairingGrantStatus = .active, revision: Int64 = 1) async throws {
