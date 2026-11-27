@@ -2021,7 +2021,7 @@ async function putsPeopleFirstInDecide(): Promise<void> {
     await settle();
     const shown = () => element<HTMLElement>('.upfront__body', view.host, 'Decide shows').textContent ?? '';
     assert(view.host.querySelector('.upfront-pick') === null && shown().includes('Rename the retry setting'), `Decide shows the agent’s question: ${shown()}`);
-    view.queue([QUEUE_MERGE, QUEUE_REVIEW]);
+    view.queue([QUEUE_MERGE, QUEUE_REVIEW, { ...QUEUE_MERGE, item: { ...QUEUE_MERGE.item, ref: 'pr:owner/repository#4024', status: 'fyi', title: 'Bump the driver' } }]);
     await settle();
     assert(view.host.querySelector('.upfront-pick') === null && shown().includes('Rename the retry setting'),
       `The question on screen stays while new items arrive: ${shown()}`);
@@ -2029,6 +2029,8 @@ async function putsPeopleFirstInDecide(): Promise<void> {
     assert(next.textContent?.includes('Add metadata cache') === true, `riley's review request comes next, before the user's own change: ${next.textContent}`);
     const count = element<HTMLElement>('.upfront__tab.is-decide .upfront__tab-count', view.host, 'Decide counts what waits').textContent;
     assert(count === '3', `Decide counts the review request, the question and the user's change: ${count}`);
+    const header = element<HTMLElement>('.upfront-group', view.host, 'The queue has a header').textContent;
+    assert(header?.includes('1 of 3') === true && header.includes('1 to read'), `The queue counts what Decide counts and names the FYI apart: ${header}`);
   }
   finally { view.dispose(); }
 

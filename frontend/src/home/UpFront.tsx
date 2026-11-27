@@ -425,7 +425,7 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
         </button>
       </div>
       <div className="upfront__body" ref={head}>
-        {tab === 'decide' && <Decide queue={queue} rows={decisionRows} now={now} settling={state.settling} heldOf={heldOf} onHold={holdCard} onHoldItem={holdItem}
+        {tab === 'decide' && <Decide queue={queue} count={count} fyi={fyi} rows={decisionRows} now={now} settling={state.settling} heldOf={heldOf} onHold={holdCard} onHoldItem={holdItem}
           onUndo={undo} onToggle={toggle} today={today} />}
         {tab === 'today' && <>
           {fyi > 0 && state.back === null && (
@@ -465,8 +465,10 @@ const holdingOf = (held: Held | null, now: number, label: string, onUndo: () => 
   held === null ? undefined : { label, left: undoSeconds(held, now), onUndo };
 
 /** Decide: recent actions, the open decision (held in place during Undo), then the one after it. */
-function Decide({ queue, rows, now, settling, heldOf, onHold, onHoldItem, onUndo, onToggle, today }: {
+function Decide({ queue, count, fyi, rows, now, settling, heldOf, onHold, onHoldItem, onUndo, onToggle, today }: {
   queue: QueueCard[];
+  count: number;
+  fyi: number;
   rows: Held[];
   now: number;
   settling: boolean;
@@ -485,7 +487,11 @@ function Decide({ queue, rows, now, settling, heldOf, onHold, onHoldItem, onUndo
   return <>
     <div className="upfront-group">
       <span className="upfront-group__label">Queue</span>
-      {queue.length > 0 && <><span className="upfront-group__count">1 of {queue.length}</span><span className="upfront-group__meta">one at a time · people first</span></>}
+      {/* The same decisions the Decide tab counts; FYI cards queue last and are named apart, as they ask nothing. */}
+      {(count > 0 || fyi > 0) && <>
+        <span className="upfront-group__count">{count > 0 ? `1 of ${count}` : `${fyi} to read`}</span>
+        <span className="upfront-group__meta">{count > 0 && fyi > 0 && `${fyi} to read · `}one at a time · people first</span>
+      </>}
     </div>
     {rows.map(held => <HeldRow key={held.key} held={held} onToggle={() => onToggle(held.key)} />)}
     {first !== undefined && isAgendaCard(first) && (
