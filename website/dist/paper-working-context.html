@@ -630,7 +630,7 @@ on settled(i):         queue.remove(i)   <span class="algo-note"># withdrawn, me
             <p>
               Like a secretary, and like Calendar.help for meeting requests (section 2.6), the assistant prepares each
               item before the user reaches it, from local data and bounded reads, so that one action finishes it in the
-              common case (Table 3). Each item's footer offers Ask, Hold and, for an ask or feedback on the user's own
+              common case (Table 3). Each item offers Ask, Hold and, for an ask or feedback on the user's own
               pull request, Got it, with its finishing action last and most prominent; its links open the change. Preparing never writes to the host, and nothing is posted without the user's
               click.
             </p>
@@ -1352,9 +1352,11 @@ recap(window):                         <span class="algo-note"># a stretch, a da
             <p>
               The context service answers four local reads over the same records: recent work (the summary and focus
               areas with trends and counts), the day's picks (with their reasons, the step up and lessons), due
-              recaps with their gains, and growth (Table 10). On the home page, a window at the top shows one item at a
+              recaps with their gains, and growth (Table 10). On the home page, a window shows one item at a
               time: what waits on the user while anything does, otherwise the day's picks, and on request what the user
-              decided, and what the assistant did, in the last day (section 5.6). Once every pick is done, it reports "All caught up", with the day's recap when it
+              decided, and what the assistant did, in the last day (section 5.6). The window sits above the assistant's message box, unless the user
+              swaps the two. While an agent task runs on a pick, the window shows the next pick and returns to that pick
+              once the task ends or waits on the user. Once every pick is done, it reports "All caught up", with the day's recap when it
               is due. Its first view is the queue of section 5.3. Beside it, the assistant panel opens on running tasks while any run,
               otherwise on the user's open work, otherwise on recent work, led by the week's look-back when it is due;
               its Assistant tab holds the assistant's week. Elsewhere the panel opens on its conversation. The assistant chat receives the summary and the three
