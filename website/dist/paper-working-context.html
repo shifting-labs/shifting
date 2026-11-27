@@ -36,7 +36,7 @@
       <div class="design-hero paper-hero">
         <p class="eyebrow">Design paper</p>
         <h1>Quiet by default: working context, work recommendation and reward for developer assistants</h1>
-        <p class="paper-meta">The ByteQuay team · Shifting Labs · Version 4, November 2026</p>
+        <p class="paper-meta">The ByteQuay team · Shifting Labs · Version 5, November 2026</p>
         <button class="button paper-pdf" type="button" onclick="print()">
           <svg viewBox="0 0 256 256" aria-hidden="true">
             <path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z" />
@@ -328,11 +328,11 @@
               <li><strong>G2 Keep context.</strong> Show what was done, where, and what is in progress, without requiring recall.</li>
               <li><strong>G3 Close the loop.</strong> Show what finished work gained, in proportion to its effort, from a single item to a long history.</li>
               <li><strong>G4 Explain.</strong> Every pick and every gain is explained from facts; the few explanations a model words are bounded reads of those facts (sections 5 and 7.3).</li>
-              <li><strong>G5 Respect choice.</strong> Suggest, never start, except for the kinds of decisions the user lets the assistant carry out (section 5.5); every learned preference and every hand-over is visible and reversible.</li>
+              <li><strong>G5 Respect choice.</strong> Prepare, never publish: work may start on the device, such as a prepared review or a local task, but nothing reaches the host without the user's click, the user's words, or a kind of decision the user handed to the assistant (section 5.5). A few kinds start handed over, and every learned preference and every hand-over is visible and reversible.</li>
               <li><strong>G6 Generality.</strong> No repository, language, area or user is configured in the rules.</li>
               <li><strong>G7 Locality.</strong> No additional network requests while the user waits; no learning across users.</li>
               <li><strong>G8 Honesty.</strong> Count only real progress; no streaks, points to chase, surprises or endless lists.</li>
-              <li><strong>G9 Bounded cost.</strong> A bounded number of model calls per day.</li>
+              <li><strong>G9 Bounded cost.</strong> Background model calls run only on new facts, each kind within its own limit; what the user asks for is not capped.</li>
             </ol>
             <p>
               <strong>Non-goals.</strong> Maximizing time in the app, recommending across users, ranking users against
@@ -410,7 +410,8 @@
                 Figure 1. The working-context framework. <span class="scroll-hint">On a narrow screen, scroll the figure
                 sideways. </span>Counts, efforts and levels are computed locally from facts; a
                 model only reads finished agent work, agents' questions and new activity (section 5), names areas, writes the summary, proposes
-                exploration, and drafts lessons and stories for the user to keep. Set-asides, "less like this", pins and
+                exploration, drafts lessons and stories for the user to keep, and writes the opening of the week's report when the user asks for one.
+                Set-asides, "less like this", pins and
                 mutes adjust the picks directly and are not ledger records.
               </figcaption>
             </figure>
@@ -422,7 +423,7 @@
             <p>
               An agent turn, that is, one request to a coding agent together with the work it does in response, can end in four ways that matter to the user (Table 1), besides failing, being stopped or getting stuck. The rule is evaluated for every
               finished turn from local facts; a development task's turn that asked nothing may also get one bounded
-              model read, repeated only if its pull request changes within the hour.
+              model read, read again whenever the line its card shows changes, such as its pull request's checks finishing.
             </p>
             <div class="table-scroll">
               <table>
@@ -456,19 +457,23 @@
             </div>
             <p>
               Delivery has three levels. <em>Passive</em> results wait to be read. <em>Announce</em> alerts once,
-              remains unread until seen, expires like any result, and never counts as waiting on the user.
+              remains unread until seen, expires like any result, and never counts toward the badge; a delivered
+              result that still has a one-click step, such as a merge, waits in the queue of section 5.3 until it is taken.
               <em>Interrupt</em> waits until the user acts and counts toward the application's badge of waiting items. Delivered work announces; asks
-              and needs-you finishes interrupt, and so does work that failed, stopped or got stuck. Each decision card
+              and needs-you finishes interrupt, and so does work that failed, stopped or got stuck. A review that a rule
+              prepared does not announce: it stays passive unless its read finds a decision or a risk, and at the
+              rule's suggest level it asks the user to check it (section 5.6). Each decision card
               names the pull request it concerns, or the task when there is none, so the user knows what an answer
               applies to.
             </p>
             <p>
               <strong>The assistant's read.</strong> For a recent finish that asked no question, the assistant reads a
-              bounded selection of the task's messages, command outcomes and agent report, and returns a structured answer: a summary whose first sentence states what was delivered or why the turn stopped; up to three suggested next messages, the recommended one first; and an attention level, which is none, decision (a choice only the user can make) or risk (a problem the user should know about). A development turn's read also gets its pull request as last synced: whether it is open, conflicts, passes its checks and whose review it waits on. It suggests no step that only checks that state, and an update that adds no change and did not publish, while the pull request merges cleanly and waits on other people's reviews, needs nothing from the user. An answer that fails its checks is dropped. For delivered work, the read only adds the suggested next steps. The read
+              bounded selection of the task's messages, command outcomes and agent report, and returns a structured answer: a summary whose first sentence states what was delivered or why the turn stopped; up to three suggested next messages, the recommended one first; and an attention level, which is none, decision (a choice only the user can make), risk (a problem the user should know about) or a notification the user asked for. The read can also hand a step back to the user, such as pushing or closing the pull request, which makes the finish a decision. A development turn's read also gets its pull request as last synced: whether it is open, conflicts, passes its checks and how many reviews it waits on. It suggests no step that only checks that state, and an update that adds no change and did not publish, while the pull request merges cleanly and waits on other people's reviews, needs nothing from the user. An answer that fails its checks is dropped. For delivered work, the read's summary heads the result card and its suggested steps join it, unless the read finds nothing for the user; a review's verdict is not read. The first read
               runs only for the most recently updated tasks, for turns finished within the last hour, and only after a
               change; a task that a conversation follows is read by that conversation instead, which can raise the same
-              decision card. When the turn's pull request changes within the hour, it is read again, and the last read
-              stands until the new one arrives. Algorithm 1 gives the rule.
+              decision card and may let the task go on with one more turn. A finish already read is read again whenever
+              the line its card shows changes, even after the hour, and the last read stands until the new one arrives.
+              Algorithm 1 gives the rule.
             </p>
             <figure class="paper-algorithm">
               <figcaption>Algorithm 1. Routing a finished turn.</figcaption>
@@ -476,17 +481,18 @@
 on finished(turn t):
   if delivered(t):  notify(t, ANNOUNCE, result(t))
   elif asks(t):     notify(t, INTERRUPT, question(t))
-  if not asks(t):   pending.add(t)       <span class="algo-note"># read later, off the turn</span>
+  if not asks(t) and not review(t):
+    pending.add(t)                       <span class="algo-note"># read later, off the turn</span>
 
 on failure(turn t):                      <span class="algo-note"># failed, stopped or stuck</span>
   notify(t, INTERRUPT, reason(t))        <span class="algo-note"># never read</span>
 
-on change(pull request of t), within an hour of t:
+on change(the line t's card shows), t read before:
   pending.add(t)                         <span class="algo-note"># the last read stands until then</span>
 
-whenever a turn or task changes:
+whenever a turn, task or pull request changes:
   for t in pending.drain():
-    if t finished over an hour ago:
+    if t finished over an hour ago and was never read:
       continue                           <span class="algo-note"># stays passive</span>
     if t's task is not among the most recently updated:
       continue                           <span class="algo-note"># stays passive</span>
@@ -496,7 +502,7 @@ whenever a turn or task changes:
     if not valid(r):
       continue
     elif delivered(t):
-      addNextSteps(t, r.options)         <span class="algo-note"># still one announcement</span>
+      headResult(t, r.summary, r.options)  <span class="algo-note"># still one announcement</span>
     elif r.attention in {DECISION, RISK}:
       notify(t, INTERRUPT, decision(r.why, r.options))
     else:
@@ -517,15 +523,18 @@ whenever a turn or task changes:
               <li><strong>Comments, reviews and thread replies</strong> on the user's pull request, on one that mentions them, or in a review thread they wrote in. A mention alerts only once its read finds that it needs the user.</li>
               <li><strong>Review requests</strong>, read with the change's description and size. They alert at once.</li>
               <li><strong>Commits pushed after the user's review</strong>, read against the user's own review comments and which of those threads are resolved.</li>
-              <li><strong>Issues assigned to the user</strong>, read from what they say. The read stays while the issue is open.</li>
+              <li><strong>Issues assigned to the user</strong>, read from what they say. The read is kept for 30 days, then made again while the issue is open.</li>
             </ul>
             <p>
-              When the read needs the user, the item waits in the queue of section 5.3 with the read as its first line.
+              When the read of a pull request needs the user, the item waits in the queue of section 5.3, its card
+              giving the read's why under the title and what is happening on hover; an assigned issue stays a pick,
+              whose why the read replaces (section 8.5).
               Once the user acts after a read on a pull request, the read is dropped, so the queue never repeats a
               question already answered. A thank-you, or a mention that only refers to the user's earlier work, needs
               nothing; it becomes an FYI line after the queue and sends no alert. A pull request the user chose to
               watch alerts on any activity. The read also suggests up to three actions from a fixed list, the one most
-              likely to finish it first; a drafted reply among them is the reply section 5.4 offers.
+              likely to finish it first. A drafted reply among them is the reply section 5.4 offers for a person's ask;
+              feedback on the user's own pull request offers Fix instead, which sends it to the pull request's task.
             </p>
             <p>
               Activity by bots alone needs no model. The read is one bounded call over the clipped activity, which is
@@ -545,9 +554,10 @@ whenever a turn or task changes:
               Everything that waits on the user therefore goes into one queue, which the home page shows one item at a
               time (section 10). Table 2 lists its groups in order: people first, because a person waiting on the user
               loses their own time; then agents, whose pause holds up work already running; then the user's own work,
-              which waits on no one else. Within a group, an agent's question goes by the soonest deadline, and
-              everything else by the longest wait. An item in the queue is never also a pick; picks keep the work the
-              user chooses (section 8.1).
+              which waits on no one else. Within the agents' group, questions, approvals and stuck work come first,
+              then results with findings to act on, then next steps and failures, each by the soonest deadline and
+              then the longest wait; within the other groups, the longest wait goes first. An item in the queue is
+              never also a pick; picks keep the work the user chooses (section 8.1).
             </p>
             <div class="table-scroll">
               <table>
@@ -558,22 +568,22 @@ whenever a turn or task changes:
                 <tbody>
                   <tr>
                     <td>People</td>
-                    <td>A review or re-review asked of the user; a mention, reply or comment whose read needs the user</td>
+                    <td>A review or re-review asked of the user; a mention on someone else's pull request whose read needs the user</td>
                     <td>riley asked for your review: 120 lines in plugin/storage, checks pass</td>
                   </tr>
                   <tr>
                     <td>Agents</td>
-                    <td>An agent paused on a question or an approval; a finish whose read needs the user; a result with a choice, such as review findings ready to post (Table 1)</td>
+                    <td>An agent paused on a question or an approval; a finish whose read needs the user; a result with a choice, such as review findings ready to post, or with a one-click step left, such as a merge (Table 1)</td>
                     <td>Keep the old setting as a fallback, or remove it?</td>
                   </tr>
                   <tr>
                     <td>The user's work</td>
-                    <td>The user's own pull request whose next step is theirs: changes requested, checks failing on their last push, a conflict, a draft whose checks pass, or approved and mergeable</td>
+                    <td>The user's own pull request whose next step is theirs: changes requested or review feedback, checks failing on their last push, a conflict, a draft whose checks pass, or approved and mergeable</td>
                     <td>sam requested 3 changes on owner/repo#12</td>
                   </tr>
                   <tr>
                     <td>FYI</td>
-                    <td>Delivered results, and activity that asks nothing; listed after the groups and not counted as waiting</td>
+                    <td>Delivered results with no step left, and activity that asks nothing; listed after the groups and not counted as waiting</td>
                     <td>riley thanked you on owner/repo#9</td>
                   </tr>
                 </tbody>
@@ -589,7 +599,8 @@ whenever a turn or task changes:
             <p>
               Holding keeps the queue finite without losing anything. The user can hold an item until the next day, or
               until a fact changes, such as an author's next push, a review request's checks passing, or the end of a
-              calendar event; it then returns to its group with its first wait kept. An item also leaves when facts
+              calendar event; it then returns to its group, placed by its newest fact, so the push a hold waited for
+              starts its wait again. An item also leaves when facts
               settle it: a review request withdrawn, a pull request merged or closed, a question answered elsewhere. The
               queue has no cap, because each item is a real obligation; the design lowers the cost of each item (section
               5.4) instead of hiding some. Algorithm 2 gives the rule.
@@ -601,19 +612,18 @@ on read(i) or stop(i):                   <span class="algo-note"># 5.1, 5.2</spa
   if i asks nothing of the user:
     fyi.add(i);  return                  <span class="algo-note"># no alert, not counted</span>
   if held(i) and not happened(cond(i)):  return
-  queue.add(i, group(i), since = firstWait(i))
+  queue.add(i, group(i), since = newestFact(i))
 
 head():
   if shown in queue:  return shown       <span class="algo-note"># never swapped</span>
   for g in PEOPLE, AGENTS, YOUR_WORK:    <span class="algo-note"># Table 2</span>
     if queue has items in g:
-      return the soonest deadline in g,
-             else the longest wait in g
+      return the first in g's order       <span class="algo-note"># agents: kind, then deadline</span>
   return picks(), with a line for fyi    <span class="algo-note"># 8.3</span>
 
 on hold(i, until c):                     <span class="algo-note"># next day, next push, checks pass</span>
   queue.remove(i);  cond(i) = c
-on happened(cond(i)):  queue.add(i, group(i), since = firstWait(i))
+on happened(cond(i)):  queue.add(i, group(i), since = newestFact(i))
 on settled(i):         queue.remove(i)   <span class="algo-note"># withdrawn, merged, answered</span>
 </pre>
             </figure>
@@ -621,8 +631,8 @@ on settled(i):         queue.remove(i)   <span class="algo-note"># withdrawn, me
             <p>
               Like a secretary, and like Calendar.help for meeting requests (section 2.6), the assistant prepares each
               item before the user reaches it, from local data and bounded reads, so that one action finishes it in the
-              common case (Table 3). Each item offers its finishing action first, then Hold and, for an ask, Got it;
-              its links open the change. Preparing never writes to the host, and nothing is posted without the user's
+              common case (Table 3). Each item's footer offers Ask, Hold and, for an ask or feedback on the user's own
+              pull request, Got it, with its finishing action last and most prominent; its links open the change. Preparing never writes to the host, and nothing is posted without the user's
               click.
             </p>
             <div class="table-scroll">
@@ -632,21 +642,22 @@ on settled(i):         queue.remove(i)   <span class="algo-note"># withdrawn, me
                   <tr><th>Item</th><th>Prepared before the user looks</th><th>First action</th></tr>
                 </thead>
                 <tbody>
-                  <tr><td>Review request</td><td>The change's size and checks, and why the user was asked</td><td>Start the agent review, or open its findings, which post only on a further click</td></tr>
+                  <tr><td>Review request</td><td>The change's size, and why the user was asked</td><td>Start the agent review, or open its findings, which post only on a further click</td></tr>
                   <tr><td>Re-review</td><td>Which of the user's review comments the new commits address, as the read says</td><td>Start the agent review of the new commits, or open its findings</td></tr>
-                  <tr><td>Mention, reply or comment that asks</td><td>What is asked, in one sentence, and a drafted reply, shown in full and editable</td><td>Send the reply</td></tr>
+                  <tr><td>Mention, reply or comment that asks</td><td>What is asked, in one sentence, and a drafted reply, shown in full and editable</td><td>Send the reply, in the review thread when the words came from one</td></tr>
                   <tr><td>Agent question or approval</td><td>The question and its answers, the recommended one first, with the assistant's own pick at suggest (section 5.5)</td><td>The recommended answer</td></tr>
-                  <tr><td>Changes requested on the user's pull request</td><td>What the reviewers asked for, as the read says</td><td>Send the changes asked for to the pull request's own task, which makes them in its working copy</td></tr>
-                  <tr><td>Failing checks on the user's last push</td><td>How many checks failed</td><td>Rerun the failed checks where the user may, or send the failure to the pull request's task</td></tr>
+                  <tr><td>Changes requested on the user's pull request</td><td>What the reviewers asked for, as the read says</td><td>Send the changes asked for to the pull request's own task, which makes them, answers each comment and pushes</td></tr>
+                  <tr><td>Failing checks on the user's last push</td><td>How many checks failed</td><td>Rerun the failed checks, or send the failure to the pull request's task to fix and push</td></tr>
                   <tr><td>A conflict with the base branch</td><td>That it conflicts, from the stored pull request</td><td>Send the rebase to the pull request's task</td></tr>
-                  <tr><td>One step from done</td><td>Approved and mergeable, or a draft whose checks pass</td><td>Merge, for a user who may, or mark the draft ready</td></tr>
+                  <tr><td>One step from done</td><td>Approved and mergeable, or a draft whose checks pass</td><td>Merge, or mark the draft ready</td></tr>
                 </tbody>
               </table>
             </div>
             <p>
               After the action, the assistant follows the item so the user does not have to. A started review or task
               runs in the background and returns to the agents' group only when it needs the user; a sent reply or
-              review closes the item until someone writes again, and a new read then decides whether it returns. Every
+              review closes the item until someone writes again, and a new read then decides whether it returns. A
+              rerun or merge the host refuses, such as one the user lacks the rights for, says why on the card. Every
               action waits five seconds with Undo before it runs, and the window lists what the user handled in the last
               day, so the queue shows what was done as well as what waits.
             </p>
@@ -659,13 +670,15 @@ on settled(i):         queue.remove(i)   <span class="algo-note"># withdrawn, me
             <h3>5.5 Handing decisions over</h3>
             <p>
               A secretary who knows what the user wants also answers routine questions for them. For each card an agent
-              raises in a task the user drives, the assistant reads the user's own requests in that task and keeps what
+              raises in a task the user drives, the assistant reads the user's requests in that task, which are their
+              own messages, their standing instructions, and the words their click or a rule they activated sent, such
+              as Fix's "fix the cause, and push" (section 5.4), and keeps what
               it would decide: allow the action, answer with one of the offered options, or leave it to the user. When
               unsure it leaves it, and it never denies. Each kind of decision has a level the user controls: at
               <em>watch</em> the pick is only kept, at <em>suggest</em> it shows on the card, and at <em>act</em> a
               confident pick is carried out, with a receipt in the task and its report and a control to mark it wrong.
-              After five answers in a row agree with the assistant's pick, it offers to move the kind up; an answer
-              marked wrong moves the kind down. Each read also sees up to three recent cards like it that the user
+              After five answers in a row agree with the assistant's pick, it offers to move the kind up, on a card for
+              approvals and as a mark in the settings for questions; an answer marked wrong moves the kind down. Each read also sees up to three recent cards like it that the user
               decided otherwise (section 9.7). Acting only on a confident read, and learning from the user's own
               answers, follow the principles of mixed-initiative interfaces [<a href="#ref-horvitz">45</a>].
             </p>
@@ -674,7 +687,7 @@ on settled(i):         queue.remove(i)   <span class="algo-note"># withdrawn, me
               editing its pull request's title or description, replying to review threads on it or closing it, and
               answering an agent's question whether to go on with what the user asked. Pushing, editing the description
               and going on start at act; choices between approaches, commands and file changes never pass suggest, and
-              one switch turns the hand-over off. The items of section 5.4 join the same ladder through rules (section
+              setting the hand-over to Off turns it off. The items of section 5.4 join the same ladder through rules (section
               5.6): work prepared locally, such as an agent review of a requested change, moves up like any kind,
               within a daily limit. A reply or review posted for an ask stays the user's click: an ask comes from
               someone else, so no request of the user's covers the answer. A merge runs only under a rule the user
@@ -684,22 +697,23 @@ on settled(i):         queue.remove(i)   <span class="algo-note"># withdrawn, me
             <p>
               The less the assistant asks of the user, the more it does unasked, and work done unasked can be neither
               trusted nor corrected unless the user sees it. Everything the assistant does without a request is
-              therefore a named rule with one of the three levels of section 5.5, and every result names its rule and
-              opens its history. Eight rules ship with the application, so that a new user meets rules on the first
+              therefore a named rule with one of the three levels of section 5.5, or one of the built-in behaviors
+              below, and every card a rule shaped names its rule and opens its history. Lesson and story drafts (section
+              9.4), which the user keeps or drops, are not rules. Eight rules ship with the application, so that a new user meets rules on the first
               day rather than after weeks of history. Four are the behaviors of sections 5.1, 5.2, 5.5 and 8, each
-              with one switch: quiet finishes, the read of asks, the hand-over of decisions and the day's picks. The
+              On or Off: quiet finishes, the read of asks, the hand-over of decisions and the day's picks. The
               other four are written in the format of the user's own rules and start at watch:
             </p>
             <ul>
               <li><strong>Prepare reviews.</strong> A review is requested of the user: an agent review, whose findings stay drafts.</li>
-              <li><strong>Start on assigned issues.</strong> An issue is assigned to the user: a task, whose commits stay on the device.</li>
+              <li><strong>Start on assigned issues.</strong> An issue is assigned to the user: a task, which commits on the device and asks before it pushes.</li>
               <li><strong>Merge when ready.</strong> The user's pull request is approved and its checks pass: merge it.</li>
               <li><strong>Hand off chores.</strong> Checks fail on the user's own pull request, or it conflicts with its base: send the fix to the pull request's task, as the queue's Fix does (section 5.4).</li>
             </ul>
             <p>
               A built-in rule's text is fixed and shown read-only, so that it teaches the format; to change one, the
-              user writes a rule of their own. A built-in can be paused but not removed, and only its state is stored:
-              paused or not, its level and its record.
+              user writes a rule of their own. A built-in can be paused but not removed; its text is always the shipped
+              one, so only its state is the user's: paused or not, its level and its record.
             </p>
             <p>
               Rules are checked every minute. At watch a rule costs nothing: no model call runs and nothing is posted.
@@ -709,7 +723,8 @@ on settled(i):         queue.remove(i)   <span class="algo-note"># withdrawn, me
               moving it up (section 12.1). Once 10 records are answered and 80% of them agree, the assistant offers to
               move the rule up to suggest, where it prepares the work, at most 3 starts per rule and 10 in all each
               day. A review rule whose prepared reviews were used as written at the same count and share is offered
-              activation, which is the user's click in the rules' settings. Act runs only under the revision the user
+              activation, which is the user's choice of act in the rule's level, after a dialog shows what the rule may
+              do. Act runs only under the revision the user
               activated, checked again immediately before each action: an edit returns an active rule to watch, and
               an edit that changes when it fires also starts a new record. No rule moves itself up. A rule posts no
               comment or review; the one write to the host it can make is a merge, which Merge when ready reaches only
@@ -769,7 +784,7 @@ on settled(i):         queue.remove(i)   <span class="algo-note"># withdrawn, me
                 </thead>
                 <tbody>
                   <tr><td>The user's pull request merged</td><td>3</td><td>The user's own work, shipped</td></tr>
-                  <tr><td>Opened a pull request, pushed commits</td><td>2</td><td>The user's own work</td></tr>
+                  <tr><td>Opened a pull request, committed from the application's Git view</td><td>2</td><td>The user's own work</td></tr>
                   <tr><td>Reviewed, approved, asked for changes</td><td>2</td><td>Deliberate attention to someone else's work</td></tr>
                   <tr><td>Merged a pull request</td><td>2</td><td>A maintainer's decision</td></tr>
                   <tr><td>Finished a pick</td><td>2</td><td>Feedback (section 8.6)</td></tr>
@@ -784,9 +799,10 @@ on settled(i):         queue.remove(i)   <span class="algo-note"># withdrawn, me
               <strong>Collectors.</strong> Collectors read stored data and add or update records: the user's in-app
               actions on pull requests, issues, tickets, tasks and commits, kept as the strongest action per item and
               day; answers to agents; lessons; pick feedback; and, from stored pull requests, the changes the user
-              opened and review requests to them. Merges, reviews and closed issues done directly on the host arrive
-              through a daily summary of the user's finished work, which the application already retrieves; collecting
-              needs no new permission and adds no network request while the user waits.
+              opened and review requests to them. Merges, reviews and issues closed without a merge, done directly on
+              the host, arrive through a summary of the user's finished work that the collector reads in the background:
+              the 90-day window in three reads after each start, then once a day. Collecting needs no new permission
+              and adds no network request while the user waits.
             </p>
             <p>
               <strong>Retention.</strong> Records older than 90 days are deleted; finished outcomes are folded into gains
@@ -803,19 +819,22 @@ on settled(i):         queue.remove(i)   <span class="algo-note"># withdrawn, me
               An area is a part of a repository that a user can care about, such as a connector, a package or a
               service. Repositories organize these differently, so the key is derived from data. For a repository and
               a top-level folder <var>t</var>, let <var>k</var>(<var>t</var>) be the number of distinct folders directly under
-              <var>t</var> among the changed paths of the user's items in the profile's window:
+              <var>t</var> among the changed paths of the user's items in the window being read:
             </p>
             <div class="formula">
               key(<var>path</var>) = <var>t</var>/<var>child</var> &nbsp; if <var>k</var>(<var>t</var>) ≥ 5, &nbsp; otherwise <var>t</var>
             </div>
             <p>
               A folder such as <code>plugin/</code> or <code>packages/</code> that holds many sibling modules becomes a
-              container whose modules are the areas; a flat repository keeps its top-level folders. Another person's
-              pull request is placed with the containers the user's own areas in that repository show. When an item has
-              no stored paths, its key falls back to a label that names exactly one known folder of the repository (for
-              another person's item, one of the user's own folders), then to a title tag such as <code>[core]</code>,
-              and otherwise to the repository as a whole. Most labels describe review state rather than code, so other
-              labels are ignored. In the pilot, the rule found the module level in every monorepo and kept flat
+              container whose modules are the areas; a flat repository keeps its top-level folders, and a file at the
+              root counts for the repository as a whole. Another person's pull request is placed with the containers the
+              user's own areas in that repository show. When a pull request has no stored paths, its key falls back to
+              its labels that each name exactly one known folder of the repository (for another person's change, one of
+              the user's own folders), up to three; an issue or ticket goes to its title tag, such as
+              <code>[core]</code>; and otherwise the key is the repository as a whole. Most labels describe review state
+              rather than code, so other labels are ignored. The profile reads a 14-day window, while gains and the
+              assistant's activity tool read 90 and 30 days, so while a repository's folders change, one item can
+              briefly key differently in two views. In the pilot, the rule found the module level in every monorepo and kept flat
               repositories flat (section 12.1).
             </p>
             <h3>7.2 Scores and trends</h3>
@@ -845,7 +864,8 @@ containers(repo):                      <span class="algo-note"># recomputed as p
 
 areas(item):
   if item has changed paths:  return { key(p) : p in paths }  <span class="algo-note"># 7.1</span>
-  if a label names one known folder f:  return { key(f) }
+  if a pull request's labels name known folders F:
+    return { key(f) : f in F }         <span class="algo-note"># at most 3</span>
   if its title has a [tag]:   return { tag }
   return { repository(item) }          <span class="algo-note"># the whole repository</span>
 
@@ -865,7 +885,8 @@ focus(now):
               open threads (open pull requests and what each waits on, running tasks and pending asks) come from the
               application's current state. A daily model step names the areas, writes a summary of at most 20 words,
               and proposes at most two areas to explore among those of other people's open pull requests, each with a
-              reason of at most 12 words. The model sees only counted facts and is told to add no other number; the
+              reason of at most 12 words. The model sees counted facts and a few item titles per area, five for the
+              user's own areas and two for others', and is told to add no other number; the
               system checks that names refer only to known areas and that length limits hold, and drops entries that
               fail. Without a valid step for the day, the profile keeps the previous day's names, or else falls back to
               folder names without a summary, and the step is tried again an hour later. Only the
@@ -878,10 +899,11 @@ focus(now):
               "Less like this" sets a pick aside and lowers the picks of its area by
               20 points for 14 days. A reset clears pins, mutes, "less like this" and explore rests, and one switch
               turns off the picks based on the profile, leaving only asks and the user's own unfinished work. A user
-              with fewer than 20 actions or fewer than two areas in the last 14 days, such as a new user, receives no
-              exploration; focus candidates then
-              come from the three most active areas of watched repositories at half the area points, 10 to 20, so they
-              reach the 30-point bar only with other terms, such as being new since the last look or in a pinned area.
+              with fewer than 20 actions in their six largest areas, or fewer than two areas, in the last 14 days, such
+              as a new user, receives no exploration; focus candidates then also
+              come from the three most active areas of watched repositories at half the area points, 10 to 20, beside
+              the user's own few areas, so they reach the 30-point bar only with other terms, such as being new since
+              the last look or in a pinned area.
               The areas of those picks are offered for pinning, and the recent-work view lists the first milestones
               reached.
             </p>
@@ -895,7 +917,7 @@ focus(now):
               <li><strong>Asked of you.</strong> Issues and tickets assigned to the user.</li>
               <li><strong>Unfinished.</strong> The next ready item of an epic, a planned group of related work.</li>
               <li><strong>Focus.</strong> Other people's open pull requests in the user's top areas that do not involve the user, and open issues there that nobody is assigned to and the user did not open.</li>
-              <li><strong>Explore.</strong> One small change in an area linked to the user: an area proposed by the model step, a sibling of a focus area under the same container, a change by an author whose changes the user's reviews unblocked three or more times in 90 days, or a faded area, one the user last worked in 14 to 90 days ago at Contributor level or above.</li>
+              <li><strong>Explore.</strong> One small change in an area linked to the user: an area proposed by the model step, a sibling of a focus area under the same container, a change by an author whose changes the user's reviews unblocked three or more times in 90 days, or a faded area, one whose newest gain, a review request included, is 14 to 90 days old, at Contributor level or above.</li>
             </ul>
             <p>
               Work that waits on the user is not a candidate: review requests, re-reviews and mentions that need the
@@ -908,8 +930,8 @@ focus(now):
               Each candidate gets integer points from facts, so its explanation can name the largest term (Table 5;
               every value is listed in Appendix A). Points only rank candidates; the user never earns or collects them.
               As in the weighted sums of Instagram and X [<a href="#ref-meta-explore">6</a>, <a href="#ref-x-2023">28</a>], negative signals subtract; as in
-              YouTube, the score favors completion over opening [<a href="#ref-covington">5</a>]. Assigned and unfinished work always precede
-              focus.
+              YouTube, the score favors completion over opening [<a href="#ref-covington">5</a>]. Assigned and unfinished work fill free
+              slots before focus; only a finished pick's Up next (section 8.4) can come first.
             </p>
             <div class="table-scroll">
               <table>
@@ -922,13 +944,13 @@ focus(now):
                   <tr><td>The next ready item of an epic they work on</td><td>30</td></tr>
                   <tr><td>A small change in an explore area (section 8.1)</td><td>30</td></tr>
                   <tr><td>Set aside for the next day on the previous list</td><td>+40</td></tr>
-                  <tr><td>Each day an assignment has waited, up to four days</td><td>+10</td></tr>
+                  <tr><td>Each day since an assigned issue or ticket last changed, up to four days</td><td>+10</td></tr>
                   <tr><td>Finishing the epic item unblocks further items</td><td>+10</td></tr>
                   <tr><td>Small, on a day with under two free hours</td><td>+5</td></tr>
                   <tr><td>In a focus area: 20, plus up to 20 for the area's share relative to the top area</td><td>20 to 40</td></tr>
                   <tr><td>New since the user first looked at the previous list; area pinned</td><td>+10 each</td></tr>
                   <tr><td>In an area where the user is growing: rising, at Contributor level or above (section 9.3)</td><td>+5</td></tr>
-                  <tr><td>Shown on an earlier day with nothing changed</td><td>−15 a day</td></tr>
+                  <tr><td>Shown on an earlier day with nothing changed; an epic's item, which has no change time, counts as unchanged</td><td>−15 a day</td></tr>
                   <tr><td>"Less like this" for its area in the last 14 days</td><td>−20</td></tr>
                 </tbody>
               </table>
@@ -937,17 +959,18 @@ focus(now):
             <ul>
               <li><strong>Size.</strong> Five open picks with four or more free hours, three with two to four, two with less, and only assigned issues and tickets on a day off: a day outside the user's working days, or with an all-day event. Free hours are the gaps of 30 minutes or more between 9:00 and 18:00 in the user's calendar; without a calendar, the day counts as free. A finished pick frees its slot.</li>
               <li><strong>Variety.</strong> At most two open picks per area and three per repository, and no two open focus picks by the same author. These are the per-source caps used by the feeds above; they limit concentration but, unlike calibration [<a href="#ref-steck">25</a>], do not match the mix to the user's shares.</li>
-              <li><strong>Exploration.</strong> At most one explore pick per day, never during a cold start (section 7.4), only with at least two free hours, and only beside familiar picks, as Discover Weekly includes a few known tracks [<a href="#ref-discover-weekly">20</a>]: it takes the last open slot from a focus pick, or a free slot once no familiar candidate is left, and never a slot of assigned or unfinished work. Two explore picks in an area left unfinished within 14 days rest that area until they are older than that.</li>
+              <li><strong>Exploration.</strong> At most one explore pick per day, never during a cold start (section 7.4), only with at least two free hours, and only beside familiar picks, as Discover Weekly includes a few known tracks [<a href="#ref-discover-weekly">20</a>]: it takes the last open slot from a focus pick, or a free slot once no familiar candidate is left, and never a slot of assigned or unfinished work except as an Up next. Two explore picks in an area left unfinished within 14 days rest that area until they are older than that.</li>
               <li><strong>Stability.</strong> A displayed pick is never moved or replaced; new picks fill free slots at the end.</li>
               <li><strong>Termination.</strong> When nothing is open and no candidate passes the bar, the list reports "All caught up", as Instagram's feed does [<a href="#ref-caught-up">19</a>]. There is no option to load more.</li>
             </ul>
             <h3>8.4 The next pick</h3>
             <p>
               Feeds rerank after every action [<a href="#ref-monolith">16</a>, <a href="#ref-pixie">27</a>]; a list built once per day cannot. The list is refilled when a pick finishes or the user marks or clears one, and otherwise at most every ten minutes when it is read; opening a pick only records a weak signal.
-              A pick finishes from facts, when its change merges or closes or its work is done or dropped. Its slot
-              then goes to one "Up next" suggestion, shown under it, before the list fills any other free slot. Up next
+              A pick finishes from facts: its change merges or closes, the user's review or comment lands on it, its
+              task starts, its issue closes, or its work is done or dropped. Its slot then goes to one "Up next"
+              suggestion, marked as such, before the list fills any other free slot. Up next
               prefers the same area or watched repository by ten points, which avoids the context rebuilding measured in
-              [<a href="#ref-parnin">3</a>], unless an assigned issue or ticket has waited more than a day; it is then the Up next. Up next never starts anything. Algorithm 4 builds
+              [<a href="#ref-parnin">3</a>], unless an assigned issue or ticket has gone more than a day without a change; it is then the Up next. Up next never starts anything. Algorithm 4 builds
               and refills the list.
             </p>
             <figure class="paper-algorithm">
@@ -970,16 +993,17 @@ build(now):
 
 on finished(pick p):
   ledger.add(p, "finished a pick")
-  upNext = an ask that has waited more than a day,
+  upNext = an assignment unchanged for more than a day,
            or the best candidate, +10 in p's area or repository
-  put upNext in p's slot, under its done card   <span class="algo-note"># never starts it</span>
+  put upNext in p's slot, marked Up next   <span class="algo-note"># never starts it</span>
   list = build(now)                    <span class="algo-note"># fills any other free slot</span>
 </pre>
             </figure>
             <h3>8.5 Explanations</h3>
             <p>
               Each pick carries one reason (asked of you, unfinished, focus, explore) and a short why line generated
-              from its largest points term (Table 6). In these lines, numbers come from facts, and urgency words
+              from its largest points term (Table 6). In these lines, numbers come from facts, such as the review
+              actions a focus line counts, so a re-review counts again, and urgency words
               appear only when a fact supports them; a model writes only an explore proposal's reason (section 7.3)
               and an ask's read (section 5).
             </p>
@@ -1003,7 +1027,7 @@ on finished(pick p):
               or an agent task, and what holds it, such as a repair paused until someone with write access reruns a check.
               Both are read from stored state whenever the list is read, because a pick is chosen once but its state
               changes during the day; an agent task at work on a pick's pull request also shows within seconds, from the
-              app's list of running work, and turns the card yellow. Its button names the step it serves: an assigned
+              app's list of running work, as the task's state on the card. Its button names the step it serves: an assigned
               issue or an epic's item starts its task, and a focus or explore pick in a watched repository starts the
               agent review of its change, then opens the review while it runs. The queue's cards take the steps of
               Table 3.
@@ -1035,7 +1059,8 @@ on finished(pick p):
               same structure on a longer time scale, but most tools omit the reward and leave the loop open (Figure 2).
               The gains layer closes it: it defines gains, sizes them by effort, presents them at six time scales, and
               ends each presentation with a next step. It applies fixed rules to the ledger and calls no model; only
-              lesson drafts (section 9.6) and stories (section 9.4) use one.
+              lesson drafts (section 9.6), stories, and the week's report when the user asks for one (section 9.4)
+              use one.
             </p>
             <figure class="paper-figure">
               <div class="figure-scroll">
@@ -1093,7 +1118,8 @@ on finished(pick p):
             <h3>9.1 What counts as a gain</h3>
             <p>
               A gain is a finished fact that changed something for the user or for others. Viewing, reading and time
-              spent are never gains. Table 7 lists four kinds, each with a line generated from its facts.
+              spent are never gains. Table 7 lists four kinds; each shows as its kind and title, with its days, review
+              rounds and repairs as effort ticks (section 9.2).
             </p>
             <div class="table-scroll">
               <table>
@@ -1102,7 +1128,7 @@ on finished(pick p):
                   <tr><th>Gain</th><th>Fact in the ledger</th><th>Example line</th></tr>
                 </thead>
                 <tbody>
-                  <tr><td>Shipped</td><td>The user's pull request, or their agent's, merged</td><td>Merged the cache eviction change after 11 days and 3 review rounds</td></tr>
+                  <tr><td>Shipped</td><td>The user's pull request, or their agent's, merged</td><td>Merged the cache eviction change, its ticks showing 11 days and 3 review rounds</td></tr>
                   <tr><td>Unblocked</td><td>A pull request merged after the user's review, or merged by the user for someone else; an agent resumed after their answer</td><td>riley merged after your review</td></tr>
                   <tr><td>Learned</td><td>A lesson kept; a first action in an area</td><td>Kept a lesson on retry backoff in plugin/storage</td></tr>
                   <tr><td>Closed</td><td>A task, work item or assigned issue finished without a merged change</td><td>Finished the catalog cleanup task</td></tr>
@@ -1147,7 +1173,7 @@ on finished(pick p):
                   <tr><th>Level</th><th>Mastery</th><th>Always enough to reach it</th></tr>
                 </thead>
                 <tbody>
-                  <tr><td>New</td><td>Above 0</td><td>A first review or change</td></tr>
+                  <tr><td>New</td><td>Below 10; an area of the profile with no gain yet is also New</td><td>A first review or change</td></tr>
                   <tr><td>Contributor</td><td>10</td><td>2 merged changes and 4 reviews of merged changes</td></tr>
                   <tr><td>Regular</td><td>40</td><td>8 merged changes and 15 reviews of merged changes</td></tr>
                   <tr><td>Go-to</td><td>120, with review requests from 3 or more people in the last 90 days</td><td>20 merged changes and 50 reviews of merged changes, and others asking</td></tr>
@@ -1192,25 +1218,25 @@ on finished(pick p):
                   </tr>
                   <tr>
                     <td>A stretch</td>
-                    <td>The first 30-minute pause after three or more finished picks</td>
+                    <td>The first 30-minute pause after three or more picks finished by a merge</td>
                     <td>One line: how many finished, where, and the hardest one</td>
                     <td>The next pick, or "All caught up"</td>
                   </tr>
                   <tr>
                     <td>A day</td>
                     <td>Once the day has a finished item and either nothing is left open or the user's usual end of day (Appendix A) has passed</td>
-                    <td>Shipped, unblocked, learned and closed, the hardest first; the areas that grew</td>
+                    <td>Shipped, unblocked, learned and closed, the hardest first; the areas that reached a new level</td>
                     <td>A next step for each unfinished thread, carried to the next day in one click</td>
                   </tr>
                   <tr>
                     <td>A week</td>
                     <td>The first day of a new week</td>
-                    <td>Finished and closed work by area; new levels and milestones; one earlier lesson that touches open work</td>
+                    <td>Finished and closed work by area; new levels and milestones; one earlier lesson that touches open work; on request, a written report of the week</td>
                     <td>One step up in an area where the user is a Regular or above</td>
                   </tr>
                   <tr>
                     <td>A body of work</td>
-                    <td>A change of effort 9 or more merges, an epic is concluded, or the user selects finished items to tell together</td>
+                    <td>A change of effort 9 or more merges, an epic is concluded, or the user asks for the story of a calendar week</td>
                     <td>A story: a dated timeline of the user's guidance, decisions and questions, lessons, reviews, fixes and merges; what was done, achieved and learned</td>
                     <td>A draft the user keeps or discards; every item it tells links to it</td>
                   </tr>
@@ -1234,13 +1260,15 @@ on finished(pick p):
               <strong>Stories.</strong> A body of work spans days or weeks and many items, so no recap tells it whole.
               Its story is drafted from recorded facts only. The moments of the work (its start, the user's guidance,
               decisions and questions, lessons kept, reviews, fixes and merges), bounded in number and length, go to
-              one model call, which writes a timeline of at most 12 moments and a summary of what was done, achieved
+              one model call, which is asked for a timeline of at most 12 moments and a summary of what was done, achieved
               and learned. When the user asked questions or kept lessons, the page adds what they learned
               [<a href="#ref-distefano">68</a>]. A page that
               fails its format checks is replaced by a plain page that lists the recorded moments. A periodic pass drafts
               one story at a time for changes of effort 9 or more merged in the last three days in a repository the user
-              works on locally, concluding an epic drafts its story, and the user can
-              select up to 30 finished items to tell together. A story stays a draft until the user keeps or discards
+              works on locally, concluding an epic drafts its story, and the user can ask for the story of a calendar
+              week, which tells its finished items, the largest first, up to 30. The week's look-back can also ask for
+              a written report, whose opening one model call writes from the week's recorded facts. A story stays a
+              draft until the user keeps or discards
               it, and the items it tells, their recap lines and medals, and its epic link to it.
             </p>
             <figure class="paper-algorithm">
@@ -1268,7 +1296,7 @@ growth(area a):                        <span class="algo-note"># recomputed on e
 recap(window):                         <span class="algo-note"># a stretch, a day, a week</span>
   O = outcomes in window, largest effort first
   lines = gainLines(O)                 <span class="algo-note"># Table 7; day: first 5; week: by area</span>
-  grew = areas whose mastery rose, with their new levels
+  grew = areas whose mastery rose      <span class="algo-note"># a day's card shows the new levels</span>
   next = stretch:  build(now).first
          day:      nextStep(t) for each open thread t
          week:     stepUp(areas at Regular or above)
@@ -1281,9 +1309,9 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               <li><strong>Proportional.</strong> Presentation and mastery scale with effort, so minor work never appears major.</li>
               <li><strong>Informational.</strong> A gain states what was done and what it changed, and describes the work, not the user [<a href="#ref-deci">62</a>, <a href="#ref-kluger">63</a>]. A medal names its milestone and the items that earned it, and its one animation is the new-medal card (section 9.3).</li>
               <li><strong>Predictable.</strong> The same rules apply every time; nothing is random [<a href="#ref-eyal">7</a>, <a href="#ref-ferster">10</a>].</li>
-              <li><strong>Private.</strong> There are no leaderboards or comparisons, and nothing is shared with other people unless the user copies it.</li>
+              <li><strong>Private.</strong> The user's gains have no leaderboards or comparisons, and nothing is shared with other people unless the user copies it. A page that lists teammates' recent activity, unranked, is outside the rewards.</li>
               <li><strong>No streaks.</strong> Nothing counts consecutive days, so a day off costs nothing [<a href="#ref-silverman">65</a>].</li>
-              <li><strong>Gains, not targets.</strong> There is no countdown to the next level; a level changes only as a recorded fact and never becomes the goal [<a href="#ref-strathern">67</a>].</li>
+              <li><strong>Gains, not targets.</strong> A level changes only as a recorded fact and never becomes the goal [<a href="#ref-strathern">67</a>]; the distance to the next level shows only on hover, as a fact rather than a target.</li>
               <li><strong>Stopping is a valid end.</strong> "All caught up" is a positive end state, and nothing prompts further work after it.</li>
             </ol>
             <h3>9.6 From reward to the next pick</h3>
@@ -1301,8 +1329,9 @@ recap(window):                         <span class="algo-note"># a stretch, a da
             <p>
               A gain tells the user what their work achieved; the records behind it can also tell the agents what went
               well and what did not. Each agent gets outcome notes: one-line facts counted from the user's own records
-              when the agent starts, each with its count and its window and never with points, levels or medals, so a
-              reward does not become the agents' target either [<a href="#ref-strathern">67</a>]. No model writes a note.
+              when the agent starts, each with its count and its window and never with points or medals, so a reward
+              does not become the agents' target either [<a href="#ref-strathern">67</a>]. Only the growth note names an
+              area's level and trend, which tell the agent how much to explain. No model writes a note.
             </p>
             <ul>
               <li><strong>Reviews</strong> learn which findings the user uses. For each severity over 90 days, a finding is used when it was posted or fixed by a task, and left when the user resolved it without either or it stayed open on unchanged code when its review closed. Five settled findings that lean three to one or more make a Keep doing or Change note.</li>
@@ -1332,8 +1361,9 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               its Assistant tab holds the assistant's week. Elsewhere the panel opens on its conversation. The assistant chat receives the summary and the three
               largest areas with each message, and its context tool can look up areas, recent gains, growth and the
               last 90 days of activity to answer questions such as "what did I finish in this area?", so conversations
-              no longer start without memory. Other outputs, such as a paired phone, read the same context and add no
-              rules of their own.
+              no longer start without memory. A paired phone gets the queue, the picks, the decisions of the last day
+              and the recap's lines from the same records, laid out and ordered for its smaller screen; the profile and
+              growth stay on the Mac.
             </p>
             <div class="table-scroll">
               <table>
@@ -1345,7 +1375,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
                   <tr><td>Summary</td><td>At most 20 words, from the daily model step</td><td>Reviewing storage plugins; finishing the catalog cache.</td></tr>
                   <tr><td>Areas</td><td>Name, share, trend and counts by verb</td><td>Storage plugins: 42%, rising; 3 opened, 6 reviewed, 2 merged</td></tr>
                   <tr><td>Open threads</td><td>Each open item and its state</td><td>owner/repo#12: changes requested</td></tr>
-                  <tr><td>Picks</td><td>Each pick with its reason and why line</td><td>owner/repo#34: asked of you; "riley pushed 3 commits since your review"</td></tr>
+                  <tr><td>Picks</td><td>Each pick with its reason and why line</td><td>owner/repo#41: focus; "You reviewed 6 changes in plugin/storage lately"</td></tr>
                   <tr><td>Gains</td><td>Recent gains with their kind, effort and facts</td><td>Shipped owner/repo#9: effort 9; 11 days, 3 review rounds, 2 check repairs</td></tr>
                   <tr><td>Recap</td><td>The recap that is due, if any</td><td>None</td></tr>
                 </tbody>
@@ -1368,7 +1398,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
                   <tr><td>Optimizing time spent</td><td>Engagement feeds [<a href="#ref-kleinberg">75</a>]</td><td>Count finished work; never time in the app</td></tr>
                   <tr><td>Streaks, nagging</td><td>FTC list [<a href="#ref-ftc">8</a>]; streak studies [<a href="#ref-silverman">65</a>]</td><td>No streaks; a day off loses nothing; picks and rewards send no notifications</td></tr>
                   <tr><td>Points to chase, leaderboards</td><td>Gamified apps [<a href="#ref-hamari">64</a>]</td><td>Facts about the work, and medals that name the work that earned them; private, never ranked</td></tr>
-                  <tr><td>A reward that becomes the target</td><td>Goodhart's law [<a href="#ref-strathern">67</a>]</td><td>No countdown to a level; levels change only as facts</td></tr>
+                  <tr><td>A reward that becomes the target</td><td>Goodhart's law [<a href="#ref-strathern">67</a>]</td><td>Levels change only as facts; the distance to the next level shows only on hover</td></tr>
                   <tr><td>Fake progress</td><td>Goal-gradient studies [<a href="#ref-kivetz">52</a>]</td><td>Count only real closes; size every gain by its effort</td></tr>
                   <tr><td>Silent swaps, hidden weights</td><td>Opaque feeds</td><td>Stable lists; the points table is the explanation</td></tr>
                 </tbody>
@@ -1376,14 +1406,16 @@ recap(window):                         <span class="algo-note"># a stretch, a da
             </div>
             <p>
               <strong>Privacy.</strong> The ledger, the profile and the gains are stored only on the user's devices; a
-              paired phone receives the day's picks and summary through the user's private cloud storage. Model calls
+              paired phone receives the queue, the day's picks, the last day's decisions and the recap's lines through
+              the user's private cloud storage or, on the same Wi-Fi network, an encrypted local link, while the
+              summary and the areas stay on the Mac. Model calls
               run under the user's own account with a model provider and send it only bounded parts of these records,
               such as the summary and the three largest areas with each chat message, and the clipped activity or task
               messages that a read needs. Nothing is learned across users, so one user's
-              behavior never shapes another's picks. Every number in a rule-made why line or a gain is counted from the
-              user's own records when it is shown. Two why lines are model-written, an explore proposal's reason and an
-              ask's read; they are length-checked and told to add no number. Gains and levels are visible only to the
-              user.
+              behavior never shapes another's picks. Every number in a rule-made why line is counted from the user's
+              own records when the list fills, and every number in a gain when it is shown. Two why lines are
+              model-written, an explore proposal's reason and an ask's read; both are length-checked, and the explore
+              reason is told to add no number. Gains and levels are visible only to the user.
             </p>
             <p>
               <strong>Transparency and control.</strong> In line with the Digital Services Act [<a href="#ref-dsa">76</a>], a
@@ -1434,7 +1466,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
             </ul>
             <p>
               Time in the app, assistant opens, streaks and levels reached are never measured as goals. The baseline is
-              the earlier daily plan's stored days. Points change only after a measure moves the wrong way for two
+              the last 30 days of stored day lists, which is as long as the application keeps them. Points change only after a measure moves the wrong way for two
               weeks, and new weights are first replayed on logged candidates and their points, as Instagram tunes weights on past data
               [<a href="#ref-meta-scaling">18</a>]. All measures are to be computed and kept on the user's device; none is computed yet,
               and the day's candidates and points are not yet kept (section 13).
@@ -1522,12 +1554,12 @@ recap(window):                         <span class="algo-note"># a stretch, a da
                   <tr><th>Part</th><th>Parameter</th><th>Value</th><th>Section</th></tr>
                 </thead>
                 <tbody>
-                  <tr><td>Quiet finishes</td><td>Read window after a finish</td><td>1 hour</td><td>5.1</td></tr>
+                  <tr><td>Quiet finishes</td><td>Read window after a finish</td><td>1 hour for the first read; a finish already read is read again whenever its card's line changes</td><td>5.1</td></tr>
                   <tr><td></td><td>Suggested answers</td><td>At most 3, the recommended one first</td><td>5.1</td></tr>
-                  <tr><td>Queue</td><td>Order</td><td>People, agents, the user's own work, then FYI lines; an agent's question by the soonest deadline, everything else by the longest wait</td><td>5.3</td></tr>
-                  <tr><td></td><td>Holds</td><td>Until the next morning, the end of the current calendar event, the next push, or passing checks</td><td>5.3</td></tr>
+                  <tr><td>Queue</td><td>Order</td><td>People, agents, the user's own work, then FYI lines; within agents, questions, approvals and stuck work, then results with findings, then next steps and failures, each by the soonest deadline, then the longest wait; elsewhere the longest wait first</td><td>5.3</td></tr>
+                  <tr><td></td><td>Holds</td><td>Until the next day begins, the end of the current calendar event, the next push, or passing checks</td><td>5.3</td></tr>
                   <tr><td></td><td>Back from the picks; Undo</td><td>After a 10-second notice, paused while the user asks about a pick; 5 seconds before an action runs</td><td>5.3, 5.4</td></tr>
-                  <tr><td>Hand-over</td><td>Levels; moving a kind</td><td>Watch, suggest, act; an offer to move up after 5 agreeing answers in a row; down one level for an answer marked wrong</td><td>5.5</td></tr>
+                  <tr><td>Hand-over</td><td>Levels; moving a kind</td><td>Watch, suggest, act; an offer to move up after 5 agreeing answers in a row, on a card for approvals and as a mark in the settings for questions; down one level for an answer marked wrong</td><td>5.5</td></tr>
                   <tr><td>Rules</td><td>Check; window</td><td>Every minute; 3 days unless the rule states another, 7 for assigned issues</td><td>5.6</td></tr>
                   <tr><td></td><td>Moving up</td><td>An offer to suggest after 10 answered records with 80% agreeing; an offer to activate a review rule after 10 answered prepared reviews with 80% used as written; act only by the user's activation</td><td>5.6</td></tr>
                   <tr><td></td><td>Daily limit; record</td><td>3 starts per rule and 10 in all, merges aside; 30 days</td><td>5.6</td></tr>
@@ -1546,27 +1578,27 @@ recap(window):                         <span class="algo-note"># a stretch, a da
                   <tr><td></td><td>Trend</td><td>The last 7 days against the 7 before; rising above 1.25 times, fading below 0.8</td><td>7.2</td></tr>
                   <tr><td></td><td>Summary; exploration proposals</td><td>At most 20 words; at most 2 a day, each with a reason of at most 12 words</td><td>7.3</td></tr>
                   <tr><td></td><td>Less like this; pin</td><td>−20 points for the area's picks for 14 days; +10 points</td><td>7.4</td></tr>
-                  <tr><td></td><td>Cold start</td><td>Under 20 actions or under 2 areas; focus from the 3 busiest watched areas at half the area points</td><td>7.4</td></tr>
-                  <tr><td>Picks</td><td>Explore links</td><td>A faded area: last worked in 14 to 90 days ago, at Contributor or above; an author: changes the user's reviews unblocked 3 or more times in 90 days</td><td>8.1</td></tr>
+                  <tr><td></td><td>Cold start</td><td>Under 20 actions in the 6 largest areas, or under 2 areas; focus also from the 3 busiest watched areas at half the area points</td><td>7.4</td></tr>
+                  <tr><td>Picks</td><td>Explore links</td><td>A faded area: its newest gain, a review request included, 14 to 90 days old, at Contributor or above; an author: changes the user's reviews unblocked 3 or more times in 90 days</td><td>8.1</td></tr>
                   <tr><td></td><td>Bar</td><td>30 points</td><td>8.2</td></tr>
                   <tr><td></td><td>Open picks</td><td>5 with 4 or more free hours; 3 with 2 to 4; 2 with less; only assigned issues and tickets on a day off</td><td>8.3</td></tr>
                   <tr><td></td><td>Free hours</td><td>Calendar gaps of 30 minutes or more between 9:00 and 18:00</td><td>8.3</td></tr>
                   <tr><td></td><td>Caps</td><td>2 per area, 3 per repository, 1 per author among open focus picks</td><td>8.3</td></tr>
                   <tr><td></td><td>Exploration</td><td>At most 1 a day; an area rests while 2 unfinished explore picks fall within 14 days</td><td>8.3</td></tr>
                   <tr><td></td><td>Refill</td><td>On a finish, a mark or Got it; otherwise at most every 10 minutes</td><td>8.4</td></tr>
-                  <tr><td></td><td>Up next</td><td>+10 for the same area or repository, unless an assigned item waited over a day</td><td>8.4</td></tr>
+                  <tr><td></td><td>Up next</td><td>+10 for the same area or repository, unless an assigned item went over a day without a change</td><td>8.4</td></tr>
                   <tr><td></td><td>Set aside for the next day</td><td>+40 points on the next day's list</td><td>8.6</td></tr>
                   <tr><td>Gains</td><td>Effort of a change; of a review</td><td>1 to 14; 2 to 5</td><td>9.2</td></tr>
                   <tr><td></td><td>Shown as</td><td>A line up to 3; a done card from 4, for the first hour; with its history and a story from 9</td><td>9.2</td></tr>
                   <tr><td></td><td>Levels</td><td>Mastery 10, 40 and 120; Go-to also needs requests from 3 people in 90 days</td><td>9.3</td></tr>
-                  <tr><td></td><td>Stretch</td><td>3 or more finished picks, then a 30-minute pause</td><td>9.4</td></tr>
+                  <tr><td></td><td>Stretch</td><td>3 or more picks finished by a merge, then a 30-minute pause</td><td>9.4</td></tr>
                   <tr><td></td><td>Usual end of day</td><td>The 80th percentile of the last action's time over the last 14 days with actions, from at least 5</td><td>9.4</td></tr>
                   <tr><td></td><td>Recap lines</td><td>At most 5 in a day's recap, the hardest first</td><td>9.4</td></tr>
-                  <tr><td></td><td>Stories</td><td>Changes of effort 9 or more merged within 3 days, one draft per pass; up to 30 selected items; a model-written timeline of at most 12 moments</td><td>9.4</td></tr>
+                  <tr><td></td><td>Stories</td><td>Changes of effort 9 or more merged within 3 days, one draft per pass; a calendar week's finished items, up to 30, on request; a model-written timeline asked to hold at most 12 moments</td><td>9.4</td></tr>
                   <tr><td></td><td>Growth view</td><td>Up to 26 weeks; the top 6 areas</td><td>9.4</td></tr>
                   <tr><td></td><td>Growth bonus; step up</td><td>+5 points; one size above the user's median in the area over 90 days</td><td>9.6</td></tr>
                   <tr><td></td><td>Lesson draft</td><td>At most 1 a day, from the day's hardest finished change of effort 4 or more</td><td>9.6</td></tr>
-                  <tr><td>Model</td><td>Calls</td><td>One bounded read per finish that asked nothing, within an hour of the finish, and again if its pull request changes in that hour; one per new event on the user's items, at most 10 a pass and 150 reads a day; one per question or approval an agent raises in a task the user drives, for the hand-over; one naming step and one lesson draft a day, retried hourly after a failure; one call per story</td><td>5.1, 5.2, 5.5, 7.3, 9.4, 9.6</td></tr>
+                  <tr><td>Model</td><td>Calls</td><td>One bounded read per finish that asked nothing, first within an hour of the finish, and again whenever its card's line changes; one per new event on the user's items, at most 10 a pass and 150 calls a day; one per question or approval an agent raises in a task the user drives, for the hand-over; one naming step and one lesson draft a day, retried hourly after a failure; one call per story; one for the week's report, when the user asks for it</td><td>5.1, 5.2, 5.5, 7.3, 9.4, 9.6</td></tr>
                 </tbody>
               </table>
             </div>
