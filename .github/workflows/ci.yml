@@ -149,13 +149,10 @@ jobs:
           - name: Agents, Assistant, IDE
             files: src/agents/ src/assistant/ src/memory/ src/artifacts/ src/ide/
           # Everything not in the groups above, so a new folder needs no CI change.
+          # Vitest 1 takes one --exclude, so the folders share one brace glob.
           - name: App, settings, integrations
             files: >-
-              --exclude 'src/pulls/**' --exclude 'src/commits/**'
-              --exclude 'src/hosting/**' --exclude 'src/workspaces/**'
-              --exclude 'src/agents/**' --exclude 'src/assistant/**'
-              --exclude 'src/memory/**' --exclude 'src/artifacts/**'
-              --exclude 'src/ide/**'
+              --exclude 'src/{pulls,commits,hosting,workspaces,agents,assistant,memory,artifacts,ide}/**'
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v4
