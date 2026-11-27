@@ -123,7 +123,7 @@ struct PullRequestBar: View {
               }
             }
             .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(.white).lineLimit(1)
-            .padding(.horizontal, 14).frame(minHeight: 40).background(BQ.brand, in: Capsule())
+            .padding(.horizontal, 14).frame(minHeight: 40).background(BQ.primary, in: Capsule())
           }
           .buttonStyle(.plain)
           .accessibilityLabel(review.count > 0 ? String(localized: "Review, \(review.count) in your review") : String(localized: "Review"))

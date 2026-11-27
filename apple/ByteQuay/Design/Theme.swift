@@ -50,6 +50,8 @@ enum BQ {
   static let cardHeaderLine = color(0xB6E3FF, 0x2A4366)
   /// A text field's fill inside a card.
   static let field = color(0xF2F3F5, 0x292D35)
+  /// GitHub's green primary button.
+  static let primary = color(0x1F883D, 0x238636)
   /// The glass behind floating bars and round header buttons, over a blur.
   static let glass = Color(uiColor: UIColor { traits in
     traits.userInterfaceStyle == .dark ? UIColor(red: 41 / 255, green: 45 / 255, blue: 53 / 255, alpha: 0.86) : UIColor(white: 1, alpha: 0.84)
