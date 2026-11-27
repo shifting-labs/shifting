@@ -229,7 +229,9 @@ list uses no model. It never writes to GitHub or starts work on its own.
   that pick steps behind the next one while the work runs and leads again
   once it ends, its button opening the finished review. A pick's
   tile spins while its checks, CI Autofix or a task work on it, and a paused
-  CI Autofix says what it waits for. **Tomorrow** sets a pick aside; **Less
+  CI Autofix says what it waits for. A review pick finishes once you submit a
+  review on GitHub; on Home, **Done** finishes a pick yourself, such as a
+  review you read and chose not to post. **Tomorrow** sets a pick aside; **Less
   like this** shows fewer like it. **Got it** clears an ask with no reward and
   no penalty, until something newer happens on it.
 - ByteQuay reads what is new on a pick and says what is happening and why it

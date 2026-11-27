@@ -2504,6 +2504,12 @@ async function holdsAnUpFrontActionInItsCard(): Promise<void> {
     await settle();
     assert(pick.querySelector('.hold-status') === null && pick.querySelector('.upfront-pick__foot') !== null && view.marks.length === 0,
       'Undo brings the pick’s footer back and marks nothing');
+    buttonIn(pick, 'Done')?.click();
+    await settle();
+    assert(pick.querySelector('.hold-status__label')?.textContent === `Marking done · ${title}` && view.marks.length === 0,
+      `Done holds in place like every action, so a review read and not posted can leave Today: ${pick.textContent}`);
+    buttonIn(element<HTMLElement>('.hold-status', pick, 'The pick says it is held'), 'Undo 5s')?.click();
+    await settle();
   }
   finally { view.dispose(); }
   // The head pick says what runs on it and what holds it, and a read that needs the user gives its why, as the Today list does.

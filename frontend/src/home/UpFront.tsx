@@ -653,7 +653,8 @@ function BackBanner({ back, verdict, now, onStay, onGo }: {
   );
 }
 
-const PICK_WORDS: Record<'tomorrow' | 'less', HoldWords> = {
+const PICK_WORDS: Record<'done' | 'tomorrow' | 'less', HoldWords> = {
+  done: { pending: 'Marking done', done: 'Done', icon: Check, tone: 'success' },
   tomorrow: { pending: 'Setting aside', done: 'Tomorrow', icon: AlarmClock, tone: 'muted' },
   less: { pending: 'Fewer like this', done: 'Less like this', icon: CircleMinus, tone: 'muted' },
 };
@@ -813,6 +814,10 @@ function PickHead({ item, today, now, hold, holding }: {
         </button>
         <button type="button" className="upfront-button is-icon" aria-label="Less like this" title="Less like this"
           onClick={() => held(PICK_WORDS.less, async () => today.mark(item.ref, 'LESS'))}><CircleMinus size={14} aria-hidden="true" /></button>
+        <button type="button" className="upfront-button" title="Mark it done, such as a review you read and chose not to post"
+          onClick={() => held(PICK_WORDS.done, async () => today.mark(item.ref, 'DONE'))}>
+          <Check size={14} aria-hidden="true" />Done
+        </button>
         <button type="button" className="upfront-button is-primary" disabled={step.starting || step.rerunning} title={step.title} onClick={primary}>
           <Icon size={14} aria-hidden="true" />{step.label}
         </button>
