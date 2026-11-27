@@ -187,7 +187,8 @@ final class AssistantUITests: XCTestCase {
     continueAfterFailure = false
     let app = launch(["--assistant-ui-fixture", "loaded"])
     XCTAssertTrue(decideTab(app).waitForExistence(timeout: 10))
-    XCTAssertTrue(app.staticTexts["Run the schema migration on the staging catalog?"].exists)
+    // Home's read goes to iCloud and is looked for again seconds later, as a real Mac's answer takes that long.
+    XCTAssertTrue(app.staticTexts["Run the schema migration on the staging catalog?"].waitForExistence(timeout: 10))
     capture("Connected home")
     app.buttons["Chats"].firstMatch.tap()
     app.buttons["Example conversation, Fixture Mac"].tap()

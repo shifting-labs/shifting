@@ -570,6 +570,23 @@ struct CompanionReadServiceTests {
     #expect(!saved())
   }
 
+  /// A read sent to iCloud this moment has no answer there yet, so it isn't looked for until the view asks again; a waiting
+  /// view looks again at 3, 3, 6 and 12 seconds, then at its own interval.
+  @Test func aReadLooksForItsAnswerOnlyWhenItCouldBeThere() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let service = f.service()
+    defer { service.suspend() }
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    #expect(await f.cloud.writes.count == 1)
+    #expect(await f.cloud.answerReads == 0)
+    try await f.publish(status: .ok)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    #expect(await f.cloud.answerReads == 1 && service.state(.catalog, macID: f.mac.id).data != nil)
+    let waits = (0 ... 6).map { ReadPolling.wait(afterQuickCheck: $0, interval: .seconds(20)) }
+    #expect(waits == [.seconds(20), .seconds(3), .seconds(3), .seconds(6), .seconds(12), .seconds(20), .seconds(20)])
+  }
+
   @Test func aSavedPullRequestPageLeavesTheDiskADayAfterItWasRead() throws {
     let f = try ReadServiceFixture()
     defer { f.clean() }
@@ -717,8 +734,13 @@ private actor ReadServiceCloud: CompanionCloud {
 
   func cleanExpiredDocuments(accountScope _: String) {}
 
+  private(set) var answerReads = 0
+
   func document(for key: String, accountScope _: String) -> CloudDocument? {
-    documents[key]
+    if key.hasPrefix("view-") {
+      answerReads += 1
+    }
+    return documents[key]
   }
 
   func set(_ document: CloudDocument) {

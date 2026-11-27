@@ -258,6 +258,8 @@ final class CompanionReadService {
           }
           record.submitted = true
           pending[address] = record
+          // Its answer can't be there yet; the view looks again in seconds.
+          return
         }
         document = try await cloud.document(for: CloudDocument.key(.readProjection, id: id), accountScope: grant.accountScope)
         guard generation == current, sources[grant.macID] == source, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID else { return }

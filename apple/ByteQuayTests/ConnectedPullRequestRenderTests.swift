@@ -65,6 +65,8 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
                                     makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity }, hosting: hosting)
     _ = await sync.refresh(store: store)
     let query = ReadQuery.pullRequests(workspaceID: "workspace", page: 1, pageSize: 30)
+    // The Mac's repository list goes to iCloud first; its answer is there when the screen asks again.
+    await sync.load(.catalog, macID: fixture.mac.id, store: store)
     await sync.load(query, macID: fixture.mac.id, store: store)
     let state = sync.reads.state(query, macID: fixture.mac.id)
     XCTAssertNil(state.data)
@@ -99,6 +101,8 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     store.rememberOpenedPullRequest(fixture.request())
     store.visit(fixture.request())
     let query = ReadQuery.pullRequest(workspaceID: "workspace", number: 12)
+    // The Mac's repository list goes to iCloud first; its answer is there when the screen asks again.
+    await sync.load(.catalog, macID: fixture.mac.id, store: store)
     await sync.load(query, macID: fixture.mac.id, store: store)
     let received = sync.reads.state(query, macID: fixture.mac.id)
     _ = try PullRequestActionContext(read: received, request: fixture.request(), grant: grant, requiresWrite: true)
@@ -147,6 +151,8 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
                                       })
       _ = await sync.refresh(store: store)
       let query = ReadQuery.pullRequest(workspaceID: "workspace", number: 12)
+      // The Mac's repository list goes to iCloud first; its answer is there when the screen asks again.
+      await sync.load(.catalog, macID: fixture.mac.id, store: store)
       await sync.load(query, macID: fixture.mac.id, store: store)
       await sync.load(query, macID: fixture.mac.id, store: store, forceRefresh: true)
       let state = sync.reads.state(query, macID: fixture.mac.id)
@@ -185,6 +191,8 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
                                     makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity }, hosting: hosting)
     _ = await sync.refresh(store: store)
     let query = ReadQuery.pullRequest(workspaceID: "workspace", number: 12)
+    // The Mac's repository list goes to iCloud first; its answer is there when the screen asks again.
+    await sync.load(.catalog, macID: fixture.mac.id, store: store)
     await sync.load(query, macID: fixture.mac.id, store: store)
     let context = try PullRequestActionContext(read: sync.reads.state(query, macID: fixture.mac.id), request: fixture.request(), grant: grant, requiresWrite: false)
     func detailReads() -> Int {
@@ -303,6 +311,8 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     XCTAssertTrue(sync.accountVerified)
     XCTAssertNotNil(sync.paired.first { $0.id == fixture.mac.id }?.sources)
     let query = ReadQuery.pullRequest(workspaceID: "workspace", number: 12)
+    // The Mac's repository list goes to iCloud first; its answer is there when the screen asks again.
+    await sync.load(.catalog, macID: fixture.mac.id, store: store)
     await sync.load(query, macID: fixture.mac.id, store: store)
     XCTAssertNotNil(sync.reads.state(query, macID: fixture.mac.id).data)
     let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)

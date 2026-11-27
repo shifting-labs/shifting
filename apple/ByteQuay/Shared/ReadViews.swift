@@ -28,6 +28,13 @@ struct ReadPolling: ViewModifier {
     store.isPreview || phase != .active || !shown || !sync.accountVerified ? [] : addresses
   }
 
+  /// A Mac answers a new read in seconds, so while one is still on its way the view looks again soon, at 3, 3, 6 and 12 seconds,
+  /// then at its own interval: each look is an iCloud request, and iCloud slows down a device that asks too often.
+  static func wait(afterQuickCheck quick: Int, interval: Duration) -> Duration {
+    guard quick > 0, quick <= 4 else { return interval }
+    return min(interval, .seconds(3 << max(0, quick - 2)))
+  }
+
   func body(content: Content) -> some View {
     content
       // Saved answers show at once, before the account check and the Mac's new answer.
@@ -53,10 +60,9 @@ struct ReadPolling: ViewModifier {
               group.addTask { await sync.load(address.query, macID: address.macID, store: store, background: background) }
             }
           }
-          // A Mac answers a new read in seconds; while one is still on its way, look again soon rather than a whole interval later.
           let waiting = requested.contains { sync.reads.state($0.query, macID: $0.macID).isWaiting }
           quick = waiting ? quick + 1 : 0
-          let wait = waiting && quick <= 10 ? Duration.seconds(3) : interval
+          let wait = Self.wait(afterQuickCheck: quick, interval: interval)
           // A linked Mac pushes its snapshot when something changes there, so these views read again then, over the link,
           // rather than an interval later; and again as soon as one of their Macs links, as at launch, where iCloud is slow.
           let seen = requested.map { sync.snapshots[$0.macID]?.publishedAt }
