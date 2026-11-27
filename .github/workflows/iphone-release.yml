@@ -64,9 +64,7 @@ jobs:
           test -f "$app/PlugIns/ShiftingNotificationContent.appex/PrivacyInfo.xcprivacy"
           codesign --display --entitlements - --xml "$app" > "$RUNNER_TEMP/iphone-entitlements.plist"
           [ "$(plutil -extract aps-environment raw -o - "$RUNNER_TEMP/iphone-entitlements.plist")" = production ]
-          [ "$(plutil -extract com.apple.developer.icloud-container-environment raw -o - "$RUNNER_TEMP/iphone-entitlements.plist")" = Production ]
-          codesign --display --entitlements - --xml "$app/PlugIns/ShiftingNotificationService.appex" > "$RUNNER_TEMP/service-entitlements.plist"
-          [ "$(plutil -extract com.apple.developer.icloud-container-environment raw -o - "$RUNNER_TEMP/service-entitlements.plist")" = Production ]
+          # The iCloud environment entitlement isn't in an archive: Xcode adds it on export, always Production for the App Store.
 
       - name: Upload
         run: |
