@@ -87,9 +87,9 @@ extension HomeMemory.Tab {
   }
 }
 
-/// Home's Up front window, first under the header: Decide, Today and Finished, with their counts. Decide and Today are queues, one
-/// open card at a time; Finished lists the last day. A swipe that starts off a card moves between the tabs: the content and the tab's
-/// pill follow the finger, half the width or a flick switches, and either end gives a little and springs back.
+/// Home's Up front window, first under the header: Decide, Today and Finished, with their counts. Decide and Today are queues, Decide
+/// with two open cards and Today with one; Finished lists the last day. A swipe that starts off a card moves between the tabs: the
+/// content and the tab's pill follow the finger, half the width or a flick switches, and either end gives a little and springs back.
 struct UpFront: View {
   @Environment(HomeMemory.self) private var memory
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -99,7 +99,7 @@ struct UpFront: View {
   @State private var pan: CGFloat = 0
   @State private var width: CGFloat = 0
   @State private var height: CGFloat = 0
-  /// The head cards' frames: a swipe that starts on one moves the card instead.
+  /// The open cards' frames: a swipe that starts on one moves the card instead.
   @State private var cardFrames: [String: CGRect] = [:]
 
   var body: some View {
@@ -251,7 +251,7 @@ struct UpFront: View {
     }
   }
 
-  /// Keeps a head card's frame, so a swipe on it moves the card and not the window.
+  /// Keeps an open card's frame, so a swipe on it moves the card and not the window.
   private func swipesItself(_ view: some View, id: String, main: Bool) -> some View {
     view
       .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frame in
@@ -328,17 +328,23 @@ struct UpFront: View {
 
   // MARK: Decide
 
+  /// Decide shows the first two cards in full; the one after them peeks.
+  static let shownCards = 2
+
   @ViewBuilder private func decide(_ queues: HomeQueues, main: Bool) -> some View {
-    if !queues.cards.isEmpty {
-      QueueHead(text: String(localized: "1 of \(queues.cards.count)"))
+    let count = queues.cards.count
+    if count > 0 {
+      QueueHead(text: count == 1 ? String(localized: "1 of 1") : String(localized: "1–2 of \(count)"))
     }
     ForEach(queues.cardLines) { FoldedRow(line: $0, actions: actions) }
-    if let head = queues.cards.first {
-      swipesItself(QueueCard(source: .decision(head), showsMac: home.showsMacNames, actions: actions), id: head.id, main: main).id(head.id)
-      if queues.cards.count > 1 {
-        let next = queues.cards[1].card
+    if count > 0 {
+      ForEach(queues.cards.prefix(Self.shownCards)) { card in
+        swipesItself(QueueCard(source: .decision(card), showsMac: home.showsMacNames, actions: actions), id: card.id, main: main)
+      }
+      if count > Self.shownCards {
+        let next = queues.cards[Self.shownCards].card
         NextPeek(label: next.kind.label, icon: next.kind.icon, hue: next.kind.hue, text: next.verdict,
-                 more: queues.cards.count > 2 ? "+\(queues.cards.count - 2)" : nil)
+                 more: count > Self.shownCards + 1 ? "+\(count - Self.shownCards - 1)" : nil)
       }
     } else if queues.swiping == 0 {
       QueueNote(icon: "check", hue: .green, title: queues.cardLines.isEmpty && !memory.settling ? String(localized: "Nothing to decide right now.")
@@ -435,7 +441,7 @@ struct QueueNote: View {
   }
 }
 
-/// The next card under the head: "↳ Next", its kind, its verdict on one line, and how many more wait.
+/// The next card under the open ones: "↳ Next", its kind, its verdict on one line, and how many more wait.
 struct NextPeek: View {
   let label: String
   let icon: String

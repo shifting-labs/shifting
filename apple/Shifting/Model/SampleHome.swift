@@ -38,6 +38,8 @@ enum SampleHome {
     case question
     /// The busy morning without tasks, for a pick's swipe.
     case calm
+    /// The busy morning with 24 decisions waiting: every sample card, and each again later.
+    case crowded
   }
 
   static let studioName = "Studio Mac"
@@ -358,7 +360,7 @@ enum SampleHome {
     var work: [JSON] = []
     var decided: [JSON] = []
     switch board {
-    case .busy, .answered, .swipe, .question, .calm:
+    case .busy, .answered, .swipe, .question, .calm, .crowded:
       let shown = switch board {
       case .swipe: ["mn1", "f1", "rv1", "dr1", "fy1"]
       case .question, .answered: ["q1", "mn1", "rv1", "dr1", "fy1"]
@@ -370,6 +372,17 @@ enum SampleHome {
           card["thread"] = q1Thread
         }
         return card
+      }
+      if board == .crowded, !travel {
+        let all = self.cards(now: now).map(\.card)
+        cards = all + all.map { card in
+          var again = card
+          again["id"] = "\(card["id"] ?? "")-again"
+          if let deadline = card["deadline"] as? Int64 {
+            again["deadline"] = deadline + 3_600_000
+          }
+          return again
+        }
       }
       picks = travel ? [] : self.picks(now: now).filter { ["p1", "p3", "p4", "p2"].contains($0.key) }.map(\.pick)
       rows = travel || [.swipe, .question, .calm].contains(board) ? [] : running.map { row($0, now: now) }

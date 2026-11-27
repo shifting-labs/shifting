@@ -24,7 +24,8 @@ final class HomeDesignTests: XCTestCase {
                         ("sheetJira", "Open in Jira"), ("sheetNote", "Docs to refresh after the migration"),
                         ("taskOpen", "Fix deprecation warnings · step 2 of 3"), ("stress", "Migrate the catalog schema and backfill"),
                         ("sw1", "riley asks you to confirm"), ("sw2", "riley asks you to confirm"), ("sw3", "Dismissing"), ("sw4", "Answer to move on"),
-                        ("sw5", "Retry storage reads with jittered backoff"), ("sw6", "1 of 5"), ("sw7", "1 of 4 · 1 done"), ("sw8", "Decisions · last 24 hours")]
+                        ("sw5", "Retry storage reads with jittered backoff"), ("sw6", "1–2 of 5"), ("sw7", "1 of 4 · 1 done"), ("sw8", "Decisions · last 24 hours"),
+                        ("crowded", "1–2 of 24")]
   /// Each catalog board and its first caption.
   private let boards = [("decide", "1 · Waiting on you · timed"), ("hold", "Sending · Undo 3s"), ("today", "Head card and peeks"),
                         ("finished", "Decisions row expanded"), ("tasks", "Open running card"), ("stress", "Approval · under 2 min"), ("notice", "Send failed")]
@@ -74,14 +75,20 @@ final class HomeDesignTests: XCTestCase {
   }
 
   /// A tap holds for 5 s with Undo, which puts the card back as it was; once the hold ends, the card folds into its past-tense line
-  /// and the next one takes the head.
+  /// and the card that peeked moves up into the open two.
   @MainActor
-  func testATapHoldsWithUndoThenFoldsAndTheNextCardTakesTheHead() {
+  func testATapHoldsWithUndoThenFoldsAndTheNextCardMovesUp() {
     for dark in [false, true] {
       let mode = dark ? "dark" : "light"
       let app = launch(["--ui-home", "busy"], dark: dark)
       let approve = app.buttons["Approve, recommended"]
       XCTAssertTrue(approve.waitForExistence(timeout: 10))
+      // The Approval and the Question are open; the Mention only peeks, so its options aren't drawn yet.
+      let question = element(app, "Backfill all 18 tables, or only the 4 written this month?")
+      let mention = element(app, "Start a task to check")
+      XCTAssertTrue(question.exists)
+      XCTAssertTrue(element(app, "1–2 of 7").exists)
+      XCTAssertFalse(mention.exists)
       approve.tap()
       let undo = app.buttons["Undo Approve"]
       XCTAssertTrue(undo.waitForExistence(timeout: 2))
@@ -91,7 +98,9 @@ final class HomeDesignTests: XCTestCase {
       XCTAssertFalse(undo.exists)
       approve.tap()
       XCTAssertTrue(element(app, "Approved").waitForExistence(timeout: 8))
-      XCTAssertTrue(element(app, "Backfill all 18 tables, or only the 4 written this month?").waitForExistence(timeout: 2))
+      XCTAssertTrue(mention.waitForExistence(timeout: 2))
+      XCTAssertTrue(question.exists)
+      XCTAssertTrue(element(app, "1–2 of 6").exists)
       shot("flow-\(mode)-2-folded")
       app.terminate()
     }
@@ -112,10 +121,10 @@ final class HomeDesignTests: XCTestCase {
     XCTAssertTrue(deny.exists)
   }
 
-  /// A swipe on a card does what its ✕ does, through the same hold: the card folds into its counting row at once, the next card is the
-  /// head, and Undo puts it back. Held still, so the hold waits for the checks.
+  /// A swipe on either open card does what its ✕ does, through the same hold: the card folds into its counting row at once, the next
+  /// card moves up, and Undo puts it back. Held still, so the hold waits for the checks.
   @MainActor
-  func testASwipeDismissesTheHeadCardThroughTheHold() {
+  func testASwipeDismissesEitherOpenCardThroughTheHold() {
     let app = launch(["--ui-home", "swipe", "--ui-frozen"], dark: false)
     let mention = element(app, "riley asks you to confirm the timeouts come from the reader")
     XCTAssertTrue(mention.waitForExistence(timeout: 10))
@@ -127,11 +136,21 @@ final class HomeDesignTests: XCTestCase {
     XCTAssertTrue(app.buttons["Undo Dismissed"].waitForExistence(timeout: 5))
     XCTAssertTrue(element(app, "Dismissing").exists)
     // The hold row repeats the verdict; the queue says the card left it.
-    XCTAssertTrue(element(app, "1 of 4").exists)
+    XCTAssertTrue(element(app, "1–2 of 4").exists)
     shot("swipe-1-held")
     app.buttons["Undo Dismissed"].tap()
-    XCTAssertTrue(element(app, "1 of 5").waitForExistence(timeout: 5))
+    XCTAssertTrue(element(app, "1–2 of 5").waitForExistence(timeout: 5))
     XCTAssertFalse(element(app, "Dismissing").exists)
+    // The second open card, the Review, swipes away the same way; the first stays and the Draft that peeked moves up.
+    let review = element(app, "3 findings. Suggestion: cap the backoff below the lock timeout.")
+    let openDraft = app.buttons["Open draft"]
+    XCTAssertTrue(review.waitForExistence(timeout: 3))
+    XCTAssertFalse(openDraft.exists)
+    drag(app, from: 0.8, to: 0.1, y: review.frame.midY)
+    XCTAssertTrue(app.buttons["Undo Dismissed"].waitForExistence(timeout: 5))
+    XCTAssertTrue(element(app, "1–2 of 4").exists)
+    XCTAssertTrue(openDraft.waitForExistence(timeout: 3))
+    XCTAssertTrue(mention.waitForExistence(timeout: 3))
   }
 
   /// A Question needs an answer: a swipe only gives a little and starts nothing. ("Answer to move on" is checked on frame sw4.)
@@ -150,7 +169,7 @@ final class HomeDesignTests: XCTestCase {
   @MainActor
   func testASwipeOffACardSwitchesTheTabs() {
     let app = launch(["--ui-home", "swipe", "--ui-frozen"], dark: false)
-    let head = element(app, "1 of 5")
+    let head = element(app, "1–2 of 5")
     XCTAssertTrue(head.waitForExistence(timeout: 10))
     // Across the tab row, which is the window's and never a card's.
     let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Decide'")).firstMatch.frame.midY
