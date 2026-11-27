@@ -112,7 +112,7 @@ struct PrivateReviewCard: View {
           VStack(spacing: 12) {
             ForEach(findings, id: \.id) { finding in
               FindingSection(finding: finding, place: finding.path.map { PullRequestScreen.place($0, line: finding.startLine, among: named) },
-                             hunk: Self.hunk(finding, patch: finding.path.flatMap(patch)), state: states[finding.id] ?? FindingState(), open: open,
+                             hunk: Self.hunk(finding, lines: finding.path.flatMap(patch).map(Self.lines)), state: states[finding.id] ?? FindingState(), open: open,
                              act: act.map { act in { action, text in act(finding, action, text) } }, asking: asking)
             }
           }
@@ -139,14 +139,34 @@ struct PrivateReviewCard: View {
   /// The last 4 lines of the diff down to a finding's line, within its hunk, as a review comment shows them; without the diff, its
   /// one line of code. A removed line counts on the left side, any other on the right.
   nonisolated static func hunk(_ finding: ReadPRFinding, patch: String?) -> [PatchView.Line] {
+    hunk(finding, lines: patch.map(PatchView.lines))
+  }
+
+  nonisolated static func hunk(_ finding: ReadPRFinding, lines: [PatchView.Line]?) -> [PatchView.Line] {
     guard let line = finding.endLine ?? finding.startLine else { return [] }
-    let lines = patch.map(PatchView.lines) ?? []
+    let lines = lines ?? []
     let left = finding.side == "LEFT"
     if let at = lines.firstIndex(where: { $0.kind != .hunk && $0.number == line && ($0.kind == .removed) == left }) {
       let start = lines[..<at].lastIndex { $0.kind == .hunk }.map { $0 + 1 } ?? 0
       return Array(lines[max(start, at - 3) ... at])
     }
     return finding.code.map { [PatchView.Line(kind: .added, number: finding.startLine, text: $0)] } ?? []
+  }
+
+  /// Each changed file's diff in lines, by the diff itself. Each finding split its whole file's diff into lines again on every
+  /// update of the page, about 24 ms for 16 findings on the phone.
+  private static var parsed: [String: [PatchView.Line]] = [:]
+
+  private static func lines(_ patch: String) -> [PatchView.Line] {
+    if let lines = parsed[patch] {
+      return lines
+    }
+    if parsed.count >= 32 {
+      parsed = [:]
+    }
+    let lines = PatchView.lines(patch)
+    parsed[patch] = lines
+    return lines
   }
 }
 
@@ -168,10 +188,20 @@ struct FindingSection: View {
   @State private var question = ""
   @FocusState private var focused: Bool
 
-  /// A finding's words with their inline Markdown, such as `code`, set as GitHub sets it.
+  /// A finding's words with their inline Markdown, such as `code`, set as GitHub sets it; each read once.
   static func inline(_ text: String) -> AttributedString {
-    (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+    if let set = inlined[text] {
+      return set
+    }
+    if inlined.count >= 128 {
+      inlined = [:]
+    }
+    let set = (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+    inlined[text] = set
+    return set
   }
+
+  private static var inlined: [String: AttributedString] = [:]
 
   var body: some View {
     let severity = (finding.severity ?? "low").lowercased()
