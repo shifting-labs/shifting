@@ -567,7 +567,7 @@ public struct RemoteRequest: Codable, Equatable, Sendable {
 
 private func validateID(_ value: String, field: String) throws {
   guard !value.isEmpty, value.utf8.count <= 256,
-        !value.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.union(.controlCharacters).contains($0) })
+        !value.unicodeScalars.contains(where: CharacterSet.whitespacesAndNewlines.union(.controlCharacters).contains)
   else { throw RequestError.invalidField(field) }
 }
 

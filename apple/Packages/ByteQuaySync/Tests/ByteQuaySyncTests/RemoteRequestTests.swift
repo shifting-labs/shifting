@@ -448,3 +448,14 @@ private extension Data {
     #expect(actual == deadline)
   }
 }
+
+/// The phone checks every saved request again when it opens, ids character by character; the forbidden characters were built anew
+/// for each character, about 60 ms of the iPhone's launch. Twenty requests full of long ids took seconds that way.
+@Test func longIDsAreCheckedQuickly() throws {
+  let context = AssistantContext(visible: (0 ..< 32).map { "pr:owner/repo#\($0)-" + String(repeating: "x", count: 230) })
+  let started = ContinuousClock.now
+  for _ in 0 ..< 20 {
+    _ = try request(.assistantMessage(conversationID: "conversation", text: "Check these", context: context))
+  }
+  #expect(ContinuousClock.now - started < .milliseconds(400))
+}
