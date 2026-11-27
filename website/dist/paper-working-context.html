@@ -36,7 +36,7 @@
       <div class="design-hero paper-hero">
         <p class="eyebrow">Design paper</p>
         <h1>Quiet by default: working context, work recommendation and reward for developer assistants</h1>
-        <p class="paper-meta">The ByteQuay team · Shifting Labs · Version 5, November 2026</p>
+        <p class="paper-meta">The ByteQuay team · Shifting Labs</p>
         <button class="button paper-pdf" type="button" onclick="print()">
           <svg viewBox="0 0 256 256" aria-hidden="true">
             <path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z" />
@@ -510,9 +510,8 @@ whenever a turn, task or pull request changes:
 </pre>
             </figure>
             <p>
-              <strong>Pilot.</strong> Counted over one week of one developer's turns before the rule existed, the rule
-              would have alerted the user 24 times instead of 59, if its read sorted each turn as the count did
-              (section 12.1).
+              <strong>Pilot.</strong> Counted over one week of one developer's turns, the rule alerts the user 24 times
+              where alerting on every finish alerts 59, if its read sorts each turn as the count did (section 12.1).
             </p>
             <h3>5.2 Asks</h3>
             <p>
@@ -544,11 +543,11 @@ whenever a turn, task or pull request changes:
             </p>
             <h3>5.3 One queue for what waits on the user</h3>
             <p>
-              Picks suit work the user chooses, not an obligation to someone. An earlier version made asks into picks;
-              since a displayed pick is never moved (section 8.3), an ask that arrived once the day's list was full
-              waited for a slot to free, and a freed slot could go to an older item. On one pilot day, none of six asks
-              that arrived after the list was filled joined it (section 12.1), and each hour of such a wait falls on
-              someone else (section 2.3).
+              Picks suit work the user chooses, not an obligation to someone. Since a displayed pick is never moved
+              (section 8.3), an ask placed among the picks would wait for a slot to free once the day's list was full,
+              and a freed slot could go to an older item. On one pilot day, six asks arrived after the list was filled,
+              and none would have found a slot (section 12.1); each hour of such a wait falls on someone else (section
+              2.3).
             </p>
             <p>
               Everything that waits on the user therefore goes into one queue, which the home page shows one item at a
@@ -1361,7 +1360,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               its Assistant tab holds the assistant's week. Elsewhere the panel opens on its conversation. The assistant chat receives the summary and the three
               largest areas with each message, and its context tool can look up areas, recent gains, growth and the
               last 90 days of activity to answer questions such as "what did I finish in this area?", so conversations
-              no longer start without memory. A paired phone gets the queue, the picks, the decisions of the last day
+              start with the user's context. A paired phone gets the queue, the picks, the decisions of the last day
               and the recap's lines from the same records, laid out and ordered for its smaller screen; the profile and
               growth stay on the Mac.
             </p>
@@ -1428,15 +1427,15 @@ recap(window):                         <span class="algo-note"># a stretch, a da
             <h2>12 Evaluation</h2>
             <h3>12.1 Pilot</h3>
             <p>
-              One developer on the team used ByteQuay for their own work in November 2026. There was no comparison
-              condition and no other user.
+              One developer on the team used ByteQuay for their own work. There was no comparison condition and no
+              other user.
             </p>
             <ul>
-              <li><strong>Quiet finishes</strong> (section 5.1). Over one week before the rule existed, 59 development turns finished: 17 published work, 6 asked a question, and 13 held their work without asking, of which 12 only verified something and had nothing to deliver and 1 needed the user. The other 23 were work turns before the work was published, or turns that changed nothing. The previous rule alerted on every finish; the new rule would have alerted 17 + 6 + 1 = 24 times instead of 59. This is a count over that week, not a run of the rule. It assumes the read would sort each turn as it was sorted for this count; how often the read agrees is not yet measured.</li>
-              <li><strong>Asks</strong> (section 5.3). On one day, six activities that needed the developer arrived after the day's list was filled: three review requests, two authors answering the developer's reviews with new commits, and changes requested on the developer's own pull request. None of them joined the list: its slots stayed with the picks already shown, and the four slots that finished picks freed went to older items.</li>
+              <li><strong>Quiet finishes</strong> (section 5.1). Over one week, 59 development turns finished: 17 published work, 6 asked a question, and 13 held their work without asking, of which 12 only verified something and had nothing to deliver and 1 needed the user. The other 23 were work turns before the work was published, or turns that changed nothing. Alerting on every finish gives 59 alerts; the rule gives 17 + 6 + 1 = 24. This is a count over that week, not a run of the rule. It assumes the read sorts each turn as it was sorted for this count; how often the read agrees is not measured.</li>
+              <li><strong>Asks</strong> (section 5.3). On one day, six activities that needed the developer arrived after the day's list was filled: three review requests, two authors answering the developer's reviews with new commits, and changes requested on the developer's own pull request. As picks, none of them would have joined the list: its slots stayed with the picks already shown, and the four slots that finished picks freed went to older items. In the queue, each waits in its group from the moment it arrives.</li>
               <li><strong>Area keys</strong> (section 7.1). On the changed paths stored for the developer's items in eleven repositories, the container rule found the module level in every monorepo, including folders with dozens of sibling modules, and kept flat repositories flat.</li>
               <li><strong>Focus</strong> (section 7.2). Over a 14-day window, the top-ranked areas matched the developer's own description of their focus, although no rule named those areas.</li>
-              <li><strong>Rules</strong> (section 5.6). In its first hour, the built-in Merge when ready rule recorded 15 would-be merges of the developer's own pull requests: it counted a pull request as ready once its checks passed, although the merge itself also requires an approving review of the current head. A record built on a looser test than its action's would mislead the user's choice to activate the rule, so the rule now applies the merge's own test.</li>
+              <li><strong>Rules</strong> (section 5.6). Judged by passing checks alone, the built-in Merge when ready rule would record 15 would-be merges of the developer's own pull requests in one hour, although the merge itself also requires an approving review of the current head. A record built on a looser test than its action's misleads the user's choice to activate the rule, so the rule judges each event by the merge's own test.</li>
             </ul>
             <p>
               The pilot shows that the area and focus rules behave as described on real data, how often the

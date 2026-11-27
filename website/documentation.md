@@ -48,8 +48,8 @@ resumed by the updater.
 
 If downloading or verification fails, the current app keeps running and the
 button offers **Retry**. When you are up to date, the update button is hidden.
-Older versions without this button need one manual installation of a release
-that includes the updater. In-app updates are available in signed macOS downloads.
+If your app has no update button, install the latest release by hand once; it
+updates itself from then on. In-app updates are available in signed macOS downloads.
 
 ### Choose your setup
 
