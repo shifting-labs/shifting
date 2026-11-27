@@ -59,6 +59,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -309,6 +310,27 @@ class TestEventReader
         reader.readNew();
         verify(pullRequests).warmDetail("owner/repo", 12, Duration.ofMinutes(1));
         verify(reads).save(any());
+    }
+
+    @Test
+    void countsEveryModelCallAgainstTheDailyCapThoughItsReadIsReplacedOrFails()
+    {
+        PullRequest first = open(1, 12);
+        PullRequest second = open(2, 13);
+        watch(first, second);
+        StoredPrDetail asked = detail(event("commented", "riley", T2, "@me can you take a look?"));
+        StoredPrDetail again = detail(event("commented", "sam", T3, "@me one more question"));
+        when(details.find(1)).thenReturn(Optional.of(asked));
+        when(details.find(2)).thenReturn(Optional.of(again));
+        when(reads.countAfter(any())).thenReturn(0L);
+        // A day of calls whose reads were replaced by newer ones or failed, so none of them is stored, leaves room for one; the oldest is past.
+        reader.calls.add(NOW.minus(Duration.ofHours(25)));
+        IntStream.range(1, EventReader.READS_PER_DAY).forEach(call -> reader.calls.add(NOW.minus(Duration.ofMinutes(call))));
+        doReturn("{\"needsYou\": true, \"happening\": \"Someone asks you to look at the change.\", \"why\": \"You are asked directly.\"}").when(reader).ask(anyString());
+
+        reader.readNew();
+        verify(reader, times(1)).ask(anyString());
+        assertThat(reader.calls).hasSize(EventReader.READS_PER_DAY);
     }
 
     private void watch(PullRequest... open)

@@ -68,8 +68,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -158,6 +160,9 @@ public class EventReader
     private final AtomicBoolean reading = new AtomicBoolean();
     // A read that failed is not tried again for the same newest event until a restart, so a failing model costs one call per event.
     private final Set<String> tried = ConcurrentHashMap.newKeySet();
+    // The model calls of the last day, each counted though its read later replaced or failed; a restart forgets them, so the reads stored in
+    // the day floor the count.
+    final Queue<Instant> calls = new ConcurrentLinkedQueue<>();
 
     public EventReader(PullRequestStore pullRequestRows, PullRequestService pullRequests, PrDetailStore details, WorkspaceStore workspaces, WorkspaceHostingService hosting,
             IssueDevelopmentService issues, EventReadStore reads, AgendaStore agendas, PickSettingsService picks, AssistantSettings assistant, CredentialService credentials,
@@ -237,7 +242,8 @@ public class EventReader
             return;
         }
         Instant now = clock.instant();
-        long budget = Math.min(READS_PER_PASS, READS_PER_DAY - reads.countAfter(now.minus(DAY)));
+        calls.removeIf(at -> at.isBefore(now.minus(DAY)));
+        long budget = Math.min(READS_PER_PASS, READS_PER_DAY - Math.max(reads.countAfter(now.minus(DAY)), calls.size()));
         if (budget <= 0) {
             return;
         }
@@ -490,6 +496,7 @@ public class EventReader
 
     private Optional<EventRead> modelRead(String subject, String facts, Instant newest, Instant now)
     {
+        calls.add(now);
         try {
             return parse(ask(facts), subject, newest, now);
         }
