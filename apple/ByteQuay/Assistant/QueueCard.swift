@@ -36,7 +36,7 @@ struct QueueCard: View {
   @State private var confirming: String?
   @State private var lit = false
   /// How far the card follows the finger.
-  @State private var swipe: CGFloat
+  @State private var drag: SwipeDrag
   /// Past 40 % of the card: letting go commits.
   @State private var past: Bool
   /// "Answer to move on", under a card a swipe can't move on.
@@ -48,7 +48,9 @@ struct QueueCard: View {
     size.width
   }
 
-  init(source: Source, fresh: Bool = false, showsMac: Bool = false, actions: HomeActions, confirming: String? = nil, contextOpen: Bool = false) {
+  init(source: Source, fresh: Bool = false, showsMac: Bool = false, actions: HomeActions, confirming: String? = nil, contextOpen: Bool = false,
+       drag: SwipeDrag? = nil)
+  {
     self.source = source
     self.fresh = fresh
     self.showsMac = showsMac
@@ -65,7 +67,7 @@ struct QueueCard: View {
     #else
       let posed: CGFloat = 0
     #endif
-    _swipe = State(initialValue: posed)
+    _drag = State(initialValue: drag ?? SwipeDrag(x: posed))
     _past = State(initialValue: false)
     _hint = State(initialValue: posed != 0)
   }
@@ -112,15 +114,8 @@ struct QueueCard: View {
 
   var body: some View {
     VStack(spacing: 8) {
-      ZStack {
-        if swipe != 0, let action = swipeAction {
-          SwipeTiles(label: action.label, icon: action.icon, past: past)
-        }
-        cardBody
-          .offset(x: swipe)
-          .rotationEffect(.degrees(reduceMotion ? 0 : leaving ? (swipe < 0 ? -6 : 6) : swipe * 0.02))
-          .opacity(leaving && reduceMotion ? 0 : 1)
-      }
+      cardBody
+        .modifier(SwipeMotion(drag: drag, tiles: swipeAction.map { ($0.label, $0.icon) }, past: past, leaving: leaving, reduceMotion: reduceMotion))
       if hint, swipeAction == nil {
         Text("Answer to move on").bqFont(13, 18, relativeTo: .footnote).foregroundStyle(Hue.amber.color)
           .padding(.horizontal, 12).frame(height: 28).background(BQ.color(0xFBF3DF, 0x3D3524), in: Capsule())
@@ -130,8 +125,8 @@ struct QueueCard: View {
     .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
       self.size = size
       // A posed swipe in a design capture shows the threshold as a finger there would.
-      if swipe != 0, !leaving {
-        past = abs(swipe) > size.width * 0.4
+      if drag.x != 0, !leaving {
+        past = abs(drag.x) > size.width * 0.4
       }
     }
     .modifier(swipeGesture)
@@ -349,11 +344,11 @@ struct QueueCard: View {
       return true
     } changed: { dx in
       guard swipeAction != nil else {
-        swipe = (dx < 0 ? -1 : 1) * min(28, abs(dx) * 0.3)
+        drag.x = (dx < 0 ? -1 : 1) * min(28, abs(dx) * 0.3)
         hint = true
         return
       }
-      swipe = dx
+      drag.x = dx
       let crossed = abs(dx) > width * 0.4
       if crossed != past {
         past = crossed
@@ -370,11 +365,11 @@ struct QueueCard: View {
         leave(action.go)
         return
       }
-      withAnimation(.timingCurve(0.2, 1.4, 0.4, 1, duration: 0.26)) { swipe = 0 }
+      withAnimation(.timingCurve(0.2, 1.4, 0.4, 1, duration: 0.26)) { drag.x = 0 }
       past = false
       Task { @MainActor in
         try? await Task.sleep(for: .seconds(1.2))
-        if swipe == 0 {
+        if drag.x == 0 {
           withAnimation(.easeOut(duration: 0.16)) { hint = false }
         }
       }
@@ -388,7 +383,7 @@ struct QueueCard: View {
     } else {
       withAnimation(.easeIn(duration: 0.22)) {
         leaving = true
-        swipe = (swipe < 0 ? -1 : 1) * (width + 80)
+        drag.x = (drag.x < 0 ? -1 : 1) * (width + 80)
       } completion: { go() }
     }
   }
@@ -850,5 +845,36 @@ struct DraftBox: View {
     }
     .padding(.leading, 12).padding(.trailing, 4).padding(.top, 2).padding(.bottom, 8)
     .background(BQ.raised, in: RoundedRectangle(cornerRadius: 12))
+  }
+}
+
+/// A card's sideways drag, read only where the card moves.
+@MainActor @Observable final class SwipeDrag {
+  var x: CGFloat
+
+  init(x: CGFloat) {
+    self.x = x
+  }
+}
+
+/// Moves and tilts a card as it is dragged, with its swipe's action behind it. Only this runs for each frame of a swipe: when the
+/// card read the drag itself, every frame ran the whole card again, about 100 ms on the phone for the first.
+struct SwipeMotion: ViewModifier {
+  let drag: SwipeDrag
+  let tiles: (label: String, icon: String)?
+  let past: Bool
+  let leaving: Bool
+  let reduceMotion: Bool
+
+  func body(content: Content) -> some View {
+    ZStack {
+      if drag.x != 0, let tiles {
+        SwipeTiles(label: tiles.label, icon: tiles.icon, past: past)
+      }
+      content
+        .offset(x: drag.x)
+        .rotationEffect(.degrees(reduceMotion ? 0 : leaving ? (drag.x < 0 ? -6 : 6) : drag.x * 0.02))
+        .opacity(leaving && reduceMotion ? 0 : 1)
+    }
   }
 }
