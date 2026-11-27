@@ -1389,6 +1389,9 @@ export function PullDetailHeader({
   const developerTone = developer?.label === 'Needs you' ? 'warn' : developer?.label === 'Running' ? 'running' : developer?.label === 'Failed' ? 'danger' : null;
   const changesSelected = tab === 'files' || tab === 'changes';
   const canReview = pr !== null && detail?.state?.toLowerCase() === 'open';
+  // A draft staged in Overview must also be sendable from the regular pane.
+  const reviewInBar = zoom !== undefined || tab === 'code'
+    || (tab === 'overview' && (pendingComments.length > 0 || pendingDraftCount(review?.draft ?? null) > 0 || !!review?.draft?.body.trim()));
   const [owner, repo = ''] = pr?.repo.split('/') ?? [];
   const views: PanelView[] = [
     { key: 'overview', label: pr === null ? 'Pull request' : `Pull request #${pr.number}`, icon: VIEW_ICONS.pr },
@@ -1443,9 +1446,7 @@ export function PullDetailHeader({
         </button>}
         {agentTab}
         <span className="tb-gap" />
-        {/* A reply staged from a thread here must be sendable here too, not only from the Changes row. */}
-        {(tab === 'code' || (tab === 'overview' && (pendingComments.length > 0 || pendingDraftCount(review?.draft ?? null) > 0 || !!review?.draft?.body.trim())))
-          && canReview && detail !== null && <SubmitReviewButton className="bq-btn is-primary" pr={pr}
+        {reviewInBar && canReview && detail !== null && <SubmitReviewButton className="bq-btn is-primary" pr={pr}
           detail={detail} review={review} onReviewChange={onReviewChange} pendingComments={pendingComments} onReviewSubmitted={onReviewSubmitted} />}
         {zoom
           ? <ZoomActions {...zoom} label="pull request details" className="tb-icon" />
@@ -1455,7 +1456,7 @@ export function PullDetailHeader({
       </div>
       {changesSelected && <div className="tb-subrow pull-detail__changes-tools">
         <div className="pull-detail__changes-toolbar" ref={onChangesToolbar} />
-        {canReview && detail !== null && <SubmitReviewButton className="bq-btn is-primary" pr={pr} detail={detail}
+        {!reviewInBar && canReview && detail !== null && <SubmitReviewButton className="bq-btn is-primary" pr={pr} detail={detail}
           review={review} onReviewChange={onReviewChange} pendingComments={pendingComments} onReviewSubmitted={onReviewSubmitted} />}
       </div>}
     </header>

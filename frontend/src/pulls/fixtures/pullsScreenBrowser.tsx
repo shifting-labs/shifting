@@ -240,9 +240,17 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
     assert(host.querySelector('.pull-detail.zoom-card') !== null && host.querySelector('.pull-detail.is-full') === null
       && host.querySelector('.zoom-scrim') !== null, 'Zoom must open a card over the list, not cover the window');
     assert(host.querySelector('.pull-detail.zoom-card .attention-visit-status') === null, 'The zoom header must omit the visit label');
+    const zoomed = fixtureElement('.pull-detail.zoom-card', host);
+    const submitSelector = '.pull-detail__bar button[aria-label="Submit review, 1 pending review comment"]';
+    const submit = fixtureElement<HTMLButtonElement>(submitSelector, zoomed, 'The zoomed bar must offer the staged review');
+    view('Summary', zoomed).click(); await settle();
+    assert(zoomed.querySelector(submitSelector) === submit, 'Summary must retain Submit review in the bar');
     // Open larger lives in the PR view's row; Changes inside the larger view opens its file sidebar.
-    view('Changes', fixtureElement('.pull-detail.zoom-card', host)).click(); await settle();
+    view('Changes', zoomed).click(); await settle();
     assert(host.querySelector('.pull-file-tree') !== null, 'Zoom must default the changed-file sidebar open');
+    assert(zoomed.querySelector(submitSelector) === submit
+      && zoomed.querySelectorAll('button[aria-label^="Submit review"]').length === 1,
+      'Zoomed Changes must keep a single Submit review action in the bar');
     // The browser rail is fixed chrome painted above every layer, so a layer that reached under
     // it would be covered by the web page list instead of the page it was opened from.
     document.body.style.setProperty('--browser-rail-width', '220px');
@@ -258,6 +266,14 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
     assert(host.querySelector('[aria-label="Exit full screen"]') !== null
       && host.querySelector('[aria-label="Close pull request details"]') !== null,
     'Full screen must keep both the way back to the card and the way out');
+    assert(zoomed.querySelector(submitSelector) === submit, 'Full screen must retain Submit review in the bar');
+    submit.click(); await settle();
+    const sheet = fixtureElement('.pr-review-sheet', zoomed, 'Submit review must open the review sheet');
+    assert(sheet.textContent?.includes('Keep this pending review'), 'The sheet must include the staged review comment');
+    sheet.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await settle();
+    assert(host.querySelector('.pr-review-sheet') === null && host.querySelector('.pull-detail.zoom-card.is-full') === zoomed,
+      'Escape must dismiss the sheet and keep the PR in full screen');
     if (keepMounted) {
       host.querySelector<HTMLInputElement>('[aria-label="Select one: one"]')?.click();
       await settle();

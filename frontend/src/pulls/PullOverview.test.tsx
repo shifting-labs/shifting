@@ -1524,6 +1524,21 @@ describe('the pull request bar', () => {
     for (const state of ['closed', 'merged']) expect(header('files', null, { detail: { ...headerDetail, state } })).not.toContain('Submit review');
   });
 
+  it('keeps one Submit review button before the zoom controls across PR views', () => {
+    const zoom = { full: false, toggle: () => {}, close: () => {} };
+    const submit = 'aria-label="Submit review"';
+    for (const tab of ['overview', 'files', 'review', 'code'] as const) {
+      const html = header(tab, null, { zoom });
+      const inBar = html.split('aria-label="Enter full screen"')[0];
+      expect(inBar).toContain(submit);
+      expect(html.split(submit)).toHaveLength(2);
+    }
+    expect(header('files', null, { zoom })).toContain('pull-detail__changes-toolbar');
+    for (const detail of [null, { ...headerDetail, state: 'closed' }, { ...headerDetail, state: 'merged' }]) {
+      expect(header('overview', null, { zoom, detail })).not.toContain(submit);
+    }
+  });
+
   it('links Developer and Reviewer, except the one whose screen it is', () => {
     const fromTask = reviewFixture({ sourceTaskId: 'task-1' });
     const developerTask = { workspaceId: 'workspace-1', taskId: 'task-1' };
