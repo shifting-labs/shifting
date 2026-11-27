@@ -77,7 +77,7 @@ const VIEW: AssistantViewDto = {
   items: [
     { id: 'u1', conversationId: 'c0', at: '2026-10-16T07:06:00Z', kind: 'USER', text: 'What should I look at first?', targets: {}, notReady: false, receipt: null, list: null, draft: null, report: null },
     { id: 'r1', conversationId: 'c0', at: '2026-10-16T07:06:20Z', kind: 'REPLY', targets: { 'pr:owner/repository#31377': PULL, 'task:t1': target('TASK', { id: 't1' }) },
-      text: 'Start with [#31377](pr:owner/repository#31377): it has waited 3 days and CI is green. Then answer elric-t on task:t1.', notReady: false, receipt: null, list: null, draft: null, report: null },
+      text: 'Start with [#31377](pr:owner/repository#31377): it has waited 3 days and CI is green. Then answer reviewer-1 on task:t1.', notReady: false, receipt: null, list: null, draft: null, report: null },
     { id: 'c1', conversationId: 'c0', at: '2026-10-16T07:08:00Z', kind: 'RECEIPT', text: 'Started “Expose snapshot id in metadata”', targets: {}, notReady: false,
       receipt: { operation: 'START_TASK', outcome: 'DONE', detail: 'owner/repository · Claude Code Opus 5.5 · Auto-Draft PR', target: target('TASK', { id: 't9' }),
         page: null, turnId: 'turn-9', fix: null, words: 'start the snapshot id one' }, list: null, draft: null, report: null },

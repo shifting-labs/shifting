@@ -458,12 +458,12 @@ describe('MarkdownBody', () => {
 
   it('renders full Jira mention names as one profile link without parsing the label as Markdown', () => {
     const body = 'Hello [@Riley Park](https://example.atlassian.net/jira/people/account%3A123), cc '
-      + '[@Anu Sudarsan](https://example.atlassian.net/jira/people/anu) and '
+      + '[@Pat Example](https://example.atlassian.net/jira/people/pat) and '
       + '[@张 三 \\(QA\\) \\[team\\]](https://example.atlassian.net/jira/people/qa).';
     const html = renderToStaticMarkup(<MarkdownBody body={body} />);
 
     expect(html).toContain('<a class="md-mention" href="https://example.atlassian.net/jira/people/account%3A123">@Riley Park</a>');
-    expect(html).toContain('<a class="md-mention" href="https://example.atlassian.net/jira/people/anu">@Anu Sudarsan</a>');
+    expect(html).toContain('<a class="md-mention" href="https://example.atlassian.net/jira/people/pat">@Pat Example</a>');
     expect(html).toContain('>@张 三 (QA) [team]</a>');
     expect(html).not.toContain('class="md-link"');
     expect(html.match(/<a /g)).toHaveLength(3);

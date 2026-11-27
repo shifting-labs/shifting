@@ -201,7 +201,7 @@ class TestJiraMapping
                   {"type":"heading","attrs":{"level":2},"content":[
                     {"type":"mention","attrs":{"id":"712020:sam/lee ?#%","text":"Sam Lee"}}]},
                   {"type":"blockquote","content":[{"type":"bulletList","content":[{"type":"listItem","content":[
-                    {"type":"paragraph","content":[{"type":"mention","attrs":{"id":"chen xiao","text":"@陈 晓"}}]}]}]}]},
+                    {"type":"paragraph","content":[{"type":"mention","attrs":{"id":"zhang san","text":"@张 三"}}]}]}]}]},
                   {"type":"table","content":[
                     {"type":"tableRow","content":[{"type":"tableHeader","content":[{"type":"paragraph","content":[{"type":"text","text":"Person"}]}]}]},
                     {"type":"tableRow","content":[{"type":"tableCell","content":[{"type":"paragraph","content":[
@@ -217,7 +217,7 @@ class TestJiraMapping
         String expected = """
                 ## [@Sam Lee](https://example.atlassian.net/jira/people/712020%3Asam%2Flee%20%3F%23%25)
 
-                > - [@陈 晓](https://example.atlassian.net/jira/people/chen%20xiao)
+                > - [@张 三](https://example.atlassian.net/jira/people/zhang%20san)
 
                 | Person |
                 | --- |
