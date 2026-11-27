@@ -109,11 +109,20 @@ struct PrivateReviewCard: View {
         }
         if let summary = review?.review, !summary.active {
           let named = paths + findings.compactMap(\.path)
+          let scope = "\(head) \(summary.id) \(act != nil)"
           VStack(spacing: 12) {
             ForEach(findings, id: \.id) { finding in
               FindingSection(finding: finding, place: finding.path.map { PullRequestScreen.place($0, line: finding.startLine, among: named) },
-                             hunk: Self.hunk(finding, lines: finding.path.flatMap(patch).map(Self.lines)), state: states[finding.id] ?? FindingState(), open: open,
-                             act: act.map { act in { action, text in act(finding, action, text) } }, asking: asking)
+                             hunk: Self.hunk(finding, lines: finding.path.flatMap(patch).map(Self.lines)), state: states[finding.id] ?? FindingState(),
+                             scope: scope, open: open, act: act.map { act in { action, text in act(finding, action, text) } })
+              { typing in
+                if typing {
+                  asking.wrappedValue = finding.id
+                } else if asking.wrappedValue == finding.id {
+                  asking.wrappedValue = nil
+                }
+              }
+              .equatable()
             }
           }
         } else if review?.review?.active == true {
@@ -173,20 +182,30 @@ struct PrivateReviewCard: View {
 /// A finding as a card like a line comment's: its severity and short place, which opens the code, with ✓ once in your review or
 /// Posted, and the fold; the lines it is on; the Reviewer's words, its title and explanation, 2 lines each until tapped, and the
 /// full path once opened; your questions and the answers; Add to review and Post now; then the Ask field and ✕, which dismisses it.
-struct FindingSection: View {
+struct FindingSection: View, Equatable {
   @Environment(Talk.self) private var talk
   let finding: ReadPRFinding
   let place: String?
   let hunk: [PatchView.Line]
   let state: FindingState
+  /// What its file link and actions act on: the head, the review and whether the Mac can act on it.
+  let scope: String
   let open: (String, Int?) -> Void
   /// Nil where the Mac can't act on it, as in sample data.
   let act: ((String, String?) -> Void)?
-  let asking: Binding<String?>
+  /// Whether its Ask field is being typed in, which hides the page's bar. A call, not a binding: SwiftUI draws a view again whenever
+  /// it is handed a binding, so every finding was drawn again with each update of the page.
+  let typing: (Bool) -> Void
   @State private var expanded = false
   @State private var folded = false
   @State private var question = ""
   @FocusState private var focused: Bool
+
+  /// A finding is drawn again only when what it shows changes, or its own state does. Each piece of the page arriving drew every
+  /// finding again, with its text field, about 450 ms with 16 findings on the phone.
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.finding == rhs.finding && lhs.place == rhs.place && lhs.hunk == rhs.hunk && lhs.state == rhs.state && lhs.scope == rhs.scope
+  }
 
   /// A finding's words with their inline Markdown, such as `code`, set as GitHub sets it; each read once.
   static func inline(_ text: String) -> AttributedString {
@@ -244,13 +263,7 @@ struct FindingSection: View {
     .padding(.horizontal, 12).padding(.bottom, folded ? 0 : 12)
     .timelineCard()
     .accessibilityElement(children: .contain)
-    .onChange(of: focused) { _, now in
-      if now {
-        asking.wrappedValue = finding.id
-      } else if asking.wrappedValue == finding.id {
-        asking.wrappedValue = nil
-      }
-    }
+    .onChange(of: focused) { _, now in typing(now) }
   }
 
   /// Everything under the header and its lines, which the fold hides.

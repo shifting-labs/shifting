@@ -1,0 +1,89 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+@testable import ByteQuay
+import SwiftUI
+import Testing
+import UIKit
+
+@MainActor @Observable private final class Page {
+  var updates = 0
+}
+
+/// The pull request page around its private review, drawn again with every piece of the page that arrives.
+private struct ReviewOnPage: View {
+  @Environment(Page.self) private var page
+  let request: PullRequestSummary
+  let read: ReadData
+  let mac: MacBadge
+  let patch: [String: String]
+
+  var body: some View {
+    // A page update hands the card a new Mac badge, as each refresh does.
+    let mac = MacBadge(id: mac.id, name: mac.name, icon: mac.icon, colorIndex: 0, online: true, needsUpdate: false,
+                       lastContact: mac.lastContact.addingTimeInterval(Double(page.updates)))
+    ScrollView {
+      PrivateReviewCard(request: request, head: "head", read: read, mac: mac, patch: { patch[$0] }, act: { _, _, _ in })
+    }
+  }
+}
+
+@MainActor
+struct FindingSkipTests {
+  /// A finding isn't drawn again when the page around it is but it hasn't changed: each piece of a pull request arriving drew every
+  /// finding again, and measured its text field again, about 450 ms with 16 findings on the phone.
+  @Test func anUnchangedFindingIsNotDrawnAgain() async throws {
+    let reads = SampleData.pullRequestReads(now: .now)
+    let review = try #require(reads.compactMap { _, data -> ReadData? in
+      if case let .pullRequestReview(value) = data, value.findings.count >= 3 {
+        return data
+      }
+      return nil
+    }.first)
+    let number = if case let .pullRequestReview(value) = review {
+      value.number
+    } else {
+      0
+    }
+    let request = try #require(SampleData.pullRequests(now: .now).first { $0.number == number })
+    let patch = Dictionary(reads.compactMap { _, data -> (String, String)? in
+      if case let .pullRequestPatch(value) = data, value.number == number {
+        return (value.path, value.patch ?? "")
+      }
+      return nil
+    }) { first, _ in first }
+    let mac = MacBadge(id: request.macID, name: "Studio", icon: "laptop", colorIndex: 0, online: true, needsUpdate: false, lastContact: .now)
+    let page = Page()
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.rootViewController = UIHostingController(rootView: ReviewOnPage(request: request, read: review, mac: mac, patch: patch)
+      .environment(page).environment(CompanionSyncService(isEnabled: false)).environment(Talk()).environment(Overlays()).environment(Shell())
+      .environment(HomeMemory()))
+    window.isHidden = false
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+    }
+    try await Task.sleep(for: .milliseconds(600))
+    page.updates += 1
+    try await Task.sleep(for: .milliseconds(200))
+    let layouts = try await TextLayouts.counting {
+      for _ in 0 ..< 10 {
+        page.updates += 1
+        try await Task.sleep(for: .milliseconds(60))
+      }
+    }
+    // Drawn again, each finding's text field measured its text again, about 24 times an update here.
+    #expect(layouts <= 10, "\(layouts) text layouts of the findings' fields for 10 updates of the page")
+  }
+}
