@@ -204,8 +204,10 @@ async function* home(): AsyncGenerator<number> {
   notices = [QUESTION];
   render();
   await until(() => upNext() === QUESTION.message, 'The agent’s question waits behind the person');
-  await until(() => host.querySelector('.upfront-pick .upfront-ref__size')?.textContent === '4 files+84−123 commits',
-    'The pull request’s chip shows its files, lines and commits');
+  await until(() => host.querySelector('.upfront-pick__title + .upfront-pick__size')?.textContent === '4 files+84−123 commits',
+    'The card shows its pull request’s files, lines and commits under the title');
+  assert(host.querySelector('.upfront-pick__key > .repo-avatar') !== null && host.querySelector('.upfront-pick .upfront-ref .repo-avatar, .upfront-pick .upfront-ref__size') === null,
+    'The repository’s avatar leads the card’s key, and the chip leaves the avatar and size to the card');
   await wait(400);
   yield 2800;
 

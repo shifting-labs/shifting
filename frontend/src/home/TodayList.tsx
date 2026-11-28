@@ -429,7 +429,7 @@ function PullDiff({ repo, number, workspaceId, accountId }: { repo: string; numb
 const compactCount = (count: number): string => count < 10_000 ? String(count) : `${Math.round(count / 100) / 10}k`;
 
 /** A pick's key with its repository's avatar, from GitHub or GitLab, in place of the owner: the avatar, then "repo#12". */
-function PickKey({ target, text }: { target: AgendaTargetDto; text: string }) {
+export function PickKey({ target, text }: { target: AgendaTargetDto; text: string }) {
   const { repo } = target;
   if (repo === null || !text.startsWith(`${repo}#`)) return text;
   const slash = repo.lastIndexOf('/');

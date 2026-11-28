@@ -92,17 +92,23 @@ export function openRef({ target }: RefItem): void {
 }
 
 /**
- * The linked items as chips: a type icon, the key, the title; a pull request adds its repository's and author's avatars, its size and, on
- * hover, its description. A click opens the item here.
+ * The linked items as chips: a type icon, the key, the title; a pull request adds its author's avatar and, on hover, its description, plus
+ * its repository's avatar and size unless the card shows those itself. A click opens the item here.
  */
-export function RefChips({ refs, onOpen }: { refs: RefItem[]; onOpen: (ref: RefItem) => void }) {
+export function RefChips({ refs, onOpen, compact = false }: {
+  refs: RefItem[];
+  onOpen: (ref: RefItem) => void;
+  /** The card is the pull request's own: its key carries the repository's avatar and its size sits under its title. */
+  compact?: boolean;
+}) {
   if (refs.length === 0) return null;
-  return <div className="upfront-refs">{refs.map(ref => <RefChip key={`${ref.kind}:${ref.key}:${ref.target.id ?? ref.target.number ?? ''}`} item={ref} onOpen={onOpen} />)}</div>;
+  return <div className="upfront-refs">{refs.map(ref => <RefChip key={`${ref.kind}:${ref.key}:${ref.target.id ?? ref.target.number ?? ''}`} item={ref}
+    onOpen={onOpen} compact={compact} />)}</div>;
 }
 
-function RefChip({ item, onOpen }: { item: RefItem; onOpen: (ref: RefItem) => void }) {
+function RefChip({ item, onOpen, compact }: { item: RefItem; onOpen: (ref: RefItem) => void; compact: boolean }) {
   const { repo, number } = item.target;
-  if (item.kind === 'pr' && repo !== null && number !== null) return <PullChip item={item} repo={repo} number={number} onOpen={onOpen} />;
+  if (item.kind === 'pr' && repo !== null && number !== null) return <PullChip item={item} repo={repo} number={number} onOpen={onOpen} compact={compact} />;
   const type = TYPES[item.kind];
   const Icon = type.icon;
   return (
@@ -136,8 +142,8 @@ function useStoredBrief(repo: string, number: number, workspaceId: string | unde
   return brief;
 }
 
-/** A pull request's chip: its repository's and author's avatars, key, title and size; hovering it shows its description. */
-function PullChip({ item, repo, number, onOpen }: { item: RefItem; repo: string; number: number; onOpen: (ref: RefItem) => void }) {
+/** A pull request's chip: its author's avatar, key and title, plus its repository's avatar and size unless compact; hovering it shows its description. */
+function PullChip({ item, repo, number, onOpen, compact }: { item: RefItem; repo: string; number: number; onOpen: (ref: RefItem) => void; compact: boolean }) {
   const workspaceId = item.target.workspaceId ?? undefined;
   const accountId = item.target.accountId ?? undefined;
   const pull = useStoredPullRequest(repo, number, workspaceId, accountId);
@@ -150,11 +156,11 @@ function PullChip({ item, repo, number, onOpen }: { item: RefItem; repo: string;
       <button type="button" className="upfront-ref is-pr" aria-label={`Pull request ${item.key}${item.title === '' ? '' : `: ${item.title}`}. Opens it here.`}
         onClick={event => { event.stopPropagation(); open(); }}>
         <GitPullRequest size={12} className="upfront-ref__icon" aria-hidden="true" />
-        {slash > 0 && <RepoAvatar owner={repo.slice(0, slash)} repo={repo.slice(slash + 1)} size={14} radius={3} />}
+        {!compact && slash > 0 && <RepoAvatar owner={repo.slice(0, slash)} repo={repo.slice(slash + 1)} size={14} radius={3} />}
         {pull?.author != null && <Avatar login={pull.author} avatarUrl={pull.authorAvatarUrl} size={16} className="upfront-ref__avatar" />}
         <span className="upfront-ref__key">{item.key}</span>
         {item.title !== '' && <span className="upfront-ref__title">{item.title}</span>}
-        <PullSize pull={pull} brief={brief} />
+        {!compact && <PullSize pull={pull} brief={brief} className="upfront-ref__size" />}
         <Maximize2 size={11} className="upfront-ref__open" aria-hidden="true" />
       </button>
       {hover.anchor !== null && (
@@ -168,14 +174,28 @@ function PullChip({ item, repo, number, onOpen }: { item: RefItem; repo: string;
   );
 }
 
+/** The size of the pull request a card is about, on the line under its title; nothing for any other item. */
+export function PullSizeLine({ target }: { target: AgendaTargetDto }) {
+  const { repo, number } = target;
+  if (target.kind !== 'PULL' || repo === null || number === null) return null;
+  return <StoredPullSize repo={repo} number={number} workspaceId={target.workspaceId ?? undefined} accountId={target.accountId ?? undefined} />;
+}
+
+function StoredPullSize({ repo, number, workspaceId, accountId }: { repo: string; number: number; workspaceId?: string; accountId?: number }) {
+  const pull = useStoredPullRequest(repo, number, workspaceId, accountId);
+  // ponytail: the card's compact chip reads the same brief for its hover; one more local read per shown card.
+  const brief = useStoredBrief(repo, number, workspaceId, accountId, pull?.updatedAt);
+  return <PullSize pull={pull} brief={brief} className="upfront-pick__size" />;
+}
+
 /** The change's size: files, lines added and removed, and commits, each once known. A row not yet filled from its detail counts no lines. */
-function PullSize({ pull, brief }: { pull: PullRequestDto | null; brief: Brief | null | undefined }) {
+function PullSize({ pull, brief, className }: { pull: PullRequestDto | null; brief: Brief | null | undefined; className: string }) {
   const files = brief?.changedFiles ?? null;
   const commits = brief?.commits ?? null;
   const lines = pull !== null && pull.additions + pull.deletions > 0;
   if (files === null && commits === null && !lines) return null;
   return (
-    <span className="upfront-ref__size">
+    <span className={className}>
       {files !== null && <span>{files} {files === 1 ? 'file' : 'files'}</span>}
       {lines && <><span className="is-add">+{pull.additions}</span><span className="is-del">−{pull.deletions}</span></>}
       {commits !== null && <span>{commits} {commits === 1 ? 'commit' : 'commits'}</span>}

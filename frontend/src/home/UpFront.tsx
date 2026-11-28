@@ -38,9 +38,9 @@ import { BACK_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, us
 import { PickNote, REASONS, pickHistory } from './PickParts';
 import PicksSheet from './PicksSheet';
 import { DayRecap } from './Recaps';
-import { RefChips, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
+import { PullSizeLine, RefChips, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
 import { dayText, pickKey, waitedText } from './today';
-import { openTarget, pullTask, usePickStep, workState } from './TodayList';
+import { PickKey, openTarget, pullTask, usePickStep, workState } from './TodayList';
 import { ChoiceMenu } from './AttentionList';
 import type { TodayAgenda } from './useTodayAgenda';
 import '../css/upfront.css';
@@ -819,17 +819,18 @@ function PickHead({ item, today, now, hold, holding }: {
           {step.working ? <StatePill text={step.state} spinning />
             : running !== null && <span title={running}><StatePill text="Running" tone="accent" spinning /></span>}
           {item.upNextOf !== null && <span className="upfront-upnext">Up next</span>}
-          <span className="upfront-pick__key" title={key}>{key}</span>
+          <span className="upfront-pick__key" title={key}><PickKey target={item.target} text={key} /></span>
           <RuleSource history={pickHistory(item, read)} />
           <span className="upfront__spacer" />
           {waited !== null && <span className="upfront-pick__wait" title={`Waited ${waited} for you`}><Hourglass size={12} aria-hidden="true" />{waited}</span>}
           <SizeMark size={item.size} />
         </div>
         <span className="upfront-pick__title">{item.title}</span>
+        <PullSizeLine target={item.target} />
         {aboutOf(read) !== '' && <span className="upfront-pick__about">{aboutOf(read)}</span>}
         {why !== '' && <span className="upfront-pick__why">{why}</span>}
         {item.note != null && <PickNote note={item.note} />}
-        <RefChips refs={refs} onOpen={openRef} />
+        <RefChips refs={refs} onOpen={openRef} compact />
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
         <CardThread messages={thread.messages} active={active} waiting={thread.waiting} answerer={ASSISTANT} />
       </div>
@@ -1032,18 +1033,19 @@ function QueueItemCard({ card, today, now, hold, holding }: {
         <div className="upfront-pick__line">
           <QueueTag card={card} />
           {card.entry.chore && <ChoreMark action={item.action} />}
-          <span className="upfront-pick__key" title={key}>{key}</span>
+          <span className="upfront-pick__key" title={key}><PickKey target={item.target} text={key} /></span>
           {history !== null && <RuleSource history={history} />}
           <span className="upfront__spacer" />
           {waited !== null && <span className="upfront-pick__wait" title={`Waited ${waited} for you`}><Hourglass size={12} aria-hidden="true" />{waited}</span>}
           <SizeMark size={item.size} />
         </div>
         <span className="upfront-pick__title">{item.title}</span>
+        <PullSizeLine target={item.target} />
         {aboutOf(read) !== '' && <span className="upfront-pick__about">{aboutOf(read)}</span>}
         {why !== '' && <span className="upfront-pick__why">{why}</span>}
         {draft !== null && <textarea className="upfront-reply" value={reply} rows={3} aria-label="Your reply" title="The drafted reply; edit it before you send"
           onChange={event => setReply(event.target.value)} />}
-        <RefChips refs={refs} onOpen={openRef} />
+        <RefChips refs={refs} onOpen={openRef} compact />
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
         <CardThread messages={thread.messages} active={active} waiting={thread.waiting} answerer={ASSISTANT} />
       </div>
