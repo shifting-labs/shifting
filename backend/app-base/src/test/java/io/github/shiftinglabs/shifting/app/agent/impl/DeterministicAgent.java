@@ -87,7 +87,7 @@ public final class DeterministicAgent
     {
         SessionOptions options = turn.session().options();
         boolean textOnly = options.access() == Access.TOOLS_ONLY && options.tools().isEmpty();
-        String response = textOnly ? "{\"title\":\"Name first task\",\"branch\":\"name-first-task\"}" : "deterministic: " + agent.started().getLast().input().text();
+        String response = textOnly ? "{\"title\":\"Name first task\",\"branch\":\"name-first-task\"}" : "deterministic: " + turn.input().text();
         turn.emit(new AgentEvent.Message(Source.root(), "message-" + UUID.randomUUID(), AgentEvent.MessageKind.ANSWER, response));
         if (!textOnly) {
             // The report tool's completed root call, named as a provider names a Shifting tool, with the receipt the tool returns for this turn.

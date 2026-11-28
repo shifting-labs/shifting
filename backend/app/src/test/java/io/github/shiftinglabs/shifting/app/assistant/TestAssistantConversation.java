@@ -180,7 +180,7 @@ class TestAssistantConversation
             }
         });
         agent.onStart(turn -> {
-            prompts.add(agent.started().getLast().input().text());
+            prompts.add(turn.input().text());
             try {
                 beforeAnswer.run(turn);
             }

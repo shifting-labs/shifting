@@ -196,7 +196,7 @@ class TestArtifactService
             }
         });
         fake.onStart(turn -> {
-            prompts.add(fake.started().getLast().input().text());
+            prompts.add(turn.input().text());
             turns.add(turn);
             Optional.ofNullable(agent.poll()).orElse(ignored -> completed()).apply(new Turn(turn))
                     .thenAccept(result -> turn.result().toCompletableFuture().complete(result));

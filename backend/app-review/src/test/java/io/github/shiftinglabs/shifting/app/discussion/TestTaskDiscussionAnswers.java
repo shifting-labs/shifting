@@ -1047,7 +1047,7 @@ class TestTaskDiscussionAnswers
                 }
             });
             agent.onStart(turn -> {
-                prompts.add(agent.started().getLast().input().text());
+                prompts.add(turn.input().text());
                 TurnResult answer = answers.isEmpty() ? result : completed(answers.poll());
                 answerStarted.countDown();
                 if (!waitForAnswer) {
