@@ -28,17 +28,18 @@ Let agents build. Explore the intent, code, and tests as deeply as you need.
 Ask questions along the way, then merge with confidence. Use Codex, Claude
 Code, or your agent API, such as DeepSeek.
 
-## One agent, only what needs you.
+## The Assistant: one agent, only what needs you.
 
 Talk to one agent. It starts the work, follows every task, and brings back
 only what needs you: one decision at a time on Home, people first, each with
 five seconds to undo.
 
-[![Home's Up front window sends a reply, answers an agent's question, and merges a pull request one card at a time, then starts Today's next pick](website/dist/assets/app-home.webp)](https://shifting-labs.github.io/shifting/guide-assistant.html)
-
+**The paper behind it:
+[Quiet by default: working context, work recommendation and reward for developer assistants →](https://shifting-labs.github.io/shifting/paper-working-context.html)**<br>
 How the Assistant keeps your working context, picks what comes next, and shows
-what finished work gained is in the paper
-[Quiet by default: working context, work recommendation and reward for developer assistants](https://shifting-labs.github.io/shifting/paper-working-context.html).
+what finished work gained.
+
+[![Home's Up front window sends a reply, answers an agent's question, and merges a pull request one card at a time, then starts Today's next pick](website/dist/assets/app-home.webp)](https://shifting-labs.github.io/shifting/guide-assistant.html)
 
 ## Shifting for iPhone is on the way.
 
