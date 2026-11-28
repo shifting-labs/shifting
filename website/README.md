@@ -15,12 +15,11 @@ release page if the request fails or no matching installer is available. The
 release-notes link also offers the ZIP. Verify the resolver with
 `node --test scripts/website-download.test.mjs` from the repository root.
 
-The landing page stays short: a headline with one line, one app screenshot,
-the Assistant's band with its loop, four steps, and links to its guide and the
-design paper, three feature rows led by Today, the iPhone row, and link cards,
-each with a sentence or less. Framed bands separate the sections, feature rows alternate
-sides, and screenshots sit on flat gray panels. Put details in the guides, not
-on the landing page.
+The landing page stays short: a headline with one line, the tools it works
+with, the Assistant's band with its loop, four steps, and links to its guide
+and the design paper, three values, the iPhone row, and the download, each with
+a sentence or less. Framed bands separate the sections, and screenshots sit on
+flat gray panels. Put feature details in the guides, not on the landing page.
 
 Keep the visual system closed. Backgrounds are flat and come from the dark
 values at the top of `style.css`; hero headings carry the only gradient, on
@@ -76,12 +75,12 @@ intent and architecture separate from user-facing feature descriptions. Do not
 publish internal specifications, implementation notes, or unverified release
 claims.
 
-The `dist/assets/app-*.jpg` images show development tasks, PR review,
-cherry-pick, the Assistant, Today, Epics, private review discussions, and link
-previews using the app's actual React components and dark palette. Most are
-captured at 2880 × 1800, rendering a 1440 × 900 workspace at 2× scale. The
-landing page shows development, the Assistant on Home, Today, review, private
-discussion, and the iPhone app.
+The `dist/assets/app-*` images show the app's actual React components in its
+dark palette, captured at 2× scale. The landing page shows the Assistant on
+Home and the iPhone app; the Assistant guide shows the floating panel and
+dictation. `app-development.jpg` and `app-ask-agent.jpg` are the app's own
+onboarding previews (`frontend/src/onboarding/FeaturePreview.tsx` imports them);
+the website does not show them.
 
 `app-assistant.jpg` comes from the Assistant browser test's screenshot mode,
 cropped from the dark capture: from `frontend/`, run
@@ -113,8 +112,7 @@ seconds with Undo; Today then offers the next pick, and Start puts its task
 under the message box. Encode the frames in order as an animated WebP at their
 full 2200 × 1400 size, with each frame's hold and quality 70, for example
 Pillow's `save_all` with `duration` and `method=6`. The still is the first
-frame as a JPEG. `app-today.jpg` is `frame-10.png`, where Today offers its
-pick, cropped to Home's column at 1640 × 1400 from x = 540.
+frame as a JPEG.
 
 `app-iphone.webp` and its still `app-iphone.jpg` show the iPhone app on its
 sample data, as the App Store screenshots in `apple/AppStore/` do. Build the
@@ -127,18 +125,12 @@ half size, 603 × 1311, as an animated WebP like the Home loop. The still is the
 first frame.
 
 Capture through an isolated browser fixture with sample bridge data, blocked
-external images and connections, and no live provider or backend. Development
-uses `AgentTaskScreen` with WorkBench Changes; review uses `AgentReviewTab`;
-cherry-pick uses its confirmation view; the Assistant uses `AssistantPanel`
-with anonymous conversation, receipt, and waiting-card fixtures; Home uses
-`HomePage` beside `AppSidebar` with queue, question, and pick fixtures; Epics use
-`WorkspaceIssuesScreen` in its zoom overlay with `openOnWork`, over Workspace
-home. Keep the zoom controls and workspace backdrop visible in Epic captures.
-The focused review-discussion image uses `ReviewThreadCard`,
-`PrivateThreadControls`, and `PrivateThreadForward`; the link-preview image uses
-`ReferenceCard` over `LocalCard` and a review thread. Both use the fictional
-`example/harbor` repository with generic contributor labels and initial avatars.
-These are illustrative sample outcomes, not live provider results. Never capture
+external images and connections, and no live provider or backend. The Assistant
+uses `AssistantPanel` with anonymous conversation, receipt, and waiting-card
+fixtures; Home uses `HomePage` beside `AppSidebar` with queue, question, and
+pick fixtures. Both use the fictional `example/harbor` repository with generic
+contributor labels. These are illustrative sample outcomes, not live provider
+results. Never capture
 credentials or private active work. Use generic contributor labels, not real
 personal names or usernames. Keep screenshot provenance here; omit capture
 metadata and technical captions from the landing page.

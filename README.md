@@ -13,7 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="https://shifting-labs.github.io/shifting/"><strong>Explore Shifting →</strong></a><br>
+  <a href="https://shifting-labs.github.io/shifting/"><strong>Explore Shifting →</strong></a> ·
+  <a href="https://shifting-labs.github.io/shifting/paper-working-context.html"><strong>Read the paper →</strong></a><br>
   Built for macOS · Open source · Pre-1.0
 </p>
 
@@ -24,16 +25,8 @@
 
 Shifting brings GitHub and GitLab work and coding agents into one desktop workspace.
 Let agents build. Explore the intent, code, and tests as deeply as you need.
-Ask questions along the way, then merge with confidence.
-
-[![Shifting development task with an agent conversation beside code changes and tests — explore Shifting](website/dist/assets/app-development.jpg)](https://shifting-labs.github.io/shifting/)
-
-<p align="center">
-  <a href="https://shifting-labs.github.io/shifting/"><strong>See Shifting in action →</strong></a>
-</p>
-
-Use Codex, Claude Code, or your agent API, such as DeepSeek. Keep Claude Code
-accounts isolated and choose the account for each repository.
+Ask questions along the way, then merge with confidence. Use Codex, Claude
+Code, or your agent API, such as DeepSeek.
 
 ## One agent, only what needs you.
 
@@ -62,9 +55,7 @@ the App Store.
 Conversations, reviews, settings, and working copies stay on your computer.
 GitHub and model requests go to the services you connect.
 
-**[Visit the Shifting website →](https://shifting-labs.github.io/shifting/)**
-
-Explore the app tour, downloads, Lab, and guides from the home page.
+**[Visit the Shifting website →](https://shifting-labs.github.io/shifting/)** for downloads, guides, and the Lab.
 
 ---
 

@@ -375,36 +375,10 @@ p {
 .pillar .icon {
   grid-row: span 2;
 }
-.pillar h3,
-.cards h3 {
+.pillar h3 {
   font-size: 1.125rem;
   line-height: 1.75rem;
   font-weight: 600;
-}
-.cards {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-.cards > a {
-  display: flex;
-  flex-direction: column;
-  padding: 40px 32px 48px;
-  transition: background 300ms var(--ease);
-}
-.cards > * + * {
-  border-left: 1px solid var(--line);
-}
-.cards h3 {
-  margin-top: 24px;
-}
-.cards p {
-  margin: 8px 0 32px;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-}
-.cards > a:hover {
-  color: inherit;
-  background: var(--soft);
 }
 .arrow {
   display: inline-flex;
@@ -423,22 +397,12 @@ p {
     border-color 300ms var(--ease),
     color 300ms var(--ease);
 }
-.cards > a:hover .arrow {
-  border-color: var(--accent-text);
-  color: var(--accent-text);
-}
 .feature {
   display: grid;
   grid-template-columns: 1fr 1.4fr;
   align-items: center;
   gap: 64px;
   padding: 64px 48px 80px;
-}
-.feature.flip {
-  grid-template-columns: 1.4fr 1fr;
-}
-.feature.flip .feature-copy {
-  order: 2;
 }
 .feature-copy h2 {
   margin-top: 16px;
@@ -546,15 +510,11 @@ p {
 @media (max-width: 1050px) {
   .hero,
   .feature,
-  .feature.flip,
   .pillars,
   .cta {
     grid-template-columns: 1fr;
     align-items: start;
     gap: 32px;
-  }
-  .feature.flip .feature-copy {
-    order: 0;
   }
   .hero {
     padding: 64px 32px 80px;
@@ -571,18 +531,6 @@ p {
   }
   .cta {
     padding: 64px 32px 80px;
-  }
-  .cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .cards > :nth-child(odd) {
-    border-left: 0;
-  }
-  .cards > :last-child:nth-child(odd) {
-    grid-column: span 2;
-  }
-  .cards > :nth-child(n + 3) {
-    border-top: 1px solid var(--line);
   }
   .agent-head {
     grid-template-columns: 1fr;
@@ -652,19 +600,6 @@ p {
   .cta h2 {
     font-size: 2.25rem;
     line-height: 2.5rem;
-  }
-  .cards {
-    grid-template-columns: 1fr;
-  }
-  .cards > :last-child:nth-child(odd) {
-    grid-column: auto;
-  }
-  .cards > * + * {
-    border-left: 0;
-    border-top: 1px solid var(--line);
-  }
-  .cards > a {
-    padding: 32px 24px 40px;
   }
   .feature,
   .pillars {
