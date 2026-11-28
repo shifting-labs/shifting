@@ -75,6 +75,8 @@ class TestSqliteEventReadStore
         return new EventRead(subject, at.minusSeconds(60), at, needsYou, "riley asks whether the retry limit also covers deletes.",
                 needsYou ? "It answers your review comment." : "Only thanks; nothing is asked of you.",
                 needsYou ? ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REPLY, Optional.of("Yes, deletes take the same path.")),
-                        new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())) : ImmutableList.of(), 1);
+                        new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())) : ImmutableList.of(), 1,
+                // An intent survives the round trip, and a read without one stays without.
+                needsYou ? Optional.of("Retries failed deletes like writes, so a flaky store no longer fails the query.") : Optional.empty());
     }
 }

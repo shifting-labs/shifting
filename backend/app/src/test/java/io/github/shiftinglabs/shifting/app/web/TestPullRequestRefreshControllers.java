@@ -151,7 +151,7 @@ class TestPullRequestRefreshControllers
         when(pullRequests.findMentioned(candidates)).thenReturn(ImmutableSet.of(13L));
         Instant read = Instant.parse("2026-11-19T09:00:00Z");
         when(pullRequests.findReads(ImmutableList.of(candidates.get(1)))).thenReturn(ImmutableMap.of(13L, new EventRead("pr:owner/repo#13", read, read, false,
-                "riley thanked you for the review.", "Only thanks; nothing is asked of you.", ImmutableList.of(), 1)));
+                "riley thanked you for the review.", "Only thanks; nothing is asked of you.", ImmutableList.of(), 1, Optional.empty())));
 
         routed(new PullRequestController(pullRequests, refresh)).build()
                 .perform(get("/prs/attention"))

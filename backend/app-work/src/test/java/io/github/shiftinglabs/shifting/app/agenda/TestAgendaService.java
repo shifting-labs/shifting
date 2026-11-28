@@ -292,7 +292,7 @@ class TestAgendaService
     void aQueueItemWhoseNewestActivityAsksNothingIsAnFyiLine()
     {
         stored(new EventRead("pr:owner/repo#34", MORNING.minusSeconds(60), MORNING, false, "riley thanked you for the review.", "Only thanks; nothing is asked of you.",
-                ImmutableList.of(), 1));
+                ImmutableList.of(), 1, Optional.empty()));
 
         AgendaView view = agenda.today(Optional.empty());
 
@@ -430,7 +430,7 @@ class TestAgendaService
     void theUsersOwnPullRequestShowsWhatItsUnansweredActivitySays()
     {
         stored(new EventRead("pr:owner/gateway#612", MORNING.minusSeconds(60), MORNING, true, "sam asks to keep the old route as a fallback.",
-                "It asks you for a change on your pull request.", ImmutableList.of(), 1));
+                "It asks you for a change on your pull request.", ImmutableList.of(), 1, Optional.empty()));
 
         assertThat(agenda.today(Optional.empty()).reads()).containsOnlyKeys("pr:owner/gateway#612");
     }
@@ -453,7 +453,7 @@ class TestAgendaService
     void gotItClearsAPickWithoutAFinishUntilSomethingNewerIsRead()
     {
         stored(new EventRead("pr:owner/repo#34", MORNING.minusSeconds(60), MORNING, true, "riley pushed 3 commits that address your comments.",
-                "It waits on your re-review.", ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1));
+                "It waits on your re-review.", ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1, Optional.empty()));
         assertThat(agenda.today(Optional.empty()).reads()).containsOnlyKeys("pr:owner/repo#34");
         Instant later = MORNING.plusSeconds(60);
         now.set(later);

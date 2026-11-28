@@ -50,6 +50,7 @@ const MENTION: WaitingDto = { group: 'people', checks: 'passing', fixable: false
   action: 'reply', title: 'Cache tag lookups per connection', why: 'sam mentioned you', at: ago(26 * 60), target: pull(61) }) };
 const MENTION_READ: EventReadDto = { subject: MENTION.item.ref, newest: ago(26 * 60), at: ago(26 * 60 - 1), needsYou: true,
   happening: 'sam asks whether the cache should be per connection.', why: 'sam asks you which way the cache should go.',
+  intent: 'Caches tag lookups so a query stops reading the tag table for every split, which cuts metadata calls on large scans.',
   actions: [{ kind: 'REPLY', text: 'Per connection: a shared cache would leak tags across tenants.', thread: null }, { kind: 'OPEN', text: null, thread: null }] };
 /** The user's own change, approved with its checks passing. */
 const MERGE: WaitingDto = { group: 'work', checks: 'passing', fixable: false, chore: true, item: pick({ ref: `pr:${REPO}#55`, reason: 'unfinished',
@@ -173,6 +174,7 @@ async function* home(): AsyncGenerator<number> {
   document.body.style.margin = '0';
   render();
   await until(() => shown().includes(MENTION.item.title) && shown().includes('leak tags'), 'Decide shows sam’s question first, with the drafted reply');
+  assert(host.querySelector('.upfront-pick__about')?.textContent === MENTION_READ.intent, 'The card says what the change does and why');
   notices = [QUESTION];
   render();
   await until(() => upNext() === QUESTION.message, 'The agent’s question waits behind the person');

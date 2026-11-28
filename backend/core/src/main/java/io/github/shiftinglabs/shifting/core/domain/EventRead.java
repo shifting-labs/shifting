@@ -34,11 +34,14 @@ import static java.util.Objects.requireNonNull;
  * @param happening what is happening, in one sentence
  * @param why why it needs the user, or why it doesn't, in one sentence
  * @param rules the version of the reader's rules that made it, so a read made under older rules can be read again
+ * @param intent on a pull request, what the change does and why, in at most two sentences from its title and description
  */
-public record EventRead(String subject, Instant newest, Instant at, boolean needsYou, String happening, String why, List<Action> actions, int rules)
+public record EventRead(String subject, Instant newest, Instant at, boolean needsYou, String happening, String why, List<Action> actions, int rules,
+        Optional<String> intent)
 {
     public static final int TEXT_CHARACTERS = 300;
     public static final int REPLY_CHARACTERS = 1000;
+    public static final int INTENT_CHARACTERS = 240;
 
     public EventRead
     {
@@ -49,6 +52,9 @@ public record EventRead(String subject, Instant newest, Instant at, boolean need
         checkText(why, "why", TEXT_CHARACTERS);
         actions = ImmutableList.copyOf(actions);
         checkArgument(rules >= 0, "rules is negative");
+        // A read stored before intents has none.
+        intent = intent == null ? Optional.empty() : intent;
+        checkOptionalText(intent, "intent", INTENT_CHARACTERS);
     }
 
     /**

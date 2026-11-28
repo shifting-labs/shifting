@@ -105,6 +105,9 @@ class TestEventReader
                 thread("plugin/storage/Cache.java", 120, true, comment("me", T1, "Name this retryLimit.")),
                 event("commented", "sam", T3, "@alex can you check the docs?"),
                 event("committed", "riley", T3.plusSeconds(60), "Retry deletes too"));
+        PrRawDetail raw = mock(PrRawDetail.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(raw.body()).thenReturn("Retries failed writes with backoff.");
+        when(reviewed.raw()).thenReturn(raw);
         Optional<EventReader.Due> due = EventReader.due(pr(), EventReader.Role.REVIEWER, "pr:owner/repo#12", reviewed, "me", Optional.empty());
 
         assertThat(due).isPresent();
@@ -117,7 +120,7 @@ class TestEventReader
                 .containsExactly("plugin/storage/Cache.java:88: \"Should this also retry deletes?\"", "plugin/storage/Cache.java:120: \"Name this retryLimit.\" (resolved)");
         assertThat(EventReader.facts(due.orElseThrow(), "me"))
                 .contains("You reviewed this pull request.", "Code changed since then: yes.", "Your review comments here:", "in a thread you wrote in",
-                        "replying to your comment");
+                        "replying to your comment", "Its description:\n\"Retries failed writes with backoff.\"");
         // Commits alone after the review are news too.
         StoredPrDetail pushed = detail(thread("plugin/storage/Cache.java", 88, false, comment("me", T1, "Should this also retry deletes?")),
                 event("committed", "riley", T2, "Retry deletes too"));
@@ -153,7 +156,8 @@ class TestEventReader
             assertThat(due.role()).isEqualTo(EventReader.Role.REQUESTED);
             assertThat(due.fresh()).extracting(EventReader.Entry::kind).containsExactly(EventReader.REQUEST);
             assertThat(EventReader.facts(due, "me"))
-                    .contains("+120 -30 lines", "Your review is requested on this pull request.", "riley asked for your review: \"Deletes retry the way writes do.\"");
+                    .contains("+120 -30 lines", "Your review is requested on this pull request.", "Its description:\n\"Deletes retry the way writes do.\"",
+                            "riley asked for your review: \"Deletes retry the way writes do.\"");
         });
         // A Got it after the request settles it until something newer comes.
         assertThat(EventReader.due(asked, EventReader.Role.REQUESTED, "pr:owner/repo#12", detail, "me", Optional.of(T3))).isEmpty();
@@ -215,6 +219,12 @@ class TestEventReader
         assertThat(reader.parse("{\"happening\": \"" + "x".repeat(91) + "\", \"why\": \"Too long.\"}", "s", T2, NOW)).isEmpty();
         assertThat(reader.parse("{\"happening\": \"Adds retries.\", \"why\": \"" + "word ".repeat(21) + "\"}", "s", T2, NOW)).isEmpty();
         assertThat(reader.parse("not json", "s", T2, NOW)).isEmpty();
+        // An intent comes along when it fits; a longer one is left out without failing the read.
+        String intent = "Retries failed deletes like writes, so a flaky store no longer fails the query.";
+        assertThat(reader.parse("{\"happening\": \"Adds retries.\", \"why\": \"Fits.\", \"intent\": \"" + intent + "\"}", "s", T2, NOW))
+                .hasValueSatisfying(value -> assertThat(value.intent()).contains(intent));
+        assertThat(reader.parse("{\"happening\": \"Adds retries.\", \"why\": \"Fits.\", \"intent\": \"" + "x".repeat(EventRead.INTENT_CHARACTERS + 1) + "\"}", "s", T2,
+                NOW)).hasValueSatisfying(value -> assertThat(value.intent()).isEmpty());
     }
 
     @Test
@@ -248,8 +258,8 @@ class TestEventReader
         when(details.find(1)).thenReturn(Optional.of(asked));
         when(details.find(2)).thenReturn(Optional.of(asked));
         when(reads.find(any())).thenReturn(ImmutableMap.of(
-                "pr:owner/repo#12", new EventRead("pr:owner/repo#12", T2, T2, true, "riley asks you, sam and alex to look.", "Asked.", ImmutableList.of(), 0),
-                "pr:owner/repo#13", new EventRead("pr:owner/repo#13", T2, T2, true, "riley asks you, sam and alex to look.", "Asked.", ImmutableList.of(), 0)));
+                "pr:owner/repo#12", new EventRead("pr:owner/repo#12", T2, T2, true, "riley asks you, sam and alex to look.", "Asked.", ImmutableList.of(), 0, Optional.empty()),
+                "pr:owner/repo#13", new EventRead("pr:owner/repo#13", T2, T2, true, "riley asks you, sam and alex to look.", "Asked.", ImmutableList.of(), 0, Optional.empty())));
         AgendaItem picked = mock(AgendaItem.class, withSettings().mockMaker(MockMakers.INLINE));
         when(picked.ref()).thenReturn("pr:owner/repo#12");
         AgendaDay today = mock(AgendaDay.class, withSettings().mockMaker(MockMakers.INLINE));
@@ -267,7 +277,7 @@ class TestEventReader
         assertThat(saved.getValue().subject()).isEqualTo("pr:owner/repo#12");
         assertThat(saved.getValue().rules()).isEqualTo(EventReader.RULES);
         when(reads.find(any())).thenReturn(ImmutableMap.of("pr:owner/repo#12", saved.getValue(),
-                "pr:owner/repo#13", new EventRead("pr:owner/repo#13", T2, T2, true, "riley asks you, sam and alex to look.", "Asked.", ImmutableList.of(), 0)));
+                "pr:owner/repo#13", new EventRead("pr:owner/repo#13", T2, T2, true, "riley asks you, sam and alex to look.", "Asked.", ImmutableList.of(), 0, Optional.empty())));
         reader.readNew();
         verify(reader, times(1)).ask(anyString());
     }
@@ -279,7 +289,7 @@ class TestEventReader
         StoredPrDetail answered = detail(event("commented", "riley", T1, "@me can you take a look?"), event("commented", "me", T2, "Looking now."));
         when(details.find(1)).thenReturn(Optional.of(answered));
         when(reads.find(any())).thenReturn(ImmutableMap.of("pr:owner/repo#12", new EventRead("pr:owner/repo#12", T1, T1, true, "riley asks you to look at the change.",
-                "You are asked directly.", ImmutableList.of(), EventReader.RULES)));
+                "You are asked directly.", ImmutableList.of(), EventReader.RULES, Optional.empty())));
 
         reader.readNew();
 

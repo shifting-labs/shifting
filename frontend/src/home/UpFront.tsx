@@ -673,6 +673,9 @@ function BackBanner({ back, verdict, now, onStay, onGo }: {
   );
 }
 
+/** What a card's change does and why, as its read put it; a read without that says what is happening instead. */
+const aboutOf = (read: EventReadDto | undefined): string => read?.intent || read?.happening || '';
+
 /** Not interested on a queue card: unlike a pick's Less like this, it teaches nothing, since someone else may still wait on it. */
 const NOT_INTERESTED: HoldWords = { pending: 'Not interested', done: 'Not interested', icon: CircleMinus, tone: 'muted' };
 
@@ -823,6 +826,7 @@ function PickHead({ item, today, now, hold, holding }: {
           <SizeMark size={item.size} />
         </div>
         <span className="upfront-pick__title">{item.title}</span>
+        {aboutOf(read) !== '' && <span className="upfront-pick__about">{aboutOf(read)}</span>}
         {why !== '' && <span className="upfront-pick__why">{why}</span>}
         {item.note != null && <PickNote note={item.note} />}
         <RefChips refs={refs} onOpen={openRef} />
@@ -1035,7 +1039,8 @@ function QueueItemCard({ card, today, now, hold, holding }: {
           <SizeMark size={item.size} />
         </div>
         <span className="upfront-pick__title">{item.title}</span>
-        {why !== '' && <span className="upfront-pick__why" title={read?.happening || undefined}>{why}</span>}
+        {aboutOf(read) !== '' && <span className="upfront-pick__about">{aboutOf(read)}</span>}
+        {why !== '' && <span className="upfront-pick__why">{why}</span>}
         {draft !== null && <textarea className="upfront-reply" value={reply} rows={3} aria-label="Your reply" title="The drafted reply; edit it before you send"
           onChange={event => setReply(event.target.value)} />}
         <RefChips refs={refs} onOpen={openRef} />

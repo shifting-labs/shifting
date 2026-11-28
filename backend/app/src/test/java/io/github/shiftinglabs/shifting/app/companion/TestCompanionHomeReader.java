@@ -453,9 +453,9 @@ class TestCompanionHomeReader
         AgendaView.Item fyi = item("pr:owner/repo#58", "asked", "open", AgendaTarget.pull(8, "owner/repo", 58, Optional.of("workspace")), "fyi", Optional.empty());
         AgendaView.Item mentioned = item("issue:owner/repo#64", "asked", "open", AgendaTarget.issue("owner/repo", 64, "workspace"), "open", Optional.empty());
         Map<String, EventRead> reads = ImmutableMap.of(ask.ref(), new EventRead(ask.ref(), NOW, NOW, true, "riley pushed fixes for your review.", "You asked for these changes.",
-                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1),
+                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1, Optional.empty()),
                 mentioned.ref(), new EventRead(mentioned.ref(), NOW, NOW, true, "sam mentions you on the timeout report.", "It names your change.",
-                        ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.OPEN, Optional.empty())), 1));
+                        ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.OPEN, Optional.empty())), 1, Optional.empty()));
         when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(ask, done, issue, next, aside, fyi, mentioned), reads));
         PullRequest stored = stored(47, false, "clean");
         when(pullRequests.findIdByRepoAndNumber("owner/repo", 47)).thenReturn(Optional.of(stored.id()));
@@ -522,7 +522,7 @@ class TestCompanionHomeReader
         AgendaView.Item reReview = item("pr:owner/repo#47", "asked", "re_review", target, "open", Optional.empty());
         AgendaView.Item next = item("issue:owner/repo#61", "focus", "start", AgendaTarget.issue("owner/repo", 61, "workspace"), "open", Optional.empty());
         EventRead read = new EventRead(reReview.ref(), NOW.minusSeconds(3600), NOW, true, "riley pushed fixes for your review.", "You asked for these changes.",
-                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1);
+                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1, Optional.empty());
         when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(reReview, next), ImmutableMap.of(reReview.ref(), read)));
         assertThat(reader.home().picks()).extracting(Pick::id).containsExactly("pick:" + reReview.ref(), "pick:" + next.ref());
 
@@ -553,7 +553,7 @@ class TestCompanionHomeReader
         AgendaTarget target = AgendaTarget.pull(47, "owner/repo", 47, Optional.of("workspace"));
         AgendaView.Item timed = item("pr:owner/repo#47", "asked", "review", target, "open", Optional.empty());
         EventRead read = new EventRead(timed.ref(), NOW, NOW, true, "riley asks you to review the storage retry change.", "You own the reader.",
-                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1);
+                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1, Optional.empty());
         when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(timed), ImmutableMap.of(timed.ref(), read)));
         assertThat(reader.home().picks().getFirst().since()).contains(timed.at().orElseThrow().toEpochMilli());
 
@@ -573,7 +573,7 @@ class TestCompanionHomeReader
         List<EventRead.Action> actions = ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.START_TASK, Optional.empty()),
                 new EventRead.Action(EventRead.Action.Kind.OPEN, Optional.empty()));
         EventRead read = new EventRead(yours.ref(), NOW.minusSeconds(3600), NOW, true, "Adds retries to failed deletes; approved, merge conflict to resolve.",
-                "riley approved but asked you to resolve the merge conflict.", actions, 1);
+                "riley approved but asked you to resolve the merge conflict.", actions, 1, Optional.empty());
         when(agenda.today(Optional.empty())).thenReturn(new AgendaView("2026-11-10", NOW.minusSeconds(60), ImmutableList.of(), Optional.empty(), Optional.empty(),
                 Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(yours.ref(), read),
                 ImmutableList.of(new AgendaView.Waiting("work", yours, Optional.of("passing"), true, false)), ImmutableList.of(), Optional.empty(), false));
@@ -590,7 +590,7 @@ class TestCompanionHomeReader
         AgendaTarget target = AgendaTarget.issue("owner/repo", 61, "workspace");
         AgendaView.Item assigned = item("issue:owner/repo#61", "asked", "start", target, "open", Optional.empty());
         EventRead read = new EventRead(assigned.ref(), NOW.minusSeconds(3600), NOW, true, "The report asks for a retry budget on manifest reads.", "It is assigned to you.",
-                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.START_TASK, Optional.empty())), 1);
+                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.START_TASK, Optional.empty())), 1, Optional.empty());
         when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(assigned), ImmutableMap.of(assigned.ref(), read)));
         when(running.current()).thenReturn(ImmutableList.of(running(TASK, NOW.minusSeconds(600))));
         assertThat(reader.home().cards()).extracting(Card::id).containsExactly("pick:" + assigned.ref());
@@ -628,7 +628,8 @@ class TestCompanionHomeReader
         AgendaView.Item ask = item("pr:owner/repo#41", "asked", "reply", pr, "open", Optional.empty());
         Instant newest = NOW.minusSeconds(3600);
         EventRead read = new EventRead(ask.ref(), newest, NOW, true, "riley asked whether the retry limit should be configurable.", "It is a question to you.",
-                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REPLY, Optional.of("Yes, I’ll read it from storage.retry.max."), Optional.of(881L))), 1);
+                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REPLY, Optional.of("Yes, I’ll read it from storage.retry.max."), Optional.of(881L))), 1,
+                Optional.empty());
         when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(ask), ImmutableMap.of(ask.ref(), read)));
         PrTimelineComment root = comment(881L, null, NOW.minusSeconds(7200));
         PrTimelineComment latest = comment(882L, 881L, newest);

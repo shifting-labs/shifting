@@ -517,7 +517,8 @@ whenever a turn, task or pull request changes:
             <h3>5.2 Asks</h3>
             <p>
               Other people's activity reaches the user the same way. Each kind below is read once, after the user's
-              last action there, for what is happening and whether and why it needs the user:
+              last action there, for what is happening and whether and why it needs the user; a pull request's read also
+              says, in at most two sentences from its title and description, what the change does and why:
             </p>
             <ul>
               <li><strong>Comments, reviews and thread replies</strong> on the user's pull request, on one that mentions them, or in a review thread they wrote in. A mention alerts only once its read finds that it needs the user.</li>
@@ -527,7 +528,7 @@ whenever a turn, task or pull request changes:
             </ul>
             <p>
               When the read of a pull request needs the user, the item waits in the queue of section 5.3, its card
-              giving the read's why under the title and what is happening on hover; an assigned issue stays a pick,
+              giving, under the title, what the change does and why, then the read's why; an assigned issue stays a pick,
               whose why the read replaces (section 8.5).
               Once the user acts after a read on a pull request, the read is dropped, so the queue never repeats a
               question already answered. A thank-you, or a mention that only refers to the user's earlier work, needs
@@ -648,7 +649,7 @@ on notInterested(i):   queue.remove(i);  dismissed(i) = true
                   <tr><th>Item</th><th>Prepared before the user looks</th><th>First action</th></tr>
                 </thead>
                 <tbody>
-                  <tr><td>Review request</td><td>The change's size, and why the user was asked</td><td>Start the agent review, or open its findings, which post only on a further click</td></tr>
+                  <tr><td>Review request</td><td>What the change does and why, its size, and why the user was asked</td><td>Start the agent review, or open its findings, which post only on a further click</td></tr>
                   <tr><td>Re-review</td><td>Which of the user's review comments the new commits address, as the read says</td><td>Start the agent review of the new commits, or open its findings</td></tr>
                   <tr><td>Mention, reply or comment that asks</td><td>What is asked, in one sentence, and a drafted reply, shown in full and editable</td><td>Send the reply, in the review thread when the words came from one</td></tr>
                   <tr><td>Agent question or approval</td><td>The question and its answers, the recommended one first, with the assistant's own pick at suggest (section 5.5)</td><td>The recommended answer</td></tr>

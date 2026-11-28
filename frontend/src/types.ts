@@ -1815,6 +1815,8 @@ export type EventReadDto = {
   needsYou: boolean;
   happening: string;
   why: string;
+  /** On a pull request, what the change does and why, in at most two sentences; none on an issue or on a read made before intents. */
+  intent?: string | null;
   /**
    * The recommended action first; only a reply carries its drafted text, and the first comment of the review thread it answers in when
    * the words it answers are in one.

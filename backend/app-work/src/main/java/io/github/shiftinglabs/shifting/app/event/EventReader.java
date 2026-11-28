@@ -99,7 +99,7 @@ public class EventReader
     // The phone card shows 90 characters of it; the instructions ask for less, so a slight overshoot still lands.
     static final int HAPPENING_CHARACTERS = 90;
     /** Raised when the rules below change, so the reads of today's picks made under older ones are read again. */
-    static final int RULES = 1;
+    static final int RULES = 2;
     static final int WHY_WORDS = 20;
     static final int ACTIONS = 3;
     static final int POINTS = 8;
@@ -109,6 +109,8 @@ public class EventReader
     private static final int ENTRY_CHARACTERS = 1500;
     private static final int POINT_CHARACTERS = 300;
     private static final int DESCRIPTION_CHARACTERS = 6000;
+    // Enough to say what a change does and why; the rest of the room stays for the new activity.
+    private static final int PULL_DESCRIPTION_CHARACTERS = 2000;
     private static final String COMMIT = "committed";
     private static final int FACT_CHARACTERS = 12_000;
     private static final Duration KEPT = Duration.ofDays(30);
@@ -119,7 +121,7 @@ public class EventReader
     private static final String INSTRUCTIONS = """
             You read new activity on a pull request or an issue for a developer and tell them, at a glance, what is happening, whether it needs them, \
             and the one action most likely to finish it. Reply with one JSON object and nothing else: {"needsYou": true, "happening": "...", \
-            "why": "...", "actions": [{"kind": "REPLY", "text": "..."}, {"kind": "REVIEW"}]}
+            "why": "...", "intent": "...", "actions": [{"kind": "REPLY", "text": "..."}, {"kind": "REVIEW"}]}
             - happening: one sentence of at most 80 characters. Lead with what the change or issue does and what is asked of the developer, \
             such as "Adds retries to failed deletes; your review is asked." Name a person only when who it is changes the decision; who \
             asked or who did what goes in why. Never only "X mentioned you".
@@ -127,6 +129,9 @@ public class EventReader
             comment. false for thanks, acknowledgements, status updates, and mentions that only refer to them or their earlier work. When \
             unsure, true.
             - why: one sentence of at most 20 words: why it needs the developer, or why it doesn't, and who is asking.
+            - intent: on a pull request, at most two sentences and 220 characters in plain words: what the change does and why it is \
+            needed, from its title and description, for someone who has not read it. Never who asked or what they asked. Empty on an \
+            issue, or when the title and description tell nothing more than the title.
             - actions: at most 3, the most likely to finish it first. REPLY posts a comment as the developer; give its text, plain and \
             specific, without greetings, and offer it only when a short reply settles it, such as confirming, accepting a proposal made in \
             the activity, or answering from facts the activity states. REVIEW opens the changes to review. START_TASK starts a local agent \
@@ -203,13 +208,14 @@ public class EventReader
      * A pull request with activity the user has not acted on since, and what that activity is; {@code points} are the user's own review
      * comments, so commits after their review can be read against them.
      */
-    record Due(PullRequest pullRequest, Role role, String subject, List<Entry> fresh, boolean codeChanged, Optional<Instant> lastAction, List<String> points) {}
+    record Due(PullRequest pullRequest, Role role, String subject, String description, List<Entry> fresh, boolean codeChanged, Optional<Instant> lastAction,
+            List<String> points) {}
 
     /** An assigned issue to read; comments on issues are not kept in the background, so each is read once, from what it says. */
     record Assigned(String subject, Instant newest, String facts) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Reply(Boolean needsYou, String happening, String why, List<Suggested> actions) {}
+    record Reply(Boolean needsYou, String happening, String why, String intent, List<Suggested> actions) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Suggested(String kind, String text) {}
@@ -342,7 +348,10 @@ public class EventReader
             return Optional.empty();
         }
         List<String> points = role == Role.REVIEWER || role == Role.REQUESTED ? points(detail.timeline(), viewer) : ImmutableList.of();
-        return Optional.of(new Due(pr, role, subject, fresh.subList(Math.max(0, fresh.size() - ENTRIES), fresh.size()), codeChanged, lastAction, points));
+        // A detail not yet filled from the host has no description.
+        String description = detail.raw() == null ? "" : text(detail.raw().body());
+        return Optional.of(new Due(pr, role, subject, description, fresh.subList(Math.max(0, fresh.size() - ENTRIES), fresh.size()), codeChanged, lastAction,
+                points));
     }
 
     /**
@@ -473,7 +482,7 @@ public class EventReader
         List<String> bots = due.fresh().stream().map(Entry::actor).distinct().collect(toImmutableList());
         String happening = bots.size() == 1 ? bots.getFirst() + " posted an automated update." : String.join(", ", bots) + " posted automated updates.";
         return new EventRead(due.subject(), newest, now, false, clip(happening, HAPPENING_CHARACTERS), "Only automated comments; nothing is asked of you.", ImmutableList.of(),
-                RULES);
+                RULES, Optional.empty());
     }
 
     /** The open issues assigned to the user in the watched workspaces that have no read yet, or an outdated one. */
@@ -505,7 +514,7 @@ public class EventReader
         calls.add(now);
         try {
             return parse(ask(facts), subject, newest, now).map(read -> new EventRead(read.subject(), read.newest(), read.at(), read.needsYou(), read.happening(),
-                    read.why(), read.actions().stream().map(action -> action.inThread(thread)).collect(toImmutableList()), read.rules()));
+                    read.why(), read.actions().stream().map(action -> action.inThread(thread)).collect(toImmutableList()), read.rules(), read.intent()));
         }
         catch (RuntimeException failure) {
             log.info("The activity on {} could not be read: {}", subject, failure.getMessage());
@@ -539,6 +548,9 @@ public class EventReader
                 // A row not yet filled from its details counts no lines; saying nothing beats calling the change empty.
                 pr.additions() + pr.deletions() > 0 ? ", +%d -%d lines".formatted(pr.additions(), pr.deletions()) : "", viewer, role,
                 due.lastAction().map(TIME::format).orElse("none"), due.codeChanged() ? "yes" : "no"));
+        if (!due.description().isEmpty()) {
+            facts.append("Its description:\n\"").append(clip(due.description(), PULL_DESCRIPTION_CHARACTERS)).append("\"\n");
+        }
         if (!due.points().isEmpty()) {
             facts.append("Your review comments here:\n");
             due.points().forEach(point -> facts.append("- ").append(point).append('\n'));
@@ -597,6 +609,9 @@ public class EventReader
         if (happening.isEmpty() || why.isEmpty()) {
             return Optional.empty();
         }
+        // An intent too long to show is left out rather than failing the read.
+        Optional<String> intent = Optional.ofNullable(reply.intent()).map(String::strip)
+                .filter(value -> !value.isEmpty() && value.length() <= EventRead.INTENT_CHARACTERS);
         // Unsure counts as needing the user, so a misread never hides a real ask.
         boolean needsYou = !Boolean.FALSE.equals(reply.needsYou());
         Set<EventRead.Action.Kind> seen = EnumSet.noneOf(EventRead.Action.Kind.class);
@@ -606,7 +621,7 @@ public class EventReader
                 .filter(action -> seen.add(action.kind()))
                 .limit(ACTIONS)
                 .collect(toImmutableList());
-        return Optional.of(new EventRead(subject, newest, now, needsYou, happening.orElseThrow(), why.orElseThrow(), actions, RULES));
+        return Optional.of(new EventRead(subject, newest, now, needsYou, happening.orElseThrow(), why.orElseThrow(), actions, RULES, intent));
     }
 
     private static Optional<EventRead.Action> action(Suggested suggested)

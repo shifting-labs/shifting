@@ -112,7 +112,7 @@ class TestAgendaDone
     private static EventRead read(String ref, boolean needsYou, Instant newest)
     {
         return new EventRead(ref, newest, newest.plusSeconds(30), needsYou, needsYou ? "riley asks whether deletes need the retry too." : "riley thanked you for the review.",
-                needsYou ? "It asks you directly." : "Only thanks; nothing is asked of you.", ImmutableList.of(), 1);
+                needsYou ? "It asks you directly." : "Only thanks; nothing is asked of you.", ImmutableList.of(), 1, Optional.empty());
     }
 
     @Test

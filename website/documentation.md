@@ -115,8 +115,9 @@ tasks, PRs, work items, commits, and memory.
 
 - **Decide** shows what waits on you, one card at a time: people first, then
   the agents' cards, then your own pull requests, then **FYI** lines that ask
-  nothing and send no alert. Each card says what is new and why it needs you;
-  on a review request, **Review** or **Re-review** starts Shifting's review.
+  nothing and send no alert. Each card says what the pull request does and why,
+  then why it needs you; on a review request, **Review** or **Re-review** starts
+  Shifting's review.
   Every step waits five seconds with **Undo** before it runs. **Hold** brings
   an item back tomorrow, after the next push, once checks pass, or after your
   current calendar event; **Got it** clears an ask until someone writes again;

@@ -2176,6 +2176,8 @@ async function preparesTheStepOfEachQueueItem(): Promise<void> {
     const box = element<HTMLTextAreaElement>('.upfront-reply', card, 'The drafted reply shows in full');
     assert(box.value === 'Per connection: a shared cache would leak tags across tenants.', `The box holds the drafted reply: ${box.value}`);
     assert(card.textContent?.includes('sam asks you which way the cache should go.') === true, `The card says why it needs the user: ${card.textContent}`);
+    const about = card.querySelector('.upfront-pick__about')?.textContent;
+    assert(about === MENTION_READ.happening, `A read with no intent says what is happening under the title: ${about}`);
     assert(buttonIn(card, 'Send reply')?.disabled === false, 'The drafted reply can be sent');
     changeInput(box, '  ');
     await settle();

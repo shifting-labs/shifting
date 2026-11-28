@@ -342,6 +342,7 @@
 .upfront-chore { flex: none; font-size: 11.5px; color: var(--fg-muted); background: light-dark(#f6f8fa, var(--dark-subtle)); border-radius: 6px; padding: 1px 6px;
   white-space: nowrap; cursor: default; }
 .upfront-pick__title { font-size: 14px; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }
+.upfront-pick__about { color: var(--fg-default); font-size: 13px; line-height: 19px; overflow-wrap: anywhere; text-wrap: pretty; }
 .upfront-pick__why { color: var(--fg-muted); font-size: 13px; line-height: 19px; overflow-wrap: anywhere; }
 .upfront-reply {
   box-sizing: border-box;

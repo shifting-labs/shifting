@@ -369,7 +369,7 @@ class TestAssistantContext
     {
         String pr = "pr:owner/repository#31402";
         when(reads.find(ImmutableList.of(pr))).thenReturn(ImmutableMap.of(pr, new EventRead(pr, NOW, NOW, true, "Retries failed commits; approved, merge conflict to resolve.",
-                "riley approved but asked you to resolve the merge conflict.", ImmutableList.of(), 1)));
+                "riley approved but asked you to resolve the merge conflict.", ImmutableList.of(), 1, Optional.empty())));
         String said = "Retries failed commits; approved, merge conflict to resolve. riley approved but asked you to resolve the merge conflict.";
 
         assertThat(reader.cards(ImmutableList.of("pick:" + pr, "wait:pr:owner/repository#9"))).containsExactly("pick:" + pr + ": " + said);
