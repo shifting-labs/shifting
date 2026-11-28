@@ -216,6 +216,27 @@ struct CompanionSyncServiceTests {
     #expect(channel.answered == 1)
   }
 
+  @Test func anAccountCheckDoesNotWaitForTheRefreshItReplaced() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let service = f.service()
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    await service.refresh(store: store)
+    // A read left hanging, as after a stay in the background, then iCloud's account notice on the way back.
+    await f.cloud.pauseRead(CloudDocument.key(.macSnapshot, id: f.mac.id))
+    let older = Task { await service.refresh(store: store) }
+    await f.cloud.waitForRead()
+    service.accountChanged(store: store)
+    #expect(!service.accountVerified && !service.isRefreshing)
+    #expect(await service.refresh(store: store) != .deferred)
+    #expect(service.accountVerified)
+    await f.cloud.resumeRead()
+    #expect(await older.value == .deferred)
+    #expect(service.accountVerified && !service.isRefreshing)
+  }
+
   @Test func aMacOnTheLinkIsOnlineWhateverItsLastCheckIn() async throws {
     let f = try SyncFixture()
     defer { f.clean() }

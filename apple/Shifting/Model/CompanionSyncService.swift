@@ -533,7 +533,9 @@ final class CompanionSyncService {
   /// account really differs, and a check that finds no usable account drops the connected data.
   func accountChanged(store _: AppStore) {
     Self.log.notice("Reads and sends wait for an iCloud account check")
-    generation = UUID()
+    // A refresh already running fails its next generation check, so it mustn't hold off the account check until its iCloud
+    // request returns, which after a stay in the background can take minutes.
+    cancelRefresh()
     cloud = nil
     accountVerified = false
     link.stop()

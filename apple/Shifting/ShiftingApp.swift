@@ -42,6 +42,7 @@ struct ShiftingApp: App {
           if preview {
             delegate.background.cancel()
             delegate.sync.cancelRefresh()
+            delegate.sync.link.stop()
           }
         }
     }

@@ -115,6 +115,9 @@ struct RootView: View {
     .onChange(of: scenePhase) { _, phase in
       if phase != .active {
         HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory).releaseAll()
+        // The link is for the open app only. It closes here, not when the visit's refresh loop ends: a refresh can outlast
+        // the app's stay in the background and end during the next visit.
+        sync.link.leave()
       }
     }
     .task(id: scenePhase == .active && !store.isPreview) {
@@ -123,6 +126,8 @@ struct RootView: View {
       while !Task.isCancelled {
         let result = await sync.refresh(store: store)
         background?.didRefresh(result)
+        // A refresh that ended after its visit leaves the link to the next one.
+        guard !Task.isCancelled else { return }
         await sync.startLink(store: store)
         if asksForAlerts, !sync.paired.isEmpty {
           await DecisionAlertPermission.askIfNeeded()
@@ -136,8 +141,6 @@ struct RootView: View {
           } while sync.refreshesLessOften && ContinuousClock.now - refreshed < .seconds(300)
         } catch { break }
       }
-      // The link is for the open app only.
-      sync.link.leave()
     }
     // The link starts once the account checks out, beside the rest of that refresh, whose iCloud legs take many seconds at
     // launch; so Home's first read can already go by the link.
