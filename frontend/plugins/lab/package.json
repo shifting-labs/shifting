@@ -1,6 +1,6 @@
 {
   "name": "@shifting/lab",
-  "version": "0.5.7",
+  "version": "0.5.8",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -36,7 +36,7 @@
     "prelint": "npm run build"
   },
   "dependencies": {
-    "@shifting/ui": "0.5.7"
+    "@shifting/ui": "0.5.8"
   },
   "peerDependencies": {
     "react": "^19.3.0"

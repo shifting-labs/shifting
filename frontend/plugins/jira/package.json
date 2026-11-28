@@ -1,6 +1,6 @@
 {
   "name": "@shifting/jira",
-  "version": "0.5.7",
+  "version": "0.5.8",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -37,7 +37,7 @@
     "prelint": "npm run build"
   },
   "dependencies": {
-    "@shifting/ui": "0.5.7",
+    "@shifting/ui": "0.5.8",
     "lucide-react": "^1.40.0"
   },
   "peerDependencies": {
