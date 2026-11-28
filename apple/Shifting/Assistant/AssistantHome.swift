@@ -43,6 +43,9 @@ struct AssistantHome: View {
             NoMacs()
           } else if home.firstRun, home.macs.count == 1, let mac = home.macs.first {
             FirstRun(mac: mac)
+          } else if !home.loaded, !home.dimmed {
+            // No Home read yet, as at a launch with none saved: nothing says there's nothing to decide until a Mac answers.
+            LoadingCards().padding(.top, 8)
           } else {
             Group {
               UpFront(home: home, actions: actions)
