@@ -317,13 +317,14 @@ public enum LinkCertificate {
     element(0x06, Data(bytes))
   }
 
-  /// GeneralizedTime, valid for any year.
+  /// UTCTime through 2049 and GeneralizedTime after, as RFC 5280 requires.
   private static func time(_ date: Date) -> Data {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.timeZone = TimeZone(identifier: "UTC")
     formatter.dateFormat = "yyyyMMddHHmmss'Z'"
-    return element(0x18, Data(formatter.string(from: date).utf8))
+    let text = formatter.string(from: date)
+    return text < "2050" ? element(0x17, Data(text.dropFirst(2).utf8)) : element(0x18, Data(text.utf8))
   }
 }
 

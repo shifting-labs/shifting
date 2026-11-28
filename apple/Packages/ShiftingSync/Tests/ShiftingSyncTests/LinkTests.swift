@@ -159,6 +159,9 @@ private struct LinkFixture {
   }
   let certificate = try #require(SecCertificateCreateWithData(nil, der as CFData))
   #expect(SecCertificateCopySubjectSummary(certificate) as String? == "Shifting")
+  // UTCTime before 2050, GeneralizedTime from then on.
+  #expect(der.range(of: Data([0x17, 13]) + Data("231114221320Z".utf8)) != nil)
+  #expect(der.range(of: Data([0x18, 15]) + Data("20961002070640Z".utf8)) != nil)
   let publicKey = try #require(SecCertificateCopyKey(certificate))
   #expect(SecKeyCopyExternalRepresentation(publicKey, nil) as Data? == key.publicKey.x963Representation)
 }
