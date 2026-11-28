@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.web;
 
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.service.pr.AttentionPullRequest;
+import io.github.shiftinglabs.shifting.app.service.pr.PullRequestBrief;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRoute;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
@@ -92,11 +93,12 @@ public class PullRequestController
     @GetMapping("/prs/stored/description")
     public StoredDescription storedDescription(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
     {
-        return new StoredDescription(pullRequests.findStoredDescription(pullRequests.prepareRead(route, repo, number)));
+        Optional<PullRequestBrief> brief = pullRequests.findStoredBrief(pullRequests.prepareRead(route, repo, number));
+        return new StoredDescription(brief.map(PullRequestBrief::description), brief.flatMap(PullRequestBrief::changedFiles), brief.flatMap(PullRequestBrief::commits));
     }
 
-    /** Empty until a detail read has stored the pull request; an empty string is a pull request with no description. */
-    public record StoredDescription(Optional<String> body) {}
+    /** Empty until a detail read has stored the pull request; an empty body is a pull request with no description. */
+    public record StoredDescription(Optional<String> body, Optional<Integer> changedFiles, Optional<Integer> commits) {}
 
     @PatchMapping("/prs/{prId}/monitor")
     public PullRequest monitor(@PathVariable long prId, @RequestBody MonitorRequest request, PullRequestRoute route)

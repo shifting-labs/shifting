@@ -11,13 +11,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Bot, CircleDot, GitPullRequest, Maximize2, NotebookPen, type LucideIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowUpRight, Bot, CircleDot, GitPullRequest, Maximize2, NotebookPen, type LucideIcon } from 'lucide-react';
 import Avatar from '../Avatar';
 import { SourceIcon } from '../cards/Card';
 import { zoomReference } from '../githubReference';
 import type { AppNotice } from '../notices/contracts';
+import MarkdownBody from '../pulls/MarkdownBody';
 import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
-import type { AgendaItemDto, AgendaTargetDto } from '../types';
+import { AccountPullRequestScope, WorkspacePullRequestScope } from '../pulls/PullRequestWorkspace';
+import ReferenceCard, { previewMarkdown, stateChip, useHoverCard } from '../ReferenceCard';
+import RepoAvatar from '../RepoAvatar';
+import type { AgendaItemDto, AgendaTargetDto, PullRequestDto, PullRequestRoute } from '../types';
 import { openTarget } from './TodayList';
 
 /** An item a card links to, kept as data so a finished row can draw it again after the card is gone. */
@@ -86,21 +91,24 @@ export function openRef({ target }: RefItem): void {
   else openTarget(target);
 }
 
-/** The linked items as chips: a type icon, the author's avatar on a pull request, the key, the title; a click opens the item here. */
+/**
+ * The linked items as chips: a type icon, the key, the title; a pull request adds its repository's and author's avatars, its size and, on
+ * hover, its description. A click opens the item here.
+ */
 export function RefChips({ refs, onOpen }: { refs: RefItem[]; onOpen: (ref: RefItem) => void }) {
   if (refs.length === 0) return null;
   return <div className="upfront-refs">{refs.map(ref => <RefChip key={`${ref.kind}:${ref.key}:${ref.target.id ?? ref.target.number ?? ''}`} item={ref} onOpen={onOpen} />)}</div>;
 }
 
 function RefChip({ item, onOpen }: { item: RefItem; onOpen: (ref: RefItem) => void }) {
+  const { repo, number } = item.target;
+  if (item.kind === 'pr' && repo !== null && number !== null) return <PullChip item={item} repo={repo} number={number} onOpen={onOpen} />;
   const type = TYPES[item.kind];
   const Icon = type.icon;
   return (
     <button type="button" className={`upfront-ref is-${item.kind}`} title={`${type.name} ${item.key}${item.title === '' ? '' : ` · ${item.title}`}. Click to open it here.`}
       onClick={event => { event.stopPropagation(); onOpen(item); }}>
       {Icon === undefined ? <SourceIcon source="jira" size={12} /> : <Icon size={12} className="upfront-ref__icon" aria-hidden="true" />}
-      {item.kind === 'pr' && item.target.repo !== null && item.target.number !== null
-        && <PullAuthor repo={item.target.repo} number={item.target.number} workspaceId={item.target.workspaceId ?? undefined} accountId={item.target.accountId ?? undefined} />}
       <span className="upfront-ref__key">{item.key}</span>
       {item.title !== '' && <span className="upfront-ref__title">{item.title}</span>}
       <Maximize2 size={11} className="upfront-ref__open" aria-hidden="true" />
@@ -108,9 +116,80 @@ function RefChip({ item, onOpen }: { item: RefItem; onOpen: (ref: RefItem) => vo
   );
 }
 
-/** The pull request author's face, from its stored row; nothing until the row is read. */
-function PullAuthor({ repo, number, workspaceId, accountId }: { repo: string; number: number; workspaceId?: string; accountId?: number }) {
+/** What a stored pull request's last detail read kept beyond its row; undefined while reading, null when no detail read stored it. */
+type Brief = { body: string; changedFiles: number | null; commits: number | null };
+
+const routeOf = (workspaceId?: string, accountId?: number): PullRequestRoute | undefined => accountId !== undefined ? { accountId } : workspaceId;
+
+/** Reads the brief from what is stored, so a card never reaches the host or marks the pull request viewed; a newer row reads it again. */
+function useStoredBrief(repo: string, number: number, workspaceId: string | undefined, accountId: number | undefined, updatedAt: string | undefined) {
+  const [brief, setBrief] = useState<Brief | null>();
+  useEffect(() => {
+    let current = true;
+    Promise.resolve().then(() => window.bridge.findStoredPullRequestDescription(repo, number, routeOf(workspaceId, accountId)))
+      .then(stored => {
+        if (current) setBrief(stored?.body == null ? null : { body: stored.body, changedFiles: stored.changedFiles ?? null, commits: stored.commits ?? null });
+      })
+      .catch(() => { if (current) setBrief(null); });
+    return () => { current = false; };
+  }, [repo, number, workspaceId, accountId, updatedAt]);
+  return brief;
+}
+
+/** A pull request's chip: its repository's and author's avatars, key, title and size; hovering it shows its description. */
+function PullChip({ item, repo, number, onOpen }: { item: RefItem; repo: string; number: number; onOpen: (ref: RefItem) => void }) {
+  const workspaceId = item.target.workspaceId ?? undefined;
+  const accountId = item.target.accountId ?? undefined;
   const pull = useStoredPullRequest(repo, number, workspaceId, accountId);
-  if (pull?.author == null) return null;
-  return <Avatar login={pull.author} avatarUrl={pull.authorAvatarUrl} size={16} className="upfront-ref__avatar" />;
+  const brief = useStoredBrief(repo, number, workspaceId, accountId, pull?.updatedAt);
+  const hover = useHoverCard();
+  const slash = repo.indexOf('/');
+  const open = () => { hover.close(); onOpen(item); };
+  return (
+    <span className="upfront-ref__hover" onMouseEnter={event => hover.show(event.currentTarget)} onMouseLeave={() => hover.hide()}>
+      <button type="button" className="upfront-ref is-pr" aria-label={`Pull request ${item.key}${item.title === '' ? '' : `: ${item.title}`}. Opens it here.`}
+        onClick={event => { event.stopPropagation(); open(); }}>
+        <GitPullRequest size={12} className="upfront-ref__icon" aria-hidden="true" />
+        {slash > 0 && <RepoAvatar owner={repo.slice(0, slash)} repo={repo.slice(slash + 1)} size={14} radius={3} />}
+        {pull?.author != null && <Avatar login={pull.author} avatarUrl={pull.authorAvatarUrl} size={16} className="upfront-ref__avatar" />}
+        <span className="upfront-ref__key">{item.key}</span>
+        {item.title !== '' && <span className="upfront-ref__title">{item.title}</span>}
+        <PullSize pull={pull} brief={brief} />
+        <Maximize2 size={11} className="upfront-ref__open" aria-hidden="true" />
+      </button>
+      {hover.anchor !== null && (
+        <ReferenceCard hover={hover} item={{ type: 'pr', repo, number, title: pull?.title ?? item.title, author: pull?.author ?? null,
+          authorAvatarUrl: pull?.authorAvatarUrl, createdAt: pull?.createdAt, updatedAt: pull?.updatedAt, labels: pull?.labels,
+          chip: pull === null ? null : stateChip(pull.state, pull.draft) }}
+          body={<BriefBody brief={brief} repo={repo} workspaceId={workspaceId} accountId={accountId} />}
+          actions={<button className="sh-button sh-button--ghost" type="button" onClick={open}>Open <ArrowUpRight aria-hidden="true" /></button>} />
+      )}
+    </span>
+  );
+}
+
+/** The change's size: files, lines added and removed, and commits, each once known. A row not yet filled from its detail counts no lines. */
+function PullSize({ pull, brief }: { pull: PullRequestDto | null; brief: Brief | null | undefined }) {
+  const files = brief?.changedFiles ?? null;
+  const commits = brief?.commits ?? null;
+  const lines = pull !== null && pull.additions + pull.deletions > 0;
+  if (files === null && commits === null && !lines) return null;
+  return (
+    <span className="upfront-ref__size">
+      {files !== null && <span>{files} {files === 1 ? 'file' : 'files'}</span>}
+      {lines && <><span className="is-add">+{pull.additions}</span><span className="is-del">−{pull.deletions}</span></>}
+      {commits !== null && <span>{commits} {commits === 1 ? 'commit' : 'commits'}</span>}
+    </span>
+  );
+}
+
+/** The hover card's body: the description as the last detail read stored it. */
+function BriefBody({ brief, repo, workspaceId, accountId }: { brief: Brief | null | undefined; repo: string; workspaceId?: string; accountId?: number }) {
+  if (brief === undefined) return <span className="ref-card__muted">Loading description…</span>;
+  if (brief === null) return <span className="ref-card__muted">Open the pull request to load its description.</span>;
+  const markdown = previewMarkdown(brief.body);
+  if (markdown === '') return <span className="ref-card__muted">No description.</span>;
+  const body = <MarkdownBody body={markdown} repository={repo} />;
+  return workspaceId !== undefined ? <WorkspacePullRequestScope workspaceId={workspaceId}>{body}</WorkspacePullRequestScope>
+    : <AccountPullRequestScope accountId={accountId}>{body}</AccountPullRequestScope>;
 }

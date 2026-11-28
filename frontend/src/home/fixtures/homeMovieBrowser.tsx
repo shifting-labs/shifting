@@ -19,7 +19,7 @@ import HomePage from '../HomePage';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import type { DigestRequest, ResultDigest } from '../../assistant/results';
 import type { AppNotice } from '../../notices/contracts';
-import type { AgendaDto, AgendaItemDto, AgendaTargetDto, EventReadDto, WaitingDto, WorkspaceDto } from '../../types';
+import type { AgendaDto, AgendaItemDto, AgendaTargetDto, EventReadDto, PullRequestDto, WaitingDto, WorkspaceDto } from '../../types';
 
 // The website's Home animation. Up front brings what waits on the user one card at a time, people first: a reply to send, an agent's
 // question and the user's own approved change. Each click waits five seconds with Undo, then runs. Once nothing waits, Today offers
@@ -36,7 +36,7 @@ const WORKSPACE = {
   hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' }, localRepositoryPath: '/managed/ws1/harbor',
   topology: 'DIRECT',
 } as unknown as WorkspaceDto;
-const target =(kind: AgendaTargetDto['kind'], extra: Partial<AgendaTargetDto>): AgendaTargetDto =>
+const target = (kind: AgendaTargetDto['kind'], extra: Partial<AgendaTargetDto>): AgendaTargetDto =>
   ({ kind, workspaceId: WS, repo: null, number: null, id: null, connectionId: null, cloudId: null, ...extra });
 const pull = (number: number) => target('PULL', { repo: REPO, number });
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -80,6 +80,28 @@ let running: RunningTask[] = [task('task-webhook', 'Add retry backoff to the web
 let agenda: AgendaDto = { day: new Date().toLocaleDateString('en-CA'), generatedAt: ago(60), calendar: null, stepUp: null, lesson: null, lessons: {},
   stories: {}, reads: { [MENTION.item.ref]: MENTION_READ }, items: [START, REVIEW], waiting: [MENTION, MERGE] };
 const without = (ref: string) => { agenda = { ...agenda, waiting: agenda.waiting?.filter(each => each.item.ref !== ref) }; };
+
+/** Each pull request's stored row and what its last detail read kept, as the cards' chips and their hover cards read them. */
+const STORED: Record<number, { title: string; author: string; additions: number; deletions: number; changedFiles: number; commits: number; body: string }> = {
+  61: { title: MENTION.item.title, author: 'sam', additions: 84, deletions: 12, changedFiles: 4, commits: 3,
+    body: 'Tag lookups read the tag table once for every split. This caches them, so a large scan asks for each tag once.\n\n'
+      + 'Open question: one cache per connection, or one per server shared by all queries?' },
+  58: { title: QUESTION.title, author: 'you', additions: 46, deletions: 31, changedFiles: 5, commits: 2,
+    body: 'Renames `max_retries` to `retry.max-attempts` and reads the old name with a warning.' },
+  55: { title: MERGE.item.title, author: 'you', additions: 120, deletions: 18, changedFiles: 6, commits: 4,
+    body: 'Refreshes the session token before it expires, so a long review never signs the user out.' },
+  64: { title: REVIEW.title, author: 'riley', additions: 210, deletions: 40, changedFiles: 9, commits: 5,
+    body: 'Adds an in-memory cache for table metadata with a size bound and expiry on write.' },
+};
+const storedRow = (number: number): PullRequestDto | null => {
+  const stored = STORED[number];
+  return stored === undefined ? null : {
+    id: number, repo: REPO, number, title: stored.title, author: stored.author, authorAvatarUrl: null, htmlUrl: `https://github.com/${REPO}/pull/${number}`,
+    createdAt: ago(3 * 24 * 60), updatedAt: ago(60), origin: 'OTHER', labels: [], labelColors: null, draft: false, viewedAt: null, reviewedAt: null,
+    handledAction: null, requestedReviewers: [], ciStatus: null, additions: stored.additions, deletions: stored.deletions, commentCount: 2, state: 'open',
+    mergeable: true, mergeableState: 'clean', headPushedAt: null, headRef: null,
+  };
+};
 const sent: string[] = [];
 
 window.bridge = new Proxy({
@@ -104,7 +126,11 @@ window.bridge = new Proxy({
     render();
     return { queued: false };
   },
-  findStoredPullRequest: async () => ({ id: 'pr-55' }),
+  findStoredPullRequest: async (_repo: string, number: number) => storedRow(number),
+  findStoredPullRequestDescription: async (_repo: string, number: number) => {
+    const stored = STORED[number];
+    return stored === undefined ? { body: null } : { body: stored.body, changedFiles: stored.changedFiles, commits: stored.commits };
+  },
   refreshPullRequestDetailByRef: async () => {},
   fetchPullRequestDetailByRef: async () => DETAIL,
   fetchMergeMode: async () => ({ mergeQueue: false }),
@@ -178,8 +204,20 @@ async function* home(): AsyncGenerator<number> {
   notices = [QUESTION];
   render();
   await until(() => upNext() === QUESTION.message, 'The agent’s question waits behind the person');
+  await until(() => host.querySelector('.upfront-pick .upfront-ref__size')?.textContent === '4 files+84−123 commits',
+    'The pull request’s chip shows its files, lines and commits');
   await wait(400);
   yield 2800;
+
+  // Hovering the chip shows the pull request's description, as the last detail read stored it.
+  const chip = host.querySelector<HTMLElement>('.upfront-pick .upfront-ref__hover');
+  assert(chip !== null, 'The card links its pull request');
+  chip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }));
+  await until(() => document.querySelector('.ref-card')?.textContent?.includes('caches them') === true, 'Its hover card shows the description');
+  await wait(300);
+  yield 2600;
+  chip.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }));
+  await until(() => document.querySelector('.ref-card') === null, 'The hover card closes once the pointer leaves');
 
   yield* act('Send reply', () => upNext() === MERGE.item.title, 'The agent’s question comes next, the user’s own change after it');
   assert(sent[0] === MENTION_READ.actions[0].text, `The drafted reply is what was sent: ${sent[0]}`);

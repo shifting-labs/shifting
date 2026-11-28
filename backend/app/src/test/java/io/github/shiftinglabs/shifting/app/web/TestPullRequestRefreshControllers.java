@@ -19,6 +19,7 @@ import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
+import io.github.shiftinglabs.shifting.app.service.pr.PullRequestBrief;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRoute;
@@ -301,19 +302,21 @@ class TestPullRequestRefreshControllers
     {
         PullRequestService pullRequests = pullRequests();
         PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
-        when(pullRequests.findStoredDescription(read("owner/repository", 12))).thenReturn(Optional.of("Fixes the flaky test"));
-        when(pullRequests.findStoredDescription(read("owner/repository", 13))).thenReturn(Optional.empty());
+        when(pullRequests.findStoredBrief(read("owner/repository", 12))).thenReturn(Optional.of(new PullRequestBrief("Fixes the flaky test", Optional.of(3), Optional.of(2))));
+        when(pullRequests.findStoredBrief(read("owner/repository", 13))).thenReturn(Optional.empty());
         var mvc = routed(new PullRequestController(pullRequests, refresh)).build();
 
         mvc.perform(get("/prs/stored/description").queryParam("repo", "owner/repository").queryParam("number", "12"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.body").value("Fixes the flaky test"));
+                .andExpect(jsonPath("$.body").value("Fixes the flaky test"))
+                .andExpect(jsonPath("$.changedFiles").value(3))
+                .andExpect(jsonPath("$.commits").value(2));
         mvc.perform(get("/prs/stored/description").queryParam("repo", "owner/repository").queryParam("number", "13"))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"body\":null}", true));
+                .andExpect(content().json("{\"body\":null,\"changedFiles\":null,\"commits\":null}", true));
 
-        verify(pullRequests).findStoredDescription(read("owner/repository", 12));
-        verify(pullRequests).findStoredDescription(read("owner/repository", 13));
+        verify(pullRequests).findStoredBrief(read("owner/repository", 12));
+        verify(pullRequests).findStoredBrief(read("owner/repository", 13));
         verifyNoMoreInteractions(ignoreStubs(pullRequests));
         verifyNoInteractions(refresh);
     }

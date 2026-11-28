@@ -448,7 +448,8 @@ async function answersWithTheTasksButtons(): Promise<void> {
     await settle();
     const card = element<HTMLElement>('.assistant-card[data-card="approval:a1"]', view.host, 'The approval shows');
     assert(card.querySelector('.assistant-card__verdict')?.textContent === 'Claude asks to run a command.'
-      && card.querySelector('.assistant-card__source')?.textContent === 'Metadata cache · owner/repository · Claude'
+      && card.querySelector('.assistant-card__source')?.textContent === 'Metadata cache · owner/repository'
+      && card.querySelector('.assistant-card__agent [data-brand="claude"]') !== null
       && card.querySelector('.assistant-card__subject')?.getAttribute('aria-label') === 'Development task'
       && card.querySelector('.assistant-chip-e .assistant-mono')?.textContent === './mvnw -pl :catalog test -Dtest=TestIcebergSnapshotId'
       && card.querySelector('.assistant-state')?.textContent === 'Approval' && card.dataset.strip === 'decide',
@@ -864,7 +865,8 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
     const bold = [...view.host.querySelectorAll('.assistant-card *')].filter(node => Number(getComputedStyle(node).fontWeight) > 400).map(node => node.className);
     assert(bold.length === 0, `Nothing in a card is bold: ${bold.join(', ')}`);
     assert(review.dataset.strip === 'decide' && review.querySelector('.assistant-card__verdict')?.textContent === '5 findings. Statistics go stale after a write.'
-      && review.querySelector('.assistant-card__source')?.textContent === 'PR #42 Cache table statistics between queries · acme/warehouse · @maria · Claude review',
+      && review.querySelector('.assistant-card__source')?.textContent === 'PR #42 Cache table statistics between queries · acme/warehouse · @maria · Review'
+      && review.querySelector('.assistant-card__agent')?.getAttribute('aria-label') === 'Claude',
       `A review leads with its verdict and where it comes from: ${review.textContent}`);
     const chips = [...review.querySelectorAll('.assistant-evidence .assistant-chip-e')].map(chip => [chip.textContent, chip.getAttribute('title')]);
     assert(JSON.stringify(chips) === JSON.stringify([['1 high', '1 open high-severity finding'], ['1 medium', '1 open medium-severity finding'],
@@ -1885,8 +1887,9 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
     assert(drawer.querySelector('.assistant-drawer__body')?.textContent?.includes('Two callers in other repositories') === true, 'Read opens the whole report');
     assert(card.querySelector('.assistant-state')?.textContent === 'Question' && buttonIn(card, 'View conversation') !== undefined && buttonIn(card, 'Dismiss') !== undefined,
       'It is a Question, with View conversation for its task and Dismiss to put it away');
-    assert(card.querySelector('.assistant-card__source')?.textContent === 'owner/repository#58 · Rename the retry setting · Claude',
-      `The card names the pull request the decision is about: ${card.querySelector('.assistant-card__source')?.textContent}`);
+    assert(card.querySelector('.assistant-card__source')?.textContent === 'owner/repository#58 · Rename the retry setting'
+      && card.querySelector('.assistant-card__agent [data-brand="claude"]') !== null,
+      `The card names the pull request the decision is about, with its agent's logo: ${card.querySelector('.assistant-card__line')?.innerHTML}`);
     const rows = [...card.querySelectorAll<HTMLButtonElement>('.assistant-choice')];
     assert(rows.length === 2 && rows[0].querySelector('.assistant-choice__label')?.textContent === keep && rows[0].classList.contains('is-picked')
       && !rows[1].classList.contains('is-picked') && rows[0].querySelector('.assistant-choice__tag')?.textContent === 'Recommended',

@@ -322,6 +322,10 @@
 .upfront-ref__key { flex: none; white-space: nowrap; }
 .upfront-ref__title { min-width: 0; overflow: hidden; color: var(--fg-muted); text-overflow: ellipsis; white-space: nowrap; }
 .upfront-ref__open { flex: none; color: var(--fg-dim); }
+.upfront-ref__hover { display: inline-flex; max-width: 100%; min-width: 0; }
+.upfront-ref__size { display: inline-flex; flex: none; gap: 6px; color: var(--fg-muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.upfront-ref__size .is-add { color: var(--fg-success); }
+.upfront-ref__size .is-del { color: var(--fg-danger); }
 
 /* Today's head pick: why it is here, what it is, and its step. */
 .upfront-pick {

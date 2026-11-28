@@ -301,10 +301,10 @@ public class PullRequestService
         return rows.observe(route, metadata.pullRequest().withViewerOrigin(route.login()));
     }
 
-    /** Reads the cached description the same way, so it is empty until a detail read has stored the pull request once. */
-    public Optional<String> findStoredDescription(PullRequestRead route)
+    /** Reads the cached description and counts the same way, so they are empty until a detail read has stored the pull request once. */
+    public Optional<PullRequestBrief> findStoredBrief(PullRequestRead route)
     {
-        return findStoredDetail(route).map(detail -> Optional.ofNullable(detail.raw().body()).orElse(""));
+        return findStoredDetail(route).map(PullRequestBrief::of);
     }
 
     /** Reads cached avatar URLs without loading full details or contacting the provider. */

@@ -43,5 +43,5 @@ it('decides a reply, an agent’s question and a merge one card at a time with U
       if (frames) writeFileSync(join(frames, 'holds.json'), JSON.stringify(results));
     `,
   });
-  expect(results).toHaveLength(14);
+  expect(results).toHaveLength(15);
 }, deadline(80_000));

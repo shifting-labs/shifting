@@ -37,6 +37,7 @@ import { APPROVAL_NOTICE, ARTIFACT_NOTICE, DECIDE_NOTICE, NOTICE_ACTIONS, REPLIE
 import { errorMessage } from '../errorMessage';
 import { StoredPullRequestIcon } from '../pulls/PullRequestStateIcon';
 import { laneLabel } from '../settings/model';
+import { ProviderIcon, providerBrand } from '../agents/ProviderIcon';
 import { settingsRoute } from '../settings/routes';
 import type { AgentEventEnvelope } from '../agents/events';
 import type { AgendaTargetDto, AgentPendingApprovalDto, AssistantDecisionLevel, AssistantRuleActionDto, HeldReviewReplyDto } from '../types';
@@ -49,13 +50,16 @@ const STEP_POLL_MS = 2000;
 
 export const heading = (notice: AppNotice): string => notice.pullRequestTitle ?? notice.title;
 
+/** An agent's name for a card's source, or null when the card draws the agent's logo instead (CardRow's agent). */
+export const laneWord = (laneId: string): string | null => providerBrand(laneId) === null ? laneLabel(laneId) : null;
+
 /** Where a task's card lives, small: the task, its repository and the agent. */
 export const taskSource = (notice: AppNotice, ...extra: (string | null)[]): string =>
-  [notice.title, notice.repository, ...extra, laneLabel(notice.laneId)].filter(part => part !== null && part !== '').join(' · ');
+  [notice.title, notice.repository, ...extra, laneWord(notice.laneId)].filter(part => part !== null && part !== '').join(' · ');
 
 /** Where a decision comes from: the pull request it is about first, or else the task, so the user knows what they answer for; the line's icon says which. */
 export const decisionSource = (notice: AppNotice): string =>
-  notice.pullRequest === null ? taskSource(notice) : [notice.pullRequest, notice.title, laneLabel(notice.laneId)].join(' · ');
+  notice.pullRequest === null ? taskSource(notice) : [notice.pullRequest, notice.title, laneWord(notice.laneId)].filter(part => part !== null).join(' · ');
 
 /** The pull request a notice names as "owner/repo#number". */
 export const pullOf = (notice: Pick<AppNotice, 'pullRequest'>): { repo: string; number: number } | null => {
@@ -105,13 +109,15 @@ export type Tone = 'accent' | 'warn' | 'danger' | 'success' | 'muted' | 'purple'
  * One card of the Assistant, its content the full width: a line led by its kind as a tinted badge and what it is about, its age or
  * deadline at the end; then the verdict, its evidence as chips, anything the card adds, and its footer of actions.
  */
-export function CardRow({ strip, state, tip, verdict, source, rule, subject, side, expiresAt, evidence, children, actions, urgent = false, id }: {
+export function CardRow({ strip, state, tip, verdict, source, agent, rule, subject, side, expiresAt, evidence, children, actions, urgent = false, id }: {
   strip?: Strip;
   /** The card's kind, such as Question or Result, as a StatePill. */
   state?: ReactNode;
   tip?: string;
   verdict: string;
   source: string;
+  /** The agent the card comes from, drawn as its logo after the source; an agent with no logo is named in the source instead. */
+  agent?: string;
   /** The rule that made the card, named after its source and opening what the rule did. */
   rule?: RuleHistory;
   /** What the card is about, such as its pull request in its state's colour, before the source. */
@@ -139,6 +145,8 @@ export function CardRow({ strip, state, tip, verdict, source, rule, subject, sid
       <div className="assistant-card__main">
         <div className="assistant-card__line">
           {state}{subject}<span className="assistant-card__source" title={source}>{source}</span>
+          {agent !== undefined && providerBrand(agent) !== null
+            && <span className="assistant-card__agent" role="img" aria-label={laneLabel(agent)} title={laneLabel(agent)}><ProviderIcon id={agent} size={13} /></span>}
           {rule !== undefined && <RuleSource history={rule} />}
           {(side !== undefined || expiresAt !== undefined) && <span className="assistant-card__side">{side}{expiresAt !== undefined && <DeadlineTimer expiresAt={expiresAt} />}</span>}
         </div>
@@ -677,7 +685,7 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
     };
     return (
       <CardRow strip="decide" id={notice.id} urgent={urgent}
-        verdict={single === null ? `${agent} has ${plural(questions.length, 'question')} before it goes on.` : single.question} source={source}
+        verdict={single === null ? `${agent} has ${plural(questions.length, 'question')} before it goes on.` : single.question} source={source} agent={notice.laneId}
         subject={<NoticeSubject notice={notice} />} state={<StatePill text="Question" />} expiresAt={expiresAt}
         actions={<ActionRow start={<ViewConversation onOpen={onOpen} />}
           end={scope === null && single !== null && allow !== undefined && picked !== undefined && <button type="button" className="assistant-button is-primary"
@@ -701,7 +709,7 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
   const allowLast = [...decisions.filter(choice => choice.decision !== 'ALLOW'), ...decisions.filter(choice => choice.decision === 'ALLOW')];
   return (
     <CardRow strip="decide" id={notice.id} urgent={urgent} tip={outside ? approval?.title : why ?? undefined}
-      verdict={approval === undefined || lines === null ? heading(notice) : approvalVerdict(agent, approval, lines)} source={source} subject={<NoticeSubject notice={notice} />}
+      verdict={approval === undefined || lines === null ? heading(notice) : approvalVerdict(agent, approval, lines)} source={source} agent={notice.laneId} subject={<NoticeSubject notice={notice} />}
       state={<StatePill text={outside ? 'Outside sandbox' : 'Approval'} />} expiresAt={expiresAt}
       evidence={lines !== null && (lines.runs !== null || lines.needs.length > 0) ? <>
         {lines.runs !== null && <Chip mono icon={<Terminal size={12} aria-hidden="true" />} title={why === null ? 'The exact command it asks to run' : `“${why}”`}>{lines.runs}</Chip>}
@@ -756,7 +764,7 @@ function RepliesCard({ notice, onOpen, onClear }: NoticeCardProps) {
   const postAt = replies?.[0]?.postAt;
   return (
     <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={notice.message}
-      source={decisionSource(notice)} subject={<NoticeSubject notice={notice} />} state={<StatePill text={noticeLabel(notice)} />} expiresAt={notice.expiresAt}
+      source={decisionSource(notice)} agent={notice.laneId} subject={<NoticeSubject notice={notice} />} state={<StatePill text={noticeLabel(notice)} />} expiresAt={notice.expiresAt}
       actions={replies === null ? undefined : <ActionBar primary={{ id: 'post', label: 'Post now', icon: MessageSquareReply, run: answer(window.bridge.postHeldReviewReplies) }}
         secondary={[{ id: 'keep', label: 'Don’t post', run: answer(window.bridge.keepHeldReviewReplies) }, { id: 'open', label: 'Open task', run: async () => onOpen() }]} />}>
       {postAt !== undefined && notice.expiresAt === undefined && <EvidenceLine icon={Clock}>Posting at {clock(postAt)}.</EvidenceLine>}
@@ -871,7 +879,7 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
       else void act(sentWords(options[index]), run, { options, chosen: index, recommended: Math.max(suggested, 0) });
     };
     return (
-      <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={verdict} source={decisionSource(notice)}
+      <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={verdict} source={decisionSource(notice)} agent={notice.laneId}
         subject={<NoticeSubject notice={notice} />} state={<StatePill text="Question" />} expiresAt={notice.expiresAt}
         actions={<ActionRow error={answering.error} start={<ViewConversation onOpen={onOpen} />} end={<>
           <button type="button" className="assistant-text-button is-dismiss" title="Hide it without acting"
@@ -895,7 +903,7 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
   const line = stuck || held ? notice.message : notice.message.slice(verdict.length).trim();
   return (
     <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={verdict}
-      source={decisionSource(notice)} subject={<NoticeSubject notice={notice} />}
+      source={decisionSource(notice)} agent={notice.laneId} subject={<NoticeSubject notice={notice} />}
       state={<StatePill text={noticeLabel(notice)} urgent={stuck || notice.kind === 'RECOVERY'} />} expiresAt={notice.expiresAt}
       actions={<ActionBar primary={held ? null : open} secondary={held ? [open] : []} onClear={onClear}
         extra={stuck && notice.turnId !== null ? <StopButton turnId={notice.turnId} /> : undefined} />}>

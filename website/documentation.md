@@ -117,7 +117,9 @@ tasks, PRs, work items, commits, and memory.
   the agents' cards, then your own pull requests, then **FYI** lines that ask
   nothing and send no alert. Each card says what the pull request does and why,
   then why it needs you; on a review request, **Review** or **Re-review** starts
-  Shifting's review.
+  Shifting's review. The pull request's chip shows its repository and author,
+  the files, lines and commits it changes, and its description when you hover
+  it; an agent's card shows the agent's logo.
   Every step waits five seconds with **Undo** before it runs. **Hold** brings
   an item back tomorrow, after the next push, once checks pass, or after your
   current calendar event; **Got it** clears an ask until someone writes again;

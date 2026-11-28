@@ -441,6 +441,9 @@
   white-space: nowrap;
 }
 
+/* The agent's logo in place of its name, after the source. */
+.assistant-card__agent { display: inline-flex; flex: none; align-items: center; }
+
 /* The rule behind a card, small beside its source: a quiet button that opens what the rule did. */
 .rule-source {
   display: inline-flex;

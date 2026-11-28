@@ -639,10 +639,12 @@ class TestPullRequestService
         when(detailStore.find(12L)).thenReturn(Optional.of(stored()));
         when(detailStore.find(13L)).thenReturn(Optional.of(new StoredPrDetail(undescribed, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), false)));
 
-        assertThat(service.findStoredDescription(service.prepareRead("owner/repo", 7))).contains("body");
-        assertThat(service.findStoredDescription(service.prepareRead("owner/repo", 8))).contains("");
-        assertThat(service.findStoredDescription(service.prepareRead("owner/repo", 9))).isEmpty();
-        assertThat(service.findStoredDescription(service.prepareRead("owner/repo", 10))).isEmpty();
+        assertThat(service.findStoredBrief(service.prepareRead("owner/repo", 7))).map(PullRequestBrief::description).contains("body");
+        // The host's file count comes along; a detail that read no commits does not know how many there are.
+        assertThat(service.findStoredBrief(service.prepareRead("owner/repo", 8)))
+                .contains(new PullRequestBrief("", Optional.of(1), Optional.empty()));
+        assertThat(service.findStoredBrief(service.prepareRead("owner/repo", 9))).isEmpty();
+        assertThat(service.findStoredBrief(service.prepareRead("owner/repo", 10))).isEmpty();
 
         verifyNoInteractions(gitHub, summaries, writes, actions, accounts, viewStateStore, diffStore);
     }

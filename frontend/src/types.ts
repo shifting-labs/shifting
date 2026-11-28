@@ -2219,7 +2219,9 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   saveWeeklyReport: (week: string, text: string) => Promise<WeeklyReportDto>;
   lookupPullRequest: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDto>;
   /** The description a detail read cached, without reaching the provider or marking the PR viewed; null until one did. */
-  findStoredPullRequestDescription: (repo: string, number: number, route?: PullRequestRoute) => Promise<{ body: string | null }>;
+  /** A stored pull request's description and how many files and commits it has, without reaching the host; null until a detail read stored it. */
+  findStoredPullRequestDescription: (repo: string, number: number, route?: PullRequestRoute)
+    => Promise<{ body: string | null; changedFiles?: number | null; commits?: number | null }>;
   setPrMonitored: (prId: number, monitored: boolean, route?: PullRequestRoute) => Promise<PullRequestDto>;
   setPrAttentionHandled: (handled: import('./home/attention').Handled) => Promise<void>;
   /** The Needs attention marks every build and the assistant share. */
