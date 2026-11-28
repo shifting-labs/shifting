@@ -28,6 +28,16 @@ struct HomeReadContractTests {
     #expect(home.work.first?.outcome == "Merged" && home.decisions.first?.options == ["Approve", "Deny"])
   }
 
+  /// The first option is recommended, unless Keep for tomorrow is all the card offers.
+  @Test func aCardRecommendsItsFirstOptionButNeverSettingItAside() throws {
+    var json = try #require(SampleHome.cards(now: .now).first { $0.key == "mn1" }).card
+    var card = try JSONDecoder().decode(HomeCard.self, from: JSONSerialization.data(withJSONObject: json))
+    #expect(card.options.map(\.id) == ["startTask", "tomorrow"] && card.recommended == 0)
+    json["options"] = try Array(#require(json["options"] as? [Any]).suffix(1))
+    card = try JSONDecoder().decode(HomeCard.self, from: JSONSerialization.data(withJSONObject: json))
+    #expect(card.options.map(\.id) == ["tomorrow"] && card.recommended == nil)
+  }
+
   /// A card this build can't read, such as a kind or a fact tone a newer Mac added, is left out; the rest of the Home still shows.
   @Test func aCardOfAKindItDoesntKnowIsLeftOut() throws {
     let home = try Self.decode(Self.relayHome.replacingOccurrences(of: #""kind":"approval""#, with: #""kind":"someNewKind""#))

@@ -225,6 +225,11 @@ struct HomeCard: Decodable, Hashable, Sendable {
   /// The Assistant conversation the card's asks go to, once it has one.
   let thread: String?
 
+  /// The first option is the one the Mac recommends, unless it only sets the card aside, as when Keep for tomorrow is all a card offers.
+  var recommended: Int? {
+    options.isEmpty || options[0].id == "tomorrow" ? nil : 0
+  }
+
   func validate() throws {
     try ReadBounds.id(id)
     try subject.validate()

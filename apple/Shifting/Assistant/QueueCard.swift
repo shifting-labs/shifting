@@ -253,7 +253,7 @@ struct QueueCard: View {
             start(option, control: "o\(option.id)")
           }
         } else {
-          OptionRow(option: option, recommended: index == 0, hold: holding, control: "o\(option.id)") {
+          OptionRow(option: option, recommended: index == card.recommended, hold: holding, control: "o\(option.id)") {
             if holding?.control == "o\(option.id)" {
               actions.undo(key)
             } else if holding == nil {
