@@ -2107,9 +2107,9 @@ export type AssistantDecisionRecordDto = {
  * or what a watching rule or kind of decision would have done. A card Decide for me answered can be marked wrong by its id.
  */
 export type AssistantFinishedDto = {
-  id: string; kind: 'DONE' | 'PREPARED' | 'SUGGESTED' | 'WATCHED'; rule: string; level: 'Watch' | 'Suggest' | 'Act'; did: string; what: string; key: string | null;
+  id: string; kind: 'DONE' | 'PREPARED'; rule: string; level: 'Suggest' | 'Act'; did: string; what: string; key: string | null;
   because: string | null;
-  /** What the user then did, as the rule's record judges it. */
+  /** What the user then did with prepared work, as the rule's record judges it. */
   answer: string | null;
   at: string; decided: boolean; wrong: boolean;
   /** For a card Decide for me answered, how long the user takes to answer that kind themselves: the wait it removed. */
@@ -2647,7 +2647,7 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   /** The decisions made on Home in the last day, on this Mac and its phones, newest first. */
   homeDecisions: () => Promise<HomeDecisionDto[]>;
   /** What the Assistant did without being asked in the last day, which Home's Finished lists apart from the user's own. */
-  assistantFinished?: (days?: 1 | 7) => Promise<AssistantFinishedDto[]>;
+  assistantFinished?: () => Promise<AssistantFinishedDto[]>;
   /** Keeps a decision this Mac's Home made for both Finished tabs. */
   recordHomeDecision: (decision: HomeDecisionRecord) => Promise<void>;
   /** The Assistant conversation a Home card's asks go to, shared with the phone; begun now when `create` and it has none. */

@@ -45,7 +45,6 @@ import java.util.Optional;
 
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -62,8 +61,7 @@ class TestAssistantFinished
     private final InMemoryRuleRunStore runs = new InMemoryRuleRunStore();
     private final AgentRuleService rules = new AgentRuleService(new InMemoryAppSettingsStore(), runs, new ObjectMapper().findAndRegisterModules(), CLOCK);
     private final AssistantDecisions decisions = mock(AssistantDecisions.class);
-    private final AssistantFinished finished = new AssistantFinished(picks, tasks, ownership, rules, new AssistantSettings(new InMemoryAppSettingsStore(), new ObjectMapper()),
-            decisions, CLOCK);
+    private final AssistantFinished finished = new AssistantFinished(picks, tasks, ownership, rules, decisions, CLOCK);
 
     @Test
     void listsWhatDecideForMeAndTheRulesDidNewestFirst()
@@ -77,42 +75,38 @@ class TestAssistantFinished
         when(picks.listAfter(NOW.minus(Duration.ofDays(1)))).thenReturn(ImmutableList.of(
                 pick("approval-push", task, DelegatedPick.Kind.PUSH, DelegatedPick.Pick.ALLOW, ImmutableMap.of(), true, false, hoursAgo(3)),
                 pick("question:turn-1", task, DelegatedPick.Kind.GO_ON, DelegatedPick.Pick.ANSWER, ImmutableMap.of("Go on?", "Rebase onto the fix"), true, true, hoursAgo(1)),
-                // Shown on its card, where the user answered; and only kept, where its kind watches.
+                // Picks it only showed on a card or kept where its kind watches are left out.
                 pick("approval-choice", task, DelegatedPick.Kind.CHOICE, DelegatedPick.Pick.ANSWER, ImmutableMap.of("Which way?", "Per connection"), false, false, hoursAgo(2)),
                 pick("approval-command", task, DelegatedPick.Kind.COMMAND, DelegatedPick.Pick.ALLOW, ImmutableMap.of(), false, false, hoursAgo(6))));
         RuleAuthorization merge = new RuleAuthorization("builtin-merge-when-ready", "Merge when ready", 2);
         runs.save(RuleRun.automatic(merge, "pr:7:ready:abc", "owner/repo#4021", "Cache block reads", hoursAgo(5)).started("pr:7").finished(RuleRun.Outcome.MERGED));
         runs.save(RuleRun.suggested("builtin-assigned-issues", "issue:9:github.com", "owner/repo#9", "Importer crashes on empty files", hoursAgo(4)).started("task:t-9"));
-        // A watching rule's record, an action still waiting, and one older than the day.
+        // Left out: a watching rule's record, an action still waiting, and one older than the day.
         runs.save(RuleRun.observed("builtin-prepare-reviews", "pr:8:requested:0", "owner/repo#4022", "Split the storage writer", hoursAgo(2)));
         runs.save(RuleRun.automatic(merge, "pr:6:ready:def", "owner/repo#4023", "Retry flaky uploads", hoursAgo(2)).started("pr:6").finished(RuleRun.Outcome.WAITING));
         runs.save(RuleRun.automatic(merge, "pr:5:ready:fed", "owner/repo#4020", "Drop the old cache", NOW.minus(Duration.ofHours(30))).started("pr:5")
                 .finished(RuleRun.Outcome.MERGED));
 
-        List<AssistantFinished.Item> day = finished.within(1);
+        List<AssistantFinished.Item> day = finished.lastDay();
         assertThat(day).extracting(AssistantFinished.Item::kind, AssistantFinished.Item::rule, AssistantFinished.Item::level, AssistantFinished.Item::did,
                 AssistantFinished.Item::what, AssistantFinished.Item::decided, AssistantFinished.Item::wrong).containsExactly(
                 tuple(Kind.DONE, "Decide for me", "Act", "Answered “Rebase onto the fix”", "Rename the retry setting", true, true),
-                tuple(Kind.SUGGESTED, "Decide for me", "Suggest", "Picked “Per connection”", "Rename the retry setting", false, false),
-                tuple(Kind.WATCHED, "Prepare reviews", "Watch", "Would have prepared a review", "Split the storage writer", false, false),
                 tuple(Kind.DONE, "Decide for me", "Act", "Allowed the push", "Rename the retry setting", true, false),
                 tuple(Kind.PREPARED, "Start on assigned issues", "Suggest", "Started a task", "Importer crashes on empty files", false, false),
-                tuple(Kind.DONE, "Merge when ready", "Act", "Merged", "Cache block reads", false, false),
-                tuple(Kind.WATCHED, "Decide for me", "Watch", "Would have allowed it", "Rename the retry setting", false, false));
-        assertThat(day.get(3)).satisfies(push -> {
+                tuple(Kind.DONE, "Merge when ready", "Act", "Merged", "Cache block reads", false, false));
+        assertThat(day.get(1)).satisfies(push -> {
             assertThat(push.id()).isEqualTo("approval-push");
             assertThat(push.because()).contains("You asked to push once the tests pass.");
             assertThat(push.key()).isEmpty();
         });
-        assertThat(day.get(3).waitRemovedSeconds()).hasValue(360);
+        assertThat(day.get(1).waitRemovedSeconds()).hasValue(360);
         assertThat(day.get(0).waitRemovedSeconds()).isEmpty();
-        assertThat(day.get(2).answer()).contains("Not yet");
-        assertThat(day.get(4).answer()).contains("Waiting for you");
-        assertThat(day.get(5).key()).contains("owner/repo#4021");
+        assertThat(day.get(2).answer()).contains("Waiting for you");
+        assertThat(day.get(3).key()).contains("owner/repo#4021");
     }
 
     @Test
-    void handingOffAChoreSaysSoAtEachLevel()
+    void listsAHandedOffChoreButNotAWatchedOne()
     {
         when(picks.listAfter(any())).thenReturn(ImmutableList.of());
         RuleAuthorization chores = new RuleAuthorization("builtin-hand-off-chores", "Hand off chores", 2);
@@ -120,37 +114,8 @@ class TestAssistantFinished
         runs.save(RuleRun.automatic(chores, "pr:7:rule:2:chore:failing:0", "owner/repo#4021", "Cache block reads", hoursAgo(1)).started("fix:t-7")
                 .finished(RuleRun.Outcome.STARTED));
 
-        assertThat(finished.within(1)).extracting(AssistantFinished.Item::kind, AssistantFinished.Item::rule, AssistantFinished.Item::did).containsExactly(
-                tuple(Kind.DONE, "Hand off chores", "Handed off the chore"),
-                tuple(Kind.WATCHED, "Hand off chores", "Would have handed off the chore"));
-    }
-
-    @Test
-    void aRunThatOnlyWatchedWhereTheUserIsGrowingSaysWhy()
-    {
-        when(picks.listAfter(any())).thenReturn(ImmutableList.of());
-        runs.save(RuleRun.observed("builtin-prepare-reviews", "pr:8:requested:0", "owner/repo#4022", "Split the storage writer", hoursAgo(2))
-                .skip("You’re growing in plugin/storage (Contributor, rising), so it only watched"));
-
-        assertThat(finished.within(1)).singleElement().satisfies(item -> {
-            assertThat(item.kind()).isEqualTo(Kind.WATCHED);
-            assertThat(item.did()).isEqualTo("Would have prepared a review");
-            assertThat(item.because()).contains("You’re growing in plugin/storage (Contributor, rising), so it only watched");
-        });
-    }
-
-    @Test
-    void readsUpToAWeek()
-    {
-        when(picks.listAfter(any())).thenReturn(ImmutableList.of());
-        RuleAuthorization merge = new RuleAuthorization("builtin-merge-when-ready", "Merge when ready", 2);
-        runs.save(RuleRun.automatic(merge, "pr:5:ready:fed", "owner/repo#4020", "Drop the old cache", NOW.minus(Duration.ofHours(30))).started("pr:5")
-                .finished(RuleRun.Outcome.MERGED));
-
-        assertThat(finished.within(1)).isEmpty();
-        assertThat(finished.within(7)).extracting(AssistantFinished.Item::what).containsExactly("Drop the old cache");
-        assertThatThrownBy(() -> finished.within(8)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> finished.within(0)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(finished.lastDay()).extracting(AssistantFinished.Item::kind, AssistantFinished.Item::rule, AssistantFinished.Item::did).containsExactly(
+                tuple(Kind.DONE, "Hand off chores", "Handed off the chore"));
     }
 
     private static DelegatedPick pick(String id, AgentTask task, DelegatedPick.Kind kind, DelegatedPick.Pick pick, Map<String, String> answers, boolean acted,

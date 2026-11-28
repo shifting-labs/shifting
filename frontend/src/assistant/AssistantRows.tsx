@@ -18,9 +18,7 @@ import { RuleSource, type RuleHistory } from '../cards/RuleSource';
 import type { AssistantFinishedDto } from '../types';
 import '../css/upfront.css';
 
-const WHY: Record<AssistantFinishedDto['level'], string> = {
-  Act: 'You activated it, so it acts without asking', Suggest: 'It prepares the work for you to check', Watch: 'It only records what it would have done',
-};
+const WHY: Record<AssistantFinishedDto['level'], string> = { Act: 'You activated it, so it acts without asking', Suggest: 'It prepares the work for you to check' };
 
 /** What a row of the Assistant's own work says when its rule's name opens. */
 export function finishedHistory(row: AssistantFinishedDto): RuleHistory {
@@ -54,7 +52,7 @@ export function AssistantRows({ rows, label, now }: { rows: AssistantFinishedDto
         <div key={row.id} role="listitem" className="upfront-list__item">
           <div className="upfront-list__row" onClick={() => flip(row.id)} aria-expanded={open.has(row.id)}
             title={`${row.did} · ${row.what}${row.key === null ? '' : ` · ${row.key}`}`}>
-            <Sparkles size={14} className={row.wrong ? 'is-danger' : row.kind === 'WATCHED' ? 'is-muted' : 'is-link'} aria-hidden="true" />
+            <Sparkles size={14} className={row.wrong ? 'is-danger' : 'is-link'} aria-hidden="true" />
             {/* Two lines, so what it did and on what stay readable in the narrow panel: then where, and the rule's name. */}
             <span className="upfront-list__text is-two-line">
               <span className="upfront-list__line"><span className="upfront-list__out">{row.did}</span><span className="upfront-list__what">{row.what}</span></span>

@@ -19,7 +19,6 @@ import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.app.service.rules.AgentRuleService;
 import io.github.shiftinglabs.shifting.app.service.rules.AgentRuleView;
-import io.github.shiftinglabs.shifting.app.service.rules.RuleDefinition;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.core.domain.DelegatedPick;
 import io.github.shiftinglabs.shifting.core.domain.RuleRun;
@@ -36,21 +35,18 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.stream.Stream;
 
-import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /**
- * What the Assistant did without being asked, for Home's Finished and the Assistant's week: each card Decide for me answered or showed its
- * pick on, and each pull request or issue a rule acted on, prepared work for, or only watched. Read from their records on each look, newest
- * first.
+ * What the Assistant did without being asked in the last day, for Home's Finished: each card Decide for me answered, and each pull request or
+ * issue a rule acted on or prepared work for. Read from their records on each look, newest first.
  */
 @Component
 public class AssistantFinished
 {
-    static final int MAXIMUM_DAYS = 7;
     private static final String REVIEW = "review:";
     private static final String FIX = "fix:";
     private static final Map<DelegatedPick.Kind, String> ALLOW = ImmutableMap.of(
@@ -58,41 +54,30 @@ public class AssistantFinished
             DelegatedPick.Kind.PR_DESCRIPTION, "the PR description edit",
             DelegatedPick.Kind.REVIEW_REPLIES, "the review replies",
             DelegatedPick.Kind.CLOSE, "closing its PR");
-    private static final Map<RuleDefinition.Action, String> WOULD = ImmutableMap.of(
-            RuleDefinition.Action.REVIEW, "Would have prepared a review",
-            RuleDefinition.Action.TASK, "Would have started a task",
-            RuleDefinition.Action.MERGE, "Would have merged",
-            RuleDefinition.Action.REBASE, "Would have rebased the branch",
-            RuleDefinition.Action.BACKPORT, "Would have prepared the backport",
-            RuleDefinition.Action.FIX, "Would have handed off the chore");
 
     private final DelegatedPickStore picks;
     private final AgentTaskStore tasks;
     private final TaskPullRequestOwnership ownership;
     private final AgentRuleService rules;
-    private final AssistantSettings settings;
     private final AssistantDecisions decisions;
     private final Clock clock;
 
-    public AssistantFinished(DelegatedPickStore picks, AgentTaskStore tasks, TaskPullRequestOwnership ownership, AgentRuleService rules, AssistantSettings settings,
-            AssistantDecisions decisions, Clock clock)
+    public AssistantFinished(DelegatedPickStore picks, AgentTaskStore tasks, TaskPullRequestOwnership ownership, AgentRuleService rules, AssistantDecisions decisions,
+            Clock clock)
     {
         this.picks = requireNonNull(picks, "picks is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.ownership = requireNonNull(ownership, "ownership is null");
         this.rules = requireNonNull(rules, "rules is null");
-        this.settings = requireNonNull(settings, "settings is null");
         this.decisions = requireNonNull(decisions, "decisions is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
-    /** Done for the user without a click; work prepared for them to check; a pick shown on a card they answered; what a rule only watched. */
+    /** Done for the user without a click, or work prepared for them to check. */
     public enum Kind
     {
         DONE,
-        PREPARED,
-        SUGGESTED,
-        WATCHED
+        PREPARED
     }
 
     /**
@@ -100,11 +85,11 @@ public class AssistantFinished
      *
      * @param id what Wrong names for a card Decide for me answered; a rule's run is its rule and key
      * @param rule what it acted under: Decide for me, or the rule's name
-     * @param level Watch, Suggest or Act
+     * @param level Suggest or Act
      * @param what the task, pull request or issue it was about
      * @param key the pull request or issue, as owner/repo#number, when there is one
-     * @param because why Decide for me picked it, or why a rule that starts work only watched
-     * @param answer what the user then did, as the rule's record judges it
+     * @param because why Decide for me picked it
+     * @param answer what the user then did with prepared work, as the rule's record judges it
      * @param decided whether Decide for me answered it, which the user can mark wrong
      * @param waitRemovedSeconds for a card Decide for me answered, how long the user takes to answer that kind themselves: the wait it removed
      */
@@ -127,48 +112,34 @@ public class AssistantFinished
         }
     }
 
-    /** Everything of the last {@code days}, up to a week. */
-    public List<Item> within(int days)
+    public List<Item> lastDay()
     {
-        checkArgument(days >= 1 && days <= MAXIMUM_DAYS, "Read 1 to %s days", MAXIMUM_DAYS);
-        Instant since = clock.instant().minus(Duration.ofDays(days));
-        List<AgentRuleView> saved = rules.list();
-        Map<String, String> names = saved.stream().collect(toImmutableMap(AgentRuleView::id, rule -> rule.rule().name()));
-        Map<String, RuleDefinition.Action> actions = saved.stream().collect(toImmutableMap(AgentRuleView::id, rule -> rule.rule().action()));
-        Map<DelegatedPick.Kind, AssistantDecisions.Move> moves = settings.moves();
-        List<DelegatedPick> read = picks.listAfter(since);
+        Instant since = clock.instant().minus(Duration.ofDays(1));
+        Map<String, String> names = rules.list().stream().collect(toImmutableMap(AgentRuleView::id, rule -> rule.rule().name()));
+        List<DelegatedPick> answered = picks.listAfter(since).stream().filter(DelegatedPick::acted).collect(toImmutableList());
         // The user's own answer times are read only when Decide for me answered something.
-        Map<DelegatedPick.Kind, Duration> waits = read.stream().anyMatch(DelegatedPick::acted) ? decisions.answerTimes() : ImmutableMap.of();
+        Map<DelegatedPick.Kind, Duration> waits = answered.isEmpty() ? ImmutableMap.of() : decisions.answerTimes();
         return Stream.concat(
-                        read.stream().filter(pick -> pick.acted() || pick.pick() != DelegatedPick.Pick.LEAVE).map(pick -> decided(pick, moves, waits)),
-                        rules.recentRuns().stream().filter(run -> !run.occurredAt().isBefore(since)).flatMap(run -> ruleWork(run, names, actions).stream()))
+                        answered.stream().map(pick -> decided(pick, waits)),
+                        rules.recentRuns().stream().filter(run -> !run.occurredAt().isBefore(since)).flatMap(run -> ruleWork(run, names).stream()))
                 .sorted(Comparator.comparing(Item::at).reversed())
                 .collect(toImmutableList());
     }
 
-    /**
-     * A card Decide for me read: answered, its pick shown on the card, or only kept where its kind watches. A kind's level now stands for
-     * the level the pick was made at, which nothing stores.
-     */
-    private Item decided(DelegatedPick pick, Map<DelegatedPick.Kind, AssistantDecisions.Move> moves, Map<DelegatedPick.Kind, Duration> waits)
+    /** A card Decide for me answered. */
+    private Item decided(DelegatedPick pick, Map<DelegatedPick.Kind, Duration> waits)
     {
         Optional<AgentTask> task = tasks.find(TaskId.valueOf(pick.taskId()));
         boolean allow = pick.pick() == DelegatedPick.Pick.ALLOW;
         String chosen = allow ? ALLOW.getOrDefault(pick.kind(), "it") : "“" + pick.answers().values().stream().findFirst().orElse("") + "”";
-        Kind kind = pick.acted() ? Kind.DONE : AssistantDecisions.level(pick.kind(), moves) == AssistantDecisions.Level.WATCH ? Kind.WATCHED : Kind.SUGGESTED;
-        String did = switch (kind) {
-            case DONE -> (allow ? "Allowed " : "Answered ") + chosen;
-            case SUGGESTED -> (allow ? "Would allow " : "Picked ") + chosen;
-            case WATCHED, PREPARED -> (allow ? "Would have allowed " : "Would have answered ") + chosen;
-        };
-        return new Item(pick.approvalId(), kind, "Decide for me", kind == Kind.DONE ? "Act" : kind == Kind.SUGGESTED ? "Suggest" : "Watch", did,
+        return new Item(pick.approvalId(), Kind.DONE, "Decide for me", "Act", (allow ? "Allowed " : "Answered ") + chosen,
                 task.map(AgentTask::title).orElse("A task"), task.flatMap(ownership::linkedPullRequest).map(pr -> pr.repo() + "#" + pr.number()),
-                Optional.of(pick.because()), Optional.empty(), pick.at(), pick.acted(), pick.wrong(),
-                pick.acted() && waits.containsKey(pick.kind()) ? OptionalLong.of(waits.get(pick.kind()).toSeconds()) : OptionalLong.empty());
+                Optional.of(pick.because()), Optional.empty(), pick.at(), true, pick.wrong(),
+                waits.containsKey(pick.kind()) ? OptionalLong.of(waits.get(pick.kind()).toSeconds()) : OptionalLong.empty());
     }
 
-    /** A rule's run: an action the user authorized that happened, work a suggestion started, or what a watching rule would have done. */
-    private static Optional<Item> ruleWork(RuleRun run, Map<String, String> names, Map<String, RuleDefinition.Action> actions)
+    /** A rule's run: an action the user authorized that happened, or work a suggestion started. A watching rule's run did nothing. */
+    private static Optional<Item> ruleWork(RuleRun run, Map<String, String> names)
     {
         boolean review = run.work().filter(work -> work.startsWith(REVIEW)).isPresent();
         boolean fix = run.work().filter(work -> work.startsWith(FIX)).isPresent();
@@ -178,20 +149,14 @@ public class AssistantFinished
             return run.outcome().flatMap(outcome -> acted(outcome, review, fix))
                     .map(did -> item(id, Kind.DONE, rule, "Act", did, run, Optional.empty()));
         }
-        if (run.suggestion()) {
-            return run.work().isPresent() && run.skipped().isEmpty()
-                    ? Optional.of(item(id, Kind.PREPARED, rule, "Suggest", review ? "Prepared a review" : "Started a task", run, suggested(run.verdict())))
-                    : Optional.empty();
-        }
-        return Optional.ofNullable(actions.get(run.ruleId())).map(action -> item(id, Kind.WATCHED, rule, "Watch", WOULD.getOrDefault(action, "Would have acted"), run,
-                watched(run.verdict())));
+        return run.suggestion() && run.work().isPresent() && run.skipped().isEmpty()
+                ? Optional.of(item(id, Kind.PREPARED, rule, "Suggest", review ? "Prepared a review" : "Started a task", run, suggested(run.verdict())))
+                : Optional.empty();
     }
 
     private static Item item(String id, Kind kind, String rule, String level, String did, RuleRun run, Optional<String> answer)
     {
-        // A watched run's reason says why a rule that starts work only watched, as where the user is growing.
-        return new Item(id, kind, rule, level, did, run.title(), Optional.of(run.subject()), run.suggestion() ? Optional.empty() : run.skipped(), answer, run.occurredAt(),
-                false, false, OptionalLong.empty());
+        return new Item(id, kind, rule, level, did, run.title(), Optional.of(run.subject()), run.skipped(), answer, run.occurredAt(), false, false, OptionalLong.empty());
     }
 
     private static Optional<String> acted(RuleRun.Outcome outcome, boolean review, boolean fix)
@@ -213,15 +178,6 @@ public class AssistantFinished
             case EDITED -> "You changed it first";
             case DISAGREED -> "You did not take it";
             case PENDING -> "Waiting for you";
-        });
-    }
-
-    private static Optional<String> watched(RuleRun.Verdict verdict)
-    {
-        return Optional.of(switch (verdict) {
-            case AGREED, EDITED -> "You did it yourself";
-            case DISAGREED -> "You did not, in time";
-            case PENDING -> "Not yet";
         });
     }
 }

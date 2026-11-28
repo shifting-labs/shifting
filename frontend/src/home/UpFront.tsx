@@ -238,13 +238,13 @@ function useFinished(holds: Held[]): FinishedDecision[] {
   return useMemo(() => rows.filter(row => !row.card.startsWith('pick:')).map(finishedOf), [rows]);
 }
 
-/** What the Assistant did on its own in the last day, read with Finished's other rows: its work, not what it only suggested or watched. */
+/** What the Assistant did on its own in the last day, read with Finished's other rows. */
 function useAssistantFinished(): AssistantFinishedDto[] {
   const [rows, setRows] = useState<AssistantFinishedDto[]>([]);
   const load = useCallback(async () => {
     const read = window.bridge.assistantFinished;
     if (read === undefined) return;
-    try { setRows((await read(1)).filter(row => row.kind === 'DONE' || row.kind === 'PREPARED')); }
+    try { setRows(await read()); }
     catch { /* The rows on screen stay until the next read. */ }
   }, []);
   useEffect(() => pollVisible(load, 60_000), [load]);
