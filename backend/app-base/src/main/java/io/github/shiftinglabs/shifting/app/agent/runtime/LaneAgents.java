@@ -20,6 +20,7 @@ import io.github.shiftinglabs.codej.Agent;
 import io.github.shiftinglabs.codej.AgentEvent;
 import io.github.shiftinglabs.codej.AgentException;
 import io.github.shiftinglabs.codej.AgentStatus;
+import io.github.shiftinglabs.codej.Antigravity;
 import io.github.shiftinglabs.codej.Capabilities;
 import io.github.shiftinglabs.codej.Claude;
 import io.github.shiftinglabs.codej.Codex;
@@ -82,8 +83,6 @@ import static java.util.Objects.requireNonNull;
 public class LaneAgents
         implements AgentLanes, AutoCloseable
 {
-    public static final String ANTIGRAVITY_BUILDER = "io.github.shiftinglabs.codej.Antigravity";
-
     private static final Logger log = LoggerFactory.getLogger(LaneAgents.class);
     /** The server name Shifting's tools have always had; its prompts, metrics and saved conversations name them by it. */
     private static final String TOOL_SERVER = "shifting";
@@ -162,21 +161,14 @@ public class LaneAgents
         return properties.runtimeRoot().resolve("agent-sdk");
     }
 
-    /** The local SDK snapshot exposes this builder while builds using the published SDK can still load the other lanes. */
-    public static Agent antigravity(AgentProperties properties, String executable)
+    /** The installed {@code agy}, or the executable supplied by the launcher. */
+    public static Antigravity.Builder antigravity(AgentProperties properties, String executable)
     {
-        try {
-            Object builder = Class.forName(ANTIGRAVITY_BUILDER).getMethod("builder").invoke(null);
-            Class<?> type = builder.getClass();
-            type.getMethod("stateDirectory", Path.class).invoke(builder, state(properties));
-            if (!executable.isBlank()) {
-                type.getMethod("executable", Path.class).invoke(builder, Path.of(executable));
-            }
-            return Agent.class.cast(type.getMethod("build").invoke(builder));
+        Antigravity.Builder builder = Antigravity.builder().stateDirectory(state(properties));
+        if (!executable.isBlank()) {
+            builder.executable(Path.of(executable));
         }
-        catch (ReflectiveOperationException failure) {
-            throw new AgentUnavailableException("Could not set up the Antigravity connector", failure);
-        }
+        return builder;
     }
 
     /**

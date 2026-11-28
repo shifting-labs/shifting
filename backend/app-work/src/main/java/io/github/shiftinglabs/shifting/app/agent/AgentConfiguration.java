@@ -99,7 +99,6 @@ import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -137,11 +136,10 @@ public class AgentConfiguration
     }
 
     @Bean
-    @ConditionalOnClass(name = LaneAgents.ANTIGRAVITY_BUILDER)
     @ConditionalOnProperty(name = "shifting.agent.antigravity-enabled", havingValue = "true")
     public CliLane antigravityLane(AgentProperties properties, @Value("${shifting.agent.antigravity-executable:}") String executable)
     {
-        return new CliLane(AgentLaneId.ANTIGRAVITY_CLI, "Antigravity", _ -> LaneAgents.antigravity(properties, executable));
+        return new CliLane(AgentLaneId.ANTIGRAVITY_CLI, "Antigravity", _ -> LaneAgents.antigravity(properties, executable).build());
     }
 
     @Bean

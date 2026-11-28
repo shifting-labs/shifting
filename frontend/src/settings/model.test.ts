@@ -48,7 +48,7 @@ describe('settings model helpers', () => {
 describe('provider remedies', () => {
   it('shows the Antigravity CLI install remedy', () => {
     expect(laneLabel('antigravity')).toBe('Antigravity');
-    expect(providerRemedy('CLI_MISSING', 'antigravity')).toMatchObject({ kind: 'install', title: 'Install Antigravity CLI', command: null });
+    expect(providerRemedy('CLI_MISSING', 'antigravity')).toMatchObject({ kind: 'install', title: 'Install Antigravity CLI', command: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' });
   });
 
   it('routes named Codex accounts to their own authentication setup', () => {

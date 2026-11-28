@@ -94,6 +94,7 @@ type ProviderRemedy = {
 };
 
 const CLAUDE_INSTALL_COMMAND = 'npm install -g @anthropic-ai/claude-code';
+const AGY_INSTALL_COMMAND = 'curl -fsSL https://antigravity.google/cli/install.sh | bash';
 
 /** As in the composer's picker: keep the preferred effort when the model offers it, else take the model's default. */
 export function modelEffort(model: ModelOptionDto | undefined, preferred?: string | null): string {
@@ -139,7 +140,7 @@ export function providerRemedy(readiness: AgentProviderReadiness, laneId = INTER
   switch (readiness) {
     case 'CLI_MISSING':
       if (laneId === 'antigravity') {
-        return { kind: 'install', title: 'Install Antigravity CLI', detail: 'Make sure agy is on your PATH, then choose Check.', command: null };
+        return { kind: 'install', title: 'Install Antigravity CLI', detail: 'Shifting runs the agy you install; it does not install one for you.', command: AGY_INSTALL_COMMAND };
       }
       return laneId === 'claude' || isClaudeAccount(laneId)
         ? { kind: 'install', title: 'Install the CLI', detail: 'Shifting runs the Claude Code you install; it does not install one for you.', command: CLAUDE_INSTALL_COMMAND }

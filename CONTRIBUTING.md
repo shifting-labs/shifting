@@ -31,7 +31,7 @@ local SQLite database.
 The packaged app carries its own Codex: release `0.169.0`, the one the agent SDK
 runs. The SDK, [shifting-codej](https://github.com/shifting-labs/shifting-codej),
 comes from Maven Central at the `shifting-codej.version` in `backend/pom.xml`,
-and its version starts with that Codex release (`0.169.0-3`). Packaging runs
+and its version starts with that Codex release (`0.169.0-4`). Packaging runs
 `scripts/codex-bundle.mjs`, which takes OpenAI's files from its npm package and
 keeps only files whose SHA-256 the SDK's jar records. They ship unchanged, with
 OpenAI's signature. To package without downloading, point
@@ -54,12 +54,11 @@ To try an SDK change in Shifting before it is released, install the SDK from its
 checkout with `mvn install`, then build Shifting with
 `-Dshifting-codej.version=` set to the SDK's `-SNAPSHOT` version.
 
-To try Antigravity locally, install CodeJ from its current `main` with
-`mvn -Ppublish install -DskipTests`. Run Shifting with
-`MAVEN_ARGS=-Dshifting-codej.version=0.169.0-3-SNAPSHOT ./dev.sh`.
-Install Antigravity CLI 1.5.10 or newer, then choose **Sign in** and **Check**
-under **Settings → Agents → Models → Antigravity CLI**. Select it for
-Development or Review there. If Shifting cannot find `agy` on `PATH`, set
+Shifting never installs or updates Antigravity CLI. Install 1.5.10 or newer
+with `curl -fsSL https://antigravity.google/cli/install.sh | bash`, then choose
+**Sign in** and **Check** under **Settings → Agents → Models → Antigravity CLI**.
+Select it for Development or Review there. If Shifting cannot find `agy` on
+`PATH` or in `~/.local/bin`, set
 `SHIFTING_ANTIGRAVITY_EXECUTABLE` to its absolute path before starting.
 Attended Antigravity turns request approval for sandboxed commands. Review
 turns in a shared checkout use read-only file tools. The connector currently

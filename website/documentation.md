@@ -57,8 +57,9 @@ updates itself from then on. In-app updates are available in signed macOS downlo
    `gh auth login`, or **Connect with token →** with a classic token that has
    `repo` and `read:user`. For GitLab, select **GitLab** and connect the account
    on GitLab.com or your company server.
-2. **Agent:** sign in to Codex or Claude Code, or add a DeepSeek API key, then
-   pick the Development model. Review follows it unless you change it.
+2. **Agent:** sign in to Codex, Claude Code, or Antigravity CLI, or add a
+   DeepSeek API key, then pick the Development model. Review follows it unless
+   you change it.
 3. **Automation:** choose how far new tasks go, from a local commit to a merged
    PR. New installations start at **Auto-Commit**.
 4. **Features:** turn on the Assistant if you want it. It uses your Development
@@ -769,9 +770,9 @@ account to use.
 
 Open **Settings → Agents → Models**.
 
-- **Codex or Claude Code:** choose **Sign in**. Codex comes with Shifting. If
-  Claude Code is missing or too old, run the command shown, then choose
-  **Check**.
+- **Codex, Claude Code, or Antigravity CLI:** choose **Sign in**. Codex comes
+  with Shifting. If Claude Code is missing or too old, or Antigravity CLI
+  (`agy`) is missing, run the command shown, then choose **Check**.
 - **API key:** choose **Add API key** and a provider, such as DeepSeek.
   DeepSeek tasks run through Shifting's Codex, with no Codex account.
 - Once it shows **Ready**, pick your Development and Review models. Repository
