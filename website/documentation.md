@@ -1074,18 +1074,6 @@ rules did or prepared. Each row names its rule. Open a row to see why, and
 choose **Wrong** on an answer Decide for me gave so it asks you about that kind
 next time.
 
-The **Assistant** pill beside the Assistant on Home shows its week: **Done for
-you**, **Prepared**, **Suggested**, and **Would have**, which is what a rule or
-a kind of decision only watching would have done. Each count opens the rows it
-counts, and a kind with none is left out. **What it may do for you** opens
-**Rules**.
-
-Above them, the tab says how much waiting Decide for me removed this week: for
-each card it answered, the time you take to answer that kind yourself, the
-median of your own answers over the last 30 days. A kind you never answered
-yourself adds nothing, and the line's tooltip says how many answers had a time to
-compare.
-
 1. Choose **Rules** in the Assistant's composer, or open **Settings → Agents →
    Rules**. Choose **Paste a rule**.
 2. Between two `---` lines, name the event (`when`), the work (`does`), and

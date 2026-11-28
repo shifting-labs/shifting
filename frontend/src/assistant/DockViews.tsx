@@ -27,14 +27,14 @@ import { sendToTask, StatePill, StopButton, TaskSubjectIcon, useLive } from './C
 import { PANEL_TABS, pickPanelTab, usePanelTabs, type PanelTab } from './panelTabs';
 import '../css/upfront.css';
 
-const LABELS: Record<PanelTab, string> = { mywork: 'My work', running: 'Running', lately: 'Lately', assistant: 'Assistant', growth: 'Growth' };
+const LABELS: Record<PanelTab, string> = { mywork: 'My work', running: 'Running', lately: 'Lately', growth: 'Growth' };
 const TITLES: Record<PanelTab, string> = {
-  mywork: 'My work', running: 'Agent tasks at work', lately: 'This week, then your areas over 14 days', assistant: 'What the Assistant did this week, and what it may do',
+  mywork: 'My work', running: 'Agent tasks at work', lately: 'This week, then your areas over 14 days',
   growth: 'Growth: every area over time, with medals',
 };
 
 /**
- * The dock's pills, the tabs Home's row shares: My work, Running while tasks run or while it is open, Lately, Assistant and Growth. An empty pill is
+ * The dock's pills, the tabs Home's row shares: My work, Running while tasks run or while it is open, Lately and Growth. An empty pill is
  * dim and opens nothing; My work shows a dot while Needs you holds work.
  */
 export function DockPills({ open, work, needsYou }: { open: PanelTab | null; work: number; needsYou: boolean }) {

@@ -14,7 +14,6 @@
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import UpFront, { showDecide } from '../../home/UpFront';
-import { AssistantWeek } from '../AssistantWeek';
 import { AskContext, type Ask } from '../../home/askInCard';
 import { HOLD_MS, LINGER_MS } from '../../home/hold';
 import { useTodayAgenda, type TodayAgenda } from '../../home/useTodayAgenda';
@@ -2296,68 +2295,6 @@ async function listsWhatTheAssistantDidInFinished(): Promise<void> {
   finally { view.dispose(); }
 }
 
-/** The Assistant's week: done for the user, prepared, suggested, and what it would have done where it only watches. */
-const WEEK: AssistantFinishedDto[] = [
-  ...ASSISTANT_DONE,
-  { id: 'builtin-merge-when-ready:pr:4019:ready:abc', kind: 'DONE', rule: 'Merge when ready', level: 'Act', did: 'Merged', what: 'Drop the old cache',
-    key: 'owner/repository#4019', because: null, answer: null, at: minutesAgo(1500), decided: false, wrong: false, waitRemovedSeconds: null },
-  { id: 'approval-choice', kind: 'SUGGESTED', rule: 'Decide for me', level: 'Suggest', did: 'Picked “Per connection”', what: 'Cache tag lookups per connection',
-    key: null, because: 'You chose per-connection caches before.', answer: null, at: minutesAgo(3000), decided: false, wrong: false, waitRemovedSeconds: null },
-  { id: 'builtin-prepare-reviews:pr:4023:requested:0', kind: 'WATCHED', rule: 'Prepare reviews', level: 'Watch', did: 'Would have prepared a review',
-    what: 'Route reads by client tags', key: 'owner/repository#4023', because: null, answer: 'You did it yourself', at: minutesAgo(4000), decided: false, wrong: false, waitRemovedSeconds: null },
-  { id: 'builtin-prepare-reviews:pr:4024:requested:0', kind: 'WATCHED', rule: 'Prepare reviews', level: 'Watch', did: 'Would have prepared a review',
-    what: 'Retry the commit on conflict', key: 'owner/repository#4024', because: null, answer: 'You did not, in time', at: minutesAgo(6000), decided: false, wrong: false, waitRemovedSeconds: null },
-];
-
-/** Mounts the Assistant's week on a bridge that answers with `rows`, recording the days each read asked for. */
-function weekFixture(rows: AssistantFinishedDto[]): { host: HTMLElement; days: unknown[]; dispose: () => void } {
-  const days: unknown[] = [];
-  const base = window.bridge;
-  window.bridge = { ...base, assistantFinished: async (asked: unknown) => { days.push(asked); return rows; } } as unknown as Bridge;
-  const fixture = createFixtureRoot('main');
-  fixture.host.style.cssText = 'padding: 16px; max-width: 420px;';
-  flushSync(() => fixture.root.render(<AssistantWeek />));
-  return { host: fixture.host, days, dispose: () => { fixture.dispose(); window.bridge = base; } };
-}
-
-/**
- * The Assistant's tab counts its week by kind, each count opening exactly the rows it counts, leaves out a kind it has none of, and points
- * to the rules for what it may do.
- */
-async function showsTheAssistantsWeek(): Promise<void> {
-  const view = weekFixture(WEEK);
-  try {
-    await settle();
-    await settle();
-    assert(JSON.stringify(view.days) === '[7]', `It reads the last seven days: ${JSON.stringify(view.days)}`);
-    const saved = element<HTMLElement>('.assistant-week__saved', view.host, 'The week says the wait Decide for me removed');
-    assert(saved.textContent === '6 min of waiting removed' && saved.title.includes('1 of 1 answers'), `It counts the wait it removed: ${saved.textContent} · ${saved.title}`);
-    const counts = [...view.host.querySelectorAll<HTMLButtonElement>('.assistant-week__count')];
-    assert(JSON.stringify(counts.map(count => count.textContent)) === '["Done for you2","Prepared1","Suggested1","Would have2"]',
-      `Each kind counts its rows: ${JSON.stringify(counts.map(count => count.textContent))}`);
-    counts[3].click();
-    await settle();
-    const rows = () => [...view.host.querySelectorAll('.upfront-list__row')];
-    assert(rows().length === 2 && rows()[0].textContent?.includes('Would have prepared a review') === true, `Would have opens its 2 rows: ${rows().length}`);
-    counts[3].click();
-    await settle();
-    assert(rows().length === 0, 'A second click folds it');
-    assert(element<HTMLAnchorElement>('.assistant-week__rules', view.host, 'It points to the rules').getAttribute('href') === '#/settings/agents/rules',
-      'What it may do is the rules page');
-  }
-  finally { view.dispose(); }
-
-  const quiet = weekFixture([]);
-  try {
-    await settle();
-    await settle();
-    assert(quiet.host.querySelector('.assistant-week__count') === null && quiet.host.querySelector('.assistant-week__saved') === null
-      && quiet.host.textContent?.includes('Nothing yet this week') === true,
-      `An empty week counts nothing: ${quiet.host.textContent}`);
-  }
-  finally { quiet.dispose(); }
-}
-
 /** A card holding the composer sends with the design's round 28px button, its arrow in the middle; the shared composer pads it as a label. */
 async function centersTheSendArrowInACardsComposer(): Promise<void> {
   const view = upFrontFixture({ asking: true });
@@ -2857,7 +2794,7 @@ async function docksOnHome(): Promise<void> {
     assert(panel.classList.contains('is-docked') && panel.querySelector('.assistant-backdrop') === null, 'On Home it docks, with nothing dimmed behind it');
     assert(panel.querySelector('textarea') === null && panel.querySelector('.assistant-pill') !== null, 'The dock keeps its pills, and Home’s composer answers into it');
     // Today stays in Up front, and Running shows only while tasks run, so with My work empty the dock opens on Lately.
-    assert(selected(view.host) === 'Lately' && JSON.stringify(pills(view.host)) === '["My work","Lately","Assistant","Growth"]' && headers(view.host).length === 0,
+    assert(selected(view.host) === 'Lately' && JSON.stringify(pills(view.host)) === '["My work","Lately","Growth"]' && headers(view.host).length === 0,
       `With My work empty the dock opens on Lately, its pills the panel's tabs, with no section headers: ${selected(view.host)} ${JSON.stringify(pills(view.host))}`);
     const root = document.documentElement;
     assert(root.dataset.assistantDock === 'open' && root.style.getPropertyValue('--assistant-dock-width') === '540px', 'Home makes room for the dock’s 540 px while it shows');
@@ -3144,8 +3081,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['sends straight to a card’s agent', sendsStraightToACardsAgent],
     ['counts down sent rows independently', countsDownSentRowsIndependently], ['puts people first in Decide', putsPeopleFirstInDecide], ['opens Decide at an alert’s card', opensDecideAtAnAlertsCard], ['holds agent cards in Decide', holdsAgentCardsInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
-    ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished],
-    ['shows the Assistant’s week', showsTheAssistantsWeek]]);
+    ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished]]);
 }
 
 const receiptsView = (): AssistantViewDto => {
@@ -3254,19 +3190,8 @@ const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
 };
 
 export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week' | 'growth' | 'medal' | 'upfront'
-  | 'upfront-today' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'assistant-week'): Promise<void> {
+  | 'upfront-today' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished'): Promise<void> {
   preview?.dispose();
-  if (name === 'assistant-week') {
-    // The Assistant's tab with Would have opened.
-    document.body.style.margin = '0';
-    document.body.style.background = 'var(--bg)';
-    const view = weekFixture(WEEK);
-    preview = view;
-    await new Promise(resolve => setTimeout(resolve, 300));
-    view.host.querySelectorAll<HTMLButtonElement>('.assistant-week__count')[3]?.click();
-    await new Promise(resolve => setTimeout(resolve, 300));
-    return;
-  }
   if (name === 'upfront-finished') {
     // Finished with what the Assistant did on its own, Decide for me's answer opened to why and Wrong.
     document.body.style.margin = '0';

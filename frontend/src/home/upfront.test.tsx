@@ -19,7 +19,7 @@ import type { WaitingCard } from '../assistant/model';
 import type { AppNotice } from '../notices/contracts';
 import { BACK_MS, HOLD_MS, LINGER_MS, holdState, shownHolds, undoSeconds, type Held } from './hold';
 import type { AgendaItemDto, AgentRuleRunDto, AssistantFinishedDto, EventReadDto, WaitingDto } from '../types';
-import { finishedHistory, minutesText, waitRemoved } from '../assistant/AssistantWeek';
+import { finishedHistory, minutesText } from '../assistant/AssistantWeek';
 import { ruleRunHistory } from '../assistant/ResultCards';
 import { pickHistory } from './PickParts';
 import { areaFolder } from './today';
@@ -306,11 +306,7 @@ describe('What the Assistant did, in Finished', () => {
     expect(finishedHistory({ ...decided, wrong: true }).steps.at(-1)).toEqual({ label: 'Your answer', text: 'You marked it wrong' });
   });
 
-  it('adds up the wait Decide for me’s answers removed, from the times the user takes themselves', () => {
-    const untimed = { ...decided, id: 'question:turn-1', waitRemovedSeconds: null };
-    const prepared = { ...decided, id: 'prepare', kind: 'PREPARED' as const, decided: false, waitRemovedSeconds: null };
-    expect(waitRemoved([decided, { ...decided, id: 'approval-push-2', waitRemovedSeconds: 600 }, untimed, prepared])).toEqual({ seconds: 960, timed: 2, answered: 3 });
-    expect(waitRemoved([untimed, prepared])).toBeNull();
+  it('says a wait in minutes, or hours and minutes', () => {
     expect([minutesText(20), minutesText(960), minutesText(4500)]).toEqual(['under a minute', '16 min', '1 h 15 min']);
   });
 

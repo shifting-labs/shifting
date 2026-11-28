@@ -105,7 +105,7 @@ describe('Running in the dock', () => {
 
   it('keeps the pills to the panel’s tabs, Running only while open or at work', () => {
     const html = renderToStaticMarkup(<DockPills open="mywork" work={3} needsYou />);
-    expect([...html.matchAll(/data-pill="([a-z]+)"/g)].map(match => match[1])).toEqual(['mywork', 'lately', 'assistant', 'growth']);
+    expect([...html.matchAll(/data-pill="([a-z]+)"/g)].map(match => match[1])).toEqual(['mywork', 'lately', 'growth']);
     expect(html).toContain('aria-pressed="true" class="assistant-pill is-open"');
     expect(html).toContain('aria-label="Needs you has work"');
     expect(renderToStaticMarkup(<DockPills open="running" work={0} needsYou={false} />)).toContain('data-pill="running" aria-disabled="true"');

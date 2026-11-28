@@ -55,7 +55,6 @@ import {
   newShortcut, takesSuggestion, type AssistantRequest, localDay, type AssistantView, type Pill, type WaitingCard,
 } from './model';
 import AssistantPills, { useWaiting } from './Pills';
-import { AssistantWeek } from './AssistantWeek';
 import { DockPills, DockRunningCard, MyWorkList } from './DockViews';
 import { defaultPanelTab, PANEL_TABS, pickPanelTab, publishPanelDefault, usePanelTabs, type PanelTab } from './panelTabs';
 import { approvePull, closePull, mergePull, type PullAction } from './pullActions';
@@ -849,9 +848,6 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
     case 'today':
       body = today;
       break;
-    case 'assistant':
-      body = <AssistantWeek />;
-      break;
     case 'growth':
       body = <GrowthPage today={waiting.today} since={lately?.cold === true ? lately.since : null} medal={medal} onMedal={onMedal} onBack={() => onView('all')}
         onShow={onShow} />;
@@ -868,7 +864,7 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
       {composer}
       <div className="assistant-head__row">
         {docked ? <DockPills open={isPanelTab(view) ? view : null} work={work.length} needsYou={needsWork > 0} />
-          : <AssistantPills waiting={waiting} needsYou={needsWork > 0} open={view === 'conversation' || view === 'growth' || view === 'lately' || view === 'assistant' ? null : view} onPick={onPick} />}
+          : <AssistantPills waiting={waiting} needsYou={needsWork > 0} open={view === 'conversation' || view === 'growth' || view === 'lately' ? null : view} onPick={onPick} />}
         {onDockClose !== undefined && (
           <IconButton label="Close the Assistant (⌘J)" title="Close (⌘J)" onClick={onDockClose}><PanelRightClose size={15} aria-hidden="true" /></IconButton>
         )}

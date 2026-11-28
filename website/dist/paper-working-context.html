@@ -756,18 +756,15 @@ on notInterested(i):   queue.remove(i);  dismissed(i) = true
               The queue answers whether anything needs the user now; the account answers whether the assistant is
               doing the right things. On the home page, the user's own finished items of the last day are followed by
               the assistant's: the answers it gave and the work its rules prepared or did, each with its label and,
-              for an answer, a control to mark it wrong. The assistant panel's Assistant tab shows the week in four
-              groups: done for the user, prepared, suggested, and what watching rules would have done, which the user
-              judges before moving a rule up. Each count opens exactly the rows it counts, and a group with none is
-              left out. The account is read from the records of picks and rule runs on each look; nothing is stored
-              for it.
+              for an answer, a control to mark it wrong. The account is read from the records of picks and rule runs
+              on each look; nothing is stored for it.
             </p>
             <p>
               The account counts time only where it is measured. A card the hand-over answered did not wait for the
               user, so it counts the time the user takes to answer that kind of card: the median of their own answers
               over the last 30 days, from the card reaching them to their answer for an approval, and to their reply
-              in the task for a question. The week shows the sum as waiting removed, with its method on hover; a kind
-              the user has not answered themselves adds nothing. An estimate of attention kept, interruptions avoided
+              in the task for a question. An answer's row, opened, shows that time as the waiting it removed; a kind
+              the user has not answered themselves shows none. An estimate of attention kept, interruptions avoided
               times a cost per interruption, was left out, because no such cost could be verified from its sources;
               the account shows only what the user can check.
             </p>
@@ -1365,8 +1362,8 @@ recap(window):                         <span class="algo-note"># a stretch, a da
               swaps the two. While an agent task runs on a pick, the window shows the next pick and returns to that pick
               once the task ends or waits on the user. Once every pick is done, it reports "All caught up", with the day's recap when it
               is due. Its first view is the queue of section 5.3. Beside it, the assistant panel opens on running tasks while any run,
-              otherwise on the user's open work, otherwise on recent work, led by the week's look-back when it is due;
-              its Assistant tab holds the assistant's week. Elsewhere the panel opens on its conversation. The assistant chat receives the summary and the three
+              otherwise on the user's open work, otherwise on recent work, led by the week's look-back when it is due.
+              Elsewhere the panel opens on its conversation. The assistant chat receives the summary and the three
               largest areas with each message, and its context tool can look up areas, recent gains, growth and the
               last 90 days of activity to answer questions such as "what did I finish in this area?", so conversations
               start with the user's context. A paired phone gets the queue, the picks, the decisions of the last day
@@ -1574,7 +1571,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
                   <tr><td></td><td>Daily limit; record</td><td>3 starts per rule and 10 in all, merges aside; 30 days</td><td>5.6</td></tr>
                   <tr><td></td><td>Chores; hand-off</td><td>Failing checks, a conflict, marking ready and merging on the user's own pull request; Hand off chores takes failing checks, else a conflict, once per push, and none while changes are requested</td><td>5.4, 5.6</td></tr>
                   <tr><td></td><td>Held back</td><td>Review and task rules only watch in an area whose work is new or rising and whose level is below Go-to, unless the user called its note wrong</td><td>5.6, 9.7</td></tr>
-                  <tr><td>Account</td><td>Home; Assistant tab</td><td>The last day; the last 7 days</td><td>5.6</td></tr>
+                  <tr><td>Account</td><td>Home</td><td>The last day</td><td>5.6</td></tr>
                   <tr><td></td><td>Waiting removed</td><td>The median of the user's own answers to each kind of card over 30 days</td><td>5.6</td></tr>
                   <tr><td>Outcome notes</td><td>Window; evidence</td><td>90 days; 5 settled findings of a severity, 3 merged changes in an area</td><td>9.7</td></tr>
                   <tr><td></td><td>Leans</td><td>Findings: Keep doing at 75% used or more, Change at 25% or less. Changes: Change when 2 of the latest 5 needed 2 or more extra rounds or a fixed check, otherwise Keep doing when 2 in 3 merged after the first round with nothing to fix</td><td>9.7</td></tr>
