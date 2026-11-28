@@ -822,12 +822,18 @@ struct CompanionSyncServiceTests {
     await service.refresh(store: store)
     let navigation = service.navigationID
     store.setDraft("Keep this draft", for: fixture.mac.id)
+    let channel = try fixture.linked(service)
+    await service.load(.catalog, macID: fixture.mac.id, store: store)
+    #expect(channel.answered == 1)
     service.accountChanged(store: store)
     #expect(!service.accountVerified && store.tasks.count == 1 && service.snapshots.count == 1 && service.message == nil)
     #expect(!Feed(store: store, sync: service).isWaitingForMacs)
+    // An open screen's read stays too, rather than Home saying there's nothing to decide until the check passes.
+    #expect(service.reads.state(.catalog, macID: fixture.mac.id).data != nil)
     #expect(fixture.defaults.data(forKey: "recentVisits") != nil)
     await service.refresh(store: store)
     #expect(service.accountVerified && store.tasks.count == 1 && service.snapshots.count == 1 && service.message == nil)
+    #expect(service.reads.state(.catalog, macID: fixture.mac.id).data != nil)
     #expect(service.navigationID == navigation)
     #expect(store.draft(for: fixture.mac.id) == "Keep this draft")
   }
@@ -841,10 +847,13 @@ struct CompanionSyncServiceTests {
     let claim = try await fixture.pair(service, store: store)
     try await fixture.publish(claim: claim)
     await service.refresh(store: store)
+    _ = try fixture.linked(service)
+    await service.load(.catalog, macID: fixture.mac.id, store: store)
     service.accountChanged(store: store)
     await fixture.cloud.failAccountScope(with: error)
     #expect(await service.refresh(store: store) == .failed)
     #expect(!service.accountVerified && service.snapshots.isEmpty && store.tasks.isEmpty)
+    #expect(service.reads.states.isEmpty)
     #expect(service.message == error.localizedDescription)
   }
 
@@ -1236,6 +1245,17 @@ private struct SyncFixture {
 
   func store() -> AppStore {
     AppStore(defaults: defaults, attentionFile: nil)
+  }
+
+  /// The paired Mac on the Wi-Fi link, answering every read at once.
+  func linked(_ service: CompanionSyncService) throws -> AnsweringMac {
+    let grant = try #require(service.paired.first).grant
+    let channel = AnsweringMac(mac: mac, link: service.link)
+    service.link.start(grants: [grant], phone: phone, browse: false)
+    service.link.attach(channel, to: mac.id)
+    service.link.opened(channel, to: mac.id, certificate: channel.certificate)
+    try channel.handshake(grant: grant)
+    return channel
   }
 
   func clean() {

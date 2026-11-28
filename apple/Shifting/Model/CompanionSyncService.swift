@@ -539,7 +539,7 @@ final class CompanionSyncService {
     cloud = nil
     accountVerified = false
     link.stop()
-    reads.suspend()
+    reads.pause()
     outbox.suspend()
     if !signInKeys.isEmpty {
       signInNote = nil
@@ -550,6 +550,7 @@ final class CompanionSyncService {
   /// No usable iCloud account: hide connected data until a check finds one again, but keep history and open screens.
   private func dropConnectedData(store: AppStore) {
     accountChanged(store: store)
+    reads.suspend()
     hostedCursors.removeAll()
     hostedPatches.removeAll()
     cacheRestored = false

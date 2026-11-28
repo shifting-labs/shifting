@@ -77,13 +77,19 @@ final class CompanionReadService {
   }
 
   func suspend() {
+    pause()
+    scope = nil
+    sources = [:]
+    states = [:]
+  }
+
+  /// Stops every read until `activate(accountScope:)` while what shows stays: iCloud posts its account notice on many a wake when
+  /// only the account's status changed. Another account's `activate` clears it, as `suspend` does when there is no account.
+  func pause() {
     expiryTask?.cancel()
     expiryTask = nil
     nextExpiry = nil
     generation = UUID()
-    scope = nil
-    sources = [:]
-    states = [:]
     pending = [:]
     active = []
     busy = []
