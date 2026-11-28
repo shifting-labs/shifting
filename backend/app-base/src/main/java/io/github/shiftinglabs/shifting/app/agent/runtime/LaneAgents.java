@@ -44,6 +44,8 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.agent.spi.AgentProviderStatus;
 import io.github.shiftinglabs.shifting.agent.spi.AgentProviderUnavailableException;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
+import io.github.shiftinglabs.shifting.app.service.settings.AntigravityAccount;
+import io.github.shiftinglabs.shifting.app.service.settings.AntigravityAccounts;
 import io.github.shiftinglabs.shifting.app.service.settings.ClaudeAccount;
 import io.github.shiftinglabs.shifting.app.service.settings.ClaudeAccounts;
 import io.github.shiftinglabs.shifting.app.service.settings.CodexAccount;
@@ -75,7 +77,7 @@ import java.util.function.Supplier;
 import static java.util.Objects.requireNonNull;
 
 /**
- * The agents of Shifting's lanes: the configured CLIs, each saved Codex or Claude account, and
+ * The agents of Shifting's lanes: the configured CLIs, each saved Codex, Claude or Antigravity account, and
  * each DeepSeek key. One agent per lane and setup, built when first needed and closed with the app; Codex ignores setups, so a Codex
  * lane has one agent.
  */
@@ -94,12 +96,15 @@ public class LaneAgents
     private final List<CliLane> cliLanes;
     private final ClaudeAccounts claudeAccounts;
     private final CodexAccounts codexAccounts;
+    private final AntigravityAccounts antigravityAccounts;
     private final ModelApiKeyStore keys;
     private final AgentProperties properties;
     private final AgentResourceService resources;
     private final ObjectMapper mapper;
     private final boolean codexEnabled;
     private final boolean claudeEnabled;
+    private final boolean antigravityEnabled;
+    private final String antigravityExecutable;
     private final Map<Lane, Agent> agents = new ConcurrentHashMap<>();
     // Each lane's last status check, so a capability read never waits for the CLI.
     private final Map<AgentLaneId, AgentProviderStatus> checked = new ConcurrentHashMap<>();
@@ -110,22 +115,28 @@ public class LaneAgents
             List<CliLane> cliLanes,
             ClaudeAccounts claudeAccounts,
             CodexAccounts codexAccounts,
+            AntigravityAccounts antigravityAccounts,
             ModelApiKeyStore keys,
             AgentProperties properties,
             AgentResourceService resources,
             ObjectMapper mapper,
             @Value("${shifting.agent.codex-enabled:false}") boolean codexEnabled,
-            @Value("${shifting.agent.claude-enabled:false}") boolean claudeEnabled)
+            @Value("${shifting.agent.claude-enabled:false}") boolean claudeEnabled,
+            @Value("${shifting.agent.antigravity-enabled:false}") boolean antigravityEnabled,
+            @Value("${shifting.agent.antigravity-executable:}") String antigravityExecutable)
     {
         this.cliLanes = ImmutableList.copyOf(cliLanes);
         this.claudeAccounts = requireNonNull(claudeAccounts, "claudeAccounts is null");
         this.codexAccounts = requireNonNull(codexAccounts, "codexAccounts is null");
+        this.antigravityAccounts = requireNonNull(antigravityAccounts, "antigravityAccounts is null");
         this.keys = requireNonNull(keys, "keys is null");
         this.properties = requireNonNull(properties, "properties is null");
         this.resources = requireNonNull(resources, "resources is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.codexEnabled = codexEnabled;
         this.claudeEnabled = claudeEnabled;
+        this.antigravityEnabled = antigravityEnabled;
+        this.antigravityExecutable = requireNonNull(antigravityExecutable, "antigravityExecutable is null");
     }
 
     /** The SDK's pinned Codex or the executable supplied by the launcher, keeping transcripts in {@code home}. */
@@ -220,6 +231,11 @@ public class LaneAgents
                 return codex.build();
             };
         }
+        if (lane.value().startsWith(AgentLaneId.ANTIGRAVITY_ACCOUNT_PREFIX)) {
+            AntigravityAccount account = antigravityAccount(lane);
+            // Beside the default profile, not inside it: that profile's sandbox may write anywhere within it.
+            return _ -> antigravity(properties, antigravityExecutable).configDir(state(properties).resolve("antigravity-accounts").resolve(account.id())).build();
+        }
         if (codexEnabled && lane.usesDeepSeekKey()) {
             ModelApiKey key = deepSeekKey(lane);
             Supplier<Optional<String>> secret = () -> keys.findSecretById(key.id());
@@ -247,6 +263,15 @@ public class LaneAgents
                 .orElseThrow(() -> new AgentUnavailableException("This Codex account was removed or is unavailable; select an existing account for a new task"));
     }
 
+    private AntigravityAccount antigravityAccount(AgentLaneId lane)
+    {
+        if (!antigravityEnabled) {
+            throw new AgentUnavailableException("Antigravity is disabled");
+        }
+        return antigravityAccounts.list().stream().filter(account -> account.laneId().equals(lane)).findFirst()
+                .orElseThrow(() -> new AgentUnavailableException("This Antigravity account was removed or is unavailable; select an existing account for a new task"));
+    }
+
     private ModelApiKey deepSeekKey(AgentLaneId lane)
     {
         return keys.findById(lane.value().substring(AgentLaneId.DEEPSEEK_KEY_PREFIX.length()))
@@ -260,6 +285,7 @@ public class LaneAgents
     {
         claudeAccounts.checkWorkspaceAccess(lane.value(), workspaceId);
         codexAccounts.checkWorkspaceAccess(lane.value(), workspaceId);
+        antigravityAccounts.checkWorkspaceAccess(lane.value(), workspaceId);
     }
 
     /** Every configured lane's status, in display order; a lane that could not be checked says so instead of hiding the others. */
@@ -275,6 +301,9 @@ public class LaneAgents
             keys.findAll().stream().filter(key -> key.provider().equals("DeepSeek"))
                     .map(key -> new AgentLaneId(AgentLaneId.DEEPSEEK_KEY_PREFIX + key.id()))
                     .forEach(lane -> statuses.add(checked(lane, "DeepSeek key lane could not be checked. Try again.")));
+        }
+        if (antigravityEnabled) {
+            antigravityAccounts.list().forEach(account -> statuses.add(checked(account.laneId(), "Antigravity account could not be checked. Try again.")));
         }
         return statuses.build();
     }
@@ -342,6 +371,9 @@ public class LaneAgents
         if (lane.value().startsWith(AgentLaneId.CODEX_ACCOUNT_PREFIX)) {
             return "Codex · " + codexAccount(lane).label();
         }
+        if (lane.value().startsWith(AgentLaneId.ANTIGRAVITY_ACCOUNT_PREFIX)) {
+            return "Antigravity · " + antigravityAccount(lane).label();
+        }
         if (codexEnabled && lane.usesDeepSeekKey()) {
             return "DeepSeek · " + deepSeekKey(lane).alias();
         }
@@ -395,7 +427,7 @@ public class LaneAgents
     {
         Capabilities api = status.capabilities();
         boolean deepSeek = lane.usesDeepSeekKey();
-        AgentCapabilities capabilities = new AgentCapabilities(!deepSeek && !lane.equals(AgentLaneId.ANTIGRAVITY_CLI),
+        AgentCapabilities capabilities = new AgentCapabilities(!deepSeek && !lane.usesAntigravity(),
                 api.subagents(), api.steering(), ImmutableSet.copyOf(AgentPermissionPolicy.values()), api.attachmentTypes());
         AgentProviderStatus.Readiness readiness = switch (status.readiness()) {
             // A Claude CLI that cannot forward subagent text runs, without its subagents' transcripts.

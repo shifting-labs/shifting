@@ -76,6 +76,7 @@ public class ModelSettingsService
     private final ModelApiKeyStore apiKeys;
     private final ClaudeAccounts claudeAccounts;
     private final CodexAccounts codexAccounts;
+    private final AntigravityAccounts antigravityAccounts;
     private final AppSettingsStore settings;
     private final ObjectMapper mapper;
     private final Clock clock;
@@ -86,6 +87,7 @@ public class ModelSettingsService
             ModelApiKeyStore apiKeys,
             ClaudeAccounts claudeAccounts,
             CodexAccounts codexAccounts,
+            AntigravityAccounts antigravityAccounts,
             AppSettingsStore settings,
             ObjectMapper mapper,
             Clock clock)
@@ -95,6 +97,7 @@ public class ModelSettingsService
         this.apiKeys = requireNonNull(apiKeys, "apiKeys is null");
         this.codexAccounts = requireNonNull(codexAccounts, "codexAccounts is null");
         this.claudeAccounts = requireNonNull(claudeAccounts, "claudeAccounts is null");
+        this.antigravityAccounts = requireNonNull(antigravityAccounts, "antigravityAccounts is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
@@ -110,6 +113,7 @@ public class ModelSettingsService
         requireNonNull(workspaceId, "workspaceId is null");
         List<Provider> providers = catalogs.providerStatuses().stream()
                 .filter(status -> codexAccounts.availableIn(status.laneId().value(), workspaceId))
+                .filter(status -> antigravityAccounts.availableIn(status.laneId().value(), workspaceId))
                 .filter(status -> !status.laneId().value().startsWith(AgentLaneId.CLAUDE_ACCOUNT_PREFIX)
                         || claudeAccounts.find(status.laneId().value()).filter(account -> account.availableIn(workspaceId)).isPresent())
                 .filter(status -> (!status.laneId().usesDeepSeekKey()
@@ -135,6 +139,7 @@ public class ModelSettingsService
     {
         claudeAccounts.checkWorkspaceAccess(configId, workspaceId);
         codexAccounts.checkWorkspaceAccess(configId, workspaceId);
+        antigravityAccounts.checkWorkspaceAccess(configId, workspaceId);
     }
 
     /** Validates a provider model selection without changing saved settings. */
@@ -204,6 +209,10 @@ public class ModelSettingsService
         }
         if (!claudeAccounts.availableIn(selected.configId(), workspaceId)) {
             return new AgentModelSetting(type, selected.explicit(), selected.configId(), "Claude account unavailable", selected.model(), selected.modelLabel(), selected.effort());
+        }
+        if (!antigravityAccounts.availableIn(selected.configId(), workspaceId)) {
+            return new AgentModelSetting(type, selected.explicit(), selected.configId(), "Antigravity account unavailable", selected.model(), selected.modelLabel(),
+                    selected.effort());
         }
         return selected;
     }
@@ -305,7 +314,8 @@ public class ModelSettingsService
         return account;
     }
 
-    public void selectCodexAccount(CodexAccount account)
+    /** Selects a repository account once its models are known, as signing in discovers them. */
+    public void selectAccount(CliAccount account)
     {
         if (catalogs.cliCatalog(account.laneId().value()).filter(catalog -> !catalog.models().isEmpty()).isPresent()) {
             account.workspaceId().ifPresent(id -> useAccount(id, account.laneId().value()));
@@ -325,7 +335,27 @@ public class ModelSettingsService
     {
         String laneId = AgentLaneId.CODEX_ACCOUNT_PREFIX + id;
         codexAccounts.restrictToWorkspace(laneId, workspaceId);
-        codexAccounts.find(laneId).ifPresent(this::selectCodexAccount);
+        codexAccounts.find(laneId).ifPresent(this::selectAccount);
+    }
+
+    public AntigravityAccount addAntigravityAccount(String label, Optional<String> workspaceId)
+    {
+        return antigravityAccounts.add(label, workspaceId);
+    }
+
+    /** Removes the saved choice; the account's profile, with its sign-in and conversations, stays on disk. */
+    public void removeAntigravityAccount(String id)
+    {
+        antigravityAccounts.remove(id);
+        catalogs.removeCatalog(AgentLaneId.ANTIGRAVITY_ACCOUNT_PREFIX + id);
+    }
+
+    @Transactional
+    public void restrictAntigravityAccount(String id, String workspaceId)
+    {
+        String laneId = AgentLaneId.ANTIGRAVITY_ACCOUNT_PREFIX + id;
+        antigravityAccounts.restrictToWorkspace(laneId, workspaceId);
+        antigravityAccounts.find(laneId).ifPresent(this::selectAccount);
     }
 
     private void useAccount(String workspaceId, String laneId)
@@ -380,7 +410,7 @@ public class ModelSettingsService
      *
      * <p>Falls back to the seeded Claude catalog when nothing is available, so
      * an install with no signed-in provider still answers with a model rather
-     * than a blank row. Saved-key lanes and named Claude accounts need
+     * than a blank row. Saved-key lanes and named accounts need
      * an explicit choice: signing one in must not redirect unrelated repositories.
      */
     private String defaultLaneId()
@@ -389,7 +419,8 @@ public class ModelSettingsService
                 .filter(AgentProviderStatus::available)
                 .map(status -> status.laneId().value())
                 .filter(laneId -> !laneId.startsWith(DEEPSEEK_KEY_PREFIX))
-                .filter(laneId -> !laneId.startsWith(AgentLaneId.CLAUDE_ACCOUNT_PREFIX) && !laneId.startsWith(AgentLaneId.CODEX_ACCOUNT_PREFIX))
+                .filter(laneId -> !laneId.startsWith(AgentLaneId.CLAUDE_ACCOUNT_PREFIX) && !laneId.startsWith(AgentLaneId.CODEX_ACCOUNT_PREFIX)
+                        && !laneId.startsWith(AgentLaneId.ANTIGRAVITY_ACCOUNT_PREFIX))
                 .filter(laneId -> catalogs.cliCatalog(laneId).filter(catalog -> !catalog.models().isEmpty()).isPresent())
                 .findFirst()
                 .orElse(ModelCatalogs.CLAUDE_LANE);
@@ -432,7 +463,8 @@ public class ModelSettingsService
         return new Provider(
                 id,
                 catalog.label(),
-                claudeAccounts.find(id).flatMap(ClaudeAccount::workspaceId).or(() -> codexAccounts.find(id).flatMap(CodexAccount::workspaceId)),
+                claudeAccounts.find(id).flatMap(ClaudeAccount::workspaceId).or(() -> codexAccounts.find(id).flatMap(CodexAccount::workspaceId))
+                        .or(() -> antigravityAccounts.find(id).flatMap(AntigravityAccount::workspaceId)),
                 status.readiness(),
                 status.version(),
                 status.diagnostic(),

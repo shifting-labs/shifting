@@ -30,6 +30,7 @@ import io.github.shiftinglabs.shifting.agent.core.TaskWorktree;
 import io.github.shiftinglabs.shifting.agent.core.TitleSource;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentApprovalHandler;
+import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentSessionRef;
 import io.github.shiftinglabs.shifting.agent.spi.ReviewBridge;
 import org.junit.jupiter.api.io.TempDir;
@@ -92,24 +93,26 @@ class TestAgentSessionPolicy
         Tool finding = Tool.withSchema("review_save_finding", "Record a finding", "{\"type\":\"object\"}", _ -> "ok");
         TaskToolCatalog tools = TaskToolCatalog.builder().reviews(_ -> Optional.of(new ReviewBridge(ImmutableList.of(finding), "Save findings."))).build();
         AgentSessionPolicy policy = new AgentSessionPolicy(mock(CodeQueryService.class), _ -> "Instructions", tools, ImmutableMap.of());
-        TaskId id = TaskId.random();
-        TaskId owner = borrowed ? TaskId.random() : id;
-        TaskWorktree tree = new TaskWorktree(owner, "workspace", RepositoryIdentity.valueOf("example/repo"), root.resolve(owner.toString()),
-                "shifting/task/" + owner, "a".repeat(40));
-        AgentTask task = AgentTask.created(id, false, Optional.empty(), "Review", TitleSource.USER, ANTIGRAVITY_CLI, tree,
-                AgentTaskDefaults.forPermission(AUTO), Instant.EPOCH);
-        AgentTurnSettings settings = new AgentTurnSettings(Optional.empty(), Optional.empty(), AUTO, Duration.ZERO, ImmutableList.of(), Optional.empty(), Optional.empty());
-        AgentTurn turn = AgentTurn.accepted(TurnId.random(), id, "user", settings, Instant.EPOCH);
-        var context = policy.context(task, turn, mock(AgentApprovalHandler.class));
-        var options = TaskSessions.plan(context, ImmutableMap.of()).options();
+        for (AgentLaneId lane : ImmutableList.of(ANTIGRAVITY_CLI, new AgentLaneId(AgentLaneId.ANTIGRAVITY_ACCOUNT_PREFIX + "11111111-1111-4111-8111-111111111111"))) {
+            TaskId id = TaskId.random();
+            TaskId owner = borrowed ? TaskId.random() : id;
+            TaskWorktree tree = new TaskWorktree(owner, "workspace", RepositoryIdentity.valueOf("example/repo"), root.resolve(owner.toString()),
+                    "shifting/task/" + owner, "a".repeat(40));
+            AgentTask task = AgentTask.created(id, false, Optional.empty(), "Review", TitleSource.USER, lane, tree,
+                    AgentTaskDefaults.forPermission(AUTO), Instant.EPOCH);
+            AgentTurnSettings settings = new AgentTurnSettings(Optional.empty(), Optional.empty(), AUTO, Duration.ZERO, ImmutableList.of(), Optional.empty(), Optional.empty());
+            AgentTurn turn = AgentTurn.accepted(TurnId.random(), id, "user", settings, Instant.EPOCH);
+            var context = policy.context(task, turn, mock(AgentApprovalHandler.class));
+            var options = TaskSessions.plan(context, ImmutableMap.of()).options();
 
-        assertThat(options.access()).isEqualTo(borrowed ? Access.READ_ONLY : Access.WORKSPACE_WRITE);
-        assertThat(options.approveEveryCommand()).isEqualTo(!borrowed);
-        assertThat(options.approveEveryEdit()).isEqualTo(!borrowed);
-        assertThat(options.webSearch()).isFalse();
-        assertThat(options.commits()).isFalse();
-        assertThat(options.deniedReads()).isNotEmpty();
-        assertThat(options.deniedCommands()).contains("git commit", "git push");
-        assertThat(options.tools()).anyMatch(tool -> tool.name().equals(finding.name()));
+            assertThat(options.access()).isEqualTo(borrowed ? Access.READ_ONLY : Access.WORKSPACE_WRITE);
+            assertThat(options.approveEveryCommand()).isEqualTo(!borrowed);
+            assertThat(options.approveEveryEdit()).isEqualTo(!borrowed);
+            assertThat(options.webSearch()).isFalse();
+            assertThat(options.commits()).isFalse();
+            assertThat(options.deniedReads()).isNotEmpty();
+            assertThat(options.deniedCommands()).contains("git commit", "git push");
+            assertThat(options.tools()).anyMatch(tool -> tool.name().equals(finding.name()));
+        }
     }
 }

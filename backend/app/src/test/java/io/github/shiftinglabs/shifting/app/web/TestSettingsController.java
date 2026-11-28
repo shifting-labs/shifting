@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import io.github.shiftinglabs.shifting.agent.core.AutomationLevel;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
+import io.github.shiftinglabs.shifting.app.service.settings.AntigravityAccount;
 import io.github.shiftinglabs.shifting.app.service.settings.AppPreferences;
 import io.github.shiftinglabs.shifting.app.service.settings.AppSettingsService;
 import io.github.shiftinglabs.shifting.app.service.settings.AppTheme;
@@ -170,7 +171,23 @@ class TestSettingsController
                         .content("{\"label\":\"Work\",\"gatewayUrl\":\"https://llm.example.com/v1\",\"token\":\"sk-gateway\"}"))
                 .andExpect(status().isOk());
         verify(catalogs).checkNewLane(account.laneId());
-        verify(models).selectCodexAccount(account);
+        verify(models).selectAccount(account);
+    }
+
+    @Test
+    void addingAnAntigravityAccountNeedsOnlyANameAndChecksItsProfile()
+            throws Exception
+    {
+        mvc().perform(post("/api/settings/antigravity-accounts").contentType(MediaType.APPLICATION_JSON).content("{\"label\":\" \"}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(models, catalogs);
+        AntigravityAccount account = new AntigravityAccount(WORK.id(), "Work", Optional.empty());
+        when(models.addAntigravityAccount("Work", Optional.empty())).thenReturn(account);
+        mvc().perform(post("/api/settings/antigravity-accounts").contentType(MediaType.APPLICATION_JSON).content("{\"label\":\"Work\"}"))
+                .andExpect(status().isOk());
+        verify(catalogs).checkNewLane(account.laneId());
+        mvc().perform(delete("/api/settings/antigravity-accounts/" + WORK.id())).andExpect(status().isOk());
+        verify(models).removeAntigravityAccount(WORK.id());
     }
 
     @Test

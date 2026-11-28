@@ -12,7 +12,8 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { MINUTE_OPTIONS, formatMinuteOfDay, isDeepSeekKeyLane, laneLabel, providerAvailable, providerRemedy, providerStatusLabel, remedyCommand } from './model';
+import { MINUTE_OPTIONS, formatMinuteOfDay, isAntigravityAccount, isAntigravityLane, isDeepSeekKeyLane, laneLabel, providerAvailable, providerRemedy, providerStatusLabel,
+  remedyCommand } from './model';
 
 describe('settings model helpers', () => {
   it('formats minutes of day as 12-hour times', () => {
@@ -49,6 +50,11 @@ describe('provider remedies', () => {
   it('shows the Antigravity CLI install remedy', () => {
     expect(laneLabel('antigravity')).toBe('Antigravity');
     expect(providerRemedy('CLI_MISSING', 'antigravity')).toMatchObject({ kind: 'install', title: 'Install Antigravity CLI', command: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' });
+    const account = 'antigravity-account-11111111-1111-4111-8111-111111111111';
+    expect(isAntigravityAccount(account) && isAntigravityLane(account) && isAntigravityLane('antigravity')).toBe(true);
+    expect(isAntigravityAccount('antigravity')).toBe(false);
+    expect(laneLabel(account)).toBe('Antigravity');
+    expect(providerRemedy('CLI_MISSING', account).command).toBe(providerRemedy('CLI_MISSING', 'antigravity').command);
   });
 
   it('routes named Codex accounts to their own authentication setup', () => {

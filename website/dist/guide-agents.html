@@ -52,6 +52,7 @@
             ><a href="#claude-accounts">Claude Code accounts</a
             ><a href="#codex-accounts">Codex accounts</a
             ><a href="#codex-gateways">Codex gateways</a
+            ><a href="#antigravity-accounts">Antigravity accounts</a
             ><a href="#agent-tasks">Start an agent task</a
             ><a href="#delivery-and-ci">Delivery and CI</a
             ><a href="#commits-and-backports">Cherry-pick and backport</a
@@ -160,6 +161,19 @@
               to limit it to that repository. Existing tasks keep their account.</p>
             <p>The model list comes from Codex; gateway access is checked when a task runs.
               Native web search is unavailable through gateway accounts.</p>
+          </section>
+          <section id="antigravity-accounts">
+            <h2>Keep Antigravity accounts separate</h2>
+            <ol>
+              <li>In a repository’s <strong>Model overrides → Antigravity accounts</strong>, choose <strong>Add Antigravity account</strong>.</li>
+              <li>Enter a name, such as Work, then choose <strong>Add and sign in</strong>.</li>
+              <li>Follow the terminal, then choose the Google account in the browser.</li>
+              <li>Select that account for <strong>Development</strong> and <strong>Review</strong>.</li>
+            </ol>
+            <p>Each account has a separate Antigravity profile. Antigravity doesn’t report which Google account signed in,
+              so name each account after the one you chose. Repository accounts cannot run in other repositories;
+              accounts added in global <strong>Models</strong> settings are shared. Existing tasks keep their original account.</p>
+            <p>Removing an account from Shifting keeps its profile, with its sign-in and conversations, on your Mac.</p>
           </section>
           <section id="agent-tasks">
             <h2>Start an agent task</h2>

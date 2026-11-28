@@ -344,6 +344,43 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
     refreshWorkspaceSettings();
   };
 
+  const addAntigravityAccount = async (label: string) => {
+    setError(null);
+    const scope = modelWorkspaceId;
+    const updated = await window.bridge.addAntigravityAccount(label, scope);
+    if (modelScopeRef.current !== scope) return;
+    modelRequest.current += 1;
+    setChecking(false);
+    setModels(updated);
+    setModelsScope(scope);
+    refreshWorkspaceSettings();
+    const account = updated.providers.find(provider => provider.label === `Antigravity · ${label}`);
+    if (account !== undefined) setSigningIn({ laneId: account.id, providerName: account.label });
+  };
+
+  const removeAntigravityAccount = async (laneId: string) => {
+    setError(null);
+    const scope = modelWorkspaceId;
+    await window.bridge.removeAntigravityAccount(laneId);
+    const updated = await window.bridge.getModelSettings(scope);
+    if (modelScopeRef.current !== scope) return;
+    modelRequest.current += 1;
+    setChecking(false);
+    setModels(updated);
+    refreshWorkspaceSettings();
+  };
+
+  const restrictAntigravityAccount = async (laneId: string) => {
+    if (modelWorkspaceId === undefined) return;
+    const scope = modelWorkspaceId;
+    const updated = await window.bridge.restrictAntigravityAccount(laneId, scope);
+    if (modelScopeRef.current !== scope) return;
+    modelRequest.current += 1;
+    setChecking(false);
+    setModels(updated);
+    refreshWorkspaceSettings();
+  };
+
   const savePreferences = (next: AppPreferencesDto) => {
     const request = ++preferenceRequest.current;
     setPreferences(next);
@@ -431,6 +468,8 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
               onRemoveCodexAccount={removeCodexAccount}
               onAddClaudeAccount={addClaudeAccount}
               onRemoveClaudeAccount={removeClaudeAccount}
+              onAddAntigravityAccount={addAntigravityAccount}
+              onRemoveAntigravityAccount={removeAntigravityAccount}
               checking={checking}
               saving={modelSavesPending > 0}
               error={error}
@@ -588,6 +627,9 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
               onRemoveClaudeAccount={removeClaudeAccount}
               onRestrictCodexAccount={restrictCodexAccount}
               onRestrictClaudeAccount={restrictClaudeAccount}
+              onAddAntigravityAccount={addAntigravityAccount}
+              onRemoveAntigravityAccount={removeAntigravityAccount}
+              onRestrictAntigravityAccount={restrictAntigravityAccount}
             />
           )}
           {section === 'ws-advanced' && workspace !== null && (

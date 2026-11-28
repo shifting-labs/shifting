@@ -45,7 +45,6 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
-import static io.github.shiftinglabs.shifting.agent.spi.AgentLaneId.ANTIGRAVITY_CLI;
 import static java.util.Objects.requireNonNull;
 
 /** Builds a session's permissions, tools and instructions without owning its turn lifecycle. */
@@ -92,7 +91,7 @@ final class AgentSessionPolicy
                 ? SessionAccess.REVIEW_READ_ONLY : SessionAccess.FULL;
         String taskId = task.id().toString();
         boolean full = access == SessionAccess.FULL;
-        boolean antigravity = task.laneId().equals(ANTIGRAVITY_CLI);
+        boolean antigravity = task.laneId().usesAntigravity();
         boolean cherryPick = settings.permissionPolicy() == AgentPermissionPolicy.CHERRY_PICK;
         boolean network = full && !cherryPick;
         boolean review = taskTools.review(taskId);

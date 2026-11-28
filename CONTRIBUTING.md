@@ -63,6 +63,11 @@ Select it for Development or Review there. If Shifting cannot find `agy` on
 Attended Antigravity turns request approval for sandboxed commands. Review
 turns in a shared checkout use read-only file tools. The connector currently
 supports text input and runs without native web search, subagents, or steering.
+Named accounts from **Add Antigravity account** each sign in to their own
+profile under `agent-sdk/antigravity-accounts` in Shifting's runtime directory,
+beside the default profile rather than inside it, because a session's sandbox
+may write anywhere in its own profile. The CLI reports no signed-in email, so
+Shifting cannot check which Google account a profile uses.
 
 Shifting never installs or updates Claude Code; an older Claude CLI asks for
 `claude update`. Choose **Check** after upgrading.

@@ -15,7 +15,7 @@ import type { ReactNode } from 'react';
 import { LogIn, RefreshCw } from 'lucide-react';
 import { ProviderIcon } from '../agents/ProviderIcon';
 import type { ModelProviderDto } from '../types';
-import { isCodexAccount, isDeepSeekKeyLane, providerAvailable, providerStatusLabel } from './model';
+import { isAntigravityLane, isCodexAccount, isDeepSeekKeyLane, providerAvailable, providerStatusLabel } from './model';
 import { SettingsRow, StatusDot, dotTone } from './primitives';
 
 export default function ProviderRow({ provider, checking, account = false, onSignIn, onCheck, children }: {
@@ -35,7 +35,7 @@ export default function ProviderRow({ provider, checking, account = false, onSig
       <StatusDot tone={dotTone(status.tone)} />
       <span>{account && provider.readiness === 'AUTHENTICATION_REQUIRED' && provider.diagnostic ? provider.diagnostic : status.label}
         {(account || provider.id === 'claude') && available && provider.diagnostic ? ` · ${provider.diagnostic}` : ''}
-        {provider.id === 'antigravity' && provider.readiness === 'CLI_MISSING' && !checking ? ' · Install agy, then check again' : ''}
+        {isAntigravityLane(provider.id) && provider.readiness === 'CLI_MISSING' && !checking ? ' · Install agy, then check again' : ''}
         {provider.readiness === 'UNSUPPORTED' && provider.diagnostic ? ` · ${provider.diagnostic}` : ''}
         {provider.version ? ` · v${provider.version}` : ''}</span>
     </span>

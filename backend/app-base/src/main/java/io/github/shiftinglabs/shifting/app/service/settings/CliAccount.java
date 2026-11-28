@@ -17,9 +17,9 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 
 import java.util.Optional;
 
-/** A named Claude or Codex login, or a gateway; each provider's record checks its own values. */
+/** A named Claude, Codex or Antigravity login, or a gateway; each provider's record checks its own values. */
 public sealed interface CliAccount
-        permits ClaudeAccount, CodexAccount
+        permits AntigravityAccount, ClaudeAccount, CodexAccount
 {
     String id();
 

@@ -834,6 +834,20 @@ run in other repositories; accounts added in global **Models** settings are shar
 Existing tasks keep their original account. Removing an account from Shifting
 preserves its Codex-owned login and session files.
 
+## Keep Antigravity accounts separate
+
+1. In a repository's **Model overrides → Antigravity accounts**, choose **Add Antigravity account**.
+2. Enter a name, such as Work, then choose **Add and sign in**.
+3. Follow the terminal, then choose the Google account in the browser.
+4. Select that account for **Development** and **Review**.
+
+Each account has a separate Antigravity profile. Antigravity doesn't report
+which Google account signed in, so name each account after the one you chose.
+Accounts added in repository settings cannot run in other repositories; accounts
+added in global **Models** settings are shared. Existing tasks keep their
+original account. Removing an account from Shifting keeps its profile, with its
+sign-in and conversations, on your Mac.
+
 ## Use Codex through a company gateway
 
 1. In **Models → Codex accounts**, choose **Add Codex account**, then **Gateway token**.

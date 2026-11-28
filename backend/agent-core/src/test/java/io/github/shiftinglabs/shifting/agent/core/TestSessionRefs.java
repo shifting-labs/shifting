@@ -52,5 +52,11 @@ class TestSessionRefs
         assertThat(SessionRefs.saved(AgentLaneId.ANTIGRAVITY_CLI, api)).isEqualTo(saved);
         assertThat(SessionRefs.usesLegacyCodexTools(saved)).isFalse();
         assertThat(SessionRefs.usesLegacyCodexTools(new AgentSessionRef(AgentLaneId.CODEX_CLI, 1, "conversation"))).isTrue();
+
+        AgentLaneId account = new AgentLaneId(AgentLaneId.ANTIGRAVITY_ACCOUNT_PREFIX + "11111111-1111-4111-8111-111111111111");
+        AgentSessionRef accountSaved = new AgentSessionRef(account, 1, "conversation");
+        assertThat(SessionRefs.api(accountSaved)).isEqualTo(api);
+        assertThat(SessionRefs.saved(account, api)).isEqualTo(accountSaved);
+        assertThat(SessionRefs.usesLegacyCodexTools(accountSaved)).isFalse();
     }
 }

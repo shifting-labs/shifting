@@ -14,6 +14,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { attachTerminal, type TerminalStatus } from '../terminalSession';
 import { useModalDialog } from '../useModalDialog';
+import { isAntigravityLane } from '../settings/model';
 import type { Bridge } from '../types';
 import './css/provider-signin.css';
 
@@ -67,8 +68,8 @@ export default function ProviderSignInDialog({ laneId, providerName, bridge, onC
       <h2 id={`${id}-title`} className="sh-signin-dialog__title">Sign in to {providerName}</h2>
       <p className="sh-signin-dialog__lede" role="status">
         {status.kind === 'opening' && 'Starting the sign-in…'}
-        {status.kind === 'open' && (laneId === 'antigravity'
-          ? 'Follow the terminal instructions to sign in to Antigravity’s separate Shifting profile.'
+        {status.kind === 'open' && (isAntigravityLane(laneId)
+          ? `Follow the terminal instructions, then choose the intended Google account in your browser. This signs in only to ${providerName}’s separate Shifting profile.`
           : `Choose the intended email in your browser. This signs in only to ${providerName}’s separate Shifting profile.`)}
         {signedIn && `${providerName} sign-in finished. Close this dialog to check the signed-in account.`}
         {status.kind === 'exited' && status.exitCode !== 0 && `The sign-in ended with status ${status.exitCode}. Check the account status before trying again.`}

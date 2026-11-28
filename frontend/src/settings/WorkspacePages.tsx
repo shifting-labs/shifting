@@ -22,7 +22,7 @@ import type {
 import RepoAvatar from '../RepoAvatar';
 import { providerName } from '../pulls/PullRequestWorkspace';
 import { RelatedWorkspaceSettings } from '../workspaces/RelatedWorkspaces';
-import { isClaudeLane, isCodexAccount, isDeepSeekKeyLane, type CliAccountLogin } from './model';
+import { isAntigravityAccount, isClaudeLane, isCodexAccount, isDeepSeekKeyLane, type CliAccountLogin } from './model';
 import ProviderRow from './ProviderRow';
 import CliAccountsCard from './CliAccountsCard';
 import { AgentModelControls, typeLabel, type ModelChoice } from './ModelsPage';
@@ -137,6 +137,7 @@ export function WorkspaceRepositoryPage({ workspace, settings, error, onUnlinkUp
 
 export function WorkspaceAgentsPage({
   workspace, settings, models, checking, saving = false, checkedAt, error, onChoose, onUseGlobal, onCheck, onSignIn, onAddCodexAccount, onRemoveCodexAccount, onAddClaudeAccount, onRemoveClaudeAccount, onRestrictClaudeAccount, onRestrictCodexAccount,
+  onAddAntigravityAccount, onRemoveAntigravityAccount, onRestrictAntigravityAccount,
 }: {
   workspace: WorkspaceDto;
   settings: WorkspaceSettingsDto | null;
@@ -156,6 +157,9 @@ export function WorkspaceAgentsPage({
   onRemoveClaudeAccount?: (laneId: string) => Promise<void>;
   onRestrictCodexAccount?: (laneId: string) => Promise<void>;
   onRestrictClaudeAccount?: (laneId: string) => Promise<void>;
+  onAddAntigravityAccount?: (label: string) => Promise<void>;
+  onRemoveAntigravityAccount?: (laneId: string) => Promise<void>;
+  onRestrictAntigravityAccount?: (laneId: string) => Promise<void>;
 }) {
   return (
     <div className="setw-page">
@@ -189,7 +193,7 @@ export function WorkspaceAgentsPage({
           </button>
         </div>
       }>
-        {(models?.providers ?? []).filter(provider => !isClaudeLane(provider.id) && !isCodexAccount(provider.id)).map(provider => (
+        {(models?.providers ?? []).filter(provider => !isClaudeLane(provider.id) && !isCodexAccount(provider.id) && !isAntigravityAccount(provider.id)).map(provider => (
           <ProviderRow key={provider.id} provider={provider} checking={checking}
             onSignIn={isDeepSeekKeyLane(provider.id) ? undefined : onSignIn} />
         ))}
@@ -198,6 +202,8 @@ export function WorkspaceAgentsPage({
         onSignIn={onSignIn} onAdd={onAddCodexAccount} onRemove={onRemoveCodexAccount} repository onRestrict={onRestrictCodexAccount} />
       <CliAccountsCard providers={models?.providers ?? []} checking={checking} onCheck={onCheck}
         onSignIn={onSignIn} onAdd={onAddClaudeAccount} onRemove={onRemoveClaudeAccount} repository onRestrict={onRestrictClaudeAccount} />
+      <CliAccountsCard providerName="Antigravity" providers={models?.providers ?? []} checking={checking} onCheck={onCheck} onSignIn={onSignIn}
+        onAddProfile={onAddAntigravityAccount} onRemove={onRemoveAntigravityAccount} repository onRestrict={onRestrictAntigravityAccount} />
     </div>
   );
 }

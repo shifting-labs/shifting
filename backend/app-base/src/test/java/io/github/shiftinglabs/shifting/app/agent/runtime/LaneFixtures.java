@@ -18,6 +18,7 @@ import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.codej.Agent;
 import io.github.shiftinglabs.shifting.agent.core.AgentResourceService;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
+import io.github.shiftinglabs.shifting.app.service.settings.AntigravityAccounts;
 import io.github.shiftinglabs.shifting.app.service.settings.ClaudeAccounts;
 import io.github.shiftinglabs.shifting.app.service.settings.CodexAccounts;
 import io.github.shiftinglabs.shifting.core.store.ModelApiKeyStore;
@@ -32,8 +33,8 @@ public final class LaneFixtures
     /** The lanes, with no saved accounts or keys. */
     public static LaneAgents lanes(AgentProperties properties, AgentResourceService resources, CliLane... lanes)
     {
-        return new LaneAgents(ImmutableList.copyOf(lanes), mock(ClaudeAccounts.class), mock(CodexAccounts.class), mock(ModelApiKeyStore.class), properties, resources,
-                new ObjectMapper(), false, false);
+        return new LaneAgents(ImmutableList.copyOf(lanes), mock(ClaudeAccounts.class), mock(CodexAccounts.class), mock(AntigravityAccounts.class),
+                mock(ModelApiKeyStore.class), properties, resources, new ObjectMapper(), false, false, false, "");
     }
 
     /** A lane whose every setup runs on {@code agent}. */

@@ -1558,6 +1558,24 @@ function registerIpc(): void {
     }
     return backendJson(`${backendBase()}/api/settings/codex-accounts/${laneId.slice('codex-account-'.length)}`, { method: 'DELETE' }).then(parseModelSettings);
   });
+  ipcMain.handle('settings:antigravity-accounts:add', (_event, label: unknown, workspaceId?: string) => {
+    if (typeof label !== 'string' || label.trim() === '' || label.length > 80) throw new Error('Invalid Antigravity account name');
+    return backendJson(`${backendBase()}/api/settings/antigravity-accounts`, jsonInit('POST', { label, workspaceId })).then(parseModelSettings);
+  });
+  ipcMain.handle('settings:antigravity-accounts:restrict', (_event, laneId: unknown, workspaceId: unknown) => {
+    if (typeof laneId !== 'string' || !/^antigravity-account-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(laneId)) {
+      throw new Error('Invalid Antigravity account');
+    }
+    if (typeof workspaceId !== 'string' || workspaceId.trim() === '') throw new Error('Invalid workspace');
+    return backendJson(`${backendBase()}/api/settings/antigravity-accounts/${laneId.slice('antigravity-account-'.length)}/workspace`,
+      jsonInit('PUT', { workspaceId })).then(parseModelSettings);
+  });
+  ipcMain.handle('settings:antigravity-accounts:remove', (_event, laneId: unknown) => {
+    if (typeof laneId !== 'string' || !/^antigravity-account-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(laneId)) {
+      throw new Error('Invalid Antigravity account');
+    }
+    return backendJson(`${backendBase()}/api/settings/antigravity-accounts/${laneId.slice('antigravity-account-'.length)}`, { method: 'DELETE' }).then(parseModelSettings);
+  });
   ipcMain.handle('settings:api-keys:remove', (_event, alias: string) =>
     backendJson(`${backendBase()}/api/settings/api-keys/${encodeURIComponent(alias)}`, {
       method: 'DELETE',

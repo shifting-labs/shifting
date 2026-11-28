@@ -56,8 +56,8 @@ public final class SessionRefs
 
     private static String provider(AgentLaneId lane)
     {
-        if (lane.equals(AgentLaneId.ANTIGRAVITY_CLI)) {
-            return lane.value();
+        if (lane.usesAntigravity()) {
+            return AgentLaneId.ANTIGRAVITY_CLI.value();
         }
         return lane.usesClaude() ? "claude" : "codex";
     }

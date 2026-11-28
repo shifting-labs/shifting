@@ -29,7 +29,7 @@ public record RunningTask(String id, String workspaceId, String title, String re
 {
     public static String agent(AgentLaneId lane)
     {
-        if (lane.equals(AgentLaneId.ANTIGRAVITY_CLI)) {
+        if (lane.usesAntigravity()) {
             return "Antigravity";
         }
         return lane.usesClaude() ? "Claude" : lane.usesDeepSeekKey() ? "DeepSeek" : "Codex";

@@ -104,6 +104,27 @@ class TestModelSettingsService
     }
 
     @Test
+    void aRepositoryAntigravityAccountDiscoversModelsAndStaysInItsRepository()
+    {
+        AntigravityAccount account = service.addAntigravityAccount("Side", Optional.of("repository"));
+        when(lanes.require(account.laneId())).thenReturn(codexAgent);
+        when(lanes.label(account.laneId())).thenReturn("Antigravity · Side");
+        when(lanes.status(account.laneId())).thenReturn(new AgentProviderStatus(account.laneId(), Readiness.READY, Optional.of("1.5.10"), "Ready", AgentCapabilities.none()));
+        catalogs.checkNewLane(account.laneId());
+        service.selectAccount(account);
+        assertThat(service.get().providers()).noneMatch(provider -> provider.id().equals(account.laneId().value()));
+        assertThat(service.get(Optional.of("repository")).providers())
+                .anyMatch(provider -> provider.id().equals(account.laneId().value()) && provider.workspaceId().equals(Optional.of("repository")) && !provider.models().isEmpty());
+        assertThat(service.agentModel(AgentModelType.DEVELOPMENT, Optional.of("repository")).configId()).isEqualTo(account.laneId().value());
+        assertThat(service.agentModel(AgentModelType.REVIEW, Optional.of("repository")).configId()).isEqualTo(account.laneId().value());
+        assertThatThrownBy(() -> service.validateWorkspaceAccess(account.laneId().value(), Optional.of("other"))).hasMessageContaining("unavailable in this repository");
+
+        service.removeAntigravityAccount(account.id());
+        assertThat(service.get(Optional.of("repository")).providers()).noneMatch(provider -> provider.id().equals(account.laneId().value()));
+        assertThat(service.agentModel(AgentModelType.DEVELOPMENT, Optional.of("repository")).label()).isEqualTo("Antigravity account unavailable");
+    }
+
+    @Test
     void codexGatewayDiscoversModelsScopesSelectionsAndDeletesItsSecret()
     {
         CodexAccount account = service.addCodexGateway("Work", "https://llm.example.com/v1", "sk-gateway-secret", Optional.of("repository"));
@@ -111,7 +132,7 @@ class TestModelSettingsService
         when(lanes.label(account.laneId())).thenReturn("Codex · Work");
         when(lanes.status(account.laneId())).thenReturn(new AgentProviderStatus(account.laneId(), Readiness.READY, Optional.of("0.164.0"), "Configured", AgentCapabilities.none()));
         catalogs.checkNewLane(account.laneId());
-        service.selectCodexAccount(account);
+        service.selectAccount(account);
         assertThat(service.get().providers()).noneMatch(provider -> provider.id().equals(account.laneId().value()));
         assertThat(service.get(Optional.of("repository")).providers()).anyMatch(provider -> provider.id().equals(account.laneId().value()) && !provider.models().isEmpty());
         assertThat(service.agentModel(AgentModelType.DEVELOPMENT, Optional.of("repository")).configId()).isEqualTo(account.laneId().value());
@@ -612,9 +633,10 @@ class TestModelSettingsService
     private Settings settings(ModelApiKeyStore apiKeys, AppSettingsStore store, Clock clock)
     {
         CodexAccounts codexAccounts = new CodexAccounts(settingsStore, new ObjectMapper());
-        ModelCatalogs catalogs = new ModelCatalogs(lanes, apiKeys, codexAccounts, store, MAPPER, clock);
+        AntigravityAccounts antigravityAccounts = new AntigravityAccounts(settingsStore, new ObjectMapper());
+        ModelCatalogs catalogs = new ModelCatalogs(lanes, apiKeys, codexAccounts, antigravityAccounts, store, MAPPER, clock);
         ClaudeAccounts claudeAccounts = new ClaudeAccounts(settingsStore, new ObjectMapper());
-        return new Settings(catalogs, new ModelSettingsService(catalogs, lanes, apiKeys, claudeAccounts, codexAccounts, store, MAPPER, clock));
+        return new Settings(catalogs, new ModelSettingsService(catalogs, lanes, apiKeys, claudeAccounts, codexAccounts, antigravityAccounts, store, MAPPER, clock));
     }
 
     private record Settings(ModelCatalogs catalogs, ModelSettingsService service) {}

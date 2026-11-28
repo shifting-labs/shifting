@@ -123,8 +123,31 @@ public class SettingsController
         Optional<String> workspaceId = checkGateway(request);
         CodexAccount account = models.addCodexGateway(request.label(), request.gatewayUrl(), request.token(), workspaceId);
         catalogs.checkNewLane(account.laneId());
-        models.selectCodexAccount(account);
+        models.selectAccount(account);
         return models.get(workspaceId);
+    }
+
+    @PostMapping("/antigravity-accounts")
+    public ModelSettings addAntigravityAccount(@RequestBody AntigravityAccountRequest request)
+    {
+        checkText(request.label(), "account name");
+        Optional<String> workspaceId = requestedWorkspace(request.workspaceId());
+        return added(models.addAntigravityAccount(request.label(), workspaceId), workspaceId);
+    }
+
+    @PutMapping("/antigravity-accounts/{id}/workspace")
+    public ModelSettings restrictAntigravityAccount(@PathVariable String id, @RequestBody AccountWorkspaceRequest request)
+    {
+        requireWorkspace(request.workspaceId());
+        models.restrictAntigravityAccount(id, request.workspaceId());
+        return models.get(Optional.of(request.workspaceId()));
+    }
+
+    @DeleteMapping("/antigravity-accounts/{id}")
+    public ModelSettings removeAntigravityAccount(@PathVariable String id)
+    {
+        models.removeAntigravityAccount(id);
+        return models.get();
     }
 
     private Optional<String> checkAccount(AccountRequest request)
@@ -241,6 +264,8 @@ public class SettingsController
     public record AccountRequest(String label, String email, Optional<String> workspaceId) {}
 
     public record GatewayRequest(String label, String gatewayUrl, String token, Optional<String> workspaceId) {}
+
+    public record AntigravityAccountRequest(String label, Optional<String> workspaceId) {}
 
     public record AccountWorkspaceRequest(String workspaceId) {}
 }

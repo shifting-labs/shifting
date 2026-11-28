@@ -73,7 +73,7 @@ public abstract class CliAccounts<A extends CliAccount>
         return add(factory.create(UUID.randomUUID().toString(), label, Optional.empty(), Optional.of(requireNonNull(gatewayUrl, "gatewayUrl is null")), workspaceId));
     }
 
-    private synchronized A add(A account)
+    synchronized A add(A account)
     {
         List<A> existing = list();
         checkArgument(existing.stream().noneMatch(value -> value.label().equalsIgnoreCase(account.label())), "A %s account with that name already exists", provider);

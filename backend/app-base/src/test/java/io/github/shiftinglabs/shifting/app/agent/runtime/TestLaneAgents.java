@@ -29,6 +29,8 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentProviderStatus;
 import io.github.shiftinglabs.shifting.agent.spi.AgentProviderUnavailableException;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
+import io.github.shiftinglabs.shifting.app.service.settings.AntigravityAccount;
+import io.github.shiftinglabs.shifting.app.service.settings.AntigravityAccounts;
 import io.github.shiftinglabs.shifting.app.service.settings.ClaudeAccount;
 import io.github.shiftinglabs.shifting.app.service.settings.ClaudeAccounts;
 import io.github.shiftinglabs.shifting.app.service.settings.CodexAccount;
@@ -64,6 +66,7 @@ class TestLaneAgents
     private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
     private final ClaudeAccounts claudeAccounts = new ClaudeAccounts(settings, mapper);
     private final CodexAccounts codexAccounts = new CodexAccounts(settings, mapper);
+    private final AntigravityAccounts antigravityAccounts = new AntigravityAccounts(settings, mapper);
     private final ModelApiKeyStore keys = mock(ModelApiKeyStore.class);
     private AgentProperties properties;
     private LaneAgents agents;
@@ -109,18 +112,25 @@ class TestLaneAgents
         agents = agents(true);
         ClaudeAccount claude = claudeAccounts.add("Work", "work@example.com", Optional.empty());
         CodexAccount codex = codexAccounts.add("Personal", "me@example.com", Optional.empty());
+        AntigravityAccount antigravity = antigravityAccounts.add("Side", Optional.empty());
         assertThat(agents.require(claude.laneId())).isSameAs(agents.require(claude.laneId()));
         assertThat(agents.require(codex.laneId())).isNotNull();
+        assertThat(agents.require(antigravity.laneId())).isSameAs(agents.require(antigravity.laneId()));
         assertThat(agents.label(claude.laneId())).isEqualTo("Claude · Work");
         assertThat(agents.label(codex.laneId())).isEqualTo("Codex · Personal");
+        assertThat(agents.label(antigravity.laneId())).isEqualTo("Antigravity · Side");
 
         claudeAccounts.remove(claude.id());
         assertThatThrownBy(() -> agents.require(claude.laneId())).isInstanceOf(AgentUnavailableException.class).hasMessageContaining("removed");
         assertThatThrownBy(() -> agents.label(claude.laneId())).isInstanceOf(AgentUnavailableException.class).hasMessageContaining("removed");
+        antigravityAccounts.remove(antigravity.id());
+        assertThatThrownBy(() -> agents.require(antigravity.laneId())).isInstanceOf(AgentUnavailableException.class).hasMessageContaining("removed");
 
         LaneAgents disabled = agents(false);
         try {
             assertThatThrownBy(() -> disabled.require(codex.laneId())).isInstanceOf(AgentUnavailableException.class).hasMessageContaining("Codex is disabled");
+            AgentLaneId side = antigravityAccounts.add("Other", Optional.empty()).laneId();
+            assertThatThrownBy(() -> disabled.require(side)).isInstanceOf(AgentUnavailableException.class).hasMessageContaining("Antigravity is disabled");
             assertThat(disabled.statuses()).isEmpty();
         }
         finally {
@@ -137,6 +147,9 @@ class TestLaneAgents
         agents.checkWorkspaceAccess(claude.laneId(), Optional.of("repository"));
         assertThatThrownBy(() -> agents.checkWorkspaceAccess(claude.laneId(), Optional.of("other"))).isInstanceOf(AgentUnavailableException.class);
         assertThatThrownBy(() -> agents.checkWorkspaceAccess(codex.laneId(), Optional.empty())).isInstanceOf(AgentUnavailableException.class);
+        AntigravityAccount antigravity = antigravityAccounts.add("Side", Optional.of("repository"));
+        agents.checkWorkspaceAccess(antigravity.laneId(), Optional.of("repository"));
+        assertThatThrownBy(() -> agents.checkWorkspaceAccess(antigravity.laneId(), Optional.of("other"))).isInstanceOf(AgentUnavailableException.class);
     }
 
     @Test
@@ -282,6 +295,7 @@ class TestLaneAgents
 
     private LaneAgents agents(boolean enabled, CliLane... lanes)
     {
-        return new LaneAgents(ImmutableList.copyOf(lanes), claudeAccounts, codexAccounts, keys, properties, mock(AgentResourceService.class), mapper, enabled, enabled);
+        return new LaneAgents(ImmutableList.copyOf(lanes), claudeAccounts, codexAccounts, antigravityAccounts, keys, properties, mock(AgentResourceService.class), mapper,
+                enabled, enabled, enabled, "");
     }
 }

@@ -23,6 +23,7 @@ public record AgentLaneId(String value)
     public static final AgentLaneId ANTIGRAVITY_CLI = new AgentLaneId("antigravity");
     public static final String CODEX_ACCOUNT_PREFIX = "codex-account-";
     public static final String CLAUDE_ACCOUNT_PREFIX = "claude-account-";
+    public static final String ANTIGRAVITY_ACCOUNT_PREFIX = "antigravity-account-";
     public static final String DEEPSEEK_KEY_PREFIX = "deepseek-key-";
 
     public AgentLaneId
@@ -40,6 +41,11 @@ public record AgentLaneId(String value)
     public boolean usesClaude()
     {
         return equals(CLAUDE_CLI) || value.startsWith(CLAUDE_ACCOUNT_PREFIX);
+    }
+
+    public boolean usesAntigravity()
+    {
+        return equals(ANTIGRAVITY_CLI) || value.startsWith(ANTIGRAVITY_ACCOUNT_PREFIX);
     }
 
     /** Whether the lane runs on a saved DeepSeek API key. */

@@ -94,6 +94,7 @@ describe('models page', () => {
       onRemoveKey={vi.fn()}
       onAddCodexAccount={vi.fn()}
       onAddClaudeAccount={vi.fn()}
+      onAddAntigravityAccount={vi.fn()}
     />,
   );
 
@@ -152,6 +153,7 @@ describe('models page', () => {
     expect(markup).toContain('Add API key');
     expect(markup).toContain('Add Codex account');
     expect(markup).toContain('Add Claude account');
+    expect(markup).toContain('Add Antigravity account');
     expect(markup).not.toContain('setw-footnote');
   });
 });

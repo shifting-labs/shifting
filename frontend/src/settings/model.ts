@@ -47,6 +47,14 @@ export function isClaudeAccount(laneId: string): boolean {
   return laneId.startsWith('claude-account-');
 }
 
+export function isAntigravityAccount(laneId: string): boolean {
+  return laneId.startsWith('antigravity-account-');
+}
+
+export function isAntigravityLane(laneId: string): boolean {
+  return laneId === 'antigravity' || isAntigravityAccount(laneId);
+}
+
 /** How a CLI account authenticates: a browser sign-in email, or a gateway base URL and token. */
 export type CliAccountLogin = { email: string } | { gatewayUrl: string; token: string };
 
@@ -55,7 +63,8 @@ export function isClaudeLane(laneId: string): boolean {
 }
 
 export function laneLabel(laneId: string): string {
-  return isCodexAccount(laneId) ? 'Codex' : isClaudeAccount(laneId) ? 'Claude' : isDeepSeekKeyLane(laneId) ? 'DeepSeek' : LANE_LABELS[laneId] ?? laneId;
+  return isCodexAccount(laneId) ? 'Codex' : isClaudeAccount(laneId) ? 'Claude' : isAntigravityAccount(laneId) ? 'Antigravity'
+    : isDeepSeekKeyLane(laneId) ? 'DeepSeek' : LANE_LABELS[laneId] ?? laneId;
 }
 
 /**
@@ -139,7 +148,7 @@ export function providerRemedy(readiness: AgentProviderReadiness, laneId = INTER
   }
   switch (readiness) {
     case 'CLI_MISSING':
-      if (laneId === 'antigravity') {
+      if (isAntigravityLane(laneId)) {
         return { kind: 'install', title: 'Install Antigravity CLI', detail: 'Shifting runs the agy you install; it does not install one for you.', command: AGY_INSTALL_COMMAND };
       }
       return laneId === 'claude' || isClaudeAccount(laneId)

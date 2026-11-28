@@ -83,17 +83,20 @@ public class ModelCatalogs
     private final LaneAgents lanes;
     private final ModelApiKeyStore apiKeys;
     private final CodexAccounts codexAccounts;
+    private final AntigravityAccounts antigravityAccounts;
     private final AppSettingsStore settings;
     private final ObjectMapper mapper;
     private final Clock clock;
     private final AtomicReference<List<AgentProviderStatus>> providerStatuses = new AtomicReference<>(ImmutableList.of());
     private volatile Optional<Instant> checkedAt = Optional.empty();
 
-    public ModelCatalogs(LaneAgents lanes, ModelApiKeyStore apiKeys, CodexAccounts codexAccounts, AppSettingsStore settings, ObjectMapper mapper, Clock clock)
+    public ModelCatalogs(LaneAgents lanes, ModelApiKeyStore apiKeys, CodexAccounts codexAccounts, AntigravityAccounts antigravityAccounts, AppSettingsStore settings,
+            ObjectMapper mapper, Clock clock)
     {
         this.lanes = requireNonNull(lanes, "lanes is null");
         this.apiKeys = requireNonNull(apiKeys, "apiKeys is null");
         this.codexAccounts = requireNonNull(codexAccounts, "codexAccounts is null");
+        this.antigravityAccounts = requireNonNull(antigravityAccounts, "antigravityAccounts is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
@@ -165,7 +168,7 @@ public class ModelCatalogs
             status = new AgentProviderStatus(laneId, AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE, Optional.empty(), "Could not be checked. Try again.",
                     AgentCapabilities.none());
         }
-        if (laneId.value().startsWith(AgentLaneId.CODEX_ACCOUNT_PREFIX)) {
+        if (laneId.value().startsWith(AgentLaneId.CODEX_ACCOUNT_PREFIX) || laneId.value().startsWith(AgentLaneId.ANTIGRAVITY_ACCOUNT_PREFIX)) {
             refreshCatalogs(ImmutableList.of(status), false);
         }
         AgentProviderStatus checked = status;
@@ -238,6 +241,9 @@ public class ModelCatalogs
     Optional<Catalog> cliCatalog(String laneId)
     {
         if (laneId.startsWith(AgentLaneId.CODEX_ACCOUNT_PREFIX) && codexAccounts.find(laneId).isEmpty()) {
+            return Optional.empty();
+        }
+        if (laneId.startsWith(AgentLaneId.ANTIGRAVITY_ACCOUNT_PREFIX) && antigravityAccounts.find(laneId).isEmpty()) {
             return Optional.empty();
         }
         if (laneId.startsWith(AgentLaneId.CLAUDE_ACCOUNT_PREFIX)) {
