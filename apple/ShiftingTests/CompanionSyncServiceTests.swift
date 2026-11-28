@@ -256,6 +256,24 @@ struct CompanionSyncServiceTests {
     #expect(service.accountVerified && !service.isRefreshing)
   }
 
+  /// A pull request's review reads GitHub on the Mac first, in about two seconds; its answer comes by the link rather than by iCloud
+  /// many seconds later.
+  @Test func aReadTheMacAnswersInAFewSecondsStaysOnTheLink() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let service = f.service()
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    await service.refresh(store: store)
+    let channel = try f.linked(service)
+    channel.delay = .milliseconds(2500)
+    await service.load(.catalog, macID: f.mac.id, store: store)
+    #expect(channel.answered == 1 && service.reads.state(.catalog, macID: f.mac.id).data != nil)
+    #expect(await !f.cloud.writtenKinds.contains(.readInterest))
+    service.link.stop()
+  }
+
   @Test func aMacOnTheLinkIsOnlineWhateverItsLastCheckIn() async throws {
     let f = try SyncFixture()
     defer { f.clean() }
@@ -1165,6 +1183,8 @@ private final class AnsweringMac: LinkChannel {
   let mac: DeviceIdentity
   let certificate = LinkProtocol.certificateHash(Data("mac certificate".utf8))
   weak var link: CompanionLink?
+  /// How long the Mac takes to answer a read, as one that reads GitHub first.
+  var delay: Duration = .zero
   private(set) var answered = 0
   private var sent: [LinkMessage] = []
   private var frames = LinkFrames(limit: LinkProtocol.maximumFrameBytes)
@@ -1180,6 +1200,7 @@ private final class AnsweringMac: LinkChannel {
       guard case let .interest(signed) = message, let interest = try? ReadInterest.decode(signed.payload) else { continue }
       // After the phone starts waiting for it, as a real answer arrives.
       Task { @MainActor in
+        try await Task.sleep(for: delay)
         let now = Int64(Date.now.timeIntervalSince1970 * 1000)
         let data = try JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": now, "truncated": false, "workspaces": [],
                                                                "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": []])

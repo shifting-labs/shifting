@@ -569,10 +569,12 @@ final class CompanionSyncService {
     failures.note(error, during: during, linked: linked, shown: shown)
   }
 
-  /// The link's lane to a Mac while it has one: a frame and the request ID its answer carries, answered within two seconds.
-  private func lane(_ macID: UUID) -> (@MainActor (LinkMessage, UUID) async -> SignedPayload?)? {
+  /// The link's lane to a Mac while it has one: a frame and the request ID its answer carries, answered within two seconds, or six
+  /// for a read: a pull request's review first reads the pull request from GitHub on the Mac, in about two seconds, and the same
+  /// answer through iCloud takes 5 to 20.
+  private func lane(_ macID: UUID, wait: Duration = .seconds(2)) -> (@MainActor (LinkMessage, UUID) async -> SignedPayload?)? {
     guard link.linkedMacs.contains(macID) else { return nil }
-    return { [link] message, id in await link.exchange(message, to: macID, answer: id) }
+    return { [link] message, id in await link.exchange(message, to: macID, answer: id, timeout: wait) }
   }
 
   /// While the app is open, looks for each paired Mac on this network; the phone is unlocked then, so its key signs the hello.
@@ -639,7 +641,7 @@ final class CompanionSyncService {
       try checkGeneration(current)
       try Task.checkCancellation()
       try await checkSources(grant, store: store, generation: current, reusingRecent: true)
-      await reads.load(query, grant: grant, phone: phone, via: connection(), forceRefresh: forceRefresh, background: background, viaLink: lane(macID))
+      await reads.load(query, grant: grant, phone: phone, via: connection(), forceRefresh: forceRefresh, background: background, viaLink: lane(macID, wait: .seconds(6)))
       try Task.checkCancellation()
       try checkGeneration(current)
       store.apply(reads.state(query, macID: macID), query: query, macID: macID)
