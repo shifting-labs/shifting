@@ -366,7 +366,12 @@ public class CompanionHomeReader
             }
         }
         for (Card card : needs(now)) {
-            numbered(card.id().substring("needs:".length())).ifPresent(ref -> carded.add(AgendaRefs.pull(ref.repo(), ref.number())));
+            Optional<String> pull = numbered(card.id().substring("needs:".length())).map(ref -> AgendaRefs.pull(ref.repo(), ref.number()));
+            // A conflict's card offers only the pull request; its ask card already leads with Fix, so a second card would only repeat it.
+            if (card.options().isEmpty() && pull.filter(carded::contains).isPresent()) {
+                continue;
+            }
+            pull.ifPresent(carded::add);
             if (!hidden.contains(card.id())) {
                 keys.put(card.id(), card.id());
                 cards.add(card);

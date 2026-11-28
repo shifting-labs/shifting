@@ -582,6 +582,15 @@ class TestCompanionHomeReader
         assertThat(card.options()).extracting(Option::id).containsExactly("startTask", "tomorrow");
         assertThat(card.options().getFirst().label()).isEqualTo("Fix");
         assertThat(card.options().getFirst().act()).contains(new Fix(yours.ref()));
+
+        // The same pull request's conflict needs no card of its own beside it.
+        PullRequest conflicting = stored(41, false, "dirty");
+        when(pullService.listAttentionCandidates()).thenReturn(ImmutableList.of(conflicting));
+        when(credentials.cachedLogin()).thenReturn(Optional.of("sample-user"));
+        Workspace workspace = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(workspace.id()).thenReturn("workspace");
+        when(pullService.findWorkspace(conflicting.id())).thenReturn(Optional.of(workspace));
+        assertThat(reader.home().cards()).extracting(Card::id).containsExactly("pick:" + yours.ref());
     }
 
     @Test
