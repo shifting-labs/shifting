@@ -278,6 +278,19 @@ async function doorOpensTheDockWithoutAnAgent(): Promise<void> {
   }, { getModelSettings: none, refreshModelSettings: none });
 }
 
+async function doorOpensTheDockWithTheAssistantOff(): Promise<void> {
+  await withApp('#/home', async () => {
+    const door = () => document.querySelector<HTMLButtonElement>('.assistant-doors [data-door="mywork"]');
+    await until(() => door() !== null, 'Home shows its My work door');
+    assert(document.querySelector('.assistant-panel.is-docked') === null && document.querySelector('.assistant-home') === null,
+      'With the Assistant off Home has no composer and no dock until asked');
+    door()?.click();
+    await until(() => document.querySelector('.assistant-panel.is-docked :is(.dock-work, .dock-empty)') !== null, 'The door opens My work in the dock anyway');
+    assert(document.querySelector('.assistant-doors__panel') !== null, 'The open dock can be folded again');
+    assert(document.querySelector('.assistant-home') === null, 'The Assistant stays off: Home still has no composer');
+  }, { getSetupPreferences: async () => ({ step: 'COMPLETE', assistantEnabled: false }) });
+}
+
 async function myWorkPullReturnsToTheBoard(): Promise<void> {
   const pulls = Array.from({ length: 4 }, (_, index) => pr({
     id: 40 + index, repo: 'owner/repository', number: 40 + index, title: `Retain query context ${index + 1}`, author: 'alex',
@@ -418,6 +431,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['My work opens and starts tickets on top of Home', myWorkOverHome],
     ['My work pull requests return to the retained rows', myWorkPullReturnsToTheBoard],
     ['a Home door opens the dock without an agent', doorOpensTheDockWithoutAnAgent],
+    ['a Home door opens the dock with the Assistant off', doorOpensTheDockWithTheAssistantOff],
     ['Local Epic cards and task links retain the underlying layers', localWorkAndTasksOverEpic],
   ]);
   return results;

@@ -167,7 +167,8 @@ function AppContent() {
   const [assistantHasHistory, setAssistantHasHistory] = useState(false);
   const assistantEnabled = setup?.assistantEnabled === true;
   const assistantAvailable = assistantEnabled && availability.development;
-  const assistantAccessible = assistantAvailable || notices.length > 0 || assistantEnabled && (assistantHasHistory || assistantOpen || dockAsked);
+  // Home's doors open views, not the chat, so asking for one shows the dock with the Assistant off too.
+  const assistantAccessible = assistantAvailable || notices.length > 0 || dockAsked || assistantEnabled && (assistantHasHistory || assistantOpen);
   const browserTab = browser.tabs.find(tab => tab.id === browser.activeTabId) ?? null;
   const browserOpen = browserTab !== null;
   const browserAction = useCallback((action: Promise<void>) => {
