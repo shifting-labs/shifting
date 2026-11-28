@@ -26,8 +26,9 @@ struct MacBadge: Identifiable, Hashable {
   let lastContact: Date
 
   static let palette = [SH.color(0x1B7C83, 0x76C9C2), SH.color(0xBC4C00, 0xF3B17B), SH.color(0x8250DF, 0xC3A1F7)]
-  /// The presence mark is refreshed every five minutes; a little longer without one means the Mac is asleep or off.
-  static let awakeWindow: TimeInterval = 6 * 60
+  /// The Mac marks itself present at its first sync after five minutes, and an idle Mac syncs once a minute, so a mark can be six
+  /// minutes old when written and a minute older before this iPhone's next read; longer than that without one means it's asleep or off.
+  static let awakeWindow: TimeInterval = 8 * 60
 
   var color: Color {
     Self.palette[colorIndex % Self.palette.count]
@@ -108,7 +109,8 @@ final class Feed {
 
   lazy var macs: [MacBadge] = store.macs.enumerated().map { index, mac in
     MacBadge(id: mac.id, name: mac.name, icon: MacBadge.icon(model: store.macFacts[mac.id]?.model), colorIndex: index,
-             online: store.isPreview || now.timeIntervalSince(mac.lastContact) < MacBadge.awakeWindow,
+             // A Mac on the link is plainly there; while it is, this iPhone reads iCloud only every five minutes.
+             online: store.isPreview || sync.link.linkedMacs.contains(mac.id) || now.timeIntervalSince(mac.lastContact) < MacBadge.awakeWindow,
              needsUpdate: sync.macNeedsUpdate(mac.id), lastContact: mac.lastContact)
   }
 

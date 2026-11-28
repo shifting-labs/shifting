@@ -216,6 +216,27 @@ struct CompanionSyncServiceTests {
     #expect(channel.answered == 1)
   }
 
+  @Test func aMacOnTheLinkIsOnlineWhateverItsLastCheckIn() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let service = f.service()
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    await service.refresh(store: store)
+    let hourLater = Date.now.addingTimeInterval(3600)
+    #expect(Feed(store: store, sync: service, now: hourLater).macs.map(\.online) == [false])
+    let grant = try #require(service.paired.first).grant
+    let channel = AnsweringMac(mac: f.mac, link: service.link)
+    service.link.start(grants: [grant], phone: f.phone, browse: false)
+    service.link.attach(channel, to: f.mac.id)
+    service.link.opened(channel, to: f.mac.id, certificate: channel.certificate)
+    try channel.handshake(grant: grant)
+    #expect(Feed(store: store, sync: service, now: hourLater).macs.map(\.online) == [true])
+    service.link.stop()
+    #expect(Feed(store: store, sync: service, now: hourLater).macs.map(\.online) == [false])
+  }
+
   @Test func allMacsAreLinkedOnlyWhileEveryActiveMacIsOnTheLink() async throws {
     let f = try SyncFixture()
     defer { f.clean() }
