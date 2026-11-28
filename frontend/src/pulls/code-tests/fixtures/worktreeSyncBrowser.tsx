@@ -88,13 +88,13 @@ export async function runStartup(taskHost: boolean): Promise<string> {
     flushSync(() => root.render(<Harness />)); await settle();
     assert(checks === 0 && starts === 0, 'A hidden tab must not connect or start tools');
     flushSync(() => show(true)); await settle();
-    assert(Number(checks) === 1 && starts === 0 && host.textContent?.includes('Start IDE'), 'Opening a tab with no server must await confirmation');
-    for (const cost of ['memory and CPU', 'indexing takes time', 'disk space', 'does not start an AI agent or use model tokens']) {
+    assert(Number(checks) === 1 && starts === 0 && host.textContent?.includes('Tears of time'), 'Opening a tab with no server must await confirmation');
+    for (const cost of ['memory, CPU, and disk space', 'indexing takes a while', 'does not start an AI agent or use model tokens']) {
       assert(host.textContent?.includes(cost), `Disclose ${cost} before starting`);
     }
     flushSync(() => show(false)); await settle(); flushSync(() => show(true)); await settle();
     assert(starts === 0, 'Switching tabs must not authorize startup');
-    click('Start IDE'); await settle();
+    click('Tears of time'); await settle();
     assert(Number(starts) === 1 && host.textContent?.includes('Starting code tools'), 'The confirm button must start tools once');
     fail(new Error('Server failed')); await settle();
     assert(host.querySelector('[role="alert"]')?.textContent?.includes('Server failed'), 'Failed starts must expose the error');
@@ -128,18 +128,18 @@ export async function runStartup(taskHost: boolean): Promise<string> {
     }
     finally { entrance.remove(); focusChoice.remove(); }
     flushSync(() => show(false)); await settle(); flushSync(() => show(true)); await settle();
-    assert(Number(starts) === 2 && !host.textContent?.includes('Start IDE'), 'Tab switches must retain a successfully started editor');
+    assert(Number(starts) === 2 && !host.textContent?.includes('Tears of time'), 'Tab switches must retain a successfully started editor');
     readyId = null;
     event({ id: 'editor', unsaved: { files: [], drafts: 0 }, busy: false, closed: true }); await settle();
-    assert(Number(starts) === 2 && host.textContent?.includes('Start IDE'), 'An expired editor must require fresh confirmation');
+    assert(Number(starts) === 2 && host.textContent?.includes('Tears of time'), 'An expired editor must require fresh confirmation');
     readyId = 'editor';
     flushSync(() => show(false)); await settle(); flushSync(() => show(true)); await settle();
-    assert(Number(starts) === 2 && !host.textContent?.includes('Start IDE'), 'Returning to the tab must reuse a server that became ready elsewhere');
+    assert(Number(starts) === 2 && !host.textContent?.includes('Tears of time'), 'Returning to the tab must reuse a server that became ready elsewhere');
     const previousChecks = checks;
     flushSync(() => root.render(null));
     flushSync(() => root.render(<Harness />));
     flushSync(() => show(true)); await settle();
-    assert(Number(starts) === 2 && checks === previousChecks + 1 && !host.textContent?.includes('Start IDE'), 'A ready editor must resume without confirmation or startup');
+    assert(Number(starts) === 2 && checks === previousChecks + 1 && !host.textContent?.includes('Tears of time'), 'A ready editor must resume without confirmation or startup');
     suspendedId = 'editor'; readyId = null; nativeVisible = false; visibility(false); await settle();
     event({ id: 'editor', unsaved: { files: [], drafts: 0 }, busy: false, closed: true, suspended: true }); await settle();
     assert(Number(starts) === 2, 'Suspension must not restart code tools while the native window is hidden');

@@ -257,7 +257,7 @@ export default function IdeSurface(props: IdeSurfaceProps) {
       <IdeCostNotice />
       <div className="agr-empty__actions"><button type="button" className="agr-action is-primary" onClick={() => {
         setStartRequested(true); setNeedsStart(false);
-      }}>Start IDE</button></div>
+      }}>Tears of time</button></div>
     </div> : id === null && <div className="ct-tools-loading" role="status">
       <span aria-hidden="true"><LogoLoading size={56} /></span>
       <span>{startRequested ? 'Starting code tools…' : 'Checking code tools…'}</span>
