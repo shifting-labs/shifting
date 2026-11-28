@@ -273,7 +273,7 @@ export async function run() {
       try {
         await settle();
         assert(button('Break reminders', view.host).getAttribute('aria-checked') === 'true', 'Reminders start enabled');
-        assert(button('Break companion', view.host).textContent?.includes('Windows update'), 'Windows update is the default companion');
+        assert(button('Break companion', view.host).textContent?.includes('Chubby orange cat'), 'The orange cat is the default companion');
         assert(clock.count() === 1 && view.host.textContent?.includes('25:00 remaining'), 'Default reminders start a fresh focus timer');
         button('Break reminders', view.host).click(); await settle();
         assert(clock.count() === 0 && view.host.querySelector('dialog') === null, 'Disabled reminders create no timer or break');
@@ -281,7 +281,7 @@ export async function run() {
         button('Break time', view.host).click(); await settle(); button('1 min', element('[role="listbox"]', view.host)).click(); await settle();
         button('Break reminders', view.host).click(); await settle();
         const stored = parseFocusPreferences(JSON.parse(localStorage.getItem(FOCUS_PREFERENCES_KEY) ?? '{}'));
-        assert(stored.enabled && stored.workMinutes === 15 && stored.breakMinutes === 1 && stored.companion === 'windows-update', 'Settings persist selected times and the default companion');
+        assert(stored.enabled && stored.workMinutes === 15 && stored.breakMinutes === 1 && stored.companion === 'chubby-cat', 'Settings persist selected times and the default companion');
         clock.tick(30_000); await settle();
         assert(view.host.textContent?.includes('14:30 remaining'), 'Visible focus time counts down');
         button('Pause timer', view.host).click(); await settle(); clock.tick(30_000); await settle();

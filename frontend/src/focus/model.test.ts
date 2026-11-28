@@ -14,7 +14,7 @@
 import { describe, expect, it } from 'vitest';
 import { advanceClock, formatFocusTime, parseFocusPreferences, startClock, type FocusBreakPreferences } from './model';
 
-const preferences: FocusBreakPreferences = { enabled: true, workMinutes: 25, breakMinutes: 5, companion: 'windows-update' };
+const preferences: FocusBreakPreferences = { enabled: true, workMinutes: 25, breakMinutes: 5, companion: 'chubby-cat' };
 
 describe('focus breaks', () => {
   it('starts enabled, preserves disabled reminders, and rejects invalid saved times', () => {
@@ -24,7 +24,7 @@ describe('focus breaks', () => {
     expect(parseFocusPreferences({ enabled: true, workMinutes: 45, breakMinutes: 10 })).toEqual({ ...preferences, workMinutes: 45, breakMinutes: 10 });
   });
 
-  it('restores the selected companion and defaults missing or unknown choices to Windows update', () => {
+  it('restores the selected companion and defaults missing or unknown choices to the orange cat', () => {
     expect(parseFocusPreferences({ ...preferences, companion: 'windows-update' })).toEqual({ ...preferences, companion: 'windows-update' });
     expect(parseFocusPreferences({ ...preferences, companion: 'chubby-cat' })).toEqual({ ...preferences, companion: 'chubby-cat' });
     expect(parseFocusPreferences({ enabled: true, workMinutes: 25, breakMinutes: 5 })).toEqual(preferences);

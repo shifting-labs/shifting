@@ -1316,16 +1316,10 @@ needed.
 
 ## Take a companion break
 
-Break reminders are on by default, with **Windows update** as the default
+Break reminders are on by default, with **Chubby orange cat** as the default
 companion. Open **Settings → Personal → General → Focus breaks** to turn
 **Break reminders** off or change your **Break companion**.
 
-The Windows update companion fills Shifting with a blue Windows-style update
-screen, spinning dots, and a percentage that advances with your break. Reduced
-motion keeps the dots still. This is a playful animation: it does not install
-updates or restart your Mac.
-
-Choose **Chubby orange cat** in the same picker for an animal companion.
 The cat walks into Shifting first. When it reaches the
 center, it blocks interaction with your work while your current page stays
 visible behind it. The orange cat plays a smooth video: it lies down, rolls onto its
@@ -1333,6 +1327,11 @@ side, yawns, then sleeps with closed eyes and gentle breathing for the remainder
 When the break ends, the cat wakes up and walks offscreen. Reduced motion skips
 the walk and shows a still cat. If the cat video cannot play, the break uses
 its resting image.
+
+Choose **Windows update** in the same picker to fill Shifting with a blue
+Windows-style update screen, spinning dots, and a percentage that advances with
+your break. Reduced motion keeps the dots still. This is a playful animation:
+it does not install updates or restart your Mac.
 
 Choose your focus and break times; the default is 25 minutes of focus followed
 by a 5-minute break. The break fills only the Shifting window, and your agents
