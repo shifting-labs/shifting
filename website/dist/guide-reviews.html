@@ -67,22 +67,29 @@
           </header>
           <section id="pull-requests">
             <h2>Review a pull request</h2>
+            <p>
+              Icons in the PR’s bar switch between <strong>Pull
+              request</strong>, <strong>Changes</strong>,
+              <strong>Summary</strong>, and <strong>Tears of time</strong>.
+            </p>
             <ol>
               <li>
                 Open <strong>Pull requests</strong> and filter, or search by
-                title, <code>#number</code>, or <code>@author</code>.
+                title, <code>#number</code>, or <code>@author</code>. The bell
+                on a row (<strong>Monitor PR</strong>) follows its updates.
               </li>
               <li>
-                Read checks and activity in <strong>PR</strong>. Inspect files
-                in <strong>WorkBench → Changes</strong>.
+                Read activity in the <strong>Pull request</strong> view.
+                Inspect files in <strong>Changes</strong>.
               </li>
               <li>
                 Select diff lines, choose <strong>Add to review</strong>, then
-                <strong>Submit review</strong>.
+                <strong>Submit review</strong> in the Changes toolbar.
               </li>
               <li>
-                Merge from the header when checks allow. <strong>Monitor
-                PR</strong> follows updates.
+                Merge from the box at the end of the activity. It shows checks
+                and conflicts; <strong>Fix conflicts</strong> asks the
+                developer agent to resolve them.
               </li>
             </ol>
             <p>
@@ -94,9 +101,9 @@
           <section id="explore-locally">
             <h2>Explore code and tests</h2>
             <p>
-              For a watched PR, open <strong>WorkBench → Tears of time → Create
-              worktree to explore</strong>. It opens a local editor and starts
-              no agent.
+              For a watched PR, open <strong>Tears of time</strong> and choose
+              <strong>Create worktree to explore</strong>. It opens a local
+              editor and starts no agent.
             </p>
             <ul>
               <li>
@@ -104,13 +111,19 @@
                 everywhere; <strong>⌘F</strong> searches the file.
               </li>
               <li>
-                A test’s play button runs or debugs it.
+                A test’s play button runs it; <strong>Run</strong> shows the
+                results.
               </li>
             </ul>
             <p>
-              On any PR, <strong>Development</strong> opens or creates its
-              agent task. On someone else’s PR, Shifting asks first. The agent
-              works on its own local branch and pushes nothing unless you ask.
+              In the <strong>Pull request</strong> view,
+              <strong>Development</strong> opens or creates the PR’s agent
+              task. On someone else’s PR,
+              Shifting asks first. The agent works on its own local branch and
+              pushes nothing unless you ask. <strong>Review</strong> opens or
+              starts a review task. Once a task exists,
+              <strong>Developer</strong> or <strong>Reviewer</strong> in the
+              bar opens it over the page.
             </p>
           </section>
           <section id="private-review">
@@ -120,10 +133,11 @@
             </p>
             <ol>
               <li>
-                Choose <strong>WorkBench → Summary → Start review</strong>, or
+                Choose <strong>Summary → Start review</strong>, or
                 <strong>Review changes</strong> in a task. To review only some
-                commits, pick them in <strong>Commits</strong> first.
-                <strong>Review again</strong> later covers the whole pull request.
+                commits, pick them in <strong>Commits</strong> and choose
+                <strong>Save</strong> first. <strong>Review again</strong>
+                later covers the whole pull request.
               </li>
               <li>
                 Read <strong>What changed</strong> and the findings. Each finding
@@ -134,10 +148,12 @@
                 <strong>Ask reviewer</strong> opens a private discussion.
               </li>
               <li>
-                <strong>Add to my review</strong> turns a finding into a comment
-                you publish with <strong>Submit review</strong>. <strong>Request
+                A completed pull request review adds its eligible inline
+                findings to your pending review; <strong>Add to my
+                review</strong> adds one it left out. <strong>Submit
+                review</strong> previews and publishes them. <strong>Request
                 fix → Send to developer</strong> asks the development agent to
-                fix it instead.
+                fix a finding instead.
               </li>
               <li>
                 <strong>Review latest</strong> checks new commits.

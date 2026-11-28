@@ -35,7 +35,7 @@ release notes.
 2. Follow the setup guide to connect GitHub or GitLab and, if you like, an agent.
 3. For GitHub, choose **Home → Repos you watch → + Watch** and pick a repository.
    For GitLab, follow [Set up a GitLab workspace](#set-up-a-gitlab-workspace).
-4. In a GitHub workspace, open **Pull requests**, select a PR, and inspect **Changes**.
+4. Open **Pull requests**, select a PR, and choose **Changes** in its top bar.
 
 ### Update Shifting
 
@@ -47,7 +47,7 @@ including work started during the download. Interrupted work is not automaticall
 resumed by the updater.
 
 If downloading or verification fails, the current app keeps running and the
-button offers **Retry**. When you are up to date, the update button is hidden.
+button offers **Retry v…**. When you are up to date, the update button is hidden.
 If your app has no update button, install the latest release by hand once; it
 updates itself from then on. In-app updates are available in signed macOS downloads.
 
@@ -61,8 +61,8 @@ updates itself from then on. In-app updates are available in signed macOS downlo
    pick the Development model. Review follows it unless you change it.
 3. **Automation:** choose how far new tasks go, from a local commit to a merged
    PR. New installations start at **Auto-Commit**.
-4. **Features:** turn on Today or the Assistant if you want them. Both use your
-   Development model allowance.
+4. **Features:** turn on the Assistant if you want it. It uses your Development
+   model allowance. Today is always on.
 
 You can skip the agent and still review pull requests on GitHub or GitLab. To revisit setup,
 choose **Settings → General → Setup guide → Open setup**.
@@ -106,14 +106,32 @@ editor. **⌘** means Command, **⌥** Option, **⇧** Shift, and **⌃** Contro
 
 ## Home and workspaces
 
-Home shows your work, what others ask of you, and activity from people you
-follow. A workspace holds a repository’s tasks, PRs, work items, commits, and
-memory.
+Home puts what waits on you first. **Up front**, the window at the top, has
+three tabs: **Decide**, **Today**, and **Finished**. Under it are a row with
+**My work**, **Running** while tasks run, **Lately**, and **Growth**, and, with
+the Assistant on, its message box and your running tasks. **Needs attention**,
+**Repos you watch**, and **Circles** follow. A workspace holds a repository’s
+tasks, PRs, work items, commits, and memory.
 
+- **Decide** shows what waits on you, one card at a time: people first, then
+  the agents' cards, then your own pull requests, then **FYI** lines that ask
+  nothing and send no alert. Each card says what is new and why it needs you;
+  on a review request, **Review** or **Re-review** starts Shifting's review.
+  Every step waits five seconds with **Undo** before it runs. **Hold** brings
+  an item back tomorrow, after the next push, once checks pass, or after your
+  current calendar event; **Got it** clears an ask until someone writes again.
+- On your own pull request, Decide offers its next step, such as **Rerun
+  checks**, **Fix**, which hands the work to the pull request's task, **Merge**,
+  or **Mark ready**. A step that brings you no gain carries a **Chore** mark;
+  hover it to see how it can leave your hands. A person's question can come
+  with a drafted reply to edit, then **Send reply**.
+- **Today** suggests what to work on; see
+  [Plan the day with Today](#plan-the-day-with-today). **Finished** lists what
+  you handled today and decided in the last 24 hours.
 - **My work** sorts your issues, tickets, tasks, and PRs into **In progress**,
-  **In review**, **Needs you**, and **Ready to merge**. Home shows it as one
-  line of those lanes; click the line, or a lane, to open the board in the
-  Assistant. A task waiting for your approval or answer counts under the
+  **In review**, **Needs you**, and **Ready to merge**. Its button shows the
+  lanes as dots with a count; click it to open the board in the Assistant's
+  panel. A task waiting for your approval or answer counts under the
   Assistant's **Decision** and keeps its lane here with a mark that opens it.
   Incoming comments and
   review feedback on your open, non-draft PRs move them to **Needs you** until
@@ -128,17 +146,18 @@ memory.
   wait in **In review**.
   **All my work** lists everything, including finished work.
 - **Needs attention** shows review requests, re-reviews, and mentions, five at
-  a time. What came since you last looked is on top with a dot; **Show more**
-  lists the rest. A new review request or mention also shows a macOS
+  a time. What came since you last looked is on top with a dot; **more**
+  shows the next ones. A new review request or mention also shows a macOS
   notification. **Snooze** hides one until the time you pick.
-- **Approved by me** shows up to five open PRs you approved. A new review
-  request brings one back for review.
+- **Approved by me**, one line under it, counts the open PRs you approved that
+  wait to merge; **Show all** lists them. A new review request brings one back
+  for review.
 - Add a workspace as a **Direct clone** or **Personal fork**. **Unwatch** keeps
   local history; **Delete local data** removes it.
 
 ### Set up a GitLab workspace
 
-In **Workspaces → Watch repository**, choose **GitLab**. Select a saved account,
+In **Workspaces → New workspace**, choose **GitLab**. Select a saved account,
 or use **Browser sign-in**. Shifting automatically detects an existing GitLab CLI
 installation. Choose **Sign in with GitLab** when it is ready, or **Install and
 sign in** to set it up first. Use your normal email or SSO login in the browser.
@@ -172,8 +191,8 @@ is unavailable; a successful sign-in alone does not confirm project access.
 The first connected GitLab account is selected automatically. Type a project
 name or full path, such as `group/subgroup/project`, to search, then choose
 **Watch** on the project. Shifting creates a direct HTTPS clone using that account.
-**Sync workspace** fetches updates; **Choose GitLab account** switches accounts on the
-same server. Accounts can also be connected or disconnected in **Settings →
+The workspace's **Account** settings switch it to another account on the same
+server. Accounts can also be connected or disconnected in **Settings →
 Integrations → GitLab**.
 
 When a project or merge request cannot load, the error identifies the failed
@@ -201,56 +220,46 @@ work too; their Epics don't show child items.
 
 GitLab supports a different set of review operations. Request-changes reviews,
 multi-line review comments, merge trains and remote epic-child synchronization
-are not yet integrated. CI repair follows the merge request's head pipeline. The app reports
+aren't available. CI repair follows the merge request's head pipeline. The app reports
 unsupported remote actions explicitly. Project settings control GitLab merge
-methods. Use **Open in GitLab** for unsupported operations.
+methods. Do unsupported operations on the GitLab website.
 
 ### Plan the day with Today
 
-Today, in the Assistant, lists the few things worth doing first, each with one
-reason. Fixed rules pick them from what Shifting already stores, so making the
-list uses no model. It never writes to GitHub or starts work on its own.
+**Today**, in Home's Up front window, lists the few things worth doing first,
+each with one reason. Fixed rules pick them from what Shifting already stores,
+so making the list uses no model. It never writes to GitHub or starts work on
+its own. What people ask of you and your own pull requests' next steps wait in
+**Decide** instead.
 
-- **Asked** comes first: a review, a mention or a question waiting on you. Then
-  **Unfinished**: your own work one step from done. Then **Focus**: open pull
+- **Asked of you** comes first: an issue or Jira ticket assigned to you. Then
+  **Unfinished**: the next ready item of an Epic. Then **Your focus**: open pull
   requests, and open issues nobody has taken, in the areas you work in most.
 - At most one **Explore** pick a day: a small change near your work, by someone
   whose changes you often review, in an area you left, or in an area the day's
   summary suggests. Two ignored ones rest that area for 14 days. The summary
   leans toward areas like the ones you came back to after exploring, and away
   from ones you left or asked less of.
-- Up to five picks, fewer on a busy calendar day, and only asks on a day off.
-- A pick's title, its number and its button open the item; **Start** starts
-  suggested work with your saved automation, and **Rerun checks** reruns failed
-  checks when you have write access. On a pull request in a watched repository,
-  **Review** and **Re-review** start Shifting's review of it, and **Open PR**
-  opens it. While a review or another task works on a pick, the card turns
-  yellow and says what runs; during a review, its button opens it. On Home,
-  that pick steps behind the next one while the work runs and leads again
-  once it ends, its button opening the finished review. A pick's
-  tile spins while its checks, CI Autofix or a task work on it, and a paused
-  CI Autofix says what it waits for. A review pick finishes once you submit a
-  review on GitHub; on Home, **Done** finishes a pick yourself, such as a
-  review you read and chose not to post. **Tomorrow** sets a pick aside; **Less
-  like this** shows fewer like it. **Got it** clears an ask with no reward and
-  no penalty, until something newer happens on it.
-- Shifting reads what is new on a pick and says what is happening and why it
-  needs you, instead of only who mentioned you: the newest comments, a review
-  request (what the change does and how big it is), commits after your review
-  (which of your comments they address), and an assigned issue (what it asks
-  for). Your own pull requests show what their unanswered comments say. One that
-  asks nothing, such as a thank-you or a mention that only refers to your
-  earlier work, is an **FYI** line after the picks, and its alert is not sent.
-- A step on your own pull request that brings you no gain, such as failing
-  checks, a conflict, marking a draft ready or merging, carries a **Chore** mark.
-  Hover it to see how the step can leave your hands, such as **Fix** sending a
-  conflict to the pull request's task.
-- A pick never moves. When one finishes, **Up next** suggests what fits after it.
-  Finishing a pick counts toward its area, and opening one counts a little.
-- **How picks are chosen** explains the rules, and **Points** lists what each
-  fact adds; a pick shows from 30 points. Pin or mute an area there, take back
-  a "less like this", or turn off picks that follow your areas. It also lists
-  areas resting from Explore picks after two there were left unfinished;
+- Up to five picks, fewer on a busy calendar day, and only **Asked of you**
+  picks on a day off.
+- One pick shows as a card, with the next two as lines; click a line to bring
+  it up. The card says why it is here and what is new on it. Its button takes
+  the step: **Start** starts suggested work with your saved automation, and on
+  a pull request in a watched repository, **Review** starts Shifting's review
+  of it. Each step waits five seconds with **Undo**. While a
+  review or another task works on a pick, the card says what runs, and the
+  pick steps behind the next one until the work ends; its button then opens
+  the finished review.
+- A review pick finishes once you submit a review on GitHub; **Done** finishes
+  a pick yourself, such as a review you read and chose not to post.
+  **Tomorrow** sets a pick aside; **Less like this** shows fewer like it.
+- The list never reorders. When a pick finishes, **Up next** suggests what fits
+  after it. Finishing a pick counts toward its area, and opening one counts a
+  little.
+- **Why these** opens **How picks are chosen**: the rules, and **Points** with
+  what each fact adds; a pick shows from 30 points. Pin or mute an area there,
+  take back a "less like this", or turn off **Personalized picks**. It also
+  lists areas resting from Explore picks after two there were left unfinished;
   **Reset** clears them.
 - An area is a folder your changes touch. A pull request whose changes you
   never opened goes by a label that names one of those folders, or by a title
@@ -261,7 +270,8 @@ list uses no model. It never writes to GitHub or starts work on its own.
 
 ### Lately, Growth and recaps
 
-- **Lately**, under the picks, sums up your last 14 days: a short summary, your
+- **Lately**, from Home's row, opens on **This week**, or **Last week** on a
+  week's first look. Then it sums up your last 14 days: a short summary, your
   areas with their share, trend and level, and what waits on you. While you
   are new it starts from your first action, with **First steps** under it.
 - Finished work counts as effort from 1 to 14: its size, review rounds, days
@@ -271,16 +281,16 @@ list uses no model. It never writes to GitHub or starts work on its own.
 - Letting a waiting agent go on, by allowing what it asked or answering its
   question, counts as **Unblocked**. Your first step in an area new to you
   counts as **Learned**. Each is effort 1.
-- **Growth**, from its door on Home or Lately's header, shows each area's
+- **Growth**, from Home's row or Lately's header, shows each area's
   effort week by week. An area is Contributor at 10, Regular at 40, and Go-to
   at 120 once three or more people asked you for reviews there in 90 days.
   Medals mark firsts and levels, and each names the pull request, issue or
   task that earned it. Open a medal to see every one it counts, and choose a
   row to open that item.
-- When the day's picks are done, or at your usual end of day, the day's recap
-  lists what you finished. On a week's first day the look-back shows last week
-  and ends with **Step up**: a change one size larger than your usual work in
-  an area where you are Regular or Go-to.
+- When the day's picks are done, or at your usual end of day, **Your day**
+  lists what you finished. On a week's first day, the Assistant's **All** view
+  also offers **Step up**: a change one size larger than your usual work in an
+  area where you are Regular or Go-to.
 - Once a day, after your hardest finish of card size, the Assistant drafts a
   one-sentence lesson from its review discussion. It shows on that finish's
   card, then in the day's recap. **Keep** saves it as a memory your agents
@@ -315,7 +325,7 @@ progress, and what is next. The report opens beside the week. Change anything
 in **Edit**; your changes save as you type. **Copy as Markdown** copies what you
 see, and nothing is sent anywhere. **Write again** drafts it fresh, and asks
 first when you changed it. Each week keeps its report: **Report** opens it
-again, and Month marks the weeks that have one. Home's week card has the same
+again, and Month marks the weeks that have one. Lately's week card has the same
 **Write report** button.
 
 <a id="assistant"></a>
@@ -326,67 +336,71 @@ Bring your day and waiting tasks into one conversation. Turn on **Enable
 Assistant** in **Settings → Agents → Features**; each message uses your model
 allowance.
 
-1. Press **⌘J**, or type in the composer on Home, and ask what
-   needs you, about the item on screen, or what you did in an area over the
-   last 90 days.
-2. The pills under the composer open one view each: **All**, **Decision**,
+1. Away from Home, press **⌘J** to open the Assistant over the page, or
+   **⌥Space** from another app, which brings Shifting to the front with it
+   open. Ask what needs you, about the item on screen, or what you did in an
+   area over the last 90 days. The item on screen goes along as **On screen**;
+   click its **×** to leave it out.
+2. The pills under the message box open one view each: **All**, **Decision**,
    **Running**, **Results**, **Today**, and **My work**. Click the open pill
-   again to go back to the conversation. Decision holds everything that waits
-   on you: answer approvals and questions right on its cards, post or dismiss
-   a review's findings, or take a result's one step left, such as **Merge**.
-   A failed turn shows there too, with why. A finished task with a pull
-   request shows where it stands, such as a draft PR or failing checks, and
-   **Review** opens it. **Results** keeps finished work that needs nothing
-   from you. A result you open leaves its view.
-3. Ask it to find work or open a page, such as a repository's Tasks. A page
-   with a message box, such as a task, opens with the cursor in it. Pull
-   request cards can **Approve**, **Merge**, **Comment**, and, on your own PRs,
-   **Close**. Each click leaves a receipt.
-4. Ask it for today's agenda. It reads the one on Home, or makes it when you
-   ask, as **Make again** does.
-5. Ask for a new Epic issue. Nothing is created until you click **Create
-   issue**.
-6. Tell it a standing choice once, such as "always rebase instead of merging
-   main". It offers it as a preference: reword it if you like, then click
-   **Save preference**. Preferences are Global skills in **Settings → Agents →
-   Skills**: every task starts with them, and the Assistant follows them when
-   it answers you and when it decides a card for you.
-7. Start a new topic with **New conversation** or **⌘N**. After 15 minutes
-   away, ⌘J opens on a new one. Go back to an earlier one from the clock
-   button to keep going.
-8. Keep typing while it answers: messages in the same conversation wait in
-   order. Tasks and result reviews run in the background, so you can keep
-   chatting with the same Assistant. **Stop this reply** stops only its current
-   reply and its waiting messages; **Stop work…** on a task asks before stopping that task’s current turn.
+   again to go back to the conversation. **Decision** holds what waits on you:
+   answer approvals and questions on their cards, act on a review's findings,
+   or take a result's last step, such as **Merge**. A failed turn waits there
+   too, with why. **Results** keeps finished work that needs nothing from you.
+   A result you open leaves its view.
+3. Start a new topic with **New conversation** or **⌘N**. After 15 minutes
+   away, ⌘J opens on a new one; the clock button goes back to an earlier one.
+   Keep typing while it answers: your messages wait in order, and tasks and
+   result reviews run in the background. **Stop this reply** stops the reply
+   and the messages waiting behind it.
 
-The card’s label tells you what happens next:
+On Home, the Assistant sits beside the page, and you write in Home's own
+message box. Each message opens its conversation in a window over Home; with
+**Async** on, it runs in the background instead. **My work**, **Running**,
+**Lately**, and **Growth** under the box pick the panel's view, the pin keeps
+it there, and ⌘J folds or unfolds the panel. The panel's **Assistant** tab
+lists what it did for you this week. Running tasks show as pills under the
+box; click one for its details. What waits on you is in **Decide**, in Home's
+[Up front](#workspaces) window, one card at a time, and each action there waits
+five seconds with **Undo**. A card's **Ask about this…** moves the message box
+into it.
 
-- **Approval required** — allow or deny a specific action with the task’s buttons.
-- **Answer needed** — answer a question before the work can continue.
-- **Proposal** — review a suggestion before adopting it or creating anything.
-- **Result ready** — the result is available; open it when useful. A finished turn alone does not prove the whole goal is complete.
-- **Completed** — the work’s completion condition has been verified.
-- **Needs attention** — inspect a blocker, failure, or uncertain outcome.
-- **Progress** — work is continuing; open it for details or stop its current turn.
+You can also ask it to:
 
-Reports keep their findings and evidence in the conversation after a notice is
-cleared. A permission receipt says **Allowed**, **Denied**, or **Answered**;
-it does not mean the work is completed. Each work card updates in place. **Activity**
-keeps earlier reports, evidence, rule receipts, and why the result stayed quiet or
-needed attention. **Ask about this** opens a private, read-only discussion of the
-saved result; it does not restart the task. Choose **Rules** in the composer to inspect
-and activate your rules, or type **@rules** to have the Assistant suggest new ones.
+- Find work or open a page, such as a repository's **Tasks**. A page with a
+  message box opens with the cursor in it.
+- List pull requests. Their cards can **Approve**, **Merge**, **Comment**, and,
+  on your own PRs, **Close**; approving, merging, or closing leaves a receipt.
+- Go over today's picks, as Today shows them.
+- Draft a new Epic issue. Nothing is created until you click **Create issue**.
+- Keep a standing choice, such as "always rebase instead of merging main".
+  Reword it if you like, then click **Save preference**. It becomes a Global
+  skill in **Settings → Agents → Skills**: every task starts with it, and the
+  Assistant follows it when it answers you and when it decides a card for you.
+
+Each card leads with a badge for what it needs: **Question** or **Approval** to
+answer, a step such as **Merge**, **Review**, or **Fix CI**, **Looks stuck** or
+**Failed** to look at, or **Result** when it needs nothing. Its buttons take
+that step, and **Dismiss** hides it without acting. **Ask** on a result opens
+a private, read-only discussion of it; it does not restart the task.
+
+A permission receipt says **Allowed**, **Denied**, or **Answered**; it does not
+mean the work is done. Each work card updates in place, and its findings and
+evidence stay in the conversation after its notice is cleared. Choose
+**Rules** in the message box to inspect and activate your rules, or type
+**@rules** to have the Assistant suggest new ones.
 
 A finished task reaches you only when it matters:
 
 - **Work delivered** — it opened or updated a pull request, or a review reached
   its verdict. You get one alert; the card leads with what was delivered.
-- **Answer needed** — it asked you something, or the Assistant read the finish
-  and found something only you can do, such as a choice or a go-ahead. The card
+- **Question** — it asked you something, or the Assistant read the finish and
+  found something only you can do, such as a choice or a go-ahead. The card
   says why it stopped. The Assistant reads the pull request's state itself, so
   a finish that only leaves a check, or an update that didn't publish while the
   pull request waits on reviewers, stays quiet.
-- Anything else stays quiet and moves to **Done today**.
+- Anything else stays quiet and moves to **Done today**. To hear about every
+  finish, turn off **Quiet finishes** in **Settings → Agents → Rules**.
 
 Each card that reaches you suggests up to three messages to send the task next,
 the recommended one first; click one, or write your own.
@@ -397,43 +411,39 @@ branch or closing its PR, **Let Shifting push it** or **Let Shifting close it**
 sends the task those words, and it does the step itself. The same button answers
 a task that stops to ask whether Shifting should push its branch or close its PR.
 
-When an active rule finishes a private PR review, the Assistant reads its saved
-findings in the background and decides whether you need an interruption.
-The **Result ready** card includes a short summary, the rule that started it,
-and **Read full review**. Routine results stay visible without a popup, native
-notification, unread dot, or Dock badge. A serious issue or notification requested
-by your rule can alert you. While the summary is being prepared, a quiet Progress
-card keeps the saved review accessible. Approval requests, questions, and failures
-appear immediately. If the Assistant is disabled or cannot assess the result,
-the card still links to the full review.
+When an active rule finishes a private PR review, the Assistant reads its
+findings in the background and decides whether you need an interruption. The
+card names the rule that started it and opens the full review. Routine results
+stay visible without a popup, native notification, unread dot, or Dock badge. A
+serious issue or notification requested by your rule can alert you. Approval
+requests, questions, and failures appear immediately. If the Assistant is off
+or cannot assess the result, the card still opens the full review.
 
-Messages waiting in a chat survive an app restart. A reply that had already started
-is marked interrupted instead of repeating an action with an uncertain outcome.
-Independent tasks, result reviews, and private result discussions can run while
-you keep using the Assistant. For a directly requested development task, the
-Assistant may make one additional local verification or repair attempt within the
-original request. It respects Stop, newer input, existing permissions, and delivery
+Messages waiting in a conversation survive an app restart. A reply that had
+already started is marked interrupted instead of repeating an action with an
+uncertain outcome. For a directly requested development task, the Assistant may
+make one additional local verification or repair attempt within the original
+request. It respects Stop, newer input, existing permissions, and delivery
 checks; unresolved questions and uncertain external actions remain visible.
 
-**⇧⌘J** opens the task that has waited longest on your decision. The Dock counts
-items that need attention. Those items, and delivered work, can show as macOS
-notifications; an alert's **Reply** opens the question's card. An
-approval or question waits five minutes for your answer: its card shows the
-time left, and its alert comes back once in the last minute. With no answer by
-then, the turn stops and Decision shows **No answer within 5 minutes**.
-When CI Autofix pauses for your input, its development task shows the question.
-Reply there with a message that includes **@ci**.
-Memory's spec checks and learning runs don't alert: one that asks stops after
-five minutes, or sooner with **Stop**.
+**⇧⌘J** opens the task that has waited longest on your decision, then the next
+one on each press. The Dock counts items that need you. Those items, and
+delivered work, can show as macOS notifications; an alert's **Answer** or
+**Reply** opens its card in Home's **Decide**. An approval or question waits
+five minutes for your answer: its card shows the time left, and its alert
+comes back once in the last minute. With no answer by then, the turn stops and
+its card says **No answer within 5 minutes**. When CI Autofix pauses for your
+input, its development task shows the question. Reply there with a message that
+includes **@ci**. Memory's spec checks and learning runs don't alert: one that
+asks stops after five minutes, or sooner with **Stop**.
 
 A running task that goes quiet for 10 minutes, with no command running and
 nothing waiting on you, or whose command runs far longer than that program
-usually takes, moves to **Decision** as **Looks stuck**, with why. Open it or
-choose **Stop work…**; nothing is stopped for you.
+usually takes, waits on you as **Looks stuck**, with why. Open it or choose
+**Stop work…**; nothing is stopped for you.
 
-**⌥Space** opens the Assistant from any app: Shifting comes to the front with
-it open, as **⌘J** opens it there. If another app, such as Claude, already uses
-⌥Space, quit it or change its shortcut, then restart Shifting.
+If another app, such as Claude, already uses ⌥Space, quit it or change its
+shortcut, then restart Shifting.
 
 <a id="assistant-actions"></a>
 
@@ -480,7 +490,7 @@ up to three recent cards like it in the same repository where you chose
 differently or chose **Wrong**. Your messages in the task still come first.
 Turn Decide for me off to answer every card yourself.
 
-Ask what reviewers said, such as "what did sam-r ask for on #58?", and it reads
+Ask what reviewers said, such as "what did sam ask for on #58?", and it reads
 the reviews, the inline comments with their replies, and the comments Shifting
 holds for that pull request, newest first. It never waits on the host: when that
 copy is older than the latest activity, it says when the copy is from and reads
@@ -550,7 +560,7 @@ to the task’s agent.
 A task it starts or sends your words to reports back into the same
 conversation: each unresolved approval or question, with its buttons, then its
 result or why it stopped. The Assistant can review results in the background;
-these reviews use your model allowance. **Reply to the task** under its latest
+these reviews use your model allowance. **Continue this work** on its latest
 report sends your words straight to that task.
 
 <a id="dictation"></a>
@@ -599,8 +609,11 @@ download that translation. Hover the finished words to see what you said.
 
 ## Review a pull request
 
+Icons in the PR's bar switch between **Pull request**, **Changes**,
+**Summary**, and **Tears of time**.
+
 1. Open **Pull requests** and filter, or search by title, `#number`, or
-   `@author`.
+   `@author`. The bell on a row (**Monitor PR**) follows its updates.
 2. Read activity in the **Pull request** view. Inspect files in **Changes**.
 3. Select diff lines, choose **Add to review**, then **Submit review** in the
    Changes toolbar.
@@ -609,10 +622,10 @@ download that translation. Hover the finished words to see what you said.
    conflicting files, and offers one action. With a merge queue, **Merge when
    ready** adds the PR to the queue and **Remove** takes it out. Without one,
    **Merge when ready** turns on auto-merge while checks run (**Cancel** turns
-   it off), and **Merge** asks once before merging. **Monitor PR** follows
-   updates. When the branch conflicts with its base, **Fix conflicts** asks the
-   developer agent to rebase it and resolve them. Without a developer task, pick
-   the provider, model and effort that start one on your own pull request.
+   it off), and **Merge** asks once before merging. When the branch conflicts
+   with its base, **Fix conflicts** asks the developer agent to rebase it and
+   resolve them. Without a developer task, pick the provider, model and effort
+   that start one on your own pull request.
 
 **Post now** and **Reply** publish at once; **Add to review** keeps comments
 pending until you submit.
@@ -663,10 +676,12 @@ Unsaved edits, running tests, pending operations, and open terminal sessions
 keep the runtime alive. A silent terminal is still protected; use `exit` when
 you are finished with its shell.
 
-On any PR, **Development** opens or creates its agent task. On someone else’s
-PR, Shifting asks first; the agent works on its own local branch and pushes
-nothing unless you ask. **Review** opens or starts a review task. Both use a robot icon; an assigned Development task has
-a green background, and an assigned Review task has a blue background.
+In the **Pull request** view, **Development** opens or creates the PR's agent
+task. On someone else’s PR, Shifting asks first; the agent works on its own
+local branch and pushes nothing unless you ask. **Review** opens or starts a
+review task. Both use a robot icon; an assigned Development task has a green
+background, and an assigned Review task has a blue background. Once a task
+exists, **Developer** or **Reviewer** in the PR's bar opens it over the page.
 
 A development task's **Summary** explains its change intention and each commit.
 It takes an agent turn to write, so it is written only when you click the
@@ -694,11 +709,12 @@ Watch the repository and pick a ready Review model first.
    to the result that goes wrong, then shows the fix; it is never posted.
    **Ask reviewer** opens a private discussion.
 3. A completed pull request review adds its eligible inline findings to the
-   pending review. Comments you write join those findings in the same saved
-   draft. Home, Changes, Summary, and Tears of time show the draft's contents.
-   You can edit or remove a comment from the draft, then use **Submit review**
-   to preview and publish its comments and summary.
-   **Request fix → Send to developer** asks the development agent to fix it.
+   pending review; **Add to my review** adds one it left out. Comments you
+   write join those findings in the same saved draft. Home, Changes, Summary,
+   and Tears of time show the draft's contents. You can edit or remove a
+   comment from the draft, then use **Submit review** to preview and publish
+   its comments and summary. **Request fix → Send to developer** asks the
+   development agent to fix a finding instead.
 4. **Review latest** checks new commits.
 
 **View in Changes** opens a finding on the displayed diff. Findings from an
@@ -857,8 +873,8 @@ task's agent also gets each picked item's stored title, link and description,
 including Jira tickets and work items it can't read itself.
 
 To contribute to a repository, start the message with **/contribute**, choose
-**Contribute** on Home, or ask the Assistant to find a contribution there. The
-task reads the code itself as well as open issues, picks one small, worthwhile
+**Contribute** on workspace Home, or ask the Assistant to find a contribution
+there. The task reads the code itself as well as open issues, picks one small, worthwhile
 change, makes it with the evidence that kind of change needs, and fills the
 repository's PR template with only what the title leaves out: the problem, why
 it matters, and how the change solves it. To ask for one kind,
@@ -918,6 +934,12 @@ them, the next push replaces them with a lease. It stops instead when the PR
 branch has commits the task never had. When automation stops on an error, your
 next message retries the delivery, even if that turn changes nothing.
 
+Before a task publishes to a public repository, its agent checks the outgoing
+commits, files, branch name and PR text for credentials and private source
+details. If it finds one, it holds the publication and says why without showing
+the private value. Private and internal destinations skip this check; when
+Shifting can't tell a destination's visibility, it holds publication.
+
 To replace a task's GitHub PR with one from a different branch, ask the agent in
 that task's conversation and give the new branch name. When your message names
 the branch, Shifting starts at once; otherwise choose **Allow once** on the
@@ -965,9 +987,10 @@ title, ready, draft, or comment, or says review and names each reviewer, it
 acts at once; otherwise a card such as **Rename task PR** shows the change and
 asks first. Only a comment can go on a PR someone else opened.
 
-Every step after Auto-Commit writes to GitHub, and repairs use your model
-allowance. The stop square above the composer halts automation and keeps your
-draft. CI watching runs while Shifting is open and resumes after a restart.
+Every step after Auto-Commit writes to GitHub or GitLab, and repairs use your
+model allowance. The stop square above the composer halts automation and keeps
+your draft. CI watching runs while Shifting is open and resumes after a
+restart.
 
 <a id="commits-and-backports"></a>
 
@@ -1127,8 +1150,8 @@ Active review rules prepare findings without posting them. A
 once its checks pass; Shifting rechecks the current head before acting. A
 `permission-requested` rule with `does: allow` needs exact `hosts` and explicit
 `operations` (`network-access` or `github-read`). Requests outside that scope
-still ask you. An uncertain remote outcome shows **Needs attention**, so you
-can inspect it before taking another action.
+still ask you. When an action's outcome is unknown, an Assistant card says so;
+inspect the work before retrying.
 
 With `owned-lines: true`, a rule checks the last author at the fetched merge
 base, using your configured Git email or GitHub noreply identity. Only deleted
@@ -1151,24 +1174,6 @@ Open **Work items**. **Local** items stay on your Mac; **GitHub issues** and
 
 **Link work item** in a Local item’s **Context** references other work.
 
-In the existing draft-publication turn, Shifting supplies the working agent with
-a `publicPublication` flag. Shifting reads repository visibility using
-the selected hosting account; the agent does not search GitHub or GitLab for it.
-If either the push repository or PR target is public, the agent inspects outgoing
-commits, files, paths, branch name and PR text for credentials and private source
-information before publishing. For private or internal destinations, it skips
-that publication privacy inspection. Quoted private traces use `***`; examples
-use synthetic data.
-
-This reminder runs in the existing publication turn, with no separate reviewer
-or review character limit. If the agent finds an unresolved disclosure, it holds
-publication and explains the issue without exposing private values. Shifting holds
-publication if visibility is unknown or the public/non-public flag changes before
-the write. Publication still requires your direct action or accepted automation
-scope and passes the destination, revision and Git safety checks. Source-backed
-tasks publish through Shifting's publication action. Replies recovered after a
-restart wait for the next authorized delivery.
-
 <a id="epics"></a>
 
 ## Organize an Epic
@@ -1176,13 +1181,14 @@ restart wait for the next authorized delivery.
 An Epic groups related work items and their tasks. Any Local item, GitHub issue,
 or Jira ticket can be one; the grouping stays on your Mac.
 
-1. On workspace Home, choose **Create Epic** from the Epic tab, or **Mark as
-   Epic** on a work item. **Talk it through** lets an agent draft it.
+1. On workspace Home, choose **Create Epic** in the **Epics** drawer by the
+   sidebar, or **Mark as Epic** on a work item. **Talk it through** lets an
+   agent draft it.
 2. Add work with **Add existing** or **Suggest work**.
 3. Track **Planned**, **Working**, and **Done**. **Run** starts a task.
-4. When a PR merges, **Next in Epic** suggests what to start next. Nothing
-   starts by itself.
-5. Review the outcomes, then **Conclude Epic**.
+4. When a PR merges, **Next in Epic** suggests what to start next; nothing
+   starts by itself. When all its work is done, choose **Conclude Epic** and
+   check the outcome it records.
 
 <a id="artifacts"></a>
 
@@ -1203,9 +1209,10 @@ The agent reads the repository but never changes it.
 
 ## Build repository memory
 
-1. Open **Memory → Learn from my PRs**, or **Learn from this PR** on a closed or
-   merged PR.
-2. Check **Rules**, **Recipes**, and **Specs**, and edit or delete entries.
+1. In **Memory → Learn from PRs**, choose **Learn from my PRs**, or choose
+   **Learn from this PR** on a closed or merged PR.
+2. In **Memories**, check **Rules**, **Recipes**, and **Specs**, and edit or
+   delete entries.
 3. Choose whether **Reviews**, **Development tasks**, or both use memory.
 
 **Memory → Outcomes** shows what agents learn from how your work went over the
@@ -1236,7 +1243,7 @@ reproduce failures.
 Choose **Circles → Create a circle**, then pick people and repositories. It
 sends no invitations, and **Insights** cover only what Shifting has collected.
 Each circle belongs to one signed-in GitHub or GitLab account and holds people
-from that account's server; with several accounts, pick one under **Account**.
+from that account's server; with several accounts, switch in the page header.
 GitLab activity comes from your watched GitLab projects.
 
 <a id="jira"></a>
@@ -1250,9 +1257,9 @@ GitLab activity comes from your watched GitLab projects.
    or **All sprints** to clear either one. **Completed** shows finished work,
    including tickets from closed sprints. To open any ticket on the selected
    site directly, enter its issue key in search and press **Enter** or **Open**.
-3. In the ticket's **Details**, choose **Assign workspace**. The workspace's
-   **Work items → Jira** lists its assigned tickets across boards, sprints,
-   sites, and assignees, under **Open** or **Completed**.
+3. In the ticket's **Shifting** section, choose **Assign workspace**. The
+   workspace's **Work items → Jira** lists its assigned tickets across boards,
+   sprints, sites, and assignees, under **Open** or **Completed**.
 4. Choose **Start development** to work on a ticket. **Refresh tickets** updates
    the workspace's saved tickets; a failed refresh keeps them visible.
 
@@ -1342,10 +1349,10 @@ and keeps the full break time.
 
 ## Use Shifting on iPhone
 
-The iPhone companion is in development, not an App Store download. These steps
-assume you have the development app installed on your iPhone and a Mac build
-that supports iPhone access. Sign in to the same iCloud account on every device.
-To look around first, open **Settings → Explore with sample data**.
+The iPhone app is coming soon to the App Store. Until then, these steps assume
+you have a development build on your iPhone. Sign in to the same iCloud account
+on every device. To look around first, open **Settings → Explore with sample
+data**.
 
 ### Pair each Mac
 
@@ -1354,8 +1361,8 @@ To look around first, open **Settings → Explore with sample data**.
 2. Choose **Create code** to display a six-digit code.
 3. On iPhone, open **Settings → Pair a Mac** and type the six digits on the
    keypad. If several Macs show codes, pick the one you are pairing.
-4. Approve the popup on the Mac. Its work appears on the phone after approval
-   and sync.
+4. On the Mac, choose **Approve iPhone**. Its work appears on the phone after
+   sync.
 
 Codes expire after five minutes; create another if needed. Repeat these steps
 on each Mac. Keep each Mac awake with Shifting running to receive requests and
@@ -1374,11 +1381,12 @@ notifications are off, **Assistant** and **Settings** show **Turn on**.
 ### Sign in to GitHub or GitLab
 
 The phone reads pull requests straight from GitHub or GitLab, so they load
-while your Macs sleep. Open **Settings → GitHub** or **GitLab**, paste a
-personal access token, set the server for GitLab, and tap **Sign in**. To
-approve, merge, or close, the token must be able to write pull requests: on
-GitHub, **Pull requests** read and write; on GitLab, the `api` scope. Sign in
-as the account your Mac uses. The token stays in the phone's Keychain.
+while your Macs sleep. Open **Settings → GitHub** or **GitLab**. Tap **Use
+Travel Mac's sign-in**, named for a paired Mac, to have that Mac send its
+sign-in, encrypted for this phone. Or paste a personal access token, change the
+server if needed, and tap **Sign in**: a GitHub token needs `repo` and
+`read:org`, a GitLab token `api` and `read_user`. Sign in as the account your
+Mac uses. The sign-in stays in the phone's Keychain.
 
 ### Work from your phone
 
@@ -1387,36 +1395,36 @@ on the Mac it came from; the Mac filter in **Work** narrows what you see.
 
 - **Assistant:** type to the Assistant, or press and hold the message to talk;
   **+** starts a task, attaches an issue or pull request, or picks another Mac.
-  Home shows where things stand, then **Needs you**, **Going on**, **Done**,
-  and **Start now**. Each card says what happened, the facts that matter, and
-  two or three options with their reasons, the recommended one first; tap one
-  to act, and **Undo** appears where the Mac can take it back. An answer waits
-  on the phone while its Mac sleeps, and **Cancel** takes it back. Press and
-  hold a pick to tick it off. **Chats** at the top left opens earlier
-  conversations.
+  Home shows **Decide**, **Today**, and **Finished**, as on the Mac, with your
+  tasks under them. Each card says what happened, the facts that matter, and
+  two or three options, the recommended one first; tap one to act. An answer
+  waits five seconds with **Undo** before it goes to its Mac, and while that
+  Mac sleeps, **Cancel** takes it back. Swipe a card sideways to dismiss it, or
+  a pick to set it aside until tomorrow. **Chats** at the top left opens
+  earlier conversations.
 - **Work:** **Pull requests**, **Issues**, and **Tasks** open their lists;
   a repository opens its pull requests; **Recent** shows what you opened on
   this phone. **New task** picks a Mac, a repository, and a prompt. Tasks are
   grouped as **Needs you**, **Running**, **Open**, and **Done today**; Open
   holds the Mac's older open tasks, 20 more at a time, and search asks the Mac
   about every one of them.
-- **Pull requests:** switch between **Review requested**, **Yours**,
-  **Watched**, and **Recent**, and filter by state, repository, or Circle. A
-  pull request shows its conversation, checks, and files. **Approve**, and
-  **Merge** or **Close** under **…**, go straight to GitHub or GitLab after
-  you confirm, and only for the version you see; GitHub merges by rebase where
-  the repository allows it. A queued merge or automatic merge is not merged
-  yet. **Review** asks the Mac for a private review of all commits or a range
-  you pick; **Copy link** copies the pull request's address.
+- **Pull requests:** switch between **Review requested**, **Yours**, **All**,
+  and **Recent**, and filter by state, repository, or Circle. A pull request
+  shows its conversation, checks, and files. **Review** sends your review as a
+  comment, an approval, or, on GitHub, a request for changes. **…** holds
+  **Merge**, **Update branch**, **Close**, and **Copy link**. These go straight
+  to GitHub or GitLab after you confirm, and only for the version you see;
+  GitHub merges by rebase where the repository allows it. A queued merge or
+  automatic merge is not merged yet. **AI review** asks the Mac for a private
+  review of all commits or a range you pick.
 - **Issues and tasks:** an issue's **Start task** starts it on its Mac; edit
   or say its first message first. A task shows its decision or result; guide
-  it while it runs, follow up after, or stop it. Swipe a result left to
-  dismiss it, then **Undo** if needed.
-- **Voice:** hold the round button and speak; release, and the words send
-  after 3 seconds unless you tap **✕**, **Edit**, or **Send now**. Slide away
-  before releasing to cancel. **Settings → Voice** sets 3 or 5 seconds or
-  **Review before sending**, and **Read replies aloud**; **Play** under a reply
-  reads it on request.
+  it while it runs, follow up after, or stop it.
+- **Voice:** press and hold **Hold to talk**, or a message field, and speak;
+  release, and the words send after 3 seconds unless you tap **✕**, **Edit**,
+  or **Send**. Slide away before releasing to cancel. **Settings → Voice** sets
+  3 or 5 seconds or **Review before sending**, and **Read replies aloud**;
+  **Read aloud** in a reply's menu reads it on request.
 
 **Settings → Requests** shows each request from this phone and whether it is
 waiting, delivered, or done. **Settings → Recent history** keeps Recent for 7,
@@ -1431,15 +1439,17 @@ the Mac.
 
 ## Get help
 
-- **GitHub unavailable:** renew your CLI sign-in or token in **Settings →
-  Integrations → GitHub**.
+- **GitHub unavailable:** in **Settings → Integrations → GitHub**, choose
+  **Update…** and paste a new token, or **Disconnect** and connect again from
+  the setup guide.
 - **Agent unavailable:** choose **Check** in **Settings → Agents → Models**.
 - **Review could not finish:** use **Resume review**, or **Recover runtime**
   when shown.
 - **Queue paused:** fix the cause shown, then choose **Resume queue**.
-- **Delivery unconfirmed:** check GitHub, then choose **Confirmed posted** or
-  **Confirmed not posted** in **Submit review**.
-- **Check failed:** open **PR → Show log**, or **Open in GitHub**.
+- **Delivery unconfirmed:** check the pull request on GitHub or GitLab, then
+  choose **Confirmed posted** or **Confirmed not posted** in **Submit review**.
+- **Check failed:** in the pull request's checks, choose **Show log**, or
+  **Open in browser** for the full log.
 
 To build from source, read [CONTRIBUTING](../CONTRIBUTING.md). For product
 intent, read the [design](../docs/design.md) and

@@ -176,8 +176,8 @@
             <p>
               <strong>Steer</strong> adds guidance, <strong>Run next</strong>
               queues a message, and <strong>Stop this turn</strong> interrupts.
-              Check <strong>WorkBench → Changes</strong> and the tests before
-              <strong>Mark it complete</strong>.
+              Check <strong>Changes</strong> and the tests before
+              <strong>Mark complete</strong> in the title menu.
             </p>
             <p>
               To give part of the work its own pull request, start a message
@@ -259,8 +259,8 @@
               task never had. Closing keeps the branch.
             </p>
             <p>
-              Every step after Auto-Commit writes to GitHub, and repairs use
-              your model allowance. The stop square above the composer halts
+              Every step after Auto-Commit writes to GitHub or GitLab, and
+              repairs use your model allowance. The stop square above the composer halts
               automation and keeps your draft. CI watching runs while Shifting
               is open and resumes after a restart.
             </p>
@@ -491,9 +491,9 @@
               <code>permission-requested</code> rule with <code>does: allow</code>
               needs exact <code>hosts</code> and explicit <code>operations</code>
               (<code>network-access</code> or <code>github-read</code>). Requests
-              outside that scope still ask you. An uncertain remote outcome
-              shows <strong>Needs attention</strong>, so you can inspect it
-              before taking another action.
+              outside that scope still ask you. When an action’s outcome is
+              unknown, an Assistant card says so; inspect the work before
+              retrying.
             </p>
             <p>
               With <code>owned-lines: true</code>, a rule checks the last author
