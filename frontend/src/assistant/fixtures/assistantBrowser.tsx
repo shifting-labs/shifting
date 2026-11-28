@@ -2031,6 +2031,7 @@ async function putsPeopleFirstInDecide(): Promise<void> {
     const card = element<HTMLElement>('.upfront-pick[aria-label="Add metadata cache"]', fresh.host, 'A fresh look shows the person first');
     assert(card.textContent?.includes('Review') === true && card.textContent.includes('riley asked for your review'), `The card says what riley waits for: ${card.textContent}`);
     assert(buttonIn(card, 'Got it') !== undefined, 'An ask can be cleared with Got it');
+    assert(card.querySelector('button[aria-label="Not interested"]') !== null, 'Every queue card can be marked Not interested');
     buttonIn(card, 'Hold')?.click();
     await settle();
     const options = [...document.querySelectorAll<HTMLButtonElement>('.atn-menu__item')].map(each => each.querySelector('.atn-menu__text')?.textContent);

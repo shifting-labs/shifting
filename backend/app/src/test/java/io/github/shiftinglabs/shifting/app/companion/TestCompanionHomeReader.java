@@ -486,7 +486,7 @@ class TestCompanionHomeReader
 
     /** Someone waits on a queued item, so its pick offers no Less like this, and tells the phone so. */
     @Test
-    void aQueuedPickOffersNoLessLikeThis()
+    void aQueuedPickOffersLessLikeThisAsNotInterested()
     {
         AgendaView.Item queued = item("issue:owner/repo#70", "asked", "start", AgendaTarget.issue("owner/repo", 70, "workspace"), "open", Optional.empty());
         AgendaView.Item chosen = item("issue:owner/repo#71", "focus", "start", AgendaTarget.issue("owner/repo", 71, "workspace"), "open", Optional.empty());
@@ -494,8 +494,9 @@ class TestCompanionHomeReader
                 Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(),
                 ImmutableList.of(new AgendaView.Waiting("people", queued, Optional.empty(), false, false)), ImmutableList.of(), Optional.empty(), false));
 
-        assertThat(reader.home().picks()).extracting(Pick::id, Pick::less).containsExactly(tuple("pick:" + queued.ref(), false), tuple("pick:" + chosen.ref(), true));
-        assertThat(reader.offered("pick:" + queued.ref()).orElseThrow()).extracting(Option::id).containsExactly("start", "tomorrow", "ask");
+        // On a queued item, someone may still wait, so the Mac takes it as Not interested and learns nothing from it.
+        assertThat(reader.home().picks()).extracting(Pick::id, Pick::less).containsExactly(tuple("pick:" + queued.ref(), true), tuple("pick:" + chosen.ref(), true));
+        assertThat(reader.offered("pick:" + queued.ref()).orElseThrow()).extracting(Option::id).containsExactly("start", "tomorrow", "less", "ask");
         assertThat(reader.offered("pick:" + chosen.ref()).orElseThrow()).extracting(Option::id).containsExactly("start", "tomorrow", "less", "ask");
     }
 

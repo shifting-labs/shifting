@@ -673,6 +673,9 @@ function BackBanner({ back, verdict, now, onStay, onGo }: {
   );
 }
 
+/** Not interested on a queue card: unlike a pick's Less like this, it teaches nothing, since someone else may still wait on it. */
+const NOT_INTERESTED: HoldWords = { pending: 'Not interested', done: 'Not interested', icon: CircleMinus, tone: 'muted' };
+
 const PICK_WORDS: Record<'done' | 'tomorrow' | 'less', HoldWords> = {
   done: { pending: 'Marking done', done: 'Done', icon: Check, tone: 'success' },
   tomorrow: { pending: 'Setting aside', done: 'Tomorrow', icon: AlarmClock, tone: 'muted' },
@@ -1043,6 +1046,8 @@ function QueueItemCard({ card, today, now, hold, holding }: {
         error={thread.error} busy={thread.running} onSend={text => thread.send(text, [card.key], item.ref)} /> : holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
         <AskPill id={card.key} placeholder="Ask about this…" tip="Ask the Assistant about this. The composer moves here." />
         <QueueHold itemRef={item.ref} canPush={item.target.kind === 'PULL'} checks={checks} today={today} hold={held} />
+        <button type="button" className="upfront-button is-icon" aria-label="Not interested" title="Not interested: it stays out for a year"
+          onClick={() => held(NOT_INTERESTED, async () => today.mark(item.ref, 'LESS'))}><CircleMinus size={14} aria-hidden="true" /></button>
         {item.reason === 'asked' && (
           <button type="button" className="upfront-button" title="Nothing for you to do; it comes back if someone writes again" onClick={gotIt}>
             <Check size={14} aria-hidden="true" />Got it

@@ -264,6 +264,31 @@ class TestAgendaService
     }
 
     @Test
+    void aPullRequestNobodyTouchedForTwoMonthsLeavesTheQueue()
+    {
+        // riley's re-review last moved two days before the morning, the user's approved change one day before.
+        now.set(MORNING.plus(Picks.IDLE).minus(Duration.ofDays(1)));
+        assertThat(agenda.today(Optional.empty()).waiting()).extracting(waiting -> waiting.item().ref()).containsExactly("pr:owner/gateway#612");
+
+        now.set(MORNING.plus(Picks.IDLE));
+        assertThat(agenda.today(Optional.empty()).waiting()).isEmpty();
+    }
+
+    @Test
+    void notInterestedKeepsAPullRequestOutOfTheQueue()
+    {
+        agenda.today(Optional.empty());
+
+        AgendaView view = agenda.mark("pr:owner/repo#34", Optional.of(AgendaDay.Mark.LESS));
+
+        assertThat(view.waiting()).extracting(waiting -> waiting.item().ref()).containsExactly("pr:owner/gateway#612");
+        // It stays out on later looks, past the days a Got it or a hold would last.
+        now.set(MORNING.plus(Duration.ofDays(45)));
+        assertThat(agenda.today(Optional.empty()).waiting()).extracting(waiting -> waiting.item().ref()).doesNotContain("pr:owner/repo#34");
+        assertThatThrownBy(() -> agenda.mark("pr:owner/repo#999", Optional.of(AgendaDay.Mark.LESS))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void aQueueItemWhoseNewestActivityAsksNothingIsAnFyiLine()
     {
         stored(new EventRead("pr:owner/repo#34", MORNING.minusSeconds(60), MORNING, false, "riley thanked you for the review.", "Only thanks; nothing is asked of you.",

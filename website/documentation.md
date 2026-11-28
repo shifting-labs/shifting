@@ -119,7 +119,9 @@ tasks, PRs, work items, commits, and memory.
   on a review request, **Review** or **Re-review** starts Shifting's review.
   Every step waits five seconds with **Undo** before it runs. **Hold** brings
   an item back tomorrow, after the next push, once checks pass, or after your
-  current calendar event; **Got it** clears an ask until someone writes again.
+  current calendar event; **Got it** clears an ask until someone writes again;
+  **Not interested** (the minus sign) keeps a pull request out for a year. A
+  pull request nobody has touched for 60 days doesn't come up at all.
 - On your own pull request, Decide offers its next step, such as **Rerun
   checks**, **Fix**, which hands the work to the pull request's task, **Merge**,
   or **Mark ready**. A step that brings you no gain carries a **Chore** mark;

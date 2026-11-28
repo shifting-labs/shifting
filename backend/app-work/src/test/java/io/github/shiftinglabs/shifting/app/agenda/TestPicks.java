@@ -235,12 +235,28 @@ class TestPicks
     }
 
     @Test
+    void aPullRequestNobodyTouchedForTwoMonthsOrMarkedNotInterestedMakesNoPick()
+    {
+        AgendaSnapshot day = day();
+        Other idle = new Other("pr:owner/repo#108", AgendaTarget.pull(108, "owner/repo", 108, Optional.of("ws1")), "Change 108", Optional.of("riley"), Optional.of(30),
+                Optional.of(NOW.minus(Picks.IDLE).minusSeconds(1)), ImmutableList.of());
+        areas.put(idle.ref(), STORAGE);
+        AgendaSnapshot withIdle = new AgendaSnapshot(day.overview(), day.changes(), day.mine(), day.tasks(), day.asks(), day.epics(), day.history(),
+                ImmutableList.<Other>builder().addAll(day.others()).add(idle).build(), day.refs());
+        PickSettings dismissed = new PickSettings(ImmutableList.of(), ImmutableList.of(), true, ImmutableList.of(), Optional.empty(), ImmutableList.of(),
+                ImmutableList.of(), ImmutableList.of(new PickSettings.Dismissed("pr:owner/repo#101", NOW)));
+
+        assertThat(Picks.candidates(withIdle, context(dismissed, ImmutableList.of()))).extracting(candidate -> candidate.item().ref())
+                .contains("pr:owner/repo#103").doesNotContain("pr:owner/repo#108", "pr:owner/repo#101");
+    }
+
+    @Test
     void theUsersFeedbackShapesFocusAndExplore()
     {
         // A muted area makes no focus pick; a "less like this" sinks another area's under the bar.
         PickSettings settings = new PickSettings(ImmutableList.of(), ImmutableList.of(STORAGE, "owner/docs"), true,
                 ImmutableList.of(new PickSettings.Less("pr:owner/repo#90", "Bump client dependencies", Optional.of(CATALOG), NOW.minus(Duration.ofDays(2)))),
-                Optional.empty(), ImmutableList.of(), ImmutableList.of());
+                Optional.empty(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of());
         List<Picks.Candidate> candidates = Picks.candidates(day(), context(settings, ImmutableList.of()));
         assertThat(candidates).extracting(candidate -> candidate.item().ref()).doesNotContain("pr:owner/repo#101", "pr:owner/repo#103");
         assertThat(candidates).filteredOn(candidate -> candidate.item().ref().equals("pr:owner/repo#107")).singleElement()
@@ -251,7 +267,8 @@ class TestPicks
         // Two ignored explore picks rest their area for 14 days, and personalization off makes neither kind.
         List<AgendaDay> earlier = ImmutableList.of(shownExplore(NOW.minus(Duration.ofDays(1))), shownExplore(NOW.minus(Duration.ofDays(2))));
         assertThat(Picks.candidates(day(), context(PickSettings.DEFAULT, earlier))).extracting(candidate -> candidate.item().reason()).doesNotContain(Reason.EXPLORE);
-        PickSettings off = new PickSettings(ImmutableList.of(), ImmutableList.of(), false, ImmutableList.of(), Optional.empty(), ImmutableList.of(), ImmutableList.of());
+        PickSettings off = new PickSettings(ImmutableList.of(), ImmutableList.of(), false, ImmutableList.of(), Optional.empty(), ImmutableList.of(), ImmutableList.of(),
+                ImmutableList.of());
         assertThat(Picks.candidates(day(), context(off, ImmutableList.of()))).extracting(candidate -> candidate.item().reason())
                 .doesNotContain(Reason.FOCUS, Reason.EXPLORE);
     }
@@ -330,7 +347,7 @@ class TestPicks
 
         // Cleared with Got it after it became the user's, it stays out; only a newer moment brings it back.
         PickSettings cleared = new PickSettings(ImmutableList.of(), ImmutableList.of(), true, ImmutableList.of(), Optional.empty(),
-                ImmutableList.of(new PickSettings.Seen(ask.ref(), NOW.minus(Duration.ofDays(1)))), ImmutableList.of());
+                ImmutableList.of(new PickSettings.Seen(ask.ref(), NOW.minus(Duration.ofDays(1)))), ImmutableList.of(), ImmutableList.of());
         assertThat(askItem(sample, ask.since(), cleared)).isEmpty();
         assertThat(askItem(sample, Optional.empty(), cleared)).isEmpty();
         assertThat(askItem(sample, Optional.of(NOW.minus(Duration.ofHours(2))), cleared)).isPresent();
@@ -350,7 +367,7 @@ class TestPicks
 
         // Cleared with Got it after the feedback, it stays out; only feedback left after that brings it back.
         PickSettings cleared = new PickSettings(ImmutableList.of(), ImmutableList.of(), true, ImmutableList.of(), Optional.empty(),
-                ImmutableList.of(new PickSettings.Seen(commented.ref(), NOW.minus(Duration.ofHours(1)))), ImmutableList.of());
+                ImmutableList.of(new PickSettings.Seen(commented.ref(), NOW.minus(Duration.ofHours(1)))), ImmutableList.of(), ImmutableList.of());
         assertThat(ownItem(commented, cleared)).isEmpty();
         assertThat(ownItem(own(Optional.of(new AgendaSnapshot.Feedback("riley", NOW.minus(Duration.ofMinutes(30)))), Optional.of(true), false), cleared)).isPresent();
     }

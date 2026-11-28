@@ -601,14 +601,18 @@ whenever a turn, task or pull request changes:
               until a fact changes, such as an author's next push, a review request's checks passing, or the end of a
               calendar event; it then returns to its group, placed by its newest fact, so the push a hold waited for
               starts its wait again. An item also leaves when facts
-              settle it: a review request withdrawn, a pull request merged or closed, a question answered elsewhere. The
-              queue has no cap, because each item is a real obligation; the design lowers the cost of each item (section
-              5.4) instead of hiding some. Algorithm 2 gives the rule.
+              settle it: a review request withdrawn, a pull request merged or closed, a question answered elsewhere. A
+              pull request nobody has touched for 60 days leaves too: had the user, its author or anyone else still cared,
+              it would have moved. The user can also mark a pull request Not interested, which keeps it out for a year and
+              teaches the picks nothing, since someone else may still wait on it. Otherwise the queue has no cap, because
+              each item is a real obligation; the design lowers the cost of each item (section 5.4) instead of hiding
+              some. Algorithm 2 gives the rule.
             </p>
             <figure class="paper-algorithm">
               <figcaption>Algorithm 2. Ordering what waits on the user.</figcaption>
 <pre>
 on read(i) or stop(i):                   <span class="algo-note"># 5.1, 5.2</span>
+  if dismissed(i) or idle(i) > 60 days:  return
   if i asks nothing of the user:
     fyi.add(i);  return                  <span class="algo-note"># no alert, not counted</span>
   if held(i) and not happened(cond(i)):  return
@@ -625,14 +629,16 @@ on hold(i, until c):                     <span class="algo-note"># next day, nex
   queue.remove(i);  cond(i) = c
 on happened(cond(i)):  queue.add(i, group(i), since = newestFact(i))
 on settled(i):         queue.remove(i)   <span class="algo-note"># withdrawn, merged, answered</span>
+on notInterested(i):   queue.remove(i);  dismissed(i) = true
 </pre>
             </figure>
             <h3>5.4 Preparing each item</h3>
             <p>
               Like a secretary, and like Calendar.help for meeting requests (section 2.6), the assistant prepares each
               item before the user reaches it, from local data and bounded reads, so that one action finishes it in the
-              common case (Table 3). Each item offers Ask, Hold and, for an ask or feedback on the user's own
-              pull request, Got it, with its finishing action last and most prominent; its links open the change. Preparing never writes to the host, and nothing is posted without the user's
+              common case (Table 3). Each item offers Ask, Hold, a way to drop it (Not interested on a pull
+              request, Dismiss on an agent's card) and, for an ask or feedback on the user's own pull request, Got it,
+              with its finishing action last and most prominent; its links open the change. Preparing never writes to the host, and nothing is posted without the user's
               click.
             </p>
             <div class="table-scroll">
@@ -1560,6 +1566,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
                   <tr><td></td><td>Suggested answers</td><td>At most 3, the recommended one first</td><td>5.1</td></tr>
                   <tr><td>Queue</td><td>Order</td><td>People, agents, the user's own work, then FYI lines; within agents, questions, approvals and stuck work, then results with findings, then next steps and failures, each by the soonest deadline, then the longest wait; elsewhere the longest wait first</td><td>5.3</td></tr>
                   <tr><td></td><td>Holds</td><td>Until the next day begins, the end of the current calendar event, the next push, or passing checks</td><td>5.3</td></tr>
+                  <tr><td></td><td>Leaving</td><td>A pull request untouched for 60 days; Not interested keeps one out for a year</td><td>5.3</td></tr>
                   <tr><td></td><td>Back from the picks; Undo</td><td>After a 10-second notice, paused while the user asks about a pick; 5 seconds before an action runs</td><td>5.3, 5.4</td></tr>
                   <tr><td>Hand-over</td><td>Levels; moving a kind</td><td>Watch, suggest, act; an offer to move up after 5 agreeing answers in a row, on a card for approvals and as a mark in the settings for questions; down one level for an answer marked wrong</td><td>5.5</td></tr>
                   <tr><td>Rules</td><td>Check; window</td><td>Every minute; 3 days unless the rule states another, 7 for assigned issues</td><td>5.6</td></tr>

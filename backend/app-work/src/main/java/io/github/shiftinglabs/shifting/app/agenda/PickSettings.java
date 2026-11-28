@@ -30,12 +30,13 @@ import static java.util.Objects.requireNonNull;
  * @param forgetBefore feedback older than this is forgotten: a reset sets it, so ignored explore picks no longer rest their areas
  * @param seen the items the user cleared with Got it, each until something newer happens on it
  * @param held the items of the queue the user held until a time or a fact, the newest hold of each
+ * @param dismissed the pull requests the user marked Not interested, which stay out of the queue and the picks for a year
  */
 public record PickSettings(List<String> pinned, List<String> muted, boolean personalized, List<Less> less, Optional<Instant> forgetBefore, List<Seen> seen,
-        List<Hold> held)
+        List<Hold> held, List<Dismissed> dismissed)
 {
     public static final PickSettings DEFAULT = new PickSettings(ImmutableList.of(), ImmutableList.of(), true, ImmutableList.of(), Optional.empty(),
-            ImmutableList.of(), ImmutableList.of());
+            ImmutableList.of(), ImmutableList.of(), ImmutableList.of());
 
     public PickSettings
     {
@@ -43,9 +44,16 @@ public record PickSettings(List<String> pinned, List<String> muted, boolean pers
         muted = muted == null ? ImmutableList.of() : ImmutableList.copyOf(muted);
         less = less == null ? ImmutableList.of() : ImmutableList.copyOf(less);
         forgetBefore = forgetBefore == null ? Optional.empty() : forgetBefore;
-        // Settings saved before Got it, or before holds, have none.
+        // Settings saved before Got it, holds, or Not interested have none.
         seen = seen == null ? ImmutableList.of() : ImmutableList.copyOf(seen);
         held = held == null ? ImmutableList.of() : ImmutableList.copyOf(held);
+        dismissed = dismissed == null ? ImmutableList.of() : ImmutableList.copyOf(dismissed);
+    }
+
+    /** Whether the user marked the item Not interested. */
+    public boolean dismissed(String ref)
+    {
+        return dismissed.stream().anyMatch(entry -> entry.ref().equals(ref));
     }
 
     /** When the user last cleared the item with Got it. */
@@ -89,6 +97,16 @@ public record PickSettings(List<String> pinned, List<String> muted, boolean pers
     public record Seen(String ref, Instant at)
     {
         public Seen
+        {
+            requireNonNull(ref, "ref is null");
+            requireNonNull(at, "at is null");
+        }
+    }
+
+    /** One pull request marked Not interested: it stays out for a year, and nothing learns from it, since someone else may still wait on it. */
+    public record Dismissed(String ref, Instant at)
+    {
+        public Dismissed
         {
             requireNonNull(ref, "ref is null");
             requireNonNull(at, "at is null");

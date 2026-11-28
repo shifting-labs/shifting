@@ -155,7 +155,7 @@ public final class CompanionHomeContract
      * @param size S, M, L or XL
      * @param since when it became the user's, which its wait counts from
      * @param primary the step its button takes; Tomorrow is always offered
-     * @param less whether Less like this is offered; not on a pick someone waits on, where it has nothing to learn
+     * @param less whether Less like this is offered, which every pick is; on a pull request someone waits on, it marks it Not interested
      * @param thread the Assistant conversation the pick's asks go to, once it has one
      */
     public record Pick(String id, String reason, boolean upNext, Subject subject, List<Subject> links, Optional<String> size, Optional<Long> since, String title,

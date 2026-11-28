@@ -62,6 +62,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -219,7 +220,8 @@ public class AgendaService
 
     /**
      * Marks a pick done, sets it aside until tomorrow or as "less like this"; an empty mark lets stored facts decide again. An item of the
-     * queue set aside until tomorrow, as a paired phone's Tomorrow does, is held instead.
+     * queue set aside until tomorrow, as a paired phone's Tomorrow does, is held instead, and one marked "less like this" is Not interested:
+     * it leaves the queue for a year.
      */
     public AgendaView mark(String ref, Optional<AgendaDay.Mark> mark)
     {
@@ -231,6 +233,10 @@ public class AgendaService
             Optional<AgendaItem> listed = Stream.concat(day.items().stream(), day.stepUp().stream()).filter(each -> each.ref().equals(ref)).findFirst();
             if (listed.isEmpty() && mark.filter(AgendaDay.Mark.TOMORROW::equals).isPresent() && queued().stream().anyMatch(each -> each.item().ref().equals(ref))) {
                 return hold(ref, "tomorrow", Optional.empty(), Optional.empty());
+            }
+            if (listed.isEmpty() && mark.filter(AgendaDay.Mark.LESS::equals).isPresent() && queued().stream().anyMatch(each -> each.item().ref().equals(ref))) {
+                picks.dismiss(ref);
+                return today(Optional.empty());
             }
             AgendaItem item = listed.orElseThrow(() -> new IllegalArgumentException("That item is not on today's list"));
             Map<String, AgendaDay.Mark> marks = new HashMap<>(day.marks());
@@ -464,7 +470,8 @@ public class AgendaService
 
     /**
      * What waits on the user besides the agents, read fresh on each look and never held to a slot: people's asks, then the user's own pull
-     * requests whose next step is theirs, the longest waiting first in each. Closed, cleared and held items stay out; an FYI keeps its line.
+     * requests whose next step is theirs, the longest waiting first in each. Closed, cleared, held and Not interested items stay out, and so
+     * does a pull request nobody touched in {@link Picks#IDLE}; an FYI keeps its line.
      */
     private Queue queue()
     {
@@ -517,16 +524,20 @@ public class AgendaService
     private List<Queued> queueEntries(PickSettings settings)
     {
         AgendaReader.Waiting found = reader.waiting();
+        Instant now = clock.instant();
+        Predicate<AgendaSnapshot.RefInfo> active = info -> !Picks.idle(info.target(), info.at(), now);
         List<Queued> entries = new ArrayList<>();
         for (AgendaSnapshot.Ask ask : found.asks()) {
-            if (Picks.PEOPLE.contains(ask.why())) {
-                Optional.ofNullable(found.refs().get(ask.ref())).flatMap(info -> Picks.askItem(ask, info, settings, Optional.empty()))
+            if (Picks.PEOPLE.contains(ask.why()) && !settings.dismissed(ask.ref())) {
+                Optional.ofNullable(found.refs().get(ask.ref())).filter(active).flatMap(info -> Picks.askItem(ask, info, settings, Optional.empty()))
                         .ifPresent(item -> entries.add(new Queued(PEOPLE, item, Optional.ofNullable(found.pulls().get(item.ref())), AgendaDone.Status.OPEN)));
             }
         }
         for (AgendaSnapshot.Mine mine : found.mine()) {
-            Optional.ofNullable(found.refs().get(mine.ref())).flatMap(info -> Picks.yours(mine, info, settings))
-                    .ifPresent(item -> entries.add(new Queued(WORK, item, Optional.ofNullable(found.pulls().get(item.ref())), AgendaDone.Status.OPEN)));
+            if (!settings.dismissed(mine.ref())) {
+                Optional.ofNullable(found.refs().get(mine.ref())).filter(active).flatMap(info -> Picks.yours(mine, info, settings))
+                        .ifPresent(item -> entries.add(new Queued(WORK, item, Optional.ofNullable(found.pulls().get(item.ref())), AgendaDone.Status.OPEN)));
+            }
         }
         Map<String, EventRead> read = reads.find(entries.stream().map(entry -> entry.item().ref()).collect(toImmutableSet()));
         return entries.stream()

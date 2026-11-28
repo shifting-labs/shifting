@@ -326,9 +326,8 @@ public class CompanionHomeReader
     {
         Instant now = clock.instant();
         AgendaView view = agenda.today(Optional.empty());
-        // The queue's people and the user's own pull requests come first, as they did among the picks; the phone shows them as picks and cards.
-        Set<String> queued = view.waiting().stream().map(waiting -> waiting.item().ref()).collect(toImmutableSet());
         Set<String> fixable = view.waiting().stream().filter(AgendaView.Waiting::fixable).map(waiting -> waiting.item().ref()).collect(toImmutableSet());
+        // The queue's people and the user's own pull requests come first, as they did among the picks; the phone shows them as picks and cards.
         List<AgendaView.Item> items = Stream.concat(view.waiting().stream().map(AgendaView.Waiting::item), view.items().stream()).collect(toImmutableList());
         Set<String> hidden = hidden();
         List<AppNotice> current = notices.taskAlerts().stream().filter(notice -> notice.expiresAt().filter(at -> !at.isAfter(now)).isEmpty()).collect(toImmutableList());
@@ -392,14 +391,12 @@ public class CompanionHomeReader
 
         List<AgendaView.Item> listed = items.stream().filter(item -> !item.status().equals("fyi") && !item.status().equals("seen")).collect(toImmutableList());
         List<Pick> picks = listed.stream().filter(item -> item.status().equals("open") && !carded.contains(item.ref()) && displayable("pick:" + item.ref()))
-                .map(item -> pick(item, view, !queued.contains(item.ref()))).collect(toImmutableList());
+                .map(item -> pick(item, view)).collect(toImmutableList());
         for (Pick pick : picks) {
             offered.put(pick.id(), Stream.of(Optional.of(pick.primary()).filter(primary -> primary.act().isPresent()), Optional.of(mark(pick.id(), "tomorrow")),
-                    Optional.of(mark(pick.id(), "less")).filter(ignored -> pick.less()), Optional.of(ask(pick)))
+                    Optional.of(mark(pick.id(), "less")), Optional.of(ask(pick)))
                     .flatMap(Optional::stream).collect(toImmutableList()));
-            logged.put(pick.id(), new Logged(pick.title(), pick.subject().ref(), pick.less()
-                    ? ImmutableList.of(pick.primary().label(), "Tomorrow", "Less like this")
-                    : ImmutableList.of(pick.primary().label(), "Tomorrow")));
+            logged.put(pick.id(), new Logged(pick.title(), pick.subject().ref(), ImmutableList.of(pick.primary().label(), "Tomorrow", "Less like this")));
             keys.put(pick.id(), pick.id());
         }
 
@@ -1181,16 +1178,12 @@ public class CompanionHomeReader
     // ---- Today -------------------------------------------------------------------------------------------------------------------------
 
     /** One of today's open picks, with the step its button takes as the Mac's pick card takes it. */
-    /**
-     * A pick for one of today's items.
-     *
-     * @param less whether Less like this is offered: someone waits on a queued item, so it has nothing to learn there
-     */
-    private Pick pick(AgendaView.Item item, AgendaView view, boolean less)
+    /** A pick for one of today's items; Less like this is offered on every one, and on a queued pull request it means Not interested. */
+    private Pick pick(AgendaView.Item item, AgendaView view)
     {
         String why = Optional.ofNullable(view.reads().get(item.ref())).map(EventRead::why).orElse(item.why());
         return new Pick("pick:" + item.ref(), item.reason(), item.upNextOf().isPresent(), subject(item), ImmutableList.of(), item.size(), item.at().map(Instant::toEpochMilli),
-                text(item.title(), 2000), text(why, 600), primary(item), less, Optional.empty());
+                text(item.title(), 2000), text(why, 600), primary(item), true, Optional.empty());
     }
 
     /** The step a pick's button takes: start, review, rerun or merge where it can; anything else opens the item on the phone. */

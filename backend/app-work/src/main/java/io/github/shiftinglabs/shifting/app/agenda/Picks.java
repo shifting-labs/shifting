@@ -70,6 +70,8 @@ final class Picks
     static final int AREA_CAP = 2;
     static final int REPOSITORY_CAP = 3;
     static final Duration FEEDBACK = Duration.ofDays(14);
+    /** A pull request nobody touched in two months: had the user, its author or anyone else cared, it would have moved. */
+    static final Duration IDLE = Duration.ofDays(60);
     private static final int IGNORED_EXPLORES = 2;
     private static final int OFTEN_REVIEWED = 3;
     private static final int BUSIEST_AREAS = 3;
@@ -139,8 +141,8 @@ final class Picks
         List<Candidate> found = new ArrayList<>();
         // A person waiting on the user, and the user's own pull request whose step is theirs, wait in the queue instead of a slot.
         for (Ask ask : snapshot.asks()) {
-            if (!PEOPLE.contains(ask.why())) {
-                info(snapshot, ask.ref()).flatMap(info -> ask(ask, info, context)).ifPresent(found::add);
+            if (!PEOPLE.contains(ask.why()) && !context.settings().dismissed(ask.ref())) {
+                info(snapshot, ask.ref()).filter(info -> !idle(info.target(), info.at(), context.now())).flatMap(info -> ask(ask, info, context)).ifPresent(found::add);
             }
         }
         for (EpicEntry epic : snapshot.epics()) {
@@ -150,7 +152,9 @@ final class Picks
             Set<String> resting = resting(context.settings(), context.now(), context.earlier());
             Map<String, Integer> busiest = context.profile().known() ? ImmutableMap.of() : busiest(snapshot, context);
             for (Other other : snapshot.others()) {
-                other(other, context, resting, busiest).ifPresent(found::add);
+                if (!idle(other.target(), other.at(), context.now()) && !context.settings().dismissed(other.ref())) {
+                    other(other, context, resting, busiest).ifPresent(found::add);
+                }
             }
         }
         Set<String> muted = ImmutableSet.copyOf(context.settings().muted());
@@ -158,6 +162,12 @@ final class Picks
         return found.stream()
                 .filter(candidate -> candidate.item().reason().compareTo(Reason.FOCUS) < 0 || candidate.item().area().filter(muted::contains).isEmpty())
                 .collect(toImmutableList());
+    }
+
+    /** Whether the item is a pull request whose newest activity is older than {@link #IDLE}; one with no known time counts as active. */
+    static boolean idle(AgendaTarget target, Optional<Instant> at, Instant now)
+    {
+        return target.kind() == AgendaTarget.Kind.PULL && at.filter(time -> time.isBefore(now.minus(IDLE))).isPresent();
     }
 
     /**
