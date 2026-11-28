@@ -20,6 +20,8 @@ struct ChangedFileRow: View {
   let file: ReadPRFile
   /// Its diff, once read.
   let patch: String?
+  /// Its diff is still on its way, so there's nothing to load by hand yet.
+  let loading: Bool
   let expanded: Bool
   let viewed: Bool
   /// Marks it viewed or not; nil where the host keeps no such mark.
@@ -67,7 +69,9 @@ struct ChangedFileRow: View {
       if expanded {
         let lines = patch.map(PatchView.lines) ?? []
         VStack(alignment: .leading, spacing: 0) {
-          if lines.isEmpty {
+          if lines.isEmpty, loading {
+            LoadingLine().frame(maxWidth: .infinity, minHeight: 44)
+          } else if lines.isEmpty {
             Button(action: open) {
               Text("Load diff").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.brandText).frame(maxWidth: .infinity, minHeight: 44)
             }

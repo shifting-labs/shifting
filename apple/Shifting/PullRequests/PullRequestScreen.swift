@@ -572,9 +572,12 @@ struct PullRequestScreen: View {
 
   /// A changed file's diff, as the files read carries it.
   private func changedPatch(_ head: String, path: String) -> String? {
-    guard case let .pullRequestPatch(value) = section(.pullRequestPatch(workspaceID: request.workspaceID, number: request.number, expectedHead: head, path: path))
-    else { return nil }
+    guard case let .pullRequestPatch(value) = patchState(head, path: path).data else { return nil }
     return value.patch
+  }
+
+  private func patchState(_ head: String, path: String) -> ReadViewState {
+    sync.reads.state(.pullRequestPatch(workspaceID: request.workspaceID, number: request.number, expectedHead: head, path: path), macID: request.macID)
   }
 
   /// The file's diff at a line; its +/− come from the Files list when it has loaded.
@@ -783,7 +786,9 @@ struct PullRequestScreen: View {
         ForEach(files, id: \.path) { file in
           let open = filesOpen.contains(file.path)
           let seen = viewedNow[file.path] ?? file.viewed == true
-          ChangedFileRow(file: file, patch: open ? changedPatch(head, path: file.path) : nil, expanded: open, viewed: seen,
+          let answer = open ? patchState(head, path: file.path) : ReadViewState()
+          ChangedFileRow(file: file, patch: open ? changedPatch(head, path: file.path) : nil, loading: open && answer.data == nil && answer.message == nil,
+                         expanded: open, viewed: seen,
                          mark: request.provider == "GITLAB" ? nil : { markViewed(file.path, viewed: !seen) },
                          toggle: { withAnimation(.easeOut(duration: 0.18)) { _ = filesOpen.insert(file.path).inserted || filesOpen.remove(file.path) != nil } },
                          open: { openPatch(head, path: file.path, line: nil) })
