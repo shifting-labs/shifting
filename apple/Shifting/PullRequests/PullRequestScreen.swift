@@ -1483,8 +1483,8 @@ struct PullRequestConfirm: View {
 
   private var title: String {
     switch act {
-    case .merge: String(localized: "Merge #\(request.number)?")
-    case .close: String(localized: "Close #\(request.number)?")
+    case .merge: String(localized: "Merge #\(String(request.number))?")
+    case .close: String(localized: "Close #\(String(request.number))?")
     case .privateReview: String(localized: "Request a private review?")
     case .deleteBranch: String(localized: "Delete branch?")
     case .updateBranch: String(localized: "Update branch?")

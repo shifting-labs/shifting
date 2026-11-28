@@ -271,7 +271,7 @@ struct ReviewSheet: View {
     // Approve may go without words, and so may a comment that carries comments; the rest say something.
     let ready = !sending && !stale && (choice == .approve || !message.isEmpty || choice == .comment && !comments.isEmpty)
     VStack(alignment: .leading, spacing: 12) {
-      Text("Review #\(request.number)").shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.fg)
+      Text("Review #\(String(request.number))").shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.fg)
       VStack(spacing: 0.5) {
         ForEach(choices, id: \.self) { row($0, on: $0 == choice) }
       }
