@@ -398,7 +398,7 @@ final class CompanionSyncService {
           message = Self.safeMessage(error)
         }
       }
-      var seen: [UUID: Date] = [:]
+      var seen: [UUID: MacPresence] = [:]
       // The Mac a tapped or arriving alert names goes first.
       let urgent = urgentMacID
       urgentMacID = nil
@@ -1166,10 +1166,10 @@ final class CompanionSyncService {
   }
 
   /// Notes a Mac's presence mark, its protocol and whether this iPhone can read it; returns when the Mac was last seen.
-  private func adopt(_ mark: MacPresence, from entry: PairedMac) -> Date {
+  private func adopt(_ mark: MacPresence, from entry: PairedMac) -> MacPresence {
     versionNotes[entry.id] = Self.versionNote(mark.protocolVersion, macName: entry.grant.macName)
     macProtocols[entry.id] = mark.protocolVersion
-    return mark.seenAt
+    return mark
   }
 
   /// What a refresh reads from a Mac: its grant to this iPhone, its source checkpoint and its snapshot.

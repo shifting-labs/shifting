@@ -26,9 +26,12 @@ struct MacBadge: Identifiable, Hashable {
   let lastContact: Date
 
   static let palette = [SH.color(0x1B7C83, 0x76C9C2), SH.color(0xBC4C00, 0xF3B17B), SH.color(0x8250DF, 0xC3A1F7)]
-  /// The Mac marks itself present at its first sync after five minutes, and an idle Mac syncs once a minute, so a mark can be six
-  /// minutes old when written and a minute older before this iPhone's next read; longer than that without one means it's asleep or off.
-  static let awakeWindow: TimeInterval = 8 * 60
+  /// How long a Mac can go unheard and still be awake. Its marks come about a minute apart, as an idle Mac syncs once a minute, and
+  /// this iPhone reads one a minute, so the newest it has can be two minutes old. A Mac that marks every five minutes does so at its
+  /// first sync after them, so its marks can be six minutes apart, seven with the read.
+  static func awakeWindow(everyMinute: Bool) -> TimeInterval {
+    everyMinute ? 3 * 60 : 8 * 60
+  }
 
   var color: Color {
     Self.palette[colorIndex % Self.palette.count]
@@ -108,10 +111,11 @@ final class Feed {
   // MARK: Macs
 
   lazy var macs: [MacBadge] = store.macs.enumerated().map { index, mac in
-    MacBadge(id: mac.id, name: mac.name, icon: MacBadge.icon(model: store.macFacts[mac.id]?.model), colorIndex: index,
-             // A Mac on the link is plainly there; while it is, this iPhone reads iCloud only every five minutes.
-             online: store.isPreview || sync.link.linkedMacs.contains(mac.id) || now.timeIntervalSince(mac.lastContact) < MacBadge.awakeWindow,
-             needsUpdate: sync.macNeedsUpdate(mac.id), lastContact: mac.lastContact)
+    let window = MacBadge.awakeWindow(everyMinute: store.presence[mac.id]?.everyMinute == true)
+    return MacBadge(id: mac.id, name: mac.name, icon: MacBadge.icon(model: store.macFacts[mac.id]?.model), colorIndex: index,
+                    // A Mac on the link is plainly there; while it is, this iPhone reads iCloud only every five minutes.
+                    online: store.isPreview || sync.link.linkedMacs.contains(mac.id) || now.timeIntervalSince(mac.lastContact) < window,
+                    needsUpdate: sync.macNeedsUpdate(mac.id), lastContact: mac.lastContact)
   }
 
   private lazy var macsByID = Dictionary(macs.map { ($0.id, $0) }) { first, _ in first }

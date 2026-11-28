@@ -24,10 +24,13 @@ public enum CompanionProtocol {
 public struct MacPresence: Equatable, Sendable {
   public let seenAt: Date
   public let protocolVersion: Int
+  /// The Mac marks itself present every minute, not every five.
+  public let everyMinute: Bool
 
-  public init(seenAt: Date, protocolVersion: Int) {
+  public init(seenAt: Date, protocolVersion: Int, everyMinute: Bool = false) {
     self.seenAt = seenAt
     self.protocolVersion = protocolVersion
+    self.everyMinute = everyMinute
   }
 }
 
@@ -37,12 +40,18 @@ enum PresenceRecords {
   static let recordType = "ShiftingPresence"
   static let lifetime: TimeInterval = 30 * 86400
 
+  /// The mark every phone reads. Macs that mark every five minutes write only this one.
   static func id(_ macID: UUID) -> CKRecord.ID {
     CKRecord.ID(recordName: "presence-\(macID.uuidString.lowercased())", zoneID: ProbeRecords.zoneID)
   }
 
-  static func record(macID: UUID, seenAt: Date, protocolVersion: Int = CompanionProtocol.version) -> CKRecord {
-    let record = CKRecord(recordType: recordType, recordID: id(macID))
+  /// The same mark under a second name, which only a Mac marking every minute writes; finding it tells the phone so.
+  static func minuteID(_ macID: UUID) -> CKRecord.ID {
+    CKRecord.ID(recordName: "minute-presence-\(macID.uuidString.lowercased())", zoneID: ProbeRecords.zoneID)
+  }
+
+  static func record(macID: UUID, seenAt: Date, protocolVersion: Int = CompanionProtocol.version, everyMinute: Bool = false) -> CKRecord {
+    let record = CKRecord(recordType: recordType, recordID: everyMinute ? minuteID(macID) : id(macID))
     record["seenAt"] = seenAt
     record["expiresAt"] = seenAt.addingTimeInterval(lifetime)
     record["protocol"] = Int64(protocolVersion)
@@ -50,11 +59,17 @@ enum PresenceRecords {
   }
 
   static func read(_ record: CKRecord, macID: UUID) throws -> MacPresence {
-    guard record.recordType == recordType, record.recordID == id(macID), Set(record.allKeys()) == ["seenAt", "expiresAt", "protocol"],
+    let everyMinute = record.recordID == minuteID(macID)
+    guard record.recordType == recordType, everyMinute || record.recordID == id(macID), Set(record.allKeys()) == ["seenAt", "expiresAt", "protocol"],
           let seen = record["seenAt"] as? Date, let expiry = record["expiresAt"] as? Date, expiry == seen.addingTimeInterval(lifetime),
           let version = ProbeRecords.integer(record["protocol"]), version > 0, version <= Int64(Int32.max)
     else { throw CloudKitConnectionError.invalidCloudData }
-    return MacPresence(seenAt: seen, protocolVersion: Int(version))
+    return MacPresence(seenAt: seen, protocolVersion: Int(version), everyMinute: everyMinute)
+  }
+
+  /// The newest mark; of two equally new, the minute one, so the phone knows how soon a missing mark means trouble.
+  static func newest(_ marks: [MacPresence]) -> MacPresence? {
+    marks.max { ($0.seenAt, $0.everyMinute ? 1 : 0) < ($1.seenAt, $1.everyMinute ? 1 : 0) }
   }
 }
 
@@ -64,7 +79,9 @@ public extension CloudKitConnection {
       let account = try await boundAccount(accountScope)
       try await ensureZone(account: account)
       try await verifyAccount(account)
-      try await modify(saving: [PresenceRecords.record(macID: macID, seenAt: .now)], deleting: [], savePolicy: .allKeys)
+      let now = Date.now
+      try await modify(saving: [PresenceRecords.record(macID: macID, seenAt: now), PresenceRecords.record(macID: macID, seenAt: now, everyMinute: true)],
+                       deleting: [], savePolicy: .allKeys)
       try await verifyAccount(account)
     } catch { throw safeError(error) }
   }
@@ -73,7 +90,8 @@ public extension CloudKitConnection {
     do {
       let account = try await boundAccount(accountScope)
       try await ensureZone(account: account)
-      return try await fetchRecord(PresenceRecords.id(macID), account: account).map { try PresenceRecords.read($0, macID: macID) }
+      let records = try await fetchRecords([PresenceRecords.id(macID), PresenceRecords.minuteID(macID)], account: account)
+      return try PresenceRecords.newest(records.values.map { try PresenceRecords.read($0, macID: macID) })
     } catch { throw safeError(error) }
   }
 }

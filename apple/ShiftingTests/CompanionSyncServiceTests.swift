@@ -98,6 +98,25 @@ struct CompanionSyncServiceTests {
     #expect(service.message == nil && CloudStatus.label(sync: service, connection: connection, preview: false) == "Connected")
   }
 
+  @Test func aMacMarkingEveryMinuteReadsOfflineSooner() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    let seen = Date.now
+    await fixture.cloud.setPresence(MacPresence(seenAt: seen, protocolVersion: CompanionProtocol.version, everyMinute: true))
+    await service.refresh(store: store)
+    #expect(Feed(store: store, sync: service, now: seen.addingTimeInterval(150)).macs.map(\.online) == [true])
+    #expect(Feed(store: store, sync: service, now: seen.addingTimeInterval(240)).macs.map(\.online) == [false])
+    // A Mac that marks only every five minutes still has its longer wait.
+    await fixture.cloud.setPresence(MacPresence(seenAt: seen, protocolVersion: CompanionProtocol.version))
+    await service.refresh(store: store)
+    #expect(Feed(store: store, sync: service, now: seen.addingTimeInterval(240)).macs.map(\.online) == [true])
+    #expect(Feed(store: store, sync: service, now: seen.addingTimeInterval(540)).macs.map(\.online) == [false])
+  }
+
   @Test func aMacOnAnotherProtocolAsksForAnUpdateAndHoldsRequests() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }

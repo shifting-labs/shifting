@@ -283,7 +283,8 @@ actor CompanionTransport {
         try await deferrable("An alert could not be sent to the iPhone. It will retry.", to: &maintenanceMessage) {
           try await raiseAlerts(snapshot, macID: identity.id, macName: name, scope: scope, cloud: cloud)
         }
-        if Date.now.timeIntervalSince(lastPresenceAt) >= 300 {
+        // About once a minute: an idle Mac syncs every minute, and a busy one every 20 seconds.
+        if Date.now.timeIntervalSince(lastPresenceAt) >= 45 {
           try await deferrable("Task status could not be published. It will retry.", to: &maintenanceMessage) {
             try await cloud.markPresent(macID: identity.id, accountScope: scope)
             lastPresenceAt = .now

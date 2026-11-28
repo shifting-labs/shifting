@@ -82,6 +82,20 @@ private func sweepRecord(_ kind: CloudDocument.Kind, expiresAt: Date, retained: 
   #expect(throws: CloudKitConnectionError.invalidCloudData) { try PresenceRecords.read(mark, macID: mac) }
 }
 
+@Test func aMinuteMarkSaysSoAndTheNewestMarkWins() throws {
+  let mac = UUID()
+  let minute = try PresenceRecords.read(PresenceRecords.record(macID: mac, seenAt: now, everyMinute: true), macID: mac)
+  let five = try PresenceRecords.read(PresenceRecords.record(macID: mac, seenAt: now), macID: mac)
+  #expect(minute == MacPresence(seenAt: now, protocolVersion: CompanionProtocol.version, everyMinute: true) && !five.everyMinute)
+  #expect(throws: CloudKitConnectionError.invalidCloudData) {
+    try PresenceRecords.read(PresenceRecords.record(macID: mac, seenAt: now, everyMinute: true), macID: UUID())
+  }
+  // A Mac writes both at once; a Mac back on a version that marks every five minutes leaves its minute mark behind.
+  #expect(PresenceRecords.newest([five, minute]) == minute && PresenceRecords.newest([minute, five]) == minute)
+  let later = MacPresence(seenAt: now.addingTimeInterval(300), protocolVersion: CompanionProtocol.version)
+  #expect(PresenceRecords.newest([minute, later]) == later && PresenceRecords.newest([]) == nil)
+}
+
 @Test func presenceMarksCarryTheProtocolAndNothingElse() throws {
   let mac = UUID()
   let newer = PresenceRecords.record(macID: mac, seenAt: now, protocolVersion: CompanionProtocol.version + 1)

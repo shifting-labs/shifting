@@ -47,7 +47,7 @@ struct AppStoreTests {
     let snapshot = try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: mac,
                                    accountScope: String(repeating: "a", count: 64), macName: "Test Mac", publishedAt: published,
                                    expiresAt: published + 86_400_000, snapshot: SnapshotProjection(tasks: [task], truncated: false))
-    store.presence = [mac: now.addingTimeInterval(-120)]
+    store.presence = [mac: MacPresence(seenAt: now.addingTimeInterval(-120), protocolVersion: CompanionProtocol.version)]
     store.replaceConnectedSnapshots([snapshot], now: now)
     #expect(store.macs.first?.lastContact == now.addingTimeInterval(-120))
     #expect(store.tasks.first?.elapsedSeconds == 4200)

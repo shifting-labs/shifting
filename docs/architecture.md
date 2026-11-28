@@ -202,9 +202,13 @@ locally even when publishing its acknowledgement must wait for connectivity.
 Current status publication replaces a bounded snapshot only when its content
 changes, renewing it weekly before its 30-day expiry, because each replacement
 wakes the phone. While remote access has an active pairing, the Mac also
-refreshes a small presence mark every five minutes. It has its own record type,
+refreshes a small presence mark about once a minute. It has its own record type,
 outside the push subscription, so it wakes no device; the phone reads it to show
-last contact. Presence is unsigned freshness evidence, never authority.
+last contact. The Mac writes the mark under two names in one request: one every
+phone reads, and a second that tells the phone the Mac marks every minute, so a
+quiet Mac reads offline after three minutes. A phone that finds only the first
+allows eight, for a Mac that marks every five. Presence is unsigned freshness
+evidence, never authority.
 When a decision appears, a result arrives, or a task stops, the Mac also saves
 a small alert record of another record type, named for the Mac and the event.
 A decision's alert expires at its deadline, the others after a day. The record
