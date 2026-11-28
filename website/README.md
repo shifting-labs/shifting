@@ -20,6 +20,7 @@ with, the Assistant's band with its loop, four steps, and links to its guide
 and the design paper, three values, the iPhone row, and the download, each with
 a sentence or less. Framed bands separate the sections, and screenshots sit on
 flat gray panels. Put feature details in the guides, not on the landing page.
+Every page's header links the paper.
 
 Keep the visual system closed. Backgrounds are flat and come from the dark
 values at the top of `style.css`; hero headings carry the only gradient, on
