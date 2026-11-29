@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { openActivityLink, openWatchedGitHubLink, openGitHubReference, openWebLink, parseGitHubReference, pullRequestFromRoute, pullRequestRoute, resolveGitHubReference, ZOOM_REFERENCE } from './githubReference';
+import { cacheJiraLinks, openActivityLink, openWatchedGitHubLink, openGitHubReference, openWebLink, parseGitHubReference, pullRequestFromRoute, pullRequestRoute, resolveGitHubReference, ZOOM_REFERENCE } from './githubReference';
 import { jiraTicketLink } from './jira/contracts';
 
 const issuePreview = {
@@ -298,6 +298,18 @@ describe('Jira ticket links', () => {
     expect(bridge.refreshJiraIssueByKey).toHaveBeenCalledWith('connection', 'cloud', 'ENG-7');
     expect(zoomed(dispatchEvent)).toEqual([{ kind: 'jira', connectionId: 'connection', cloudId: 'cloud', issueId: '10042' }]);
     expect(bridge.openInAppBrowser).not.toHaveBeenCalled();
+  });
+
+  it('caches each ticket a pasted text links', async () => {
+    const bridge = {
+      listJiraConnections: vi.fn().mockResolvedValue([{ ...connection, sites: [{ ...site, url: 'https://demo.atlassian.net/' }] }]),
+      refreshJiraIssueByKey: vi.fn().mockResolvedValue({ id: '10042', key: 'DEMO-7', connectionId: 'connection', cloudId: 'cloud' }),
+    };
+    vi.stubGlobal('window', { bridge });
+
+    cacheJiraLinks('See https://demo.atlassian.net/browse/demo-7?focusedCommentId=3 and (https://demo.atlassian.net/browse/DEMO-8), not https://demo.atlassian.net/browse/DEMO-9x or https://demo.example.com/docs');
+
+    await vi.waitFor(() => expect(bridge.refreshJiraIssueByKey.mock.calls).toEqual([['connection', 'cloud', 'DEMO-7'], ['connection', 'cloud', 'DEMO-8']]));
   });
 
   it.each([

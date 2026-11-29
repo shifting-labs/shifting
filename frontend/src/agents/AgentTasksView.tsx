@@ -51,6 +51,7 @@ import type {
 import { acceptsImages, createTaskCreationTracker, type AgentBridgePort, type TaskCreationTracker } from './model';
 import { agentProviderUnavailableFrom, CHECKING_ACCEPTANCE, unconfirmedRequest } from './contracts';
 import { pasteImage } from './clipboard';
+import { cacheJiraLinks } from '../githubReference';
 import { ImageAttachment } from './ImageAttachment';
 import { ATTENTION_SEED, issueAttentionKey } from '../home/attention';
 import type { TaskAttention } from './attention';
@@ -984,7 +985,7 @@ export function TaskComposer({
           </div>}
           {suggestions.list}
         </>}
-        onPaste={event => pasteImage(event, imagesAccepted && blocker === null && !busy, onPasteImages)}
+        onPaste={event => { cacheJiraLinks(event.clipboardData.getData('text/plain')); pasteImage(event, imagesAccepted && blocker === null && !busy, onPasteImages); }}
         onCopy={copyWholeDraft}
         onCut={event => {
           if (!copyWholeDraft(event)) return;

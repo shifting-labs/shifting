@@ -483,6 +483,26 @@ describe('bounded transcript windows', () => {
     metrics: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, cost: null, elapsed: 'PT5M' },
   };
 
+  it('shows a step Shifting runs before the turn starts, such as reading a linked Jira ticket, in that turn', () => {
+    const host = (step: AgentEventEnvelope): AgentEventEnvelope => ({ ...step, source: { ...step.source, providerThreadId: null, providerTurnId: null } });
+    const searching = [
+      event('user_message', { text: 'Can you see https://demo.atlassian.net/browse/DEMO-7?', attachments: [], deliveryKind: 'TURN' }),
+      host(event('tool', { name: 'Jira', state: 'STARTED', summary: '', durationMs: null, description: 'Searching Jira DEMO-7' }, { itemId: 'jira:DEMO-7' })),
+    ];
+    const waiting = projectTranscript(searching, null, {}, false);
+    expect(waiting).toHaveLength(1);
+    expect(activityRunning(waiting[0].blocks[0] as ActivityBlock)).toBe(true);
+    const turns = projectTranscript([
+      ...searching,
+      host(event('tool', { name: 'Jira', state: 'COMPLETED', summary: '', durationMs: 640, description: 'Read Jira DEMO-7 · Demo ticket' }, { itemId: 'jira:DEMO-7' })),
+      event('lifecycle', { phase: 'TURN_STARTED', message: 'Turn started' }),
+    ], null, {}, false);
+    expect(turns).toHaveLength(1);
+    expect((turns[0].blocks[0] as ActivityBlock).members).toMatchObject([
+      { kind: 'tool', name: 'Jira', state: 'COMPLETED', description: 'Read Jira DEMO-7 · Demo ticket' },
+    ]);
+  });
+
   it('keeps the line a tool gave its call when its completion updates the started row', () => {
     const turn = projectTranscript([
       event('tool', { name: 'shifting/review_get_context', state: 'STARTED', summary: 'shifting/review_get_context', durationMs: null, description: null },

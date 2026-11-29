@@ -53,6 +53,7 @@ import TaskSidePanel, { type PanelTab, type UtilityTab } from './TaskSidePanel';
 import { TaskStats } from './TaskStats';
 import { ciActivity, ciMessage, ciMessageUnavailable, ciWaitsWithoutYou } from './ciAutofix';
 import { pasteImage } from './clipboard';
+import { cacheJiraLinks } from '../githubReference';
 import { automationSteps, developmentQuestion, mergeLabel } from './developmentAutomation';
 import type { SelectedPassage } from './discussions/DiscussableAnswer';
 import { discussionTurnSummaries } from './discussions/DiscussionsPanel';
@@ -648,7 +649,10 @@ export function AgentTaskBody({
           composerRef={composerRef}
           onEditQueued={onEditQueued !== undefined && state.queue[0]?.turnId === null
             && ['QUEUED', 'PAUSED'].includes(state.queue[0].state) ? () => onEditQueued(state.queue[0].id) : undefined}
-          onPaste={event => pasteImage(event, !routedToCi && imagesAccepted && (status === 'idle' || status === 'running') && !state.sending, onPasteImages)}
+          onPaste={event => {
+            cacheJiraLinks(event.clipboardData.getData('text/plain'));
+            pasteImage(event, !routedToCi && imagesAccepted && (status === 'idle' || status === 'running') && !state.sending, onPasteImages);
+          }}
           steerTitle={steerImageBlocked ? 'The running turn’s model does not accept images'
             : state.capabilities?.steering === true ? 'Sends into the running turn now' : 'This provider cannot take input into a running turn'}
           queueTitle={queueImageBlocked ? 'The next-turn model does not accept images' : 'Runs after this turn finishes'}

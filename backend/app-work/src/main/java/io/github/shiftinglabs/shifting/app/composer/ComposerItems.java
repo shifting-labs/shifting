@@ -15,6 +15,8 @@ package io.github.shiftinglabs.shifting.app.composer;
 
 import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload;
+import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload.ActivityState;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaRefs;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
@@ -27,9 +29,12 @@ import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.RepositoryIssueStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
+import io.github.shiftinglabs.shifting.integration.jira.JiraConnections;
+import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
 import io.github.shiftinglabs.shifting.integration.jira.JiraIssue;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -37,6 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -47,13 +53,17 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * The pull requests, issues, Jira tickets and work items a composer's pr:, issue:, jira: and work: lists offer, and what a task's agent is
- * told about the ones a message picked. Everything is read from what Shifting stores; no hosting or Jira request is made here.
+ * told about the ones a message picked or links. Everything is read from what Shifting stores, except a linked Jira ticket it has not saved yet.
  */
 @Service
 public class ComposerItems
 {
     /** A pick as the composer writes it: its label, then its ref. */
     private static final Pattern PICKED = Pattern.compile("\\[([^\\]\\n]+)\\]\\(((?:pr|issue|jira|work):[^)\\s]+)\\)");
+    /** A Jira ticket's browser address: its site's host, then its key. */
+    private static final Pattern TICKET_LINK = Pattern.compile("https://([^/\\s]+)/browse/([A-Za-z][A-Za-z0-9_]*-[1-9][0-9]*)\\b");
+    /** The tool name a linked ticket's read from Jira shows under in the turn. */
+    public static final String JIRA_READ = "Jira";
     private static final int LIMIT = 30;
     // ponytail: a search reads each source's newest rows and filters here; a query in the store once a repository outgrows these bounds.
     private static final int PULL_REQUESTS = 500;
@@ -67,10 +77,11 @@ public class ComposerItems
     private final PrDetailStore details;
     private final RepositoryIssueStore issues;
     private final JiraService jira;
+    private final JiraConnections connections;
     private final WorkItemStore workItems;
 
     public ComposerItems(WorkspaceStore workspaces, WorkspaceHostingService hosting, PullRequestStore pullRequests, PrDetailStore details, RepositoryIssueStore issues,
-            JiraService jira, WorkItemStore workItems)
+            JiraService jira, JiraConnections connections, WorkItemStore workItems)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
@@ -78,6 +89,7 @@ public class ComposerItems
         this.details = requireNonNull(details, "details is null");
         this.issues = requireNonNull(issues, "issues is null");
         this.jira = requireNonNull(jira, "jira is null");
+        this.connections = requireNonNull(connections, "connections is null");
         this.workItems = requireNonNull(workItems, "workItems is null");
     }
 
@@ -151,17 +163,87 @@ public class ComposerItems
     }
 
     /**
-     * The message with what Shifting has stored for each item it picked: title, link and description. The agent cannot read Jira tickets
-     * or work items itself, and the user's message keeps only their labels. A message that picked none, or only items no longer stored, is
-     * returned as it is.
+     * The message with what Shifting has stored for each item it picked, and each Jira ticket it links by address: title, link and
+     * description. The agent cannot read Jira tickets or work items itself, and the user's message keeps only their labels. A message that
+     * names none, or only items no longer stored, is returned as it is. {@code reading} hears each linked ticket read from Jira now, by its
+     * step's item id, as a {@link #JIRA_READ} step that starts and then ends.
      */
-    public String describe(String message)
+    public String describe(String message, BiConsumer<String, AgentEventPayload.ToolActivity> reading)
     {
-        List<String> described = picked(message).stream().map(this::described).flatMap(Optional::stream).collect(toImmutableList());
+        Set<String> refs = new LinkedHashSet<>(picked(message));
+        refs.addAll(linkedTickets(message, reading));
+        List<String> described = refs.stream().map(this::described).flatMap(Optional::stream).collect(toImmutableList());
         if (described.isEmpty()) {
             return message;
         }
         return message + "\n\nThe items the message names, as Shifting has them stored:\n\n" + String.join("\n\n", described);
+    }
+
+    /**
+     * The refs of the Jira tickets a message links. Pasting a link already saves its ticket; one typed, or sent before that read finished,
+     * is read now and the turn waits for it. A ticket on a site no connected account has stays a bare link, without a step.
+     */
+    private List<String> linkedTickets(String message, BiConsumer<String, AgentEventPayload.ToolActivity> reading)
+    {
+        List<TicketLink> links = TICKET_LINK.matcher(message).results()
+                .map(link -> new TicketLink(link.group(1).toLowerCase(Locale.ROOT), link.group(2).toUpperCase(Locale.ROOT))).distinct().collect(toImmutableList());
+        if (links.isEmpty()) {
+            return ImmutableList.of();
+        }
+        // ponytail: scans every cached ticket, only for a message that links one; a key index in the cache if that ever shows in Send timing.
+        List<JiraIssue> cached = jira.searchableCachedIssues();
+        return links.stream()
+                .flatMap(link -> cached.stream().filter(link::names).findFirst().or(() -> read(link, reading)).stream())
+                .map(ticket -> AgendaRefs.jira(ticket.cloudId(), ticket.id()))
+                .collect(toImmutableList());
+    }
+
+    /**
+     * The ticket as the first connected account with its site reads it now; the read saves it like any other. Each Jira request has its own
+     * timeout, which bounds the wait.
+     */
+    private Optional<JiraIssue> read(TicketLink link, BiConsumer<String, AgentEventPayload.ToolActivity> reading)
+    {
+        Optional<SiteAccount> account = connections.list().stream().filter(connection -> connection.state().equals("connected"))
+                .flatMap(connection -> connection.sites().stream().filter(link::on).map(site -> new SiteAccount(connection.id(), site.id())))
+                .findFirst();
+        if (account.isEmpty()) {
+            return Optional.empty();
+        }
+        String item = "jira:" + link.key();
+        reading.accept(item, new AgentEventPayload.ToolActivity(JIRA_READ, ActivityState.STARTED, "", Optional.empty(), Optional.of("Searching Jira " + link.key())));
+        long started = System.nanoTime();
+        try {
+            JiraIssue ticket = jira.refreshIssueByKey(account.orElseThrow().connectionId(), account.orElseThrow().siteId(), link.key());
+            reading.accept(item, new AgentEventPayload.ToolActivity(JIRA_READ, ActivityState.COMPLETED, "", took(started),
+                    Optional.of("Read Jira " + ticket.key() + " · " + ticket.title())));
+            return Optional.of(ticket);
+        }
+        catch (RuntimeException failure) {
+            reading.accept(item, new AgentEventPayload.ToolActivity(JIRA_READ, ActivityState.FAILED, Optional.ofNullable(failure.getMessage()).orElse(failure.toString()),
+                    took(started), Optional.of("Couldn't read Jira " + link.key())));
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<Long> took(long started)
+    {
+        return Optional.of(Duration.ofNanos(System.nanoTime() - started).toMillis());
+    }
+
+    private record SiteAccount(String connectionId, String siteId) {}
+
+    private record TicketLink(String host, String key)
+    {
+        boolean names(JiraIssue ticket)
+        {
+            return ticket.key().equalsIgnoreCase(key) && ticket.url().toLowerCase(Locale.ROOT).startsWith("https://" + host + "/");
+        }
+
+        boolean on(JiraDtos.Site site)
+        {
+            return (site.url().toLowerCase(Locale.ROOT) + "/").startsWith("https://" + host + "/");
+        }
     }
 
     private Optional<String> described(String ref)

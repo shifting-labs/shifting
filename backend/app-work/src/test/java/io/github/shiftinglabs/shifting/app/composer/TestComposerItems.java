@@ -34,6 +34,7 @@ import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.RepositoryIssueStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
+import io.github.shiftinglabs.shifting.integration.jira.JiraConnections;
 import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
 import io.github.shiftinglabs.shifting.integration.jira.JiraIssue;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -58,6 +60,15 @@ class TestComposerItems
     private static final Instant NOW = Instant.parse("2026-11-25T10:00:00Z");
     private static final Workspace PROJECT = workspace("ws1", "project");
     private static final Workspace TOOLS = workspace("ws2", "tools");
+    private static final String DESCRIBED_TICKET = """
+
+
+            The items the message names, as Shifting has them stored:
+
+            jira:cloud:10042: DEMO-7 Demo ticket
+            Link: https://demo.atlassian.net/browse/DEMO-7
+            Description:
+            As described""";
 
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
@@ -65,8 +76,10 @@ class TestComposerItems
     private final PrDetailStore details = mock(PrDetailStore.class);
     private final RepositoryIssueStore issues = mock(RepositoryIssueStore.class);
     private final JiraService jira = mock(JiraService.class);
+    private final JiraConnections connections = mock(JiraConnections.class);
     private final WorkItemStore workItems = mock(WorkItemStore.class);
-    private final ComposerItems items = new ComposerItems(workspaces, hosting, pullRequests, details, issues, jira, workItems);
+    private final ComposerItems items = new ComposerItems(workspaces, hosting, pullRequests, details, issues, jira, connections, workItems);
+    private final List<String> steps = new ArrayList<>();
 
     @BeforeEach
     void storesHoldTwoRepositories()
@@ -129,7 +142,7 @@ class TestComposerItems
         String message = "Compare [Retry commit on conflict #31402](pr:owner/project#31402) with [Expire snapshots ICE-7](jira:cloud:10042), "
                 + "then [Add a snapshot id column](work:w1) and [Gone #9](pr:owner/project#9); again [Retry #31402](pr:owner/project#31402)";
         assertThat(ComposerItems.picked(message)).containsExactly("pr:owner/project#31402", "jira:cloud:10042", "work:w1", "pr:owner/project#9");
-        assertThat(items.describe(message)).isEqualTo(message + """
+        assertThat(describe(message)).isEqualTo(message + """
 
 
                 The items the message names, as Shifting has them stored:
@@ -140,14 +153,62 @@ class TestComposerItems
                 Retries once, then fails.
 
                 jira:cloud:10042: ICE-7 Expire snapshots by branch
-                Link: https://company.atlassian.net/browse/ICE-7
+                Link: https://demo.atlassian.net/browse/ICE-7
                 Description:
                 As described
 
                 work:w1: Add a snapshot id column
                 Description:
                 Merged with a test""");
-        assertThat(items.describe("Fix pr:owner/project#31402 and [a link](https://example.com)")).isEqualTo("Fix pr:owner/project#31402 and [a link](https://example.com)");
+        assertThat(describe("Fix pr:owner/project#31402 and [a link](https://example.com)")).isEqualTo("Fix pr:owner/project#31402 and [a link](https://example.com)");
+    }
+
+    @Test
+    void tellsTheAgentWhatEachLinkedCachedTicketHolds()
+    {
+        JiraIssue linked = ticket("10042", "DEMO-7", "Demo ticket", Optional.empty());
+        when(jira.searchableCachedIssues()).thenReturn(ImmutableList.of(ticket("10043", "DEMO-70", "Other demo ticket", Optional.empty()), linked));
+        when(jira.cachedIssue("cloud", "10042")).thenReturn(Optional.of(linked));
+
+        String described = DESCRIBED_TICKET;
+        String message = "Can you see https://demo.atlassian.net/browse/demo-7?focusedCommentId=3? "
+                + "Not https://other-demo.atlassian.net/browse/DEMO-7, https://demo.atlassian.net/browse/DEMO-8 or https://demo.atlassian.net/browse/DEMO-700";
+        assertThat(describe(message)).isEqualTo(message + described);
+        String picked = "Compare https://demo.atlassian.net/browse/DEMO-7 with [Demo ticket DEMO-7](jira:cloud:10042)";
+        assertThat(describe(picked)).isEqualTo(picked + described);
+        assertThat(steps).isEmpty();
+    }
+
+    @Test
+    void readsALinkedTicketNotYetSavedThroughTheAccountWithItsSiteAsAStepTheTurnWaitsFor()
+    {
+        JiraIssue linked = ticket("10042", "DEMO-7", "Demo ticket", Optional.empty());
+        when(connections.list()).thenReturn(ImmutableList.of(connection("signing-in", "pending"), connection("account", "connected")));
+        when(jira.refreshIssueByKey("account", "cloud", "DEMO-7")).thenReturn(linked);
+        when(jira.cachedIssue("cloud", "10042")).thenReturn(Optional.of(linked));
+        when(jira.refreshIssueByKey("account", "cloud", "DEMO-8")).thenThrow(new IllegalStateException("Issue does not exist"));
+
+        String message = "Can you see https://demo.atlassian.net/browse/demo-7, https://demo.atlassian.net/browse/DEMO-8 and https://other-demo.atlassian.net/browse/DEMO-1?";
+        assertThat(describe(message)).isEqualTo(message + DESCRIBED_TICKET);
+        assertThat(steps).containsExactly(
+                "jira:DEMO-7 STARTED Searching Jira DEMO-7 ",
+                "jira:DEMO-7 COMPLETED Read Jira DEMO-7 · Demo ticket ",
+                "jira:DEMO-8 STARTED Searching Jira DEMO-8 ",
+                "jira:DEMO-8 FAILED Couldn't read Jira DEMO-8 Issue does not exist");
+    }
+
+    private String describe(String message)
+    {
+        return items.describe(message, (item, step) -> {
+            assertThat(step.name()).isEqualTo(ComposerItems.JIRA_READ);
+            steps.add(item + " " + step.state() + " " + step.description().orElseThrow() + " " + step.summary());
+        });
+    }
+
+    private static JiraDtos.Connection connection(String id, String state)
+    {
+        return new JiraDtos.Connection(id, state, ImmutableList.of(new JiraDtos.Site("cloud", "Demo", "https://demo.atlassian.net/")), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), "api_token", Optional.empty());
     }
 
     private static List<String> refs(List<ComposerItem> found)
@@ -194,7 +255,7 @@ class TestComposerItems
 
     private static JiraIssue ticket(String id, String key, String title, Optional<String> workspaceId)
     {
-        return new JiraIssue("connection", "cloud", id, key, "https://company.atlassian.net/browse/" + key, title, "As described", "Story",
+        return new JiraIssue("connection", "cloud", id, key, "https://demo.atlassian.net/browse/" + key, title, "As described", "Story",
                 new JiraDtos.Status("3", "In progress", "indeterminate"), Optional.empty(), ImmutableList.of(), Optional.empty(), Optional.empty(), false, false, NOW,
                 Optional.empty(), Optional.empty(), ImmutableList.of(), false, Optional.empty(), workspaceId.map(value -> new JiraDtos.WorkspaceLink(value, "Project")));
     }

@@ -180,6 +180,17 @@ export async function openWebLink(href: string): Promise<void> {
   else await window.bridge.openInAppBrowser(href);
 }
 
+/**
+ * Reads each connected-site Jira ticket a pasted text links into Shifting's cache, in the background, so a message that links it
+ * reaches the agent with its description without Send waiting on Jira.
+ */
+export function cacheJiraLinks(text: string): void {
+  for (const [href] of text.matchAll(/https:\/\/[^\s/]+\/browse\/[a-z][a-z0-9_]*-[1-9][0-9]*\b/gi)) {
+    const ticket = jiraTicketLink(href);
+    if (ticket !== null) void jiraTicketLocation(ticket.origin, ticket.key).catch((): null => null);
+  }
+}
+
 async function jiraTicketLocation(origin: string, key: string): Promise<JiraLocation | null> {
   for (const connection of await window.bridge.listJiraConnections()) {
     const site = connection.state === 'connected' ? connection.sites.find(candidate => new URL(candidate.url).origin === origin) : undefined;
