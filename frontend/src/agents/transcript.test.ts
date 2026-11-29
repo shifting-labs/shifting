@@ -539,6 +539,25 @@ describe('bounded transcript windows', () => {
     expect(events[0].payload).toMatchObject({ state: 'PROGRESS' });
   });
 
+  it('says why a turn failed before its agent reported anything, once', () => {
+    const events = [
+      event('user_message', { text: 'What is in this image?', attachments: [], deliveryKind: 'TURN' }),
+      event('lifecycle', { phase: 'TURN_STARTED', message: 'Turn started' }),
+      event('lifecycle', { phase: 'TURN_COMPLETED', message: 'Turn failed: Attachment demo.png is not a supported task-owned attachment' }),
+    ];
+    const failed: AgentTurnDto = { ...completedTurn, state: 'FAILED', terminalReason: 'Attachment demo.png is not a supported task-owned attachment' };
+    const turn = projectTranscript(events, null, { [TURN]: failed }, false)[0];
+    expect(turn.outcome).toBe('interrupted');
+    expect(turn.blocks.filter(block => block.kind === 'error')).toMatchObject([
+      { kind: 'error', message: 'Attachment demo.png is not a supported task-owned attachment', retryable: false },
+    ]);
+    const reported = [...events, event('error', { code: 'PROVIDER', message: 'The provider stopped', retryable: false })];
+    expect(projectTranscript(reported, null, { [TURN]: failed }, false)[0].blocks.filter(block => block.kind === 'error')).toHaveLength(1);
+    // A sign-in failure has its own recovery card.
+    expect(projectTranscript(events, null, { [TURN]: { ...failed, failureKind: 'AUTHENTICATION_REQUIRED' } }, false)[0].blocks
+      .some(block => block.kind === 'error')).toBe(false);
+  });
+
   it('keeps historical progress neutral while another page holds the actual command outcome', () => {
     const progress = command('PROGRESS', { output: 'Compiling\n' }, { itemId: 'build' });
     const completion = command('FAILED', { output: 'Compile failed\n', exitCode: 1 }, { itemId: 'build' });

@@ -605,6 +605,12 @@ export function projectTranscript(
       turn.startedAt = durable.startedAt ?? turn.startedAt;
       turn.endedAt = durable.endedAt ?? turn.endedAt;
       if (durable.endedAt !== null) turn.outcome = durable.state === 'COMPLETED' ? 'completed' : 'interrupted';
+      // A turn that fails before its agent reports anything has no error event; its durable reason is the only account of why.
+      // A sign-in failure has its own recovery card.
+      if (durable.state === 'FAILED' && durable.terminalReason !== null && durable.failureKind !== 'AUTHENTICATION_REQUIRED'
+        && !turn.blocks.some(block => block.kind === 'error')) {
+        turn.blocks.push({ kind: 'error', id: `${durable.id}:failure`, code: 'FAILED', message: durable.terminalReason, retryable: false });
+      }
     }
     return !atLatest || turn.endedAt !== null || durable?.endedAt != null ? withHistoricalActivity(turn) : turn;
   });
