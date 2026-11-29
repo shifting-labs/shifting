@@ -16,7 +16,7 @@ import SwiftUI
 /// A changed file as GitHub's app lists it, across the page between hairlines: the chevron, the whole path cut at its start so
 /// the name stays, +/−, ··· to open the file's page, and the Viewed circle. The chevron opens the diff in place; a viewed file
 /// dims its path.
-struct ChangedFileRow: View {
+struct ChangedFileRow: View, Equatable {
   let file: ReadPRFile
   /// Its diff, once read.
   let patch: String?
@@ -28,6 +28,15 @@ struct ChangedFileRow: View {
   let mark: (() -> Void)?
   let toggle: () -> Void
   let open: () -> Void
+  /// The head its actions act on.
+  let scope: String
+
+  /// A row is drawn again only when what it shows changes, or the head its actions act on. Drawing more files each frame drew
+  /// every row above them again too.
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.file == rhs.file && lhs.patch == rhs.patch && lhs.loading == rhs.loading && lhs.expanded == rhs.expanded && lhs.viewed == rhs.viewed
+      && (lhs.mark == nil) == (rhs.mark == nil) && lhs.scope == rhs.scope
+  }
 
   /// A long diff shows this many lines here; the file's page has the rest.
   private static let shownLines = 300

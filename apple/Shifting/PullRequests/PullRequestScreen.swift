@@ -68,6 +68,9 @@ struct PullRequestScreen: View {
   /// The finding whose Ask field is being typed in; the bar steps aside for the keyboard.
   @State private var askingFinding: String?
   @State private var viewedNow: [String: Bool] = [:]
+  /// How many changed files are drawn: a screenful with the tab, then more each frame. Every row of a large pull request at once,
+  /// up to 600, held the main thread before the tab showed anything.
+  @State private var filesDrawn = 20
   /// The conversation's pages to read: each next one once the one before says there is more.
   // ponytail: 10 pages of the host's timeline; a longer one shows its first 10.
   private let timelinePages = 10
@@ -783,7 +786,7 @@ struct PullRequestScreen: View {
       }
       .padding(.top, 2)
       VStack(spacing: 0) {
-        ForEach(files, id: \.path) { file in
+        ForEach(files.prefix(filesDrawn), id: \.path) { file in
           let open = filesOpen.contains(file.path)
           let seen = viewedNow[file.path] ?? file.viewed == true
           let answer = open ? patchState(head, path: file.path) : ReadViewState()
@@ -791,7 +794,8 @@ struct PullRequestScreen: View {
                          expanded: open, viewed: seen,
                          mark: request.provider == "GITLAB" ? nil : { markViewed(file.path, viewed: !seen) },
                          toggle: { withAnimation(.easeOut(duration: 0.18)) { _ = filesOpen.insert(file.path).inserted || filesOpen.remove(file.path) != nil } },
-                         open: { openPatch(head, path: file.path, line: nil) })
+                         open: { openPatch(head, path: file.path, line: nil) }, scope: head)
+            .equatable()
         }
         if let last = filePages(head).last, last.hasNext, last.page < 20 {
           LoadingLine().frame(maxWidth: .infinity, minHeight: 44)
@@ -799,6 +803,12 @@ struct PullRequestScreen: View {
       }
       .overlay(alignment: .top) { Rectangle().fill(SH.color(0xE3E3E6, 0x353A43)).frame(height: 0.5) }
       .padding(.horizontal, -16)
+      .task(id: files.count > filesDrawn) {
+        while filesDrawn < files.count {
+          do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+          filesDrawn += 20
+        }
+      }
     } else if let head = detail.expectedHead, let message = sync.reads.state(filesQuery(head), macID: request.macID).message {
       NoticeRow(icon: "circle-alert", text: message, tone: .warn, action: String(localized: "Refresh")) {
         Task { await refresh() }
