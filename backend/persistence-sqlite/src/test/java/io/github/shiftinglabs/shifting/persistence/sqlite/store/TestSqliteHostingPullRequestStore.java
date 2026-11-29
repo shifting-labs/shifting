@@ -34,6 +34,7 @@ import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestListPage;
 import io.github.shiftinglabs.shifting.core.hosting.RemoteHostingAccount;
 import io.github.shiftinglabs.shifting.core.hosting.RemoteHostingRepository;
+import io.github.shiftinglabs.shifting.persistence.sqlite.NativeSql;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.PullRequestEntity;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.HostingPullRequestSnapshotJpaRepository;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PullRequestJpaRepository;
@@ -113,6 +114,24 @@ class TestSqliteHostingPullRequestStore
         assertThat(retained.isDashboardVisible()).isFalse();
         assertThat(requests.count()).isEqualTo(1);
         assertThat(snapshots.count()).isEqualTo(1);
+    }
+
+    @Test
+    void keepsTheCommitCountAndReadsMetadataSavedWithoutOneAsUnknown()
+    {
+        Scope scope = scope(GITHUB, "https://github.com");
+        FetchedPullRequest fetched = pullRequest(scope, 42, "Request title");
+        PrRawDetail counted = detail(fetched, "body", Optional.of(3));
+        store.save(scope.account().id(), scope.repository().id(), CONNECTED_ACCOUNT, fetched, counted, Optional.of("\"metadata\""), NOW);
+        entities.flush();
+        entities.clear();
+        assertThat(store.find(scope.account().id(), scope.repository().id(), 7).orElseThrow().detail()).isEqualTo(counted);
+
+        // The JSON a released version wrote has no such field, and an unchanged answer from the host reuses it as it is.
+        assertThat(NativeSql.update(entities, "UPDATE pr_metadata_snapshots SET metadata = json_remove(metadata, '$.commits')")).isEqualTo(1);
+        entities.clear();
+        assertThat(NativeSql.list(entities, "SELECT metadata FROM pr_metadata_snapshots", String.class)).singleElement().asString().doesNotContain("commits");
+        assertThat(store.find(scope.account().id(), scope.repository().id(), 7).orElseThrow().detail()).isEqualTo(detail(fetched, "body"));
     }
 
     @ParameterizedTest
@@ -722,8 +741,14 @@ class TestSqliteHostingPullRequestStore
 
     private static PrRawDetail detail(FetchedPullRequest fetched, String body)
     {
+        return detail(fetched, body, Optional.empty());
+    }
+
+    private static PrRawDetail detail(FetchedPullRequest fetched, String body, Optional<Integer> commits)
+    {
         return new PrRawDetail(fetched.title(), fetched.htmlUrl(), fetched.state(), fetched.author(), null, fetched.createdAt(), fetched.updatedAt(), null, body,
-                fetched.labels(), fetched.labelColors(), ImmutableList.of("alice"), null, false, null, null, -1, -1, -1, -1, ImmutableList.of(), "abc", "feature", "main", "def");
+                fetched.labels(), fetched.labelColors(), ImmutableList.of("alice"), null, false, null, null, -1, -1, -1, -1, ImmutableList.of(), "abc", "feature", "main", "def",
+                commits);
     }
 
     private record Scope(HostingInstance instance, HostingAccount account, HostingRepository repository) {}

@@ -521,6 +521,25 @@ class TestSqlitePrDetailStore
     }
 
     @Test
+    void keepsTheCommitCountAndReadsARowSavedWithoutOneAsUnknown()
+    {
+        PrRawDetail raw = new PrRawDetail(null, null, null, null, null, null, null, null, "body", ImmutableList.of(), null, ImmutableList.of(), null, false, true, "clean",
+                1, 1, 1, 0, ImmutableList.of(), "a".repeat(40), "feature", null, null, Optional.of(3));
+        store.saveCached(prId, new StoredPrDetail(raw, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), false));
+        entities.flush();
+        entities.clear();
+        assertThat(store.find(prId).orElseThrow().raw().commits()).contains(3);
+        assertThat(store.findMetadata(prId).orElseThrow().raw().commits()).contains(3);
+
+        // Hibernate adds the column to the table a released version created, which SQLite allows only for a nullable one; that version's rows hold nothing in it.
+        assertThat(NativeSql.list(entities, "SELECT \"notnull\" FROM pragma_table_info('pr_detail') WHERE name = 'commits'", Integer.class)).containsExactly(0);
+        entities.createQuery("UPDATE PrDetailEntity SET commits = NULL").executeUpdate();
+        entities.clear();
+        assertThat(store.find(prId).orElseThrow().raw().commits()).isEmpty();
+        assertThat(store.findMetadata(prId).orElseThrow().raw().commits()).isEmpty();
+    }
+
+    @Test
     void statusRefreshOnlyReplacesMergeabilityAndChecks()
     {
         PrTimelineEvent comment = remote(1, NOW);

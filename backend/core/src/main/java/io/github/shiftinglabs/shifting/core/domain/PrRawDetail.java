@@ -19,6 +19,7 @@ import com.google.common.collect.ImmutableMap;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
 
@@ -27,6 +28,7 @@ import static java.util.Objects.requireNonNull;
  *
  * @param requestedReviewers logins known to have a pending review request; a negative count means this state is unavailable.
  * @param headRef branch name on the head side.
+ * @param commits how many commits the request has; empty when its host gave no count.
  */
 public record PrRawDetail(
         String title,
@@ -53,7 +55,8 @@ public record PrRawDetail(
         String headSha,
         String headRef,
         String baseRef,
-        String baseSha)
+        String baseSha,
+        Optional<Integer> commits)
 {
     /** An unavailable count, including a remote count that was truncated instead of measured exactly. */
     public static final int UNKNOWN_COUNT = -1;
@@ -65,6 +68,17 @@ public record PrRawDetail(
         assignees = ImmutableList.copyOf(assignees);
         requestedReviewers = ImmutableList.copyOf(requestedReviewers);
         labelColors = labelColors == null ? ImmutableMap.of() : ImmutableMap.copyOf(labelColors);
+        requireNonNull(commits, "commits is null");
+    }
+
+    public PrRawDetail(
+            String title, String htmlUrl, String state, String author, String authorAvatarUrl, Instant createdAt, Instant updatedAt, Instant mergedAt,
+            String body, List<String> labels, Map<String, String> labelColors, List<String> assignees, String milestone, boolean draft, Boolean mergeable,
+            String mergeableState, int additions, int deletions, int changedFiles, int requestedReviewerCount, List<String> requestedReviewers,
+            String headSha, String headRef, String baseRef, String baseSha)
+    {
+        this(title, htmlUrl, state, author, authorAvatarUrl, createdAt, updatedAt, mergedAt, body, labels, labelColors, assignees, milestone, draft,
+                mergeable, mergeableState, additions, deletions, changedFiles, requestedReviewerCount, requestedReviewers, headSha, headRef, baseRef, baseSha, Optional.empty());
     }
 
     public PrRawDetail(
@@ -82,6 +96,6 @@ public record PrRawDetail(
         return new PrRawDetail(
                 requireNonNull(latestTitle, "title is null"), htmlUrl, state, author, authorAvatarUrl, createdAt, updatedAt, mergedAt,
                 body, labels, labelColors, assignees, milestone, draft, mergeable, mergeableState, additions, deletions,
-                changedFiles, requestedReviewerCount, requestedReviewers, headSha, headRef, baseRef, baseSha);
+                changedFiles, requestedReviewerCount, requestedReviewers, headSha, headRef, baseRef, baseSha, commits);
     }
 }

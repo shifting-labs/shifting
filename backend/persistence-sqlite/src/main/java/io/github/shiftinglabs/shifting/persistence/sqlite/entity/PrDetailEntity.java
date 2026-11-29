@@ -28,6 +28,7 @@ import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Entity
 @Table(name = "pr_detail")
@@ -88,6 +89,9 @@ public class PrDetailEntity
     @Column(nullable = false)
     private int changedFiles;
 
+    // Nullable: Hibernate's update cannot add a NOT NULL column to a SQLite table a released version created.
+    private Integer commits;
+
     @Column(name = "requested_reviewers")
     @JdbcTypeCode(SqlTypes.JSON)
     private List<String> requestedReviewers;
@@ -136,6 +140,6 @@ public class PrDetailEntity
                 getTitle(), getHtmlUrl(), getState(), getAuthor(), getAuthorAvatarUrl(), getCreatedAt(), getUpdatedAt(), getMergedAt(), getBody(), getLabels(),
                 getLabelColors() != null ? getLabelColors() : ImmutableMap.of(), getAssignees() != null ? getAssignees() : ImmutableList.of(), getMilestone(), isDraft(),
                 getMergeable(), getMergeableState(), getAdditions(), getDeletions(), getChangedFiles(), requestedReviewers.size(), requestedReviewers, getHeadSha(), getHeadRef(),
-                getBaseRef(), getBaseSha());
+                getBaseRef(), getBaseSha(), Optional.ofNullable(getCommits()));
     }
 }

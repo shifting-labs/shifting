@@ -81,7 +81,7 @@ class TestGitHubIntegration
               "state": "open", "user": {"login": "alice", "avatar_url": "https://avatars.example/alice", "node_id": "ignored"},
               "created_at": "2026-10-01T10:00:00Z", "updated_at": "2026-10-02T10:00:00Z", "body": "Details", "draft": true,
               "labels": [{"name": "bug", "color": "ff0000", "id": 1}], "assignees": [{"login": "bob"}],
-              "milestone": {"title": "Release", "number": 1}, "additions": 12, "deletions": 3, "changed_files": 2,
+              "milestone": {"title": "Release", "number": 1}, "commits": 4, "additions": 12, "deletions": 3, "changed_files": 2,
               "requested_reviewers": [{"login": "charlie"}], "requested_teams": [{"slug": "maintainers", "id": 2}],
               "head": {"sha": "head-sha", "ref": "feature", "repo": {}}, "base": {"sha": "base-sha", "ref": "main", "repo": {"id": 42}},
               "mergeable": null, "mergeable_state": "unknown", "node_id": "ignored"
@@ -314,6 +314,7 @@ class TestGitHubIntegration
             assertThat(value.additions()).isEqualTo(12);
             assertThat(value.deletions()).isEqualTo(3);
             assertThat(value.changedFiles()).isEqualTo(2);
+            assertThat(value.commits()).contains(4);
         });
     }
 
@@ -518,6 +519,7 @@ class TestGitHubIntegration
     void preservesUnknownCountsWithoutConvertingMissingDataToZero()
     {
         String payload = PULL_REQUEST.replace("\"additions\":", "\"ignored_additions\":")
+                .replace("\"commits\":", "\"ignored_commits\":")
                 .replace("\"deletions\": 3", "\"deletions\": null")
                 .replace("\"changed_files\":", "\"ignored_changed_files\":")
                 .replace("\"requested_teams\":", "\"ignored_requested_teams\":");
@@ -527,6 +529,7 @@ class TestGitHubIntegration
             assertThat(value.additions()).isEqualTo(UNKNOWN_COUNT);
             assertThat(value.deletions()).isEqualTo(UNKNOWN_COUNT);
             assertThat(value.changedFiles()).isEqualTo(UNKNOWN_COUNT);
+            assertThat(value.commits()).isEmpty();
             assertThat(value.requestedReviewerCount()).isEqualTo(UNKNOWN_COUNT);
         });
     }

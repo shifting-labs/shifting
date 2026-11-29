@@ -488,6 +488,7 @@ public class SqlitePrDetailStore
         entity.setAdditions(raw.additions());
         entity.setDeletions(raw.deletions());
         entity.setChangedFiles(raw.changedFiles());
+        entity.setCommits(raw.commits().orElse(null));
         entity.setRequestedReviewers(raw.requestedReviewers());
         entity.setHeadSha(raw.headSha());
         entity.setBaseSha(raw.baseSha());

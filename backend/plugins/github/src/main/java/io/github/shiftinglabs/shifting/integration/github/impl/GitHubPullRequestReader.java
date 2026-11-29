@@ -159,7 +159,8 @@ public final class GitHubPullRequestReader
                 head.map(GitHubPullRequestResponse.Head::sha).orElse(null),
                 head.map(GitHubPullRequestResponse.Head::ref).orElse(null),
                 r.base().ref(),
-                r.base().sha());
+                r.base().sha(),
+                Optional.ofNullable(r.commits()).filter(count -> count >= 0));
     }
 
     private static int countOrUnknown(Integer value)

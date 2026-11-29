@@ -1870,6 +1870,20 @@ class TestPullRequestService
     }
 
     @Test
+    void detailFingerprintLeavesOutTheCommitCountAndMatchesStoredRows()
+    {
+        PrRawDetail counted = new PrRawDetail(null, null, null, null, null, null, REVIEWED_AT, null, "body", ImmutableList.of(), null, ImmutableList.of(), null,
+                false, true, "clean", 4, 2, 1, 0, ImmutableList.of(), "head", "feature", "main", "base", Optional.of(3));
+        StoredPrDetail known = new StoredPrDetail(counted, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), false);
+        StoredPrDetail unknown = new StoredPrDetail(rawAt(REVIEWED_AT), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), false);
+
+        // Learning the count on a later read is not activity.
+        assertThat(PullRequestAttention.activityFingerprints(known)).isEqualTo(PullRequestAttention.activityFingerprints(unknown));
+        // The hash a stored row holds for this detail, written when a detail had no commit count: the row still reads as unchanged.
+        assertThat(PullRequestAttention.activityFingerprints(unknown).get("raw")).isEqualTo("2aa6a31e400e30ae4b4114034338bc071795f84546885d5633e6f8b80bdd67ba");
+    }
+
+    @Test
     void detailFingerprintWaitsWhileGitHubWorksOutMergeability()
     {
         assertThat(PullRequestAttention.activityFingerprints(detailWithMergeability("open", null, "unknown"))).containsKey("checks").doesNotContainKey("raw");

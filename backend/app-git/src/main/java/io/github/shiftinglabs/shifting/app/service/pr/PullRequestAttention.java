@@ -38,6 +38,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 
+import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
@@ -80,6 +81,7 @@ final class PullRequestAttention
     static Map<String, String> activityFingerprints(StoredPrDetail detail)
     {
         PrRawDetail raw = detail.raw();
+        // The commit count stays out: a pull request stored without one learns it on a later read, which is no activity, and a new head covers a real change.
         PrRawDetail canonicalRaw = new PrRawDetail(
                 raw.title(), raw.htmlUrl(), raw.state(), raw.author(), raw.authorAvatarUrl(), raw.createdAt(), raw.updatedAt(), raw.mergedAt(), raw.body(),
                 raw.labels().stream().sorted().collect(toImmutableList()), new TreeMap<>(raw.labelColors()),
@@ -89,7 +91,7 @@ final class PullRequestAttention
         ImmutableMap.Builder<String, String> fingerprints = ImmutableMap.builder();
         // Each successful source advances independently; a failed timeline fetch cannot hide a CI change.
         if (!mergeabilityPending(raw.state(), raw.mergeable(), raw.mergeableState())) {
-            fingerprints.put("raw", fingerprint(canonicalRaw));
+            fingerprints.put("raw", fingerprint(textWithoutCommitCount(canonicalRaw)));
         }
         if (detail.reviewsComplete()) {
             fingerprints.put("reviews", fingerprint(detail.reviews().stream().map(Object::toString).sorted().collect(toImmutableList())));
@@ -112,6 +114,18 @@ final class PullRequestAttention
     static boolean mergeabilityPending(String state, Boolean mergeable, String mergeableState)
     {
         return "open".equals(state) && mergeableState != null && (mergeable == null || "unknown".equals(mergeableState));
+    }
+
+    /**
+     * Stored rows hold a hash over a detail's text with no commit count in it, so the count is left out of the text and those rows
+     * keep reading as unchanged.
+     */
+    private static String textWithoutCommitCount(PrRawDetail canonical)
+    {
+        String text = canonical.toString();
+        String count = ", commits=Optional.empty]";
+        checkState(text.endsWith(count), "The detail's text does not end with an empty commit count");
+        return text.substring(0, text.length() - count.length()) + "]";
     }
 
     private static String fingerprint(Object value)

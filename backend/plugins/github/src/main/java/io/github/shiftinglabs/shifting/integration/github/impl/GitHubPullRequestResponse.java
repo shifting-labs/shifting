@@ -36,6 +36,7 @@ record GitHubPullRequestResponse(
         List<User> assignees,
         Milestone milestone,
         Boolean draft,
+        Integer commits,
         Integer additions,
         Integer deletions,
         @JsonProperty("changed_files") Integer changedFiles,
