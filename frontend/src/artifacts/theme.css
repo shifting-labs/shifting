@@ -18,6 +18,7 @@
   --sh-accent:#0969da;--sh-ok:#1a7f37;--sh-danger:#cf222e;--sh-warn:#9a6700;--sh-focus:#18181b;
   --sh-sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
   --sh-mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;
+  --sh-measure:520px;
 }
 :root[data-theme="dark"]{
   color-scheme:dark;
@@ -41,17 +42,25 @@
 /* Base */
 *,*::before,*::after{box-sizing:border-box}
 html{background:var(--sh-page)}
-body{margin:0;padding:36px 36px 64px;font:14px/1.7 var(--sh-sans);color:var(--sh-fg);background:var(--sh-page);-webkit-font-smoothing:antialiased;text-wrap:pretty;overflow-wrap:anywhere}
+body{margin:0;padding:36px 36px 64px;font:15px/1.7 var(--sh-sans);color:var(--sh-fg);background:var(--sh-page);-webkit-font-smoothing:antialiased;text-wrap:pretty;overflow-wrap:anywhere}
 main{min-width:0;max-width:760px;margin:0 auto}
 img,video,svg{max-width:100%}
 img,video{height:auto}
 @media (max-width:520px){body{padding:24px 18px 44px}}
-h1{font-size:26px;line-height:1.2;font-weight:600;letter-spacing:-.015em;margin:0 0 18px}
-h2{font-size:18px;line-height:1.3;font-weight:600;letter-spacing:-.01em;margin:40px 0 12px}
-h3{font-size:15px;line-height:1.35;font-weight:600;margin:0 0 4px}
-p{margin:0 0 12px}
-ul,ol{margin:0 0 14px;padding-left:22px}
-li{margin:4px 0}
+/* Running text stops near 75 characters a line; figures, tables, cards and code keep the full column. */
+:where(p,ul,ol,dl,blockquote,details,figcaption,h1,h2,h3,h4,.in-short,.note){max-width:var(--sh-measure)}
+h1,h2,h3,h4{font-weight:600;text-wrap:balance}
+h1{font-size:28px;line-height:1.2;letter-spacing:-.02em;margin:0 0 20px}
+h2{font-size:20px;line-height:1.3;letter-spacing:-.01em;margin:48px 0 12px}
+h3{font-size:16px;line-height:1.4;margin:0 0 4px}
+h4{font-size:15px;line-height:1.4;margin:0 0 4px}
+/* A card opens with its h3; one further down the page starts a sub-section. */
+*+h3{margin-top:28px}
+*+h4{margin-top:20px}
+.eyebrow+h3,.eyebrow+h4,.card>h3,.card>h4{margin-top:0}
+p{margin:0 0 14px}
+ul,ol{margin:0 0 16px;padding-left:22px}
+li{margin:6px 0}
 li::marker{color:var(--sh-dim)}
 a{color:var(--sh-accent);text-decoration:none}
 a:hover{text-decoration:underline}
@@ -61,6 +70,13 @@ hr{border:0;border-top:1px solid var(--sh-line);margin:44px 0 36px}
 .muted{color:var(--sh-muted)}
 .dim{color:var(--sh-dim)}
 .sub{font-size:13px;color:var(--sh-muted);margin:0 0 14px}
+mark{background:color-mix(in srgb,var(--sh-accent) 18%,transparent);color:inherit;border-radius:3px;padding:1px 2px}
+blockquote{margin:0 0 16px;padding:12px 16px;background:var(--sh-inset);border-radius:8px;color:var(--sh-muted)}
+blockquote>:last-child{margin-bottom:0}
+/* Depth a first read can skip — <details><summary>Question</summary>…</details> */
+details{margin:0 0 16px}
+summary{cursor:pointer;font-weight:600}
+details[open]>summary{margin-bottom:8px}
 
 /* Eyebrow — a spaced mono kicker above a heading, card or region */
 .eyebrow{display:block;margin:0 0 10px;font:500 11px/1.4 var(--sh-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--sh-accent)}
@@ -68,15 +84,15 @@ hr{border:0;border-top:1px solid var(--sh-line);margin:44px 0 36px}
 h2.eyebrow,h3.eyebrow{margin:0 0 20px}
 
 /* Code */
-code,kbd,samp{font-family:var(--sh-mono);font-size:12.5px}
+code,kbd,samp{font-family:var(--sh-mono);font-size:13px}
 :not(pre)>code{background:var(--sh-inset);border-radius:4px;padding:1px 5px}
-pre{margin:0 0 16px;padding:14px 16px;background:var(--sh-inset);border-radius:8px;overflow:auto;font-size:12.5px;line-height:1.65;tab-size:4}
+pre{margin:0 0 16px;padding:14px 16px;background:var(--sh-inset);border-radius:8px;overflow:auto;font-size:13px;line-height:1.65;tab-size:4}
 pre code{background:none;padding:0}
 pre .c{color:var(--sh-dim)}
 pre .k{color:var(--sh-accent)}
 
 /* Tables */
-table{border-collapse:collapse;width:100%;margin:0 0 16px;font-size:13px;line-height:1.45}
+table{border-collapse:collapse;width:100%;margin:0 0 16px;font-size:13.5px;line-height:1.5}
 th{text-align:left;font-weight:400;font-size:12px;color:var(--sh-muted);padding:6px 10px;border-bottom:1px solid var(--sh-border)}
 td{padding:8px 10px;border-bottom:1px solid var(--sh-line);vertical-align:top}
 tr:last-child td{border-bottom:0}
@@ -93,9 +109,23 @@ tr.is-dropped td{color:var(--sh-dim);text-decoration:line-through}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px;margin:0 0 20px}
 
 /* In short — <aside class="in-short"><p>…</p></aside> */
-.in-short{margin:0 0 28px;padding:18px 20px;background:var(--sh-surface);border:1px solid var(--sh-line);border-radius:12px;font-size:15px;line-height:1.6}
+.in-short{margin:0 0 28px;padding:18px 20px;background:var(--sh-surface);border:1px solid var(--sh-line);border-radius:12px;font-size:16px;line-height:1.6}
 .in-short::before{content:"In short";display:block;margin-bottom:8px;font:500 11px/1.4 var(--sh-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--sh-accent)}
 .in-short>:last-child{margin-bottom:0}
+
+/* Terms — <dl class="terms"><dt>Term</dt><dd>What it means here.</dd></dl> */
+dl{margin:0 0 16px}
+dt{font-weight:600}
+dd{margin:0 0 10px;color:var(--sh-muted)}
+dl.terms{display:grid;grid-template-columns:fit-content(11em) minmax(0,1fr);gap:10px 20px;margin:0 0 24px}
+dl.terms dd{margin:0}
+@media (max-width:520px){dl.terms{grid-template-columns:minmax(0,1fr);gap:2px}dl.terms dd{margin:0 0 10px}}
+
+/* Notes — <aside class="note"><p>…</p></aside>, is-warn for what breaks or surprises. The tile says which kind. */
+.note{position:relative;min-height:30px;margin:20px 0 24px;padding:3px 0 0 48px}
+.note::before{content:"i";position:absolute;left:0;top:0;width:32px;height:30px;border-radius:7px;background:color-mix(in srgb,var(--sh-accent) 12%,transparent);color:var(--sh-accent);font:600 13px/30px var(--sh-mono);text-align:center}
+.note.is-warn::before{content:"!";background:color-mix(in srgb,var(--sh-warn) 16%,transparent);color:var(--sh-warn)}
+.note>:last-child{margin-bottom:0}
 
 /* Figures and diagrams (inline SVG). The figure is a surface; nodes sit on it. */
 figure{margin:24px 0 32px}
@@ -122,12 +152,12 @@ figcaption{margin-top:12px;padding:0 2px;font-size:13px;line-height:1.6;color:va
 .label.is-accent,.node .label.is-accent{fill:var(--sh-accent);font-weight:600}
 
 /* Citations — <span class="cite">path:line</span> */
-.cite{font:12px/1.4 var(--sh-mono);color:var(--sh-accent);white-space:normal;overflow-wrap:anywhere}
+.cite{font:12.5px/1.4 var(--sh-mono);color:var(--sh-accent);white-space:normal;overflow-wrap:anywhere}
 /* Steps — <ol class="steps"><li><strong>Title.</strong> Body <span class="cite">…</span></li></ol> */
-ol.steps{list-style:none;counter-reset:step;padding:0;margin:0 0 24px}
+ol.steps{list-style:none;counter-reset:step;padding:0;margin:0 0 24px;max-width:calc(var(--sh-measure) + 48px)}
 ol.steps>li{counter-increment:step;position:relative;padding-left:48px;margin:0 0 26px;color:var(--sh-muted)}
 ol.steps>li::before{content:counter(step,decimal-leading-zero);position:absolute;left:0;top:-2px;width:32px;height:30px;border-radius:7px;background:var(--sh-inset);color:var(--sh-accent);font:600 12.5px/30px var(--sh-mono);text-align:center}
-ol.steps>li>strong:first-child{display:block;margin-bottom:4px;color:var(--sh-fg);font-size:15px;line-height:1.4}
+ol.steps>li>strong:first-child{display:block;margin-bottom:4px;color:var(--sh-fg);font-size:16px;line-height:1.4}
 ol.steps code{color:var(--sh-fg)}
 ol.steps .cite{display:block;margin-top:6px}
 

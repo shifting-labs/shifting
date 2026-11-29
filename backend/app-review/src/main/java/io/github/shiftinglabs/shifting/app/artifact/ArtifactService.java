@@ -113,24 +113,36 @@ public class ArtifactService
     private static final int EVENT_PAGE = 500;
     private static final int SEED_ITEMS = 20;
     private static final int SEED_TEXT = 600;
-    /** How a page is written: the markup the reader styles and what a page may hold. Story pages follow it too. */
+    /** How a page is written: who reads it, the markup the reader styles and what a page may hold. Story pages follow it too. */
     public static final String PAGE_RULES = """
             The page:
+            - Write for someone who reads it cold and skims first. Say the answer before the detail, in plain words and short sentences,
+              one idea to a paragraph of at most four sentences. Name a section you choose by its point ("Retries stop after three
+              failures"), not its topic ("Retries"). Explain a term from the code the first time it appears. Never put what the page is
+              for behind a click.
             - Link the app theme with <link rel="stylesheet" href="theme.css">. It styles plain HTML (headings, lists, links, code, pre,
-              tables, buttons) and these classes; use them before writing CSS of your own:
+              tables, blockquote, details, buttons) and these classes; use them before writing CSS of your own, each only for what it means:
               <main> around the page; <span class="eyebrow"> as a small kicker above the h1; right under the h1,
-              <aside class="in-short"><p>…</p></aside> with a summary of two or three sentences; for the code path,
+              <aside class="in-short"><p>…</p></aside> with a summary of two or three sentences; for a real sequence such as the code path,
               <ol class="steps"><li><strong>Title.</strong> What happens. <span class="cite">path:line</span></li></ol>;
-              <div class="card">, or several in <div class="cards">, to compare; for diagrams, <figure><svg>…</svg><figcaption>…</figcaption>
+              <div class="card">, or several in <div class="cards">, to compare alternatives; a table for values across the same columns;
+              <dl class="terms"><dt>Term</dt><dd>What it means here.</dd></dl> for the terms the page leans on;
+              <aside class="note"><p>…</p></aside> for what the reader must not miss, adding is-warn for what breaks or surprises;
+              <details><summary>A question</summary>…</details> for depth a first read can skip; in a <pre> of at most about fifteen
+              lines, <span class="c"> around comments, <span class="k"> around keywords and <mark> around the part that matters;
+              for diagrams, <figure><svg>…</svg><figcaption>…</figcaption>
               </figure> drawn with <g class="node"><rect/><text/></g>, <path class="edge"/>, <text class="label"> and markers holding
               <path class="arrowhead"/>, adding is-accent to stress a part or is-quiet to mute one, and placing text with its x, y and
               text-anchor attributes, sized so it fits its box; and <div class="try-it"> around a small
               interactive part, with buttons, checkboxes, a <div class="segmented"> of buttons marked aria-pressed, and <output>.
+            - Draw a diagram only for what prose cannot show: where data flows, which parts talk, what differs between two options. Draw
+              that mechanism, not a box for each name. Label each arrow with what it does, such as "reads" or "invalidates", in a word or
+              three, and say the one thing the figure shows in its figcaption and in an aria-label on <svg role="img">.
             - Any colour comes from the theme's variables: --sh-fg, --sh-muted, --sh-dim, --sh-page, --sh-surface, --sh-inset, --sh-border,
               --sh-line, --sh-accent, --sh-ok, --sh-danger and --sh-warn; fonts from --sh-sans and --sh-mono. No other colours or fonts:
               the theme follows the app's light or dark choice.
-            - Everything inline: no external scripts, styles, images, fonts or links. Use scripts only for interaction that helps, such as a
-              quiz, a toggle or a slider, and store nothing.
+            - Everything inline: no external scripts, styles, images, fonts or links. Use scripts only for interaction that helps the
+              reader check what they learned, such as a quiz, a toggle or a slider, and store nothing.
             - Cite code as path:line in a .cite span.
             """;
     // Fixed, so every turn runs with the same setup.
