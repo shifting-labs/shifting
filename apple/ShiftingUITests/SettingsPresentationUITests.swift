@@ -95,15 +95,17 @@ final class SettingsPresentationUITests: XCTestCase {
     return app
   }
 
+  /// Scrolls until `element` can be tapped: on a home, clear of the areas that float over the page's end.
   @MainActor
   private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
-    for _ in 0 ..< 10 {
-      if element.exists, element.isHittable {
-        return
-      }
+    let areas = app.buttons["tab-settings"]
+    func clear() -> Bool {
+      element.exists && element.isHittable && (!areas.exists || element.frame.maxY < areas.frame.minY - 14)
+    }
+    for _ in 0 ..< 10 where !clear() {
       app.swipeUp()
     }
-    XCTAssertTrue(element.exists && element.isHittable)
+    XCTAssertTrue(clear())
   }
 
   @MainActor

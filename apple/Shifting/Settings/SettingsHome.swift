@@ -168,7 +168,9 @@ struct SettingsHome: View {
       }
       .padding(.horizontal, 16).padding(.bottom, 24)
     }
-    .areaBar(background: SH.grouped) { TopBar(area: .settings) { EmptyView() } trailing: { EmptyView() } }
+    // An empty header keeps the title where Work's is.
+    .areaBar(background: SH.grouped) { TopBar {} middle: {} trailing: {} }
+    .safeAreaInset(edge: .bottom, spacing: 0) { AreaDockBar(area: .settings, backdrop: SH.grouped) {} }
     .background(SH.grouped)
     .toolbar(.hidden, for: .navigationBar)
     .task { notificationsOn = await !DecisionAlertPermission.isDenied() }

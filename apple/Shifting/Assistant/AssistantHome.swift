@@ -15,8 +15,8 @@ import ShiftingSync
 import SwiftUI
 import UIKit
 
-/// The app's first screen, one scroll: the Up front window (Decide, Today, Finished), then the tasks at work. The composer floats at
-/// the bottom, or waits as a dashed bar while it sits in a card.
+/// The app's first screen, one scroll: the Up front window (Decide, Today, Finished), then the tasks at work. The areas and the
+/// composer float at the bottom; the composer waits as a dashed bar while it sits in a card.
 struct AssistantHome: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -60,22 +60,25 @@ struct AssistantHome: View {
       .scrollDismissesKeyboard(.interactively)
       .simultaneousGesture(TapGesture().onEnded { shell.shortcutsOpen = false })
       .areaBar(background: SH.page) {
-        TopBar(area: .assistant) {
+        TopBar {
           GlassButton(icon: "messages-square", label: "Chats") { shell.drawerOpen = true }
+        } middle: {
+          HeaderTitle(text: "Assistant")
         } trailing: {
           MacButton(feed: feed)
         }
       }
       .safeAreaInset(edge: .bottom, spacing: 0) {
-        if !feed.isWaitingForMacs, !feed.macs.isEmpty {
-          if memory.asking != nil {
-            // Hiding the keyboard keeps the composer in its card; the bar brings it back here.
-            if !shell.keyboardVisible {
-              DashedComposer { withAnimation(.easeOut(duration: 0.2)) { memory.asking = nil } }
-            }
-          } else if !shell.keyboardVisible || shell.editingField == HomeComposer.fieldID {
-            HomeComposer(destination: currentDestination(feed))
+        if feed.isWaitingForMacs || feed.macs.isEmpty {
+          // No Mac to ask yet, so no composer: the areas alone.
+          AreaDockBar(area: .assistant) {}
+        } else if memory.asking != nil {
+          // Hiding the keyboard keeps the composer in its card; the bar brings it back here, and the areas with it.
+          if !shell.keyboardVisible {
+            DashedComposer { withAnimation(.easeOut(duration: 0.2)) { memory.asking = nil } }
           }
+        } else if !shell.keyboardVisible || shell.editingField == HomeComposer.fieldID {
+          HomeComposer(destination: currentDestination(feed), beside: AnyView(AreaDock(area: .assistant)))
         }
       }
       .onChange(of: shell.jump, initial: true) {

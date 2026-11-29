@@ -62,7 +62,7 @@ final class HomeDesignTests: XCTestCase {
       app.launch()
       XCTAssertTrue(app.scrollViews.firstMatch.waitForExistence(timeout: 10))
       let width = app.frame.width
-      // A row too wide for the screen widens the whole page, which then shifts sideways under the area tabs.
+      // A row too wide for the screen widens the whole page, which then shifts sideways under the header.
       XCTAssertLessThanOrEqual(app.scrollViews.firstMatch.frame.width, width + 1, arguments[1])
       // A code suggestion keeps its lines and scrolls inside its own box.
       let code = app.scrollViews.matching(identifier: "code").allElementsBoundByIndex.map(\.frame)

@@ -190,11 +190,11 @@ struct ChatRoute: Hashable, Identifiable {
   }
 }
 
-/// The header's three areas as a segmented control between a leading and a trailing round button, as every area's home shows it.
-/// Each side is one round button's square, empty or not, so the tabs and what's below them sit in the same place on every area.
-struct TopBar<Leading: View, Trailing: View>: View {
-  let area: Area
+/// A home's header: what the home puts in the middle, between a leading and a trailing round button. Each side is one round
+/// button's square, empty or not, so the middle and what's below the header sit in the same place on every home.
+struct TopBar<Leading: View, Middle: View, Trailing: View>: View {
   @ViewBuilder var leading: Leading
+  @ViewBuilder var middle: Middle
   @ViewBuilder var trailing: Trailing
 
   var body: some View {
@@ -202,15 +202,25 @@ struct TopBar<Leading: View, Trailing: View>: View {
       // The design's round buttons are 44 points inside a half-point border, so 45 across. A clear square holds the place even
       // when a side is empty, which would otherwise take no room.
       Color.clear.frame(width: 45, height: 45).overlay { leading }
-      AreaTabs(area: area).frame(maxWidth: .infinity)
+      Color.clear.frame(height: 45).overlay { middle }
       Color.clear.frame(width: 45, height: 45).overlay { trailing }
     }
     .padding(.horizontal, 12).padding(.top, -SH.headerLift).padding(.bottom, 4)
   }
 }
 
+/// A home's name in the middle of its header, set like a pushed screen's title.
+struct HeaderTitle: View {
+  let text: LocalizedStringKey
+
+  var body: some View {
+    Text(text).shFont(16, 21, weight: .semibold, relativeTo: .headline).lineLimit(1).foregroundStyle(SH.fg)
+      .accessibilityAddTraits(.isHeader)
+  }
+}
+
 extension View {
-  /// An area's `TopBar` over this scroll view, on `background`: it slides away while scrolling down and comes back while
+  /// A home's `TopBar` over this scroll view, on `background`: it slides away while scrolling down and comes back while
   /// scrolling up or at the top. A band of `background` stays under the status bar.
   func areaBar(background: Color, @ViewBuilder _ bar: () -> some View) -> some View {
     modifier(AreaBar(background: background, bar: bar()))
@@ -228,7 +238,7 @@ private struct AreaBar<Bar: View>: ViewModifier {
   @State private var turn: CGFloat = 0
 
   func body(content: Content) -> some View {
-    // VoiceOver keeps the tabs, which it reaches by order, not by scrolling back.
+    // VoiceOver keeps the header, which it reaches by order, not by scrolling back.
     let shown = !hidden || voiceOver
     Group {
       // ponytail: iOS 17 can't follow the scroll, so its bar stays; drop this branch when the app needs iOS 18.
@@ -278,22 +288,27 @@ private struct AreaBar<Bar: View>: ViewModifier {
   }
 }
 
-/// Assistant · Work · Settings: the selected one on a raised pill.
-struct AreaTabs: View {
+/// Assistant · Work · Settings at the bottom of a home, the selected one on a raised pill: icons beside the home's composer,
+/// icons with their names where the row has the room. A tap changes the area; no swipe does, so a sideways swipe on a home is
+/// only ever its own tabs'.
+struct AreaDock: View {
   @Environment(Shell.self) private var shell
   @Environment(\.isShownTab) private var shown
   let area: Area
+  var named = false
 
   var body: some View {
     HStack(spacing: 2) {
-      tab(.assistant, "Assistant")
-      tab(.work, "Work")
-      tab(.settings, "Settings")
+      tab(.assistant, "Assistant", icon: "sparkles")
+      tab(.work, "Work", icon: "briefcase")
+      tab(.settings, "Settings", icon: "settings")
     }
-    .padding(3)
-    .frame(maxWidth: 264, minHeight: 40)
-    .background(SH.pill, in: Capsule())
-    // Three areas share 264 points; past this size their names would no longer fit.
+    .padding(4)
+    .frame(minHeight: 54)
+    .background(SH.surface, in: Capsule())
+    .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
+    .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
+    // Three names share the row; past this size they would no longer fit.
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Areas")
@@ -302,22 +317,50 @@ struct AreaTabs: View {
     .accessibilityHidden(!shown)
   }
 
-  private func tab(_ tab: Area, _ title: LocalizedStringKey) -> some View {
+  private func tab(_ tab: Area, _ title: LocalizedStringKey, icon: String) -> some View {
     let selected = tab == area
     return Button { shell.select(tab) } label: {
-      Text(title).lineLimit(1).minimumScaleFactor(0.8)
-        .shFont(14, 18, weight: selected ? .semibold : .medium, relativeTo: .subheadline)
-        .foregroundStyle(selected ? SH.fg : SH.fg2)
-        .frame(maxWidth: .infinity, minHeight: 34)
-        .background {
-          if selected {
-            Capsule().fill(HomeInk.selectedTab).shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
-          }
+      HStack(spacing: 6) {
+        DesignIcon(icon, size: named ? 18 : 20)
+        if named {
+          Text(title).lineLimit(1).minimumScaleFactor(0.8)
         }
-        .contentShape(Capsule())
+      }
+      .shFont(14, 18, weight: selected ? .semibold : .medium, relativeTo: .subheadline)
+      .foregroundStyle(selected ? SH.fg : SH.fg2)
+      .frame(minWidth: 44, maxWidth: named ? .infinity : 44, minHeight: 44)
+      .background {
+        if selected {
+          Capsule().fill(HomeInk.selectedTab).shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
+        }
+      }
+      .contentShape(Capsule())
     }
     .buttonStyle(.plain)
+    .accessibilityLabel(title)
     .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     .accessibilityIdentifier(shown ? "tab-\(tab.rawValue)" : "")
+  }
+}
+
+/// The dock of a home with no composer: the areas with their names, then one round button's square for the home's own action,
+/// empty or not, so the areas sit in the same place on each such home. It leaves while the keyboard shows.
+struct AreaDockBar<Action: View>: View {
+  @Environment(Shell.self) private var shell
+  let area: Area
+  /// The page behind it, which its gradient fades into.
+  var backdrop = SH.page
+  @ViewBuilder var action: Action
+
+  var body: some View {
+    if !shell.keyboardVisible {
+      HStack(spacing: 8) {
+        AreaDock(area: area, named: true)
+        Color.clear.frame(width: 54, height: 54).overlay { action }
+      }
+      // 30 points above the screen's edge, as a composer sits.
+      .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 30 - Composer.homeIndicator)
+      .background(LinearGradient(stops: [.init(color: backdrop, location: 0.6), .init(color: backdrop.opacity(0), location: 1)], startPoint: .bottom, endPoint: .top))
+    }
   }
 }

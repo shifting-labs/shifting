@@ -13,7 +13,8 @@
  */
 import SwiftUI
 
-/// Work: My work (pull requests, issues, tasks), the watched repositories and Recent, with the Mac filter and New task.
+/// Work: My work (pull requests, issues, tasks), the watched repositories and Recent, with the Mac filter, and New task beside
+/// the areas at the bottom.
 struct WorkHome: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -42,27 +43,26 @@ struct WorkHome: View {
           content(feed)
         }
       }
-      .padding(.horizontal, 16).padding(.bottom, 88)
+      .padding(.horizontal, 16).padding(.bottom, 16)
     }
-    .areaBar(background: SH.grouped) { TopBar(area: .work) { EmptyView() } trailing: { MacFilterButton() } }
-    .background(SH.grouped)
-    .toolbar(.hidden, for: .navigationBar)
-    .overlay(alignment: .bottomTrailing) {
-      if !feed.macs.isEmpty, !shell.keyboardVisible {
-        Button { NewTaskSheet.present(overlays: overlays, feed: feed, store: store) } label: {
-          HStack(spacing: 8) {
-            DesignIcon("plus", size: 19)
-            Text("New task")
+    .areaBar(background: SH.grouped) { TopBar {} middle: {} trailing: { MacFilterButton() } }
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      AreaDockBar(area: .work, backdrop: SH.grouped) {
+        if !feed.macs.isEmpty {
+          Button { NewTaskSheet.present(overlays: overlays, feed: feed, store: store) } label: {
+            DesignIcon("plus", size: 22).foregroundStyle(SH.fg)
+              .frame(width: 54, height: 54)
+              .background(SH.surface, in: Circle())
+              .overlay { Circle().strokeBorder(SH.line, lineWidth: 1) }
+              .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
           }
-          .shFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(SH.fg)
-          .padding(.leading, 14).padding(.trailing, 18).frame(minHeight: 48)
-          .glass(in: Capsule())
+          .buttonStyle(.plain)
+          .accessibilityLabel("New task")
         }
-        .buttonStyle(.plain)
-        .padding(.trailing, 16).padding(.bottom, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
       }
     }
+    .background(SH.grouped)
+    .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: feed.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
     .modifier(ReadPolling(addresses: Self.countReads(store), interval: .seconds(120)))
   }

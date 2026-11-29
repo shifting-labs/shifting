@@ -33,6 +33,8 @@ struct Composer: View {
   var sendLabel: LocalizedStringResource = "Send"
   /// The page behind it, which its gradient fades into.
   var backdrop = SH.page
+  /// What shares the pill's row at its left, such as Home's areas; typing and talking take the whole row.
+  var beside: AnyView?
   let send: () -> Void
   @FocusState private var focused: Bool
 
@@ -45,64 +47,12 @@ struct Composer: View {
       if talk.reviewing == id, !draft.isEmpty {
         DictatedLabel().padding(.leading, 16)
       }
-      HStack(alignment: .bottom, spacing: 2) {
-        if let more {
-          Button {
-            focused = false
-            more.action()
-          } label: {
-            DesignIcon("plus", size: 22).foregroundStyle(SH.fg).frame(width: 44, height: 44).contentShape(Circle())
-          }
-          .buttonStyle(.plain)
-          .accessibilityLabel(more.label)
+      HStack(alignment: .bottom, spacing: 8) {
+        if let beside, !focused, !talking {
+          beside
         }
-        Group {
-          if talking {
-            TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 4)
-          } else if shown {
-            // One line, as the design draws it, typing too; it grows only as the text wraps.
-            TextField(prompt, text: $draft.sendingOnReturn(send), prompt: Text(prompt).foregroundStyle(SH.fg3), axis: .vertical)
-              .lineLimit(1 ... 12)
-              .shFont(17, 22).foregroundStyle(SH.fg)
-              .padding(.vertical, 11)
-              .focused($focused).submitLabel(.send)
-              .accessibilityLabel("Message, or press and hold to talk")
-              .measuredOnce()
-          } else {
-            // An area kept alive behind the one showing must not answer for it, and a text field escapes the area's own
-            // hiding, so a hidden area holds one line's room instead.
-            Color.clear.frame(height: 44)
-          }
-        }
-        .padding(.leading, more == nil ? 14 : 0)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        // As the design has it, holding the message talks; a tap types. While typing, touches are the field's.
-        .modifier(TalkHold(target: id, delay: .milliseconds(450), active: !focused && (!talking || talk.isRecording),
-                           tap: { focused = true }, send: { text in
-                             draft = text
-                             send()
-                           }, edit: { text in
-                             draft = text
-                             focused = true
-                           }))
-        if !talking {
-          if let stop, draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Button(action: stop.action) {
-              RoundedRectangle(cornerRadius: 3).fill(SH.inverse).frame(width: 12, height: 12)
-                .frame(width: 44, height: 44).background(SH.fg, in: Circle())
-            }
-            .buttonStyle(.plain).accessibilityLabel(stop.label)
-          } else {
-            SendButton(text: draft, label: sendLabel, action: send)
-          }
-        }
+        pill(talking: talking)
       }
-      .padding(.leading, 5).padding(.trailing, 19).padding(.vertical, 5)
-      .frame(minHeight: 54)
-      .background(SH.surface, in: RoundedRectangle(cornerRadius: 27))
-      .overlay { RoundedRectangle(cornerRadius: 27).strokeBorder(SH.line, lineWidth: 1) }
-      .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
     }
     // 30 points above the screen's edge, as the design draws it, home indicator or not; just above the keyboard while typing.
     .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, shell.keyboardVisible ? 8 : 30 - Self.homeIndicator)
@@ -113,6 +63,68 @@ struct Composer: View {
       }
     }
     .onDisappear { shell.shortcutsOpen = false }
+  }
+
+  /// The pill: "+", the message or the talk panel, and Send or Stop.
+  private func pill(talking: Bool) -> some View {
+    HStack(alignment: .bottom, spacing: 2) {
+      if let more {
+        Button {
+          focused = false
+          more.action()
+        } label: {
+          DesignIcon("plus", size: 22).foregroundStyle(SH.fg).frame(width: 44, height: 44).contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(more.label)
+      }
+      Group {
+        if talking {
+          TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 4)
+        } else if shown {
+          // One line, as the design draws it, typing too; it grows only as the text wraps.
+          TextField(prompt, text: $draft.sendingOnReturn(send), prompt: Text(prompt).foregroundStyle(SH.fg3), axis: .vertical)
+            .lineLimit(1 ... 12)
+            .shFont(17, 22).foregroundStyle(SH.fg)
+            .padding(.vertical, 11)
+            .focused($focused).submitLabel(.send)
+            .accessibilityLabel("Message, or press and hold to talk")
+            .measuredOnce()
+        } else {
+          // An area kept alive behind the one showing must not answer for it, and a text field escapes the area's own
+          // hiding, so a hidden area holds one line's room instead.
+          Color.clear.frame(height: 44)
+        }
+      }
+      .padding(.leading, more == nil ? 14 : 0)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .contentShape(Rectangle())
+      // As the design has it, holding the message talks; a tap types. While typing, touches are the field's.
+      .modifier(TalkHold(target: id, delay: .milliseconds(450), active: !focused && (!talking || talk.isRecording),
+                         tap: { focused = true }, send: { text in
+                           draft = text
+                           send()
+                         }, edit: { text in
+                           draft = text
+                           focused = true
+                         }))
+      if !talking {
+        if let stop, draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+          Button(action: stop.action) {
+            RoundedRectangle(cornerRadius: 3).fill(SH.inverse).frame(width: 12, height: 12)
+              .frame(width: 44, height: 44).background(SH.fg, in: Circle())
+          }
+          .buttonStyle(.plain).accessibilityLabel(stop.label)
+        } else {
+          SendButton(text: draft, label: sendLabel, action: send)
+        }
+      }
+    }
+    .padding(.leading, 5).padding(.trailing, 19).padding(.vertical, 5)
+    .frame(minHeight: 54)
+    .background(SH.surface, in: RoundedRectangle(cornerRadius: 27))
+    .overlay { RoundedRectangle(cornerRadius: 27).strokeBorder(SH.line, lineWidth: 1) }
+    .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
   }
 
   /// The bottom inset a composer sits above: the home indicator's, or none on a phone with a Home button. A sheet that reaches
@@ -130,6 +142,8 @@ struct HomeComposer: View {
   @Environment(Shell.self) private var shell
   @Environment(Talk.self) private var talk
   @Binding var destination: UUID?
+  /// Home's areas, at the pill's left.
+  var beside: AnyView?
   /// Its talk target and `Shell.editingField`.
   static let fieldID = "home"
 
@@ -137,7 +151,7 @@ struct HomeComposer: View {
     let feed = Feed(store: store, sync: sync)
     let mac = destination.map { feed.mac($0) }
     Composer(id: Self.fieldID, prompt: String(localized: "Ask \(mac?.name ?? "your Mac")"), draft: draft,
-             more: (label: "New task, attach, choose Mac", action: { more(feed) }), commands: destination, send: send)
+             more: (label: "New task, attach, choose Mac", action: { more(feed) }), commands: destination, beside: beside, send: send)
   }
 
   /// "+": a new task, the "@" shortcuts, or another Mac to send to.

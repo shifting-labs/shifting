@@ -21,7 +21,7 @@ final class CompanionNavigationTests: XCTestCase {
     app.launch()
     for (tab, title) in [("assistant", "Assistant"), ("work", "Work"), ("settings", "Settings")] {
       app.buttons["tab-\(tab)"].tap()
-      // The areas are tabs at the top; the one showing is selected.
+      // The areas are tabs at the bottom; the one showing is selected.
       XCTAssertTrue(app.buttons["tab-\(tab)"].waitForExistence(timeout: 5) && app.buttons["tab-\(tab)"].isSelected, title)
       capture("\(title) · Dark default")
     }
@@ -96,15 +96,17 @@ final class CompanionNavigationTests: XCTestCase {
     capture("Pairing unavailable · Dark · Large text")
   }
 
+  /// Scrolls until `element` can be tapped: on a home, clear of the areas that float over the page's end.
   @MainActor
   private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
-    for _ in 0 ..< 8 {
-      if element.exists, element.isHittable {
-        return
-      }
+    let areas = app.buttons["tab-settings"]
+    func clear() -> Bool {
+      element.exists && element.isHittable && (!areas.exists || element.frame.maxY < areas.frame.minY - 14)
+    }
+    for _ in 0 ..< 8 where !clear() {
       app.swipeUp()
     }
-    XCTAssertTrue(element.exists && element.isHittable, "Expected settings content to become visible after scrolling.")
+    XCTAssertTrue(clear(), "Expected settings content to become visible after scrolling.")
   }
 
   @MainActor

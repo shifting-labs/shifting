@@ -14,10 +14,10 @@
 import XCTest
 
 final class WorkUITests: XCTestCase {
-  /// The area tabs keep one place on Assistant, Work and Settings, in light text and in dark at the largest size, so switching
-  /// areas never moves them.
+  /// The areas sit at the bottom of every area's home at one height: icons beside the composer on Assistant, and their names in
+  /// one place on Work and Settings, in light text and in dark at the largest size.
   @MainActor
-  func testAreaTabsStayInPlaceOnEveryArea() {
+  func testAreasSitAtTheBottomOfEveryHome() {
     for dark in [false, true] {
       let app = XCUIApplication()
       app.launchArguments = ["--ui-sample"]
@@ -26,24 +26,26 @@ final class WorkUITests: XCTestCase {
       }
       app.launch()
       XCTAssertTrue(app.buttons["tab-assistant"].waitForExistence(timeout: 10))
-      // The pill the three tabs fill; within it the tabs may trade half a point as the selection's bolder name lays out.
+      // The dock the three areas fill; within it they may trade half a point as the selection's bolder name lays out.
       var frames: [String: CGRect] = [:]
       for area in ["assistant", "work", "settings"] {
         app.buttons["tab-\(area)"].tap()
         let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: app.buttons["tab-\(area)"])
         wait(for: [selected], timeout: 5)
-        frames[area] = ["assistant", "work", "settings"].map { app.buttons["tab-\($0)"].frame }.reduce(CGRect.null) { $0.union($1) }
-        capture("Tabs on \(area) · \(dark ? "Dark · Large text" : "Light")")
+        let dock = ["assistant", "work", "settings"].map { app.buttons["tab-\($0)"].frame }.reduce(CGRect.null) { $0.union($1) }
+        frames[area] = dock
+        XCTAssertGreaterThan(dock.minY, app.frame.height * 0.75, "\(area): at the bottom")
+        capture("Areas on \(area) · \(dark ? "Dark · Large text" : "Light")")
       }
-      XCTAssertEqual(frames["work"], frames["assistant"], "Work")
-      XCTAssertEqual(frames["settings"], frames["assistant"], "Settings")
+      XCTAssertEqual(frames["settings"], frames["work"], "Settings")
+      XCTAssertEqual(frames["work"]?.maxY ?? 0, frames["assistant"]?.maxY ?? -1, accuracy: 1, "One height")
       app.terminate()
     }
   }
 
-  /// Scrolling down slides the area tabs away; scrolling back up brings them back.
+  /// Scrolling down slides a home's header away and scrolling back up brings it back; the areas stay where they are.
   @MainActor
-  func testAreaTabsHideWhileScrollingDown() {
+  func testHeaderHidesWhileScrollingDownAndTheAreasStay() {
     let app = XCUIApplication()
     app.launchArguments = ["--ui-sample"]
     app.launch()
@@ -51,8 +53,11 @@ final class WorkUITests: XCTestCase {
     XCTAssertTrue(tab.waitForExistence(timeout: 10))
     tab.tap()
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull requests")).firstMatch.waitForExistence(timeout: 5))
-    let shown = tab.frame
-    // Whether `done` holds within three seconds, as the bar slides.
+    let filter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Show work from")).firstMatch
+    XCTAssertTrue(filter.waitForExistence(timeout: 5))
+    let shown = filter.frame
+    let dock = tab.frame
+    // Whether `done` holds within three seconds, as the header slides.
     func soon(_ done: () -> Bool) -> Bool {
       let end = Date.now.addingTimeInterval(3)
       while !done(), Date.now < end {
@@ -61,10 +66,11 @@ final class WorkUITests: XCTestCase {
       return done()
     }
     app.swipeUp()
-    XCTAssertTrue(soon { tab.frame.minY < shown.minY - 30 }, "Slides up")
-    capture("Tabs hidden after scrolling down")
+    XCTAssertTrue(soon { filter.frame.minY < shown.minY - 30 }, "Slides up")
+    XCTAssertEqual(tab.frame, dock, "The areas stay")
+    capture("Header hidden after scrolling down")
     app.swipeDown()
-    XCTAssertTrue(soon { tab.frame == shown }, "Comes back")
+    XCTAssertTrue(soon { filter.frame == shown }, "Comes back")
   }
 
   @MainActor
