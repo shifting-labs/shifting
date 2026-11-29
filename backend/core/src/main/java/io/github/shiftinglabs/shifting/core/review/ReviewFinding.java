@@ -38,6 +38,8 @@ import static java.util.Objects.requireNonNull;
  * @param outdated whether the finding needs reassessment or a new anchor for a later review
  * @param resolvedByTaskId the development task whose agent resolved the finding after fixing it;
  *        empty when the user resolved it and while it is not resolved
+ * @param threadVerdict what the latest review that judged it said of the thread this finding was posted as: whether the
+ *        author acted on it; empty until a later review judges that thread
  */
 @Builder(builderClassName = "Draft", builderMethodName = "", toBuilder = true, access = AccessLevel.PRIVATE)
 public record ReviewFinding(
@@ -61,7 +63,8 @@ public record ReviewFinding(
         Instant updatedAt,
         List<MemoryCitation> memories,
         Origin origin,
-        Optional<String> resolvedByTaskId)
+        Optional<String> resolvedByTaskId,
+        Optional<ReviewThreadVerdict.Verdict> threadVerdict)
 {
     /** Why a finding is resolved once its text was posted as the user's own review comment. */
     public static final String POSTED = "Accepted and posted to the remote";
@@ -91,6 +94,16 @@ public record ReviewFinding(
         requireNonNull(origin, "origin is null");
         requireNonNull(resolvedByTaskId, "resolvedByTaskId is null");
         checkArgument(resolvedByTaskId.isEmpty() || state == State.RESOLVED, "Only a resolved finding names the development task that resolved it");
+        requireNonNull(threadVerdict, "threadVerdict is null");
+    }
+
+    /** A finding no later review has judged a thread of. */
+    public ReviewFinding(String id, String reviewId, String runId, int ordinal, String title, String body, Optional<String> walkthrough, Optional<String> severity,
+            Optional<ReviewAnchor> anchor, List<ReviewEvidence> evidence, int revision, State state, Optional<String> stateReason, String validatedHeadSha, boolean outdated,
+            long version, Instant createdAt, Instant updatedAt, List<MemoryCitation> memories, Origin origin, Optional<String> resolvedByTaskId)
+    {
+        this(id, reviewId, runId, ordinal, title, body, walkthrough, severity, anchor, evidence, revision, state, stateReason, validatedHeadSha, outdated, version, createdAt,
+                updatedAt, memories, origin, resolvedByTaskId, Optional.empty());
     }
 
     /** The label shown on cards, derived from the review-local ordinal. */
@@ -166,6 +179,12 @@ public record ReviewFinding(
     public ReviewFinding carried(Optional<ReviewAnchor> carriedAnchor, String headSha, Instant now)
     {
         return toBuilder().anchor(carriedAnchor).validatedHeadSha(headSha).outdated(false).updatedAt(now).build();
+    }
+
+    /** What a later review concluded about the thread this finding was posted as. It says nothing new about the finding, so its revision and times stay. */
+    public ReviewFinding withThreadVerdict(ReviewThreadVerdict.Verdict verdict)
+    {
+        return toBuilder().threadVerdict(Optional.of(verdict)).build();
     }
 
     public enum Origin

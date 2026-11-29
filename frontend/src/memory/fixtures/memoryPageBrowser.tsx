@@ -35,8 +35,8 @@ const page: MemoryPageDto = {
   })),
   switches: { reviews: true, development: true }, guidelines: [], head: '1404575', harvest: { cursor: null, last: null },
   outcomes: {
-    reviews: [{ key: 'findings:medium:KEEP', kind: 'KEEP', severity: 'medium', used: 6, decided: 6, hidden: false },
-      { key: 'findings:low:CHANGE', kind: 'CHANGE', severity: 'low', used: 1, decided: 7, hidden: true }],
+    reviews: [{ key: 'findings:medium:KEEP', kind: 'KEEP', group: 'medium', used: 6, decided: 6, acted: 3, judged: 4, hidden: false },
+      { key: 'findings:nit:CHANGE', kind: 'CHANGE', group: 'nit', used: 1, decided: 7, acted: 0, judged: 0, hidden: true }],
     development: [{ key: 'changes::CHANGE', kind: 'CHANGE', area: null, count: 2, of: 5, roughLines: 670, otherLines: 65, hidden: false },
       { key: 'changes:plugin/catalog:KEEP', kind: 'KEEP', area: 'plugin/catalog', count: 3, of: 3, roughLines: null, otherLines: null, hidden: false }],
     growing: [{ key: 'grow:plugin/storage', area: 'plugin/storage', how: 'Contributor, rising', hidden: false }],
@@ -254,11 +254,14 @@ export async function runOutcomes() {
     assert(after()[2].querySelector('[title]')?.getAttribute('title')?.includes('a median of 670 changed lines, the others 65') === true, 'Its sizes are on hover');
     assert(after()[3].textContent?.includes('Keep doing · plugin/catalog') === true && after()[3].textContent.includes('3/3 clean'), 'An area note names its area');
     assert(after()[0].textContent?.includes('Keep doing · medium findings') === true && after()[0].textContent.includes('6/6 used'), 'A note names its severity and count');
+    assert(after()[0].querySelector('[title]')?.getAttribute('title')?.includes('Authors acted on 3 of the 4 posted ones') === true, 'What authors did is on hover');
+    assert(after()[1].textContent?.includes('Change · nits') === true && after()[1].querySelector('[title]')?.getAttribute('title')?.includes('Authors') === false,
+      'A finding without a severity is counted by its kind, and unjudged ones say nothing of authors');
     assert(after()[1].classList.contains('is-hidden') && after()[1].textContent?.includes('Reviews no longer get it') === true, 'A hidden note says so');
     button('That’s wrong', after()[0]).click(); await settle();
     assert(hides.join() === 'findings:medium:KEEP:true' && after()[0].classList.contains('is-hidden'), 'That’s wrong hides the note from reviews');
     button('Show again', after()[1]).click(); await settle();
-    assert(hides.join() === 'findings:medium:KEEP:true,findings:low:CHANGE:false' && !after()[1].classList.contains('is-hidden'), 'Show again brings one back');
+    assert(hides.join() === 'findings:medium:KEEP:true,findings:nit:CHANGE:false' && !after()[1].classList.contains('is-hidden'), 'Show again brings one back');
     button('That’s wrong', after()[3]).click(); await settle();
     assert(hides.at(-1) === 'changes:plugin/catalog:KEEP:true' && after()[3].textContent?.includes('Development tasks no longer get it') === true,
       'A development note hides the same way');

@@ -19,6 +19,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.hash.Hashing;
 import io.github.shiftinglabs.codej.Tool;
@@ -55,6 +56,8 @@ import io.github.shiftinglabs.shifting.core.review.ReviewTestCheck;
 import io.github.shiftinglabs.shifting.core.review.ReviewThreadVerdict;
 import io.github.shiftinglabs.shifting.core.review.ReviewValidation;
 import io.github.shiftinglabs.shifting.core.review.ReviewVerification;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -78,6 +81,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.github.shiftinglabs.shifting.app.review.ReviewContextReader.COMMAND_EVIDENCE_REF;
 import static io.github.shiftinglabs.shifting.app.review.ReviewContextReader.COMMAND_EVIDENCE_SOURCE;
@@ -119,6 +123,7 @@ import static java.util.Objects.requireNonNull;
 @Component
 public class ReviewTools
 {
+    private static final Logger log = LoggerFactory.getLogger(ReviewTools.class);
     private static final int MAX_LOCAL_RUNS = 200;
     private static final List<String> SEVERITIES = ImmutableList.of("Critical", "High", "Medium", "Low");
     private static final List<String> CHECKER_CONTEXT = ImmutableList.of("scope", "diff", "source", "findings", "evidence");
@@ -729,7 +734,11 @@ public class ReviewTools
     {
         String kind = text(call.arguments(), "kind", 30).toLowerCase(Locale.ROOT);
         if (kind.equals("assignment")) {
-            return assignment.deepCopy();
+            JsonNode own = assignment.deepCopy();
+            if (own instanceof ObjectNode node) {
+                context.putVoice(call, node);
+            }
+            return own;
         }
         if (!CHECKER_CONTEXT.contains(kind)) {
             throw new ReviewInvalidRequestException("kind: the checker reads only assignment, " + String.join(", ", CHECKER_CONTEXT));
@@ -972,7 +981,8 @@ public class ReviewTools
                     + "or leave it unselected; it stays supported");
         }
         String selectionExplanation = text(arguments, "selectionExplanation", 2000);
-        List<ReviewThreadVerdict> threadVerdicts = threadVerdicts(call, complete.asBoolean());
+        ThreadVerdicts judged = threadVerdicts(call, complete.asBoolean());
+        List<ReviewThreadVerdict> threadVerdicts = judged.verdicts();
         if (complete.asBoolean()) {
             List<ReviewFinding> findings = store.listFindings(call.review().id());
             if (!ReviewValidationPolicy.carriesOpenFindings(call.run(), investigation.candidates(), findings)) {
@@ -997,18 +1007,46 @@ public class ReviewTools
             run = run.withCoverage(coverage, now());
         }
         store.updateRun(replay.recordedOn(run, result, now()));
+        answerPostedFindings(call, judged);
         return result;
+    }
+
+    /**
+     * Keeps, on each finding whose posted text opened one of the judged threads, what this report concluded about that thread, so
+     * later reviews learn whether authors act on such findings.
+     */
+    private void answerPostedFindings(ReviewToolCall call, ThreadVerdicts judged)
+    {
+        for (ReviewThreadVerdict verdict : judged.verdicts()) {
+            Optional<ReviewFinding> posted = Optional.ofNullable(judged.findings().get(verdict.threadId())).flatMap(store::findFinding)
+                    .filter(finding -> finding.reviewId().equals(call.review().id()) && !finding.threadVerdict().equals(Optional.of(verdict.verdict())));
+            try {
+                posted.ifPresent(finding -> store.updateFinding(finding.withThreadVerdict(verdict.verdict())));
+            }
+            catch (ReviewConflictException changed) {
+                // The user changed the finding meanwhile. The report is already stored, and the next review judges the thread again.
+                log.debug("Finding {} changed while its thread verdict was kept", posted.orElseThrow().id(), changed);
+            }
+        }
+    }
+
+    /**
+     * @param findings the finding whose posted text opened a judged thread, by thread id
+     */
+    private record ThreadVerdicts(List<ReviewThreadVerdict> verdicts, Map<String, String> findings)
+    {
+        static final ThreadVerdicts NONE = new ThreadVerdicts(ImmutableList.of(), ImmutableMap.of());
     }
 
     /**
      * The verdicts this report gives on the threads the user started, each stored with its thread's place and opening words.
      * A complete review owes one for every thread Shifting lists; when the pull request cannot be read, none can be checked or kept.
      */
-    private List<ReviewThreadVerdict> threadVerdicts(ReviewToolCall call, boolean complete)
+    private ThreadVerdicts threadVerdicts(ReviewToolCall call, boolean complete)
     {
         List<JsonNode> items = call.arguments().has("threadVerdicts") ? array(call.arguments(), "threadVerdicts", ReviewOwnThreads.MAX_THREADS) : ImmutableList.of();
         if (items.isEmpty() && !complete) {
-            return ImmutableList.of();
+            return ThreadVerdicts.NONE;
         }
         List<ReviewOwnThreads.Thread> threads;
         try {
@@ -1016,7 +1054,7 @@ public class ReviewTools
         }
         catch (RuntimeException unreadable) {
             if (items.isEmpty()) {
-                return ImmutableList.of();
+                return ThreadVerdicts.NONE;
             }
             throw new ReviewInvalidRequestException("threadVerdicts: the pull request's threads cannot be read now, so no verdict can be recorded; omit them");
         }
@@ -1042,7 +1080,8 @@ public class ReviewTools
             throw new ReviewInvalidRequestException("threadVerdicts: a complete review gives a verdict for every thread the user started; missing "
                     + String.join(", ", missing) + ". Read review_get_context kind own_threads");
         }
-        return ImmutableList.copyOf(verdicts.values());
+        return new ThreadVerdicts(ImmutableList.copyOf(verdicts.values()), threads.stream().filter(thread -> thread.findingId().isPresent())
+                .collect(toImmutableMap(ReviewOwnThreads.Thread::id, thread -> thread.findingId().orElseThrow())));
     }
 
     private static boolean sameLines(Optional<ReviewAnchor> first, Optional<ReviewAnchor> second)

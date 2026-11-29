@@ -22,55 +22,57 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TestReviewCommentForm
 {
     @Test
-    void acceptsARequestWithinTheFirstTwoSentences()
+    void acceptsTheWaysAPersonAsks()
     {
         for (String body : ImmutableList.of(
-                "Reset the buffer before it is reused. A second call returns the first call's rows.",
-                "Can the second lookup go? `find()` already returns the entry.",
-                "The guard should move above the loop, because the first iteration reads `rows[0]` unchecked.",
-                "A second call returns the first call's rows. Reset the buffer before it is reused.",
-                "Please rename `tmp` to `pending`.",
-                "Instead, use the existing `Splitter`.\n\n```suggestion\nreturn Splitter.on(',').split(value);\n```",
-                "Commit message of abc1234: say what changes for the caller. Proposed subject: Reject null widget input")) {
+                "static import",
+                "ditto",
+                "this guard looks wrong",
+                "same here, why not throw",
+                "could you please split this into smaller methods, it is hard to follow now",
+                "I think \"isPresent\" reads better for this assertion",
+                "can we use a Set here, maybe `contains` runs a lot",
+                "use `ImmutableSet.of()`",
+                "```suggestion\nreturn value;\n```",
+                "could you write the guard like:\n```\nif (value == null) {\n}\n```")) {
             ReviewCommentForm.check("Unchecked input", body);
         }
-        ReviewCommentForm.check("Nit: shorter name", "Rename `tmp` to `pending`.");
-        ReviewCommentForm.check("Question: why two lookups", "`find()` runs twice for each key. Why is the second lookup needed? Either drop it or say why in a comment.");
+        ReviewCommentForm.check("Nit: shorter name", "rename `tmp` to `pending`");
+        ReviewCommentForm.check("Question: why two lookups", "`find()` runs twice for each key, why is the second lookup needed?");
     }
 
     @Test
-    void refusesABodyThatNeverMakesItsRequestOrMakesItLate()
+    void refusesAKindLabelInFrontOfTheWords()
     {
-        refused("Unchecked input", "The added line is used without any validation.", "lead with the request");
-        refused("Unchecked input", "The parser reads `rows[0]` first. That read is unchecked. Add a guard above the loop.", "lead with the request");
-        refused("Unchecked input", "```suggestion\nreturn value;\n```", "lead with the request");
-        // A verb inside code, or one that is not in its base form, opens no request.
-        refused("Unchecked input", "`remove()` is called twice here. The second call is redundant.", "lead with the request");
-        refused("Unchecked input", "Returns null for an empty input. Callers do not expect that.", "lead with the request");
+        refused("Nit: shorter name", "Nit: rename `tmp` to `pending`", "drop the \"Nit:\" label");
+        refused("Reuse the reader", "suggestion: reuse the shared reader", "drop the \"suggestion:\" label");
+        refused("Question: why two lookups", "**Question:** why is the second lookup needed?", "drop the \"Question:\" label");
+        refused("Nit: shorter name", "```suggestion\nint pending;\n```\nnit: shorter", "drop the \"nit:\" label");
+        // The word alone, or a label that is not a kind, is the person's own wording.
+        ReviewCommentForm.check("Nit: shorter name", "nit, rename this");
+        ReviewCommentForm.check("Unchecked input", "Question for later: does the planner retry here?");
     }
 
     @Test
-    void refusesHedgedRequests()
+    void limitsCodeNames()
     {
-        refused("Unchecked input", "You might want to validate the added line. A null reaches the parser.", "\"might want to\" hedges the request");
-        refused("Unchecked input", "Consider validating the added line. A null reaches the parser.", "\"Consider\" hedges the request");
-        refused("Unchecked input", "A null reaches the parser. Perhaps validate the added line?", "\"Perhaps\" hedges the request");
-        refused("Unchecked input", "Validate the added line, but feel free to skip it.", "\"feel free to\" hedges the request");
-        // The word alone, used for what code does, is not a hedge.
-        ReviewCommentForm.check("Unchecked input", "Validate the added line. The planner does not consider `null` a valid split.");
+        ReviewCommentForm.check("Unchecked input", "check that either `FIRST_KEY` or `SECOND_KEY` is set before the test runs");
+        refused("Unchecked input", "Use `find()` and `get()` in `Reader` here", "3 names in backticks exceeds 2");
+        // Code in a fence is the change itself, not a name in the ask.
+        ReviewCommentForm.check("Unchecked input", "use the existing splitter\n\n```suggestion\nreturn `a` + `b` + `c` + `d`;\n```");
     }
 
     @Test
     void limitsSentencesAndWordsAndNeverMeasuresCode()
     {
-        refused("Unchecked input", "Add a guard. One. Two. Three. Four. Five.", "6 sentences exceeds 5");
+        refused("Unchecked input", "Add a guard. One. Two. Three. Four.", "5 sentences exceeds 4");
         refused("Nit: shorter name", "Rename it. It is long. It is also vague.", "3 sentences exceeds 2");
-        refused("Unchecked input", "Add a guard. " + "word ".repeat(120), "123 prose words exceeds 120");
-        refused("Nit: shorter name", "Rename it. " + "word ".repeat(34), "36 prose words exceeds 35");
+        refused("Unchecked input", "Add a guard. " + "word ".repeat(38), "41 prose words exceeds 40");
+        refused("Nit: shorter name", "Rename it. " + "word ".repeat(19), "21 prose words exceeds 20");
         refused("Unchecked input", "Add a guard.\n```java\nint a = 1;", "close the code fence");
         // Dots in code, abbreviations and decimals end no sentence, and fenced code is left out.
         ReviewCommentForm.check("Unchecked input", "Use `rows.get(0).value()` here, e.g. for the 1.5 factor. It avoids the copy. That holds for v2.1 too. "
-                + "The same applies below. Nothing else changes.\n```java\nOne. Two. Three. Four. Five. Six.\n```");
+                + "Nothing else changes.\n```java\nOne. Two. Three. Four. Five. Six.\n```");
     }
 
     @Test
@@ -78,7 +80,7 @@ class TestReviewCommentForm
     {
         ReviewCommentForm.check("Unchecked input", "Two changes are needed:\n1. Use `openlineage` as the name.\n2. Set the transport.\n3. Drop the old key.");
         ReviewCommentForm.check("Unchecked input", "Fix the example:\n* use `openlineage`\n* set the transport\n- drop the old key");
-        refused("Unchecked input", "Fix the example:\n1. One.\n2. Two.\n3. Three.\n4. Four.\n5. Five.", "6 sentences exceeds 5");
+        refused("Unchecked input", "Fix the example:\n1. One.\n2. Two.\n3. Three.\n4. Four.", "5 sentences exceeds 4");
     }
 
     private static void refused(String title, String body, String message)

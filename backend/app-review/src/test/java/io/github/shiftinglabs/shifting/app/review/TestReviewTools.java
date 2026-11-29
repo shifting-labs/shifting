@@ -63,6 +63,7 @@ import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssueDetail;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssuePage;
+import io.github.shiftinglabs.shifting.core.domain.StartedThread;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
 import io.github.shiftinglabs.shifting.core.hosting.HostingInstance;
 import io.github.shiftinglabs.shifting.core.hosting.HostingRepository;
@@ -76,17 +77,22 @@ import io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation;
 import io.github.shiftinglabs.shifting.core.review.ReviewCommit;
 import io.github.shiftinglabs.shifting.core.review.ReviewConflictException;
 import io.github.shiftinglabs.shifting.core.review.ReviewCoverage;
+import io.github.shiftinglabs.shifting.core.review.ReviewDraft;
+import io.github.shiftinglabs.shifting.core.review.ReviewDraftItem;
+import io.github.shiftinglabs.shifting.core.review.ReviewDraftStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewEvidence;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import io.github.shiftinglabs.shifting.core.review.ReviewInvestigation;
 import io.github.shiftinglabs.shifting.core.review.ReviewMessage;
 import io.github.shiftinglabs.shifting.core.review.ReviewPerspectiveAssessment;
+import io.github.shiftinglabs.shifting.core.review.ReviewPublication;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
 import io.github.shiftinglabs.shifting.core.review.ReviewSummary;
 import io.github.shiftinglabs.shifting.core.review.ReviewTestCheck;
 import io.github.shiftinglabs.shifting.core.review.ReviewThreadVerdict;
 import io.github.shiftinglabs.shifting.core.review.ReviewValidation;
+import io.github.shiftinglabs.shifting.core.store.PrDetailStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestTaskStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -146,6 +152,7 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -205,6 +212,8 @@ class TestReviewTools
     private InMemoryMemoryStore memoryStore;
     private LocalRunStore localRuns;
     private PullRequestTaskStore sourceAssignments;
+    private ReviewDraftStore drafts;
+    private PrDetailStore details;
 
     @BeforeEach
     void setUp()
@@ -227,6 +236,8 @@ class TestReviewTools
         assignments = mock(ReviewToolAssignment.class);
         localRuns = mock(LocalRunStore.class);
         sourceAssignments = mock(PullRequestTaskStore.class);
+        drafts = mock(ReviewDraftStore.class);
+        details = mock(PrDetailStore.class);
         locks = new ReviewLocks();
         TurnId turn = TurnId.random();
         capturedTurn = turn;
@@ -238,7 +249,8 @@ class TestReviewTools
         memoryStore = new InMemoryMemoryStore();
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         ReviewContextReader context = new ReviewContextReader(store, pullRequests, selectedPullRequests, selectedPullRequestDiffs, selectedCommitPullRequests,
-                historySources, issues, events, workspaces, git, objectMapper, clock, locks, assignments, sourceAssignments);
+                historySources, issues, events, workspaces, git, objectMapper, clock, locks, assignments, sourceAssignments, drafts,
+                new ReviewVoice(details, drafts, store));
         tools = new ReviewTools(store, context, objectMapper, locks, assignments, new MemoryService(memoryStore, new InMemoryAppSettingsStore(), objectMapper, clock), memoryStore, localRuns, clock);
 
         when(workspaces.requireReadyRepository(WORKSPACE_ID)).thenReturn(workspaceRepository());
@@ -742,6 +754,62 @@ class TestReviewTools
     }
 
     @Test
+    void aVerdictOnAThreadAPostedFindingOpenedIsKeptOnThatFinding()
+    {
+        ReviewFinding original = resolvedFinding();
+        store.insertFinding(new ReviewFinding("posted", REVIEW_ID, "earlier-run", 1, original.title(), original.body(), Optional.empty(), original.severity(),
+                original.anchor(), original.evidence(), 1, ReviewFinding.State.RESOLVED, Optional.of(ReviewFinding.POSTED), "a".repeat(40), false, 0, NOW, NOW,
+                ImmutableList.of(), ReviewFinding.Origin.AUTOMATIC, Optional.empty()));
+        ReviewDraftItem posted = new ReviewDraftItem("item", ReviewDraftItem.Source.AGENT_FINDING, Optional.of("posted"), OptionalInt.of(1), DIFF_PATH, "RIGHT", 2,
+                OptionalInt.empty(), "why not throw here", true,
+                Optional.of(new ReviewPublication("attempt", ReviewPublication.State.PUBLISHED, OptionalLong.of(7), OptionalLong.of(51), Optional.empty(), NOW)),
+                Optional.empty(), OptionalLong.empty());
+        when(drafts.find(ROUTE.repository().id(), 42)).thenReturn(Optional.of(new ReviewDraft("draft", REPO, 42, "", ReviewDraft.DEFAULT_EVENT, Optional.empty(),
+                ImmutableList.of(posted), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), Optional.empty(), 0, NOW)));
+        selectThreads(
+                reviewThread(51L, 2, false, comment(51L, "reviewer", "why not throw here"), comment(52L, "author", "Done.")),
+                reviewThread(61L, 3, false, comment(61L, "reviewer", "Can the second lookup go?")));
+        readSource();
+
+        assertThat(call("review_get_context", ImmutableMap.of("kind", "own_threads")).path("threads"))
+                .extracting(thread -> thread.path("threadId").asText(), thread -> thread.path("fromFinding").asText())
+                .containsExactlyInAnyOrder(tuple("51", "posted"), tuple("61", ""));
+        Map<String, Object> report = finish("finish", ImmutableList.of(assessment(1, "REJECTED")));
+        JsonNode finished = call("review_finish", with(report, "finish", "threadVerdicts", ImmutableList.of(verdict("51", "ADDRESSED"), verdict("61", "NOT_ADDRESSED"))));
+        assertThat(finished.path("error").path("message").asText()).isEmpty();
+        assertThat(finished.path("status").asText()).isEqualTo("accepted");
+
+        // Only the thread a finding opened says anything about a finding.
+        assertThat(store.findFinding("posted").orElseThrow().threadVerdict()).contains(ReviewThreadVerdict.Verdict.ADDRESSED);
+    }
+
+    @Test
+    void theAssignmentOfAStepThatWordsFindingsCarriesCommentsTheUserTyped()
+    {
+        when(pullRequests.prepareRead(WORKSPACE_ID, REPO, 42)).thenReturn(ROUTE);
+        PrTimelineComment typed = new PrTimelineComment(51L, "reviewer", null, false, NOW, "same here, why not throw", null, 7L, null, ImmutableList.of());
+        when(details.findReviewThreadsStartedBy(ROUTE.repository().id(), "reviewer", 200)).thenReturn(ImmutableList.of(new StartedThread(7, new PrTimelineEvent(
+                51L, "review_thread", "reviewer", NOW, null, PrTimelinePayload.builder().path(DIFF_PATH).comments(ImmutableList.of(typed)).build(), Optional.empty()))));
+
+        JsonNode validating = call("review_get_context", ImmutableMap.of("kind", "assignment"));
+        assertThat(validating.path("kind").asText()).isEqualTo("VALIDATE");
+        assertThat(validating.at("/voice/samples")).extracting(JsonNode::asText).containsExactly("same here, why not throw");
+        assertThat(validating.at("/voice/note").asText()).contains("typed by hand", "take no content from them");
+        assertThat(call("review_get_context", ImmutableMap.of("kind", "scope")).path("assignment").has("voice")).as("the copy other context carries").isFalse();
+
+        // Stored activity that cannot be read costs the samples, never the assignment.
+        when(details.findReviewThreadsStartedBy(ROUTE.repository().id(), "reviewer", 200)).thenThrow(new IllegalStateException("database is locked"));
+        assertThat(call("review_get_context", ImmutableMap.of("kind", "assignment")).has("voice")).isFalse();
+
+        // A step that words no finding has no use for them.
+        advance(COLLECT_EVIDENCE);
+        JsonNode collecting = call("review_get_context", ImmutableMap.of("kind", "assignment"));
+        assertThat(collecting.path("kind").asText()).isEqualTo("COLLECT_EVIDENCE");
+        assertThat(collecting.has("voice")).isFalse();
+        verify(details, times(2)).findReviewThreadsStartedBy(ROUTE.repository().id(), "reviewer", 200);
+    }
+
+    @Test
     void aLocalReviewDoesNotReadPullRequestThreads()
     {
         AgentReview original = store.findReview(REVIEW_ID).orElseThrow();
@@ -986,7 +1054,7 @@ class TestReviewTools
         assertThat(bridge.instruction()).contains("Save purpose", "design/implementation", "exact replacement", "RIGHT-side", "omit severity");
         assertThat(bridge.instruction()).contains("build that module from this", "rebuilt from the worktree, not reported", "the recovery that was tried");
         assertThat(bridge.instruction()).contains("drive the changed code end", "Never call a test unavailable without running it", "never attempted is not unavailable");
-        assertThat(bridge.instruction()).contains("at most 120 prose words", "at most 35", "executed or only traced from source");
+        assertThat(bridge.instruction()).contains("at most 40 prose words", "at most 20 words", "executed or only traced from source");
         assertThat(bridge.instruction()).contains("Warnings are only for checks that could not", "stays with the candidate conclusion");
         assertThat(bridge.instruction()).contains("review_record_discovery", "selectedFindingIds", "uses scope pull_request");
         assertThat(bridge.instruction()).contains("at most four children running", "The main agent owns every save", "verify every delegated conclusion");
@@ -996,8 +1064,8 @@ class TestReviewTools
         assertThat(finish.description()).contains("Caveats about evidence strength stay with the candidate").doesNotContain("Put unavailable tests");
         assertThat(finish.description()).contains("at most 8 refs", "SUPPORTED must include every ref cited by its saved finding");
         Tool finding = bridge.tools().stream().filter(tool -> tool.name().equals("review_save_finding")).findFirst().orElseThrow();
-        assertThat(finding.description()).contains("Polish before saving", "Retain full reproduction code, commands and output in captured evidence",
-                "Put the example in walkthrough, which the user reads in Shifting and is never posted");
+        assertThat(finding.description()).contains("Hard limits: 40 prose words and four sentences", "voice samples",
+                "Retain full reproduction code, commands and output in captured evidence", "Put the example in walkthrough, which the user reads in Shifting and is never posted");
         assertThat(finding.description()).contains("A Question: title, without severity, is the last resort", "select at most 20 final comments in review_finish");
         assertThat(finding.description()).contains("at most 8 decisive evidence entries", "reuse their refs in this candidate's SUPPORTED assessment");
         assertContextToolSchema();
@@ -1263,21 +1331,21 @@ class TestReviewTools
     {
         readSource();
         Map<String, Object> draft = new LinkedHashMap<>(finding("draft", "Unchecked input", "A2", ImmutableList.of(evidence("E1"))));
-        draft.put("body", "word ".repeat(121));
+        draft.put("body", "word ".repeat(41));
         int writes = store.runUpdates();
-        assertThat(call("review_save_finding", draft).at("/error/message").asText()).contains("121 prose words", "120", "polish");
-        draft.put("body", "The added line is used without any validation.");
-        assertThat(call("review_save_finding", draft).at("/error/message").asText()).contains("lead with the request");
-        draft.put("body", "You might want to validate the added line. A null input reaches the parser unchecked.");
-        assertThat(call("review_save_finding", draft).at("/error/message").asText()).contains("\"might want to\" hedges the request");
-        draft.put("body", "Validate the added line. One. Two. Three. Four. Five.");
-        assertThat(call("review_save_finding", draft).at("/error/message").asText()).contains("6 sentences exceeds 5");
+        assertThat(call("review_save_finding", draft).at("/error/message").asText()).contains("41 prose words exceeds 40", "walkthrough");
+        draft.put("body", "Suggestion: validate the added line");
+        assertThat(call("review_save_finding", draft).at("/error/message").asText()).contains("drop the \"Suggestion:\" label");
+        draft.put("body", "use `check()` on `value` before `parse()` here");
+        assertThat(call("review_save_finding", draft).at("/error/message").asText()).contains("3 names in backticks exceeds 2");
+        draft.put("body", "Validate the added line. One. Two. Three. Four.");
+        assertThat(call("review_save_finding", draft).at("/error/message").asText()).contains("5 sentences exceeds 4");
         assertThat(store.listFindings(REVIEW_ID)).isEmpty();
         assertThat(store.runUpdates()).isEqualTo(writes);
 
         draft.put("title", "Nit: shorten the name");
-        draft.put("body", "word ".repeat(36));
-        assertThat(call("review_save_finding", draft).at("/error/message").asText()).contains("36 prose words", "35");
+        draft.put("body", "word ".repeat(21));
+        assertThat(call("review_save_finding", draft).at("/error/message").asText()).contains("21 prose words", "20");
         draft.put("body", "Use this name.\n```suggestion\n" + "replacement ".repeat(130));
         assertThat(call("review_save_finding", draft).at("/error/message").asText()).contains("close the code fence");
         String polished = "Use this name.\n```suggestion\n" + "replacement ".repeat(130) + "\n```";

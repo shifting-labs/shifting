@@ -29,6 +29,7 @@ import io.github.shiftinglabs.shifting.core.domain.PrReviewState;
 import io.github.shiftinglabs.shifting.core.domain.PrStateSummary;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
+import io.github.shiftinglabs.shifting.core.domain.StartedThread;
 import io.github.shiftinglabs.shifting.core.domain.StoredPrDetail;
 import io.github.shiftinglabs.shifting.core.store.PrDetailStore;
 import io.github.shiftinglabs.shifting.persistence.sqlite.converter.InstantToTextConverter;
@@ -50,6 +51,7 @@ import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrTimelineJ
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrTimelineJpaRepository.CommitCandidate;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrTimelineJpaRepository.QueueState;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PullRequestJpaRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -396,6 +398,15 @@ public class SqlitePrDetailStore
         if (detail.checkRunsComplete()) {
             detailRepo.findById(prId).orElseThrow().setChecksValidatedAt(Instant.now());
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<StartedThread> findReviewThreadsStartedBy(long hostingRepositoryId, String login, int limit)
+    {
+        return timelineRepo.findReviewThreadsStartedBy(hostingRepositoryId, login, PageRequest.ofSize(limit)).stream()
+                .map(row -> new StartedThread(row.getNumber(), row.getThread().toDomain()))
+                .collect(toImmutableList());
     }
 
     @Override

@@ -21,6 +21,7 @@ import io.github.shiftinglabs.shifting.core.domain.PrCommitLine;
 import io.github.shiftinglabs.shifting.core.domain.PrDetailFreshness;
 import io.github.shiftinglabs.shifting.core.domain.PrStateSummary;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
+import io.github.shiftinglabs.shifting.core.domain.StartedThread;
 import io.github.shiftinglabs.shifting.core.domain.StoredPrDetail;
 
 import java.time.Instant;
@@ -100,4 +101,7 @@ public interface PrDetailStore
 
     /** Records or returns one local timeline event identified by its stable local event key. */
     PrTimelineEvent recordLocalTimelineEvent(long hostingRepositoryId, int number, PrTimelineEvent event);
+
+    /** The stored inline review threads one person opened on a repository's pull requests, the newest first, whatever the letter case of the login. */
+    List<StartedThread> findReviewThreadsStartedBy(long hostingRepositoryId, String login, int limit);
 }

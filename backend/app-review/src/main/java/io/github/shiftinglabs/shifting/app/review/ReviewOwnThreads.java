@@ -14,16 +14,20 @@
 package io.github.shiftinglabs.shifting.app.review;
 
 import com.google.common.base.Ascii;
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
+import io.github.shiftinglabs.shifting.core.review.ReviewDraft;
 
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.oneLine;
 import static java.util.Objects.requireNonNull;
 
@@ -42,6 +46,7 @@ final class ReviewOwnThreads
      * @param line the line the provider last attached the thread to, which for an outdated thread is its original line
      * @param opening the start of the user's first comment, on one line
      * @param awaitingReply unresolved, and the last word is another person's
+     * @param findingId the finding of this review whose posted text opened the thread; empty for a comment the user wrote
      */
     record Thread(
             String id,
@@ -53,7 +58,8 @@ final class ReviewOwnThreads
             String opening,
             String lastActor,
             Optional<Instant> lastAt,
-            boolean awaitingReply)
+            boolean awaitingReply,
+            Optional<String> findingId)
     {
         Thread
         {
@@ -63,21 +69,34 @@ final class ReviewOwnThreads
             requireNonNull(opening, "opening is null");
             requireNonNull(lastActor, "lastActor is null");
             requireNonNull(lastAt, "lastAt is null");
+            requireNonNull(findingId, "findingId is null");
         }
     }
 
-    /** Every thread whose first comment is the user's: unresolved ones first, then the most recently active. */
-    static List<Thread> of(PullRequestDetail detail, String login)
+    /**
+     * Every thread whose first comment is the user's: unresolved ones first, then the most recently active.
+     *
+     * @param posted the finding behind each comment Shifting posted from one, by the comment's remote id
+     */
+    static List<Thread> of(PullRequestDetail detail, String login, Map<Long, String> posted)
     {
         return detail.recentActivity().stream()
                 .filter(item -> "review_thread".equals(item.eventType()) && item.remoteId() != null && item.payload() != null && !item.payload().comments().isEmpty())
                 .filter(item -> login.equalsIgnoreCase(item.payload().comments().getFirst().actor()))
-                .map(item -> thread(item.remoteId().toString(), item.payload(), login))
+                .map(item -> thread(item.remoteId().toString(), item.payload(), login, Optional.ofNullable(posted.get(item.remoteId()))))
                 .sorted(Comparator.comparing(Thread::resolved).thenComparing(thread -> thread.lastAt().orElse(Instant.EPOCH), Comparator.reverseOrder()))
                 .collect(toImmutableList());
     }
 
-    private static Thread thread(String id, PrTimelinePayload payload, String login)
+    /** The finding behind each inline comment a pending review posted from one, by the comment's remote id. */
+    static Map<Long, String> posted(Optional<ReviewDraft> draft)
+    {
+        return draft.map(ReviewDraft::items).orElse(ImmutableList.of()).stream()
+                .filter(item -> item.findingId().isPresent() && item.publication().filter(publication -> publication.remoteCommentId().isPresent()).isPresent())
+                .collect(toImmutableMap(item -> item.publication().orElseThrow().remoteCommentId().getAsLong(), item -> item.findingId().orElseThrow(), (first, second) -> first));
+    }
+
+    private static Thread thread(String id, PrTimelinePayload payload, String login, Optional<String> findingId)
     {
         PrTimelineComment last = payload.comments().getLast();
         String opening = oneLine(Optional.ofNullable(payload.comments().getFirst().body()).orElse(""));
@@ -92,6 +111,7 @@ final class ReviewOwnThreads
                 Ascii.truncate(opening, MAX_OPENING + 1, "…"),
                 lastActor,
                 Optional.ofNullable(last.timestamp()),
-                !payload.resolved() && !last.actorBot() && !lastActor.isEmpty() && !lastActor.equalsIgnoreCase(login));
+                !payload.resolved() && !last.actorBot() && !lastActor.isEmpty() && !lastActor.equalsIgnoreCase(login),
+                findingId);
     }
 }

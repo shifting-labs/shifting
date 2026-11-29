@@ -14,16 +14,25 @@
 package io.github.shiftinglabs.shifting.app.review;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
+import io.github.shiftinglabs.shifting.core.review.ReviewDraft;
+import io.github.shiftinglabs.shifting.core.review.ReviewDraftItem;
+import io.github.shiftinglabs.shifting.core.review.ReviewPublication;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
+import static org.assertj.core.api.Assertions.tuple;
 
 class TestReviewOwnThreads
 {
@@ -37,7 +46,7 @@ class TestReviewOwnThreads
                 thread(20L, payload(false), comment("ME", 200, "Older open thread")),
                 thread(30L, payload(false), comment("me", 300, "Newer open thread"), comment("author", 400, "Why?")),
                 thread(40L, payload(false), comment("author", 500, "Started by the author"), comment("me", 600, "Agreed")),
-                new PullRequestDetail.ActivityItem("me", "commented", NOW, "A top-level comment", 50L, PrTimelinePayload.empty())), "me");
+                new PullRequestDetail.ActivityItem("me", "commented", NOW, "A top-level comment", 50L, PrTimelinePayload.empty())), "me", ImmutableMap.of());
 
         assertThat(threads).extracting(ReviewOwnThreads.Thread::id).containsExactly("30", "20", "10");
         assertThat(threads.getFirst().awaitingReply()).isTrue();
@@ -53,14 +62,43 @@ class TestReviewOwnThreads
     {
         PrTimelineComment bot = new PrTimelineComment(2L, "coderabbit", null, true, NOW.plusSeconds(2), "Looks addressed", null, 7L, 1L, ImmutableList.of());
         List<ReviewOwnThreads.Thread> threads = ReviewOwnThreads.of(detail(
-                thread(10L, payload(true), comment("me", 1, "  Rename\n\n this   field.  " + "x".repeat(300)), bot)), "me");
+                thread(10L, payload(true), comment("me", 1, "  Rename\n\n this   field.  " + "x".repeat(300)), bot)), "me", ImmutableMap.of());
 
         ReviewOwnThreads.Thread thread = threads.getFirst();
         assertThat(thread.line()).contains(7);
         assertThat(thread.outdated()).isTrue();
         assertThat(thread.awaitingReply()).isFalse();
         assertThat(thread.opening()).startsWith("Rename this field. xxx").hasSize(201).endsWith("…");
-        assertThat(ReviewOwnThreads.of(detail(), "me")).isEmpty();
+        assertThat(ReviewOwnThreads.of(detail(), "me", ImmutableMap.of())).isEmpty();
+    }
+
+    @Test
+    void aThreadOpenedByAPostedFindingNamesThatFinding()
+    {
+        ReviewDraft draft = new ReviewDraft("12#42", "acme/widgets", 42, "", ReviewDraft.DEFAULT_EVENT, Optional.empty(), ImmutableList.of(
+                item("posted", Optional.of("finding-1"), OptionalLong.of(10)),
+                // Not sent yet, and a comment the user typed: neither is a posted finding.
+                item("pending", Optional.of("finding-2"), OptionalLong.empty()),
+                item("typed", Optional.empty(), OptionalLong.of(20))), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), Optional.empty(), 0, NOW);
+
+        Map<Long, String> posted = ReviewOwnThreads.posted(Optional.of(draft));
+
+        assertThat(posted).containsExactly(entry(10L, "finding-1"));
+        assertThat(ReviewOwnThreads.posted(Optional.empty())).isEmpty();
+        List<ReviewOwnThreads.Thread> threads = ReviewOwnThreads.of(
+                detail(thread(10L, payload(false), comment("me", 1, "why not throw here")), thread(20L, payload(false), comment("me", 2, "ditto"))), "me", posted);
+        assertThat(threads).extracting(ReviewOwnThreads.Thread::id, ReviewOwnThreads.Thread::findingId)
+                .containsExactly(tuple("20", Optional.empty()), tuple("10", Optional.of("finding-1")));
+    }
+
+    private static ReviewDraftItem item(String id, Optional<String> findingId, OptionalLong remoteCommentId)
+    {
+        Optional<ReviewPublication> sent = remoteCommentId.isPresent()
+                ? Optional.of(new ReviewPublication("attempt", ReviewPublication.State.PUBLISHED, OptionalLong.of(7), remoteCommentId, Optional.empty(), NOW))
+                : Optional.empty();
+        return new ReviewDraftItem(id, findingId.isPresent() ? ReviewDraftItem.Source.AGENT_FINDING : ReviewDraftItem.Source.MANUAL, findingId,
+                findingId.isPresent() ? OptionalInt.of(1) : OptionalInt.empty(), "src/App.java", "RIGHT", 12, OptionalInt.empty(), "why not throw here", true, sent,
+                Optional.empty(), OptionalLong.empty());
     }
 
     private static PrTimelinePayload.Builder payload(boolean outdated)
@@ -89,7 +127,8 @@ class TestReviewOwnThreads
     @Test
     void theOpeningIsOneLineOfTheFirstComment()
     {
-        ReviewOwnThreads.Thread thread = ReviewOwnThreads.of(detail(thread(10L, payload(false), comment("me", 1, "Can this go?\nIt repeats the lookup."))), "me").getFirst();
+        ReviewOwnThreads.Thread thread = ReviewOwnThreads
+                .of(detail(thread(10L, payload(false), comment("me", 1, "Can this go?\nIt repeats the lookup."))), "me", ImmutableMap.of()).getFirst();
 
         assertThat(thread.opening()).isEqualTo("Can this go? It repeats the lookup.");
         assertThat(thread.line()).isEqualTo(Optional.of(12));

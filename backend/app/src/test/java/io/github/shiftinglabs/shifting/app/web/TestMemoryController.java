@@ -56,7 +56,7 @@ class TestMemoryController
             ImmutableList.of(new MemoryPageReader.Entry(MEMORY, ImmutableList.of("plugin/"))), new MemorySwitches(true, false),
             ImmutableList.of(new MemoryPageReader.GuidelineView("CONTRIBUTING.md", 5120, false, "https://github.com/owner/repository/blob/abc/CONTRIBUTING.md")),
             Optional.of("abc"), new MemoryPageReader.HarvestView(Optional.of(new MemoryHarvestService.Cursor(31201, NOW)), Optional.empty()),
-            new MemoryPageReader.Outcomes(ImmutableList.of(new FindingOutcomes.Note("findings:medium:KEEP", OutcomeNotes.Kind.KEEP, "medium", 6, 6, false)),
+            new MemoryPageReader.Outcomes(ImmutableList.of(new FindingOutcomes.Note("findings:medium:KEEP", OutcomeNotes.Kind.KEEP, "medium", 6, 6, 2, 3, false)),
                     ImmutableList.of(new ChangeOutcomes.Note("changes::CHANGE", OutcomeNotes.Kind.CHANGE, Optional.empty(), 2, 5, OptionalLong.of(670), OptionalLong.of(65),
                             false)), ImmutableList.of(new GrowthNotes.Note("grow:catalog", "catalog", "Contributor, rising", false))));
 
@@ -130,7 +130,7 @@ class TestMemoryController
         verify(memories).saveSwitches("workspace", new MemorySwitches(false, true));
 
         mvc.perform(put("/api/workspaces/workspace/memory/outcomes").contentType(MediaType.APPLICATION_JSON).content("{\"key\":\"findings:medium:KEEP\",\"hidden\":true}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.outcomes.reviews[0].severity").value("medium"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.outcomes.reviews[0].group").value("medium")).andExpect(jsonPath("$.outcomes.reviews[0].judged").value(3));
         verify(outcomes).hide("workspace", "findings:medium:KEEP", true);
     }
 

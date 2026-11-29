@@ -239,9 +239,9 @@ retain the saved explanation.
    An added or changed test that still passes with the change undone is a
    defect in the tests, Medium by default and never a nit: it guards nothing
    it was written for.
-   Concrete optional improvements start with "Suggestion:" and omit severity.
+   Concrete optional improvements are suggestions and omit severity.
    A question is the last resort, for a choice only the author can explain.
-   It starts with "Question:" and omits severity: state the verified
+   Its title starts with "Question:" and it omits severity: state the verified
    observation as fact, ask why, and name the two acceptable outcomes, a
    change or the reason stated in a comment.
    Check unnecessary complexity and misleading comments for concrete,
@@ -276,24 +276,31 @@ retain the saved explanation.
    already started: its verdict carries the follow-up. A thread that came from
    one of this review's findings gets the same conclusion as that finding's
    reassessment.
-7. Before saving, reread the finding as a standalone GitHub comment, the way
-   its author will read it: it should sound like a teammate explaining a
-   problem, not a list of facts. Only the body is posted; the title is a short
-   label for Shifting's lists, so the body never repeats it. Lead with
-   the request, the change or the answer you want, within the first two
-   sentences; then give the specific claim, reachable trigger and consequence
-   that justify it as one connected line of reasoning. When the request
+7. Write the comment the user would type. Only the body is posted, under the
+   user's name, on the lines it is about. The title is a short label for
+   Shifting's lists, so the body never repeats it and never opens with a
+   `Nit:`, `Suggestion:` or `Question:` label. A person reviewing code writes
+   the ask and little else: "why not throw here?", "can we reuse the shared
+   reader", "static import". Say the change or the answer you want in plain
+   words, then stop. Aim for 15 prose words or fewer. Give a reason only when
+   the ask is not obvious from the line, as one short clause. The mechanism,
+   the trigger, the consequence and what you could not confirm go in the
+   walkthrough, which the user reads before posting and which is never
+   posted. Name at most two things in backticks: the comment already sits on
+   the code. Do not chain clauses with colons or semicolons, restate what the
+   code does, or close with a summary. A question, "can we", "could you" and
+   "I think" are fine when that is the natural way to ask. When
+   `assignment.voice` lists samples, they are review comments this user typed
+   by hand on this repository: write as they do, matching their length, how
+   they open, their casing and punctuation. Take no content from them, and do
+   not copy slips of spelling or grammar. When the request
    changes code, show the expected code as the shared expected-code rule
    describes: a suggestion block for the anchored range, or else a fenced
-   block of the code as it should look. Keep every material condition; the
-   worked example belongs in the walkthrough, not the comment.
-   Aim for 30 prose words or fewer, and list several steps, cases or changes
-   as short `*` bullets or `1.` `2.` `3.` steps rather than a paragraph; each
-   list item counts as a sentence. Past that aim, the hard limits apply:
-   a regular body has at most 120 prose words and five sentences, a `Nit:` body
-   at most 35 words and two sentences; fenced code is excluded. A hedged request
-   such as "consider" or "might want to" is refused: say which change you want,
-   and state real uncertainty as what you could not confirm. The evidence carries the full
+   block of the code as it should look. A suggestion block alone is a whole
+   comment. List several steps, cases or changes as short `*` bullets or
+   `1.` `2.` `3.` steps; each list item counts as a sentence. The hard
+   limits: a regular body has at most 40 prose words and four sentences, a
+   nit's body at most 20 words and two; fenced code is excluded. The evidence carries the full
    reproduction or source trace, setup, decisive test code, commands, expected
    and actual result, output and provenance, plus the validation explanation.
    State whether a case was executed or only traced from source.

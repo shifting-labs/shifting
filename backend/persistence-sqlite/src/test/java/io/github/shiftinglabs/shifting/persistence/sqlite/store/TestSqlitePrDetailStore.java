@@ -28,6 +28,7 @@ import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
+import io.github.shiftinglabs.shifting.core.domain.StartedThread;
 import io.github.shiftinglabs.shifting.core.domain.StoredPrDetail;
 import io.github.shiftinglabs.shifting.core.hosting.HostingInstance;
 import io.github.shiftinglabs.shifting.core.hosting.HostingRepository;
@@ -62,6 +63,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static io.github.shiftinglabs.shifting.core.hosting.HostingProvider.GITHUB;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 class TestSqlitePrDetailStore
         extends AbstractTestSqliteStore
@@ -306,6 +308,31 @@ class TestSqlitePrDetailStore
         assertThat(store.findLatestActivities(ImmutableSet.of(prId))).containsExactlyEntriesOf(ImmutableMap.of(prId,
                 new PrActivitySummary("review_thread", Optional.of("replier"), NOW.plusSeconds(3), Optional.empty(), Optional.empty(), Optional.empty(),
                         Optional.of("reply body"), Optional.of("src/Writer.java"), OptionalInt.of(214))));
+    }
+
+    @Test
+    void findsTheReviewThreadsOnePersonOpenedOnARepositoryNewestFirst()
+    {
+        PullRequestEntity other = seedPullRequest(new HostingServer(GITHUB, URI.create("https://git.example.test"), URI.create("https://git.example.test/api")));
+        store.saveCached(prId, detail(ImmutableList.of(
+                thread(10L, "Reviewer", NOW, "static import"),
+                thread(20L, "reviewer", NOW.plusSeconds(5), "ditto"),
+                thread(30L, "author", NOW.plusSeconds(6), "why?"),
+                new PrTimelineEvent(40L, "commented", "reviewer", NOW.plusSeconds(7), "a top-level comment", Optional.empty()))));
+        store.saveCached(other.getId(), detail(ImmutableList.of(thread(50L, "reviewer", NOW.plusSeconds(8), "another repository"))));
+
+        assertThat(store.findReviewThreadsStartedBy(hostingRepositoryId, "reviewer", 10))
+                .extracting(StartedThread::number, started -> started.thread().remoteId(), started -> started.thread().payload().comments().getFirst().body())
+                .containsExactly(tuple(PULL_REQUEST.number(), 20L, "ditto"), tuple(PULL_REQUEST.number(), 10L, "static import"));
+        assertThat(store.findReviewThreadsStartedBy(hostingRepositoryId, "reviewer", 1)).extracting(started -> started.thread().remoteId()).containsExactly(20L);
+        assertThat(store.findReviewThreadsStartedBy(hostingRepositoryId, "nobody", 10)).isEmpty();
+    }
+
+    private static PrTimelineEvent thread(long remoteId, String actor, Instant at, String body)
+    {
+        PrTimelineComment opening = new PrTimelineComment(remoteId, actor, null, false, at, body, null, null, null, ImmutableList.of());
+        return new PrTimelineEvent(remoteId, "review_thread", actor, at, null,
+                PrTimelinePayload.builder().path("src/Writer.java").comments(ImmutableList.of(opening)).build(), Optional.empty());
     }
 
     @Test

@@ -18,6 +18,7 @@ import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.core.review.ReviewAnchor;
 import io.github.shiftinglabs.shifting.core.review.ReviewEvidence;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
+import io.github.shiftinglabs.shifting.core.review.ReviewThreadVerdict;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -92,6 +93,9 @@ public class AgentReviewFindingEntity
     @Column(name = "resolved_by_task_id")
     private String resolvedByTaskId;
 
+    @Column(name = "thread_verdict")
+    private String threadVerdict;
+
     @Column(name = "validated_head_sha", nullable = false)
     private String validatedHeadSha;
 
@@ -136,6 +140,7 @@ public class AgentReviewFindingEntity
         origin = finding.origin();
         stateReason = finding.stateReason().orElse(null);
         resolvedByTaskId = finding.resolvedByTaskId().orElse(null);
+        threadVerdict = finding.threadVerdict().map(Enum::name).orElse(null);
         validatedHeadSha = finding.validatedHeadSha();
         outdated = finding.outdated();
         createdAt = finding.createdAt();
@@ -165,6 +170,7 @@ public class AgentReviewFindingEntity
                 updatedAt,
                 Optional.ofNullable(memoriesJson).map(json -> REVIEW.read(json, MEMORIES, "finding memories")).orElse(ImmutableList.of()),
                 origin,
-                Optional.ofNullable(resolvedByTaskId));
+                Optional.ofNullable(resolvedByTaskId),
+                Optional.ofNullable(threadVerdict).map(ReviewThreadVerdict.Verdict::valueOf));
     }
 }

@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.persistence.sqlite.repository;
 
 import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.PrTimelineEntity;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -29,6 +30,21 @@ public interface PrTimelineJpaRepository
         extends JpaRepository<PrTimelineEntity, Long>
 {
     List<PrTimelineEntity> findByPrIdOrderByTimestampAscIdAsc(Long prId);
+
+    @Query("""
+            SELECT p.number AS number, e AS thread
+            FROM PrTimelineEntity e JOIN PullRequestEntity p ON p.id = e.prId
+            WHERE p.hostingRepository.id = :repositoryId AND e.event = 'review_thread' AND LOWER(e.actor) = LOWER(:login)
+            ORDER BY e.timestamp DESC, e.id DESC
+            """)
+    List<StartedThreadRow> findReviewThreadsStartedBy(@Param("repositoryId") long repositoryId, @Param("login") String login, Pageable page);
+
+    interface StartedThreadRow
+    {
+        int getNumber();
+
+        PrTimelineEntity getThread();
+    }
 
     @Query("""
             SELECT e.prId AS prId, e.event AS event, e.actor AS actor, e.timestamp AS timestamp

@@ -111,7 +111,7 @@ class TestMemoryPageReader
     @Test
     void listsTheOutcomeNotesAndShowsNoneWhenTheyCannotBeRead()
     {
-        FindingOutcomes.Note note = new FindingOutcomes.Note("findings:low:CHANGE", OutcomeNotes.Kind.CHANGE, "low", 1, 7, true);
+        FindingOutcomes.Note note = new FindingOutcomes.Note("findings:low:CHANGE", OutcomeNotes.Kind.CHANGE, "low", 1, 7, 0, 0, true);
         ChangeOutcomes.Note change = new ChangeOutcomes.Note("changes:catalog:KEEP", OutcomeNotes.Kind.KEEP, Optional.of("catalog"), 3, 3, OptionalLong.empty(),
                 OptionalLong.empty(), false);
         GrowthNotes.Note grow = new GrowthNotes.Note("grow:catalog", "catalog", "Contributor, rising", false);

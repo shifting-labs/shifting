@@ -21,6 +21,7 @@ import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
+import io.github.shiftinglabs.shifting.core.review.ReviewThreadVerdict.Verdict;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -71,7 +72,7 @@ class TestFindingOutcomes
                 times(1, () -> finding("Low", ReviewFinding.State.RESOLVED, Optional.of(ReviewFinding.POSTED), Optional.empty())),
                 times(4, () -> finding("Low", ReviewFinding.State.RESOLVED, Optional.of("Too small to mention"), Optional.empty())),
                 times(2, () -> finding("Low", ReviewFinding.State.OPEN, Optional.empty(), Optional.empty())),
-                // Open on code that changed since says nothing, and four unrated findings are too few to go on.
+                // Open on code that changed since says nothing, and four suggestions are too few to go on.
                 times(1, () -> finding("Low", ReviewFinding.State.OPEN, Optional.empty(), Optional.empty()).pendingReassessment(NOW)),
                 times(4, () -> finding(null, ReviewFinding.State.RESOLVED, Optional.of(ReviewFinding.POSTED), Optional.empty())),
                 // One raised before the window.
@@ -83,9 +84,52 @@ class TestFindingOutcomes
 
         List<Note> notes = outcomes.notes("workspace");
 
-        assertThat(notes).containsExactly(new Note("findings:medium:KEEP", Kind.KEEP, "medium", 6, 6, false), new Note("findings:low:CHANGE", Kind.CHANGE, "low", 1, 7, false));
+        assertThat(notes).containsExactly(
+                new Note("findings:medium:KEEP", Kind.KEEP, "medium", 6, 6, 0, 0, false), new Note("findings:low:CHANGE", Kind.CHANGE, "low", 1, 7, 0, 0, false));
         assertThat(notes).extracting(Note::line)
                 .containsExactly("Keep doing · medium findings: the user used 6 of 6.", "Change · low findings: the user used 1 of 7.");
+    }
+
+    @Test
+    void countsAFindingWithoutSeverityByItsKind()
+    {
+        when(reviews.listReviews("workspace")).thenReturn(ImmutableList.of(review("closed", AgentReview.State.CLOSED, false, RECENT)));
+        when(reviews.listFindings("closed")).thenReturn(findings(
+                // The title alone says nit or question; anything else saved without a severity is a suggestion.
+                times(5, () -> titled("nit: static import", ReviewFinding.State.RESOLVED, Optional.of("Skipped"))),
+                times(5, () -> titled("Question: why a second lock", ReviewFinding.State.RESOLVED, Optional.of(ReviewFinding.POSTED))),
+                times(4, () -> titled("Reuse the shared reader", ReviewFinding.State.RESOLVED, Optional.of(ReviewFinding.POSTED))),
+                times(1, () -> titled("Reuse the shared reader", ReviewFinding.State.OPEN, Optional.empty()))));
+
+        assertThat(outcomes.notes("workspace")).extracting(Note::line).containsExactly(
+                "Keep doing · suggestions: the user used 4 of 5.", "Change · nits: the user used 0 of 5.", "Keep doing · questions: the user used 5 of 5.");
+    }
+
+    @Test
+    void theAuthorsAnswerOutweighsTheUsersClickOnceFivePostedFindingsHaveOne()
+    {
+        when(reviews.listReviews("workspace")).thenReturn(
+                ImmutableList.of(review("open", AgentReview.State.OPEN, false, RECENT), review("closed", AgentReview.State.CLOSED, false, RECENT)));
+        when(reviews.listFindings("open")).thenReturn(findings(
+                // High, on a review still open: two acted on, and two nothing settles yet, which says nothing while the author may still act.
+                times(1, () -> posted("High", Verdict.ADDRESSED)),
+                times(1, () -> posted("High", Verdict.PARTLY_ADDRESSED)),
+                times(1, () -> posted("High", Verdict.NOT_ADDRESSED)),
+                times(1, () -> posted("High", Verdict.AWAITING_REPLY)),
+                times(1, () -> finding("High", ReviewFinding.State.RESOLVED, Optional.of(ReviewFinding.POSTED), Optional.empty()))));
+        when(reviews.listFindings("closed")).thenReturn(findings(
+                // Low, on a closed review: the user posted all six, and the author acted on one of the five a later review judged.
+                times(1, () -> posted("Low", Verdict.ADDRESSED)),
+                times(3, () -> posted("Low", Verdict.NOT_ADDRESSED)),
+                times(1, () -> posted("Low", Verdict.AWAITING_REPLY)),
+                times(1, () -> finding("Low", ReviewFinding.State.RESOLVED, Optional.of(ReviewFinding.POSTED), Optional.empty()))));
+
+        List<Note> notes = outcomes.notes("workspace");
+
+        assertThat(notes).containsExactly(
+                new Note("findings:high:KEEP", Kind.KEEP, "high", 5, 5, 2, 2, false), new Note("findings:low:CHANGE", Kind.CHANGE, "low", 6, 6, 1, 5, false));
+        assertThat(notes).extracting(Note::line).containsExactly("Keep doing · high findings: the user used 5 of 5; the author acted on 2 of the 2 a later review judged.",
+                "Change · low findings: the user used 6 of 6; the author acted on 1 of the 5 a later review judged.");
     }
 
     @Test
@@ -94,13 +138,13 @@ class TestFindingOutcomes
         when(reviews.listReviews("workspace")).thenReturn(ImmutableList.of(review("open", AgentReview.State.OPEN, false, RECENT)));
         when(reviews.listFindings("open")).thenReturn(findings(times(5, () -> finding(null, ReviewFinding.State.RESOLVED, Optional.of(ReviewFinding.POSTED), Optional.empty()))));
 
-        notes.hide("workspace", "findings:unrated:KEEP", true);
-        assertThat(outcomes.notes("workspace")).containsExactly(new Note("findings:unrated:KEEP", Kind.KEEP, "unrated", 5, 5, true));
+        notes.hide("workspace", "findings:suggestion:KEEP", true);
+        assertThat(outcomes.notes("workspace")).containsExactly(new Note("findings:suggestion:KEEP", Kind.KEEP, "suggestion", 5, 5, 0, 0, true));
         assertThat(outcomes.visible("workspace")).isEmpty();
         assertThat(outcomes.visible("other")).isEmpty();
 
-        notes.hide("workspace", "findings:unrated:KEEP", false);
-        assertThat(outcomes.visible("workspace")).extracting(Note::key).containsExactly("findings:unrated:KEEP");
+        notes.hide("workspace", "findings:suggestion:KEEP", false);
+        assertThat(outcomes.visible("workspace")).extracting(Note::key).containsExactly("findings:suggestion:KEEP");
         assertThatThrownBy(() -> notes.hide("workspace", " ", true)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> notes.hide("workspace", "x".repeat(513), true)).isInstanceOf(IllegalArgumentException.class);
     }
@@ -114,6 +158,17 @@ class TestFindingOutcomes
     private static List<ReviewFinding> times(int count, Supplier<ReviewFinding> finding)
     {
         return IntStream.range(0, count).mapToObj(ignored -> finding.get()).collect(toImmutableList());
+    }
+
+    private static ReviewFinding titled(String title, ReviewFinding.State state, Optional<String> reason)
+    {
+        return new ReviewFinding("finding", "review", "run", 1, title, "why not throw here", Optional.empty(), Optional.empty(),
+                Optional.empty(), ImmutableList.of(), 1, state, reason, "head", false, 0, RECENT, RECENT, ImmutableList.of(), ReviewFinding.Origin.AUTOMATIC, Optional.empty());
+    }
+
+    private static ReviewFinding posted(String severity, Verdict verdict)
+    {
+        return finding(severity, ReviewFinding.State.RESOLVED, Optional.of(ReviewFinding.POSTED), Optional.empty()).withThreadVerdict(verdict);
     }
 
     private static ReviewFinding finding(String severity, ReviewFinding.State state, Optional<String> reason, Optional<String> fixedBy)

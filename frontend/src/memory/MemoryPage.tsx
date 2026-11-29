@@ -31,6 +31,7 @@ import { workItemRoute } from '../workitems/contracts';
 import { workspaceReviewTaskRoute } from '../workspaces/model';
 import { MemoryDrawer } from './MemoryDrawer';
 import { ReplayDrawer, ReplaysSection } from './ReplaysSection';
+import { findingGroupLabel } from './contracts';
 import type { MemoryDto, MemoryKind, MemoryPageDto, MemoryPullDto } from './contracts';
 import {
   age,flagged,fromTask,
@@ -358,10 +359,10 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
 
           {tab === 'outcomes' && <section className="mem-section" aria-label="Outcomes">
             <h2 className="mem-section__title">From outcomes · {outcomeCount}</h2>
-            <div className="mem-muted">Agents get these lines with their memory: reviews learn which findings you use, development tasks how your merged
+            <div className="mem-muted">Agents get these lines with their memory: reviews learn which findings you use and authors act on, development tasks how your merged
               changes went over the last 90 days, and both where you are growing, so they explain instead of deciding for you.</div>
             {outcomeCount === 0
-              ? <div className="rcp-empty">No notes yet. A note appears once enough of your work here went one way: five settled findings of one severity, or
+              ? <div className="rcp-empty">No notes yet. A note appears once enough of your work here went one way: five settled findings of one kind, or
                 three merged changes in an area.</div>
               : <>
                 {page.outcomes.growing.length > 0 && <div className="mem-group">
@@ -374,9 +375,10 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
                 {page.outcomes.reviews.length > 0 && <div className="mem-group">
                   <div className="mem-group__label">Reviews · {page.outcomes.reviews.length}</div>
                   <div className="mem-box">{page.outcomes.reviews.map(note => <OutcomeRow key={note.key} tone={note.kind === 'KEEP' ? 'keep' : 'change'} hidden={note.hidden}
-                    who="Reviews" title={`${note.severity} findings`} count={`${note.used}/${note.decided} used`} busy={busy}
-                    tip={`You posted or had fixed ${note.used} of the ${note.decided} ${note.severity} findings you settled; the rest you resolved without `
-                      + 'either, or left open when the pull request closed.'}
+                    who="Reviews" title={findingGroupLabel(note.group)} count={`${note.used}/${note.decided} used`} busy={busy}
+                    tip={`You posted or had fixed ${note.used} of the ${note.decided} ${findingGroupLabel(note.group)} you settled; the rest you resolved without `
+                      + 'either, or left open when the pull request closed.'
+                      + (note.judged === 0 ? '' : ` Authors acted on ${note.acted} of the ${note.judged} posted ones a later review judged.`)}
                     onHide={hidden => hideNote(note.key, hidden, 'Reviews')} />)}</div>
                 </div>}
                 {page.outcomes.development.length > 0 && <div className="mem-group">

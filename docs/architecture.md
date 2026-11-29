@@ -870,13 +870,20 @@ edits or discards it. A kept lesson becomes a memory the user owns, scoped to
 the change's area, so agents receive it; a pick shows the newest kept memory of
 its area.
 
-Agent reviews also learn from how the user handled their findings. For each
-severity, counted on every read from the workspace's reviews of the last 90
-days, a finding is used when it was posted or fixed by a task, and left when the
-user resolved it without either or it stayed open on current code when its
-review closed; withdrawn, still pending and replayed findings do not count.
-Five settled findings that lean three to one or more make a Keep doing or
-Change note. Development tasks learn the same way from the gain log: for the
+Agent reviews also learn from how their findings fared. Findings are grouped by
+kind, a defect by its severity and one without a severity as a suggestion, a nit
+or a question, and counted on every read from the workspace's reviews of the
+last 90 days. A finding is used when it was posted or fixed by a task, and left
+when the user resolved it without either or it stayed open on current code when
+its review closed; withdrawn, still pending and replayed findings do not count.
+A posted finding also keeps what the latest review to judge its thread
+concluded, so the author acted on it or, once its review closes, did not. Five
+settled findings that lean three to one or more make a Keep doing or Change
+note, and five posted findings with an author's answer outweigh the user's own
+choice. Review comments are worded as short asks; a review step that words
+findings also receives up to twelve comments the user typed by hand on that
+repository, read from stored pull-request activity, as samples of how they
+write, never one Shifting posted from a finding unchanged. Development tasks learn the same way from the gain log: for the
 repository and for each area, over the user's merged changes of the last 90
 days, two of the latest five that needed two or more extra review rounds or a
 fixed check make a Change note, and otherwise two in three that merged after

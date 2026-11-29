@@ -39,18 +39,22 @@ new finding only for a new root cause.
 
 ## The finding
 
-Write it as validation would, the way a teammate explains a problem to the
-author. Only the body is posted: the title is a short label for lists, and the
-body never repeats it. Lead with the request within the first two sentences, without hedging,
-then say why in plain connected sentences. When the request changes code, show
-the expected code: a `suggestion` block replacing the anchored lines, or a
-fenced block of the code as it should look. Aim for 30 prose words or fewer,
-and list several steps, cases or changes as short `*` bullets or `1.` `2.` `3.`
-steps. The hard limits: a regular body has at most 120 prose words and five
-sentences, a `Nit:` at most 35 words and two; each list item counts as a
-sentence. Defects carry Critical, High,
-Medium or Low; a suggestion starts with `Suggestion:` and a nit with `Nit:`,
-both without severity. Every finding about lines, apart from a `Nit:`, carries
+Write it as validation would: the comment the user would type. Only the body
+is posted, under the user's name: the title is a short label for lists, and the
+body never repeats it or opens with a `Nit:`, `Suggestion:` or `Question:`
+label. Write the ask and little else, in plain words, such as "why not throw
+here?" or "can we reuse the shared reader". Aim for 15 prose words or fewer,
+give a reason only when the ask is not obvious from the line, and name at most
+two things in backticks. The trigger and the consequence go in the walkthrough.
+When `assignment.voice` lists samples of the user's own comments, write as they
+do and take no content from them.
+When the request changes code, show the expected code: a `suggestion` block
+replacing the anchored lines, or a fenced block of the code as it should look.
+List several steps, cases or changes as short `*` bullets or `1.` `2.` `3.`
+steps. The hard limits: a regular body has at most 40 prose words and four
+sentences, a nit's at most 20 words and two; each list item counts as a
+sentence. Defects carry Critical, High, Medium or Low. A suggestion and a nit
+carry no severity, and a nit's title starts with `Nit:`. Every finding about lines, apart from a `Nit:`, carries
 a walkthrough: one concrete input followed step by step through the code, each
 step as path:line with the code in a fenced block and the value it holds, to
 the line where the actual result departs from the expected one. Say that you

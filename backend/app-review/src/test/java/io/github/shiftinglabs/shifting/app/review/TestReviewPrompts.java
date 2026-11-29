@@ -92,7 +92,7 @@ class TestReviewPrompts
         assertThat(ReviewPrompts.INSTRUCTION).contains("assignment.changeExplanationRequired", "even after new commits or rewritten history",
                 "original explanation is historical", "clarify the retained explanation");
         assertThat(ReviewPrompts.INSTRUCTION).contains("Defects, concrete suggestions, questions and useful nits may coexist", "BLOCKED", "around 70%");
-        assertThat(ReviewPrompts.INSTRUCTION).contains("A question is the last resort", "It starts with \"Question:\" and omits severity",
+        assertThat(ReviewPrompts.INSTRUCTION).contains("A question is the last resort", "Its title starts with \"Question:\" and it omits severity",
                 "Do not reject a candidate only because no written contract is violated", "Select every\n   supported new automatic finding",
                 "Give actual defects\n   Critical, High, Medium or Low severity", "also carries a walkthrough");
         assertThat(ReviewPrompts.INSTRUCTION).contains("Default to two concurrent read-only children", "Expand to three or four only when the saved map",
@@ -192,10 +192,11 @@ class TestReviewPrompts
     }
 
     @Test
-    void theRulesAskForTheRequestFirstAndRefuseHedging()
+    void theRulesAskForTheShortPlainAskAPersonTypes()
     {
-        assertThat(ReviewPrompts.INSTRUCTION).contains("the request, the change or the answer you want, within the first two", "at most 120 prose words and five sentences",
-                "at most 35 words and two sentences", "A hedged request", "state real uncertainty as what you could not confirm");
+        assertThat(ReviewPrompts.INSTRUCTION).contains("Write the comment the user would type", "`Nit:`, `Suggestion:` or `Question:` label",
+                "Aim for 15 prose words or fewer", "at most 40 prose words and four sentences", "nit's body at most 20 words and two", "which is never\n   posted");
+        assertThat(ReviewPrompts.INSTRUCTION).doesNotContain("A hedged request", "120 prose words");
         assertThat(ReviewPrompts.INSTRUCTION).contains("changes code, show the expected code as the shared expected-code rule");
     }
 

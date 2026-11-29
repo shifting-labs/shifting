@@ -712,8 +712,11 @@ Watch the repository and pick a ready Review model first.
    the whole pull request.
 2. Read **What changed** and the findings. Each finding appears as soon as the
    agent confirms it and stays Provisional until the review finishes.
-   **Walkthrough** follows one example input through the code, step by step,
-   to the result that goes wrong, then shows the fix; it is never posted.
+   A finding's comment is the short ask that would be posted under your name,
+   worded after review comments you typed yourself on that repository when
+   Shifting has some stored. The reasoning is in **Walkthrough**, which follows
+   one example input through the code, step by step, to the result that goes
+   wrong, then shows the fix; it is never posted.
    **Ask reviewer** opens a private discussion.
 3. A completed pull request review adds its eligible inline findings to the
    pending review; **Add to my review** adds one it left out. Comments you
@@ -1227,9 +1230,12 @@ The agent reads the repository but never changes it.
 **Memory → Outcomes** shows what agents learn from how your work went over the
 last 90 days:
 
-- **Reviews** learn which findings you use. A severity you mostly post or have
-  fixed says **Keep doing**; one you mostly leave says **Change**. It takes five
-  settled findings of that severity.
+- **Reviews** learn which findings you use, by kind: each severity of defect,
+  suggestions, nits and questions. A kind you mostly post or have fixed says
+  **Keep doing**; one you mostly leave says **Change**. It takes five settled
+  findings of that kind. When a later review round finds what authors did with
+  five findings you posted, that outweighs your own choice: mostly acted on
+  says **Keep doing**, mostly not says **Change**.
 - **Development tasks** learn how your merged changes went in the areas they
   change. Changes that mostly merged after the first review round, with no
   failed check, say **Keep doing**; two of the latest five that needed more

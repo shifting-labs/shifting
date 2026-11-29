@@ -300,6 +300,16 @@ still reads after the discussion moves on. Review details lists them, and the
 tool row that finishes the review counts them. The rules also tell the reviewer
 not to save a finding that repeats one of these threads.
 
+A thread that one of this review's findings opened is marked `fromFinding` in
+`own_threads`. The link is the remote id of the comment the pending review
+posted for that finding, so only a comment Shifting sent carries it. When
+`review_finish` stores the verdicts, each such finding keeps its thread's verdict
+(`ReviewFinding.threadVerdict`), replaced by every later review that judges the
+thread. That is how reviews learn what authors do with posted findings
+([FindingOutcomes](../memory/FindingOutcomes.java)): `ADDRESSED` and
+`PARTLY_ADDRESSED` count as acted on, and the other two as not acted on once the
+review closes, since until then the author may still act.
+
 The login comes from the cached GitHub credential, never from a request made for
 this purpose. A replay, a local review, an unknown login or a pull request that
 cannot be read has no threads to answer, and the report is accepted without
@@ -687,30 +697,52 @@ usefulness over arrival order; do not assign fixed quotas to perspectives.
 
 ### Check the comment's form when it is saved
 
-`review_save_finding` refuses a body that would not read as a review comment
-([ReviewCommentForm](ReviewCommentForm.java)). Measured on prose, with fenced
-code left out and inline code counted only as words:
+A finding's body is posted under the user's name, so it has to read as the short
+ask a person types on a line of code. `review_save_finding` refuses a body that
+cannot ([ReviewCommentForm](ReviewCommentForm.java)). Measured on prose, with
+fenced code left out and inline code counted only as words:
 
 | Rule | Regular finding | `Nit:` |
 | --- | --- | --- |
-| Prose words | at most 120 | at most 35 |
-| Sentences | at most 5 | at most 2 |
-| The request | within the first 2 sentences | within the first 2 sentences |
-| Hedged requests | refused | refused |
+| Prose words | at most 40 | at most 20 |
+| Sentences | at most 4 | at most 2 |
+| Names in backticks | at most 2 | at most 2 |
+| A `Nit:`, `Suggestion:` or `Question:` label in front of the words | refused | refused |
 
 Each `*`, `-` or `1.` list item counts as one sentence; its marker is not a
-sentence end. The prompts aim for 30 prose words; only the limits above are
-checked.
+sentence end. A suggestion block alone is a whole body. The prompts aim for 15
+prose words, at most one short reason, and no chained clauses; only the limits
+above are checked. How the ask is worded is left to the rules, because a person
+asks in more ways than a list can hold: a question, "can we", or two words such
+as "static import" all pass. The kind stays on the title, which is never
+posted. Each refusal names the measured figure or the label, so the agent
+rewrites the comment instead of the rule being advice. The user's own edits to a
+saved comment are never checked.
 
-A sentence makes a request when it is a question, when a clause of it opens with
-one of a fixed list of action verbs, or when it says what should or must change.
-Hedged requests are a short list of phrases such as "consider" at the start of a
-sentence, "might want to" and "perhaps". Both are wording rules, not
-understanding: a request worded some other way is refused with the wordings that
-pass, and a statement that happens to open with a listed verb is let through.
-Each refusal names the measured figure or the phrase, so the agent rewrites the
-comment instead of the rule being advice. The user's own edits to a saved
-comment are never checked.
+### Word the comment as the user writes
+
+The assignment a validation step or a discussion reads carries `voice`: up to
+twelve review comments the user typed by hand on the reviewed repository, the
+newest first, each at most 25 prose words ([ReviewVoice](ReviewVoice.java)). The
+checker's assignment carries the same. They come from the stored pull-request
+activity, the threads whose first comment is the user's, and never from a
+request to the hosting service. Another repository's comments are never used,
+so one repository's words cannot reach a review of another.
+
+A sample must be the user's own wording. A comment the pending review posted
+from a finding is left out unless the user rewrote it before posting, which
+shows as a body that differs from the finding at the revision it was taken
+from. A comment the user typed into the pending review counts. For a comment no
+pending review records, such as one from before this database, the picker goes
+by its shape: one that opens with a kind label is left out, and so are comments
+on one pull request created at the same instant, because a posted review
+creates its comments together while a person types them one by one. That last
+rule lets through a review that posted a single finding.
+
+The rules ask the reviewer to match the samples' length, openings, casing and
+punctuation, to take no content from them, and not to copy slips of spelling or
+grammar. A replay and a review with no pull request get no samples, and a
+review never fails for want of them.
 
 The comment stays short because the explanation has its own field. Every finding
 about lines, apart from a `Nit:`, carries a `walkthrough`: the reviewer follows
@@ -785,7 +817,8 @@ The implementation is concentrated in the current review service:
 | Carrying an accepted review to a head with the same change | [ReviewHeadCheck](ReviewHeadCheck.java), `followHead` in [AgentReviewService](AgentReviewService.java), `ReviewFinding.carried` |
 | Test check gate, its outcomes and the comparison with recorded runs | `core.review.ReviewTestCheck`, [ReviewTools](ReviewTools.java), [ReviewFacts](ReviewFacts.java), `LocalRun` records |
 | Private Maven repository per reviewed head | [ReviewMavenRepository](ReviewMavenRepository.java), `assignment` context, `end` in [AgentReviewService](AgentReviewService.java) |
-| Verdicts on the user's own threads | [ReviewOwnThreads](ReviewOwnThreads.java), `own_threads` and `review_finish` in [ReviewTools](ReviewTools.java), `core.review.ReviewThreadVerdict` |
+| Verdicts on the user's own threads, kept on the findings that opened them | [ReviewOwnThreads](ReviewOwnThreads.java), `own_threads` and `review_finish` in [ReviewTools](ReviewTools.java), `core.review.ReviewThreadVerdict`, `ReviewFinding.threadVerdict` |
+| Comment form and the user's voice | [ReviewCommentForm](ReviewCommentForm.java), [ReviewVoice](ReviewVoice.java), `assignment.voice`, `PrDetailStore.findReviewThreadsStartedBy` |
 | Provisional coverage and selected/unselected results | Review HTTP models, frontend review contracts/model/details and IDE selection |
 | Offline input freezing and bounded discovery-only calibration | [Developer runbook](../../../../../../../../../scripts/review-calibration/README.md) |
 

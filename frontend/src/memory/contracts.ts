@@ -31,8 +31,16 @@ export type HarvestLastRunDto = {
 };
 /** How far Learn from my PRs has read, and the latest harvest. */
 export type MemoryHarvestDto = { cursor: { number: number; closedAt: string } | null; last: HarvestLastRunDto | null };
-/** What reviews are told about one severity of findings: how many of those the user decided they used, and whether the user hid it as wrong. */
-export type OutcomeNoteDto = { key: string; kind: 'KEEP' | 'CHANGE'; severity: string; used: number; decided: number; hidden: boolean };
+/**
+ * What reviews are told about one group of findings, a severity or suggestion, nit or question: how many of those the user decided they used,
+ * how many posted ones the author acted on out of those a later review judged, and whether the user hid it as wrong.
+ */
+export type OutcomeNoteDto = { key: string; kind: 'KEEP' | 'CHANGE'; group: string; used: number; decided: number; acted: number; judged: number; hidden: boolean };
+
+/** A group of findings as a row names it: "high findings", "nits". */
+export function findingGroupLabel(group: string): string {
+  return ['critical', 'high', 'medium', 'low'].includes(group) ? `${group} findings` : `${group}s`;
+}
 /**
  * What development tasks are told about how the user's merged changes went in an area, or the repository when the area is null: for keep
  * doing, the changes that merged clean of all counted; for change, the latest that needed more of the latest five, with median sizes.
@@ -142,8 +150,9 @@ export function parseChangeNote(value: unknown): ChangeNoteDto {
 
 export function parseOutcomeNote(value: unknown): OutcomeNoteDto {
   const item = object(value, 'outcome note');
-  return { key: text(item.key, 'outcome note key'), kind: oneOf(item.kind, ['KEEP', 'CHANGE'], 'outcome note kind'), severity: text(item.severity, 'outcome note severity'),
-    used: count(item.used, 'outcome note used'), decided: count(item.decided, 'outcome note decided'), hidden: flag(item.hidden, 'outcome note hidden') };
+  return { key: text(item.key, 'outcome note key'), kind: oneOf(item.kind, ['KEEP', 'CHANGE'], 'outcome note kind'), group: text(item.group, 'outcome note group'),
+    used: count(item.used, 'outcome note used'), decided: count(item.decided, 'outcome note decided'), acted: count(item.acted, 'outcome note acted'),
+    judged: count(item.judged, 'outcome note judged'), hidden: flag(item.hidden, 'outcome note hidden') };
 }
 
 /** That's wrong, or Show again, on an outcome note. */

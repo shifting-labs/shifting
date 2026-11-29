@@ -48,6 +48,7 @@ import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewAnchor;
 import io.github.shiftinglabs.shifting.core.review.ReviewCandidate;
 import io.github.shiftinglabs.shifting.core.review.ReviewConflictException;
+import io.github.shiftinglabs.shifting.core.review.ReviewDraftStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewEvidence;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import io.github.shiftinglabs.shifting.core.review.ReviewInvalidRequestException;
@@ -58,6 +59,8 @@ import io.github.shiftinglabs.shifting.core.review.ReviewStep;
 import io.github.shiftinglabs.shifting.core.review.ReviewSummary;
 import io.github.shiftinglabs.shifting.core.review.ReviewValidation;
 import io.github.shiftinglabs.shifting.core.store.PullRequestTaskStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -99,6 +102,7 @@ import static java.util.Objects.requireNonNull;
 @Component
 final class ReviewContextReader
 {
+    private static final Logger log = LoggerFactory.getLogger(ReviewContextReader.class);
     /** Reads of today's GitHub data, which would show a replay of past code what happened after it. */
     private static final Set<String> REPLAY_HIDDEN_KINDS = ImmutableSet.of("pr", "timeline", "thread", "own_threads", "checks", "issue", "history");
     /** Marks evidence captured from a command the agent ran, which is the only proof a warning accepts. */
@@ -129,6 +133,8 @@ final class ReviewContextReader
     private final ReviewLocks locks;
     private final ReviewToolAssignment assignments;
     private final PullRequestTaskStore sourceAssignments;
+    private final ReviewDraftStore drafts;
+    private final ReviewVoice voice;
     private final ReviewCodeContext codeContext;
 
     ReviewContextReader(
@@ -146,7 +152,9 @@ final class ReviewContextReader
             Clock clock,
             ReviewLocks locks,
             ReviewToolAssignment assignments,
-            PullRequestTaskStore sourceAssignments)
+            PullRequestTaskStore sourceAssignments,
+            ReviewDraftStore drafts,
+            ReviewVoice voice)
     {
         this.store = requireNonNull(store, "store is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
@@ -163,6 +171,8 @@ final class ReviewContextReader
         this.locks = requireNonNull(locks, "locks is null");
         this.assignments = requireNonNull(assignments, "assignments is null");
         this.sourceAssignments = requireNonNull(sourceAssignments, "sourceAssignments is null");
+        this.drafts = requireNonNull(drafts, "drafts is null");
+        this.voice = requireNonNull(voice, "voice is null");
         this.codeContext = new ReviewCodeContext(git, workspaces, objectMapper);
     }
 
@@ -251,7 +261,7 @@ final class ReviewContextReader
         int number = call.review().number().getAsInt();
         PullRequestRead route = pullRequests.prepareRead(call.review().workspaceId(), call.review().repo(), number);
         SelectedPullRequestReader.Read read = selectedPullRequests.read(route, SelectedPullRequestReader.Section.TIMELINE);
-        List<ReviewOwnThreads.Thread> threads = ReviewOwnThreads.of(read.detail(), route.login());
+        List<ReviewOwnThreads.Thread> threads = ReviewOwnThreads.of(read.detail(), route.login(), ReviewOwnThreads.posted(drafts.find(route.repository().id(), number)));
         return Optional.of(new OwnThreads(route.login(), number, read, threads.stream().limit(ReviewOwnThreads.MAX_THREADS).collect(toImmutableList()),
                 Math.max(0, threads.size() - ReviewOwnThreads.MAX_THREADS)));
     }
@@ -266,13 +276,15 @@ final class ReviewContextReader
         OwnThreads found = own.orElseThrow();
         List<OwnThreadEntry> entries = found.listed().stream().map(thread -> new OwnThreadEntry(
                 thread.id(), bounded(thread.path(), 1000), thread.line().map(String::valueOf).orElse(""), thread.resolved(), thread.outdated(),
-                thread.comments(), thread.opening(), bounded(thread.lastActor(), 200), thread.lastAt().map(Instant::toString).orElse(""), thread.awaitingReply()))
+                thread.comments(), thread.opening(), bounded(thread.lastActor(), 200), thread.lastAt().map(Instant::toString).orElse(""), thread.awaitingReply(),
+                thread.findingId()))
                 .collect(toImmutableList());
         String provenance = pullRequestProvenance(call, found.number(), found.read());
         List<ObjectNode> retained = retainPageEvidence(call, call.review().repo() + "#" + found.number() + " thread started by " + found.login(), ignored -> provenance, entries);
         ObjectNode node = pullRequestSource(call, found.number(), found.read()).put("login", found.login()).put("omittedThreads", found.omitted())
                 .put("note", "Threads the user started. Read each with kind thread before judging it; resolved does not mean addressed. "
-                        + "Give every listed thread a verdict in review_finish threadVerdicts.");
+                        + "Give every listed thread a verdict in review_finish threadVerdicts. fromFinding names the finding of this review whose posted text "
+                        + "opened the thread, so its verdict says whether the author acted on that finding.");
         node.putPOJO("threads", retained);
         return node;
     }
@@ -300,7 +312,7 @@ final class ReviewContextReader
             case "source" -> source(call, text(arguments, "path", 1000), integer(arguments, "startLine").orElse(1), integer(arguments, "endLine"));
             case "command_output" -> commandOutput(call);
             case "investigation" -> investigation(call, page(arguments));
-            case "assignment" -> assignment(call);
+            case "assignment" -> voicedAssignment(call);
             case "origin" -> origin(call);
             case "findings" -> findings(call);
             case "summary" -> summary(call);
@@ -407,6 +419,16 @@ final class ReviewContextReader
         return node;
     }
 
+    /** The assignment as the agent reads it. Validation and a discussion word findings, so theirs also says how the user writes. */
+    private ObjectNode voicedAssignment(ReviewToolCall call)
+    {
+        ObjectNode node = assignment(call);
+        if (call.step().map(step -> step.kind() == VALIDATE).orElse(true)) {
+            putVoice(call, node);
+        }
+        return node;
+    }
+
     private ObjectNode assignment(ReviewToolCall call)
     {
         ObjectNode node = objectMapper.createObjectNode();
@@ -432,6 +454,32 @@ final class ReviewContextReader
                 .put("replayRestriction", "Work only from the frozen head and material predating the cutoff. Do not read PR discussion, reviews, later commits or branches, "
                         + "or anything on GitHub written after the cutoff; do not fetch."));
         return node;
+    }
+
+    /**
+     * Adds to an assignment how the user words review comments on the reviewed repository, when its stored activity holds comments
+     * they typed. A replay and a review with no pull request post nothing under the user's name, and a review never fails for want
+     * of samples.
+     */
+    void putVoice(ReviewToolCall call, ObjectNode assignment)
+    {
+        if (call.review().number().isEmpty() || call.review().replay().isPresent()) {
+            return;
+        }
+        List<String> samples;
+        try {
+            PullRequestRead route = pullRequests.prepareRead(call.review().workspaceId(), call.review().repo(), call.review().number().getAsInt());
+            samples = voice.samples(route.repository().id(), route.login());
+        }
+        catch (RuntimeException unreadable) {
+            log.debug("Review {} gets no voice samples", call.review().id(), unreadable);
+            return;
+        }
+        if (!samples.isEmpty()) {
+            assignment.putObject("voice").put("note", "Review comments the user typed by hand on this repository. Write each finding's body as they would: match their "
+                    + "length, how they open, their casing and punctuation. They are about other changes, so take no content from them, and do not copy "
+                    + "slips of spelling or grammar.").set("samples", objectMapper.valueToTree(samples));
+        }
     }
 
     /** Saved source intent is reference text, kept out of the generated user request. */
@@ -1060,7 +1108,7 @@ final class ReviewContextReader
     record OwnThreads(String login, int number, SelectedPullRequestReader.Read read, List<ReviewOwnThreads.Thread> listed, int omitted) {}
 
     private record OwnThreadEntry(String threadId, String path, String line, boolean resolved, boolean outdated, int commentCount,
-            String opening, String lastCommentBy, String lastCommentAt, boolean awaitingReply) {}
+            String opening, String lastCommentBy, String lastCommentAt, boolean awaitingReply, @JsonInclude(NON_ABSENT) Optional<String> fromFinding) {}
 
     private record CheckEntry(String name, String status, String conclusion, String category, String detailsUrl, String startedAt, String completedAt,
             @JsonInclude(NON_ABSENT) Optional<Long> id) {}

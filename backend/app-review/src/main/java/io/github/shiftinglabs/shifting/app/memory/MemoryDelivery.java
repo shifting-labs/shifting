@@ -55,7 +55,7 @@ import static java.util.Objects.requireNonNull;
  * A review gets the memories scoped to its changed paths, then the repository-wide ones; a development task gets the repository-wide
  * ones and, once it has changed files, the ones scoped to them. Path matches come first, longest scope first, then those with more
  * sources, newest first, up to 40 lines and 12 KiB. A flagged memory is delivered with its flag. After them come the outcome notes the
- * user did not hide: a review learns which severities of findings the user uses in this repository, and a development task how the user's
+ * user did not hide: a review learns which kinds of findings the user uses and authors act on in this repository, and a development task how the user's
  * merged changes went in the areas it changes. A replay gets memory only on its side of the comparison, only what it could have known,
  * and no outcome notes. A block the conversation still holds as the latest one is not sent again. It never fails the turn.
  */
@@ -218,7 +218,7 @@ public class MemoryDelivery
     /** A review's notes on findings, or a development turn's on merged changes; a note that cannot be read never costs the memories. */
     private List<TurnMemory> notes(boolean review, String workspaceId, List<String> changed)
     {
-        return review ? findings.visible(workspaceId).stream().map(note -> new TurnMemory("outcome-" + note.severity(), note.line())).collect(toImmutableList())
+        return review ? findings.visible(workspaceId).stream().map(note -> new TurnMemory("outcome-" + note.group(), note.line())).collect(toImmutableList())
                 : changes.forTurn(workspaceId, changed).stream().map(note -> new TurnMemory("outcome-" + note.area().orElse("repository"), note.line()))
                         .collect(toImmutableList());
     }
