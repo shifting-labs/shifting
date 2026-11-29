@@ -27,6 +27,7 @@ import io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrations;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingRead;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
 import io.github.shiftinglabs.shifting.core.domain.FetchedPullRequest;
+import io.github.shiftinglabs.shifting.core.domain.HostedIssuePreview;
 import io.github.shiftinglabs.shifting.core.domain.PrRawDetail;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
@@ -38,6 +39,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -108,6 +110,7 @@ public class PullRequestLookupBridgeResolver
                     .put("observedAt", clock.instant().toString()).put("repository", target.repository().fullPath()).put("action", query.action().name());
             switch (query.action()) {
                 case READ -> description(result, target, query);
+                case ISSUE -> issue(result, target, query);
                 case SEARCH -> search(result, target, query);
                 case COMMIT -> {
                     result.put("sha", query.sha().orElseThrow()).put("coverage", "Merged pull requests associated with this commit in the requested repository.");
@@ -115,7 +118,7 @@ public class PullRequestLookupBridgeResolver
                 }
             }
             if (!scope(taskId).filter(before::equals).isPresent()) {
-                return unavailable("The task's workspace or hosting account changed while reading pull requests. Try again.");
+                return unavailable("The task's workspace or hosting account changed during this lookup. Try again.");
             }
             String json = result.toString();
             if (json.length() > PullRequestLookupBridge.MAXIMUM_OUTPUT_LENGTH) {
@@ -125,7 +128,7 @@ public class PullRequestLookupBridgeResolver
         }
         catch (RuntimeException failure) {
             // Provider exceptions may contain authenticated URLs, response bodies or credentials.
-            return unavailable("Shifting could not read these pull requests through the task workspace account. Check the repository and request, then try again.");
+            return unavailable("Shifting could not read this through the task workspace account. Check the repository and number or request, then try again.");
         }
     }
 
@@ -142,8 +145,27 @@ public class PullRequestLookupBridgeResolver
                 .put("mergedAt", Optional.ofNullable(detail.mergedAt()).map(Object::toString).orElse(null))
                 .put("coverage", "Current description only. Follow nextOffset for the full body; offsets count UTF-16 characters. "
                         + "Restart at offset zero if title, updatedAt or headSha changes between pages.");
-        String body = Optional.ofNullable(detail.body()).orElse("");
-        int start = query.offset();
+        page(result, Optional.ofNullable(detail.body()).orElse(""), query.offset());
+    }
+
+    private void issue(ObjectNode result, HostingTarget target, PullRequestLookupBridge.Query query)
+    {
+        int number = query.number().orElseThrow();
+        HostedIssuePreview issue = integrations.of(target).issues().preview(target, number);
+        // The preview carries no number or repository; its address names both on GitHub and GitLab.
+        String url = issue.htmlUrl().toLowerCase(Locale.ROOT);
+        checkState(url.contains("/" + target.repository().fullPath().toLowerCase(Locale.ROOT) + "/") && url.endsWith("/" + number), "Hosting response identifies another issue");
+        result.put("number", number).put("title", issue.title()).put("url", issue.htmlUrl()).put("author", issue.author()).put("state", issue.state())
+                .put("pullRequest", issue.pullRequest()).put("updatedAt", issue.updatedAt().toString())
+                .put("coverage", "Current description only, without comments; a pullRequest result is a pull request, which READ describes. "
+                        + "Follow nextOffset for the full body; offsets count UTF-16 characters. Restart at offset zero if title or updatedAt changes between pages.");
+        result.set("labels", mapper.valueToTree(issue.labels()));
+        page(result, issue.body(), query.offset());
+    }
+
+    /** One page of a description that never splits a character. */
+    private static void page(ObjectNode result, String body, int start)
+    {
         checkArgument(start <= body.length(), "offset exceeds description length");
         checkArgument(start == 0 || start == body.length() || !Character.isLowSurrogate(body.charAt(start)), "offset splits a character");
         int end = (int) Math.min(body.length(), (long) start + PAGE_CHARACTERS);

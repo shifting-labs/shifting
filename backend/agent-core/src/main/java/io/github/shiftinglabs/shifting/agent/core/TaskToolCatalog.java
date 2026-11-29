@@ -90,9 +90,9 @@ public final class TaskToolCatalog
             "section", ImmutableMap.of("type", "string", "enum", ImmutableList.of("snapshot", "description", "discussion")),
             "offset", ImmutableMap.of("type", "integer", "minimum", 0, "maximum", Integer.MAX_VALUE)), "section"));
     private static final String PULL_REQUEST_LOOKUP_DESCRIPTION = "Read live PR titles/descriptions (READ), search OPEN or MERGED titles/numbers (SEARCH), "
-            + "or find merged PRs for a commit (COMMIT), through this workspace's account on the same hosting server";
+            + "find merged PRs for a commit (COMMIT), or read an issue (ISSUE), through this workspace's account on the same hosting server";
     private static final String PULL_REQUEST_LOOKUP_SCHEMA = json(ToolSchemas.object(ImmutableMap.<String, Object>builder()
-            .put("action", ImmutableMap.of("type", "string", "enum", ImmutableList.of("READ", "SEARCH", "COMMIT")))
+            .put("action", ImmutableMap.of("type", "string", "enum", ImmutableList.of("READ", "SEARCH", "COMMIT", "ISSUE")))
             .put("repository", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 300))
             .put("number", ImmutableMap.of("type", "integer", "minimum", 1, "maximum", Integer.MAX_VALUE))
             .put("text", ImmutableMap.of("type", "string", "maxLength", 500))
@@ -566,7 +566,7 @@ public final class TaskToolCatalog
         checkArgument(input.path("action").isTextual(), "action is required");
         PullRequestLookupBridge.Action action = PullRequestLookupBridge.Action.valueOf(input.path("action").textValue());
         Set<String> allowed = switch (action) {
-            case READ -> ImmutableSet.of("action", "repository", "number", "offset");
+            case READ, ISSUE -> ImmutableSet.of("action", "repository", "number", "offset");
             case SEARCH -> ImmutableSet.of("action", "repository", "text", "merged", "page");
             case COMMIT -> ImmutableSet.of("action", "repository", "sha");
         };

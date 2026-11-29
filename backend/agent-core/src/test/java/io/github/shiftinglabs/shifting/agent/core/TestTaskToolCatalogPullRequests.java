@@ -44,6 +44,7 @@ import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest.Decision.ALLOW_ONCE;
 import static io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest.Decision.DENY;
 import static io.github.shiftinglabs.shifting.agent.spi.PullRequestLookupBridge.Action.COMMIT;
+import static io.github.shiftinglabs.shifting.agent.spi.PullRequestLookupBridge.Action.ISSUE;
 import static io.github.shiftinglabs.shifting.agent.spi.PullRequestLookupBridge.Action.READ;
 import static io.github.shiftinglabs.shifting.agent.spi.PullRequestLookupBridge.Action.SEARCH;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -122,17 +123,20 @@ class TestTaskToolCatalogPullRequests
         assertThat(tool.call("{\"action\":\"READ\",\"number\":7,\"offset\":12000}")).isEqualTo("Read current PR");
         tool.call("{\"action\":\"SEARCH\",\"repository\":\"group/project/repo\",\"text\":\"Fix ordering\",\"merged\":true,\"page\":2}");
         tool.call("{\"action\":\"COMMIT\",\"sha\":\"" + SHA + "\"}");
+        tool.call("{\"action\":\"ISSUE\",\"repository\":\"upstream/project\",\"number\":3}");
         assertThat(queries).containsExactly(
                 new PullRequestLookupBridge.Query(READ, Optional.empty(), Optional.of(7), Optional.empty(), Optional.empty(), false, 1, 12000),
                 new PullRequestLookupBridge.Query(SEARCH, Optional.of("group/project/repo"), Optional.empty(), Optional.of("Fix ordering"), Optional.empty(), true, 2, 0),
-                new PullRequestLookupBridge.Query(COMMIT, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(SHA), false, 1, 0));
+                new PullRequestLookupBridge.Query(COMMIT, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(SHA), false, 1, 0),
+                new PullRequestLookupBridge.Query(ISSUE, Optional.of("upstream/project"), Optional.of(3), Optional.empty(), Optional.empty(), false, 1, 0));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"{}", "[]", "{\"action\":\"OTHER\"}", "{\"action\":\"READ\"}", "{\"action\":\"READ\",\"number\":0}",
             "{\"action\":\"READ\",\"number\":7,\"merged\":false}", "{\"action\":\"READ\",\"number\":7,\"offset\":-1}",
             "{\"action\":\"READ\",\"number\":7.1}", "{\"action\":\"READ\",\"number\":7,\"offset\":2147483648}",
-            "{\"action\":\"COMMIT\",\"sha\":\"abc\"}", "{\"action\":\"SEARCH\",\"merged\":\"true\"}",
+            "{\"action\":\"COMMIT\",\"sha\":\"abc\"}", "{\"action\":\"ISSUE\"}", "{\"action\":\"ISSUE\",\"number\":3,\"text\":\"demo\"}",
+            "{\"action\":\"ISSUE\",\"repository\":\"https://github.com/owner/repo/issues/3\",\"number\":3}", "{\"action\":\"SEARCH\",\"merged\":\"true\"}",
             "{\"action\":\"SEARCH\",\"text\":false}", "{\"action\":\"SEARCH\",\"page\":0}",
             "{\"action\":\"SEARCH\",\"repository\":\"https://example.com/owner/repo\"}",
             "{\"action\":\"SEARCH\",\"repository\":\"../repo\"}", "{\"action\":\"SEARCH\",\"repository\":\"owner/../repo\"}",

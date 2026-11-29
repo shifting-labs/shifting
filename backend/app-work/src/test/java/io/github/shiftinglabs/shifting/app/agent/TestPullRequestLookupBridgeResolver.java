@@ -33,11 +33,13 @@ import io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrations;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingRead;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
 import io.github.shiftinglabs.shifting.core.domain.FetchedPullRequest;
+import io.github.shiftinglabs.shifting.core.domain.HostedIssuePreview;
 import io.github.shiftinglabs.shifting.core.domain.PrRawDetail;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.hosting.HostingIntegration;
 import io.github.shiftinglabs.shifting.core.hosting.HostingTarget;
+import io.github.shiftinglabs.shifting.core.hosting.IssueClient;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestAssociation;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestContentReader;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestFetch;
@@ -240,6 +242,48 @@ class TestPullRequestLookupBridgeResolver
         JsonNode wrong = json(bridge, new Query(Action.READ, Optional.empty(), Optional.of(7), Optional.empty(), Optional.empty(), false, 1, 0));
         assertThat(wrong.path("status").asText()).isEqualTo("unavailable");
         assertThat(wrong.has("text")).isFalse();
+    }
+
+    @Test
+    void readsAnOpenOrClosedIssueHereOrInAnotherRepositoryAndRefusesAResponseForAnotherIssue()
+            throws Exception
+    {
+        IssueClient issues = mock(IssueClient.class);
+        when(integration.issues()).thenReturn(issues);
+        when(issues.preview(route.target(), 12)).thenReturn(issue("Demo issue", "closed", "https://github.com/owner/repo/issues/12"));
+        PullRequestLookupBridge bridge = resolver.resolve(id.toString()).orElseThrow();
+        JsonNode read = json(bridge, issueQuery(Optional.empty(), 12));
+        assertThat(read.path("status").asText()).isEqualTo("available");
+        assertThat(read.path("action").asText()).isEqualTo("ISSUE");
+        assertThat(read.path("title").asText()).isEqualTo("Demo issue");
+        assertThat(read.path("state").asText()).isEqualTo("closed");
+        assertThat(read.path("pullRequest").asBoolean()).isFalse();
+        assertThat(read.path("labels").get(0).asText()).isEqualTo("demo");
+        assertThat(read.path("text").asText()).isEqualTo("Demo issue description");
+        assertThat(read.path("nextOffset").isNull()).isTrue();
+        assertThat(read.toString()).doesNotContain("secret-credential", "accountId");
+
+        WorkspaceHostingRead upstream = HostingTestFixture.route("upstream/project", "unused-secret");
+        when(connections.resolveRepository(route.session(), "upstream/project")).thenReturn(upstream.repository());
+        when(issues.preview(new HostingTarget(route.session().access(), upstream.repository()), 3))
+                .thenReturn(issue("Demo upstream issue", "open", "https://github.com/Upstream/Project/issues/3"));
+        assertThat(json(bridge, issueQuery(Optional.of("upstream/project"), 3)).path("title").asText()).isEqualTo("Demo upstream issue");
+
+        when(issues.preview(route.target(), 13)).thenReturn(issue("Demo other issue", "open", "https://github.com/owner/repo/issues/130"));
+        JsonNode wrong = json(bridge, issueQuery(Optional.empty(), 13));
+        assertThat(wrong.path("status").asText()).isEqualTo("unavailable");
+        assertThat(wrong.has("text")).isFalse();
+        verifyNoInteractions(reader);
+    }
+
+    private static Query issueQuery(Optional<String> repository, int number)
+    {
+        return new Query(Action.ISSUE, repository, Optional.of(number), Optional.empty(), Optional.empty(), false, 1, 0);
+    }
+
+    private static HostedIssuePreview issue(String title, String state, String url)
+    {
+        return new HostedIssuePreview(title, title + " description", "contributor", ImmutableList.of("demo"), Instant.EPOCH, state, false, url, "");
     }
 
     private JsonNode json(PullRequestLookupBridge bridge, Query query)
