@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.agent.core.AgentApproval;
 import io.github.shiftinglabs.shifting.agent.core.AgentApprovalService;
+import io.github.shiftinglabs.shifting.agent.core.AgentConflictException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
@@ -31,8 +32,11 @@ import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.agent.core.TurnState;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentApprovalStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
+import io.github.shiftinglabs.shifting.agent.spi.AgentCapabilities;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
+import io.github.shiftinglabs.shifting.agent.spi.AgentProviderStatus;
+import io.github.shiftinglabs.shifting.agent.spi.AgentProviderUnavailableException;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaRefs;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaService;
@@ -54,6 +58,8 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Reply
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.RequestReview;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.ResolveThread;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Restart;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Review;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Start;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.StopTurn;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Words;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ContinueTask;
@@ -65,14 +71,18 @@ import io.github.shiftinglabs.shifting.app.review.AgentReviewService;
 import io.github.shiftinglabs.shifting.app.review.ReviewFindingService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.app.workspace.WorkspaceException;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 import io.github.shiftinglabs.shifting.core.domain.CompanionRequest;
 import io.github.shiftinglabs.shifting.core.domain.HomeDecision;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
+import io.github.shiftinglabs.shifting.core.review.ReviewInvalidRequestException;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockMakers;
 import org.mockito.Mockito;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.file.Path;
 import java.time.Clock;
@@ -89,6 +99,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -104,6 +115,7 @@ class TestCompanionHomeActions
     private static final String TURN = "22222222-2222-4222-8222-222222222222";
     private static final String APPROVAL = "33333333-3333-4333-8333-333333333333";
     private static final String CARD = "decision:" + APPROVAL;
+    private static final String MODEL_NOT_READY = "The model on the Mac isn't ready; check Settings → Models there";
 
     private final CompanionHomeReader home = mock(CompanionHomeReader.class);
     private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
@@ -119,7 +131,8 @@ class TestCompanionHomeActions
     private final ReviewFindingService reviewFindings = mock(ReviewFindingService.class);
     private final AssistantFindings findings = mock(AssistantFindings.class);
     private final QueueFixes fixes = mock(QueueFixes.class);
-    private final CompanionHomeActions actions = new CompanionHomeActions(home, approvals, decisions, tasks, turns, agenda, mock(ItemTaskStarter.class),
+    private final ItemTaskStarter starts = mock(ItemTaskStarter.class);
+    private final CompanionHomeActions actions = new CompanionHomeActions(home, approvals, decisions, tasks, turns, agenda, starts,
             reviews, reviewFindings, mock(ReviewFixService.class), findings, pulls, log, threads, assistant, fixes, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AtomicInteger authorized = new AtomicInteger();
     private final AtomicReference<ContinueTask> sent = new AtomicReference<>();
@@ -212,6 +225,97 @@ class TestCompanionHomeActions
         run("pick:pr:owner/repo#41", "startTask", Optional.empty());
         verify(fixes).fix("pr:owner/repo#41");
         assertThat(authorized).hasValue(1);
+    }
+
+    @Test
+    void aFixThatIsRefusedSaysWhyInTheRefusalsOwnWords()
+    {
+        String card = "pick:pr:owner/repo#41";
+        offers(card, option("startTask", new Fix("pr:owner/repo#41")));
+        // What the queue and the pull request's task refuse with, as the Mac's own window shows it.
+        List<RuntimeException> refusals = ImmutableList.of(
+                new IllegalArgumentException("That is not your own pull request in the queue"),
+                new IllegalArgumentException("That pull request needs no fix"),
+                new IllegalArgumentException("The Mac no longer watches that pull request's repository"),
+                new IllegalArgumentException("This is someone else's pull request; confirm its task on the Mac first"),
+                new IllegalArgumentException("The pull request's author changed; reload it on the Mac before starting its task"),
+                new AgentConflictException("The pull request's base branch is unknown; reload it on the Mac"),
+                new AgentConflictException("The Mac could not fetch the pull request's code"),
+                new AgentConflictException("The pull request changed while its task was starting; try again"),
+                new AgentConflictException("This pull request's earlier task has a different checkout; open it from Tasks on the Mac"),
+                WorkspaceException.repositoryNotReady());
+        for (RuntimeException refusal : refusals) {
+            doThrow(refusal).when(fixes).fix("pr:owner/repo#41");
+            assertThatThrownBy(() -> run(card, "startTask", Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage(refusal.getMessage())
+                    .hasCause(refusal);
+            assertThat(refusal.getMessage()).as("fits two lines on the phone").hasSizeLessThanOrEqualTo(90);
+        }
+        // A provider's diagnostic is written for the Mac's settings, so the phone reads one sentence for every provider.
+        doThrow(modelNotReady()).when(fixes).fix("pr:owner/repo#41");
+        assertThatThrownBy(() -> run(card, "startTask", Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage(MODEL_NOT_READY);
+    }
+
+    @Test
+    void anUnexpectedFailureOrWordsThatDoNotFitThePhoneKeepTheGenericSentence()
+    {
+        String card = "pick:pr:owner/repo#41";
+        offers(card, option("startTask", new Fix("pr:owner/repo#41")));
+        List<RuntimeException> failures = ImmutableList.of(
+                new IllegalStateException("Cannot open /Users/alex/Library/Application Support/Shifting/shifting.db"),
+                new IllegalArgumentException(),
+                new IllegalArgumentException("fatal: unable to access the remote\nfatal: could not read from the remote repository"),
+                new IllegalArgumentException("x".repeat(101)),
+                new ResponseStatusException(HttpStatus.BAD_GATEWAY));
+        for (RuntimeException failure : failures) {
+            doThrow(failure).when(fixes).fix("pr:owner/repo#41");
+            assertThatThrownBy(() -> run(card, "startTask", Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                    .hasMessage("The fix could not start; check the pull request and the development model on the Mac").hasCause(failure);
+        }
+    }
+
+    @Test
+    void aReviewThatIsRefusedSaysWhy()
+    {
+        String card = "pick:pr:owner/repo#12";
+        offers(card, option("review", new Review("workspace", "owner/repo", 12)));
+        List<RuntimeException> refusals = ImmutableList.of(
+                new ReviewInvalidRequestException("Pull request owner/repo#12 does not belong to this workspace"),
+                WorkspaceException.repositoryNotReady());
+        for (RuntimeException refusal : refusals) {
+            doThrow(refusal).when(reviews).start("workspace", "owner/repo", 12, ImmutableList.of(), Optional.empty());
+            assertThatThrownBy(() -> run(card, "review", Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage(refusal.getMessage());
+        }
+        doThrow(modelNotReady()).when(reviews).start("workspace", "owner/repo", 12, ImmutableList.of(), Optional.empty());
+        assertThatThrownBy(() -> run(card, "review", Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage(MODEL_NOT_READY);
+        doThrow(new IllegalStateException("The snapshot could not be read")).when(reviews).start("workspace", "owner/repo", 12, ImmutableList.of(), Optional.empty());
+        assertThatThrownBy(() -> run(card, "review", Optional.empty())).hasMessage("The review could not start; check the review model on the Mac");
+    }
+
+    @Test
+    void aStartThatIsRefusedSaysWhyAndAnyOtherFailureIsNotARefusal()
+    {
+        String pick = "pick:issue:owner/repo#61";
+        offers(pick, option("startTask", new Start("issue:owner/repo#61", true)));
+        doThrow(new IllegalArgumentException("That item is not on today's list")).when(agenda).start("issue:owner/repo#61");
+        assertThatThrownBy(() -> run(pick, "startTask", Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage("That item is not on today's list");
+        String notReady = "The development agent isn't ready; check Settings → Models on the Mac";
+        doThrow(new ResponseStatusException(HttpStatus.CONFLICT, notReady)).when(agenda).start("issue:owner/repo#61");
+        assertThatThrownBy(() -> run(pick, "startTask", Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage(notReady);
+        doThrow(new ResponseStatusException(HttpStatus.CONFLICT)).when(agenda).start("issue:owner/repo#61");
+        assertThatThrownBy(() -> run(pick, "startTask", Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                .hasMessage("The task could not start; check the pick and the development model on the Mac");
+        // Anything else may have happened after the task began, so it is never reported as refused.
+        doThrow(new IllegalStateException("The worktree could not be prepared")).when(agenda).start("issue:owner/repo#61");
+        assertThatThrownBy(() -> run(pick, "startTask", Optional.empty())).isNotInstanceOf(CompanionCommandExecutor.Refused.class);
+
+        // An item outside today's list starts through its own first message; no ready model starts nothing.
+        String queued = "queue:issue:owner/repo#62";
+        offers(queued, option("startTask", new Start("issue:owner/repo#62", false)));
+        assertThatThrownBy(() -> run(queued, "startTask", Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                .hasMessage("The development model on the Mac isn't ready");
+        String notLoaded = "That issue is not loaded; refresh its repository's issues on the Mac";
+        when(starts.item("issue:owner/repo#62")).thenThrow(new IllegalArgumentException(notLoaded));
+        assertThatThrownBy(() -> run(queued, "startTask", Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage(notLoaded);
     }
 
     @Test
@@ -346,6 +450,12 @@ class TestCompanionHomeActions
     private void offers(String card, Option... options)
     {
         when(home.offered(card)).thenReturn(Optional.of(ImmutableList.copyOf(options)));
+    }
+
+    private static AgentProviderUnavailableException modelNotReady()
+    {
+        return new AgentProviderUnavailableException(new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE, Optional.empty(),
+                "Run codex login in a terminal, then choose Check", AgentCapabilities.none()));
     }
 
     private static Option option(String id, Act act)

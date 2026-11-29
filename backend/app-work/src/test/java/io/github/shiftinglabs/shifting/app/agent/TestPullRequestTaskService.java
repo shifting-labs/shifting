@@ -282,7 +282,7 @@ class TestPullRequestTaskService
     void refusesUnconfirmedOtherAuthorsAndMismatchedWorkspacesBeforeCreatingAnything()
     {
         when(detail.author()).thenReturn("bob");
-        assertThatThrownBy(() -> service.assign("workspace", "upstream/repo", 7, false)).hasMessageContaining("Confirm before assigning");
+        assertThatThrownBy(() -> service.assign("workspace", "upstream/repo", 7, false)).hasMessage("This is someone else's pull request; confirm its task on the Mac first");
         assertThatThrownBy(() -> service.assign("workspace", "different/repo", 7, true)).hasMessageContaining("does not belong");
         verifyNoInteractions(git, tasks, models);
     }
@@ -309,7 +309,7 @@ class TestPullRequestTaskService
         when(lanes.status(eq(AgentLaneId.CODEX_CLI), any())).thenReturn(new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.READY,
                 Optional.of("test"), "ready", AgentCapabilities.none()));
         when(pullRequests.findHeadSha(selected)).thenReturn(Optional.of("c".repeat(40)));
-        assertThatThrownBy(() -> service.assign("workspace", "upstream/repo", 7, false)).hasMessageContaining("PR changed");
+        assertThatThrownBy(() -> service.assign("workspace", "upstream/repo", 7, false)).hasMessage("The pull request changed while its task was starting; try again");
         verify(tasks, never()).createInteractive(any());
     }
 

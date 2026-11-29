@@ -58,7 +58,7 @@ public class QueueFixes
         AgendaItem item = agenda.yours(ref).orElseThrow(() -> new IllegalArgumentException("That is not your own pull request in the queue"));
         String words = words(item.action()).orElseThrow(() -> new IllegalArgumentException("That pull request needs no fix"));
         AgendaTarget target = item.target();
-        String workspaceId = target.workspaceId().orElseThrow(() -> new IllegalArgumentException("That pull request's repository is not watched"));
+        String workspaceId = target.workspaceId().orElseThrow(() -> new IllegalArgumentException("The Mac no longer watches that pull request's repository"));
         send(pullRequestTasks, turns, workspaceId, target.repo().orElseThrow(), target.number().orElseThrow(), words,
                 "agenda-fix:" + LocalDate.ofInstant(clock.instant(), ZoneId.systemDefault()) + ":" + ref);
         return agenda.today(Optional.empty());

@@ -38,6 +38,7 @@ import io.github.shiftinglabs.shifting.agent.core.store.AgentApprovalStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.core.store.QueuedInputStore;
+import io.github.shiftinglabs.shifting.agent.spi.AgentProviderUnavailableException;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.agent.spi.QuestionToolInput;
@@ -72,6 +73,7 @@ import io.github.shiftinglabs.shifting.app.review.ReviewPublicationService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
+import io.github.shiftinglabs.shifting.app.workspace.WorkspaceException;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingRead;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
 import io.github.shiftinglabs.shifting.core.domain.CompanionRequest;
@@ -84,6 +86,7 @@ import io.github.shiftinglabs.shifting.core.review.ReviewDraft;
 import io.github.shiftinglabs.shifting.core.review.ReviewDraftItem;
 import io.github.shiftinglabs.shifting.core.store.CompanionSourceStore;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -162,6 +165,9 @@ public class CompanionCommandExecutor
     static class Refused
             extends RuntimeException
     {
+        // A refusal gets two lines on the phone; longer words, or words on several lines, were not written to be read there.
+        private static final int SENTENCE = 100;
+
         Refused(String message)
         {
             super(message);
@@ -170,6 +176,25 @@ public class CompanionCommandExecutor
         Refused(String message, Throwable cause)
         {
             super(message, cause);
+        }
+
+        /**
+         * What {@code failure} refuses. A service whose own rules said no says why in its own words, as the Mac's window shows them; any
+         * other failure, and words that do not fit the phone, read as {@code otherwise}.
+         */
+        static Refused of(RuntimeException failure, String otherwise)
+        {
+            if (failure instanceof Refused refused) {
+                return refused;
+            }
+            Optional<String> said = switch (failure) {
+                case ResponseStatusException status -> Optional.ofNullable(status.getReason());
+                // Its own words are the provider's diagnostic, written for the Mac's settings.
+                case AgentProviderUnavailableException _ -> Optional.of("The model on the Mac isn't ready; check Settings → Models there");
+                case IllegalArgumentException _, AgentConflictException _, WorkspaceException _ -> Optional.ofNullable(failure.getMessage());
+                default -> Optional.empty();
+            };
+            return new Refused(said.filter(text -> !text.isBlank() && text.length() <= SENTENCE && text.lines().count() == 1).orElse(otherwise), failure);
         }
     }
 
@@ -365,12 +390,12 @@ public class CompanionCommandExecutor
                         persist.run();
                         return true;
                     }), () -> authorizePairing(request, accepted), () -> effectStarted.set(true))
-                    .orElseThrow(() -> new Refused("The workspace's development model is not ready"));
+                    .orElseThrow(() -> new Refused("The development model on the Mac isn't ready"));
             return done("Task accepted by the Mac", "task", started.task().id().toString(), Optional.of(input.workspaceId()));
         }
         catch (RuntimeException failure) {
             if (!effectStarted.get()) {
-                throw new Refused("The task could not start; check pairing and model readiness on the Mac", failure);
+                throw Refused.of(failure, "The task could not start; check pairing and model readiness on the Mac");
             }
             throw new IllegalStateException("Task start needs checking on the Mac; it will not be repeated", failure);
         }
@@ -393,12 +418,12 @@ public class CompanionCommandExecutor
                     }), () -> {
                         authorize(request, accepted);
                         effectStarted.set(true);
-                    }).orElseThrow(() -> new Refused("The workspace's development model is not ready"));
+                    }).orElseThrow(() -> new Refused("The development model on the Mac isn't ready"));
             return done("Work item task accepted by the Mac", "task", started.task().id().toString(), Optional.of(input.workspaceId()));
         }
         catch (RuntimeException failure) {
             if (!effectStarted.get()) {
-                throw new Refused("The work item could not start; refresh its source and model readiness on the Mac", failure);
+                throw Refused.of(failure, "The work item could not start; refresh its source and model readiness on the Mac");
             }
             // Jira may already have transitioned, or task/source admission may have committed. Never classify that as a safe refusal.
             throw new IllegalStateException("Work item start needs checking on the Mac; it will not be repeated", failure);

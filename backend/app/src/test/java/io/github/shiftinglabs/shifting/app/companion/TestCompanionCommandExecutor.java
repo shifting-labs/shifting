@@ -670,6 +670,40 @@ class TestCompanionCommandExecutor
                 .isInstanceOf(IllegalStateException.class).isNotInstanceOf(CompanionCommandExecutor.Refused.class);
     }
 
+    @Test
+    void aStartRefusedBeforeItBeginsSaysWhyAndAnUnexpectedFailureKeepsTheGenericSentence()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        Request task = request(new CompanionRequestContract.StartTask("workspace", "User prompt"));
+        test.service.accept(CompanionRequestsFixture.signed(task));
+        when(starts.freeText("workspace", "User prompt")).thenReturn(new ItemTaskStarter.Start("workspace", "User prompt",
+                Optional.empty(), Optional.empty(), Optional.empty()));
+        // With no ready model the starter begins nothing.
+        assertThatThrownBy(() -> executor(test).execute(task, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                .hasMessage("The development model on the Mac isn't ready");
+        doThrow(new AgentConflictException("Wait for “Fix the cart page” to finish")).when(starts).start(any(), any(), any(), anyString(), any(), any(), any());
+        assertThatThrownBy(() -> executor(test).execute(task, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                .hasMessage("Wait for “Fix the cart page” to finish");
+        doThrow(new IllegalStateException("The worktree could not be prepared")).when(starts).start(any(), any(), any(), anyString(), any(), any(), any());
+        assertThatThrownBy(() -> executor(test).execute(task, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                .hasMessage("The task could not start; check pairing and model readiness on the Mac");
+
+        CompanionRequestsFixture other = new CompanionRequestsFixture();
+        var operation = new CompanionRequestContract.StartWorkItem("workspace", "work", 7, new CompanionWorkItemContract.Local(), Optional.empty());
+        Request item = request(operation);
+        other.service.accept(CompanionRequestsFixture.signed(item));
+        when(workItems.start("workspace", "work", 7, operation.source())).thenReturn(
+                new ItemTaskStarter.Start("workspace", "Canonical", Optional.empty(), Optional.empty(), Optional.of("work")));
+        doThrow(new IllegalArgumentException("Work source changed; refresh before starting"))
+                .when(starts).startWorkItem(any(), any(), anyString(), anyLong(), any(), anyString(), any(), any());
+        assertThatThrownBy(() -> executor(other).execute(item, other.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                .hasMessage("Work source changed; refresh before starting");
+        doThrow(new IllegalStateException("Jira did not answer")).when(starts).startWorkItem(any(), any(), anyString(), anyLong(), any(), anyString(), any(), any());
+        assertThatThrownBy(() -> executor(other).execute(item, other.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                .hasMessage("The work item could not start; refresh its source and model readiness on the Mac");
+    }
+
     private static AgentTask task()
     {
         return task(true);

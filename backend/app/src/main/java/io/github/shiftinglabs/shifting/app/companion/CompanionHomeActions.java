@@ -241,7 +241,7 @@ public class CompanionHomeActions
                     }
                 }
                 catch (IllegalArgumentException | ResponseStatusException refused) {
-                    throw new Refused("The task could not start; check the pick and the development model on the Mac", refused);
+                    throw Refused.of(refused, "The task could not start; check the pick and the development model on the Mac");
                 }
                 yield Optional.empty();
             }
@@ -448,16 +448,14 @@ public class CompanionHomeActions
         }
     }
 
+    /** A refusal says why in its own words; {@code reason} stands in for any other failure. */
     private static <T> T checked(Supplier<T> operation, String reason)
     {
         try {
             return operation.get();
         }
-        catch (Refused refused) {
-            throw refused;
-        }
         catch (RuntimeException unavailable) {
-            throw new Refused(reason, unavailable);
+            throw Refused.of(unavailable, reason);
         }
     }
 }

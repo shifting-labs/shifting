@@ -145,15 +145,15 @@ public class ItemTaskStarter
                 AgendaRefs.Numbered numbered = AgendaRefs.numbered(ref).orElseThrow(() -> new IllegalArgumentException("That issue ref is not valid"));
                 Workspace workspace = AgendaRefs.issueWorkspace(numbered, workspaces).orElseThrow(() -> new IllegalArgumentException("That issue's repository is not watched"));
                 RepositoryIssue issue = issues.find(workspaces, workspace, numbered.number())
-                        .orElseThrow(() -> new IllegalArgumentException("That issue is not loaded; refresh its repository's issues"));
+                        .orElseThrow(() -> new IllegalArgumentException("That issue is not loaded; refresh its repository's issues on the Mac"));
                 yield new Start(workspace.id(), ISSUE_START.formatted(issue.title()), Optional.of(new IssueSourceInput(issue.id(), issue.number(), issue.updatedAt(),
                         Optional.empty())), Optional.empty(), Optional.empty());
             }
             case JIRA -> {
                 String[] parts = AgendaRefs.id(ref).split(":", 2);
                 checkArgument(parts.length == 2, "That Jira ref is not valid");
-                JiraIssue ticket = jira.cachedIssue(parts[0], parts[1]).orElseThrow(() -> new IllegalArgumentException("That ticket is not cached; open it in Jira first"));
-                String workspace = ticket.workspace().orElseThrow(() -> new IllegalArgumentException("Assign that ticket to a repository first")).id();
+                JiraIssue ticket = jira.cachedIssue(parts[0], parts[1]).orElseThrow(() -> new IllegalArgumentException("That ticket is not cached; open it on the Mac first"));
+                String workspace = ticket.workspace().orElseThrow(() -> new IllegalArgumentException("Assign that ticket to a repository on the Mac first")).id();
                 yield new Start(workspace, JIRA_START.formatted(ticket.key(), ticket.title()), Optional.empty(), Optional.of(new JiraSourceInput(ticket.connectionId(),
                         ticket.cloudId(), ticket.id(), ticket.key(), ticket.title(), ticket.body(), ticket.updatedAt(), Optional.empty())), Optional.empty());
             }

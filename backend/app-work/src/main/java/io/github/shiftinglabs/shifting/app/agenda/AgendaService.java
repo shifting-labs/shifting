@@ -311,7 +311,7 @@ public class AgendaService
         checkArgument(item.action() == AgendaItem.Action.START && ItemTaskStarter.SOURCES.contains(AgendaRefs.kind(ref)), "That pick does not start work");
         TaskId taskId = new TaskId(UUID.nameUUIDFromBytes(("agenda\n" + today + "\n" + ref).getBytes(StandardCharsets.UTF_8)));
         starts.start(starts.item(ref), Optional.empty(), taskId, "agenda:" + taskId.value())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The development agent isn't ready; check Settings → Models"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The development agent isn't ready; check Settings → Models on the Mac"));
         return today(Optional.empty());
     }
 

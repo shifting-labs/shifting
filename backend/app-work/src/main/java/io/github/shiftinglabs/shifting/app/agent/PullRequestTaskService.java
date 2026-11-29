@@ -47,6 +47,8 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestTask;
 import io.github.shiftinglabs.shifting.core.store.PullRequestTaskStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -64,6 +66,8 @@ import static java.util.Objects.requireNonNull;
 @Service
 public class PullRequestTaskService
 {
+    private static final Logger log = LoggerFactory.getLogger(PullRequestTaskService.class);
+
     private final PullRequestTaskStore assignments;
     private final AgentTaskStore taskStore;
     private final AgentTaskService tasks;
@@ -144,7 +148,7 @@ public class PullRequestTaskService
             var selected = pullRequests.prepareRead(workspaceId, repository, number);
             String login = selected.login();
             PullRequestDetail detail = pullRequests.getPullRequestDetail(selected);
-            checkArgument(confirmedOtherAuthor || login.equalsIgnoreCase(detail.author()), "Confirm before assigning a development agent to someone else's pull request");
+            checkArgument(confirmedOtherAuthor || login.equalsIgnoreCase(detail.author()), "This is someone else's pull request; confirm its task on the Mac first");
             Optional<AgentTask> existing = find(workspaceId, repository, number);
             if (existing.filter(task -> task.state() != TaskState.COMPLETED).isPresent()) {
                 AgentTask task = existing.orElseThrow();
@@ -162,8 +166,8 @@ public class PullRequestTaskService
             refresh.refreshAllDetail(selected);
             detail = pullRequests.getPullRequestDetail(selected);
             boolean authored = login.equalsIgnoreCase(detail.author());
-            checkArgument(authored || confirmedOtherAuthor, "Pull request author changed; reload before assigning an agent");
-            String baseRef = Optional.ofNullable(detail.baseRef()).orElseThrow(() -> new AgentConflictException("Pull request base is unavailable"));
+            checkArgument(authored || confirmedOtherAuthor, "The pull request's author changed; reload it on the Mac before starting its task");
+            String baseRef = Optional.ofNullable(detail.baseRef()).orElseThrow(() -> new AgentConflictException("The pull request's base branch is unknown; reload it on the Mac"));
             String remote = workspace.pullRequestRemote();
             String ref = "refs/shifting/assigned-pr/" + number;
             requireGit(git.run(workspace.repository(), Duration.ofMinutes(2),
@@ -172,7 +176,7 @@ public class PullRequestTaskService
                             "+" + pullRequests.requestHeadRef(selected) + ":" + ref, "+refs/heads/" + baseRef + ":refs/remotes/" + remote + "/" + baseRef)));
             String head = requireGit(git.run(workspace.repository(), "rev-parse", "--verify", ref + "^{commit}"));
             if (!pullRequests.findHeadSha(selected).filter(head::equals).isPresent()) {
-                throw new AgentConflictException("The PR changed while assigning its agent. Retry to load its current context.");
+                throw new AgentConflictException("The pull request changed while its task was starting; try again");
             }
             String base = requireGit(git.run(workspace.repository(), "merge-base", head, "refs/remotes/" + remote + "/" + baseRef));
             String message = initialContext(detail, head, base);
@@ -189,7 +193,7 @@ public class PullRequestTaskService
                     TaskBranches.generate(id, login, "PR " + number), title, taskDefaults, "assigned-pr:" + repository + "#" + number, Optional.empty(), false)));
             if (!task.workspaceId().equals(Optional.of(workspaceId)) || !task.interactive()
                     || task.taskWorktree().filter(worktree -> worktree.startCommit().equals(head)).isEmpty()) {
-                throw new AgentConflictException("The previously created PR task has a different checkout; open it from Tasks");
+                throw new AgentConflictException("This pull request's earlier task has a different checkout; open it from Tasks on the Mac");
             }
             assignments.insert(new PullRequestTask(id.toString(), workspaceId, repository, number, message));
             return tasks.get(id);
@@ -207,7 +211,9 @@ public class PullRequestTaskService
     private static String requireGit(GitCommandRunner.Result result)
     {
         if (!result.successful() || result.truncated()) {
-            throw new AgentConflictException("Cannot load pull request code: " + result.output().strip());
+            // Git's own words can name local paths, and the refusal is also read on a paired phone, so they go to the log.
+            log.warn("Could not load pull request code: {}", result.output().strip());
+            throw new AgentConflictException("The Mac could not fetch the pull request's code");
         }
         return result.output().strip();
     }
