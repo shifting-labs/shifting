@@ -245,7 +245,7 @@ private struct MacPage: View {
           GroupedRow(title: String(localized: "No Circles"))
         }
         ForEach(circles, id: \.scopedID) { circle in
-          GroupedRow(title: circle.name, subtitle: String(localized: "\(circle.members.count) people · \(circle.repositoryNames.isEmpty ? String(localized: "Any repository") : circle.repositoryNames.sorted().joined(separator: ", "))")) {
+          GroupedRow(title: circle.name, subtitle: String(localized: "\(circle.size) · \(circle.repositoryNames.isEmpty ? String(localized: "Any repository") : circle.repositoryNames.sorted().joined(separator: ", "))")) {
             DesignIcon("users", size: 18).foregroundStyle(SH.fg2).frame(width: 30, height: 30)
           }
         }

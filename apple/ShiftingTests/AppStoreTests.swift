@@ -167,6 +167,7 @@ struct AppStoreTests {
       accountLabel: "GitHub", members: ["sam"], repositoryNames: []
     )
     #expect(unrestricted.matches(wrongCombination))
+    #expect(unrestricted.size == "1 person" && product.size == "2 people")
   }
 
   @Test func recentHistoryKeepsMacIdentityDeduplicatesAndExpires() {

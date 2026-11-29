@@ -143,6 +143,11 @@ struct CircleSummary: Identifiable, Hashable, Sendable {
     "\(macID.uuidString)/\(hostingAccountID)/\(provider)/\(serverHost)/\(id)"
   }
 
+  /// "1 person", "3 people".
+  var size: String {
+    members.count == 1 ? String(localized: "1 person") : String(localized: "\(members.count) people")
+  }
+
   func matches(_ pullRequest: PullRequestSummary) -> Bool {
     guard macID == pullRequest.macID,
           hostingAccountID == pullRequest.hostingAccountID,

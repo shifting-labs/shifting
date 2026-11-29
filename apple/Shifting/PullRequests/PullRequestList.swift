@@ -240,7 +240,7 @@ struct PullRequestList: View {
       MenuList(title: String(localized: "Circle"), options: [
         .init(id: "none", label: String(localized: "Everyone"), checked: circle == nil) { pick { circle = nil } },
       ] + circles.map { value in
-        .init(id: value.scopedID, label: value.name, sub: String(localized: "\(value.members.count) people · \(feed.mac(value.macID).name)"),
+        .init(id: value.scopedID, label: value.name, sub: String(localized: "\(value.size) · \(feed.mac(value.macID).name)"),
               checked: circle == value.scopedID) { pick { circle = value.scopedID } }
       }, footer: String(localized: "Edit Circles on the Mac"))
     }
