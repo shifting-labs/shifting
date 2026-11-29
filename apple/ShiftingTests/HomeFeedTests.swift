@@ -104,4 +104,14 @@ struct HomeFeedTests {
     #expect(Feed.elapsed(now.addingTimeInterval(-125 * 60), now: now) == "2h 05m")
     #expect(Feed.elapsed(now.addingTimeInterval(-120 * 60), now: now) == "2h")
   }
+
+  /// A failed or waiting send names the work a start-like option starts; any other option goes by its own words, in quotes.
+  @Test func aFailedSendNamesWhatItWas() {
+    #expect(HomeHold.thing("review", label: "Start review") == ("Review", true))
+    #expect(HomeHold.thing("rereview", label: "Re-review #618") == ("Review", true))
+    #expect(HomeHold.thing("fixChecks", label: "Ask Claude to fix it") == ("Fix", true))
+    #expect(HomeHold.thing("startTask", label: "Fix") == ("Fix", true))
+    #expect(HomeHold.thing("startTask", label: "Start a task") == ("Task", true))
+    #expect(HomeHold.thing("choice.0", label: "Only the 4 recent tables") == ("“Only the 4 recent tables”", false))
+  }
 }

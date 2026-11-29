@@ -550,6 +550,18 @@ extension HomeHold {
     return option.done
   }
 
+  /// What a failed or waiting line calls the action: the work an option starts, which then "didn't start", or the option's own
+  /// words in quotes.
+  static func thing(_ option: String, label: String) -> (name: String, starts: Bool) {
+    switch option {
+    case "review", "rereview": (String(localized: "Review"), true)
+    case "fixChecks", "fixFindings": (String(localized: "Fix"), true)
+    case "startTask": (label == "Fix" ? String(localized: "Fix") : String(localized: "Task"), true)
+    case "start": (String(localized: "Task"), true)
+    default: ("“\(label)”", false)
+    }
+  }
+
   /// The folded line's tile: Got it and Mark read take a check, Dismiss an eye.
   static func look(_ option: HomeOption) -> (icon: String, hue: Hue) {
     option.id == "dismiss" && option.label != String(localized: "Dismiss") ? ("check", .grey) : look(option.id)

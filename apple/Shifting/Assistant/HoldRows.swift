@@ -17,7 +17,8 @@ import SwiftUI
 /// A card once its action left the phone, folded into one 44-point line: the outcome's tile, its past tense, the verdict and key,
 /// "just now", a dashed line and a grey bar draining 10 s. A swiped card folds at once and counts down here first, with Undo and a
 /// blue bar draining 5 s. Through iCloud it first says where the tap is and how long that usually
-/// takes, and drains from delivery. Waiting on an asleep Mac it says so with Cancel; failed, Retry. A tap opens what it was.
+/// takes, and drains from delivery. A tap opens what it was. A send that waits on an asleep or offline Mac, or that failed, is a
+/// card instead: what didn't happen, why, its subject as a row that opens it, and Cancel, or Retry and a ✕.
 struct FoldedRow: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -30,6 +31,40 @@ struct FoldedRow: View {
 
   var body: some View {
     let look = look
+    Group {
+      if let headline = look.headline {
+        problem(look, headline: headline).padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 12)
+      } else {
+        row(look).padding(.horizontal, 10).padding(.vertical, 2)
+      }
+    }
+    .background(look.wash, in: RoundedRectangle(cornerRadius: 18))
+    .overlay {
+      RoundedRectangle(cornerRadius: 18).strokeBorder(SH.line, style: look.dashed ? StrokeStyle(lineWidth: 1.5, dash: [5, 4]) : StrokeStyle(lineWidth: 1))
+    }
+    .overlay(alignment: .bottom) {
+      if case let .held(hold, phase) = line, case let .lingering(at) = hold.phase, !hold.open, look.bar, phase == .idle || isSending(phase) {
+        DrainBar(start: at, duration: HomeHold.lingerFor, color: SH.fg3)
+      } else if look.undo, case let .held(hold, _) = line {
+        DrainBar(start: hold.startedAt, duration: HomeHold.holdFor, color: Hue.blue.color)
+      }
+    }
+    .clipShape(RoundedRectangle(cornerRadius: 18))
+    .transition(reduceMotion ? .identity : .opacity)
+    .task(id: slowAt) {
+      guard let slowAt, slowAt > .now else { return }
+      try? await Task.sleep(for: .seconds(slowAt.timeIntervalSinceNow))
+      now = .now
+    }
+    .task(id: deliveredAt) {
+      if case let .held(hold, _) = line, let deliveredAt, case let .lingering(at) = hold.phase, at < deliveredAt {
+        actions.delivered(hold.key)
+      }
+    }
+  }
+
+  /// The one-line row: the tile, the words, and Undo, the row's one action or "just now"; open, what it was.
+  private func row(_ look: Look) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 6) {
         Button(action: toggle) {
@@ -91,30 +126,41 @@ struct FoldedRow: View {
           .padding(.leading, 38).padding(.bottom, 8)
       }
     }
-    .padding(.horizontal, 10).padding(.vertical, 2)
-    .background(look.wash, in: RoundedRectangle(cornerRadius: 18))
-    .overlay {
-      RoundedRectangle(cornerRadius: 18).strokeBorder(SH.line, style: look.dashed ? StrokeStyle(lineWidth: 1.5, dash: [5, 4]) : StrokeStyle(lineWidth: 1))
-    }
-    .overlay(alignment: .bottom) {
-      if case let .held(hold, phase) = line, case let .lingering(at) = hold.phase, !hold.open, look.bar, phase == .idle || isSending(phase) {
-        DrainBar(start: at, duration: HomeHold.lingerFor, color: SH.fg3)
-      } else if look.undo, case let .held(hold, _) = line {
-        DrainBar(start: hold.startedAt, duration: HomeHold.holdFor, color: Hue.blue.color)
+  }
+
+  /// A send that failed or waits, as a card: what didn't happen, why in one line, the subject as a row that opens it, the one
+  /// thing to do about it, and for a failed one a ✕ that clears it.
+  private func problem(_ look: Look, headline: String) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 10) {
+        DesignIcon(look.icon, size: 15).foregroundStyle(look.hue.color)
+          .frame(width: 28, height: 28).background(look.hue.tint(0.18), in: RoundedRectangle(cornerRadius: 8))
+        Text(headline).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
+        if let act = look.act {
+          Button(action: act.1) {
+            Text(act.0).shFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(look.clear == nil ? SH.fg : SH.inverse)
+              .padding(.horizontal, 16).frame(minHeight: 44)
+              .background(look.clear == nil ? HomeInk.selectedTab : SH.fg, in: Capsule()).contentShape(Capsule())
+          }
+          .buttonStyle(.plain)
+          .fixedSize()
+        }
+        if let clear = look.clear {
+          Button(action: clear) {
+            DesignIcon("x", size: 19).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .padding(.horizontal, -8)
+          .accessibilityLabel("Dismiss")
+        }
+      }
+      Text(look.label).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(HomeInk.verdictUnderTitle)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 38).padding(.top, -6)
+      if let subject = look.subject, let mac = look.mac {
+        SubjectRow(subject: subject) { actions.open(subject, mac: mac) }
       }
     }
-    .clipShape(RoundedRectangle(cornerRadius: 18))
-    .transition(reduceMotion ? .identity : .opacity)
-    .task(id: slowAt) {
-      guard let slowAt, slowAt > .now else { return }
-      try? await Task.sleep(for: .seconds(slowAt.timeIntervalSinceNow))
-      now = .now
-    }
-    .task(id: deliveredAt) {
-      if case let .held(hold, _) = line, let deliveredAt, case let .lingering(at) = hold.phase, at < deliveredAt {
-        actions.delivered(hold.key)
-      }
-    }
+    .accessibilityElement(children: .contain)
   }
 
   /// Where the held action's answer is.
@@ -173,6 +219,13 @@ struct FoldedRow: View {
     var act: (String, () -> Void)?
     /// Still counting down: Undo puts the card back.
     var undo = false
+    /// A send that failed or waits draws as a card under this headline, with `label` as its cause.
+    var headline: String?
+    /// The card's subject, drawn as a row that opens it on `mac`.
+    var subject: HomeSubject?
+    var mac: MacBadge?
+    /// A failed card's ✕, which clears it.
+    var clear: (() -> Void)?
   }
 
   private var look: Look {
@@ -183,13 +236,20 @@ struct FoldedRow: View {
       if hold.phase == .holding {
         return Look(icon: "clock", hue: .blue, label: hold.present, sub: sub, dashed: false, bar: false, undo: true)
       }
-      if let waiting = waitingLook(phase: phase, mac: feed.mac(hold.mac), present: hold.present, key: key(hold.subject), cancel: {
+      if let waiting = waitingLook(phase: phase, mac: feed.mac(hold.mac), thing: HomeHold.thing(hold.option, label: chosen(hold)), subject: subject(hold.subject), cancel: {
         Task {
           if let card = feed.home(memory: memory).cards.first(where: { $0.id == hold.key }) {
             await actions.cancel(card)
           }
         }
         actions.undo(hold.key)
+        memory.holds.removeAll { $0.key == hold.key }
+      }, clear: {
+        Task {
+          if let card = feed.home(memory: memory).cards.first(where: { $0.id == hold.key }) {
+            await actions.clear(card)
+          }
+        }
         memory.holds.removeAll { $0.key == hold.key }
       }, retry: {
         memory.holds.removeAll { $0.key == hold.key }
@@ -203,15 +263,18 @@ struct FoldedRow: View {
       let option = card.phase.option ?? card.card.dismiss.id
       let chosen = card.card.options.first { $0.id == option } ?? card.card.dismiss
       let look = HomeHold.look(option)
-      return waitingLook(phase: card.phase, mac: card.mac, present: HomeHold.present(chosen), key: card.card.subject.ref, cancel: {
+      return waitingLook(phase: card.phase, mac: card.mac, thing: HomeHold.thing(option, label: chosen.label), subject: card.card.subject, cancel: {
         Task { await actions.cancel(card) }
+      }, clear: {
+        Task { await actions.clear(card) }
       }, retry: {
         actions.retry(card, option: option, present: HomeHold.present(chosen), past: HomeHold.past(chosen, kind: card.card.kind), icon: look.icon, hue: look.hue)
       }) ?? Look(icon: look.icon, hue: look.hue, label: HomeHold.past(chosen, kind: card.card.kind), sub: card.card.verdict)
     case let .waitingPick(pick):
       let option = pick.phase.option ?? pick.value.primary.id
-      return waitingLook(phase: pick.phase, mac: pick.mac, present: option == pick.value.primary.id ? HomeHold.present(pick.value.primary) : String(localized: "Setting aside"),
-                         key: pick.value.subject.ref, cancel: {}, retry: {}) ?? Look(icon: "check", hue: .green, label: pick.value.title, sub: pick.value.subject.ref)
+      let label = option == pick.value.primary.id ? pick.value.primary.label : String(localized: "Tomorrow")
+      return waitingLook(phase: pick.phase, mac: pick.mac, thing: HomeHold.thing(option, label: label), subject: pick.value.subject, cancel: {}, clear: nil, retry: {})
+        ?? Look(icon: "check", hue: .green, label: pick.value.title, sub: pick.value.subject.ref)
     }
   }
 
@@ -242,19 +305,34 @@ struct FoldedRow: View {
     }
   }
 
-  /// Waiting on its Mac, amber with Cancel; failed, red with Retry; nil while it sends or once taken.
-  private func waitingLook(phase: CardPhase, mac: MacBadge, present: String, key: String, cancel: @escaping () -> Void, retry: @escaping () -> Void) -> Look? {
+  /// Waiting on its Mac, amber with Cancel; failed, red with Retry and a ✕; nil while it sends or once taken. Both draw as a card:
+  /// what didn't happen, then why: the Mac's own reason when it refused, or that it never answered.
+  private func waitingLook(phase: CardPhase, mac: MacBadge, thing: (name: String, starts: Bool), subject: HomeSubject, cancel: @escaping () -> Void,
+                           clear: (() -> Void)?, retry: @escaping () -> Void) -> Look?
+  {
     switch phase {
     case .queued:
       let asleep = actions.macState(mac) == .asleep
       return Look(icon: asleep ? "moon" : "wifi-off", hue: .amber,
-                  label: asleep ? String(localized: "\(mac.name) is asleep — will send when it wakes") : String(localized: "\(mac.name) is offline — will send when it’s back"),
-                  sub: "\(present) · \(key)", wash: Hue.amber.tint(0.06), dashed: false, act: (String(localized: "Cancel"), cancel))
+                  label: asleep ? String(localized: "\(mac.name) is asleep. It goes when it wakes.") : String(localized: "\(mac.name) is offline. It goes when it’s back."),
+                  sub: "", wash: Hue.amber.tint(0.06), dashed: false, act: (String(localized: "Cancel"), cancel), headline: String(localized: "\(thing.name) is waiting"),
+                  subject: subject, mac: mac)
     case let .failed(_, message):
-      return Look(icon: "circle-alert", hue: .red, label: message.map { String(localized: "Not sent — \($0)") } ?? String(localized: "Not sent — \(mac.name) didn’t respond"),
-                  sub: "\(present) · \(key)", wash: Hue.red.tint(0.06), dashed: false, act: (String(localized: "Retry"), retry))
+      let silent = mac.online || mac.lastContact == .distantPast ? String(localized: "\(mac.name) didn’t answer.")
+        : String(localized: "\(mac.name) didn’t answer. Last online at \(Feed.clock(mac.lastContact)).")
+      let headline = message == nil ? String(localized: "\(thing.name) not sent")
+        : thing.starts ? String(localized: "\(thing.name) didn’t start") : String(localized: "\(thing.name) didn’t go through")
+      return Look(icon: "circle-alert", hue: .red, label: message ?? silent, sub: "", wash: Hue.red.tint(0.06), dashed: false, act: (String(localized: "Retry"), retry),
+                  headline: headline, subject: subject, mac: mac, clear: clear)
     default:
       return nil
+    }
+  }
+
+  private func subject(_ subject: HomeHold.Subject) -> HomeSubject {
+    switch subject {
+    case let .card(card): card.subject
+    case let .pick(pick): pick.subject
     }
   }
 

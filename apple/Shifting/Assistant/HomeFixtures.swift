@@ -279,6 +279,14 @@
         caption(entry.0)
         FoldedRow(line: entry.1, actions: actions)
       }
+      caption("Start refused · the Mac’s reason")
+      if let card = CatalogData.card("f1", mac: CatalogData.mac(32), phase: .failed(option: "fixChecks", message: "The development model on \(SampleHome.studioName) isn’t ready.")) {
+        FoldedRow(line: .waiting(card), actions: actions)
+      }
+      caption("Start waits · Mac away")
+      if let card = CatalogData.card("od1", mac: CatalogData.mac(33), phase: .queued(option: "rereview")) {
+        FoldedRow(line: .waiting(card), actions: actions)
+      }
       caption("Pick · Merging")
       if let pick = CatalogData.pick("p5", mac: CatalogData.mac(27)) {
         QueueCard(source: .pick(pick), actions: actions)

@@ -457,9 +457,9 @@ extension Feed {
     return formatter
   }()
 
-  /// The newest answer to a card; a question asked in it is not an answer.
+  /// The newest answer to a card; a question asked in it is not an answer, nor is a failed answer the user cleared.
   func latestAnswer(mac: MacBadge, card: String) -> OutboxEntry? {
-    Self.latestAnswer(in: sync.outbox.visibleEntries, mac: mac.id, card: card)
+    Self.latestAnswer(in: sync.outbox.visibleEntries.filter { !store.clearedAnswers.contains($0.id) }, mac: mac.id, card: card)
   }
 
   /// `entries` newest first, as the outbox lists them.

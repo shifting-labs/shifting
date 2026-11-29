@@ -47,6 +47,16 @@ final class AppStore {
     }
   }
 
+  /// Answers this phone sent that failed and the user cleared from Home, by request: their cards read as unanswered again.
+  private(set) var clearedAnswers: Set<UUID> = []
+
+  func clearAnswer(_ id: UUID) {
+    clearedAnswers.insert(id)
+    if !isPreview {
+      defaults.set(clearedAnswers.map(\.uuidString), forKey: "clearedAnswers")
+    }
+  }
+
   /// Each Mac's model and Shifting version from its latest catalog.
   private(set) var macFacts: [UUID: ReadMacFacts] = [:]
   private(set) var repositories: [WatchedRepository] = [] {
@@ -95,6 +105,7 @@ final class AppStore {
     recentCache = RecentCardsCache(file: recentFile)
     hiddenRepositories = Set((defaults.stringArray(forKey: "hiddenRepositories") ?? []).prefix(500).filter { $0.utf8.count <= 1024 })
     dismissedResults = Set((defaults.stringArray(forKey: "dismissedResults") ?? []).suffix(500))
+    clearedAnswers = Set((defaults.stringArray(forKey: "clearedAnswers") ?? []).suffix(500).compactMap(UUID.init))
     let days = defaults.integer(forKey: "recentDays")
     savedRecentDays = Self.recentDayChoices.contains(days) ? days : 30
     if let data = defaults.data(forKey: "recentVisits") {

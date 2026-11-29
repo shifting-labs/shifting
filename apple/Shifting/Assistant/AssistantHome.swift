@@ -397,6 +397,21 @@ struct HomeActions {
     }
   }
 
+  /// A failed answer's ✕: one its Mac answered is set aside for good, and one that never arrived is taken back, so its card reads
+  /// as unanswered again.
+  func clear(_ item: HomeModel.Card) async {
+    if store.isPreview {
+      memory.previewPhases[item.id] = nil
+      return
+    }
+    guard let answer = item.answer else { return }
+    if answer.receipt != nil {
+      store.clearAnswer(answer.id)
+    } else if await !(sync.withdraw(answer.id)) {
+      overlays.show(toast: String(localized: "Couldn’t take it back. \(item.mac.name) may already have it."))
+    }
+  }
+
   func macState(_ mac: MacBadge) -> MacState {
     Feed(store: store, sync: sync).macState(mac)
   }

@@ -292,6 +292,33 @@ struct LinkChip: View {
   }
 }
 
+/// A subject as a 44-point row that opens it: its icon in its state's colour, its key in link colour, its title muted and ending in
+/// an ellipsis, and a chevron.
+struct SubjectRow: View {
+  let subject: HomeSubject
+  let open: () -> Void
+
+  var body: some View {
+    let look = subject.look
+    Button(action: open) {
+      HStack(spacing: 6) {
+        DesignIcon(look.icon, size: 14).foregroundStyle(look.hue.color)
+        KeyText(key: subject.ref).fontWeight(.medium).foregroundStyle(SH.brandText).layoutPriority(1)
+        Text(subject.chipTitle ?? "").lineLimit(1).truncationMode(.tail).foregroundStyle(SH.fg2).frame(maxWidth: .infinity, alignment: .leading)
+        DesignIcon("chevron-right", size: 16).foregroundStyle(SH.fg2)
+      }
+      .shFont(13.5, 18, relativeTo: .footnote)
+      .padding(.leading, 12).padding(.trailing, 8).frame(minHeight: 44)
+      .background(SH.surface, in: RoundedRectangle(cornerRadius: 12))
+      .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(SH.line, lineWidth: 1) }
+      .contentShape(RoundedRectangle(cornerRadius: 12))
+    }
+    .buttonStyle(PressedFade())
+    .accessibilityLabel((subject.opensSheet ? String(localized: "Quick look: ") : String(localized: "Open ")) + "\(subject.noun) \(subject.ref)"
+      + (subject.chipTitle.map { ", \($0)" } ?? ""))
+  }
+}
+
 /// The linked items, wrapping; nothing scrolls sideways.
 struct LinkChips: View {
   let links: [HomeSubject]

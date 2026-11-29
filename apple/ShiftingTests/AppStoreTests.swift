@@ -34,6 +34,16 @@ struct AppStoreTests {
     #expect(store.canRead(github) && !store.canRead(gitlab) && !store.canRead(unlinked))
   }
 
+  /// A failed answer cleared from Home stays cleared after the app starts again.
+  @Test func aClearedAnswerStaysClearedAcrossLaunches() throws {
+    let suite = "ShiftingCleared.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let answer = UUID()
+    AppStore(defaults: defaults).clearAnswer(answer)
+    #expect(AppStore(defaults: defaults).clearedAnswers == [answer])
+  }
+
   @Test func quietMacShowsItsPresenceAndRunningTasksCountFromNow() throws {
     let suite = "ShiftingPresence.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
