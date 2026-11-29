@@ -777,6 +777,26 @@ struct CompanionSyncServiceTests {
     #expect(service.message == nil && store.tasks.isEmpty)
   }
 
+  /// Pairing a known Mac again gives it a new grant under the same Mac ID; the pair screen moves on once that grant arrives.
+  @Test func aKnownMacPairedAgainCountsAsNewlyPaired() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    try await fixture.publish(claim: fixture.pair(service, store: store))
+    await service.refresh(store: store)
+    let before = Set(service.paired.map(\.grant.grantID))
+    #expect(before.count == 1 && service.newlyPaired(since: before) == nil)
+    let again = try PairingInvitation.create(mac: fixture.mac.publicIdentity, name: "Test Mac", accountScope: fixture.scope, now: fixture.now)
+    _ = try await fixture.cloud.offer(again, mac: fixture.mac)
+    #expect(await service.pair(code: "123456", macID: fixture.mac.id, phoneName: "Test iPhone", store: store))
+    let claim = try PairingClaimPayload.decode(#require(service.pending.first).claim.payload)
+    #expect(service.newlyPaired(since: before) == nil)
+    try await fixture.grant(claim: claim)
+    await service.refresh(store: store)
+    #expect(service.paired.count == 1 && service.newlyPaired(since: before)?.id == fixture.mac.id)
+  }
+
   /// A renamed Mac re-issues its grant at a higher revision and publishes its status under the new name; no new pairing.
   @Test func renamedMacShowsItsNewNameAfterTheNextRefresh() async throws {
     let fixture = try SyncFixture()

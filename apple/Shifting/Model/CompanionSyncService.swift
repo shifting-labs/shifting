@@ -266,6 +266,12 @@ final class CompanionSyncService {
     }
   }
 
+  /// The Mac with an active grant not among `grants`. A grant, not a Mac: pairing a Mac again gives it a new grant under the same
+  /// Mac ID.
+  func newlyPaired(since grants: Set<UUID>) -> PairedMac? {
+    paired.first { !grants.contains($0.grant.grantID) && $0.grant.status == .active }
+  }
+
   /// Returns true once the nonsecret claim is retained, even if cloud submission is uncertain.
   func pair(code: String, macID: UUID, phoneName: String, store: AppStore) async -> Bool {
     guard isEnabled, !store.isPreview, !isPairing else { return false }

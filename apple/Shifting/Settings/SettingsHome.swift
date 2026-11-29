@@ -282,7 +282,7 @@ struct PairPage: View {
   @State private var code = ""
   @State private var chosen: UUID?
   @State private var failed: String?
-  /// Grants on this iPhone when the page opened. A grant, not a Mac: pairing a Mac again gives it a new grant under the same Mac ID.
+  /// Grants on this iPhone when the page opened.
   @State private var grantsBefore: Set<UUID> = []
 
   #if DEBUG
@@ -291,7 +291,7 @@ struct PairPage: View {
   #endif
 
   var body: some View {
-    let newMac = sync.paired.first { !grantsBefore.contains($0.grant.grantID) && $0.grant.status == .active }
+    let newMac = sync.newlyPaired(since: grantsBefore)
     let explainer = newMac.flatMap { sync.link.isAsked ? nil : $0.grant.macName } ?? fixtureExplainer
     VStack(spacing: 0) {
       NavHeader(title: explainer.map { String(localized: "Paired with \($0)") } ?? String(localized: "Pair a Mac")) { BackButton() } trailing: { EmptyView() }
