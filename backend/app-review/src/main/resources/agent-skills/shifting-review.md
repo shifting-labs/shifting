@@ -280,9 +280,12 @@ retain the saved explanation.
    user's name, on the lines it is about. The title is a short label for
    Shifting's lists, so the body never repeats it and never opens with a
    `Nit:`, `Suggestion:` or `Question:` label. A person reviewing code writes
-   the ask and little else: "why not throw here?", "can we reuse the shared
-   reader", "static import". Say the change or the answer you want in plain
-   words, then stop. Aim for 15 prose words or fewer. Give a reason only when
+   the ask and little else: "why not throw here?", "this lookup can go",
+   "static import". Say the change or the answer you want in plain words,
+   then stop. A person does not open comment after comment the same way:
+   vary the openings, and a third comment of one review that starts with the
+   same two words as two others is refused. When an ask repeats an earlier
+   one, say "same here" or "ditto". Aim for 15 prose words or fewer. Give a reason only when
    the ask is not obvious from the line, as one short clause. The mechanism,
    the trigger, the consequence and what you could not confirm go in the
    walkthrough, which the user reads before posting and which is never

@@ -43,7 +43,8 @@ Write it as validation would: the comment the user would type. Only the body
 is posted, under the user's name: the title is a short label for lists, and the
 body never repeats it or opens with a `Nit:`, `Suggestion:` or `Question:`
 label. Write the ask and little else, in plain words, such as "why not throw
-here?" or "can we reuse the shared reader". Aim for 15 prose words or fewer,
+here?" or "this lookup can go", and do not open comment after comment the same
+way: a third that starts like two others is refused. Aim for 15 prose words or fewer,
 give a reason only when the ask is not obvious from the line, and name at most
 two things in backticks. The trigger and the consequence go in the walkthrough.
 When `assignment.voice` lists samples of the user's own comments, write as they

@@ -579,6 +579,9 @@ public class ReviewTools
         ReviewFinding saved;
         boolean insert;
         Optional<String> findingId = Optional.ofNullable(arguments.get("findingId")).filter(JsonNode::isTextual).map(JsonNode::asText);
+        ReviewCommentForm.checkOpening(body, findings.stream()
+                .filter(finding -> finding.runId().equals(call.run().id()) && finding.state() != ReviewFinding.State.WITHDRAWN && !findingId.equals(Optional.of(finding.id())))
+                .map(ReviewFinding::body).collect(toImmutableList()));
         if (findingId.isPresent()) {
             discussionTarget(call, findingId.orElseThrow());
             ReviewFinding existing = findings.stream().filter(finding -> finding.id().equals(findingId.orElseThrow())).findFirst()

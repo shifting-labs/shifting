@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.review;
 import io.github.shiftinglabs.shifting.core.review.ReviewInvalidRequestException;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -25,8 +26,9 @@ import java.util.regex.Pattern;
  * code. The comment is posted under the user's name, and the reasons have their own field, the walkthrough, which is
  * never posted. Fenced code is never measured, so a suggestion block alone is a whole comment.
  *
- * <p>Only what can be counted is refused: length, a kind label in front of the words, and a crowd of code names. How
- * the ask is worded is the rules' business, because a person asks in more ways than a list can hold.
+ * <p>Only what can be counted is refused: length, a kind label in front of the words, a crowd of code names, and a
+ * third comment that opens like two others. How the ask is worded is the rules' business, because a person asks in more
+ * ways than a list can hold.
  */
 final class ReviewCommentForm
 {
@@ -35,6 +37,9 @@ final class ReviewCommentForm
     private static final int MAX_SENTENCES = 4;
     private static final int MAX_NIT_SENTENCES = 2;
     private static final int MAX_CODE_NAMES = 2;
+    private static final int MAX_SAME_OPENING = 2;
+    // How a person repeats an earlier ask, as often as it applies.
+    private static final String REPEATED_ASK = "same here";
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*");
     private static final Pattern INLINE_CODE = Pattern.compile("`[^`\\n]*`");
     // A full stop after these does not end a sentence.
@@ -73,6 +78,29 @@ final class ReviewCommentForm
             throw new ReviewInvalidRequestException("body: " + sentences.size() + " sentences exceeds " + sentenceLimit
                     + "; keep the ask and the reason it needs, and move the rest into the walkthrough");
         }
+    }
+
+    /**
+     * A person does not open comment after comment the same way, so the comments of one review may share their first two
+     * words twice. A third is refused with those words and the two ways out a person takes.
+     *
+     * @param others the bodies of the review's other comments from the same run
+     */
+    static void checkOpening(String body, List<String> others)
+    {
+        Optional<String> opening = opening(body).filter(words -> !words.equals(REPEATED_ASK));
+        long same = others.stream().map(ReviewCommentForm::opening).filter(other -> opening.isPresent() && other.equals(opening)).count();
+        if (same >= MAX_SAME_OPENING) {
+            throw new ReviewInvalidRequestException("body: " + same + " other comments of this review already open with \"" + opening.orElseThrow()
+                    + "\". A person varies: open this one another way, or with \"" + REPEATED_ASK + "\" when it repeats an earlier ask");
+        }
+    }
+
+    /** The first two words of a comment's prose in lower case, or nothing for a comment of fewer words, such as a suggestion block alone. */
+    static Optional<String> opening(String body)
+    {
+        List<String> words = WORD.matcher(withoutFencedCode(body)).results().limit(2).map(word -> word.group().toLowerCase(Locale.ROOT)).toList();
+        return words.size() < 2 ? Optional.empty() : Optional.of(String.join(" ", words));
     }
 
     /** Whether a comment opens with a kind label, as the reviewer's comments once did and a person's do not. */

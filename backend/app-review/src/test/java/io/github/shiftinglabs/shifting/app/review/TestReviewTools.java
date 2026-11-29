@@ -1355,6 +1355,28 @@ class TestReviewTools
     }
 
     @Test
+    void aThirdCommentOfARunMayNotOpenLikeTwoOthers()
+    {
+        readSource();
+        ReviewFinding original = resolvedFinding();
+        for (int index = 1; index <= 2; index++) {
+            store.insertFinding(new ReviewFinding("saved-" + index, REVIEW_ID, RUN_ID, index, "Concern " + index, "can we check input " + index + "?", Optional.empty(),
+                    original.severity(), original.anchor(), original.evidence(), 1, ReviewFinding.State.OPEN, Optional.empty(), HEAD_SHA, false, 0, NOW, NOW,
+                    ImmutableList.of(), ReviewFinding.Origin.AUTOMATIC, Optional.empty()));
+        }
+        Map<String, Object> third = new LinkedHashMap<>(finding("third", "Unchecked input", "A2", ImmutableList.of(evidence("E1"))));
+        third.put("body", "Can we check the input again?");
+        assertThat(call("review_save_finding", third).at("/error/message").asText()).contains("2 other comments of this review already open with \"can we\"");
+        third.put("body", "why not check the input here?");
+        assertThat(call("review_save_finding", third).at("/error/message").asText()).doesNotContain("already open with");
+
+        // A withdrawn comment is not part of what the author will read.
+        store.updateFinding(store.findFinding("saved-1").orElseThrow().withState(ReviewFinding.State.WITHDRAWN, Optional.of("Not a problem"), NOW));
+        third.put("body", "Can we check the input again?");
+        assertThat(call("review_save_finding", third).at("/error/message").asText()).doesNotContain("already open with");
+    }
+
+    @Test
     void suggestionPreservesExactReplacementAndValidatesItsDiffRange()
     {
         readSource();
@@ -1611,7 +1633,7 @@ class TestReviewTools
                 "evidence", ImmutableList.of(ImmutableMap.of("explanation", "the frozen source window shows the missing check", "ref", "E1")),
                 "startAnchor", "A2",
                 "validation", "The source establishes a reachable unchecked input and no caller guard prevents it.",
-                "body", "Validate the added line before it is used. A null input reaches the parser unchecked.",
+                "body", "save-1 case: validate the added line before it is used. A null input reaches the parser unchecked.",
                 "walkthrough", WALKTHROUGH,
                 "title", "Missing null check",
                 "operationKey", "save-1");
@@ -3390,7 +3412,7 @@ class TestReviewTools
         return ImmutableMap.<String, Object>of(
                 "operationKey", operationKey,
                 "title", title,
-                "body", "Validate the added line before it is used. A null input reaches the parser unchecked.",
+                "body", operationKey + " case: validate the added line before it is used. A null input reaches the parser unchecked.",
                 "validation", "The source establishes a reachable unchecked input and no caller guard prevents it.",
                 "walkthrough", WALKTHROUGH,
                 "startAnchor", startAnchor,

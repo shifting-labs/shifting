@@ -708,9 +708,12 @@ fenced code left out and inline code counted only as words:
 | Sentences | at most 4 | at most 2 |
 | Names in backticks | at most 2 | at most 2 |
 | A `Nit:`, `Suggestion:` or `Question:` label in front of the words | refused | refused |
+| Other comments of the run that open with the same two words | at most 2 | at most 2 |
 
 Each `*`, `-` or `1.` list item counts as one sentence; its marker is not a
-sentence end. A suggestion block alone is a whole body. The prompts aim for 15
+sentence end. A suggestion block alone is a whole body. A third comment that
+opens like two others is refused, because a run of comments that all start
+"can we" reads as generated; "same here" may repeat as often as an ask does. The prompts aim for 15
 prose words, at most one short reason, and no chained clauses; only the limits
 above are checked. How the ask is worded is left to the rules, because a person
 asks in more ways than a list can hold: a question, "can we", or two words such

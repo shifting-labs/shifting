@@ -17,6 +17,8 @@ import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.core.review.ReviewInvalidRequestException;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestReviewCommentForm
@@ -51,6 +53,21 @@ class TestReviewCommentForm
         // The word alone, or a label that is not a kind, is the person's own wording.
         ReviewCommentForm.check("Nit: shorter name", "nit, rename this");
         ReviewCommentForm.check("Unchecked input", "Question for later: does the planner retry here?");
+    }
+
+    @Test
+    void refusesAThirdCommentThatOpensLikeTwoOthers()
+    {
+        List<String> others = ImmutableList.of("can we reuse the reader?", "Can we test the empty case", "why not throw here?", "```suggestion\nreturn value;\n```");
+
+        assertThatThrownBy(() -> ReviewCommentForm.checkOpening("can we drop this lookup", others)).isInstanceOf(ReviewInvalidRequestException.class)
+                .hasMessageContaining("2 other comments of this review already open with \"can we\"").hasMessageContaining("same here");
+        ReviewCommentForm.checkOpening("why not drop this lookup", others);
+        ReviewCommentForm.checkOpening("could we drop this lookup", others);
+        // A suggestion alone and a one-word comment open with nothing, and a repeated ask is said the way a person says it.
+        ReviewCommentForm.checkOpening("```suggestion\nreturn value;\n```", others);
+        ReviewCommentForm.checkOpening("ditto", ImmutableList.of("ditto", "ditto"));
+        ReviewCommentForm.checkOpening("same here, drop the lookup", ImmutableList.of("same here", "Same here, use the reader", "same here as above"));
     }
 
     @Test
