@@ -12,15 +12,15 @@
  * limitations under the License.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { RotateCcw, Search } from 'lucide-react';
 import { AgentSetupNotice, usableAgentProviders, useAgentAvailability } from '../../agents/availability';
 import { ModelPicker } from '../../agents/ModelPicker';
 import { ProviderPicker } from '../../agents/ProviderPicker';
 import { errorMessage } from '../../errorMessage';
 import { laneDefaults } from '../../settings/model';
-import UserAvatar from '../../UserAvatar';
 import type { ModelProviderDto, PullRequestDetailDto } from '../../types';
 import type { AgentReviewDto, ReviewModelSelection } from './contracts';
+import { Tile } from './parts';
 import { recordReviewAttentionAction } from './useFindingActions';
 
 export default function ReviewStart({ workspaceId, detail, commits, commitPicker, scope, onReviewChange }: {
@@ -82,40 +82,40 @@ export default function ReviewStart({ workspaceId, detail, commits, commitPicker
       if (mounted.current) setStarting(false);
     }
   };
-  return <div className="agr-empty agr-start">
-    <h3 className="agr-start__title">{detail.title}</h3>
-    {detail.author && <div className="agr-start__author">
-      <UserAvatar login={detail.author} avatarUrl={detail.authorAvatarUrl} size={20} showLogin />
-    </div>}
-    <div className="agr-empty__actions">
-      {commitPicker}
-      <button type="button" className="agr-action is-primary" disabled={!ready || starting} onClick={() => { void start(); }}>
+  return <>
+    <div className="sm-row is-start">
+      <Tile tone="neutral" size="lg"><Search size={15} strokeWidth={1.5} aria-hidden="true" /></Tile>
+      <div className="sm-start__txt">
+        <div className="sm-start__name"><span>Review</span><span className="sm-muted sm-small">{scope}</span></div>
+        {catalog === null ? <span className="sm-muted sm-small" role="status">{error === null ? 'Loading review settings…' : 'Review settings could not be loaded.'}</span>
+          : <div className="sm-start__ctl" role="group" aria-label="Review configuration" title={override === null ? 'Using global review settings' : 'For this review only'}>
+            {commitPicker}
+            <ProviderPicker providers={providers} selectedId={selected?.laneId ?? ''} disabled={starting || providers.length === 0}
+              onSelect={laneId => {
+                const defaults = laneDefaults(providers, laneId);
+                setOverride({ laneId, model: defaults.model, effort: defaults.effort || null, serviceTier: null });
+              }} />
+            <ModelPicker models={provider?.models ?? []} provider={provider?.label} selectedModel={selected?.model ?? ''}
+              selectedEffort={selected?.effort ?? undefined} selectedServiceTier={selected?.serviceTier} ariaLabel="Review model and effort"
+              disabled={starting || provider === undefined} onSelect={(model, effort, serviceTier) => {
+                if (selected !== null) setOverride({ ...selected, model, effort, serviceTier });
+              }} />
+            {override !== null && <button type="button" className="sm-ib" disabled={starting} onClick={() => setOverride(null)}
+              aria-label="Use global review settings" title="Use global review settings">
+              <RotateCcw size={14} strokeWidth={1.5} aria-hidden="true" />
+            </button>}
+          </div>}
+      </div>
+      <button type="button" className="sm-btn is-lg" disabled={!ready || starting} onClick={() => { void start(); }}>
         {starting ? 'Starting…' : 'Start review'}
       </button>
-      <span className="agr-empty__scope">{scope}</span>
     </div>
-    {catalog === null ? <p role="status">{error === null ? 'Loading review settings…' : 'Review settings could not be loaded.'}</p> : <>
-      <div className="agr-start__settings" role="group" aria-label="Review configuration"
-        title={override === null ? 'Using global review settings' : 'For this review only'}>
-        <ProviderPicker providers={providers} selectedId={selected?.laneId ?? ''} disabled={starting || providers.length === 0}
-          onSelect={laneId => {
-            const defaults = laneDefaults(providers, laneId);
-            setOverride({ laneId, model: defaults.model, effort: defaults.effort || null, serviceTier: null });
-          }} />
-        <ModelPicker models={provider?.models ?? []} provider={provider?.label} selectedModel={selected?.model ?? ''}
-          selectedEffort={selected?.effort ?? undefined} selectedServiceTier={selected?.serviceTier} ariaLabel="Review model and effort"
-          disabled={starting || provider === undefined} onSelect={(model, effort, serviceTier) => {
-            if (selected !== null) setOverride({ ...selected, model, effort, serviceTier });
-          }} />
-        {override !== null && <button type="button" className="agr-review__icon" disabled={starting} onClick={() => setOverride(null)}
-          aria-label="Use global review settings" title="Use global review settings">
-          <RotateCcw size={14} aria-hidden="true" />
-        </button>}
-      </div>
-      {!ready && (providers.length === 0 ? <AgentSetupNotice workspaceId={workspaceId} /> : <p>Choose an available provider and model to start this review.</p>)}
-    </>}
-    {error !== null && <div className="agr-error" role="alert">{error}
-      {catalog === null && <> <button type="button" className="agr-link" onClick={() => setReload(value => value + 1)}>Retry</button></>}
+    {(error !== null || (catalog !== null && !ready)) && <div className="sm-rows__more">
+      {catalog !== null && !ready && (providers.length === 0 ? <AgentSetupNotice workspaceId={workspaceId} />
+        : <span className="sm-muted sm-small">Choose an available provider and model to start this review.</span>)}
+      {error !== null && <div className="sm-error" role="alert">{error}
+        {catalog === null && <> <button type="button" className="sm-tl" onClick={() => setReload(value => value + 1)}>Retry</button></>}
+      </div>}
     </div>}
-  </div>;
+  </>;
 }

@@ -15,7 +15,6 @@ import MarkdownBody from '../MarkdownBody';
 import type { ReactNode } from 'react';
 import { evidenceTarget, ReviewEvidenceLink } from './ReviewEvidenceLinks';
 import type { ReviewRunDto, ReviewThreadVerdictDto } from './contracts';
-import { isExplanationRun, shortSha } from './model';
 
 // In the order a reader acts on them: what is still open comes first.
 const THREAD_VERDICTS = { NOT_ADDRESSED: 'Not addressed', PARTLY_ADDRESSED: 'Partly addressed', AWAITING_REPLY: 'Awaiting your reply', ADDRESSED: 'Addressed' } as const;
@@ -36,14 +35,6 @@ function ThreadVerdicts({ verdicts, repository, runId }: { verdicts: ReviewThrea
 
 /** What a reader can act on beyond the selected findings; the agent's working report stays out, and the Evidence tab lists what it read. */
 export default function ReviewDetails({ run, repository, retainedFindings }: { run: ReviewRunDto; repository: string; retainedFindings?: ReactNode }) {
-  if (isExplanationRun(run)) return <details className="agr-review-details">
-    <summary>Explanation details · {run.commits.length} {run.commits.length === 1 ? 'commit' : 'commits'} · head <code>{shortSha(run.headSha)}</code></summary>
-    <div className="agr-review-details__body">
-      <p>Change intention and commit summaries · {run.baseRef}@{shortSha(run.baseSha)} → {shortSha(run.headSha)}</p>
-      <p>{run.state === 'ACCEPTED' ? 'Explanation refresh completed.' : run.state === 'RUNNING' ? 'Explanation refresh is in progress.' : 'Explanation refresh did not complete.'}</p>
-      {run.outcome !== null && <MarkdownBody body={run.outcome} repository={repository} />}
-    </div>
-  </details>;
   const threadVerdicts = run.steps.findLast(step => (step.validation?.threadVerdicts?.length ?? 0) > 0)?.validation?.threadVerdicts ?? [];
   const omissions = run.coverage?.omissions ?? [];
   if (threadVerdicts.length === 0 && omissions.length === 0 && retainedFindings === undefined) return null;

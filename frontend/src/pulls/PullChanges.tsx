@@ -1342,7 +1342,7 @@ function DiffFindingCard({ agentReview, finding, showCode = false }: {
   return <>
     <ReviewFindingCard review={agentReview.review} finding={finding}
       viewerLogin={agentReview.viewer?.login ?? ''} viewerAvatarUrl={agentReview.viewer?.avatarUrl ?? null}
-      projection="changes" showCode={showCode} actions={actions} busy={busy} />
+      place={showCode ? 'file' : 'inline'} actions={actions} busy={busy} />
     {error !== null && <div className="agr-error" role="alert">{error}</div>}
   </>;
 }
@@ -1450,6 +1450,11 @@ export function PendingReviewCard({ comment, viewer, repository, suggestion, sho
   );
 }
 
+/** The comments the user wrote themself that still wait in their review. */
+export function pendingManualComments(items: readonly ReviewDraftItemDto[]): ReviewDraftItemDto[] {
+  return items.filter(item => item.source === 'MANUAL' && !item.published && (item.included || item.publication !== null));
+}
+
 export function PendingReviewCards({ items, repository, number, route, diff, viewer, onChange }: {
   items: readonly ReviewDraftItemDto[];
   repository: string;
@@ -1460,7 +1465,7 @@ export function PendingReviewCards({ items, repository, number, route, diff, vie
   onChange: PendingReviewCommentChange;
 }) {
   const [edit, setEdit] = useState<{ comment: InlineReviewCommentDto; body: string } | null>(null);
-  const pending = items.filter(item => item.source === 'MANUAL' && !item.published && (item.included || item.publication !== null));
+  const pending = pendingManualComments(items);
   const uncapturedHeads = diff === undefined ? pending.flatMap(item =>
     item.commitId !== null && item.replyToCommentId == null && item.side === 'RIGHT' && !item.codeLines?.length ? [item.commitId] : []) : [];
   const storedDiff = useReviewCommentDiff(repository, uncapturedHeads.length > 0 ? number : undefined, [...new Set(uncapturedHeads)].sort().join(','), route);

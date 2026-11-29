@@ -68,13 +68,20 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     flushSync(() => root.render(<Surface />));
   };
   const buttons = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('button')].filter(button => button.textContent === label);
-  const notice = () => host.querySelector('[role="status"]');
+  // The result of a deliberate update; a running review's own progress row is a status too.
+  const notice = () => host.querySelector('.sm-row.is-top[role="status"]');
+  const headButton = (selector: string) => {
+    const button = host.querySelector<HTMLButtonElement>(`.rh ${selector}`);
+    assert(button !== null && !button.disabled, `${selector} must be available in the review head`);
+    return button;
+  };
   const click = async (label = 'Review again') => {
     const button = buttons(label)[0];
     assert(button !== undefined && !button.disabled, `${label} must be available`);
     button.click(); await settle();
-    assert(buttons('Checking…').every(item => item.disabled && item.getAttribute('aria-busy') === 'true')
-      && buttons('Checking…').length > 0, 'Show checking and prevent duplicate updates until the response arrives');
+    const checking = buttons('Checking…');
+    assert(checking.length > 0 && checking.every(item => item.disabled), 'Show checking and prevent duplicate updates until the response arrives');
+    assert(checking.every(item => item.getAttribute('aria-busy') === 'true'), 'Mark the checking action busy while the response is awaited');
     assert(notice() === null, 'Clear the previous result while checking');
   };
   const scenario = async (name: string, test: () => Promise<void>) => {
@@ -83,50 +90,57 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     finally { flushSync(() => root.render(null)); }
   };
   try {
-    for (const kind of ['finding', 'summary']) {
-      await scenario(`Asking about a ${kind} keeps the current review tab`, async () => {
-        mount({ ...completed, messages: [] }); await settle();
-        const selectedTab = () => host.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
-        assert(selectedTab()?.startsWith('Findings') === true, 'A completed review must start on Findings without clicking a tab');
-        const card = host.querySelector(kind === 'finding' ? '.agr-finding' : '[data-review-card$=":purpose"]');
-        const ask = card?.querySelector<HTMLButtonElement>('.lrc__ask, .agr-link');
-        assert(card != null && ask?.textContent === 'Ask reviewer', 'The displayed card must offer a private question');
-        ask.click(); await settle();
-        const input = card.querySelector('textarea');
-        assert(input !== null, 'Asking must open the card composer');
+    // Evidence is offered only for a run that recorded some.
+    const asked = { ...completed, runs: [{ ...completed.runs[0], evidence: completed.findings[0].evidence }] };
+    for (const kind of ['a finding', 'the whole review']) {
+      await scenario(`Asking about ${kind} keeps the findings and the open panel`, async () => {
+        mount({ ...asked, messages: [] }); await settle();
+        const card = () => host.querySelector('.fc');
+        const panels = () => [...host.querySelectorAll('section.sm-panel')].map(panel => panel.getAttribute('aria-label')).join();
+        const shows = (panel: string) => panels() === panel && (card()?.getBoundingClientRect().height ?? 0) > 0;
+        assert(shows(''), 'A completed review must show its findings without opening a panel');
+        const whole = kind === 'the whole review';
+        const own = whole ? 'Ask the reviewer' : '';
+        if (whole) headButton('[aria-label="Ask the reviewer"]').click();
+        else [...card()?.querySelectorAll<HTMLButtonElement>('.fc-act') ?? []].find(button => button.textContent === 'Ask')?.click();
+        await settle();
+        const form = whole ? host.querySelector('section.sm-panel[aria-label="Ask the reviewer"]') : card();
+        const input = form?.querySelector<HTMLTextAreaElement>(whole ? 'textarea[aria-label="Ask the reviewer about the whole review"]' : 'textarea');
+        assert(form != null && input != null, 'Asking must open a private composer');
         changeInput(input, 'Explain the suggested change'); await settle();
         const before = questions.length;
-        if (kind === 'finding') input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true }));
-        else card.querySelector<HTMLButtonElement>('.agr-composer button.is-primary')?.click();
+        if (whole) [...form.querySelectorAll('button')].find(button => button.textContent === 'Ask')?.click();
+        else input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true }));
         await settle();
-        assert(questions.length === before + 1 && questions[before][3] === 'Explain the suggested change',
-          'Keyboard and button submission must each send one question');
-        assert(selectedTab()?.startsWith('Findings') === true && card.getBoundingClientRect().height > 0,
-          'Starting a reviewer answer must keep Findings and the question card visible');
-        flushSync(() => show(completed));
-        assert(selectedTab()?.startsWith('Findings') === true, 'Finishing the answer must keep Findings visible');
-        const chosen = kind === 'finding' ? 'Activity' : 'Evidence';
-        [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(button => button.textContent?.startsWith(chosen))?.click();
+        assert(questions.length === before + 1 && questions[before][1] === (whole ? null : asked.findings[0].id) && questions[before][3] === 'Explain the suggested change',
+          'Keyboard and button submission must each send one question, about the finding or about no finding');
+        assert(shows(own), 'Starting a reviewer answer must keep the findings and the question’s own place visible');
+        flushSync(() => show(asked));
+        assert(shows(own), 'Finishing the answer must keep the findings visible');
+        const chosen = whole ? 'Evidence' : 'Activity';
+        headButton(whole ? '.sm-ibc[title^="Evidence"]' : '[aria-label="Activity"]').click();
         await settle();
         flushSync(() => show(saved));
-        assert(selectedTab()?.startsWith(chosen) === true, 'Starting another answer must preserve an explicitly selected tab');
-        flushSync(() => show(completed));
-        assert(selectedTab()?.startsWith(chosen) === true, 'Finishing another answer must preserve an explicitly selected tab');
+        assert(shows(chosen), 'Starting another answer must preserve an explicitly opened panel');
+        flushSync(() => show(asked));
+        assert(shows(chosen), 'Finishing another answer must preserve an explicitly opened panel');
       });
     }
-    await scenario('An unfinished review resumes from its failure banner and remains retryable after an error', async () => {
+    await scenario('An unfinished review tries again from its failure row and remains retryable after an error', async () => {
       mount({ ...completed, runs: [{ ...completed.runs[0], state: 'FAILED', coverage: null, outcome: 'Provider rate limit' }] });
-      const bannerButton = host.querySelector<HTMLButtonElement>('.agr-banner.is-danger .is-primary');
-      assert(bannerButton?.textContent === 'Resume review' && !bannerButton.disabled, 'Put the resume action beside the failure');
-      bannerButton.click(); await settle();
-      assert(resumes === 1 && buttons('Resume review').length === 0, 'Start one review attempt and prevent duplicate submissions');
+      const failure = [...host.querySelectorAll('.sm-rows > .sm-row.is-top')].find(row => row.textContent?.includes('The reviewer could not finish'));
+      const rowButton = failure?.querySelector<HTMLButtonElement>('.sm-btn');
+      assert(failure?.textContent?.includes('Provider rate limit') === true && rowButton?.textContent === 'Try again' && !rowButton.disabled,
+        'Put the reason and the retry action beside the failure');
+      rowButton.click(); await settle();
+      assert(resumes === 1 && buttons('Try again').length === 0, 'Start one review attempt and prevent duplicate submissions');
       fail(new Error('Provider is still rate limited')); await settle();
       assert(host.querySelector('[role="alert"]')?.textContent === 'Provider is still rate limited', 'Keep the retry error visible');
-      const toolbarButton = buttons('Resume review')[0];
-      assert(toolbarButton !== undefined && !toolbarButton.disabled, 'Restore the resume action after a rejected attempt');
-      toolbarButton.click(); await settle();
+      const headRetry = headButton('.sm-btn');
+      assert(headRetry.textContent === 'Try again', 'Restore the retry action after a rejected attempt');
+      headRetry.click(); await settle();
       finish(runningReviewFixture()); await settle();
-      assert(Number(resumes) === 2 && buttons('Stop').length === 1 && buttons('Resume review').length === 0,
+      assert(Number(resumes) === 2 && buttons('Stop').length === 1 && buttons('Try again').length === 0,
         'Adopt the resumed review and replace recovery actions with Stop');
     });
     await scenario('An unchanged review confirms the check, clears on retry, and preserves errors', async () => {
@@ -145,15 +159,15 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     await scenario('The new-commits control explains when the previous review is reused', async () => {
       const head = 'new-head';
       mount({ ...completed, observedHeadSha: head });
-      assert(buttons('Review again').length === 1 && buttons('Review latest').length === 1, 'Exercise the banner control as well as the header');
+      assert(host.querySelector('.rh__state')?.textContent?.startsWith('New commits') === true
+        && buttons('Review latest').length === 1 && buttons('Review again').length === 0, 'New commits must turn the head’s one action into Review latest');
       await click('Review latest');
       finish({ ...completed, observedHeadSha: head, runs: [...completed.runs, {
-        ...completed.runs[0], id: 'carried-run', ordinal: 2, headSha: head, worktreeTreeSha: null, priorHeadSha: completed.runs[0].headSha, turnIds: [], summary: null,
+        ...completed.runs[0], id: 'carried-run', ordinal: 2, headSha: head, worktreeTreeSha: null, priorHeadSha: completed.runs[0].headSha, turnIds: [],
       }] });
       await settle();
-      assert(notice()?.textContent?.includes('Previous review reused') === true
+      assert(notice()?.textContent?.includes('previous review still applies') === true
         && notice()?.textContent?.includes('code and commit messages are unchanged') === true, 'Explain why no new agent turn started');
-      assert(host.textContent?.includes('Original change explanation') === true, 'Retain the separately refreshed explanation');
       flushSync(() => show({ ...completed, id: 'another-review' }));
       assert(notice() === null, 'Do not carry feedback into a different review');
     });

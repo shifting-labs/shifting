@@ -96,7 +96,7 @@ function FindingCard({ review, finding, viewer, actions, busy, error }: FindingC
   return (
     <>
       <ReviewFindingCard review={review} finding={finding} viewerLogin={viewer?.login ?? ''} viewerAvatarUrl={viewer?.avatarUrl ?? null}
-        projection="changes" actions={actions} busy={busy} />
+        place="inline" actions={actions} busy={busy} />
       {error !== null && <div className="agr-error" role="alert">{error}</div>}
     </>
   );

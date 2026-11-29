@@ -149,7 +149,8 @@ async function runFindingNavigation(): Promise<{ name: string; error?: string }[
     render(); await settle();
     const scroll = host.querySelector<HTMLElement>('.pull-changes__scroll');
     assert(scroll !== null, 'The diff must mount its scroll container');
-    scroll.style.height = '320px';
+    // Short enough that a card at the very end of the diff can still scroll up to the navigation offset.
+    scroll.style.height = '240px';
     scroll.style.overflow = 'auto';
     assert(host.querySelector('[data-finding-id]') === null, 'The finding starts in an unmounted file in a large diff');
     await navigate(1);

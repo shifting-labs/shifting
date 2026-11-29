@@ -26,7 +26,7 @@ export default function WorktreeChanges({ host, active = true, selection, review
   active?: boolean;
   toolbarTarget?: HTMLElement | null;
   defaultTreeOpen?: boolean;
-  selection?: { commitSha: string; token: number; headSha?: string; baseSha?: string } | null;
+  selection?: { commitSha: string; token: number } | null;
   reviewNavigation?: ReviewNavigationTarget | null;
   review?: AgentReviewDto | null;
   onReviewChange?: (review: AgentReviewDto) => void;
@@ -43,8 +43,6 @@ export default function WorktreeChanges({ host, active = true, selection, review
   currentRequest.current = request;
   const selectedSha = selection?.commitSha;
   const selectionToken = selection?.token;
-  const selectedHead = selection?.headSha;
-  const selectedBase = selection?.baseSha;
   const finding = review?.findings.find(item => item.id === reviewNavigation?.findingId && findingInResults(review, item));
   const findingRun = finding === undefined ? undefined : review?.runs.filter(run => run.headSha === finding.validatedHeadSha
     && (run.id === finding.runId || run.steps.some(step => step.validation?.candidates.some(candidate => candidate.outcome === 'SUPPORTED'
@@ -54,8 +52,8 @@ export default function WorktreeChanges({ host, active = true, selection, review
   const reviewedBase = findingRun?.mergeBaseSha;
   const navigationToken = reviewNavigation?.token;
   useEffect(() => {
-    if (selectedSha) setRequest({ scope: 'COMMIT', commit: selectedSha, head: selectedHead, base: selectedBase });
-  }, [selectedSha, selectionToken, selectedHead, selectedBase]);
+    if (selectedSha) setRequest({ scope: 'COMMIT', commit: selectedSha });
+  }, [selectedSha, selectionToken]);
   useEffect(() => {
     if (reviewedHead && reviewedBase) setRequest({ scope: 'COMMITTED', head: reviewedHead, base: reviewedBase });
   }, [reviewedHead, reviewedBase, navigationToken]);

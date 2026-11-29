@@ -110,15 +110,19 @@ export function useFindingActions({
       onReviewChange(await window.bridge.reopenAgentReviewFinding(review.id, finding.id, finding.version));
       recordReviewAttentionAction(review, 'update');
     }),
-    onAddToReview: finding => guard(async () => {
-      const draft = await readDraft();
+    onAddToReview: (finding, body) => guard(async () => {
+      let draft = await readDraft();
       // The preview may have already staged this finding while the button was still on screen.
       if (draftItemFor(draft, finding.id) !== null) {
         showDraft(draft);
         return;
       }
       try {
-        showDraft(await bridge.addReviewDraftFinding(review.repo, number(), draft.version, review.id, finding.id));
+        draft = await bridge.addReviewDraftFinding(review.repo, number(), draft.version, review.id, finding.id);
+        const item = draftItemFor(draft, finding.id);
+        // Text the user edited first replaces the finding's own; a finding about the whole change joins the summary as written.
+        if (body !== undefined && item !== null && body !== item.body) draft = await bridge.editReviewDraftComment(review.repo, number(), draft.version, item.id, body, true);
+        showDraft(draft);
       }
       catch (failure) {
         await refreshDraft().catch(() => {});

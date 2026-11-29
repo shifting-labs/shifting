@@ -116,7 +116,6 @@ export function ReviewActivityPanel({ review, run, now, activity, warnings, chil
   const running = reviewRunning(review);
   const passes = reviewPasses(run);
   const current = passes.indexOf('active');
-  // The compact fact reads "2/5" while this run owns the explanation, and a plain commit count when an earlier run does.
   const commits = reviewProgress(review, true)?.facts[0] ?? '';
   const gaps = reviewProgress(review)?.gaps ?? [];
   const complete = completeCoverage(run);
@@ -137,7 +136,7 @@ export function ReviewActivityPanel({ review, run, now, activity, warnings, chil
     {(!running || gaps.length > 0) && <p className="agr-run__facts">
       {!running && <>
         <span>Scope <strong>{reviewScope(run)}</strong></span>
-        <span>{commits.includes('/') ? 'Commits explained' : 'Commits'} <strong>{commits.replace('/', ' of ')}</strong></span>
+        <span>Commits <strong>{commits.replace(/ commits?$/, '')}</strong></span>
         <span>Coverage <strong className={complete ? 'is-complete' : 'is-open'}>{complete ? 'Complete' : 'Not recorded'}</strong></span>
       </>}
       {gaps.map(gap => <span key={gap} className="is-gap">{gap}</span>)}

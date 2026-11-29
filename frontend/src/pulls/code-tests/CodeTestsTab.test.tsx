@@ -91,11 +91,11 @@ describe('CodeTestsTab', () => {
     expect(rule).not.toBeNull();
     // Both Tears of time hosts size the card through the diff's rule; a second copy is what let them drift apart.
     for (const host of ['.pull-diff-code', '.pull-diff-threads', '.ct-inline-card', '.ct-unplaced__card']) expect(rule?.[1]).toContain(host);
-    for (const card of ['.lrc', '.agr-finding']) expect(rule?.[2]).toContain(card);
+    for (const card of ['.lrc', '.fc']) expect(rule?.[2]).toContain(card);
     expect(rule?.[3]).toMatch(/max-width: 780px/);
     expect(rule?.[3]).toMatch(/margin-left: 0/);
-    const agentReview = readFileSync(resolve(process.cwd(), 'src/css/agent-review.css'), 'utf8');
-    expect(agentReview).not.toMatch(/\.agr-finding \{[^}]*max-width/);
+    const findingCard = readFileSync(resolve(process.cwd(), 'src/css/review-summary.css'), 'utf8');
+    expect(findingCard).not.toMatch(/\.fc \{[^}]*max-width/);
   });
 
   it('reads the owning development task\'s working copy instead of any review, with no Start review or Discard', () => {

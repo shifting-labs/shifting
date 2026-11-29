@@ -205,7 +205,7 @@ describe('compact review requests', () => {
     expect(pending).not.toContain(prompt);
     expect(pending).not.toContain('agt-user__bubble');
     const html = render({ review: { ...base, messages: [{ ...question, turnId: event.turnId }] }, events: [event], reviewSequence: 0 });
-    expect(html).toContain('aria-label="Ask about review: Limitations"');
+    expect(html).toContain('aria-label="Ask about review: Whole review"');
     expect(html).toContain(`<pre>${prompt}</pre>`);
     expect(html).not.toContain('agt-user__bubble');
     // Only a completed review read can establish that an unmatched input is ordinary user text.
@@ -214,7 +214,7 @@ describe('compact review requests', () => {
 
   it('opens a question about a finding on the finding card itself, as private threads do', () => {
     const finding = base.findings[0];
-    const onFinding: ReviewMessageDto = { ...question, cardId: null, findingId: finding.id, targetRevision: finding.revision };
+    const onFinding: ReviewMessageDto = { ...question, findingId: finding.id, targetRevision: finding.revision };
     const review = { ...base, messages: [onFinding] };
     const html = render({ review, events: [questionEvent], findingCard: value => <article data-finding-card={value.id} /> });
     expect(html).toContain(`Ask about review</span><span class="agt-instruction__topic" title="${finding.label} · ${finding.title}">`);
@@ -227,7 +227,7 @@ describe('compact review requests', () => {
     const html = render({ review, events: [questionEvent] });
     expect(html).toContain('<article class="agt-instruction">');
     expect(html).toContain('Ask about review');
-    expect(html).toContain('Limitations');
+    expect(html).toContain('Whole review');
     expect(html).toContain(`<pre>${prompt}</pre>`);
     expect(html).not.toContain('agt-user__bubble');
   });

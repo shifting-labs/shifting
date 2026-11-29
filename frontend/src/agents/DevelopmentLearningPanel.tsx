@@ -20,7 +20,6 @@ import type { AgentTaskDto, AgentTurnDto, Bridge, DevelopmentLearningSummaryDto 
 import MarkdownBody from '../pulls/MarkdownBody';
 import ReviewCommentIndex from '../pulls/ReviewCommentIndex';
 import ReviewComposer from '../pulls/agent-review/ReviewComposer';
-import { explanationRun, latestRun } from '../pulls/agent-review/model';
 import { ChangedItem, WhatChanged } from '../pulls/agent-review/SummaryTimeline';
 import { TaskReviewSection, useTaskReview, type TaskReviewOptions } from '../pulls/agent-review/TaskReviewSummary';
 import LocalReviewThreadCard from '../pulls/local-review/LocalReviewThreadCard';
@@ -121,9 +120,6 @@ export default function DevelopmentLearningPanel({ task, repository, refreshKey,
     setFollowed(focus);
     setSelected(linked.learningAnchor.cardId);
   }
-  // What changed explains the change whoever wrote it: until the task writes its own summary, the reviewer's is shown.
-  const reviewed = reviewer.review === null ? null : explanationRun(reviewer.review) ?? latestRun(reviewer.review);
-  const borrowed = !loading && (summary == null || turn === null) && reviewed?.summary != null;
   // A refresh costs a whole agent turn, so it runs only when asked; the task must be idle to take one.
   const refreshBlocked = disabledReason ?? (task.mutationClaim !== null || task.developmentContinuationUnfinished ? 'Wait for the current work to finish' : null);
   const refreshControl = refresh === undefined ? undefined : <button type="button" className="agr-explanation__refresh"
@@ -135,7 +131,7 @@ export default function DevelopmentLearningPanel({ task, repository, refreshKey,
   </button>;
   return <ReviewCommentIndex className="agr-summary-page" aria-label="Development summary">
     {error !== null && <p className="agt-note" role="alert">{error} <button type="button" className="agt-action" onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
-    {!borrowed && <WhatChanged selected={shown} onSelect={setSelected} actions={refreshControl}
+    <WhatChanged selected={shown} onSelect={setSelected} actions={refreshControl}
       items={summary == null || turn === null ? [] : [{ id: 'purpose', label: 'Intention' },
         ...summary.commits.map((commit, index) => ({ id: cards[index + 1].id, label: commit.title, ordinal: index + 1 }))]}
       meta={<>
@@ -165,7 +161,7 @@ export default function DevelopmentLearningPanel({ task, repository, refreshKey,
       {previous.length > 0 && <details className="agr-learning-history"><summary>Earlier summary discussions · {previous.length}</summary>
         {previous.map(thread => <LocalReviewThreadCard key={thread.id} thread={thread} {...actions} />)}
       </details>}
-    </WhatChanged>}
-    {review !== undefined && <TaskReviewSection options={review} state={reviewer} explain={borrowed} />}
+    </WhatChanged>
+    {review !== undefined && <TaskReviewSection options={review} state={reviewer} />}
   </ReviewCommentIndex>;
 }

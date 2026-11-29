@@ -803,7 +803,7 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
     getAgentReview: async () => ({ ...full, draft }),
     getReviewDraft: async () => draft,
     addReviewDraftFinding: async (_repo, _number, version, _reviewId, findingId) => {
-      assert(version === draft.version && findingId === 'f1', 'Home adds exactly the finding the user selected at the saved version');
+      assert(version === draft.version && findingId === 'f1', 'Adding stages exactly the finding the user selected at the saved version');
       draft = { ...draft, version: draft.version + 1, items: [...draft.items, { id: 'item-f1', source: 'AGENT_FINDING', findingId, findingRevision: 1,
         commitId: REVIEWED.reviewedHead, path: 'src/stats/cache.ts', side: 'RIGHT', line: 142, startLine: null, body: 'Saved finding', included: true, published: false, publication: null }] };
       return draft;
@@ -912,13 +912,14 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
     assert(failed.dataset.strip === 'failed' && failed.querySelector('.assistant-card__verdict')?.textContent === 'The last turn failed. The task is still open.'
       && failed.querySelector('.assistant-line-e')?.textContent === '2 checks failing' && buttonIn(failed, 'Retry') !== undefined, `A failure says what failed in its own words: ${failed.textContent}`);
     renderHome();
-    await until(() => buttonIn(home.host, 'Submit review (1)') !== undefined && buttonIn(home.host, 'Add to my review') !== undefined,
-      'Home opens the waiting review with its finding actions');
+    await until(() => buttonIn(home.host, 'Submit review (1)') !== undefined && home.host.querySelector('.fc') !== null && buttonIn(home.host, 'Open in Summary') !== undefined,
+      'Home opens the waiting review with its finding cards and the way to their Summary');
     assert(draft.items.map(item => item.id).join() === 'item-f4' && buttonIn(home.host, 'Submit review (1)') !== undefined,
       'Home starts with the existing saved agent draft in the count');
-    buttonIn(home.host, 'Add to my review')?.click();
+    // A finding on Home is added from its Summary; the Assistant's card adds to the same draft.
+    buttonIn(box, 'Add to my review')?.click();
     await until(() => buttonIn(home.host, 'Submit review (2)') !== undefined && buttonIn(review, 'Submit review (2)') !== undefined,
-      'Adding a finding on Home updates its draft count everywhere');
+      'Adding a finding in the Assistant updates its draft count on Home too');
     const bridge = routedPullRequestBridge(window.bridge, full.workspaceId);
     await bridge.addReviewDraftComment(full.repo, full.number, draft.version, { path: manualPath, side: 'RIGHT', line: 3,
       startLine: 2, body: 'Manual draft from Changes', commitId: REVIEWED.reviewedHead });
@@ -965,7 +966,7 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
     assert(JSON.stringify(posted) === JSON.stringify([['acme/warehouse', 42, 5, '', 'COMMENT', 'abc1234', 'ws1']])
       && draft.items.map(item => item.id).join() === 'item-f4,item-f1,manual' && draft.items.every(item => item.published),
       `Submission posts only the shared draft at its displayed revision: ${JSON.stringify(posted)}`);
-    await until(() => !review.isConnected && home.host.querySelector('.agr-finding') === null,
+    await until(() => !review.isConnected && home.host.querySelector('.fc') === null,
       'Both decision queues advance as soon as the successful submission is known');
     assert(document.body.querySelector('.pr-review-sheet') === null && view.host.querySelector('.assistant-panel') !== null
       && home.host.querySelector('.pending-review-cards') === null && full.findings.some(finding => finding.id === 'f2' && finding.state === 'OPEN'),
@@ -988,7 +989,7 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
     renderHome();
     await until(() => home.host.querySelector('.upfront__tab.is-finished .upfront__tab-count')?.textContent === '1',
       'A fresh Home reads the completed review into Finished');
-    assert(home.host.querySelector('.agr-finding') === null, 'A fresh Home keeps the submitted round out of Decide');
+    assert(home.host.querySelector('.fc') === null, 'A fresh Home keeps the submitted round out of Decide');
     element<HTMLButtonElement>('.upfront__tab.is-finished', home.host).click();
     await settle();
     const homeReceipt = element<HTMLElement>('.upfront-list__row', home.host, 'The submitted review is in Home Finished');

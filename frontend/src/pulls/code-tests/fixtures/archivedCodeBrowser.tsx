@@ -109,7 +109,7 @@ export async function runArchivedCodeScenarios(): Promise<{ name: string; error?
     };
     const blocked = () => button('Add to review').disabled && button('Post now').disabled;
     render(); await settle(); button('notes.txt').click(); await settle();
-    assert(host.querySelector('.ct-unplaced .agr-finding') !== null && host.querySelector('.ct-inline-card .agr-finding') === null,
+    assert(host.querySelector('.ct-unplaced .fc') !== null && host.querySelector('.ct-inline-card .fc') === null,
       'The old agent finding must stay unplaced even when its excerpt matches the latest source');
     await compose(3, 'My pending comment');
     assert(!button('Add to review').disabled && !button('Post now').disabled, 'Human comments on the latest PR do not wait for an agent review');

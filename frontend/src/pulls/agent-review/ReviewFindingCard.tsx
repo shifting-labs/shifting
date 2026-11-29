@@ -13,20 +13,20 @@
  */
 import { useReviewDraft } from '../ReviewDrafts';
 import { useState, type ReactNode } from 'react';
-import { relativeTime } from '@shifting/ui/relativeTime';
-import { Chevron } from '../../Chevron';
-import { ProviderIcon } from '../../agents/ProviderIcon';
-import CopyLinkButton from '@shifting/ui/CopyLinkButton';
+import {
+  ArrowUpRight, BookOpen, ChevronDown, CircleCheck, Clock, Code, Copy, Database, Layers, Link2, Lock, MoreHorizontal, Pencil, Undo2, Wrench, Check,
+} from 'lucide-react';
+import Avatar from '../../Avatar';
 import MarkdownBody, { type SuggestionBase } from '../MarkdownBody';
 import CodeExcerpt from '../CodeExcerpt';
-import LocalCard, { CodeCardTitle } from '../local-review/LocalCard';
 import { commentIndexTarget } from '../ReviewCommentIndex';
 import { findingConversation } from '../local-review/conversation';
 import ReviewComposer from './ReviewComposer';
 import ReviewThread from './ReviewThread';
 import { findingLines } from './contracts';
 import type { AgentReviewDto, ReviewFindingDto } from './contracts';
-import { askLabel, draftItemFor, findingPill, findingPublication, findingReviewText, messagesFor, queued, shortPath, shortSha } from './model';
+import { askLabel, draftItemFor, findingPublication, findingReviewText, messagesFor, queued, shortSha } from './model';
+import { MenuButton, SeverityTile, severityOf } from './parts';
 
 export type FindingActions = {
   onRequestFix?: (finding: ReviewFindingDto, instruction: string) => Promise<void>;
@@ -34,37 +34,43 @@ export type FindingActions = {
   /** Resolves the finding privately; with remember, the reason is also kept as the user's rule for the finding's file. */
   onResolve: (finding: ReviewFindingDto, reason: string, remember?: boolean) => Promise<void>;
   onReopen: (finding: ReviewFindingDto) => Promise<void>;
-  onAddToReview: (finding: ReviewFindingDto) => Promise<void>;
+  /** Adds the finding to the pending review, with `body` as its text when the user edited it first. */
+  onAddToReview: (finding: ReviewFindingDto, body?: string) => Promise<void>;
   onPostNow: (finding: ReviewFindingDto, body: string) => Promise<void>;
   /** Saves against the draft version Edit opened on, so a change made meanwhile conflicts instead of being overwritten. */
   onEditDraft: (finding: ReviewFindingDto, body: string, expectedVersion: number) => Promise<void>;
   onRemoveFromReview: (finding: ReviewFindingDto) => Promise<void>;
   /** Opens the finding at its diff location, or returns to its card from Changes; absent when there is nowhere to go. */
   onNavigate?: (finding: ReviewFindingDto) => void;
+  /** Opens the finding's own card in its pull request's Summary, from a surface that shows it elsewhere. */
+  onOpenSummary?: (finding: ReviewFindingDto) => void;
 };
 
-function severityTone(severity: string | null): string {
-  const value = (severity ?? '').toLowerCase();
-  if (value === 'critical') return 'is-critical';
-  if (value === 'high') return 'is-high';
-  if (value === 'medium') return 'is-medium';
-  return 'is-low';
+/** Where the card is drawn: Summary, under its line in Changes, below a file in Changes, or inside a pull request's card on Home. */
+export type FindingPlace = 'summary' | 'inline' | 'file' | 'home';
+
+// An excerpt longer than this folds; a narrow card folds two lines sooner, which the stylesheet does.
+const EXCERPT_LINES = 8;
+const NARROW_EXCERPT_LINES = 6;
+
+/** The first sentence of a comment as plain words, for the one row a folded card has. */
+function firstLine(body: string): string {
+  const text = body.replace(/```[\s\S]*?```/g, ' ').replace(/[`*_>#]/g, '').replace(/\s+/g, ' ').trim();
+  return text.split(/(?<=[.!?])\s/)[0] ?? text;
 }
 
 /**
- * One finding, with its evidence, its private discussion, and the two kinds of action it offers.
+ * One finding: where it is, the comment that would be posted, the code it is about, and what can be done with it.
  *
- * The same card renders in the Agent review tab and at the finding's diff location in Changes:
- * one finding ID, one discussion, one layout. Inline cards leave out the code their diff rows already show,
- * and the navigation label always offers the way back to the other one.
+ * The same card is drawn on every surface, with one finding ID and one discussion. A card under its own diff line leaves
+ * out the path and the code those rows already show, and a card on Home starts as one row.
  */
 export default function ReviewFindingCard({
   review,
   finding,
   viewerLogin,
   viewerAvatarUrl,
-  projection,
-  showCode = projection === 'review',
+  place = 'summary',
   actions,
   busy = false,
   defaultOpen,
@@ -74,11 +80,10 @@ export default function ReviewFindingCard({
   finding: ReviewFindingDto;
   viewerLogin: string;
   viewerAvatarUrl: string | null;
-  /** Which surface is drawing it: Changes offers the way back to Summary. */
-  projection: 'review' | 'changes';
-  showCode?: boolean;
+  place?: FindingPlace;
   actions: FindingActions;
   busy?: boolean;
+  /** Resolved and withdrawn findings start as one row unless told otherwise. */
   defaultOpen?: boolean;
   /**
    * Home's composer in place of the card's own Ask: its pill leads the footer, and while the composer is in the finding it takes the
@@ -89,15 +94,14 @@ export default function ReviewFindingCard({
   const [walkthroughOpen, setWalkthroughOpen] = useState(false);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
-  const [originalOpen, setOriginalOpen] = useState(false);
+  const [allLines, setAllLines] = useState(false);
   const [composer, setComposer] = useReviewDraft<'ask' | 'resolve' | 'post' | 'draft' | 'fix' | null>(`finding:${finding.id}:composer`, null);
   const [fixSent, setFixSent] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [remember, setRemember] = useReviewDraft(`finding:${finding.id}:remember`, false);
   const [text, setText] = useReviewDraft(`finding:${finding.id}:text`, '');
   const [editVersion, setEditVersion] = useReviewDraft<number | null>(`finding:${finding.id}:version`, null);
   const [error, setError] = useState<string | null>(null);
-  const pill = findingPill(review, finding);
-  const accepted = pill.text === 'Accepted';
   const publication = findingPublication(review, finding);
   const awaitingConfirmation = publication.kind === 'sending' || publication.kind === 'uncertain';
   const messages = messagesFor(review, finding.id);
@@ -108,6 +112,7 @@ export default function ReviewFindingCard({
   const actionsDisabled = busy || waitingReason !== null;
   const item = draftItemFor(review.draft, finding.id);
   const reviewText = item === null && finding.path === null && review.draft?.body.includes(finding.body.trim()) ? review.draft.body : null;
+  // The text that would post: the user's own edit once the finding is in their review.
   const outgoingBody = reviewText ?? (item !== null && !item.published ? item.body : null);
   // Null for a finding about the whole pull request, such as a commit message: it has no code, no suggestion and no line to post on.
   const lines = findingLines(finding);
@@ -115,16 +120,17 @@ export default function ReviewFindingCard({
     ? { startLine: lines.startLine, lines: finding.excerpt }
     : undefined;
   const withdrawn = finding.state === 'WITHDRAWN';
+  const resolved = finding.state === 'RESOLVED';
+  const posted = publication.kind === 'published' || review.draft?.postedSummaryFindingIds.includes(finding.id) === true;
+  const mine = publication.kind === 'draft' || publication.kind === 'inReviewText';
+  const provisional = publication.kind === 'blocked' && publication.reason.startsWith('Publishing unlocks');
+  const home = place === 'home';
   // Deleted ranges can omit intervening context; do not invent their individual line numbers.
   const completeExcerpt = lines !== null && finding.excerpt.length === lines.endLine - lines.startLine + 1;
-  const evidenceLabel = finding.evidence.length === 1
-    ? '1 reference'
-    : `${finding.evidence.length} references`;
-  // An outgoing comment takes the finding's place; the finding stays one click away.
-  const replaced = outgoingBody !== null || composer === 'draft';
-  const edited = outgoingBody !== null && reviewText === null && outgoingBody.trim() !== findingReviewText(finding);
-  const idLabel = <span className="agr-finding__id">{finding.label} · rev {finding.revision}</span>;
-  const provisionalPill = publication.kind === 'blocked' && publication.reason.startsWith('Publishing unlocks') && <span className="agr-pill is-provisional">Provisional</span>;
+  const span = lines === null ? '' : lines.startLine === lines.endLine ? `${lines.startLine}` : `${lines.startLine}–${lines.endLine}`;
+  const cut = lines === null ? -1 : lines.path.lastIndexOf('/');
+  const file = lines === null ? '' : lines.path.slice(cut + 1);
+  const severity = severityOf(finding.severity);
 
   const openComposer = (kind: Exclude<typeof composer, null>, initial: string) => {
     if (actionsDisabled) return;
@@ -139,32 +145,72 @@ export default function ReviewFindingCard({
     setRemember(false);
     setEditVersion(null);
   };
+  const attempt = async (action: () => Promise<void>, failure: string) => {
+    setError(null);
+    try { await action(); return true; }
+    catch (cause) { setError(cause instanceof Error ? cause.message : failure); return false; }
+  };
   const submit = async () => {
     const body = text.trim();
     if (actionsDisabled || (composer === 'post' && awaitingConfirmation)
       || (body === '' && !(composer === 'resolve' && !remember) && !(composer === 'draft' && reviewText !== null))) return;
-    setError(null);
-    try {
+    if (await attempt(async () => {
       if (composer === 'fix') { await actions.onRequestFix?.(finding, body); setFixSent(true); }
       if (composer === 'ask') await actions.onAsk(finding, body);
       if (composer === 'resolve') await actions.onResolve(finding, body, remember);
       if (composer === 'post') await actions.onPostNow(finding, body);
       if (composer === 'draft') await actions.onEditDraft(finding, body, editVersion ?? review.draft?.version ?? 0);
-      close();
-    }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not send your message.'); }
+    }, 'Could not send your message.')) close();
   };
-  const add = async () => {
+  const add = (body?: string) => {
     if (actionsDisabled) return;
-    setError(null);
-    try { await actions.onAddToReview(finding); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not add this finding to your review.'); }
+    void attempt(() => actions.onAddToReview(finding, body), 'Could not add this finding to your review.').then(done => { if (done && body !== undefined) close(); });
   };
-  const remove = async () => {
+  const remove = () => {
     if (actionsDisabled || awaitingConfirmation) return;
-    setError(null);
-    try { await actions.onRemoveFromReview(finding); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not remove this comment.'); }
+    void attempt(() => actions.onRemoveFromReview(finding), 'Could not remove this comment.');
+  };
+  const postNow = () => {
+    if (actionsDisabled || awaitingConfirmation) return;
+    void attempt(() => actions.onPostNow(finding, findingReviewText(finding)), 'Could not post this comment.');
+  };
+  const copy = () => {
+    setCopied(false);
+    void navigator.clipboard.writeText(findingConversation(review, finding)).then(() => setCopied(true), () => setError('Could not copy. Try again.'));
+  };
+
+  type Chip = { tone: string; icon: typeof Check; label: string; tip: string };
+  const chipOf = ({ tone, icon: Icon, label, tip }: Chip, when = '') => <span className={`sm-chip is-${tone}${when}`} title={tip}>
+    <Icon size={12} strokeWidth={1.5} aria-hidden="true" />{label}</span>;
+  // What happened to the finding leads its one row; where its comment stands shows once it is open.
+  const closed: Chip | null = resolved ? { tone: 'resolved', icon: CircleCheck, label: 'Resolved', tip: finding.resolvedByTaskId != null ? 'Resolved by the developer' : 'Resolved by you' }
+    : withdrawn ? { tone: 'withdrawn', icon: Undo2, label: 'Withdrawn', tip: 'Withdrawn by the reviewer' } : null;
+  const standing: Chip | null = posted ? { tone: 'posted', icon: ArrowUpRight, label: 'Posted', tip: 'Posted on GitHub under your name' }
+    : publication.kind === 'uncertain' ? { tone: 'outdated', icon: Clock, label: 'Unconfirmed', tip: 'GitHub did not confirm this comment' }
+      : publication.kind === 'sending' ? { tone: 'posted', icon: Clock, label: 'Sending', tip: 'Being posted on GitHub' }
+        : closed !== null ? null
+          : provisional ? { tone: 'prov', icon: Clock, label: 'Provisional', tip: 'Found while the review still runs. It can change or be withdrawn.' }
+            : finding.outdated ? { tone: 'outdated', icon: Clock, label: 'Outdated', tip: `The code changed after this was found at ${shortSha(finding.validatedHeadSha)}.` }
+              : mine ? { tone: 'mine', icon: Check, label: 'In my review', tip: 'In your draft review on GitHub. Posts when you submit that review.' }
+                : null;
+  // A resolved or withdrawn finding says why in its one row, and again above its comment once opened.
+  const reason = resolved ? finding.stateReason || (finding.resolvedByTaskId != null ? 'Resolved by the developer.' : 'Resolved by you.')
+    : withdrawn ? finding.stateReason || 'The reviewer withdrew it.' : null;
+  const comment = outgoingBody ?? finding.body;
+
+  const disabledReason = waitingReason ?? undefined;
+  const editReason = waitingReason ?? (awaitingConfirmation ? 'Wait for delivery confirmation' : posted ? 'Already posted'
+    : mine ? undefined : publication.kind === 'blocked' ? publication.reason : undefined);
+  const canEdit = !actionsDisabled && !awaitingConfirmation && (mine || (publication.kind === 'publishable' && lines !== null));
+  const postReason = waitingReason ?? (lines === null ? 'A finding about the whole change joins your review’s summary instead'
+    : mine ? 'In your draft review. It posts when you submit that review.'
+      : publication.kind === 'blocked' ? publication.reason : posted ? 'Already posted' : awaitingConfirmation ? 'Wait for delivery confirmation' : undefined);
+  const canPost = !actionsDisabled && publication.kind === 'publishable' && lines !== null;
+  const navigable = actions.onNavigate !== undefined && lines !== null;
+  const fromChanges = place === 'inline' || place === 'file';
+  const edit = () => {
+    if (mine) { setEditVersion(review.draft?.version ?? 0); openComposer('draft', outgoingBody ?? ''); }
+    else openComposer('post', findingReviewText(finding));
   };
 
   const editor = composer !== null && (
@@ -178,212 +224,158 @@ export default function ReviewFindingCard({
       busy={busy}
       disabledReason={waitingReason ?? (composer === 'post' && awaitingConfirmation ? 'Wait for delivery confirmation before sending again.' : null)}
       allowEmpty={(composer === 'resolve' && !remember) || (composer === 'draft' && reviewText !== null)}
-      extra={composer === 'resolve' && lines !== null && <label className="agr-remember" title="Saves your reason as a rule agents get for this file">
-        <input type="checkbox" checked={remember} disabled={busy} onChange={event => setRemember(event.target.checked)} />
-        Remember for <code>{shortPath(lines.path, 36)}</code></label>}
-      placeholder={composer === 'fix' ? 'Tell the developer what to fix…' : composer === 'resolve' ? 'Why are you resolving this finding locally? (optional)'
-        : composer === 'ask' ? 'Ask the reviewer about this finding…' : reviewText !== null ? 'Your review summary…' : 'Comment text (edits here never change the finding)'}
-      ariaLabel={composer === 'fix' ? 'Instructions for the development agent' : composer === 'resolve' ? 'Resolution reason (optional)' : composer === 'ask' ? 'Ask the reviewer about this finding' : reviewText !== null ? 'Review summary text' : 'Outgoing comment text'}
-      primaryLabel={composer === 'fix' ? 'Send to developer' : composer === 'resolve' ? 'Resolve locally' : composer === 'ask' ? askLabel(review) : composer === 'post' ? 'Post now' : 'Save'}
-      outgoing={composer === 'ask' || composer === 'resolve' || composer === 'fix'
-        ? null
-        : composer === 'post' && lines !== null
-          ? `Posts a review comment on ${shortPath(lines.path, 28)} ${lines.range} at reviewed commit ${shortSha(finding.validatedHeadSha)}`
-          : ''}
+      extra={composer === 'resolve' && lines !== null ? <label className="sm-check" title={`Saves your reason as a rule agents get for ${lines.path}`}>
+        <input type="checkbox" checked={remember} disabled={busy} onChange={event => setRemember(event.target.checked)} />Remember this as a rule</label>
+        : composer === 'post' ? <button type="button" className="fc__add" disabled={actionsDisabled || text.trim() === ''}
+          title="Add to your draft review on GitHub. Nothing posts until you submit it." onClick={() => add(text.trim())}>Add to my review</button>
+          : composer === 'ask' && <span className="sm-local"><Lock size={12} strokeWidth={1.5} aria-hidden="true" />Stays local</span>}
+      placeholder={composer === 'fix' ? 'Tell the developer what to fix…' : composer === 'resolve' ? 'Why is it resolved? (optional)'
+        : composer === 'ask' ? 'Ask the reviewer about this finding…' : reviewText !== null ? 'Your review summary…' : 'The text as it will post (edits here never change the finding)'}
+      ariaLabel={composer === 'fix' ? 'Instructions for the development agent' : composer === 'resolve' ? 'Why it’s resolved' : composer === 'ask' ? 'Ask the reviewer about this finding' : reviewText !== null ? 'Review summary text' : 'Text to post'}
+      primaryLabel={composer === 'fix' ? 'Send to developer' : composer === 'resolve' ? 'Resolve' : composer === 'ask' ? askLabel(review) : composer === 'post' ? 'Post now' : 'Save'}
+      outgoing={composer === 'ask' || composer === 'resolve' || composer === 'fix' ? null : ''}
       onChange={setText}
       onSubmit={composer === 'ask' ? submit : () => { void submit(); }}
       onCancel={close} />
   );
 
-  const indexTarget = commentIndexTarget('agent', `Agent review · ${finding.label} · ${finding.state.toLowerCase()} · ${finding.outdated ? 'Outdated · ' : ''}${finding.title}`, finding.body);
-  const body = <MarkdownBody body={finding.body} repository={review.repo} suggestion={suggestion} />;
-  const details = (
-    <div className="agr-finding__details">
-    {finding.walkthrough != null && (
-      <div className="agr-evidence">
-        <button type="button" className="agr-evidence__toggle" aria-expanded={walkthroughOpen}
-          onClick={() => setWalkthroughOpen(value => !value)}>
-          <Chevron open={walkthroughOpen} />Walkthrough
-        </button>
-        {walkthroughOpen && <div className="agr-evidence__item"><MarkdownBody body={finding.walkthrough} repository={review.repo} /></div>}
-      </div>
-    )}
-    {finding.evidence.length > 0 && (
-      <div className="agr-evidence">
-        <button type="button" className="agr-evidence__toggle" aria-expanded={evidenceOpen}
-          onClick={() => setEvidenceOpen(value => !value)}>
-          <Chevron open={evidenceOpen} />Evidence · {evidenceLabel}
-        </button>
-        {evidenceOpen && finding.evidence.map(evidence => (
-          <div className="agr-evidence__item" key={evidence.ref}>
-            <div className="agr-evidence__head">
-              <span className="agr-evidence__source" title={evidence.source}>{evidence.source}</span>
-              <span className="agr-spacer" />
-              <span>{evidence.provenance}</span>
-            </div>
-            <pre className="agr-evidence__excerpt">{evidence.excerpt}</pre>
-            <div className="agr-evidence__why">{evidence.explanation}</div>
-          </div>
-        ))}
-      </div>
-    )}
-    {finding.memories.length > 0 && (
-      <div className="agr-evidence">
-        <button type="button" className="agr-evidence__toggle" aria-expanded={memoryOpen} onClick={() => setMemoryOpen(value => !value)}>
-          <Chevron open={memoryOpen} />Memory used · {finding.memories.length}
-        </button>
-        {memoryOpen && finding.memories.map(memory => (
-          <div className="agr-evidence__item" key={memory.id}>
-            <div className="agr-evidence__head"><span className="agr-evidence__source">{memory.id}</span></div>
-            <div className="agr-evidence__why">{memory.line}</div>
-          </div>
-        ))}
-      </div>
-    )}
-
-    {finding.state === 'RESOLVED' && (
-      <div className="agr-notice is-resolved">
-        <span aria-hidden="true">✓</span>
-        <span>
-          {/* A development agent resolves what it fixed; its reply below says what changed. */}
-          {finding.resolvedByTaskId != null ? 'Resolved by Developer' : 'Resolved locally by you'}
-          {finding.stateReason ? ` · “${finding.stateReason}”` : ''}
-          {outgoingBody !== null ? ' · your saved review is unchanged' : ''}
-        </span>
-        <button type="button" className="agr-action" disabled={actionsDisabled} title={waitingReason ?? undefined}
-          onClick={() => { void actions.onReopen(finding); }}>Reopen</button>
-      </div>
-    )}
-    {withdrawn && (
-      <div className="agr-notice is-withdrawn">
-        <span aria-hidden="true">⌫</span>
-        <span>The agent withdrew this finding{finding.stateReason ? ` · “${finding.stateReason}”` : ''}.
-          {outgoingBody !== null ? ' Your saved review is unchanged.' : ' It can no longer be added to your review.'}</span>
-      </div>
-    )}
-    {finding.outdated && (
-      <div className="agr-notice is-outdated">
-        <span aria-hidden="true">⚠</span>
-        <span>
-          This finding describes an earlier reviewed commit. Its comment stays attached to that commit and may
-          appear outdated on the remote. Reassessment can check whether the finding still applies to the latest code.
-        </span>
-      </div>
-    )}
-    {composer === 'draft' ? <>
-      {editor}
-      {error && <span className="lrc__error" role="alert">{error}</span>}
-    </> : outgoingBody !== null && (
-      <div className="agr-draft">
-        <div className="agr-draft__head">
-          {reviewText !== null ? 'Your review summary' : publication.kind === 'uncertain' ? 'Your comment · delivery unconfirmed'
-            : publication.kind === 'sending' ? 'Your comment · sending' : 'Your comment'}
-          {edited && <><span className="agr-draft__note">· edited</span>
-            <button type="button" className="agr-link" aria-expanded={originalOpen} onClick={() => setOriginalOpen(value => !value)}>
-              {originalOpen ? 'Hide original' : 'Show original'}</button></>}
-          <span className="agr-spacer" />
-          <span className="agr-draft__note">Agent · {relativeTime(finding.updatedAt)}</span>
-          <button type="button" className="agr-action" disabled={actionsDisabled || awaitingConfirmation} title={waitingReason ?? undefined}
-            onClick={() => { setEditVersion(review.draft?.version ?? 0); openComposer('draft', outgoingBody); }}>Edit</button>
-          <button type="button" className="agr-action" disabled={actionsDisabled || awaitingConfirmation} title={waitingReason ?? (reviewText !== null ? "Remove this finding's text from your review summary" : undefined)}
-            onClick={() => { void remove(); }}>Remove</button>
-        </div>
-        <div className="agr-draft__body"><MarkdownBody body={outgoingBody} repository={review.repo} /></div>
-        {edited && originalOpen && <div className="agr-draft__original">
-          <span>Original finding</span>
-          <MarkdownBody body={findingReviewText(finding)} repository={review.repo} />
-        </div>}
-      </div>
-    )}
-    {publication.kind === 'uncertain' && (
-      <div className="agr-notice is-outdated" role="alert">
-        <span aria-hidden="true">⚠</span>
-        <span>The server did not confirm this comment. Check the <a href={review.pullRequest?.htmlUrl}>pull request in your browser</a>.
-          {' '}Then open <strong>Submit review</strong> and choose <strong>Confirmed posted</strong> if it is there, or <strong>Confirmed not posted</strong> to prepare it again.
-          {' '}Your comment is saved here and will not be sent again automatically.</span>
-      </div>
-    )}
-    {item !== null && publication.kind === 'published' && (
-      <div className="agr-notice is-published">
-        <span aria-hidden="true">✓</span>
-        <span>
-          Posted as a review comment
-          {item.publication?.url ? <> · <a href={item.publication.url}>{item.publication.url.split('#').pop()}</a></> : ''}
-          . The thread below stays private.
-        </span>
-      </div>
-    )}
-
-    </div>
-  );
+  const rows = finding.excerpt.map((source, index) => ({
+    lineNumber: completeExcerpt && lines !== null ? lines.startLine + index : null,
+    prefix: lines?.side === 'LEFT' ? '-' as const : completeExcerpt && lines !== null && finding.addedLines?.includes(lines.startLine + index) ? '+' as const : ' ' as const,
+    text: source,
+  }));
+  const folds = !allLines && rows.length > NARROW_EXCERPT_LINES;
+  const toggle = (label: string, pressed: boolean, flip: () => void, title: string, icon: ReactNode) => <button type="button" className="fc-act is-tog"
+    aria-pressed={pressed} title={title} onClick={flip}>{icon}{label}</button>;
 
   return (
-    <article className={`agr-finding${withdrawn || finding.state === 'RESOLVED' || finding.outdated ? ' is-muted' : ''}${outgoingBody !== null ? ' is-draft' : ''}`}
-      id={`agent-review-finding-${finding.id}`} data-finding-id={finding.id} data-review-closed={withdrawn || undefined}>
-      <LocalCard compact resolved={finding.state === 'RESOLVED'} outdated={finding.outdated} open={defaultOpen}
-        title={lines === null ? <span className="lrc__title">Whole change</span> : <CodeCardTitle path={lines.path} range={lines.range} />}
-        badges={<>{idLabel}
-          {!accepted && pill.text !== 'Private' && finding.state !== 'RESOLVED' && <span className={`lrc__badge is-${pill.tone}`}>{pill.text}</span>}
-          {finding.severity !== null && <span className={`agr-severity ${severityTone(finding.severity)}`}>{finding.severity}</span>}
-          <CopyLinkButton label="conversation" value={findingConversation(review, finding)} />
-          {accepted && <span className="lrc__badge is-ready" title="Posted in your review">Accepted</span>}</>}
-        code={showCode && lines !== null && finding.excerpt.length > 0 && <CodeExcerpt path={lines.path}
-          lines={finding.excerpt.map((text, index) => ({
-            lineNumber: completeExcerpt ? lines.startLine + index : null,
-            prefix: lines.side === 'LEFT' ? '-' : completeExcerpt && finding.addedLines?.includes(lines.startLine + index) ? '+' : ' ',
-            text,
-          }))} />}
-        controls={ask?.active === true ? ask.composer : composer !== 'draft' && <footer className={`lrc__foot${composer === null ? '' : ' is-composing'}${ask === undefined ? '' : ' has-ask'}`}>
-          {responding && <span className="pr-local-review__progress" role="status"><span className="sr-only">Agent responding</span></span>}
-          {editor}
-
-          {composer === null && (ask === undefined
-            ? <button type="button" className="lrc__ask" disabled={actionsDisabled || review.state === 'CLOSED'} title={waitingReason ?? undefined}
-              onClick={() => openComposer('ask', '')}>Ask reviewer</button>
-            : ask.pill)}
-          {composer === null && !withdrawn && <>
-            {actions.onRequestFix !== undefined && finding.state === 'OPEN' && <button type="button" className="lrc__action" disabled={actionsDisabled} title={waitingReason ?? undefined}
-              onClick={() => openComposer('fix', 'Please investigate and address this finding.')}>Request fix</button>}
-            {fixSent && <span className="pr-local-review__note" role="status">Sent to developer</span>}
-            {actions.onNavigate !== undefined && lines !== null && (
-              <button type="button" className="lrc__action" disabled={actionsDisabled} title={waitingReason ?? undefined} onClick={() => actions.onNavigate?.(finding)}>
-                {projection === 'review' ? 'View in Changes' : 'Open in Summary'}
-              </button>
-            )}
-            {ask === undefined && <span className="agr-spacer" />}
-            {finding.state === 'OPEN' && (
-              <button type="button" className="lrc__action" disabled={actionsDisabled} title={waitingReason ?? undefined}
-                onClick={() => openComposer('resolve', '')}>Resolve</button>
-            )}
-            {publication.kind === 'publishable' && (
-              <>
-                <span className="agr-actions__divider" aria-hidden="true" />
-                <button type="button" className="lrc__action is-add" disabled={actionsDisabled}
-                  title={waitingReason ?? (lines === null ? 'Adds this text to your review summary, which you can edit before submitting'
-                    : 'Copies this comment into your pending review. Nothing is sent until you submit.')}
-                  onClick={() => { void add(); }}>Add to my review</button>
-                {lines !== null && <button type="button" className="lrc__action is-primary" disabled={actionsDisabled} title={waitingReason ?? undefined}
-                  onClick={() => openComposer('post', findingReviewText(finding))}>Post now</button>}
-              </>
-            )}
-            {publication.kind === 'blocked' && <span className="agr-actions__blocked">{publication.reason}</span>}
-            {(publication.kind === 'draft' || publication.kind === 'inReviewText') && <>
-              <span className="agr-actions__divider" aria-hidden="true" />
-              <button type="button" className="lrc__action is-added" disabled={actionsDisabled}
-                title={waitingReason ?? (publication.kind === 'draft' ? 'In your pending review. Click to remove it.' : 'In your review summary. Click to remove it.')}
-                onClick={() => { void remove(); }}>✓ In my review</button>
-            </>}
-          </>}
-          {error && <span className="lrc__error" role="alert">{error}</span>}
-        </footer>}>
-        <div className="lrc-message agr-finding__message" {...indexTarget}>
-          {!replaced && <div className="agr-finding__head">
-            <span className="agr-finding__by"><ProviderIcon id={review.task.laneId} size={12} /> Agent · <time>{relativeTime(finding.updatedAt)}</time></span>{provisionalPill}</div>}
-          {!replaced && body}
-          {details}
+    <article className={`fc${home ? ' is-narrow' : ''}${resolved || withdrawn || home ? ' can-fold' : ''}`}
+      id={`agent-review-finding-${finding.id}`} data-finding-id={finding.id} data-review-closed={withdrawn || resolved || undefined}>
+      <details open={defaultOpen ?? !(resolved || withdrawn)}>
+        <summary className="fc__head">
+          <SeverityTile severity={severity} quiet={resolved || withdrawn} />
+          {place === 'summary' || home
+            ? lines === null ? <span className="fc__where is-whole is-open"><Layers size={13} strokeWidth={1.5} aria-hidden="true" />Whole change</span>
+              : <span className="fc__where is-open" title={`${lines.path}:${span}`}>
+                <span className="fc__path"><bdi>{lines.path.slice(0, cut + 1)}<b>{file}</b></bdi></span><span className="fc__range">:{span}</span>
+              </span>
+            : <span className="fc__where is-open"><span className="fc__range">{lines === null ? 'Whole change' : `${lines.startLine === lines.endLine ? 'Line' : 'Lines'} ${span}`}</span></span>}
+          <span className="fc__short is-folded">{lines === null ? 'Whole change' : <>{file}<span className="sm-dim">:{lines.startLine}</span></>}</span>
+          <span className="fc__line1 is-folded">{reason ?? firstLine(comment)}</span>
+          {standing !== null && chipOf(standing, closed === null ? '' : ' is-open')}
+          {closed !== null && chipOf(closed, ' is-folded')}
+          <span className="fc__id" title={posted ? 'Posted on GitHub' : 'Local · never posted'}>
+            {!posted && <Lock className="is-open" size={11} strokeWidth={1.5} aria-hidden="true" />}{finding.label} · rev {finding.revision}
+          </span>
+          {navigable && !fromChanges && <button type="button" className="sm-ib is-open" aria-label="View in Changes" title="View in Changes"
+            onClick={() => actions.onNavigate?.(finding)}><Code size={14} strokeWidth={1.5} aria-hidden="true" /></button>}
+          <span className="fc__chev" aria-hidden="true"><ChevronDown size={14} strokeWidth={1.5} /></span>
+        </summary>
+        <div className="fc__body">
+          {reason !== null && <div className="fc__reason">
+            {closed !== null && chipOf(closed)}
+            <span>{reason}{outgoingBody !== null ? ' Your saved review is unchanged.' : ''}</span>
+          </div>}
+          {publication.kind === 'uncertain' && <div className="fc__reason" role="alert">
+            <span>GitHub did not confirm this comment. Check the <a href={review.pullRequest?.htmlUrl}>pull request in your browser</a>, then open Submit review and choose
+              Confirmed posted if it is there, or Confirmed not posted to prepare it again. It is saved here and is not sent again by itself.</span>
+          </div>}
+          <div className={`fc__comment${home ? ' is-clamped' : ''}`}
+            {...commentIndexTarget('agent', `Agent review · ${finding.label} · ${finding.state.toLowerCase()} · ${finding.outdated ? 'Outdated · ' : ''}${finding.title}`, finding.body)}>
+            <MarkdownBody body={comment} repository={review.repo} suggestion={suggestion} />
+          </div>
+          {(place === 'summary' || place === 'file') && lines !== null && rows.length > 0 && <div className={`cx${folds ? ' is-folded' : ''}`}>
+            <CodeExcerpt path={lines.path} lines={allLines ? rows : rows.slice(0, EXCERPT_LINES)} />
+            {folds && <button type="button" className={`cx__more${rows.length > EXCERPT_LINES ? '' : ' is-narrow-only'}`} onClick={() => setAllLines(true)}>
+              <ChevronDown size={12} strokeWidth={1.5} aria-hidden="true" />
+              {rows.length > EXCERPT_LINES && <span className="is-wide-only">{rows.length - EXCERPT_LINES} more lines</span>}
+              <span className="is-narrow-only">{rows.length - NARROW_EXCERPT_LINES} more lines</span>
+            </button>}
+          </div>}
         </div>
-        <ReviewThread review={review} messages={messages} viewerLogin={viewerLogin} viewerAvatarUrl={viewerAvatarUrl} />
-      </LocalCard>
+        {walkthroughOpen && finding.walkthrough != null && <div className="fc__sub">
+          <div className="fc__sub-head"><span className="sm-label">Walkthrough</span><span className="sm-dim sm-small">never posted</span></div>
+          <div className="fc__walk"><MarkdownBody body={finding.walkthrough} repository={review.repo} /></div>
+        </div>}
+        {evidenceOpen && finding.evidence.length > 0 && <div className="fc__sub">
+          <span className="sm-label">Evidence · {finding.evidence.length} {finding.evidence.length === 1 ? 'reference' : 'references'}</span>
+          {finding.evidence.map(evidence => <div className="fc__ref" key={evidence.ref}>
+            <details>
+              <summary title={evidence.provenance}><span className="sm-cite">{evidence.source}</span><span className="sm-muted">{evidence.explanation}</span></summary>
+              <pre>{evidence.excerpt}</pre>
+            </details>
+          </div>)}
+        </div>}
+        {memoryOpen && finding.memories.length > 0 && <div className="fc__sub">
+          <span className="sm-label">From repository memory</span>
+          {finding.memories.map(memory => <div className="fc__ref" key={memory.id}>
+            <Database size={13} strokeWidth={1.5} aria-hidden="true" /><span title={memory.id}>{memory.line}</span>
+          </div>)}
+        </div>}
+        {messages.length > 0 && <div className="fc__sub">
+          <ReviewThread review={review} messages={messages} viewerLogin={viewerLogin} viewerAvatarUrl={viewerAvatarUrl} />
+        </div>}
+        {ask?.active === true ? <div className="fc__sub">{ask.composer}</div>
+          : composer !== null ? <div className={`fc__sub fc__compose${composer === 'post' ? ' is-post' : composer === 'draft' ? '' : ' is-private'}`}>
+          {composer === 'resolve' && <span className="sm-label">Why it’s resolved</span>}
+          {(composer === 'post' || composer === 'draft') && lines !== null && <div className="fc__posts">
+            <span className="sm-avatar"><Avatar login={viewerLogin || 'You'} avatarUrl={viewerAvatarUrl} size={16} allowGitHubFallback={false} /></span>
+            Posts as {viewerLogin || 'you'} on {lines.startLine === lines.endLine ? 'line' : 'lines'} {span} at {shortSha(finding.validatedHeadSha)}
+          </div>}
+          {editor}
+          {error && <span className="sm-error" role="alert">{error}</span>}
+        </div> : <footer className="fc__foot">
+          {!home && finding.walkthrough != null && toggle('Walkthrough', walkthroughOpen, () => setWalkthroughOpen(value => !value), 'Step by step, with code. Never posted.',
+            <BookOpen size={13} strokeWidth={1.5} aria-hidden="true" />)}
+          {!home && finding.evidence.length > 0 && toggle(String(finding.evidence.length), evidenceOpen, () => setEvidenceOpen(value => !value),
+            `Evidence · ${finding.evidence.length} ${finding.evidence.length === 1 ? 'reference' : 'references'}`, <Link2 size={13} strokeWidth={1.5} aria-hidden="true" />)}
+          {!home && finding.memories.length > 0 && toggle(String(finding.memories.length), memoryOpen, () => setMemoryOpen(value => !value),
+            `${finding.memories.length} ${finding.memories.length === 1 ? 'rule' : 'rules'} from repository memory`, <Database size={13} strokeWidth={1.5} aria-hidden="true" />)}
+          {responding && <span className="fc__note" role="status"><span className="agr-spinner" aria-hidden="true" /> Agent responding</span>}
+          {fixSent && <span className="fc__note" role="status">Sent to developer</span>}
+          {copied && <span className="fc__note" role="status">Copied</span>}
+          {ask === undefined && <span className="sm-gap" />}
+          {ask !== undefined ? ask.pill : <button type="button" className="fc-act" disabled={actionsDisabled || review.state === 'CLOSED'} title={disabledReason}
+            onClick={() => openComposer('ask', '')}>{withdrawn ? 'Ask why' : 'Ask'}</button>}
+          {home ? actions.onOpenSummary !== undefined && <button type="button" className="fc-act is-main" onClick={() => actions.onOpenSummary?.(finding)}>Open in Summary</button> : <>
+            {resolved && <button type="button" className="fc-act is-main" disabled={actionsDisabled} title={disabledReason}
+              onClick={() => { void actions.onReopen(finding); }}>Reopen</button>}
+            {finding.state === 'OPEN' && <button type="button" className="fc-act is-wide-only" disabled={actionsDisabled} title={disabledReason}
+              onClick={() => openComposer('resolve', '')}>Resolve</button>}
+            {posted && item?.publication?.url != null && <a className="fc-act is-main" href={item.publication.url}>View on GitHub</a>}
+            {mine && <button type="button" className="fc-act" disabled={actionsDisabled || awaitingConfirmation}
+              title={disabledReason ?? (reviewText !== null ? 'Remove this finding’s text from your review summary' : 'Remove from your draft review')} onClick={remove}>Remove</button>}
+            {(publication.kind === 'publishable' || provisional) && <button type="button" className="fc-act is-main" disabled={actionsDisabled || provisional}
+              title={disabledReason ?? (provisional ? 'Wait for the review to finish. Provisional findings can change.'
+                : lines === null ? 'Adds this text to your review summary, which you can edit before submitting'
+                  : 'Add to your draft review on GitHub. Nothing posts until you submit it.')}
+              onClick={() => add()}>Add to review</button>}
+            <MenuButton up label="More actions" title="More" button={{ className: 'sm-ib', content: <MoreHorizontal size={14} strokeWidth={1.5} aria-hidden="true" /> }}>
+              {closeMenu => {
+                const pick = (action: () => void) => () => { closeMenu(); action(); };
+                return <>
+                  {actions.onNavigate !== undefined && (lines !== null || fromChanges) && <button type="button" role="menuitem" className="sm-menu__i"
+                    onClick={pick(() => actions.onNavigate?.(finding))}><Code size={14} strokeWidth={1.5} aria-hidden="true" />{fromChanges ? 'Open in Summary' : 'View in Changes'}</button>}
+                  <button type="button" role="menuitem" className="sm-menu__i" disabled={!canEdit} title={editReason} onClick={pick(edit)}>
+                    <Pencil size={14} strokeWidth={1.5} aria-hidden="true" />Edit text before posting</button>
+                  <button type="button" role="menuitem" className="sm-menu__i" disabled={!canPost}
+                    title={postReason ?? `Posts this comment on GitHub as ${viewerLogin || 'you'}`} onClick={pick(postNow)}>
+                    <ArrowUpRight size={14} strokeWidth={1.5} aria-hidden="true" />Post now</button>
+                  <div className="sm-menu__sep" />
+                  {actions.onRequestFix !== undefined && <button type="button" role="menuitem" className="sm-menu__i" disabled={actionsDisabled || finding.state !== 'OPEN'}
+                    title={disabledReason ?? (finding.state !== 'OPEN' ? 'Only an open finding can be sent to the developer' : 'Asks the developing agent to fix this')}
+                    onClick={pick(() => openComposer('fix', 'Please investigate and address this finding.'))}><Wrench size={14} strokeWidth={1.5} aria-hidden="true" />Request fix</button>}
+                  {finding.state === 'OPEN' && <button type="button" role="menuitem" className="sm-menu__i is-narrow-only" disabled={actionsDisabled} title={disabledReason}
+                    onClick={pick(() => openComposer('resolve', ''))}><CircleCheck size={14} strokeWidth={1.5} aria-hidden="true" />Resolve…</button>}
+                  <button type="button" role="menuitem" className="sm-menu__i" title="Copies this finding and its discussion as text" onClick={pick(copy)}>
+                    <Copy size={14} strokeWidth={1.5} aria-hidden="true" />Copy conversation</button>
+                </>;
+              }}
+            </MenuButton>
+          </>}
+          {error && <span className="sm-error" role="alert">{error}</span>}
+        </footer>}
+      </details>
     </article>
   );
 }

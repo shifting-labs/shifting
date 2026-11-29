@@ -27,66 +27,61 @@ function state(review: AgentReviewDto | null, overrides: Partial<TaskReview> = {
     start: async () => {}, ...overrides };
 }
 
-const section = (value: TaskReview, explain = false) => renderToStaticMarkup(<TaskReviewSection state={value} explain={explain}
-  options={{ workspaceId: 'workspace-1', onNavigateToChanges: () => {} }} />);
+const section = (value: TaskReview) => renderToStaticMarkup(<TaskReviewSection state={value} options={{ workspaceId: 'workspace-1', onNavigateToChanges: () => {} }} />);
 
 describe('the agent review on a development task Summary', () => {
   it('offers Review changes beside the committed range before any review exists', () => {
     const html = section(state(null));
-    expect(html).toContain('<h2>Agent review</h2>');
+    expect(html).toContain('<span>Review</span>');
     expect(html).toContain('title="Includes committed, staged, unstaged, and new files in this working copy.">main → bbbbbbb</span>');
     expect(html).toContain('Review changes</button>');
-    expect(section(state(null, { unavailable: 'The development task is closed' }))).toMatch(/disabled=""[^>]*>.*Review changes<\/button>/);
+    expect(section(state(null, { unavailable: 'The development task is closed' }))).toMatch(/disabled=""[^>]*>Review changes<\/button>/);
   });
 
   it('allows review when all changes are uncommitted', () => {
     const html = section(state(null, { source: { ...source, commits: [] } }));
     expect(html).toContain('Review changes</button>');
-    expect(html).not.toMatch(/disabled=""[^>]*>.*Review changes<\/button>/);
+    expect(html).not.toMatch(/disabled=""[^>]*>Review changes<\/button>/);
   });
 
-  it('shows the running pass and Stop, and opens on Activity while the reviewer works', () => {
+  it('shows the running pass and Stop while the reviewer works, with no panel opened for it', () => {
     const review: AgentReviewDto = { ...runningReviewFixture(), number: null };
     const html = section(state(review));
-    expect(html).toMatch(/<span class="pull-detail__review-chip is-running"[^>]*><span class="agr-spinner"[^>]*><\/span>Running · Validation<\/span>/);
-    expect(html).toContain('>Stop</button>');
-    expect(html).toContain('role="tab" aria-selected="true">Activity');
+    expect(html).toMatch(/<span class="sm-tile is-info"><span class="agr-spinner"[^>]*><\/span><\/span><span class="sm-ell">Reviewing<\/span><span class="sm-dim sm-small sm-ell">pass 3 of 3<\/span>/);
+    expect(html).toContain('Stop</button>');
+    expect(html).toContain('1 provisional');
+    expect(html).not.toContain('aria-label="Review activity"');
   });
 
-  it('shows a finished review as the same panel the reviewer page shows, without the reviewer’s own explanation', () => {
-    const review = reviewFixture();
+  it('shows a finished review under the same head the reviewer page shows, flowing in the task’s page', () => {
+    const review = reviewFixture({ observedHeadSha: source.headSha, runs: [{ ...reviewFixture().runs[0], headSha: source.headSha }] });
     const html = section(state(review));
-    expect(html).toContain('Local · never posted');
-    expect(html).toContain('>Review again</button>');
-    expect(html).toContain('role="tab" aria-selected="true">Findings<span>3</span>');
-    // The developer's What changed above already explains the change.
+    expect(html).toContain('class="agr-pane sm-review sm-col is-timeline"');
+    expect(html).toContain('<span class="sm-local__more"> · never posted</span>');
+    expect(html).toContain('<span class="sm-ell">Reviewed</span>');
+    expect(html).toContain('Review again</button>');
+    for (const severity of ['Critical', 'Medium', 'Low']) expect(html).toContain(`title="1 ${severity} · open. Click to show only these."`);
+    // The developer's What changed above already explains the change, and one round needs no picker.
     expect(html).not.toContain('aria-label="What changed"');
-    expect(html).toContain('aria-label="Review rounds"');
+    expect(html).not.toContain('rh__round');
     expect(html).not.toContain('data-review-card=');
-    // Every finding was selected, every file reviewed, and no thread of the user's was judged.
-    expect(html).not.toContain('Review details');
-  });
-
-  it('explains the change with the reviewer’s summary for a task without its own', () => {
-    const html = section(state(reviewFixture()), true);
-    expect(html).toContain('aria-label="What changed"');
-    expect(html).toContain('<strong>Change intention</strong>');
-    expect(html).toContain('Lets <code>sorted_by</code> name a field inside a struct column');
-    expect(html.indexOf('aria-label="What changed"')).toBeLessThan(html.indexOf('aria-label="Agent review"'));
+    expect(html.match(/data-finding-id=/g)).toHaveLength(3);
   });
 
   it('offers to review the latest when the developer moved past the reviewed head', () => {
     const html = section(state(reviewFixture()));
-    expect(html).toContain('New commits since this review — reviewed <strong>d9a0c41</strong>,');
-    expect(html).toContain('head is <strong>bbbbbbb</strong>.');
+    expect(html).toContain('<span class="sm-ell">New commits</span>');
+    expect(html).toContain('title="Reviewed d9a0c41. The pull request is now at bbbbbbb."');
     expect(html).toContain('Review latest</button>');
   });
 
-  it('shows a reviewer that waits for the running developer, with no Start review', () => {
+  it('shows a reviewer that waits for the running developer, with nothing to start', () => {
     const review: AgentReviewDto = { ...reviewFixture(), sourceTaskId: 'task-1', number: null, runs: [], findings: [], followUpPaused: false, activeTurn: null };
     const html = section(state(review));
-    expect(html).toMatch(/<span class="pull-detail__review-chip is-neutral"[^>]*>Waiting for developer<\/span>/);
+    expect(html).toContain('<span class="sm-ell">Waiting for developer</span>');
     expect(html).not.toContain('Start review</button>');
-    expect(html).toContain('>End review</button>');
+    expect(html).not.toContain('Review again</button>');
+    // Ending it stays one menu away.
+    expect(html).toContain('aria-label="More review actions"');
   });
 });

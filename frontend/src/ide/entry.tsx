@@ -49,6 +49,7 @@ import '../scrollbarFade';
 import '../css/markdown-editor.css';
 import '../css/pulls.css';
 import '../css/agent-review.css';
+import '../css/review-summary.css';
 import '../css/code-tests.css';
 import './workbench.css';
 

@@ -15,7 +15,7 @@ import { ipcMain, protocol, WebContentsView, type BrowserWindow } from 'electron
 // eslint-disable-next-line import/no-unresolved -- Vite inlines the stylesheet's text; the resolver does not know ?raw.
 import theme from './artifacts/theme.css?raw';
 import { browserBounds } from './browserTabs';
-import { parseArtifactTarget, type ArtifactReaderTarget, type ArtifactTarget } from './artifacts/contracts';
+import { parseArtifactTarget, type ArtifactReaderState, type ArtifactReaderTarget, type ArtifactTarget } from './artifacts/contracts';
 import { artifactReader, artifactReaderPage } from './artifacts/reader';
 
 const SCHEME = 'shifting-artifact';
@@ -58,6 +58,11 @@ export class ArtifactView {
       if (typeof allowFocusRestore !== 'boolean') throw new Error('Invalid artifact focus restoration');
       return this.show(target === null ? null : parseArtifactTarget(target), bounds, allowFocusRestore);
     });
+    ipcMain.handle('artifacts:index', event => {
+      const window = this.window();
+      if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error('Unknown artifact owner');
+      return this.view?.webContents.executeJavaScript("window.dispatchEvent(new CustomEvent('artifact-index'))").then((): void => undefined);
+    });
   }
 
   async show(target: ArtifactReaderTarget | null, bounds: unknown, allowFocusRestore = true): Promise<void> {
@@ -72,7 +77,7 @@ export class ArtifactView {
       return;
     }
     const url = artifactUrl(target);
-    const key = `${url} ${JSON.stringify(target.pages)}`;
+    const key = `${url} ${JSON.stringify(target.pages)} ${target.bare === true}`;
     const wanted = `${key} ${target.pageId}`;
     if (bounds === null) {
       if (this.covered !== wanted) this.restoreFocus = this.wanted === wanted && this.view?.webContents.isFocused() === true;
@@ -176,6 +181,13 @@ export class ArtifactView {
         && this.book?.target.pages.some(page => event.url === `${this.book?.url}pages/${encodeURIComponent(page.id)}/`))) event.preventDefault();
     });
     contents.on('did-navigate-in-page', (_event, address, isMainFrame) => { if (isMainFrame) this.track(view, address); });
+    // The reader has no bridge; it reports what its host's bar shows through its title.
+    contents.on('page-title-updated', (_event, title) => {
+      let state: Partial<ArtifactReaderState>;
+      try { state = JSON.parse(title) as Partial<ArtifactReaderState>; } catch { return; }
+      if (this.view !== view || typeof state?.section !== 'string' || typeof state.index !== 'boolean') return;
+      this.window()?.webContents.send('artifacts:reader', { section: state.section.slice(0, 200), index: state.index } satisfies ArtifactReaderState);
+    });
     contents.on('render-process-gone', () => { this.wanted = null; this.book = null; });
     contents.on('destroyed', () => { if (this.view === view) this.closeHidden(); });
     this.view = view;

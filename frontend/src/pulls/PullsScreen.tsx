@@ -18,7 +18,6 @@ import { Bell, Bot, Check, CircleSlash, Ellipsis, Eye, GitPullRequest, Maximize2
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { findConversationReview, followAgentReview } from '../agents/agentConversations';
 import { useTaskCardState } from '../agents/attention';
-import DevelopmentLearningPanel from '../agents/DevelopmentLearningPanel';
 import type { ReviewCardFocus } from '../agents/InstructionCard';
 import TaskPaneDivider, { useTaskPane } from '../agents/TaskPaneDivider';
 import TaskHeader from '../agents/TaskHeader';
@@ -43,7 +42,9 @@ import { useResizablePane } from '../useResizablePane';
 import { workspaceReviewTaskRoute } from '../workspaces/model';
 import { useZoom, ZoomActions, ZoomScrim, type ZoomControls } from '../Zoom';
 import AgentReviewTab, { type ReviewNavigationTarget } from './agent-review/AgentReviewTab';
-import { takePullChanges } from './changesRequest';
+import { TaskReviewColumn } from './agent-review/TaskReviewSummary';
+import PullBrief from './PullBrief';
+import { takePullChanges, takePullSummary } from './changesRequest';
 import type { AgentReviewDto, ReviewDraftDto, ReviewEvent } from './agent-review/contracts';
 import { draftCommentCommit, latestReviewDraft, mergeReviewFindings, openFindings, pendingDraftCount, reviewStatus, reviewWithDraft } from './agent-review/model';
 import { PanelViewButtons, TaskTitleMenu, VIEW_ICONS, type PanelView } from '../agents/TaskTopBar';
@@ -74,7 +75,7 @@ import {
   type PullTab,
 } from './model';
 import { usePrivateThreads, type PrivateThreadSource } from './PrivateThread';
-import PullChanges, { PendingReviewCards, pullReviewThreads, type CommitRange, type DiffAgentComment } from './PullChanges';
+import PullChanges, { PendingReviewCards, pendingManualComments, pullReviewThreads, type CommitRange, type DiffAgentComment } from './PullChanges';
 import PullOverview, { commentedCodeLines, useViewer } from './PullOverview';
 import { reviewCommentDiffLines, useReviewCommentDiff } from './reviewCommentDiff';
 import { mergePullRequestWriteDetail, type PullDetailUpdater } from './pullDetail';
@@ -373,11 +374,6 @@ function PullsContent({
   /** Where Changes should scroll, set when a finding asks to be shown at its diff location. */
   const [reviewNavigation, setReviewNavigation] = useState<ReviewNavigationTarget | null>(null);
   const [changesToolbar, setChangesToolbar] = useState<HTMLElement | null>(null);
-  const selectCommit = (commitSha: string): void => {
-    setReviewNavigation(null);
-    changes.selectCommit(commitSha);
-    setDetailTab('files');
-  };
   const navigateToChanges = (target: ReviewNavigationTarget): void => {
     changes.changeCommitRange(null);
     setReviewNavigation(target);
@@ -848,7 +844,11 @@ function PullsContent({
   useEffect(() => {
     if (review === null || selectedPrRepo === undefined || selectedPrNumber === undefined) return;
     const target = takePullChanges(selectedPrRepo, selectedPrNumber);
-    if (target === null) return;
+    if (target === null) {
+      const findingId = takePullSummary(selectedPrRepo, selectedPrNumber);
+      if (findingId !== null) openFindingInReview(findingId);
+      return;
+    }
     changes.changeCommitRange(null);
     setReviewNavigation(target);
     setFocusFindingId(null);
@@ -1255,20 +1255,25 @@ function PullsContent({
               </div>
             )}
             {summaryTabKey !== null && summaryTabKey === reviewKey && <div className="pull-detail__body pull-detail__review" hidden={detailTab !== 'review'}>
-              <PendingReviewCards items={draft?.items ?? []} repository={detail.repo}
-                number={detailTab === 'review' ? detail.number : undefined} viewer={viewer} onChange={setPendingReviewComments} />
-              {codeTask !== null && (review === null || review.sourceTaskId === codeTask.id) ? <DevelopmentLearningPanel task={codeTask} repository={detail.repo} refreshKey={codeTask.version}
-                refining={codeTask.developmentContinuationUnfinished} disabledReason={codeTask.state === 'OPEN' ? null : 'The development task is closed'}
-                localReview={localReview} bridge={bridge} onSelectCommit={selectCommit}
-                review={{ workspaceId: codeTask.workspaceId, active: detailTab === 'review', onReviewChange: updateReview, onSelectCommit: selectCommit,
-                  focusFindingId, focusReviewCard: reviewCardFocus, onNavigateToChanges: navigateToChanges }} />
-                : <AgentReviewTab key={`${detail.repo.toLowerCase()}#${detail.number}`} detail={detail} workspaceId={workspaceId} viewer={viewer} review={review} onReviewChange={updateReview}
-                  onRepositoryWatched={retryReviewContext}
-                  ownStream={reviewWorkspace === undefined && detailTab === 'review'} localReview={localReview} onSelectCommit={selectCommit}
-                  focusFindingId={focusFindingId} focusReviewCard={reviewCardFocus}
-                  onOpenWorkspace={review === null || reviewWorkspace !== undefined ? undefined
-                    : () => navigate(workspaceReviewTaskRoute(review.workspaceId, review.id))}
-                  onNavigateToChanges={navigateToChanges} />}
+              <PullBrief key={`${detail.repo.toLowerCase()}#${detail.number}`} workspaceId={workspaceId ?? codeTask?.workspaceId} repo={detail.repo} number={detail.number}
+                headSha={detail.headSha} active={detailTab === 'review'}>
+                {brief => {
+                  const pending = { count: pendingManualComments(draft?.items ?? []).length, cards: <PendingReviewCards items={draft?.items ?? []} repository={detail.repo}
+                    number={detailTab === 'review' ? detail.number : undefined} viewer={viewer} onChange={setPendingReviewComments} /> };
+                  // A pull request an agent developed is reviewed by that task's own reviewer; the developer's account of the change stays on the task.
+                  return codeTask !== null && (review === null || review.sourceTaskId === codeTask.id)
+                    ? <TaskReviewColumn task={codeTask} viewer={viewer} brief={brief} pending={pending}
+                      options={{ workspaceId: codeTask.workspaceId, active: detailTab === 'review', onReviewChange: updateReview,
+                        focusFindingId, focusReviewCard: reviewCardFocus, onNavigateToChanges: navigateToChanges }} />
+                    : <AgentReviewTab detail={detail} workspaceId={workspaceId} viewer={viewer} review={review} onReviewChange={updateReview}
+                      onRepositoryWatched={retryReviewContext} brief={brief} pending={pending}
+                      ownStream={reviewWorkspace === undefined && detailTab === 'review'} localReview={localReview}
+                      focusFindingId={focusFindingId} focusReviewCard={reviewCardFocus}
+                      onOpenWorkspace={review === null || reviewWorkspace !== undefined ? undefined
+                        : () => navigate(workspaceReviewTaskRoute(review.workspaceId, review.id))}
+                      onNavigateToChanges={navigateToChanges} />;
+                }}
+              </PullBrief>
             </div>}
             {(detailTab === 'overview' || detailTab === 'files') && <DetailBody
               localReview={localReview}

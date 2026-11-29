@@ -2817,7 +2817,6 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   updateAgentReview: (reviewId: string) => Promise<AgentReviewDto>;
   configureAgentReview: (reviewId: string, expectedVersion: number, laneId: string, model: string, effort: string | null, serviceTier: string | null) => Promise<AgentReviewDto>;
   /** Regenerates the change intention and commit explanations at the latest committed head. */
-  refreshAgentReviewExplanation: (reviewId: string, runId: string, expectedRevision: number) => Promise<AgentReviewDto>;
   /** Completes the task, closes the review, then cleans the worktree. */
   endAgentReview: (reviewId: string) => Promise<AgentReviewDto>;
   /** Private discussions of the review's answers and pull request comments. */
@@ -2848,14 +2847,13 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   writeReviewTerminal: (terminalId: string, data: string) => void;
   resizeReviewTerminal: (terminalId: string, cols: number, rows: number) => void;
   onReviewTerminalEvent: (listener: (event: { terminalId: string; data: string } | { terminalId: string; exitCode: number }) => void) => () => void;
-  /** A private question on the summary or one finding; it queues visibly while the agent is busy. The key makes a retry the same question. */
+  /** A private question on the whole review or one finding; it queues visibly while the agent is busy. The key makes a retry the same question. */
   askAgentReview: (
     reviewId: string,
     findingId: string | null,
     targetRevision: number,
     message: string,
     idempotencyKey: string,
-    cardId?: string,
   ) => Promise<AgentReviewDto>;
   /** A free-form message to the review agent: a turn, a steer into the running turn it names, or the queue. */
   messageAgentReview: (

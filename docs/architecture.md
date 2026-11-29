@@ -918,6 +918,22 @@ Today, the recaps, the medals and a concluded Epic link each finished item to
 the newest story that tells it, worked out from the workspaces' stories and
 read again only after a conversation or workspace changes.
 
+A brief tells one pull request to someone who has not followed it: what it
+wants, where it stands, and whether it is good by the user's own rules. Only a
+click in the pull request's Summary writes one. Its facts are the pull request
+as stored: the description, the timeline with its comments, review threads and
+reviews, the checks, the stored patches within a bound, and the open findings
+of the user's private agent review; a pull request whose changes were never
+read fetches them once. One text-only model call on the workspace's Development
+model writes the page, with no repository access and no tools, and a page that
+breaks the page rules is asked for once more with the reason. The page is saved
+as the next version of one Artifacts conversation for that pull request, with
+the head it was written from, and shows beside the review in the same sandbox as
+any page. The rules are the user's words, one a line, in app settings: one list
+for every repository and one for each. With rules, the page states its verdict
+where the app can read it, and a rule the facts cannot settle does not fail.
+What is being written and why a write failed are held in memory only.
+
 The Assistant reads this context through its context tool: areas, gains,
 growth, and the ledger's activity a page at a time.
 
@@ -1147,6 +1163,9 @@ It cannot read the main review's hypotheses or write findings or evidence. Its
 access ends when the pass completes, stops or is replaced; closing the provider
 session also revokes its token. Replay cutoff restrictions still apply. Generated
 review cards show a short summary and disclose the exact sent prompt separately.
+A review finds and judges; it does not explain the change, which is the brief's
+job. A question to the reviewer is about one finding or about the whole review,
+and the whole review keeps one thread across its rounds.
 
 The daily agenda runs one disposable read-only session in an empty scratch folder,
 after the user's set time on a working day or when the user asks for it again. Its

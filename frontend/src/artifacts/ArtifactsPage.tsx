@@ -413,7 +413,11 @@ function usePoll(refresh: () => Promise<unknown>, active: boolean, ms: number): 
 }
 
 /** The page itself is a native view main lays over this box; it hides whenever app content covers the box. */
-function ArtifactFrame({ workspaceId, artifactId, pageId, pages }: { workspaceId: string; artifactId: string; pageId: string; pages: ArtifactPageDto[] }) {
+export function ArtifactFrame({ workspaceId, artifactId, pageId, pages, bare = false }: {
+  workspaceId: string; artifactId: string; pageId: string; pages: ArtifactPageDto[];
+  /** Leaves the reader's own bar out, for a host that draws one. */
+  bare?: boolean;
+}) {
   const book = JSON.stringify(pages.map(({ id, key, version, title, commit }) => ({ id, key, version, title, commit })));
   const element = useRef<HTMLDivElement>(null);
   const sent = useRef<string | null>(null);
@@ -435,7 +439,7 @@ function ArtifactFrame({ workspaceId, artifactId, pageId, pages }: { workspaceId
       const box = frame.getBoundingClientRect();
       const active = error === null && !covered && box.width > 0 && box.height > 0;
       const visible = active && !obscured;
-      const target = active ? { workspaceId, artifactId, pageId, pages: readerPages } : null;
+      const target = active ? { workspaceId, artifactId, pageId, pages: readerPages, bare } : null;
       const bounds = visible ? { x: box.x, y: box.y, width: box.width, height: box.height } : null;
       // Every DOM change anywhere in the app lands here; only a real change reaches main.
       const key = JSON.stringify([target, bounds, attempt, allowFocusRestore]);
@@ -467,7 +471,7 @@ function ArtifactFrame({ workspaceId, artifactId, pageId, pages }: { workspaceId
     document.addEventListener('focusin', focus);
     layout();
     return () => { live = false; resize.disconnect(); dialogs.disconnect(); window.removeEventListener('resize', layout); document.removeEventListener('focusin', focus); };
-  }, [artifactId, attempt, book, covered, error, pageId, workspaceId, invalidateBackground]);
+  }, [artifactId, attempt, bare, book, covered, error, pageId, workspaceId, invalidateBackground]);
 
   useEffect(() => () => { void window.bridge.showArtifact(null, null).catch(() => {}); }, []);
 

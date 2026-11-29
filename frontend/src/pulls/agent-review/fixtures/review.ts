@@ -27,24 +27,6 @@ const COMMITS = [
   { sha: 'd9a0c41a1b2c3d4e5f60718293a4b5c6d7e8f904', message: 'Document nested sorted_by', author: 'ezra-b' },
 ];
 
-const SUMMARY = {
-  revision: 1,
-  purpose: 'Lets `sorted_by` name a field inside a struct column (like `address.zip`) instead of only top-level columns. '
-    + 'Iceberg sort orders are stored by field ID, so the change is mostly about finding the right ID for a dotted path '
-    + 'and refusing paths that cannot be sorted on.',
-  commits: [
-    { sha: COMMITS[0].sha, explanation: 'Splits “address.zip” into a path instead of treating it as one column name.' },
-    { sha: COMMITS[1].sha, explanation: 'Walks the struct schema to find the leaf field ID Iceberg stores in the sort order.' },
-    { sha: COMMITS[2].sha, explanation: 'Blocks paths through repeated elements, which Iceberg cannot sort on.' },
-    { sha: COMMITS[3].sha, explanation: 'Covers two-level struct paths end to end.' },
-    { sha: COMMITS[4].sha, explanation: 'Adds the dotted-path syntax to the Iceberg connector docs.' },
-  ],
-  combinedResult: '`sorted_by` accepts dotted struct paths end to end: parse → resolve to a field ID → validate → write the '
-    + 'Iceberg sort order. Top-level behaviour is unchanged. The result depends on `resolveNestedFieldId` returning the '
-    + 'right ID, which the first finding questions.',
-  criticalFindingIds: ['finding-1'],
-};
-
 const RUN: ReviewRunDto = {
   id: 'run-1',
   ordinal: 1,
@@ -59,7 +41,6 @@ const RUN: ReviewRunDto = {
   changedFiles: 30,
   turnIds: ['turn-1'],
   state: 'ACCEPTED',
-  summary: SUMMARY,
   coverage: { complete: true, omissions: [], warnings: [], recordedAt: '2026-09-06T16:15:00Z' },
   investigation: null,
   steps: [{ number: 2, kind: 'VALIDATE', repair: false, investigation: null, validation: {
@@ -78,8 +59,6 @@ const RUN: ReviewRunDto = {
 export function explanationRunFixture(overrides: Partial<ReviewRunDto> = {}): ReviewRunDto {
   return { ...RUN, id: 'explanation-1', ordinal: 2, turnIds: ['explanation-turn-1'],
     coverage: null, investigation: null, steps: [{ number: 1, kind: 'EXPLAIN', repair: false, investigation: null, validation: null }],
-    summary: { ...SUMMARY, purpose: 'Refreshed change intention.',
-      commits: SUMMARY.commits.map(commit => ({ ...commit, explanation: `Refreshed explanation for ${commit.sha}.` })), criticalFindingIds: [] },
     ...overrides };
 }
 
@@ -270,7 +249,6 @@ export function runningReviewFixture(): AgentReviewDto & { number: number } {
       state: 'RUNNING',
       endedAt: null,
       coverage: null,
-      summary: { ...SUMMARY, criticalFindingIds: [], commits: SUMMARY.commits.slice(0, 2) },
     }],
     activeTurn: { id: 'turn-1', state: 'RUNNING', startedAt: '2026-09-06T16:03:00Z', cancellationRequestedAt: null },
     task: { ...review.task, mutationClaim: 'TURN' },

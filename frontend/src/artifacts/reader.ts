@@ -18,8 +18,9 @@ import style from './reader.css?raw';
 /** Only the app's reader owns navigation. Saved scripts run in separate, opaque-origin frames. */
 export function artifactReader(target: ArtifactReaderTarget): string {
   const data = JSON.stringify({ pages: target.pages, pageId: target.pageId }).replaceAll('<', '\\u003c');
+  const bare = target.bare === true ? ' class="is-bare"' : '';
   return `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="theme.css"><style>${style}</style>
-    <title>Artifact reader</title></head><body>
+    <title>Artifact reader</title></head><body${bare}>
     <header class="reader-bar"><button id="index-toggle" aria-expanded="false" aria-controls="reader-index">Index</button>
     <span id="reader-title"></span><span id="reader-section"></span><span id="reader-position" aria-live="polite"></span></header>
     <nav id="reader-index" aria-label="Table of contents" hidden></nav><div id="reader-pages"></div>
@@ -120,8 +121,15 @@ function startReader({ pages, pageId }: { pages: ArtifactReaderPage[]; pageId: s
     return chapter;
   });
   type Chapter = typeof chapters[number];
-  const closeIndex = () => { index.hidden = true; toggle.setAttribute('aria-expanded', 'false'); };
-  toggle.addEventListener('click', () => { index.hidden = !index.hidden; toggle.setAttribute('aria-expanded', String(!index.hidden)); });
+  // The host of a bare reader draws the bar itself, so it is told the section being read and whether the index is open.
+  const publish = () => {
+    const state = JSON.stringify({ section: section.textContent ?? '', index: !index.hidden });
+    if (document.title !== state) document.title = state;
+  };
+  const closeIndex = () => { index.hidden = true; toggle.setAttribute('aria-expanded', 'false'); publish(); };
+  const toggleIndex = () => { index.hidden = !index.hidden; toggle.setAttribute('aria-expanded', String(!index.hidden)); publish(); };
+  toggle.addEventListener('click', toggleIndex);
+  window.addEventListener('artifact-index', toggleIndex);
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !index.hidden) { closeIndex(); toggle.focus(); } });
   document.addEventListener('click', event => { if (event.target instanceof Node && !index.contains(event.target) && !toggle.contains(event.target)) closeIndex(); });
   const topOf = (element: Element) => element.getBoundingClientRect().top + scrollY;
@@ -204,6 +212,7 @@ function startReader({ pages, pageId }: { pages: ArtifactReaderPage[]; pageId: s
       if (chapter === active) {
         const reading = chapter.headings[heading]?.text ?? '';
         if (section.textContent !== reading) section.textContent = reading;
+        publish();
       }
       chapter.links.forEach((link, number) => {
         if (chapter === active && number === heading + 1) link.setAttribute('aria-current', 'location');

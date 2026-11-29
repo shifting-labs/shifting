@@ -100,24 +100,8 @@ export function isExplanationRun(run: ReviewRunDto): boolean {
   return run.steps[0]?.kind === 'EXPLAIN';
 }
 
-export function latestExplanationRun(review: AgentReviewDto): ReviewRunDto | null {
-  return review.runs.findLast(isExplanationRun) ?? null;
-}
-
 export function completeCoverage(run: ReviewRunDto): boolean {
   return run.coverage?.complete === true && run.coverage.omissions.length === 0;
-}
-
-/** Only an accepted explicit refresh replaces the first complete explanation. */
-export function explanationRun(review: AgentReviewDto): ReviewRunDto | null {
-  const complete = review.runs.filter(run => run.summary !== null
-    && run.summary.commits.length === run.commits.length
-    && new Set(run.summary.commits.map(commit => commit.sha)).size === run.commits.length
-    && run.summary.commits.every(explanation => run.commits.some(commit => commit.sha === explanation.sha)));
-  return complete.filter(run => isExplanationRun(run) && run.state === 'ACCEPTED')
-    .reduce<ReviewRunDto | null>((latest, run) => latest === null || run.ordinal > latest.ordinal ? run : latest, null)
-    ?? complete.filter(run => !isExplanationRun(run))
-    .reduce<ReviewRunDto | null>((first, run) => first === null || run.ordinal < first.ordinal ? run : first, null);
 }
 
 /** A development task's reviewer whose first run starts once the developer leaves the shared working copy. */
@@ -218,11 +202,8 @@ export function reviewStatus(review: AgentReviewDto): ReviewStatusView {
       return { status: 'approval', label: 'Waiting for approval', tone: 'warn', detail: 'the run waits until you answer', chip: 'Needs approval', busy: false };
     }
     const queued = review.queuedInputIds.length;
-    const explanation = latestExplanationRun(review);
-    const explaining = explanation?.state === 'RUNNING' && (review.activeTurn === null || explanation.turnIds.includes(review.activeTurn.id));
-    const label = explaining ? 'Refreshing explanation' : run?.state === 'RUNNING' && (review.activeTurn === null || run.turnIds.includes(review.activeTurn.id))
-      ? 'Reviewing' : 'Running';
-    const detail = explaining ? `explaining ${explanation.commits.length} ${explanation.commits.length === 1 ? 'commit' : 'commits'} at ${shortSha(explanation.headSha)}` : run === null
+    const label = run?.state === 'RUNNING' && (review.activeTurn === null || run.turnIds.includes(review.activeTurn.id)) ? 'Reviewing' : 'Running';
+    const detail = run === null
       ? 'starting the review'
       : `reviewing ${run.commits.length} ${run.commits.length === 1 ? 'commit' : 'commits'} at ${shortSha(run.headSha)}`;
     return queued > 0
@@ -270,12 +251,7 @@ export function reviewProgress(review: AgentReviewDto, compact = false): ReviewP
   }[step.kind];
   const phase = step === undefined && run.state !== 'RUNNING' ? 'Review pass not recorded'
     : `${compact ? `${phaseName} pass` : `${run.state === 'RUNNING' ? 'Current pass' : 'Last pass'}: ${phaseName}`}${step?.repair ? ' · correcting report' : ''}`;
-  const commits = new Set(run.commits.map(commit => commit.sha));
-  const explained = new Set(run.summary?.commits.filter(commit => commits.has(commit.sha)).map(commit => commit.sha) ?? []);
-  const originalExplanation = explanationRun(review);
-  const facts = [originalExplanation !== null && originalExplanation.id !== run.id
-    ? `${run.commits.length} ${run.commits.length === 1 ? 'commit' : 'commits'}${compact ? '' : ' in this review'}`
-    : compact ? `${explained.size}/${run.commits.length}` : `${explained.size} of ${run.commits.length} commit explanations saved`];
+  const facts = [`${run.commits.length} ${run.commits.length === 1 ? 'commit' : 'commits'}${compact ? '' : ' in this review'}`];
   const investigationStep = run.steps.findLast(value => value.investigation !== null);
   const collecting = step !== undefined && step.kind !== 'VALIDATE' && step.investigation === null;
   const investigation = collecting ? run.investigation : investigationStep?.investigation ?? run.investigation;
@@ -322,8 +298,7 @@ export function reviewProgress(review: AgentReviewDto, compact = false): ReviewP
  */
 export function reviewElapsed(review: AgentReviewDto, now: number): string | null {
   if (reviewRecoveryRequired(review)) return null;
-  const explanation = latestExplanationRun(review);
-  const run = explanation?.state === 'RUNNING' && reviewRunning(review) ? explanation : latestRun(review);
+  const run = latestRun(review);
   if (run === null) return null;
   if (run.endedAt !== null) {
     const ended = Date.parse(run.endedAt);
@@ -539,19 +514,13 @@ export function reviewRequests(review: AgentReviewDto): ReviewRequest[] {
   const questions = review.messages.filter(message => message.author === 'USER').map((message): ReviewRequest => {
     const finding = review.findings.find(item => item.id === message.findingId);
     const run = review.runs.find(item => item.id === (message.runId ?? finding?.runId));
-    const section = run && message.cardId?.startsWith(`${run.id}:`) ? message.cardId.slice(run.id.length + 1) : null;
-    const titles: Record<string, string> = {
-      purpose: 'Change intention', 'combined-result': 'Combined result', evidence: 'Supporting evidence & tests',
-      coverage: 'Review coverage', 'critical-issues': 'Critical issues', limitations: 'Limitations',
-    };
-    const commit = section?.startsWith('commit:') ? run?.commits.find(item => item.sha === section.slice(7)) : undefined;
     const topic = finding ? `${finding.label} · ${finding.revision === message.targetRevision ? finding.title : 'Review finding'}`
-      : commit ? `${shortSha(commit.sha)} · ${commit.message.split('\n')[0]}`
-        : titles[section ?? ''] ?? (message.findingId !== null ? 'Review finding' : 'Review summary');
+      : message.findingId !== null ? 'Review finding' : 'Whole review';
+    // A question about no finding belongs to the review's one thread, whatever card an earlier version asked it on.
     const target: ReviewRequestTarget | undefined = run ? message.findingId !== null
       ? { kind: 'finding', runId: run.id, findingId: message.findingId }
-      : { kind: 'card', runId: run.id, cardId: message.cardId ?? `${run.id}:purpose` } : undefined;
-    const targetKey = JSON.stringify(target ?? [message.runId, message.findingId, message.cardId]);
+      : { kind: 'card', runId: run.id, cardId: `${run.id}:ask` } : undefined;
+    const targetKey = JSON.stringify(target ?? [message.runId, message.findingId]);
     const action = seen.has(targetKey) ? 'Reply to review' : 'Ask about review';
     seen.add(targetKey);
     return { action, topic, turnId: message.turnId, messageEventId: message.messageEventId, target };
@@ -563,15 +532,15 @@ export function reviewRequests(review: AgentReviewDto): ReviewRequest[] {
     const step = followUp ? turnSteps(run)[run.turnIds.indexOf(turnId)] : undefined;
     const named = step && FOLLOW_UPS[step.kind];
     const incremental = run?.scope === 'INCREMENTAL';
-    const explaining = run !== undefined && isExplanationRun(run);
     return {
-      action: explaining ? 'Refresh explanation' : followUp ? (named === undefined ? 'Follow-up review' : step?.retry ? named.retry : named.action)
+      // A run that only explained the change, from a version that had one, keeps its name.
+      action: run !== undefined && isExplanationRun(run) ? 'Refresh explanation' : followUp ? (named === undefined ? 'Follow-up review' : step?.retry ? named.retry : named.action)
         : incremental ? 'Review new commits' : run?.scope === 'COMMITS' ? 'Review chosen commits' : review.number === null ? 'Review changes' : 'Review pull request',
       generated: true,
       icon: named?.icon,
       topic: review.number !== null ? `${review.repo}#${review.number}` : `${review.repo} · ${review.replay ? 'Past change' : 'Local changes'}`,
       turnId,
-      target: run ? { kind: 'card', runId: run.id, cardId: `${run.id}:${run.summary === null || explaining && run.state !== 'ACCEPTED' ? 'details' : 'purpose'}` } : undefined,
+      target: run ? { kind: 'card', runId: run.id, cardId: `${run.id}:details` } : undefined,
     };
   });
   return [...questions, ...generated];

@@ -49,7 +49,7 @@ testBrowserScenarios([
     },
   },
   {
-    name: 'keeps the compact Summary interactive and readable at narrow widths',
+    name: 'keeps the Summary head, rounds and cards interactive and readable at narrow widths',
     expected: 1, timeout: 30_000,
     fixture: { prefix: 'shifting-summary-layout-',
       entry: 'src/pulls/agent-review/fixtures/summaryLayoutBrowser.tsx', global: 'SummaryLayout', styles: true, charset: true, width: 1200, height: 1000 },
@@ -61,13 +61,7 @@ testBrowserScenarios([
       entry: 'src/pulls/agent-review/fixtures/reviewHistoryPollBrowser.tsx', global: 'ReviewHistoryPoll' },
   },
   {
-    name: 'refreshes explanations independently and preserves the prior text until success in Chromium',
-    expected: 1, timeout: 30_000,
-    fixture: { prefix: 'shifting-summary-refresh-',
-      entry: 'src/pulls/agent-review/fixtures/summaryRefreshBrowser.tsx', global: 'SummaryRefresh', styles: true, charset: true },
-  },
-  {
-    name: 'preserves tabs for review questions and reports update results in Chromium',
+    name: 'keeps findings and the open panel through review questions and reports update results in Chromium',
     expected: 9, timeout: 120_000,
     fixture: {
       prefix: 'shifting-update-review-',
@@ -78,7 +72,7 @@ testBrowserScenarios([
   },
   {
     name: 'reviews local work, routes questions and fixes, and inspects changing worktree history in Chromium',
-    expected: 8, timeout: 30_000,
+    expected: 7, timeout: 30_000,
     fixture: { prefix: 'shifting-workbench-',
       entry: 'src/pulls/agent-review/fixtures/workbenchBrowser.tsx', global: 'WorkbenchTests', styles: true, charset: true, width: 700, height: 800 },
   },

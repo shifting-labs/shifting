@@ -70,7 +70,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     const [review, setReview] = useState<AgentReviewDto>(saved);
     replaceReview = setReview;
     const { actions, busy } = useFindingActions({ review, onReviewChange: setReview, onNavigate: () => {} });
-    return <ReviewFindingCard review={review} finding={review.findings[0]} projection="review"
+    return <ReviewFindingCard review={review} finding={review.findings[0]}
       viewerLogin="reviewer" viewerAvatarUrl={null} actions={actions} busy={busy} />;
   }
   const { host, root, dispose } = createFixtureRoot();
@@ -80,13 +80,22 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     return value;
   };
   const write = async (text: string) => { changeInput(input(), text); await settle(); };
+  const edit = async () => {
+    fixtureElement<HTMLButtonElement>('.fc [aria-label="More actions"]', host).click(); await settle();
+    const item = [...host.querySelectorAll<HTMLButtonElement>('.fc .sm-menu [role="menuitem"]')].find(each => each.textContent === 'Edit text before posting');
+    assert(item !== undefined && !item.disabled, 'A finding in the review must offer to edit its outgoing text');
+    item.click(); await settle();
+  };
+  const comment = () => fixtureElement('.fc__comment', host).textContent ?? '';
+  const chip = () => host.querySelector('.fc .sm-chip')?.textContent ?? null;
   try {
     flushSync(() => root.render(<Surface />));
-    assert(host.textContent?.includes('Your review summary') === true, 'The finding must show its outgoing summary');
-    button('Edit').click(); await settle();
+    assert(chip() === 'In my review' && comment().includes('Thanks for the change.') && comment().includes('My own closing note.'),
+      'The finding must show its outgoing summary');
+    await edit();
     assert(input().value === originalBody && document.activeElement === input(), 'Edit must seed and focus the entire saved summary');
-    assert(input().closest('.agr-finding__details') !== null && host.querySelector('.agr-draft, .lrc__foot') === null,
-      'The summary editor must replace its outgoing box in place');
+    assert(input().closest('.fc .fc__compose') !== null && host.querySelector('.fc__foot') === null,
+      'The summary editor must open in the card, in place of its actions');
     button('Preview').click(); await settle();
     assert(button('Better words').disabled, 'Rewriting is disabled in Preview');
     button('Write').click(); await settle();
@@ -98,7 +107,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     await write('Discard this edit');
     button('Cancel').click(); await settle();
     assert(requests.length === 0 && saved.draft?.body === originalBody, 'Cancel must not change the saved summary');
-    button('Edit').click(); await settle();
+    await edit();
     const edited = originalBody.replace('Thanks for the change.', 'Thanks; I have two small comments.');
     await write(edited);
     button('Save').click(); await settle();
@@ -122,10 +131,10 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       'Failed removal must keep the outgoing summary and show its error');
     button('Remove').click(); await settle();
     completions[3](); await settle();
-    assert(saved.draft?.body === remaining && host.querySelector('.agr-draft') === null,
+    assert(saved.draft?.body === remaining && chip() === null && comment() === finding.body,
       'Accepted removal must update the finding publication state');
-    button('Add to my review').click(); await settle();
-    button('Edit').click(); await settle();
+    button('Add to review').click(); await settle();
+    await edit();
     await write('');
     assert(!button('Save').disabled, 'A review summary may be cleared');
     button('Save').click(); await settle();
@@ -133,8 +142,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     completions[4](); await settle();
     assert(saved.draft?.body === '' && host.querySelector('textarea') === null, 'An empty summary save must complete');
     assert(JSON.stringify(saved.findings) === originalFindings, 'Outgoing edits and removal must never rewrite agent findings');
-    button('Add to my review').click(); await settle();
-    button('Edit').click(); await settle();
+    button('Add to review').click(); await settle();
+    await edit();
     assert(saved.draft !== null, 'The draft must exist');
     const opened = saved.draft.version;
     // Another window adds to the summary after Edit opened; this window's Save must not overwrite it.

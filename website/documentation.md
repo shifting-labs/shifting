@@ -694,6 +694,32 @@ A development task's **Summary** explains its change intention and each commit.
 It takes an agent turn to write, so it is written only when you click the
 refresh icon beside **What changed**.
 
+<a id="pull-request-brief"></a>
+
+## Get a brief of a pull request
+
+Watch the repository and pick a ready Development model first.
+
+1. Open the pull request's **Summary** and choose **Write brief**. Nothing is
+   written until you ask, and writing takes a minute or two.
+2. The page opens beside the review, or below it in a narrow window: what the
+   pull request changes, where it stands, and what to look at first. Drag the
+   divider to resize it. The expand icon gives the page the whole area, the
+   panel icon folds it away, and **Index** lists its sections.
+3. The refresh icon, **Update**, writes it again from the pull request as it
+   is. **Behind** marks a brief older than the newest commit, and the version
+   button, such as **v2**, lists the earlier ones.
+4. Choose **Rules** to say what makes a pull request not good, one rule a
+   line, for every repository or for this one alone. With rules, the brief
+   opens with **Good** or **Not good** and shows how each rule scored and why.
+   Rules count from the next write.
+5. The chat icon, **Ask about it**, opens the brief's conversation in
+   Artifacts.
+
+A brief is written from the pull request as Shifting has it stored: its
+description, changes, commits, comments, reviews and checks, and your private
+agent review when one ran. It reads nothing else and stays on this Mac.
+
 <a id="private-review"></a>
 
 ## Ask for a private review
@@ -710,29 +736,36 @@ Watch the repository and pick a ready Review model first.
    The same picker in **Changes** applies selections only after **Save**;
    **Cancel** discards changes to the selection. **Review again** later covers
    the whole pull request.
-2. Read **What changed** and the findings. Each finding appears as soon as the
-   agent confirms it and stays Provisional until the review finishes.
+2. Read the findings; the brief explains the change itself. Each finding
+   appears as soon as the agent confirms it and stays Provisional until the
+   review finishes. The counts in the review's head filter by severity, and the
+   icons beside them open **Activity**, with the review's coverage and
+   warnings, and **Evidence**.
    A finding's comment is the short ask that would be posted under your name,
    worded after review comments you typed yourself on that repository when
    Shifting has some stored. The reasoning is in **Walkthrough**, which follows
    one example input through the code, step by step, to the result that goes
    wrong, then shows the fix; it is never posted.
-   **Ask reviewer** opens a private discussion.
+   **Ask** on a finding opens a private discussion about it; the chat icon in
+   the review's head asks about the review as a whole.
 3. A completed pull request review adds its eligible inline findings to the
-   pending review; **Add to my review** adds one it left out. Comments you
-   write join those findings in the same saved draft. Home, Changes, Summary,
-   and Tears of time show the draft's contents. You can edit or remove a
-   comment from the draft, then use **Submit review** to preview and publish
-   its comments and summary. **Request fix → Send to developer** asks the
-   development agent to fix a finding instead.
-4. **Review latest** checks new commits.
+   pending review; **Add to review** adds one it left out. Comments you
+   write join those findings in the same saved draft, and **My draft review**
+   in Summary lists them. Home, Changes, Summary, and Tears of time show the
+   draft's contents. You can edit or remove a comment from the draft, then use
+   **Submit review** to preview and publish its comments and summary. A
+   finding's **More** menu has **Edit text before posting**, **Post now** for
+   that one comment, and **Request fix → Send to developer**, which asks the
+   development agent to fix it instead.
+4. **Review latest** checks new commits. Once a review has run more than once,
+   the **Round** menu shows one round or all of them.
 
-**View in Changes** opens a finding on the displayed diff. Findings from an
+The code icon on a finding, **View in Changes**, opens it on the displayed diff. Findings from an
 earlier review stay inline when the code at their saved lines is unchanged.
 Otherwise, their cards appear below the file with the original code and discussion.
 Findings on files outside the diff appear after the changed files.
 
-If a review could not finish, use **Resume review**.
+If a review could not finish, use **Try again**.
 
 <a id="ask-from-review"></a>
 
@@ -1460,7 +1493,7 @@ the Mac.
   **Update…** and paste a new token, or **Disconnect** and connect again from
   the setup guide.
 - **Agent unavailable:** choose **Check** in **Settings → Agents → Models**.
-- **Review could not finish:** use **Resume review**, or **Recover runtime**
+- **Review could not finish:** use **Try again**, or **Recover runtime**
   when shown.
 - **Queue paused:** fix the cause shown, then choose **Resume queue**.
 - **Delivery unconfirmed:** check the pull request on GitHub or GitLab, then

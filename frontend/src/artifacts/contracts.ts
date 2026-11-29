@@ -38,10 +38,26 @@ export type ArtifactPageDto = { id: string; key: string; version: number; title:
 /** A conversation apart from its agent events, which are read on their own; `questions` are the approval ids still open. */
 export type ArtifactViewDto = { artifact: ArtifactDto; offers: ArtifactOfferDto[]; pages: ArtifactPageDto[]; questions: string[]; pendingApprovals: AgentPendingApprovalDto[] };
 
+/** One version of a brief: its saved page, and what that page concluded against the user's rules; null when it was written with none. */
+export type BriefPageDto = ArtifactPageDto & { verdict: 'GOOD' | 'NOT_GOOD' | null };
+
+/**
+ * A pull request's brief: every version written, oldest first. `artifactId` is null until the first page is written, `writingSince`
+ * is when the page being written now was asked for, and `failure` says why the last write left none.
+ */
+export type PullBriefDto = { artifactId: string | null; writingSince: string | null; failure: string | null; pages: BriefPageDto[] };
+
+/** The user's rules for what makes a pull request not good, one a line: for every repository, and for this one alone. */
+export type BriefRulesDto = { everywhere: string; repository: string };
+
 /** Which page version to show. */
 export type ArtifactTarget = { workspaceId: string; artifactId: string; pageId: string };
 export type ArtifactReaderPage = Pick<ArtifactPageDto, 'id' | 'key' | 'version' | 'title' | 'commit'>;
-export type ArtifactReaderTarget = ArtifactTarget & { pages: ArtifactReaderPage[] };
+/** `bare` leaves the reader's own bar and version pickers out, for a host that draws them itself. */
+export type ArtifactReaderTarget = ArtifactTarget & { pages: ArtifactReaderPage[]; bare?: boolean };
+
+/** What a bare reader tells its host: the section being read, and whether its index is open. */
+export type ArtifactReaderState = { section: string; index: boolean };
 
 export type ArtifactBounds = { x: number; y: number; width: number; height: number };
 
@@ -62,6 +78,14 @@ export type ArtifactBridge = {
   /** Null bounds cover a live page; a null target releases it. A new DOM focus choice cancels restoration. */
   showArtifact: (target: ArtifactReaderTarget | null, bounds: ArtifactBounds | null, allowFocusRestore?: boolean) => Promise<void>;
   onArtifactReading: (listener: (target: ArtifactTarget) => void) => () => void;
+  /** Opens or closes the index inside the page shown. */
+  toggleArtifactIndex: () => Promise<void>;
+  onArtifactReader: (listener: (state: ArtifactReaderState) => void) => () => void;
+  getPullBrief: (workspaceId: string, repo: string, number: number) => Promise<PullBriefDto>;
+  /** Starts writing the brief and answers at once; read again for the page. */
+  writePullBrief: (workspaceId: string, repo: string, number: number) => Promise<PullBriefDto>;
+  getBriefRules: (workspaceId: string) => Promise<BriefRulesDto>;
+  saveBriefRules: (workspaceId: string, rules: BriefRulesDto) => Promise<BriefRulesDto>;
 };
 
 function parseArtifact(value: unknown): ArtifactDto {
@@ -100,17 +124,33 @@ export function parseArtifactView(value: unknown): ArtifactViewDto {
       return { id: text(offer.id, 'offer id'), turnId: text(offer.turnId, 'offer turn'), title: text(offer.title, 'offer title'), covers: text(offer.covers, 'offer covers'),
         state: oneOf(offer.state, ['SHOWN', 'ACCEPTED', 'DISMISSED'] as const, 'offer state') };
     }),
-    pages: list(view.pages, 'artifact pages').map(entry => {
-      const page = object(entry, 'artifact page');
-      return { id: text(page.id, 'page id'), key: text(page.key, 'page key'), version: count(page.version, 'page version'), title: text(page.title, 'page title'),
-        commit: text(page.commit, 'page commit'), writtenAt: text(page.writtenAt, 'page time'), turnId: optionalText(page.turnId, 'page turn') };
-    }),
+    pages: list(view.pages, 'artifact pages').map(parseSavedPage),
     questions: list(view.questions, 'artifact questions').map(entry => text(entry, 'question id')),
     pendingApprovals: list(view.pendingApprovals, 'artifact pending approvals').map(entry => {
       const approval = object(entry, 'artifact approval');
       return parseAgentPendingApprovals([approval], artifact.id, text(approval.turnId, 'approval turn'))[0];
     }),
   };
+}
+
+function parseSavedPage(entry: unknown): ArtifactPageDto {
+  const page = object(entry, 'artifact page');
+  return { id: text(page.id, 'page id'), key: text(page.key, 'page key'), version: count(page.version, 'page version'), title: text(page.title, 'page title'),
+    commit: text(page.commit, 'page commit'), writtenAt: text(page.writtenAt, 'page time'), turnId: optionalText(page.turnId, 'page turn') };
+}
+
+export function parsePullBrief(value: unknown): PullBriefDto {
+  const brief = object(value, 'brief');
+  return { artifactId: optionalText(brief.artifactId, 'brief artifact'), writingSince: optionalText(brief.writingSince, 'brief writing time'),
+    failure: optionalText(brief.failure, 'brief failure'), pages: list(brief.versions, 'brief versions').map(entry => {
+      const version = object(entry, 'brief version');
+      return { ...parseSavedPage(version.page), verdict: version.verdict == null ? null : oneOf(version.verdict, ['GOOD', 'NOT_GOOD'] as const, 'brief verdict') };
+    }) };
+}
+
+export function parseBriefRules(value: unknown): BriefRulesDto {
+  const rules = object(value, 'brief rules');
+  return { everywhere: text(rules.everywhere, 'rules for every repository'), repository: text(rules.repository, 'rules for this repository') };
 }
 
 export function parseArtifactPage(value: unknown): string {
@@ -126,5 +166,5 @@ export function parseArtifactTarget(value: unknown): ArtifactReaderTarget {
   });
   const pageId = text(target.pageId, 'artifact page');
   if (!pages.some(page => page.id === pageId) || new Set(pages.map(page => page.id)).size !== pages.length) throw new Error('Invalid artifact pages');
-  return { workspaceId: text(target.workspaceId, 'workspace'), artifactId: text(target.artifactId, 'artifact'), pageId, pages };
+  return { workspaceId: text(target.workspaceId, 'workspace'), artifactId: text(target.artifactId, 'artifact'), pageId, pages, bare: target.bare === true };
 }

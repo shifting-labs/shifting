@@ -385,8 +385,8 @@ export async function runReviewWorkspace(local = false, taskPr = false): Promise
       && pane?.querySelector('.pull-diff-file') !== null && pane?.querySelector('.pull-file-tree') === null,
     'Local reviews and an explicitly opened WorkBench must start on Changes with the file tree closed');
     [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.getAttribute('aria-label') === 'Summary')?.click(); await settle();
-    assert(pane?.textContent?.includes('Change intention') === true && pane.querySelector('[data-finding-id="finding-1"]') !== null,
-      'The right PR pane must show independent learning and finding cards');
+    assert(pane?.querySelector('.sm-review .rh__state') !== null && pane.querySelector('.sm-review [data-finding-id="finding-1"]') !== null,
+      'The right PR pane must show the review’s own state and finding cards');
     assert(conversation.parentElement === pane.parentElement
       && Boolean(conversation.compareDocumentPosition(pane) & Node.DOCUMENT_POSITION_FOLLOWING),
     'Conversation and PR cards must be sibling panes in left-to-right order');
@@ -453,7 +453,7 @@ export async function runReviewWorkspace(local = false, taskPr = false): Promise
     loadedBack.click();
     assert(Number(back) === 2, 'The review workspace back action must return to its task list');
     return local ? 'Local review workspace keeps its reviewer conversation without fetching PR details'
-      : 'Retained review workspace replays its conversation beside learning cards and returns to tasks';
+      : 'Retained review workspace replays its conversation beside review cards and returns to tasks';
   }
   finally {
     dispose();
@@ -514,13 +514,14 @@ export async function runOpenReviewWorkspaceStream(): Promise<string> {
     const pane = host.querySelector<HTMLElement>('.pull-detail');
     [...pane?.querySelectorAll<HTMLButtonElement>('button') ?? []].find(button => button.getAttribute('aria-label') === 'Changes')?.click(); await settle();
     [...pane?.querySelectorAll<HTMLButtonElement>('button') ?? []].find(button => button.getAttribute('aria-label') === 'Summary')?.click(); await settle();
-    assert(pane?.textContent?.includes('Change intention') === true, 'The open review must show its learning cards beside the conversation');
+    const cards = () => pane?.querySelector('.sm-review .rh__state') != null && pane.querySelector('.sm-review [data-finding-id]') !== null;
+    assert(pane !== null && cards(), 'The open review must show its cards beside the conversation');
     // Leaving and returning to Summary remounts its cards while the conversation stays mounted.
     pane.querySelector<HTMLButtonElement>('[role="tab"][aria-label^="Pull request"]')?.click();
     await settle();
     [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.getAttribute('aria-label') === 'Summary')?.click();
     await settle();
-    assert(pane.textContent?.includes('Change intention') === true, 'Returning to Summary must show the cards again');
+    assert(cards(), 'Returning to Summary must show the cards again');
     delivered = true;
     for (const stream of streams.filter(item => item.live)) {
       stream.listener({ subscriptionId: 'review-stream', taskId: review.task.id, kind: 'changed', sequence: sent.sequence, turnId: sent.turnId });
@@ -1531,23 +1532,25 @@ export async function runStartChosenCommits(): Promise<string> {
     assert(start !== undefined, 'Missing Start review');
     const picker = host.querySelector<HTMLDetailsElement>('details.pull-commit-picker');
     assert(picker !== null, 'Missing commit picker');
-    const initialScope = host.querySelector('.agr-empty__scope')?.textContent;
+    const scope = () => host.querySelector('.sm-row.is-start .sm-start__name .sm-muted')?.textContent;
+    const initialScope = scope();
+    assert(initialScope != null && initialScope !== '', 'Start review names what it will cover');
     picker.open = true; await settle();
     host.querySelector<HTMLInputElement>('input[aria-label^="Select bbbbbbb"]')?.click();
     await settle();
-    assert(picker.open && host.querySelector('.agr-empty__scope')?.textContent === initialScope,
+    assert(picker.open && scope() === initialScope,
       'Draft commit choices must leave the Start review scope unchanged');
     start.click();
     await until(() => started.length === 1 && !start.disabled, 'Start with the saved all-commits selection');
     assert(started[0] === undefined, 'Starting a review must ignore an unsaved commit choice');
     textButton('Save', fixtureElement('.pull-commit-picker__actions', host)).click(); await settle();
-    assert(host.querySelector('.agr-empty__scope')?.textContent === '1 of 3 commits', 'The scope names the chosen commits');
+    assert(scope() === '1 of 3 commits', 'The scope names the chosen commits');
     start.click();
     await until(() => started.length === 2 && !start.disabled, 'Start the review');
     picker.open = true; await settle();
     host.querySelector<HTMLButtonElement>('.pull-commit-picker__all')?.click();
     await settle();
-    assert(picker.open && host.querySelector('.agr-empty__scope')?.textContent === '1 of 3 commits',
+    assert(picker.open && scope() === '1 of 3 commits',
       'Staging all commits must preserve the saved review scope');
     textButton('Save', fixtureElement('.pull-commit-picker__actions', host)).click(); await settle();
     start.click();

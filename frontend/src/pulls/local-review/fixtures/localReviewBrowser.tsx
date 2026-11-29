@@ -24,15 +24,16 @@ import type { AgentTurnDto, Bridge, DevelopmentLearningSummaryDto } from '../../
 import { DiffViewer, PendingReviewCard } from '../../PullChanges';
 import { ReviewThreadCard, ReviewThreadMessage } from '../../ReviewThreadCard';
 import MarkdownBody from '../../MarkdownBody';
-import ReviewSummaryCard from '../../agent-review/ReviewSummaryCard';
+import AgentReviewTab from '../../agent-review/AgentReviewTab';
 import ReviewFindingCard from '../../agent-review/ReviewFindingCard';
 import ReviewComposer from '../../agent-review/ReviewComposer';
 import '../../../css/base.css';
 import '../../../css/markdown-editor.css';
 import '../../../css/pulls.css';
 import '../../../css/agent-review.css';
+import '../../../css/review-summary.css';
 import { reviewDraftFixture, reviewFixture } from '../../agent-review/fixtures/review';
-import type { ReviewMessageDto } from '../../agent-review/contracts';
+import type { AgentReviewDto, ReviewMessageDto } from '../../agent-review/contracts';
 import LocalReviewThreadCard from '../LocalReviewThreadCard';
 import { findingConversation, localReviewConversation } from '../conversation';
 import type { LocalReviewThreadDto, LocalReviewThreads } from '../types';
@@ -47,6 +48,23 @@ function initialThread(): LocalReviewThreadDto {
       turnId: 'turn-1', queuedInputId: null, messageEventId: 'event-1', deliveryState: 'COMPLETED', deliveryError: null },
     { id: 'agent-1', author: 'AGENT', body: 'It validates the requested value.', createdAt: '2026-01-01T00:01:00Z',
       turnId: 'turn-1', queuedInputId: null, messageEventId: 'event-2', deliveryState: null, deliveryError: null }] };
+}
+
+/** A finding's More menu is drawn only while open, and a disabled item leaves it open. */
+async function menuItem(card: ParentNode, label: string): Promise<HTMLButtonElement> {
+  if (card.querySelector('.sm-menu') === null) {
+    fixtureElement<HTMLButtonElement>('[aria-label="More actions"]', card).click();
+    await settle();
+  }
+  const found = [...card.querySelectorAll<HTMLButtonElement>('.sm-menu [role="menuitem"]')].find(item => item.textContent === label);
+  assert(found !== undefined, `Missing ${label} in More actions`);
+  return found;
+}
+
+function installBridge(bridge: Partial<Bridge>): () => void {
+  const original = window.bridge;
+  Object.defineProperty(window, 'bridge', { configurable: true, value: { ...original, ...bridge } });
+  return () => Object.defineProperty(window, 'bridge', { configurable: true, value: original });
 }
 
 async function replyAndResolve(): Promise<void> {
@@ -307,75 +325,69 @@ async function anchoredDiff(): Promise<void> {
   finally { dispose(); }
 }
 
-async function independentLearningCards(): Promise<void> {
+async function separateReviewDiscussions(): Promise<void> {
   const host = document.createElement('div');
   document.body.append(host);
   let root = createRoot(host);
-  let review = reviewFixture({ messages: [] });
+  let review: AgentReviewDto = reviewFixture({ messages: [] });
   const run = review.runs[0];
-  const purposeId = `${run.id}:purpose`;
-  const commitId = `${run.id}:commit:${run.commits[0].sha}`;
-  const requests: string[] = [];
-  const render = () => flushSync(() => root.render(<ReviewSummaryCard review={review} run={run} findings={review.findings}
-    viewerLogin="reader" viewerAvatarUrl={null} busy={false} onSelectFinding={() => {}}
-    onAsk={async (body, revision, cardId) => {
-      assert(revision === run.summary?.revision, 'The question must retain the summary revision');
-      requests.push(cardId);
-      const message: ReviewMessageDto = { id: `question-${requests.length}`, findingId: null, runId: run.id, cardId,
-        author: 'USER' as const, body, targetRevision: revision, turnId: 'turn-question', queuedInputId: null, createdAt: run.createdAt };
-      review = { ...review, messages: [...review.messages, message,
-        { ...message, id: `answer-${requests.length}`, author: 'AGENT', body: `Answer to ${body}` }] };
-      render();
-    }} />));
-  const section = (id: string) => {
-    const card = host.querySelector<HTMLElement>(`[data-review-card="${id}"]`);
-    assert(card !== null, `Missing independent learning card ${id}`);
-    return card;
-  };
-  const ask = async (id: string, question: string) => {
-    textButton('Ask reviewer', section(id)).click();
+  const finding = review.findings[0];
+  const requests: Array<string | null> = [];
+  const restoreBridge = installBridge({ askAgentReview: async (_reviewId, findingId, revision, body) => {
+    assert(revision === (findingId === null ? 1 : finding.revision), 'The question must retain the revision it asks about');
+    requests.push(findingId);
+    const message: ReviewMessageDto = { id: `question-${requests.length}`, findingId, runId: run.id, author: 'USER', body,
+      targetRevision: revision, turnId: 'turn-question', queuedInputId: null, createdAt: run.createdAt };
+    review = { ...review, messages: [...review.messages, message, { ...message, id: `answer-${requests.length}`, author: 'AGENT', body: `Answer to ${body}` }] };
+    return review;
+  } });
+  const render = () => flushSync(() => root.render(<AgentReviewTab review={review} workspaceId={review.workspaceId} viewer={{ login: 'reader', avatarUrl: null }}
+    ownStream={false} onReviewChange={value => { review = value; render(); }} focusFindingId={null} onNavigateToChanges={() => {}} />));
+  const askButton = () => fixtureElement<HTMLButtonElement>('.rh [aria-label="Ask the reviewer"]', host);
+  const panel = () => fixtureElement(`section.sm-panel[data-review-card="${run.id}:ask"]`, host, 'Asking about the whole review must open its one panel');
+  const card = () => fixtureElement(`[data-finding-id="${finding.id}"]`, host);
+  const messages = (within: Element) => [...within.querySelectorAll('.sm-msg')].map(item => item.textContent ?? '');
+  const askWhole = async (question: string) => {
+    changeInput(fixtureElement<HTMLTextAreaElement>('[aria-label="Ask the reviewer about the whole review"]', panel()), question);
     await settle();
-    const input = fixtureElement<HTMLTextAreaElement>('textarea', section(id), 'Each card must open its own question composer');
-    changeInput(input, question);
-    await settle();
-    textButton('Ask reviewer', section(id)).click();
+    textButton('Ask', panel()).click();
     await settle();
   };
   render();
   try {
-    assert(section(purposeId).querySelector('.agr-changed__item') !== null,
-      'Learning cards must use the What changed item');
-    await ask(purposeId, 'Explain the PR goal');
-    await ask(commitId, 'Explain this implementation');
-    assert(requests.length === 2 && requests[0] === purposeId && requests[1] === commitId,
-      'Questions on independent cards must send different saved targets');
+    await settle();
+    askButton().click();
+    await settle();
+    await askWhole('Explain the PR goal');
+    textButton('Ask', card()).click();
+    await settle();
+    changeInput(fixtureElement<HTMLTextAreaElement>('textarea', card(), 'A finding must open its own question composer'), 'Explain this implementation');
+    await settle();
+    textButton('Ask reviewer', card()).click();
+    await settle();
+    assert(requests.length === 2 && requests[0] === null && requests[1] === finding.id,
+      'Questions on the whole review and on a finding must send different saved targets');
     flushSync(() => root.unmount());
     root = createRoot(host);
     render();
-    const purpose = section(purposeId);
-    const commit = section(commitId);
-    assert(purpose.textContent?.includes('Answer to Explain the PR goal') === true
-      && purpose.textContent?.includes('Explain this implementation') === false,
-    'The overview must retain only its own user question and agent answer after reload');
-    assert(commit.textContent?.includes('Answer to Explain this implementation') === true
-      && commit.textContent?.includes('Explain the PR goal') === false,
-    'The commit must retain only its own user question and agent answer after reload');
-    assert([purpose, commit].every(card => card.querySelectorAll('.agr-changed__item').length === 1 && card.querySelectorAll('.lrc-message').length === 2),
-      'Each item must show its report, then its question and answer as shared comment rows');
-    const thread = purpose.querySelector('.agr-thread');
-    textButton('Ask reviewer', purpose).click();
     await settle();
-    const followUp = fixtureElement<HTMLTextAreaElement>('textarea', purpose, 'A discussed card must open another question');
-    assert(thread !== null && (thread.compareDocumentPosition(followUp) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+    assert(host.querySelector('section.sm-panel') === null && askButton().textContent === '1', 'A reloaded review must count its question on the closed panel');
+    askButton().click();
+    await settle();
+    assert(messages(panel()).length === 2 && messages(panel())[1].includes('Answer to Explain the PR goal')
+      && panel().textContent?.includes('Explain this implementation') === false,
+    'The whole review must retain only its own user question and agent answer after reload');
+    assert(messages(card()).length === 2 && messages(card())[1].includes('Answer to Explain this implementation')
+      && card().textContent?.includes('Explain the PR goal') === false,
+    'The finding must retain only its own user question and agent answer after reload');
+    const followUp = fixtureElement<HTMLTextAreaElement>('textarea', panel(), 'A discussed review must take another question');
+    assert((fixtureElement('.sm-msgs', panel()).compareDocumentPosition(followUp) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
       'A follow-up question must be written below the answer it continues');
-    changeInput(followUp, 'And after the fix?');
-    await settle();
-    textButton('Ask reviewer', purpose).click();
-    await settle();
-    assert(Number(requests.length) === 3 && requests[2] === purposeId && purpose.querySelectorAll('.lrc-message').length === 4,
+    await askWhole('And after the fix?');
+    assert(Number(requests.length) === 3 && requests[2] === null && messages(panel()).length === 4 && messages(card()).length === 2,
       'A follow-up question must join the same discussion');
   }
-  finally { flushSync(() => root.unmount()); host.remove(); }
+  finally { flushSync(() => root.unmount()); host.remove(); restoreBridge(); }
 }
 
 async function reviewOwnedLocalDiscussion(): Promise<void> {
@@ -579,7 +591,7 @@ async function sharedReviewEditor(): Promise<void> {
         <div className="reference-editor"><DiffViewer
           files={[{ filename: 'Example.java', status: 'modified', additions: 1, deletions: 1, patch: '@@ -1 +1 @@\n-old value\n+new value' }]}
           onAskAgent={async () => { throw new Error('Reference editor must not submit'); }} /></div>
-        <div className="agr-finding"><ReviewComposer repository="owner/repo" value={value} onChange={setValue} busy={busy}
+        <div className="agr-summary-card"><ReviewComposer repository="owner/repo" value={value} onChange={setValue} busy={busy}
           placeholder="Ask about this implementation…" ariaLabel="Review question" primaryLabel={outgoing ? 'Post now' : 'Ask agent'}
           outgoing={outgoing ? 'Posts to GitHub on Example.java R12–R13' : null}
           suggestion={{ startLine: 12, lines: ['old first', 'old second'] }}
@@ -676,11 +688,8 @@ async function sharedCardLayout(): Promise<void> {
   host.className = 'pull-diff-threads';
   const thread = initialThread();
   const noAction = async () => {};
-  const review = reviewFixture();
   try {
     flushSync(() => root.render(<>
-      <ReviewFindingCard review={review} finding={review.findings[0]} projection="changes" viewerLogin="me" viewerAvatarUrl={null}
-        actions={{ onAsk: noAction, onResolve: noAction, onReopen: noAction, onAddToReview: noAction, onPostNow: noAction, onEditDraft: noAction, onRemoveFromReview: noAction }} />
       <ReviewThreadCard title={<span className="lrc__title">{thread.path}:R2</span>} resolved={false} controls={null}>
         <ReviewThreadMessage timestamp={thread.createdAt} author={<strong>You</strong>}>
           <MarkdownBody body={thread.messages[0].body} />
@@ -708,15 +717,12 @@ async function sharedCardLayout(): Promise<void> {
         return [style.borderRadius, style.padding, style.fontFamily, style.fontSize, style.lineHeight].join('|');
       }).join(';');
       const frame = (card: Element) => look([card, card.querySelector('.lrc__head')]);
-      const finding = fixtureElement<HTMLDetailsElement>('.agr-finding > details', host, 'The agent finding must render beside the comments');
       assert(new Set(cards.map(card => look([card.querySelector('.lrc-message'), card.querySelector('.lrc-message__head')]))).size === 1,
         'All review comment variants must have the same message spacing and typography');
       assert(frame(cards[0]) === frame(cards[2]), 'GitHub and pending comments must share one frame');
-      assert(frame(cards[1]) === frame(finding) && frame(cards[1]) !== frame(cards[0])
-        && look([cards[1].querySelector('.lrc__foot')]) === look([finding.querySelector('.lrc__foot')]),
-      'Private threads on code must share the compact frame and actions of agent findings');
+      assert(frame(cards[1]) !== frame(cards[0]), 'Private threads on code must keep their compact frame');
       const resolved = fixtureElement<HTMLDetailsElement>('.resolved-card > details', host, 'A resolved GitHub thread must render');
-      assert(!resolved.open && frame(resolved) === frame(finding) && getComputedStyle(resolved.querySelector('.lrc__head') ?? resolved).minHeight === '32px',
+      assert(!resolved.open && frame(resolved) === frame(cards[1]) && getComputedStyle(resolved.querySelector('.lrc__head') ?? resolved).minHeight === '32px',
         'Resolved threads must fold to the compact header');
       for (const card of cards) {
         assert(card.scrollWidth <= card.clientWidth + 1, 'Review cards must fit narrow panes');
@@ -734,69 +740,95 @@ async function sharedCardLayout(): Promise<void> {
 
 async function pendingReviewerQuestion(): Promise<void> {
   const draft = Array.from({ length: 100 }, (_, index) => `Question ${index + 1}: please explain the previous and current partition statistics.`).join('\n');
-  for (const kind of ['summary', 'finding']) {
+  for (const kind of ['finding', 'review'] as const) {
     const { host, root, dispose } = createFixtureRoot();
-    const requests: Array<{ resolve: () => void; reject: (error: Error) => void; publish: () => void }> = [];
-    const Surface = () => {
-      const [review, setReview] = useState(() => reviewFixture({ messages: [] }));
-      const ask = (body: string) => new Promise<void>((resolve, reject) => {
-        assert(body === draft, 'Sending must retain the entire large question');
-        requests.push({ resolve, reject, publish: () => setReview(current => ({ ...current, messages: [{
-          ...reviewFixture().messages[0], id: 'new-question', author: 'USER', body,
-          findingId: kind === 'finding' ? review.findings[0].id : null,
-          cardId: kind === 'summary' ? `${review.runs[0].id}:purpose` : null,
-          runId: review.runs[0].id,
-        }] })) });
-      });
-      return kind === 'summary'
-        ? <ReviewSummaryCard review={review} run={review.runs[0]} findings={review.findings} viewerLogin="me" viewerAvatarUrl={null}
-            busy={false} onAsk={ask} onSelectFinding={() => {}} />
-        : <ReviewFindingCard review={review} finding={review.findings[0]} viewerLogin="me" viewerAvatarUrl={null} projection="review"
-            actions={{ onAsk: (_finding, body) => ask(body), onResolve: async () => {}, onReopen: async () => {},
-              onAddToReview: async () => {}, onPostNow: async () => {}, onEditDraft: async () => {}, onRemoveFromReview: async () => {} }} />;
+    let review: AgentReviewDto = reviewFixture({ messages: [] });
+    const requests: Array<{ key: string; resolve: () => void; reject: (error: Error) => void }> = [];
+    const ask = (body: string, key = '') => new Promise<void>((resolve, reject) => {
+      assert(body === draft, 'Sending must retain the entire large question');
+      requests.push({ key, resolve, reject });
+    });
+    const noAction = async () => {};
+    const render = () => flushSync(() => root.render(kind === 'review'
+      ? <AgentReviewTab review={review} workspaceId={review.workspaceId} viewer={null} ownStream={false}
+          onReviewChange={value => { review = value; render(); }} focusFindingId={null} onNavigateToChanges={() => {}} />
+      : <ReviewFindingCard review={review} finding={review.findings[0]} viewerLogin="me" viewerAvatarUrl={null}
+          actions={{ onAsk: (_finding, body) => ask(body), onResolve: noAction, onReopen: noAction,
+            onAddToReview: noAction, onPostNow: noAction, onEditDraft: noAction, onRemoveFromReview: noAction }} />));
+    // The saved question can reach the page from the review's stream before the send answers.
+    const publish = () => {
+      review = { ...review, messages: [{ ...reviewFixture().messages[0], id: 'new-question', author: 'USER', body: draft,
+        findingId: kind === 'finding' ? review.findings[0].id : null, runId: review.runs[0].id }] };
+      render();
     };
+    const restoreBridge = installBridge({ getAgentReview: async () => review,
+      askAgentReview: async (_reviewId, _findingId, _revision, body, key) => { await ask(body, key); return review; } });
+    const submitByKeyboard = (input: HTMLTextAreaElement) => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
     try {
-      flushSync(() => root.render(<Surface />));
-      textButton('Ask reviewer', host).click(); await settle();
-      const input = fixtureElement<HTMLTextAreaElement>('textarea', host, 'The question editor must open');
-      changeInput(input, draft); await settle();
-      const submit = textButton('Ask reviewer', host.querySelector('.agr-composer') as HTMLElement);
-      submit.click(); submit.click(); await settle();
-      assert(requests.length === 1, 'Repeated clicks must not send a question twice');
-      assert(host.querySelector('textarea') === null && host.querySelector('[role="status"]')?.textContent === 'Sending…',
-        'A slow send must immediately replace the large editor with a compact status');
+      render();
+      await settle();
+      if (kind === 'finding') {
+        textButton('Ask', host).click(); await settle();
+        const input = fixtureElement<HTMLTextAreaElement>('textarea', host, 'The question editor must open');
+        changeInput(input, draft); await settle();
+        const submit = textButton('Ask reviewer', fixtureElement('.agr-composer', host));
+        submit.click(); submit.click(); await settle();
+        assert(requests.length === 1, 'Repeated clicks must not send a question twice');
+        assert(host.querySelector('textarea') === null && host.querySelector('[role="status"]')?.textContent === 'Sending…',
+          'A slow send must immediately replace the large editor with a compact status');
 
-      requests[0].reject(new Error('Could not send the question')); await settle();
-      const restored = host.querySelector('textarea');
-      assert(restored?.value === draft && !restored.disabled && host.querySelector('[role="alert"]')?.textContent === 'Could not send the question',
-        'Failure must restore the editable draft and show the error');
-      restored.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true })); await settle();
-      assert(Number(requests.length) === 2 && host.querySelector('textarea') === null, 'Keyboard retry must use the same sending state');
-      requests[1].publish(); await settle();
-      assert(host.querySelectorAll('.agr-thread .lrc-message').length === 1 && host.querySelector('textarea') === null,
-        'A saved question arriving before the send response must not reappear in the editor');
-      requests[1].resolve(); await settle();
-      assert(host.querySelector('.agr-composer, [role="status"], [role="alert"]') === null,
-        'Success must close the editor and remove the sending status and error');
-      textButton('Ask reviewer', host).click(); await settle();
-      assert(host.querySelector('textarea')?.value === '', 'The next question must start with an empty draft');
+        requests[0].reject(new Error('Could not send the question')); await settle();
+        const restored = host.querySelector('textarea');
+        assert(restored?.value === draft && !restored.disabled && host.querySelector('[role="alert"]')?.textContent === 'Could not send the question',
+          'Failure must restore the editable draft and show the error');
+        submitByKeyboard(restored); await settle();
+        assert(Number(requests.length) === 2 && host.querySelector('textarea') === null, 'Keyboard retry must use the same sending state');
+        publish(); await settle();
+        assert(host.querySelectorAll('.sm-msg').length === 1 && host.querySelector('textarea') === null,
+          'A saved question arriving before the send response must not reappear in the editor');
+        requests[1].resolve(); await settle();
+        assert(host.querySelector('.agr-composer, [role="status"], [role="alert"]') === null,
+          'Success must close the editor and remove the sending status and error');
+        textButton('Ask', host).click(); await settle();
+        assert(host.querySelector('textarea')?.value === '', 'The next question must start with an empty draft');
+      }
+      else {
+        // The whole review has one plain box: it keeps the question while it sends, and empties when the reviewer has it.
+        fixtureElement<HTMLButtonElement>('.rh [aria-label="Ask the reviewer"]', host).click(); await settle();
+        const panel = fixtureElement('section.sm-panel[aria-label="Ask the reviewer"]', host, 'The whole-review question panel must open');
+        const input = fixtureElement<HTMLTextAreaElement>('textarea', panel);
+        changeInput(input, draft); await settle();
+        const submit = textButton('Ask', panel);
+        submit.click(); await settle();
+        assert(requests.length === 1 && submit.disabled && input.value === draft, 'A slow send must keep the question and block sending it again');
+
+        requests[0].reject(new Error('Could not send the question')); await settle();
+        assert(input.value === draft && !input.disabled && !submit.disabled && host.querySelector('[role="alert"]')?.textContent === 'Could not send the question',
+          'Failure must keep the editable draft and show the error');
+        submitByKeyboard(input); await settle();
+        assert(Number(requests.length) === 2 && requests[1].key === requests[0].key && submit.disabled && host.querySelector('[role="alert"]') === null,
+          'Keyboard retry must use the same sending state and keep the question’s key');
+        publish(); await settle();
+        requests[1].resolve(); await settle();
+        assert(panel.querySelectorAll('.sm-msg').length === 1 && input.value === '' && host.querySelector('[role="alert"]') === null,
+          'Success must show the saved question once and empty the editor for the next one');
+        changeInput(input, draft); await settle();
+        submit.click(); await settle();
+        submit.click(); submitByKeyboard(input); await settle();
+        assert(Number(requests.length) === 3, 'A question that is still sending must not be sent again by a click or a key press');
+      }
     }
-    finally { dispose(); }
+    finally { dispose(); restoreBridge(); }
   }
 }
 
 async function pendingFindingResponse(): Promise<void> {
   for (const projection of ['review', 'changes'] as const) {
     const { host, root, dispose } = createFixtureRoot();
-    const originalBridge = window.bridge;
     let writes = 0;
-    let navigations = 0;
-    const navigate = () => { navigations++; };
     const noWrite = async () => { writes++; throw new Error('An active discussion must not perform an action'); };
-    Object.defineProperty(window, 'bridge', { configurable: true, value: {
-      ...originalBridge, askAgentReview: noWrite, resolveAgentReviewFinding: noWrite, reopenAgentReviewFinding: noWrite,
-      addReviewDraftFinding: noWrite, editReviewDraftComment: noWrite, removeReviewDraftComment: noWrite, publishReviewDraftComment: noWrite,
-    } });
+    const restoreBridge = installBridge({ askAgentReview: noWrite, resolveAgentReviewFinding: noWrite, reopenAgentReviewFinding: noWrite,
+      addReviewDraftFinding: noWrite, editReviewDraftComment: noWrite, removeReviewDraftComment: noWrite, publishReviewDraftComment: noWrite });
     const finding = { ...reviewFixture().findings[0], path: 'src/Example.java',
       side: 'RIGHT' as const, startLine: 2, endLine: 2, range: 'R2', excerpt: ['new code'] };
     const other = { ...finding, id: 'finding-2', startLine: 4, endLine: 4, range: 'R4', excerpt: ['context'] };
@@ -806,11 +838,11 @@ async function pendingFindingResponse(): Promise<void> {
     const render = () => flushSync(() => root.render(projection === 'changes'
       ? <DiffViewer files={[{ filename: finding.path, status: 'modified', additions: 1, deletions: 1,
           patch: '@@ -1,4 +1,4 @@\n context\n-old code\n+new code\n context\n context' }]}
-        agentReview={{ review, viewer: null, navigation: null, onReviewChange: () => {}, onOpenInReview: navigate }} />
-      : <>{review.findings.map(value => <ReviewFindingCard key={value.id} review={review} finding={value} projection="review"
+        agentReview={{ review, viewer: null, navigation: null, onReviewChange: () => {}, onOpenInReview: () => {} }} />
+      : <>{review.findings.map(value => <ReviewFindingCard key={value.id} review={review} finding={value}
         viewerLogin="me" viewerAvatarUrl={null} actions={{ onAsk: noWrite, onResolve: noWrite, onReopen: noWrite,
           onAddToReview: noWrite, onPostNow: noWrite, onEditDraft: noWrite, onRemoveFromReview: noWrite,
-          onNavigate: navigate, onRequestFix: noWrite }} />)}</>));
+          onNavigate: () => {}, onRequestFix: noWrite }} />)}</>));
     const setResponse = (state: string | null) => {
       review = { ...review, queuedInputIds: state === 'QUEUED' ? ['queued-question'] : [],
         activeTurn: state === null ? null : { id: state === 'QUEUED' ? 'other-turn' : 'response-turn', state: state === 'QUEUED' ? 'RUNNING' : state,
@@ -823,45 +855,39 @@ async function pendingFindingResponse(): Promise<void> {
       const unrelated = host.querySelector<HTMLElement>(`[data-finding-id="${other.id}"]`);
       assert(card !== null && unrelated !== null, `Both reviewer findings must render in ${projection}`);
       if (projection === 'changes') assert(card.closest('tr.is-review-finding') !== null, 'Exercise the actual inline Changes card');
-      const actionLabels = ['Ask reviewer', 'Resolve', 'Add to my review', 'Post now',
-        ...(projection === 'review' ? ['View in Changes', 'Request fix'] : ['Open in Summary'])];
+      // The footer holds the everyday actions; the rest are in the More menu.
+      const footer = ['Ask', 'Resolve', 'Add to review'];
+      const actionLabels = [...footer, 'Edit text before posting', 'Post now', ...(projection === 'review' ? ['Request fix'] : [])];
+      const control = (within: HTMLElement, label: string) => footer.includes(label) ? textButton(label, within) : menuItem(within, label);
+      const responding = (within: HTMLElement) => within.querySelector('.fc__note[role="status"]')?.textContent?.trim() === 'Agent responding';
       for (const state of ['ACCEPTED', 'RUNNING', 'QUEUED']) {
         setResponse(state);
         for (const label of actionLabels) {
-          assert(textButton(label, card).disabled && !textButton(label, unrelated).disabled,
+          const blocked = await control(card, label);
+          assert(blocked.disabled && !(await control(unrelated, label)).disabled,
             `Only the finding with a pending response must block ${label}`);
-          textButton(label, card).click();
+          blocked.click();
         }
         await settle();
-        assert(card.querySelector('textarea') === null && writes === 0 && navigations === 0,
-          'Blocked controls must not open an editor, perform a mutation or navigate');
-        assert(getComputedStyle(textButton('Post now', card)).color === getComputedStyle(textButton('Resolve', card)).color,
+        assert(card.querySelector('textarea') === null && writes === 0,
+          'Blocked controls must not open an editor or perform a mutation');
+        assert(getComputedStyle(textButton('Add to review', card)).color === getComputedStyle(textButton('Resolve', card)).color,
           'The primary publish action must also look disabled');
-        const progress = card.querySelector<HTMLElement>('.pr-local-review__progress');
-        assert((progress !== null) === (state !== 'QUEUED') && unrelated.querySelector('.pr-local-review__progress') === null,
-          'The glow must follow this finding’s active turn, not queued questions or unrelated review work');
-        if (progress !== null) {
-          const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-          const style = getComputedStyle(progress, '::before');
-          const footer = card.querySelector<HTMLElement>('.lrc__foot');
-          assert(style.animationName === (reducedMotion ? 'none' : 'pr-local-review-sweep')
-            && (reducedMotion || style.animationDuration === '3.5s')
-            && progress.clientWidth === footer?.clientWidth && progress.clientHeight === footer?.clientHeight,
-          'Reviewer findings must use the same slow, full-footer glow and reduced-motion behavior');
-        }
+        assert(responding(card) === (state !== 'QUEUED') && !responding(unrelated),
+          'The responding note must follow this finding’s active turn, not queued questions or unrelated review work');
       }
       for (const state of ['COMPLETED', 'FAILED', 'CANCELLED', null]) {
         setResponse(state);
-        assert(actionLabels.every(label => !textButton(label, card).disabled) && card.querySelector('.pr-local-review__progress') === null,
-          'Ending the response must release the finding controls and remove the glow');
+        for (const label of actionLabels) assert(!(await control(card, label)).disabled, `Ending the response must release ${label}`);
+        assert(!responding(card), 'Ending the response must remove the responding note');
       }
       const checkPendingEditor = async (openLabel: string, submitLabel: string) => {
-        textButton(openLabel, card).click(); await settle();
+        (await control(card, openLabel)).click(); await settle();
         const input = card.querySelector('textarea');
         assert(input !== null, `An idle finding must still allow ${openLabel}`);
         changeInput(input, 'Keep my draft'); await settle();
         setResponse('RUNNING');
-        const pendingLabel = openLabel === 'Ask reviewer' ? 'Queue question' : submitLabel;
+        const pendingLabel = openLabel === 'Ask' ? 'Queue question' : submitLabel;
         assert(textButton(pendingLabel, card).disabled && !textButton('Cancel', card).disabled && input.value === 'Keep my draft',
           `An already-open ${openLabel} editor must retain its draft while a response blocks submission`);
         input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true }));
@@ -871,8 +897,8 @@ async function pendingFindingResponse(): Promise<void> {
         assert(!textButton(submitLabel, card).disabled && input.value === 'Keep my draft', 'Completion must restore the retained draft');
         textButton('Cancel', card).click(); await settle();
       };
-      for (const [openLabel, submitLabel] of [['Ask reviewer', 'Ask reviewer'], ['Resolve', 'Resolve locally'],
-        ['Post now', 'Post now'], ...(projection === 'review' ? [['Request fix', 'Send to developer']] : [])]) {
+      for (const [openLabel, submitLabel] of [['Ask', 'Ask reviewer'], ['Resolve', 'Resolve'],
+        ['Edit text before posting', 'Post now'], ...(projection === 'review' ? [['Request fix', 'Send to developer']] : [])]) {
         await checkPendingEditor(openLabel, submitLabel);
       }
       review = { ...review, draft: reviewDraftFixture({ repo: review.repo, number: review.number,
@@ -880,27 +906,25 @@ async function pendingFindingResponse(): Promise<void> {
           findingId: finding.id, findingRevision: finding.revision, path: finding.path, side: finding.side, line: finding.endLine,
           startLine: finding.startLine, commitId: finding.validatedHeadSha, body: 'My saved comment', included: true, published: false, publication: null }] }) };
       setResponse('RUNNING');
-      assert(textButton('Edit', card).disabled && textButton('Remove', card).disabled, 'Saved draft actions must also wait for the response');
-      textButton('Edit', card).click(); textButton('Remove', card).click(); await settle();
+      const edit = await menuItem(card, 'Edit text before posting');
+      assert(edit.disabled && textButton('Remove', card).disabled, 'Saved draft actions must also wait for the response');
+      edit.click(); textButton('Remove', card).click(); await settle();
       assert(writes === 0 && card.querySelector('textarea') === null, 'A pending response must block draft editing and removal');
       setResponse(null);
       assert(!textButton('Remove', card).disabled, 'Completion must release draft removal');
-      await checkPendingEditor('Edit', 'Save');
+      await checkPendingEditor('Edit text before posting', 'Save');
       review = { ...review, findings: [{ ...finding, state: 'RESOLVED' }, other] };
       setResponse('RUNNING');
       assert(textButton('Reopen', card).disabled, 'Reopening must also wait for the finding’s response');
       setResponse(null);
       assert(!textButton('Reopen', card).disabled, 'Reopening must become available when the response ends');
     }
-    finally {
-      dispose();
-      Object.defineProperty(window, 'bridge', { configurable: true, value: originalBridge });
-    }
+    finally { dispose(); restoreBridge(); }
   }
 }
 
 async function editFindingInPlace(): Promise<void> {
-  for (const projection of ['review', 'changes'] as const) {
+  for (const place of ['summary', 'inline'] as const) {
     let review = reviewFixture({ messages: [] });
     const finding = review.findings[0];
     assert(finding.path !== null && finding.side !== null && finding.endLine !== null, 'The editable finding needs a code anchor');
@@ -910,7 +934,7 @@ async function editFindingInPlace(): Promise<void> {
         commitId: finding.validatedHeadSha, body: 'My saved comment', included: true, published: false, publication: null }] }) };
     const { host, root, dispose } = createFixtureRoot();
     let saves = 0;
-    const render = () => flushSync(() => root.render(<ReviewFindingCard review={review} finding={finding} projection={projection}
+    const render = () => flushSync(() => root.render(<ReviewFindingCard review={review} finding={finding} place={place}
       viewerLogin="me" viewerAvatarUrl={null} actions={{ onAsk: async () => {}, onResolve: async () => {}, onReopen: async () => {},
         onAddToReview: async () => {}, onPostNow: async () => {}, onRemoveFromReview: async () => {},
         onEditDraft: async (target, body) => {
@@ -919,30 +943,31 @@ async function editFindingInPlace(): Promise<void> {
           review = { ...review, draft: { ...review.draft, items: [{ ...review.draft.items[0], body }] } };
           render();
         } }} />));
+    // A finding in the review shows its outgoing text as its comment, and edits it in the card's own composer.
+    const comment = () => host.querySelector('.fc__comment')?.textContent?.trim();
     try {
       render();
-      const location = host.querySelector('.agr-draft')?.parentElement;
-      assert(location !== null && location !== undefined, 'The outgoing comment must be visible');
-      textButton('Edit', host).click(); await settle();
-      const input = location.querySelector<HTMLTextAreaElement>('[aria-label="Outgoing comment text"]');
+      assert(comment() === 'My saved comment', 'The outgoing comment must be visible');
+      (await menuItem(host, 'Edit text before posting')).click(); await settle();
+      const input = host.querySelector<HTMLTextAreaElement>('.fc__compose [aria-label="Text to post"]');
       assert(input?.value === 'My saved comment' && document.activeElement === input,
-        'Edit must open and focus the saved text in the outgoing comment location');
-      assert(host.querySelector('.agr-draft, .lrc__foot') === null && host.querySelectorAll('textarea').length === 1,
-        'The editor must replace the outgoing box without adding a second editor below');
+        'Edit must open and focus the saved text on the finding’s own card');
+      assert(host.querySelector('.fc__foot') === null && host.querySelectorAll('textarea').length === 1,
+        'The editor must take the footer’s place without adding a second editor');
       changeInput(input, 'Discard this edit'); await settle();
       textButton('Cancel', host).click(); await settle();
-      assert(location.querySelector('.agr-draft__body')?.textContent === 'My saved comment' && saves === 0 && host.querySelector('textarea') === null,
-        'Cancel must restore the saved comment in the same location');
-      textButton('Edit', host).click(); await settle();
-      const reopened = location.querySelector('textarea');
+      assert(comment() === 'My saved comment' && saves === 0 && host.querySelector('textarea') === null,
+        'Cancel must restore the saved comment');
+      (await menuItem(host, 'Edit text before posting')).click(); await settle();
+      const reopened = host.querySelector('textarea');
       assert(reopened?.value === 'My saved comment', 'Reopening must discard canceled changes');
       changeInput(reopened, 'My edited comment'); await settle();
       textButton('Save', host).click(); await settle();
-      assert(location.querySelector('textarea')?.value === 'My edited comment' && location.querySelector('[role="alert"]')?.textContent === 'Could not save the edit',
+      assert(host.querySelector('textarea')?.value === 'My edited comment' && host.querySelector('.fc__compose [role="alert"]')?.textContent === 'Could not save the edit',
         'Failed saves must retain the inline editor and show its error beside it');
       textButton('Save', host).click(); await settle();
-      assert(location.querySelector('.agr-draft__body')?.textContent === 'My edited comment' && host.querySelector('textarea, [role="alert"]') === null,
-        'Save must restore the updated outgoing comment in place');
+      assert(comment() === 'My edited comment' && host.querySelector('textarea, [role="alert"]') === null,
+        'Save must show the updated outgoing comment on the card');
       assert(review.findings[0] === finding, 'Editing outgoing text must leave the agent finding unchanged');
     }
     finally { dispose(); }
@@ -969,14 +994,18 @@ async function copyConversations(): Promise<void> {
     control.click();
   };
   try {
-    for (const projection of ['review', 'changes'] as const) {
-      flushSync(() => root.render(<ReviewFindingCard review={review} finding={review.findings[0]} projection={projection}
+    for (const place of ['summary', 'inline'] as const) {
+      copied = '';
+      flushSync(() => root.render(<ReviewFindingCard key={place} review={review} finding={review.findings[0]} place={place}
         viewerLogin="me" viewerAvatarUrl={null} busy actions={{ onAsk: noMutation, onResolve: noMutation,
           onReopen: noMutation, onAddToReview: noMutation, onPostNow: noMutation, onEditDraft: noMutation, onRemoveFromReview: noMutation }} />));
-      clickCopy(); await settle();
+      // A resolved finding is one row; its More menu is reached once the card is open.
+      const card = fixtureElement<HTMLDetailsElement>('.fc > details', host);
+      fixtureElement('.fc__head', host).click(); await settle();
+      (await menuItem(host, 'Copy conversation')).click(); await settle();
       assert(copied === findingConversation(review, review.findings[0]) && copied.includes(review.messages[1].body),
-        'Both projections must copy all folded evidence and private follow-ups');
-      assert(host.querySelector<HTMLDetailsElement>('details')?.open === false, 'Copy must not toggle a folded card');
+        'Both placements must copy all folded evidence and private follow-ups');
+      assert(card.open && host.querySelector('.sm-menu, [role="alert"]') === null, 'Copy must close its menu and leave the card as it was');
     }
     flushSync(() => root.render(<LocalReviewThreadCard thread={thread} showCode={false} disabledReason="Task ended"
       onReply={noMutation} onResolve={noMutation} onRetry={noMutation} />));
@@ -1088,13 +1117,13 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['Pending responses disable only their own discussion and preserve drafts', pendingThreadResponse],
     ['Interrupted message is sent again with its reason shown', interruptedResend],
     ['Private diff anchors preserve revision and code', anchoredDiff],
-    ['Independent overview and commit discussions survive reload', independentLearningCards],
+    ['Whole-review and finding discussions stay separate and survive reload', separateReviewDiscussions],
     ['Review-owned private replies use the fresh task version', reviewOwnedLocalDiscussion],
     ['Development learning refreshes and retains source-bound discussions', developmentLearningRefresh],
     ['Review editor reuses diff presentation and preserves private and outgoing behavior', sharedReviewEditor],
     ['Slow reviewer questions clear the editor immediately and restore failed drafts', pendingReviewerQuestion],
     ['Reviewer responses guard the finding in Summary and the real Changes diff', pendingFindingResponse],
-    ['Outgoing finding comments edit in place in Summary and Changes', editFindingInPlace],
+    ['Outgoing finding comments edit on their card in Summary and Changes', editFindingInPlace],
     ['Copy retains full private conversations and reports clipboard failures', copyConversations],
   ];
   try {

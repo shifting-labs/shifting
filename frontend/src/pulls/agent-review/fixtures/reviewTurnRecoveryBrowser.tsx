@@ -411,7 +411,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       assert(source.type === 'user_message', 'The fixture needs a user input');
       const prompt = 'Internal generated review prompt. Reply with review_reply. Selected card: '.repeat(200);
       const question: ReviewMessageDto = { ...reviewFixture().messages[0], id: 'new-question', author: 'USER',
-        findingId: completed.findings[0].id, runId: completed.runs[0].id, cardId: null,
+        findingId: completed.findings[0].id, runId: completed.runs[0].id,
         body: 'Please check Spark behavior before keeping this finding.', turnId: 'question-turn', queuedInputId: null };
       let saved = completed;
       const history: AgentEventEnvelope[] = [...inputEvents, endEvent];

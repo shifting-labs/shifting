@@ -156,14 +156,16 @@ export async function run(): Promise<string[]> {
         onRepositoryWatched={() => setWorkspaceId(workspace.id)} />;
     };
     flushSync(() => root.render(<Review />));
-    await click('.agr-action');
+    assert(host.querySelector('.sm-unwatched')?.textContent?.includes(`Watch ${result.fullName} to write briefs and run reviews here.`) === true,
+      'An unwatched repository must say what watching it gives');
+    await click('.sm-unwatched .sm-btn');
     assert(host.querySelector('[role="alert"]')?.textContent === 'Repository access unavailable', 'Lookup failures must be visible');
     failLookup = false;
-    await click('.agr-action');
+    await click('.sm-unwatched .sm-btn');
     assert(host.querySelector('.modal-preview__confirm') !== null && watched === 0, 'Watch must require confirmation before writing');
     await click('.modal__close');
     assert(watched === 0 && host.querySelector('.modal') === null, 'Cancelling must not watch the repository');
-    await click('.agr-action');
+    await click('.sm-unwatched .sm-btn');
     await click('.modal-preview__confirm');
     assert(Number(watched) === 1 && host.textContent?.includes('Start review') && host.querySelector('.modal') === null,
       'Watching must refresh the review context and close confirmation');

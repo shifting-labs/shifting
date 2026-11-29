@@ -29,7 +29,7 @@ import { IdeViews } from './ideViews';
 import { avatarCacheHeaders } from './githubAvatars';
 import { AppUpdater } from './updates/AppUpdater';
 import { ArtifactView } from './artifactView';
-import { parseArtifactPage, parseArtifactRows, parseArtifactView } from './artifacts/contracts';
+import { parseArtifactPage, parseArtifactRows, parseArtifactView, parseBriefRules, parsePullBrief, type BriefRulesDto } from './artifacts/contracts';
 import { repositoryAvatar } from './repositoryAvatars';
 import { ARTIFACT_NOTICE } from './notices/contracts';
 import { NoticeHost } from './notices/host';
@@ -1163,10 +1163,6 @@ function registerIpc(): void {
     review(`/${encodeURIComponent(reviewId)}/settings`, {}, jsonInit('POST', { expectedVersion, laneId, model, effort, serviceTier })));
   ipcMain.handle('review:update', (_event, reviewId: string) =>
     review(`/${encodeURIComponent(reviewId)}/update`, {}, { method: 'POST', signal: AbortSignal.timeout(15 * 60_000) }));
-  ipcMain.handle('review:explanation:refresh', (_event, reviewId: string, runId: string, expectedRevision: number) =>
-    review(`/${encodeURIComponent(reviewId)}/explanation/refresh`, {}, {
-      method: 'POST', body: JSON.stringify({ runId, expectedRevision }), signal: AbortSignal.timeout(15 * 60_000),
-    }));
   // Ending removes the shells' working directory, so they go first.
   ipcMain.handle('review:end', (_event, reviewId: string) => {
     codeTerminals.close(`review:${reviewId}`);
@@ -1280,8 +1276,8 @@ function registerIpc(): void {
   ipcMain.handle('code:runs:output', (_event, host: unknown, runId: string, after: number) =>
     backendJson(codeUrl(host, `/runs/${encodeURIComponent(runId)}/output`, { after: String(Math.max(0, Math.floor(after))) }))
       .then(parseLocalRunOutput));
-  ipcMain.handle('review:ask', (_event, reviewId: string, findingId: string | null, targetRevision: number, message: string, idempotencyKey: string, cardId?: string) =>
-    review(`/${encodeURIComponent(reviewId)}/questions`, {}, jsonInit('POST', { findingId, targetRevision, message, cardId }, { 'Idempotency-Key': idempotencyKey })));
+  ipcMain.handle('review:ask', (_event, reviewId: string, findingId: string | null, targetRevision: number, message: string, idempotencyKey: string) =>
+    review(`/${encodeURIComponent(reviewId)}/questions`, {}, jsonInit('POST', { findingId, targetRevision, message }, { 'Idempotency-Key': idempotencyKey })));
   ipcMain.handle('review:message', (_event, reviewId: string, message: string, delivery: string, idempotencyKey: string, turnId?: string) =>
     backendJson(reviewUrl(`/${encodeURIComponent(reviewId)}/messages`),
       jsonInit('POST', { message, delivery, turnId }, { 'Idempotency-Key': idempotencyKey })).then(parseAgentReview));
@@ -2245,6 +2241,14 @@ function registerIpc(): void {
     backendJson(artifactUrl(workspaceId, artifactId, '/stop'), { method: 'POST' }).then((): void => undefined));
   ipcMain.handle('artifacts:story', (_event, workspaceId: string, artifactId: string, keep: boolean) =>
     backendJson(artifactUrl(workspaceId, artifactId, '/story'), jsonInit('PUT', { keep: keep === true })).then(parseArtifactView));
+  ipcMain.handle('briefs:get', (_event, workspaceId: string, repo: string, number: number) =>
+    backendJson(artifactsUrl(workspaceId, `/briefs?${new URLSearchParams({ repo, number: String(number) })}`)).then(parsePullBrief));
+  // Writing answers at once; the page arrives on a later read.
+  ipcMain.handle('briefs:write', (_event, workspaceId: string, repo: string, number: number) =>
+    backendJson(artifactsUrl(workspaceId, '/briefs'), jsonInit('POST', { repo, number })).then(parsePullBrief));
+  ipcMain.handle('briefs:rules', (_event, workspaceId: string) => backendJson(artifactsUrl(workspaceId, '/briefs/rules')).then(parseBriefRules));
+  ipcMain.handle('briefs:save-rules', (_event, workspaceId: string, rules: BriefRulesDto) =>
+    backendJson(artifactsUrl(workspaceId, '/briefs/rules'), jsonInit('PUT', { everywhere: String(rules.everywhere), repository: String(rules.repository) })).then(parseBriefRules));
   const epicsUrl = (workspaceId: string, suffix = '') => workspaceUrl(workspaceId, `/epics${suffix}`);
   ipcMain.handle('work-items:mark-epic', (_event, workspaceId: string, itemId: string, isEpic: boolean) =>
     backendJson(epicsUrl(workspaceId, `/local/${encodeURIComponent(itemId)}`), jsonInit('PUT', { isEpic })).then((): void => undefined));

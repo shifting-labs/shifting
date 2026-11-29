@@ -95,8 +95,6 @@ function LocalReviewWorkspace({ review, onReviewChange, onBack, headerAction }: 
   const [findingFocus, setFindingFocus] = useState<string | null>(null);
   const [reviewFocus, setReviewFocus] = useState<ReviewCardFocus | null>(null);
   const [navigation, setNavigation] = useState<ReviewNavigationTarget | null>(null);
-  const [commitSelection, setCommitSelection] = useState<{ commitSha: string; headSha?: string; baseSha?: string; token: number } | null>(null);
-  const selectCommit = (commitSha: string, snapshot?: { headSha: string; baseSha: string }): void => { setNavigation(null); setCommitSelection(current => ({ commitSha, ...snapshot, token: (current?.token ?? 0) + 1 })); setTab('changes'); };
   const unsaved = useRef<IdeUnsavedChanges>({ files: [], drafts: 0 });
   const [discard, setDiscard] = useState<{ changes: IdeUnsavedChanges; act: () => void } | null>(null);
   if (tab === 'code' && !codeVisited) setCodeVisited(true);
@@ -105,7 +103,7 @@ function LocalReviewWorkspace({ review, onReviewChange, onBack, headerAction }: 
     if (unsaved.current.files.length === 0 && unsaved.current.drafts === 0) act();
     else setDiscard({ changes: unsaved.current, act });
   };
-  const navigateToChanges = (target: ReviewNavigationTarget): void => { setCommitSelection(null); setNavigation(target); setTab('changes'); };
+  const navigateToChanges = (target: ReviewNavigationTarget): void => { setNavigation(target); setTab('changes'); };
   return <div className="pulls-page pulls-page--review-workspace">
     <section className="agr-workspace-conversation" aria-label="Review agent conversation">
       <TaskHeader topbar onBack={() => leave(onBack)} actions={headerAction}
@@ -128,10 +126,10 @@ function LocalReviewWorkspace({ review, onReviewChange, onBack, headerAction }: 
       <div className="agt-panel__scroll" ref={setAgentBodyTarget} hidden={tab !== 'agents' && tab !== 'discussions'} />
       <div className="pull-detail__body pull-detail__review" hidden={tab !== 'review'}>
         <AgentReviewTab workspaceId={review.workspaceId} viewer={null} review={review} onReviewChange={onReviewChange}
-          ownStream={false} onSelectCommit={selectCommit} focusFindingId={findingFocus} focusReviewCard={reviewFocus} onNavigateToChanges={navigateToChanges} />
+          ownStream={false} focusFindingId={findingFocus} focusReviewCard={reviewFocus} onNavigateToChanges={navigateToChanges} />
       </div>
       {changesVisited && <div className="pull-detail__body pull-detail__changes" hidden={tab !== 'changes'}>
-        <WorktreeChanges host={{ kind: 'review', reviewId: review.id }} active={tab === 'changes'} selection={commitSelection} toolbarTarget={changesToolbar}
+        <WorktreeChanges host={{ kind: 'review', reviewId: review.id }} active={tab === 'changes'} toolbarTarget={changesToolbar}
           reviewNavigation={navigation} review={review} onReviewChange={onReviewChange}
           onOpenInReview={findingId => { setReviewFocus(null); setFindingFocus(findingId); setTab('review'); }} />
       </div>}

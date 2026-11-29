@@ -48,7 +48,7 @@ img,video,svg{max-width:100%}
 img,video{height:auto}
 @media (max-width:520px){body{padding:24px 18px 44px}}
 /* Running text stops near 75 characters a line; figures, tables, cards and code keep the full column. */
-:where(p,ul,ol,dl,blockquote,details,figcaption,h1,h2,h3,h4,.in-short,.note){max-width:var(--sh-measure)}
+:where(p,ul,ol,dl,blockquote,details,figcaption,h1,h2,h3,h4,.in-short,.note,.verdict){max-width:var(--sh-measure)}
 h1,h2,h3,h4{font-weight:600;text-wrap:balance}
 h1{font-size:28px;line-height:1.2;letter-spacing:-.02em;margin:0 0 20px}
 h2{font-size:20px;line-height:1.3;letter-spacing:-.01em;margin:48px 0 12px}
@@ -126,6 +126,19 @@ dl.terms dd{margin:0}
 .note::before{content:"i";position:absolute;left:0;top:0;width:32px;height:30px;border-radius:7px;background:color-mix(in srgb,var(--sh-accent) 12%,transparent);color:var(--sh-accent);font:600 13px/30px var(--sh-mono);text-align:center}
 .note.is-warn::before{content:"!";background:color-mix(in srgb,var(--sh-warn) 16%,transparent);color:var(--sh-warn)}
 .note>:last-child{margin-bottom:0}
+
+/* Verdict — <aside class="verdict is-good"><p><strong>Good.</strong> Why.</p></aside>, or is-bad. The tile says which. */
+.verdict{position:relative;min-height:58px;margin:0 0 16px;padding:14px 20px 14px 64px;background:var(--sh-surface);border:1px solid var(--sh-line);border-radius:12px;font-size:16px;line-height:1.6}
+.verdict::before{content:"✓";position:absolute;left:18px;top:14px;width:32px;height:30px;border-radius:7px;background:color-mix(in srgb,var(--sh-ok) 14%,transparent);color:var(--sh-ok);font:600 15px/30px var(--sh-sans);text-align:center}
+.verdict.is-bad::before{content:"✕";background:color-mix(in srgb,var(--sh-danger) 12%,transparent);color:var(--sh-danger)}
+.verdict>:last-child{margin-bottom:0}
+/* Rules — <table class="rules"><tr class="is-pass"><td>The rule</td><td>The evidence</td></tr></table>, or is-fail, is-unknown */
+table.rules td:first-child{position:relative;width:44%;padding-left:28px}
+table.rules td:first-child::before{position:absolute;left:0;width:18px;font-weight:600;text-align:center}
+table.rules tr.is-pass td:first-child::before{content:"✓";color:var(--sh-ok)}
+table.rules tr.is-fail td:first-child::before{content:"✕";color:var(--sh-danger)}
+table.rules tr.is-unknown td:first-child::before{content:"?";color:var(--sh-dim)}
+table.rules td+td{color:var(--sh-muted)}
 
 /* Figures and diagrams (inline SVG). The figure is a surface; nodes sit on it. */
 figure{margin:24px 0 32px}

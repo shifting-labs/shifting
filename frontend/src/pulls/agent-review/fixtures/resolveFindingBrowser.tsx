@@ -40,6 +40,7 @@ export async function resolveFinding(projection: 'review' | 'changes'): Promise<
   let delayRead = false;
   let finishRead: (() => void) | null = null;
   const requests: Parameters<Bridge['resolveAgentReviewFinding']>[] = [];
+  const openedInSummary: string[] = [];
   const completions: Array<(failure?: Error) => void> = [];
   const originalBridge = window.bridge;
   const bridge = {
@@ -78,21 +79,31 @@ export async function resolveFinding(projection: 'review' | 'changes'): Promise<
         onReviewChange={updateReview} onNavigateToChanges={() => {}} focusFindingId={null} />
       : <DiffViewer files={[{ filename: finding.path, status: 'modified', additions: 1, deletions: 1,
         patch: '@@ -1,2 +1,2 @@\n context\n-old code\n+new code' }]}
-      agentReview={{ review, viewer: null, navigation: null, onReviewChange: updateReview, onOpenInReview: () => {} }} />;
+      agentReview={{ review, viewer: null, navigation: null, onReviewChange: updateReview, onOpenInReview: id => { openedInSummary.push(id); } }} />;
   }
   const { host, root, dispose } = createFixtureRoot();
   const card = () => {
     const value = fixtureElement<HTMLElement>(`[data-finding-id="${finding.id}"]`, host, 'The finding must render on the selected surface');
     return value;
   };
+  // Resolve is the card's footer button, and the composer's primary button once it is open: the footer is not drawn then.
   const button = (text: string) => textButton(text, card());
   const input = () => {
-    const value = fixtureElement<HTMLTextAreaElement>('textarea[aria-label="Resolution reason (optional)"]', card(), 'Resolve locally must open an in-app optional reason input');
+    const value = fixtureElement<HTMLTextAreaElement>('textarea[aria-label="Why it’s resolved"]', card(), 'Resolve must open an in-app optional reason input');
     return value;
   };
   const remember = () => {
-    const value = fixtureElement<HTMLInputElement>('.agr-remember input[type="checkbox"]', card(), 'Resolving a finding about a file must offer to remember the reason for it');
+    const value = fixtureElement<HTMLInputElement>('.sm-check input[type="checkbox"]', card(), 'Resolving a finding about a file must offer to remember the reason for it');
     return value;
+  };
+  // A resolved finding folds to one row that leads with why.
+  const resolved = () => card().querySelector('details')?.open === false && card().querySelector('.sm-chip.is-resolved')?.getAttribute('title') === 'Resolved by you';
+  const folded = () => card().querySelector('.fc__line1')?.textContent;
+  const reopen = async () => {
+    fixtureElement<HTMLElement>('summary.fc__head', card(), 'A resolved finding keeps its head').click(); await settle();
+    assert(card().querySelector('details')?.open === true && card().querySelector('.fc__reason')?.textContent?.includes(folded() ?? 'missing') === true,
+      'Opening a resolved finding must show why it was resolved above its comment');
+    button('Reopen').click(); await settle();
   };
   const write = async (text: string) => {
     changeInput(input(), text);
@@ -113,11 +124,20 @@ export async function resolveFinding(projection: 'review' | 'changes'): Promise<
   };
   try {
     flushSync(() => root.render(<Surface />));
-    // A running review opens on Activity; its findings are one tab away.
-    if (projection === 'review') { fixtureElement<HTMLButtonElement>('[role="tab"]', host, 'The review must offer its tabs').click(); await settle(); }
-    button('Resolve').click(); await settle();
+    assert(host.querySelector('.sm-panel') === null, 'A running review must show its findings without opening a panel over them');
+    if (projection === 'changes') {
+      // In Changes the way back to Summary and Post now are in the card's More menu.
+      fixtureElement<HTMLButtonElement>('[aria-label="More actions"]', card(), 'A finding in Changes must offer its More menu').click(); await settle();
+      const items = [...card().querySelectorAll<HTMLButtonElement>('.sm-menu [role="menuitem"]')];
+      assert(items.some(item => item.textContent === 'Post now') && !items.some(item => item.textContent === 'View in Changes'),
+        `The More menu in Changes must offer Post now and no second way into Changes: ${items.map(item => item.textContent).join(', ')}`);
+      textButton('Open in Summary', card(), 'A finding in Changes must lead back to its Summary card').click(); await settle();
+      assert(openedInSummary.join() === finding.id && card().querySelector('.sm-menu') === null, 'Open in Summary must ask for this finding and close the menu');
+    }
+    textButton('Resolve', card(), 'An open finding must offer Resolve, also when its comment is already posted').click(); await settle();
     assert(document.activeElement === input(), 'Opening resolution must focus its reason input');
-    assert(requests.length === 0 && !button('Resolve locally').disabled, 'Opening the input must not resolve; its reason is optional');
+    assert(requests.length === 0 && card().querySelector('footer.fc__foot') === null && !button('Resolve').disabled,
+      'Opening the input must not resolve; its reason is optional');
     await write('Cancel this reason');
     button('Cancel').click(); await settle();
     assert(card().querySelector('textarea') === null && requests.length === 0, 'Cancelling must leave the finding unchanged');
@@ -127,7 +147,7 @@ export async function resolveFinding(projection: 'review' | 'changes'): Promise<
     assert(card().querySelector('textarea') === null && requests.length === 0, 'Escape must cancel without saving');
     button('Resolve').click(); await settle();
     await write('  This case is already covered.  ');
-    button('Resolve locally').click(); await settle();
+    button('Resolve').click(); await settle();
     assert(Number(requests.length) === 1 && input().disabled && button('Cancel').disabled,
       'Pending resolution must retain its reason and disable editing/cancellation');
     assert(JSON.stringify(requests[0]) === JSON.stringify([saved.id, finding.id, finding.version, 'This case is already covered.', false]),
@@ -135,40 +155,40 @@ export async function resolveFinding(projection: 'review' | 'changes'): Promise<
     completions[0](new Error('The review changed; try again.')); await settle();
     assert(input().value.trim() === 'This case is already covered.' && !input().disabled
       && host.textContent?.includes('The review changed; try again.') === true, 'Failure must retain the reason and expose a retryable error');
-    button('Resolve locally').click(); await settle();
+    button('Resolve').click(); await settle();
     assert(Number(requests.length) === 2 && JSON.stringify(requests[1]) === JSON.stringify(requests[0]),
       'Only an explicit retry may resend the retained resolution');
     await startRefresh();
     completions[1](); await settle();
-    assert(card().querySelector('textarea') === null && card().textContent?.includes('Resolved locally by you') === true
-      && card().textContent?.includes('This case is already covered.') === true, 'Accepted resolution must show the saved reason and close the input');
+    assert(card().querySelector('textarea') === null && resolved() && folded() === 'This case is already covered.',
+      'Accepted resolution must fold the finding to its saved reason and close the input');
     assert(!host.textContent?.includes('The review changed; try again.'), 'Successful retry must clear its previous error');
     await finishRefresh();
-    assert(card().textContent?.includes('Resolved locally by you') === true,
-      'A delayed background refresh must not undo the saved resolution');
+    assert(resolved(), 'A delayed background refresh must not undo the saved resolution');
     await startRefresh();
-    button('Reopen').click(); await settle();
+    await reopen();
     await finishRefresh();
-    assert(!card().textContent?.includes('Resolved locally by you'), 'A delayed refresh must not undo reopening either');
+    assert(card().querySelector('.sm-chip.is-resolved') === null && card().querySelector('details')?.open === true, 'A delayed refresh must not undo reopening either');
     button('Resolve').click(); await settle();
-    assert(input().value === '' && !button('Resolve locally').disabled, 'A reopened finding must allow resolution with no reason');
-    button('Resolve locally').click(); await settle();
+    assert(input().value === '' && !button('Resolve').disabled, 'A reopened finding must allow resolution with no reason');
+    button('Resolve').click(); await settle();
     assert(requests[2]?.[3] === '', 'Empty optional reason must reach the local resolution API');
     await startRefresh();
     completions[2](); await finishRefresh();
-    assert(card().textContent?.includes('Resolved locally by you') === true, 'Resolution and an older refresh in the same batch must retain the resolution');
-    button('Reopen').click(); await settle();
+    assert(resolved() && folded() === 'Resolved by you.', 'Resolution and an older refresh in the same batch must retain the resolution');
+    await reopen();
     button('Resolve').click(); await settle();
-    assert(card().querySelector('.agr-remember')?.textContent === 'Remember for src/Example.java' && !remember().checked,
+    const rule = fixtureElement<HTMLElement>('.sm-check', card(), 'Resolving a finding about a file must offer to remember the reason');
+    assert(rule.textContent === 'Remember this as a rule' && rule.title.endsWith(` ${finding.path}`) && !remember().checked,
       'Remember must name the finding\'s file and start unchecked');
     remember().click(); await settle();
-    assert(remember().checked && button('Resolve locally').disabled, 'A reason to remember must be written first');
+    assert(remember().checked && button('Resolve').disabled, 'A reason to remember must be written first');
     await write('Generated parsers are never reviewed here.');
-    button('Resolve locally').click(); await settle();
+    button('Resolve').click(); await settle();
     assert(requests[3]?.[3] === 'Generated parsers are never reviewed here.' && requests[3]?.[4] === true,
       'Remember must reach the local resolution API with the reason');
     completions[3](); await settle();
-    assert(card().textContent?.includes('Resolved locally by you') === true, 'A remembered resolution must complete');
+    assert(resolved(), 'A remembered resolution must complete');
     // The bridge has only private read/resolve/reopen operations; any outgoing call fails this scenario.
   }
   finally { dispose(); Object.defineProperty(window, 'bridge', { configurable: true, value: originalBridge }); }

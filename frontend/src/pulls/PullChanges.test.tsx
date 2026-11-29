@@ -427,7 +427,9 @@ describe('DiffViewer', () => {
     ]) {
       expect(html).not.toContain('is-review-target');
       expect(html).not.toContain('This finding does not match');
-      expect(html).toContain('>Open in Summary</button>');
+      // The way back to Summary is in the card's More menu, which only a click draws.
+      expect(html).toContain('aria-label="More actions"');
+      expect(html).not.toContain('View in Changes');
     }
 
     // A local review still opens its matching historical snapshot, even after the finding became outdated.
@@ -472,7 +474,8 @@ describe('DiffViewer', () => {
     }} />);
     expect(html.indexOf('aria-label="Review findings on files outside this diff"')).toBeGreaterThan(html.indexOf('</table>'));
     expect(html.match(/data-finding-id=/g)).toHaveLength(1);
-    expect(html).toContain('Open in Summary');
+    expect(html).toContain('aria-label="More actions"');
+    expect(html).not.toContain('View in Changes');
   });
 
   it('retains threads for files outside the diff and excludes unrelated timeline events', () => {
@@ -746,11 +749,11 @@ describe('the same finding in Changes', () => {
 
   it('offers the same actions and the way back to Summary', () => {
     const html = changes(review);
-    expect(html).toContain('Ask reviewer');
+    expect(html).toContain('>Ask</button>');
     expect(html).toContain('>Resolve</button>');
-    expect(html).toContain('Add to my review');
-    expect(html).toContain('Post now');
-    expect(html).toContain('Open in Summary');
+    expect(html).toContain('>Add to review</button>');
+    // Post now and Open in Summary are in the More menu, which only a click draws.
+    expect(html).toContain('aria-label="More actions"');
     expect(html).not.toContain('View in Changes');
   });
 

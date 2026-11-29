@@ -53,7 +53,7 @@ describe('the Activity and Evidence tabs', () => {
     const html = panels(review, { ...actions, complete: true });
     expect(html.match(/<li class="is-done"/g)).toHaveLength(3);
     expect(html).toContain('<span>Scope <strong>Full review · master → d9a0c41</strong></span>');
-    expect(html).toContain('<span>Commits explained <strong>5 of 5</strong></span>');
+    expect(html).toContain('<span>Commits <strong>5</strong></span>');
     expect(html).toContain('<strong class="is-complete">Complete</strong>');
     expect(html).toContain('1 action · 1 turn');
     expect(html).toContain('Read PR #31198');

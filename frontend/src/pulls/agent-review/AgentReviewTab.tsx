@@ -11,12 +11,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { PanelsTopLeft } from 'lucide-react';
+import {
+  Check, ChevronDown, ChevronRight, ChevronUp, CircleAlert, CircleHelp, Clock, Eye, GitCommitHorizontal, MessageSquare, PanelLeft, Pause, Pencil, Play, RefreshCw, Search, Square, X,
+  type LucideIcon,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import AddRepoModal from '../../AddRepoModal';
 import { ConfirmDialog } from '../../ConfirmDialog';
+import { PendingApprovalCard } from '../../agents/AgentConversation';
 import type { ReviewCardFocus, ReviewRequestTarget } from '../../agents/InstructionCard';
+import { ProviderAvatar } from '../../agents/ProviderIcon';
 import {
   agentTaskReducer,
   createDraftSubmissionTracker,
@@ -53,13 +58,15 @@ import ReviewActivity, { type ReviewConversationPanel } from './ReviewActivity';
 import ReviewDetails from './ReviewDetails';
 import ReviewFindingCard from './ReviewFindingCard';
 import { PASSES, ReviewActivityPanel, ReviewEvidencePanel, useReviewActivity } from './ReviewRunPanels';
-import ReviewSummaryCard from './ReviewSummaryCard';
+import ReviewHead, { SeverityCounts, StateTile, type ReviewHeadAction, type ReviewHeadState, type ReviewPanel } from './ReviewHead';
 import ReviewStart from './ReviewStart';
-import { FindingsHead, shownRound } from './SummaryTimeline';
-import type { AgentReviewDto, ReviewFindingDto, ReviewRunDto } from './contracts';
+import ReviewThread from './ReviewThread';
+import { LocalNote, SEVERITIES, severityOf, Tile, type Severity, type TileTone } from './parts';
+import type { AgentReviewDto, ReviewFindingDto } from './contracts';
 import { findingLines } from './contracts';
-import { explanationRun, findingInResults, isExplanationRun, latestRun, newCommits, openFindings, provisional, reviewConversationEvents, reviewElapsed, reviewPasses, reviewProgress, reviewRecoveryRequired, reviewRequests, reviewRunning, reviewStatus, reviewWorktreeNotice, shortSha } from './model';
+import { askQueues, completeCoverage, findingInResults, isExplanationRun, latestRun, messagesFor, newCommits, openFindings, provisional, reviewConversationEvents, reviewElapsed, reviewPasses, reviewProgress, reviewRecoveryRequired, reviewRequests, reviewRunning, reviewStatus, reviewWorktreeNotice, shortSha } from './model';
 import { plural } from '@shifting/ui/displayText';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import { recordReviewAttentionAction, useFindingActions } from './useFindingActions';
 
 export type ReviewNavigationTarget = {
@@ -74,8 +81,19 @@ export type ReviewNavigationTarget = {
 
 type PendingAction = 'resume' | 'update' | 'refresh' | 'other';
 
-type ReviewTab = 'findings' | 'activity' | 'evidence';
-const REVIEW_TABS: Array<[ReviewTab, string]> = [['findings', 'Findings'], ['activity', 'Activity'], ['evidence', 'Evidence']];
+// The More menu offers the newest commits to review alone; an older one is reached from Changes.
+const MENU_COMMITS = 8;
+
+/** The pull request's brief, as the review column needs it. */
+export type SummaryBrief = {
+  /** The row that offers to write the brief until there is a pane for it; `start` asks for the taller row the two starts share. */
+  row: (start: boolean) => ReactNode;
+  /** Whether the brief's pane shares the area, so the review is one of two columns. */
+  beside: boolean;
+  /** Whether the brief has the whole area and the review is folded to a rail. */
+  folded: boolean;
+  onUnfold: () => void;
+};
 
 export default function AgentReviewTab({
   detail = null,
@@ -87,15 +105,15 @@ export default function AgentReviewTab({
   focusFindingId, focusReviewCard, onOpenReview,
   mode = 'cards',
   timeline = false,
-  explain = false,
   ownStream = true,
   onOpenWorkspace,
   onRepositoryWatched,
   localReview,
-  onSelectCommit,
   headSha,
   conversationPanel,
   composerContext,
+  brief,
+  pending,
 }: {
   detail?: PullRequestDetailDto | null;
   /** The workspace whose managed clone the review runs in; without one there is nothing to check out. */
@@ -113,13 +131,12 @@ export default function AgentReviewTab({
   conversationPanel?: ReviewConversationPanel;
   composerContext?: ReactNode;
   mode?: 'cards' | 'conversation';
-  /**
-   * Cards on a development task's Summary, below the developer's own What changed. The reviewer's explanation stays in
-   * its workspace, because the developer's summary already explains the change.
-   */
+  /** Cards on a development task's Summary, below the developer's own What changed: the page scrolls, not the review. */
   timeline?: boolean;
-  /** On a development task's Summary, shows the reviewer's explanation as What changed while the task has none of its own. */
-  explain?: boolean;
+  /** The pull request's brief, where the Summary has one. */
+  brief?: SummaryBrief;
+  /** The user's own comments waiting in their draft review on GitHub, folded to one row above the findings. */
+  pending?: { count: number; cards: ReactNode };
   /**
    * False for cards beside this review's conversation. Main keeps one stream per renderer and review,
    * so a second subscription would silently stop the conversation's; its reloads keep the shared review current.
@@ -128,7 +145,6 @@ export default function AgentReviewTab({
   onOpenWorkspace?: () => void;
   onRepositoryWatched?: () => void;
   localReview?: LocalReviewThreads;
-  onSelectCommit?: (sha: string, snapshot?: { headSha: string; baseSha: string }) => void;
 }) {
   useNoticeSource(mode === 'conversation' ? review?.task.id ?? null : null);
   const [watchRepositoryId, setWatchRepositoryId] = useState<number | null>(null);
@@ -169,12 +185,18 @@ export default function AgentReviewTab({
   const [reportRunId, setReportRunId] = useState<string | null>(null);
   // Findings by review round: 'last' follows the newest round, 'all' shows every round, otherwise a run id.
   const [round, setRound] = useState('last');
-  // Null follows the review round; follow-up discussion turns must not switch tabs.
-  const [pickedTab, setPickedTab] = useState<ReviewTab | null>(null);
+  // One panel at a time opens at the top of the review body; a link to something inside one opens it.
+  const [panel, setPanel] = useState<ReviewPanel | null>(null);
+  const [severity, setSeverity] = useState<Severity | null>(null);
+  const [outOpen, setOutOpen] = useState(false);
+  const [draftOpen, setDraftOpen] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [commitsWanted, setCommitsWanted] = useState(false);
+  const [askText, setAskText] = useState('');
   useEffect(() => {
     if (mode === 'cards' && !timeline && focusReviewCard?.target.kind === 'card') setReportRunId(focusReviewCard.target.runId);
-    if (focusReviewCard?.target.kind === 'card' && focusReviewCard.target.cardId.endsWith(':details')) setPickedTab('activity');
-    if (focusReviewCard?.target.kind === 'finding') { setRound('all'); setPickedTab('findings'); }
+    if (focusReviewCard?.target.kind === 'card') setPanel(focusReviewCard.target.cardId.endsWith(':details') ? 'activity' : 'ask');
+    if (focusReviewCard?.target.kind === 'finding') { setRound('all'); setSeverity(null); }
   }, [focusReviewCard, mode, timeline]);
   useReviewCardFocus(cardsRef, focusReviewCard, mode === 'cards' && review !== null
     && (focusReviewCard?.target.kind !== 'finding' || round === 'all'));
@@ -194,18 +216,20 @@ export default function AgentReviewTab({
   const currentRun = review === null ? null : latestRun(review);
   const worktreeNotice = review === null ? null : reviewWorktreeNotice(review);
   const run = review?.runs.find(item => item.id === reportRunId) ?? currentRun;
-  const currentExplanation = review === null ? null : explanationRun(review);
-  const summaryRun = reportRunId !== null && run?.summary != null && (!isExplanationRun(run) || run.state === 'ACCEPTED') ? run : currentExplanation ?? currentRun;
   const findings = review === null ? [] : openFindings(review);
   const withdrawn = review === null ? [] : review.findings.filter(finding => finding.state === 'WITHDRAWN' && findingInResults(review, finding));
   const rounds = review === null ? [] : review.runs.filter(item => !isExplanationRun(item));
-  const roundRun = shownRound(rounds, round);
+  const listed = [...findings, ...withdrawn];
+  // The newest round, unless its attempt ended without a result and found nothing: then the last review that did stays in view.
+  const lastRound = rounds.at(-1) ?? null;
+  const newestRound = lastRound !== null && lastRound.state !== 'RUNNING' && (lastRound.state !== 'ACCEPTED' || !completeCoverage(lastRound))
+    && !listed.some(finding => finding.runId === lastRound.id) ? rounds.findLast(item => listed.some(finding => finding.runId === item.id)) ?? lastRound : lastRound;
+  const roundRun = round === 'all' ? null : round === 'last' ? newestRound : rounds.find(item => item.id === round) ?? null;
   const inRound = (finding: ReviewFindingDto) => roundRun === null || finding.runId === roundRun.id;
 
   const now = useNow(running);
-  // A development task's Summary says whether it is shown; other pages read while the review runs.
-  const tab = pickedTab ?? (running && currentRun?.state === 'RUNNING' ? 'activity' : 'findings');
-  const activity = useReviewActivity(review, run, mode === 'cards' && tab === 'activity', running && (!timeline || ownStream));
+  // History is read only while Activity is open; a development task's Summary says whether it is shown.
+  const activity = useReviewActivity(review, run, mode === 'cards' && panel === 'activity', running && (!timeline || ownStream));
 
   // The catalog names the model each turn ran with; the transcript shows a name, never a raw slug.
   const laneId = review?.task.laneId ?? null;
@@ -460,6 +484,7 @@ export default function AgentReviewTab({
   }, [dispatchConversation, unloaded]);
 
   const activeTurnId = review?.activeTurn?.id ?? null;
+  const pendingApprovals = review?.pendingApprovals ?? 0;
   // A missed stream update must not leave a finished review offering Steer and Run next forever.
   useEffect(() => {
     if (reviewId === null || !reviewOpen || (!running && !recovery) || busy || (mode === 'cards' && !ownStream)) return;
@@ -475,7 +500,8 @@ export default function AgentReviewTab({
   }, [activeTurnId, busy, mode, ownStream, recovery, refresh, reviewId, reviewOpen, running]);
 
   useEffect(() => {
-    if (reviewId === null || taskId === null || activeTurnId === null || mode !== 'conversation') {
+    // The cards answer a waiting reviewer in place, so they read its question too.
+    if (reviewId === null || taskId === null || activeTurnId === null || (mode !== 'conversation' && pendingApprovals === 0)) {
       setApprovals([]);
       return;
     }
@@ -484,18 +510,19 @@ export default function AgentReviewTab({
       .then(pending => { if (live) setApprovals(pending); })
       .catch(() => { if (live) setApprovals([]); });
     return () => { live = false; };
-  }, [reviewId, taskId, activeTurnId, conversation.lastSequence, mode]);
+  }, [reviewId, taskId, activeTurnId, conversation.lastSequence, mode, pendingApprovals]);
 
   useEffect(() => {
     if (focusFindingId === null) return;
     setRound('all');
-    setPickedTab('findings');
+    setSeverity(null);
     const frame = requestAnimationFrame(() => scrollToFinding(focusFindingId));
     return () => cancelAnimationFrame(frame);
   }, [focusFindingId]);
 
-  // Start review offers the pull request's commits, so the first run can cover only some of them.
-  const startRepo = review === null ? detail?.repo : review.runs.length === 0 && review.number !== null && !review.sourceTaskId && !review.replay ? review.repo : undefined;
+  // Start review offers the pull request's commits, so the first run can cover only some of them; a later round reads them when its menu opens.
+  const pullRepo = review === null ? detail?.repo : review.number !== null && !review.sourceTaskId && !review.replay ? review.repo : undefined;
+  const startRepo = review === null || review.runs.length === 0 || commitsWanted ? pullRepo : undefined;
   const startNumber = review === null ? detail?.number : review.number ?? undefined;
   const [startCommits, setStartCommits] = useState<DiffCommitDto[]>([]);
   const [commitRange, setCommitRange] = useState<CommitRange>(null);
@@ -508,7 +535,7 @@ export default function AgentReviewTab({
     return () => { live = false; };
   }, [startRepo, startNumber]);
   const chosenCommits = commitRange === null ? undefined : startCommits.slice(commitRange.start, commitRange.end + 1).map(commit => commit.sha);
-  const commitPicker = startRepo !== undefined && <CommitPicker commits={startCommits} range={commitRange} onChange={setCommitRange} />;
+  const commitPicker = startRepo !== undefined && (review === null || review.runs.length === 0) && <CommitPicker commits={startCommits} range={commitRange} onChange={setCommitRange} />;
 
   const navigate = useCallback((finding: ReviewFindingDto) => {
     // A finding about the whole pull request has no lines to show in Changes.
@@ -536,23 +563,20 @@ export default function AgentReviewTab({
     const repository = detail?.repo ?? review?.repo;
     return (
       <>
-        <div className="agr-empty">
-          <div className="agr-empty__title">Agent review needs a watched repository</div>
-          <p>
-            Watch {repository ?? 'this repository'} to start a private review. Shifting uses that workspace&apos;s managed
-            worktree, and the review is available here or from the workspace.
-          </p>
-          {repository && <div className="agr-empty__actions">
-            <button type="button" className="agr-action is-primary" disabled={busy} onClick={() => { void run_(async () => {
+        <div className="sm-center">
+          <div className="sm-unwatched">
+            <Tile tone="neutral" size="lg"><Eye size={15} strokeWidth={1.5} aria-hidden="true" /></Tile>
+            <span>Watch {repository ?? 'this repository'} to write briefs and run reviews here.</span>
+            {repository && <button type="button" className="sm-btn is-lg" disabled={busy} onClick={() => { void run_(async () => {
               const repositories = await window.bridge.searchRepositories(repository, 30);
               const match = repositories.find(candidate => candidate.fullName.toLowerCase() === repository.toLowerCase());
               if (!match) throw new Error(`Could not find ${repository}. Check your access and try again.`);
               setWatchRepositoryId(match.id);
             }); }}>
               {busy ? 'Loading repository…' : 'Watch repository'}
-            </button>
-          </div>}
-          {error !== null && <div className="agr-error" role="alert">{error}</div>}
+            </button>}
+            {error !== null && <div className="sm-error" role="alert">{error}</div>}
+          </div>
         </div>
         {watchRepositoryId !== null && <AddRepoModal
           initialRepositoryId={watchRepositoryId}
@@ -567,17 +591,11 @@ export default function AgentReviewTab({
   if (review === null) {
     if (detail === null) return null;
     const commits = detail.recentActivity.filter(activity => activity.eventType === 'committed').length;
-    return (
-      <ReviewCommentIndex className="agr-summary">
-      <LocalComments localReview={localReview} />
-      <ReviewStart key={`${workspaceId}:${detail.repo}:${detail.number}`} workspaceId={workspaceId} detail={detail}
-        commits={chosenCommits} commitPicker={commitPicker} onReviewChange={onReviewChange}
-        scope={chosenCommits !== undefined ? `${chosenCommits.length} of ${plural(startCommits.length, 'commit')}` : <>
-          {detail.changedFiles} {detail.changedFiles === 1 ? 'file' : 'files'}
-          {commits > 0 ? `, ${commits} ${commits === 1 ? 'commit' : 'commits'}` : ''}
-        </>} />
-      </ReviewCommentIndex>
-    );
+    const start = <ReviewStart key={`${workspaceId}:${detail.repo}:${detail.number}`} workspaceId={workspaceId} detail={detail}
+      commits={chosenCommits} commitPicker={commitPicker} onReviewChange={onReviewChange}
+      scope={chosenCommits !== undefined ? `${chosenCommits.length} of ${plural(startCommits.length, 'commit')}`
+        : `${plural(detail.changedFiles, 'file')}${commits > 0 ? `, ${plural(commits, 'commit')}` : ''}`} />;
+    return <ReviewStartFrame brief={brief} after={<LocalComments localReview={localReview} />}>{start}</ReviewStartFrame>;
   }
 
   const applyReview = (read: () => Promise<AgentReviewDto>, action: 'prompt' | 'update', pending?: PendingAction) => run_(async () => {
@@ -647,14 +665,6 @@ export default function AgentReviewTab({
     }
   });
 
-  const retained = review.findings.filter(finding => !findingInResults(review, finding));
-  const retainedFindings = retained.length === 0 ? undefined : <details>
-    <summary>Other recorded findings · {retained.length}</summary>
-    <p>These findings are retained outside the selected result. Unfinished findings remain provisional; supported findings from a completed review can be published explicitly.</p>
-    {retained.map(finding => <ReviewFindingCard key={finding.id} review={review} finding={finding}
-      viewerLogin={viewer?.login ?? ''} viewerAvatarUrl={viewer?.avatarUrl ?? null} projection="review"
-      actions={{ ...actions, onNavigate: undefined }} busy={busy || recovery || findingActions.busy} defaultOpen={false} />)}
-  </details>;
   const failedReviewNotice = status?.status === 'failed' ? <div className="agr-banner is-danger">
     <span className="agr-banner__chip">Could not finish</span>
     <div className="agr-banner__text">
@@ -666,7 +676,7 @@ export default function AgentReviewTab({
       onClick={() => { void resume(); }}>Resume review</button>
     {onOpenWorkspace !== undefined && <button type="button" className="agr-action is-quiet" onClick={onOpenWorkspace}>See what happened</button>}
   </div> : null;
-  const notices = <>
+  const conversationNotices = <>
     {error !== null && <div className="agr-error" role="alert">{error}</div>}
     {updateNotice?.reviewId === review.id && updateNotice.runId === currentRun?.id && (status?.status === 'ready' || status?.status === 'nofindings') && (
       <div className="agr-banner is-neutral" role="status">
@@ -686,207 +696,166 @@ export default function AgentReviewTab({
       </div>
     )}
   </>;
+  const askWhole = () => run_(async () => {
+    const body = askText.trim();
+    if (body === '') return;
+    // A retry keeps the question's key, so a lost answer cannot ask twice. The whole review has no revisions: 1 fills the field.
+    const identity = `review:${body}`;
+    const idempotencyKey = askKeys.current.get(identity) ?? `review-ask:${crypto.randomUUID()}`;
+    askKeys.current.set(identity, idempotencyKey);
+    onReviewChange(await window.bridge.askAgentReview(review.id, null, 1, body, idempotencyKey));
+    askKeys.current.delete(identity);
+    setAskText('');
+    recordReviewAttentionAction(review, 'prompt');
+  });
+
+  const cardBusy = busy || recovery || findingActions.busy;
+  const card = (finding: ReviewFindingDto, quiet = false) => <ReviewFindingCard review={review} finding={finding}
+    viewerLogin={viewer?.login ?? ''} viewerAvatarUrl={viewer?.avatarUrl ?? null}
+    actions={quiet ? { ...actions, onNavigate: undefined } : actions} busy={cardBusy} defaultOpen={quiet ? false : undefined} />;
+  const retained = review.findings.filter(finding => !findingInResults(review, finding));
   const elapsed = reviewElapsed(review, now);
   const progress = reviewProgress(review);
-  const finished = status !== null && elapsed !== null && (status.status === 'ready' || status.status === 'nofindings' || status.status === 'newcommits');
   const pass = run === null ? -1 : reviewPasses(run).indexOf('active');
-  const behind = headSha !== undefined && currentRun !== null && headSha !== currentRun.headSha;
-  const counts: Record<ReviewTab, number> = {
-    findings: findings.filter(finding => finding.state === 'OPEN').length,
-    activity: activity.actions.length,
-    evidence: run?.evidence.length ?? 0,
+  const passes = pass < 0 ? '' : `pass ${pass + 1} of ${PASSES.length}`;
+  const behind = (headSha !== undefined && currentRun !== null && headSha !== currentRun.headSha) || newCommits(review);
+  const blocked = busy || recovery || localRun;
+  const finishedAt = currentRun?.endedAt == null ? '' : new Date(currentRun.endedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const tip = status === null ? '' : [`${status.label} · ${status.detail}`, ...progress === null ? [] : [progress.phase, ...progress.facts]].join('\n');
+  const kind = status?.status ?? 'ended';
+  const headState: ReviewHeadState = kind === 'running' || kind === 'queued'
+    ? { tone: 'info', icon: null, label: status?.label ?? 'Reviewing', sub: kind === 'queued' ? status?.detail ?? '' : passes || elapsed || '', title: tip }
+    : kind === 'approval' ? { tone: 'warn', icon: CircleHelp, label: 'Waiting for you', sub: '', title: tip }
+      : kind === 'stopped' ? { tone: 'neutral', icon: Pause, label: 'Stopped', sub: passes === '' ? '' : `at ${passes}`, title: tip }
+        : kind === 'failed' ? { tone: 'bad', icon: CircleAlert, label: 'Review failed', sub: '', title: tip }
+          : kind === 'recovery' ? { tone: 'bad', icon: CircleAlert, label: 'Recovery required', sub: '', title: tip }
+            : kind === 'prepared' ? { tone: 'neutral', icon: Search, label: 'Not started', sub: 'working copy ready', title: tip }
+              : kind === 'waiting' ? { tone: 'neutral', icon: Clock, label: 'Waiting for developer', sub: '', title: tip }
+                : kind === 'ended' ? { tone: 'neutral', icon: Check, label: 'Ended', sub: finishedAt, title: tip }
+                  : behind ? { tone: 'info', icon: GitCommitHorizontal, label: 'New commits', sub: finishedAt === '' ? '' : `since ${finishedAt}`,
+                    title: `Reviewed ${shortSha(currentRun?.headSha ?? '')}. ${review.number === null ? 'The working copy' : 'The pull request'} is now at ${shortSha(headSha ?? review.observedHeadSha ?? '')}.` }
+                    : { tone: 'ok', icon: Check, label: 'Reviewed', sub: finishedAt, title: tip };
+  const again = () => { void (chosenCommits === undefined || startNumber === undefined ? update() : reviewChosen(chosenCommits, startNumber)); };
+  const primary: ReviewHeadAction | null = review.state !== 'OPEN' || kind === 'waiting' ? null
+    : kind === 'recovery' ? { label: busy ? 'Checking…' : 'Recover runtime', icon: RefreshCw, disabled: busy, onClick: requestRuntimeRecovery }
+      : running ? { label: 'Stop', icon: Square, title: 'Stop the review. Findings so far stay.', disabled: busy, onClick: () => { void stop(); } }
+        // A resume shows as Reviewing at once; until the reviewer answers, its button says so instead of offering another start.
+        : resuming ? { label: 'Starting…', icon: Play, disabled: true, busy: true, onClick: () => {} }
+          : kind === 'stopped' ? { label: 'Resume', icon: Play, title: localRunReason ?? 'Goes on from the saved state', disabled: blocked, onClick: () => { void resume(); } }
+            : kind === 'failed' ? { label: 'Try again', icon: RefreshCw, title: localRunReason ?? 'Starts another review attempt with your saved context',
+              disabled: blocked, onClick: () => { void resume(); } }
+              : { label: pendingAction === 'update' ? 'Checking…' : review.runs.length === 0 ? 'Start review' : behind ? 'Review latest' : 'Review again',
+                icon: review.runs.length === 0 ? Play : RefreshCw, title: localRunReason ?? (behind ? 'Review the new commits as a new round' : 'Review the latest changes'),
+                disabled: blocked, busy: pendingAction === 'update', onClick: again };
+  const chooseCommit = review.state === 'OPEN' && pullRepo !== undefined && startNumber !== undefined && kind !== 'waiting';
+  const endLabel = review.runs.length === 0 && review.sourceTaskId == null ? 'Remove worktree' : 'End review';
+  const menu = !chooseCommit && onOpenWorkspace === undefined && (review.state !== 'OPEN' || running) ? null : (closeMenu: () => void) => <>
+    {chooseCommit && <>
+      <span className="sm-label">Review a commit</span>
+      {startCommits.length === 0 && <span className="sm-menu__i sm-dim">Reading commits…</span>}
+      {[...startCommits].reverse().slice(0, MENU_COMMITS).map(commit => <button key={commit.sha} type="button" role="menuitem" className="sm-menu__i" disabled={blocked || running}
+        title={localRunReason ?? (running ? 'Wait for the current agent work to finish' : commit.message ?? undefined)}
+        onClick={() => { closeMenu(); if (startNumber !== undefined) void reviewChosen([commit.sha], startNumber); }}>
+        <span className="sm-mono sm-dim">{shortSha(commit.sha)}</span><span className="sm-ell">{(commit.message ?? '').split('\n')[0]}</span>
+        <span className="sm-menu__meta">{relativeTime(commit.authoredAt)}</span>
+      </button>)}
+      <div className="sm-menu__sep" />
+    </>}
+    {review.state === 'OPEN' && (kind === 'failed' || kind === 'stopped') && <button type="button" role="menuitem" className="sm-menu__i" disabled={blocked}
+      title={localRunReason ?? 'Leaves this attempt and reviews the latest changes again'} onClick={() => { closeMenu(); again(); }}>
+      <RefreshCw size={14} strokeWidth={1.5} aria-hidden="true" />Review again</button>}
+    {onOpenWorkspace !== undefined && <button type="button" role="menuitem" className="sm-menu__i" onClick={() => { closeMenu(); onOpenWorkspace(); }}>
+      <MessageSquare size={14} strokeWidth={1.5} aria-hidden="true" />Reviewer’s conversation</button>}
+    {review.state === 'OPEN' && !running && <button type="button" role="menuitem" className="sm-menu__i is-danger" disabled={blocked}
+      title={localRunReason ?? 'Completes the task and cleans the worktree; the findings and discussion stay'} onClick={() => { closeMenu(); setEnding(true); }}>
+      <X size={14} strokeWidth={1.5} aria-hidden="true" />{endLabel}</button>}
+  </>;
+
+  const shown = (finding: ReviewFindingDto) => inRound(finding) && (severity === null || severityOf(finding.severity) === severity);
+  const counts = Object.fromEntries(SEVERITIES.map(each => [each,
+    findings.filter(finding => finding.state === 'OPEN' && inRound(finding) && severityOf(finding.severity) === each).length])) as Record<Severity, number>;
+  const open = findings.filter(finding => finding.state === 'OPEN' && shown(finding));
+  const settled = findings.filter(finding => finding.state === 'RESOLVED' && shown(finding));
+  // All rounds groups the findings under the round that found them, newest first; one round shows them flat, the resolved ones after.
+  const groups: Array<{ key: string; label: string; sha: string; meta: string; items: ReviewFindingDto[] }> = (roundRun === null && rounds.length > 1
+    ? [...[...rounds].reverse().map(item => ({ key: item.id, label: `Round ${rounds.indexOf(item) + 1}`, sha: shortSha(item.headSha), meta: relativeTime(item.endedAt ?? item.createdAt),
+      items: [...open, ...settled].filter(finding => finding.runId === item.id) })),
+    { key: 'other', label: 'Other', sha: '', meta: '', items: [...open, ...settled].filter(finding => !rounds.some(item => item.id === finding.runId)) }]
+    : [{ key: 'open', label: '', sha: '', meta: '', items: open }, { key: 'resolved', label: `Resolved · ${settled.length}`, sha: '', meta: '', items: settled }])
+    .filter(group => group.items.length > 0);
+  const out = { withdrawn: withdrawn.filter(shown), left: retained.filter(finding => severity === null || severityOf(finding.severity) === severity) };
+  const outLabel = [out.withdrawn.length > 0 ? `${out.withdrawn.length} withdrawn` : '', out.left.length > 0 ? `${out.left.length} left out` : ''].filter(Boolean).join(' · ');
+  // Every card stays mounted under one parent, so a question being written survives a change of round, severity or grouping.
+  const placed = new Set<string>();
+  const place = (finding: ReviewFindingDto, hidden = false) => {
+    placed.add(finding.id);
+    return <div key={finding.id} hidden={hidden}>{card(finding, !findingInResults(review, finding))}</div>;
   };
-  const listed = [...findings, ...withdrawn];
-  // All rounds groups the findings under the round that found them, newest first.
-  const groups: Array<{ round: ReviewRunDto | null; items: ReviewFindingDto[] }> = roundRun === null && rounds.length > 1
-    ? [...[...rounds].reverse().map(item => ({ round: item, items: listed.filter(finding => finding.runId === item.id) })),
-      { round: null, items: listed.filter(finding => !rounds.some(item => item.id === finding.runId)) }]
-    : [{ round: null, items: listed }];
-  // An evidence link opens its reference, which may sit in a tab that is not shown.
+  const cards = [
+    ...groups.flatMap(group => [
+      ...group.label === '' ? [] : [<div key={`group:${group.key}`} className="sm-group"><span className="sm-label">{group.label}</span>
+        {group.sha !== '' && <span className="sm-mono sm-dim">{group.sha}</span>}{group.meta !== '' && <span className="sm-dim sm-small">{group.meta}</span>}</div>],
+      ...group.items.map(finding => place(finding)),
+    ]),
+    ...running && currentRun?.state === 'RUNNING' ? [<div key="working" className="sm-rows"><div className="sm-row" role="status">
+      <Tile tone="info" size="sm"><span className="agr-spinner" aria-hidden="true" /></Tile>
+      <span className="sm-muted sm-ell sm-gap" style={{ fontSize: 12.5 }}>{progress?.phase ?? status?.detail ?? 'Reviewing'}</span>
+      <span className="sm-skel" style={{ width: 80 }} />
+    </div></div>] : [],
+    ...outLabel === '' ? [] : [
+      <button key="out" type="button" className={`sm-fold${findings.length === 0 ? ' is-centered' : ''}`} aria-expanded={outOpen}
+        title="Findings the reviewer withdrew, or left out of the result" onClick={() => setOutOpen(value => !value)}>
+        {outOpen ? <ChevronDown size={12} strokeWidth={1.5} aria-hidden="true" /> : <ChevronRight size={12} strokeWidth={1.5} aria-hidden="true" />}{outLabel}
+      </button>,
+      ...out.withdrawn.map(finding => place(finding, !outOpen)),
+      ...out.left.length === 0 ? [] : [<p key="left" className="sm-muted sm-small" hidden={!outOpen}>
+        Left out of the result. Unfinished findings stay provisional; a supported one from a finished review can still be posted.</p>],
+      ...out.left.map(finding => place(finding, !outOpen)),
+    ],
+  ];
+  cards.push(...review.findings.filter(finding => !placed.has(finding.id)).map(finding => place(finding, true)));
+  const provisionalCount = running && provisional(review) && currentRun !== null ? findings.filter(finding => finding.runId === currentRun.id && finding.state === 'OPEN').length : 0;
+  const coverage = run?.coverage ?? null;
+  const warnings = [...new Set(coverage?.warnings ?? [])];
+  const covered = run !== null && completeCoverage(run);
+  const activityNote = run === null || run.state === 'RUNNING' ? null
+    : [covered ? '' : 'coverage incomplete', warnings.length > 0 ? plural(warnings.length, 'warning') : ''].filter(Boolean).join(', ') || null;
+  const askMessages = messagesFor(review, null);
+  // The whole review has one thread, so a link to a question asked in any round lands on it.
+  const linked = focusReviewCard?.target.kind === 'card' && focusReviewCard.target.cardId.endsWith(':ask') ? focusReviewCard.target.cardId : null;
+  const askCard = linked ?? (currentRun === null ? undefined : `${currentRun.id}:ask`);
+  const canAsk = review.state === 'OPEN' && currentRun !== null && !recovery;
+  const togglePanel = (next: ReviewPanel) => setPanel(current => current === next ? null : next);
+  const closePanel = <button type="button" className="sm-ib" aria-label="Close" onClick={() => setPanel(null)}><X size={14} strokeWidth={1.5} aria-hidden="true" /></button>;
+  // An evidence link opens its reference, which is drawn only while the Evidence panel is open.
   const followLink = (event: MouseEvent) => {
     const link = event.target instanceof Element ? event.target.closest('a.agr-context__link') : null;
-    const target = link === null ? null : document.getElementById(decodeURIComponent(link.getAttribute('href')?.slice(1) ?? ''));
-    const panel = target?.closest<HTMLElement>('[data-review-tab]');
-    if (panel != null && panel.hidden) flushSync(() => setPickedTab(panel.dataset.reviewTab as ReviewTab));
+    if (link !== null && document.getElementById(decodeURIComponent(link.getAttribute('href')?.slice(1) ?? '')) === null) flushSync(() => setPanel('evidence'));
   };
-  return (
-    <div className={`agr-pane${timeline ? ' is-timeline' : ''}`}>
-      {mode === 'conversation' && <>{notices}{failedReviewNotice}</>}
-      {mode === 'cards' ? (
-        <ReviewCommentIndex className="agr-summary" ref={cardsRef} enabled={!timeline}>
-          {run !== null && reportRunId !== null && (run.id !== currentRun?.id || summaryRun?.id !== currentExplanation?.id) && <div className="agr-banner is-neutral">
-            <span>{run.id === currentRun?.id ? 'Earlier explanation' : isExplanationRun(run) ? 'Saved explanation' : 'Earlier review'} · head {shortSha(run.headSha)}</span>
-            <button type="button" className="agr-action" onClick={() => setReportRunId(null)}>Show latest review</button>
-          </div>}
-          {(!timeline || explain) && <ReviewSummaryCard
-            review={review}
-            run={summaryRun}
-            onSelectCommit={onSelectCommit}
-            findings={findings}
-            viewerLogin={viewer?.login ?? ''}
-            viewerAvatarUrl={viewer?.avatarUrl ?? null}
-            busy={busy || recovery}
-            onRefresh={summaryRun !== null && summaryRun.id === currentExplanation?.id ? () => run_(async () => {
-              onReviewChange(await window.bridge.refreshAgentReviewExplanation(review.id, summaryRun.id, summaryRun.summary?.revision ?? 1));
-              setReportRunId(null);
-              recordReviewAttentionAction(review, 'prompt');
-            }, 'refresh', true) : undefined}
-            refreshDisabledReason={review.state === 'CLOSED' ? 'This review has ended' : recovery ? 'Recover the agent runtime first'
-              : localRunReason ?? (running ? 'Wait for the current agent work to finish' : undefined)}
-            onAsk={(text, revision, cardId) => run_(async () => {
-              // A retry keeps the question's key, so an answer lost on the way back cannot ask the reviewer twice.
-              const identity = `${cardId}:${revision}:${text}`;
-              const idempotencyKey = askKeys.current.get(identity) ?? `review-ask:${crypto.randomUUID()}`;
-              askKeys.current.set(identity, idempotencyKey);
-              onReviewChange(await window.bridge.askAgentReview(review.id, null, revision, text, idempotencyKey, cardId));
-              askKeys.current.delete(identity);
-              recordReviewAttentionAction(review, 'prompt');
-            }, 'other', true)}
-            focus={focusReviewCard}
-            onSelectFinding={finding => {
-              setRound('all');
-              setPickedTab('findings');
-              requestAnimationFrame(() => scrollToFinding(finding.id));
-            }} />}
-
-          <section className="agr-review" aria-label="Agent review" onClickCapture={followLink}>
-            <header className="agr-review__head">
-              <h2>Agent review</h2>
-              {status !== null && <span className={`pull-detail__review-chip is-${finished ? 'ready' : status.tone}`}
-                title={[`${status.label} · ${status.detail}`, ...progress === null ? [] : [progress.phase, ...progress.facts]].join('\n')}>
-                {status.busy && <span className="agr-spinner" aria-hidden="true" />}
-                {finished ? elapsed.charAt(0).toUpperCase() + elapsed.slice(1)
-                  : status.label === 'Reviewing' && pass >= 0 ? `Running · ${PASSES[pass][0]}` : status.chip ?? status.label}
-              </span>}
-              <span className="agr-review__note">Local · never posted</span>
-              {run?.worktreeTreeSha != null && <span className="agr-review__note">Includes uncommitted changes</span>}
-              <span className="agr-spacer" />
-              {running && (
-                <button type="button" className="agr-action" disabled={busy}
-                  onClick={() => { void stop(); }}>Stop</button>
-              )}
-              {!running && review.state === 'OPEN' && (status?.status === 'stopped' || status?.status === 'failed') && (
-                <button type="button" className="agr-action" disabled={busy || recovery || localRun} title={localRunReason}
-                  onClick={() => { void resume(); }}>
-                  {resuming ? 'Starting…' : status.status === 'failed' ? 'Resume review' : 'Resume'}
-                </button>
-              )}
-              {!running && review.state === 'OPEN' && status?.status !== 'waiting' && <>
-                {commitPicker}
-                <button type="button" className="agr-action" disabled={busy || recovery || localRun} aria-busy={pendingAction === 'update'}
-                  title={localRunReason ?? 'Review the latest changes'}
-                  onClick={() => { void (chosenCommits === undefined || startNumber === undefined ? update() : reviewChosen(chosenCommits, startNumber)); }}>
-                  {pendingAction === 'update' ? 'Checking…' : review.runs.length === 0 ? 'Start review' : 'Review again'}</button>
-              </>}
-              {!running && review.state === 'OPEN' && (
-                <button type="button" className="agr-action is-quiet" disabled={busy || recovery || localRun}
-                  title={localRunReason ?? 'Completes the task and cleans the worktree; the summary, findings and discussion stay'}
-                  onClick={() => { void applyReview(() => window.bridge.endAgentReview(review.id), 'update'); }}>
-                  {review.runs.length === 0 && review.sourceTaskId == null ? 'Remove worktree' : 'End review'}</button>
-              )}
-              {onOpenWorkspace !== undefined && (
-                <button type="button" className="agr-review__icon" aria-label="View in workspace" title="View in workspace" onClick={onOpenWorkspace}>
-                  <PanelsTopLeft size={16} aria-hidden="true" />
-                </button>
-              )}
-            </header>
-            {notices}
-            {(newCommits(review) || behind || worktreeNotice !== null) && (
-              <div className="agr-review__behind">
-                <span>{worktreeNotice !== null ? <><strong>{worktreeNotice.label}</strong> · {worktreeNotice.message}</> : <>New commits since this review — reviewed <strong>{shortSha(currentRun?.headSha ?? '')}</strong>,
-                  {' '}head is <strong>{shortSha(behind ? headSha : review.observedHeadSha ?? '')}</strong>.</>}</span>
-                <button type="button" className="agr-link" disabled={busy || running || recovery || localRun} title={localRunReason} aria-busy={pendingAction === 'update'}
-                  onClick={() => { void update(); }}>{pendingAction === 'update' ? 'Checking…' : 'Review latest'}</button>
-              </div>
-            )}
-            {waiting && (
-              <div className="agr-banner is-warn">
-                <span className="agr-banner__chip">Approval needed</span>
-                <div className="agr-banner__text">
-                  The agent is waiting for your answer before it can continue. Open its workspace conversation to respond.
-                </div>
-                {onOpenWorkspace !== undefined && <button type="button" className="agr-action" onClick={onOpenWorkspace}>View in workspace</button>}
-              </div>
-            )}
-            {failedReviewNotice}
-            {status?.status === 'stopped' && (
-              <div className="agr-banner is-neutral">
-                <span className="agr-banner__chip">Stopped</span>
-                <div className="agr-banner__text">
-                  You stopped the review. The discussion stays open; Resume continues from the saved state.
-                </div>
-              </div>
-            )}
-
-            <nav className="agr-review__tabs" role="tablist" aria-label="Agent review">
-              {REVIEW_TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setPickedTab(id)}>
-                {label}{counts[id] > 0 && <span>{counts[id]}</span>}
-              </button>)}
-            </nav>
-
-            <div role="tabpanel" aria-label="Findings" data-review-tab="findings" hidden={tab !== 'findings'}>
-              {(!timeline || listed.length > 0) && <FindingsHead rounds={rounds} round={round} onRound={setRound}
-                count={item => listed.filter(finding => item === null || finding.runId === item.id).length}
-                overall={`${counts.findings} open · ${findings.filter(finding => finding.state === 'RESOLVED').length} resolved`}>
-                {(['Critical', 'High', 'Medium', 'Low'] as const).map(severity => {
-                  const count = findings.filter(finding => finding.severity === severity).length;
-                  return count === 0 ? null : <span key={severity} className={`agr-severity is-${severity.toLowerCase()}`}>{count} {severity}</span>;
-                })}
-              </FindingsHead>}
-              {roundRun !== null && listed.length > 0 && !listed.some(inRound) && <p className="agr-card__empty">No findings in this round.</p>}
-              {findings.length === 0 && status?.status === 'nofindings' && (
-                <div className="agr-none">
-                  <div className="agr-none__title">{retained.length > 0 ? 'No selected findings' : 'No inline findings'}</div>
-                  <p>
-                    {retained.length > 0 ? 'No findings were selected for the main result. Other recorded findings remain in Review details. ' : ''}The agent recorded complete coverage of the review scope. Complete means the scope was
-                    reviewed, not that the pull request is guaranteed correct.
-                  </p>
-                </div>
-              )}
-              {findings.length === 0 && status?.status !== 'nofindings' && provisional(review) && running && (
-                <div className="agr-pending">
-                  <span className="agr-spinner" aria-hidden="true" />
-                  <span>Findings appear here as the agent confirms each one. They stay provisional until validation and complete coverage are accepted.</span>
-                </div>
-              )}
-              {groups.flatMap(group => [
-                ...group.round === null || group.items.length === 0 ? [] : [<div key={`round:${group.round.id}`} className="agr-round">
-                  <strong>Round {rounds.indexOf(group.round) + 1}</strong>
-                  <span>head {shortSha(group.round.headSha)} · {plural(group.items.length, 'finding')}</span>
-                </div>],
-                ...group.items.map(finding => <div key={finding.id} hidden={!inRound(finding)}>
-                  <ReviewFindingCard
-                    review={review}
-                    finding={finding}
-                    viewerLogin={viewer?.login ?? ''}
-                    viewerAvatarUrl={viewer?.avatarUrl ?? null}
-                    projection="review"
-                    actions={actions}
-                    busy={busy || recovery || findingActions.busy}
-                    defaultOpen={finding.state === 'OPEN'} />
-                </div>),
-              ])}
-            </div>
-
-            <div role="tabpanel" aria-label="Activity" data-review-tab="activity" hidden={tab !== 'activity'}>
-              {run === null ? <p className="agr-run__empty">The review has not started yet.</p>
-                : <ReviewActivityPanel review={review} run={run} now={now} activity={activity}
-                  warnings={(timeline || run.id !== summaryRun?.id || run.summary === null) && (run.coverage?.warnings.length ?? 0) > 0
-                    && <aside className="agr-banner is-warn agr-summary-card__warnings" aria-label="Verification warning">
-                      <strong className="agr-banner__chip">Verification warning</strong>
-                      <div className="agr-banner__text"><MarkdownBody body={[...new Set(run.coverage?.warnings)].map(warning => `- ${warning}`).join('\n')} repository={review.repo} /></div>
-                    </aside>}>
-                  <div data-review-card={timeline ? undefined : `${run.id}:details`}><ReviewDetails run={run} repository={review.repo} retainedFindings={retainedFindings} /></div>
-                </ReviewActivityPanel>}
-            </div>
-
-            <div role="tabpanel" aria-label="Evidence" data-review-tab="evidence" hidden={tab !== 'evidence'}>
-              {run === null ? <p className="agr-run__empty">The review has not started yet.</p> : <ReviewEvidencePanel review={review} run={run} />}
-            </div>
-          </section>
-          <LocalComments localReview={localReview} />
-        </ReviewCommentIndex>
-      ) : (
+  const notice = (tone: TileTone, Icon: LucideIcon, text: ReactNode, action?: ReactNode, role?: 'alert' | 'status') => <div className="sm-rows">
+    <div className="sm-row is-top" role={role}>
+      <Tile tone={tone}><Icon size={12} strokeWidth={1.75} aria-hidden="true" /></Tile>
+      <div className="sm-row__text">{text}</div>
+      {action}
+    </div>
+  </div>;
+  const notices = <>
+    {error !== null && notice('bad', CircleAlert, error, undefined, 'alert')}
+    {findingActions.error !== null && notice('bad', CircleAlert, findingActions.error, undefined, 'alert')}
+    {updateNotice?.reviewId === review.id && updateNotice.runId === currentRun?.id && (kind === 'ready' || kind === 'nofindings')
+      && notice('neutral', Check, updateNotice.reused ? 'The code and commit messages are unchanged. The previous review still applies.'
+        : 'Nothing new to review. The current changes are already covered by this review.', undefined, 'status')}
+    {recovery && notice('bad', CircleAlert, 'Provider shutdown could not be verified. New turns and worktree changes are blocked until recovery finishes.', undefined, 'status')}
+  </>;
+  const failedNotice = kind === 'failed' && notice('bad', CircleAlert, <>
+    <div>The reviewer could not finish</div>
+    <div className="sm-muted sm-small">{status?.detail} {provisional(review) ? 'Saved work from this attempt is provisional.' : 'The previous completed review is shown below.'}</div>
+    {onOpenWorkspace !== undefined && <button type="button" className="sm-tl" onClick={onOpenWorkspace}>See what happened</button>}
+  </>, <button type="button" className="sm-btn" disabled={blocked} title={localRunReason} onClick={() => { void resume(); }}>Try again</button>);
+  if (mode === 'conversation') {
+    return (
+      <div className="agr-pane">
+        {conversationNotices}{failedReviewNotice}
         <ReviewActivity
           key={review.id}
           conversationPanel={conversationPanel}
@@ -895,7 +864,7 @@ export default function AgentReviewTab({
           onOpenReview={onOpenReview}
           localReview={localReview === undefined ? undefined : { ...localReview, threads: localReview.threads.filter(thread => thread.taskId === review.task.id) }}
           findingCard={finding => <ReviewFindingCard review={review} finding={finding} viewerLogin={viewer?.login ?? ''} viewerAvatarUrl={viewer?.avatarUrl ?? null}
-            projection="review" actions={actions} busy={busy || recovery || findingActions.busy} />}
+            actions={actions} busy={busy || recovery || findingActions.busy} />}
           events={events}
           pendingMessage={conversation.pendingMessage}
           turns={turns}
@@ -942,7 +911,6 @@ export default function AgentReviewTab({
             if (turnId === undefined) return;
             void applyReview(() => window.bridge.steerAgentReviewQueued(review.id, queuedInputId, turnId), 'prompt');
           }} />
-      )}
       {recovery && recoveryConfirmation?.reviewId === review.id && (
         <ConfirmDialog
           title="Recover this review’s runtime?"
@@ -957,8 +925,155 @@ export default function AgentReviewTab({
           <p>Once cleanup is verified, use Resume to continue the same review. Nothing is resent automatically.</p>
         </ConfirmDialog>
       )}
-    </div>
+      </div>
+    );
+  }
+  const head = <ReviewHead state={headState} primary={primary} menu={menu} onMenuOpen={() => setCommitsWanted(true)}
+    rounds={rounds.map(item => ({ id: item.id, headSha: item.headSha, when: relativeTime(item.endedAt ?? item.createdAt), count: listed.filter(finding => finding.runId === item.id).length }))}
+    round={roundRun?.id ?? 'all'} onRound={setRound} total={listed.length} counts={counts} severity={severity} onSeverity={setSeverity} provisional={provisionalCount}
+    panel={panel} onPanel={togglePanel} activityNote={activityNote} evidence={run?.evidence.length ?? 0}
+    asked={askMessages.filter(message => message.author === 'USER').length} canAsk={canAsk} />;
+  return (
+    <>
+      {brief?.folded === true && <aside className="sm-rail is-left" aria-label="Review, folded">
+        <button type="button" className="sm-ib" aria-label="Show the review" title="Show the review" onClick={brief.onUnfold}><PanelLeft size={14} strokeWidth={1.5} aria-hidden="true" /></button>
+        <StateTile state={headState} />
+        <SeverityCounts counts={counts} selected={severity} onSelect={next => { setSeverity(next); brief.onUnfold(); }} />
+      </aside>}
+      <div className={`agr-pane sm-review sm-col${brief?.beside === true ? ' is-beside' : ''}${timeline ? ' is-timeline' : ''}`} hidden={brief?.folded === true}>
+        {head}
+        <ReviewCommentIndex className="agr-summary sm-cards" ref={cardsRef} enabled={!timeline}>
+          <div className="sm-inner" onClickCapture={followLink}>
+            {run !== null && reportRunId !== null && run.id !== currentRun?.id && notice('neutral', Clock, `Earlier review · head ${shortSha(run.headSha)}`,
+              <button type="button" className="sm-btn" onClick={() => setReportRunId(null)}>Show latest review</button>)}
+            {brief !== undefined && !brief.beside && <div className="sm-rows">{brief.row(false)}</div>}
+            {pending !== undefined && pending.count > 0 && <div className="sm-rows">
+              <div className="sm-row is-quiet" title="Comments you wrote that wait in your draft review on GitHub. Only you see them until you submit it.">
+                <Tile tone="neutral" size="sm"><Pencil size={10} strokeWidth={1.75} aria-hidden="true" /></Tile>
+                <span>My draft review</span><span className="sm-muted sm-small">{plural(pending.count, 'comment')}</span>
+                <span className="sm-gap" />
+                <button type="button" className="sm-ib" aria-expanded={draftOpen} aria-label={draftOpen ? 'Hide my draft comments' : 'Show my draft comments'}
+                  onClick={() => setDraftOpen(value => !value)}>{draftOpen ? <ChevronUp size={14} strokeWidth={1.5} aria-hidden="true" /> : <ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />}</button>
+              </div>
+              {draftOpen && <div className="sm-rows__more">{pending.cards}</div>}
+            </div>}
+            {notices}
+            {kind === 'prepared' && notice('neutral', Search, 'Your working copy is ready in Tears of time. Start review when you want an agent to review this pull request.')}
+            {worktreeNotice !== null && notice('neutral', GitCommitHorizontal, <><div>{worktreeNotice.label}</div><div className="sm-muted sm-small">{worktreeNotice.message}</div></>)}
+
+            {panel === 'ask' && <section className="sm-panel" aria-label="Ask the reviewer" data-review-card={askCard}>
+              <div className="sm-panel__head"><span className="sm-label">Ask the reviewer</span><span className="sm-dim sm-small">whole review</span><span className="sm-gap" />{closePanel}</div>
+              <div className="sm-panel__body">
+                <ReviewThread review={review} messages={askMessages} viewerLogin={viewer?.login ?? ''} viewerAvatarUrl={viewer?.avatarUrl ?? null} />
+                <textarea className="sm-input" rows={askMessages.length === 0 ? 3 : 1} value={askText} disabled={!canAsk} placeholder="Ask about the whole review"
+                  aria-label="Ask the reviewer about the whole review" onChange={event => setAskText(event.target.value)}
+                  onKeyDown={event => {
+                    if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
+                    event.preventDefault();
+                    // The key sends what the button would, and like the button not while another request is out.
+                    if (canAsk && !busy) void askWhole();
+                  }} />
+                <div className="sm-panel__foot">
+                  <button type="button" className="sm-btn" disabled={!canAsk || busy || askText.trim() === ''}
+                    title={review.state === 'CLOSED' ? 'This review has ended' : askQueues(review) ? 'The reviewer is busy. Your question queues.' : undefined}
+                    onClick={() => { void askWhole(); }}>{askQueues(review) ? 'Queue question' : 'Ask'}</button>
+                  <span className="sm-gap" />
+                  {onOpenWorkspace !== undefined && <button type="button" className="sm-tl is-quiet" onClick={onOpenWorkspace}>
+                    <MessageSquare size={12} strokeWidth={1.5} aria-hidden="true" />Reviewer’s conversation</button>}
+                </div>
+              </div>
+            </section>}
+
+            {panel === 'activity' && <section className="sm-panel" aria-label="Activity" data-review-card={run === null ? undefined : `${run.id}:details`}>
+              <div className="sm-panel__head"><span className="sm-label">Activity</span><span className="sm-gap" />{closePanel}</div>
+              <div className="sm-panel__body">
+                {run === null ? <p className="agr-run__empty">The review has not started yet.</p>
+                  : <ReviewActivityPanel review={review} run={run} now={now} activity={activity} warnings={<>
+                    {run.state !== 'RUNNING' && <div className="sm-coverage">
+                      <Tile tone={covered ? 'ok' : 'warn'} size="sm">{covered ? <Check size={10} strokeWidth={1.75} aria-hidden="true" /> : <CircleAlert size={10} strokeWidth={1.75} aria-hidden="true" />}</Tile>
+                      <span>{covered ? 'Coverage complete' : 'Coverage incomplete'}</span><span className="sm-muted sm-small">{plural(run.changedFiles, 'file')}</span>
+                    </div>}
+                    {warnings.map(warning => <div key={warning} className="sm-coverage" aria-label="Verification warning">
+                      <Tile tone="warn" size="sm"><CircleAlert size={10} strokeWidth={1.75} aria-hidden="true" /></Tile>
+                      <div className="sm-msg__body"><MarkdownBody body={warning} repository={review.repo} /></div>
+                    </div>)}
+                  </>}>
+                    <ReviewDetails run={run} repository={review.repo} />
+                  </ReviewActivityPanel>}
+              </div>
+            </section>}
+
+            {panel === 'evidence' && <section className="sm-panel" aria-label="Evidence">
+              <div className="sm-panel__head"><span className="sm-label">Evidence · {plural(run?.evidence.length ?? 0, 'reference')}</span><span className="sm-gap" />{closePanel}</div>
+              <div className="sm-panel__body">
+                {run === null ? <p className="agr-run__empty">The review has not started yet.</p> : <ReviewEvidencePanel review={review} run={run} />}
+              </div>
+            </section>}
+
+            {waiting && <section className="sm-panel is-asking" aria-label="The reviewer is waiting for your answer">
+              <div className="sm-panel__body">
+                {approvals.length === 0 ? <div className="sm-msg">
+                  <span className="sm-avatar is-agent"><ProviderAvatar id={review.task.laneId} size={20} /></span>
+                  <div className="sm-msg__body"><div className="sm-msg__who"><span>Reviewer asks</span></div>
+                    The reviewer is waiting for your answer before it can go on.</div>
+                </div> : approvals.map(approval => <PendingApprovalCard key={approval.approvalId} approval={approval}
+                  onDecide={(approvalId, decision, answers) => { void run_(async () => {
+                    await window.bridge.resolveAgentReviewApproval(review.id, approvalId, decision, answers);
+                    recordReviewAttentionAction(review, 'update');
+                    await refresh(review.id);
+                  }); }} />)}
+                {onOpenWorkspace !== undefined && <div className="sm-panel__foot">
+                  <button type="button" className="sm-btn" onClick={onOpenWorkspace}>Open the reviewer’s conversation</button>
+                </div>}
+              </div>
+            </section>}
+
+            {failedNotice}
+
+            {findings.length === 0 && kind === 'nofindings' && <>
+              <div className="sm-none">
+                <Tile tone="ok" size="lg"><Check size={15} strokeWidth={1.75} aria-hidden="true" /></Tile>
+                <span title="The reviewer recorded complete coverage of the review scope. Complete means the scope was reviewed, not that the pull request is guaranteed correct.">No findings</span>
+                {currentRun !== null && <span className="sm-muted sm-small">{plural(currentRun.changedFiles, 'file')}, round {Math.max(1, rounds.indexOf(currentRun) + 1)} · {shortSha(currentRun.headSha)}</span>}
+              </div>
+            </>}
+            {roundRun !== null && listed.length > 0 && !listed.some(inRound) && <p className="sm-muted sm-small">No findings in this round.</p>}
+
+            {cards}
+            <LocalComments localReview={localReview} />
+          </div>
+        </ReviewCommentIndex>
+      </div>
+      {ending && <ConfirmDialog title={review.runs.length === 0 && review.sourceTaskId == null ? 'Remove this worktree?' : 'End this review?'} confirmLabel={endLabel}
+        onConfirm={() => { setEnding(false); void applyReview(() => window.bridge.endAgentReview(review.id), 'update'); }} onCancel={() => setEnding(false)}>
+        <p>This completes the review task and cleans its worktree. The findings and the discussion stay.</p>
+      </ConfirmDialog>}
+      {recovery && recoveryConfirmation?.reviewId === review.id && (
+        <ConfirmDialog
+          title="Recover this review’s runtime?"
+          confirmLabel={busy ? 'Recovering…' : 'Recover runtime'}
+          busy={busy}
+          onConfirm={confirmRuntimeRecovery}
+          onCancel={() => setRecoveryConfirmation(null)}>
+          <p>Only this review’s agent runtime is affected. Its conversation, findings and worktree are kept.</p>
+          <p>{recoveryConfirmation.impact.activeTurnId === null
+            ? 'This checks and stops any remaining agent activity from the interrupted turn.'
+            : 'The current response will be interrupted and pending approvals declined.'}</p>
+          <p>Once cleanup is verified, use Resume to continue the same review. Nothing is resent automatically.</p>
+        </ConfirmDialog>
+      )}
+    </>
   );
+}
+
+/** Where a review that has not started offers to: a column beside the brief's page, or with the brief's own offer in the middle of the area. */
+export function ReviewStartFrame({ brief, after, children }: { brief: SummaryBrief | undefined; after?: ReactNode; children: ReactNode }) {
+  const local = <div className="sm-start__local"><LocalNote /></div>;
+  return brief?.beside === true ? <div className="agr-pane sm-review sm-col is-beside" hidden={brief.folded}>
+    <div className="sm-scroll"><div className="sm-inner"><div className="sm-rows">{children}</div>{local}{after}</div></div>
+  </div> : <div className="sm-center" hidden={brief?.folded}>
+    <div className="sm-start"><div className="sm-rows">{brief?.row(true)}{children}</div>{local}{after}</div>
+  </div>;
 }
 
 function scrollToFinding(findingId: string) {
@@ -975,10 +1090,7 @@ function scrollToFinding(findingId: string) {
 function LocalComments({ localReview }: { localReview: LocalReviewThreads | undefined }) {
   if (localReview === undefined || localReview.threads.length === 0) return null;
   return <section className="agr-local-comments" aria-label="Local review comments">
-    <div className="agr-findings__head">
-      <h2>Local review comments</h2>
-      <span className="agr-findings__count">{localReview.threads.length} private discussions</span>
-    </div>
+    <div className="sm-group"><span className="sm-label">Local review comments</span><span className="sm-dim sm-small">{localReview.threads.length} private</span></div>
     {localReview.threads.map(thread => <LocalReviewThreadCard key={thread.id} {...localReview} thread={thread} />)}
   </section>;
 }

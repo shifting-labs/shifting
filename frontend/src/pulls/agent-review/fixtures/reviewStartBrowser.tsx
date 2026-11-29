@@ -24,6 +24,7 @@ import { runningReviewFixture } from './review';
 import '../../../css/base.css';
 import '../../../css/agents.css';
 import '../../../css/agent-review.css';
+import '../../../css/review-summary.css';
 
 const PROVIDERS: ModelProviderDto[] = [
   { id: 'claude', label: 'Claude Code', readiness: 'READY', diagnostic: '', capabilities: NO_AGENT_CAPABILITIES,
@@ -114,12 +115,13 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
           'The compact controls replace the empty introduction');
         assert(host.querySelector('[aria-label="Provider: Claude Code"]') !== null, 'Show the global review provider');
         host.style.width = '390px'; await settle();
-        const form = host.querySelector('.agr-start')?.getBoundingClientRect();
-        assert(form !== undefined && [...host.querySelectorAll('.agr-start__settings > .agt-picker')].every(picker => {
+        const form = host.querySelector('.sm-row.is-start')?.getBoundingClientRect();
+        const pickers = [...host.querySelectorAll('.sm-start__ctl > .agt-picker')];
+        assert(form !== undefined && pickers.length === 2 && pickers.every(picker => {
           const bounds = picker.getBoundingClientRect();
           return bounds.left >= form.left && bounds.right <= form.right;
         }), 'Provider and model controls wrap inside a narrow review pane');
-        const pane = host.querySelector('.agr-summary')?.getBoundingClientRect();
+        const pane = host.querySelector('.sm-center')?.getBoundingClientRect();
         for (const label of ['Provider: Claude Code', 'Review model and effort']) {
           await click(label);
           const popover = host.querySelector('.agt-picker__card')?.getBoundingClientRect();

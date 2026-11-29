@@ -33,7 +33,7 @@ const documents = {
   second: html('Second chapter', '<h2>Next steps</h2><input aria-label="Your notes" value="Keep this"><div style="height:800px">The second page stays below the first.</div>'),
 };
 
-it('wraps long content and reads isolated pages continuously with a section index and independent versions', async () => {
+it('wraps long content and reads isolated pages continuously with a section index and independent versions, with or without its own bar', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'shifting-artifact-reader-'));
   try {
     await build({ configFile: false, logLevel: 'silent', build: { minify: false, outDir: directory, emptyOutDir: false,
@@ -125,7 +125,17 @@ it('wraps long content and reads isolated pages continuously with a section inde
         await until(() => frame('first'));
         const sameReader = contents === reader.view.webContents;
         const stillKept = await page('second', 'document.querySelector("input").value');
-        const results = { index, isolated, noParent, failedPage, refusedSiblingNavigation, layouts, sectionJump, anchorJump, grew, nextPage, keptInteraction, keptSecond, history, sameReader, stillKept };
+        // A host that draws its own bar gets the page alone, drives its index, and is told the section being read.
+        await reader.show({ ...target, bare: true }, { x: 0, y: 0, width: 900, height: 760 });
+        const bare = script => reader.view.webContents.executeJavaScript(script);
+        await until(() => bare('document.querySelectorAll(".reader-index-heading").length === 6'));
+        const bareBars = await bare('getComputedStyle(document.querySelector(".reader-bar")).display + "," + getComputedStyle(document.querySelector(".reader-chapter-bar")).display');
+        await bare('window.dispatchEvent(new CustomEvent("artifact-index"))');
+        const bareIndex = await until(() => bare('!document.getElementById("reader-index").hidden && JSON.parse(document.title).index === true'));
+        await bare('[...document.querySelectorAll(".reader-index-heading")].find(button => button.textContent === "Details").click()');
+        const bareSection = await until(() => bare('JSON.parse(document.title).section === "Details" && JSON.parse(document.title).index === false'));
+        const results = { index, isolated, noParent, failedPage, refusedSiblingNavigation, layouts, sectionJump, anchorJump, grew, nextPage, keptInteraction, keptSecond, history, sameReader, stillKept,
+          bareBars, bareIndex, bareSection };
         reader.releaseWindow();`,
       timeoutMs: 40_000,
     });
@@ -134,6 +144,7 @@ it('wraps long content and reads isolated pages continuously with a section inde
       isolated: true, noParent: true, failedPage: 'This page could not be opened.', refusedSiblingNavigation: true,
       layouts: [true, true, true], sectionJump: true, anchorJump: true, grew: true, nextPage: true,
       keptInteraction: true, keptSecond: 'Still here', history: 'First edition', sameReader: true, stillKept: 'Still here',
+      bareBars: 'none,none', bareIndex: true, bareSection: true,
     });
   }
   finally { await rm(directory, { recursive: true, force: true }); }

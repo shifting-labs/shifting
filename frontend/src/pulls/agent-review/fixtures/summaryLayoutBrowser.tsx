@@ -26,6 +26,7 @@ import '../../../css/base.css';
 import '../../../css/pulls.css';
 import '../../../css/markdown-editor.css';
 import '../../../css/agent-review.css';
+import '../../../css/review-summary.css';
 
 export function preview(host: HTMLElement) {
   const review = runningReviewFixture();
@@ -33,18 +34,17 @@ export function preview(host: HTMLElement) {
   const commits = run.commits.slice(0, 3);
   const original = reviewFixture().runs[0];
   const value: AgentReviewDto = { ...review, observedHeadSha: 'b'.repeat(40), messages: [], findings: reviewFixture().findings.slice(0, 2).map((finding, index) => ({ ...finding,
-    state: index === 0 ? 'OPEN' as const : 'RESOLVED' as const })), runs: [{ ...original, commits,
-    summary: original.summary === null ? null : { ...original.summary, commits: original.summary.commits.slice(0, 3) } },
-  ...Array.from({ length: 7 }, (_, index): ReviewRunDto => ({ ...original, id: `run-${index + 2}`, ordinal: index + 2, summary: null, headSha: String(index + 2).repeat(40) })),
+    state: index === 0 ? 'OPEN' as const : 'RESOLVED' as const })), runs: [{ ...original, commits },
+  ...Array.from({ length: 7 }, (_, index): ReviewRunDto => ({ ...original, id: `run-${index + 2}`, ordinal: index + 2, headSha: String(index + 2).repeat(40) })),
   { ...run, id: 'run-9', ordinal: 9, commits, headSha: 'b'.repeat(40),
-    createdAt: new Date(Date.now() - 1_803_000).toISOString(), summary: null,
+    createdAt: new Date(Date.now() - 1_803_000).toISOString(),
     investigation: { changeMap: 'Follow the sort field from parsing to storage.', reviewedFiles: ['src/SortField.java'], contextEvidenceRefs: [], perspectives: [], candidates: [candidateFixture('Check nested lookup')], validations: [], answers: [] },
     steps: [{ number: 2, kind: 'VALIDATE' as const, repair: false, investigation: null, validation: null }],
   }] };
   const previous = window.bridge;
   const calls: string[] = [];
   const bridge = { subscribeAgentReview: async () => () => {}, getAgentReview: async () => value,
-    askAgentReview: async (_id, _finding, revision, body, _key, cardId) => { calls.push(`${cardId}:rev${revision}:${body}`); return value; },
+    askAgentReview: async (_id, finding, revision, body) => { calls.push(`ask:${finding}:rev${revision}:${body}`); return value; },
     stopAgentReview: async () => { calls.push('stop'); return value; },
   } satisfies Pick<Bridge, 'subscribeAgentReview' | 'getAgentReview' | 'askAgentReview' | 'stopAgentReview'>;
   Object.defineProperty(window, 'bridge', { configurable: true, writable: true, value: bridge });
@@ -56,8 +56,7 @@ export function preview(host: HTMLElement) {
         onRefresh={async () => {}} onReviewSubmitted={() => {}} refreshing={false} pendingComments={[]} />
       <div className="pull-detail__body pull-detail__review" hidden={tab !== 'review'}>
         <AgentReviewTab review={value} workspaceId={value.workspaceId} viewer={null} ownStream={false}
-          onReviewChange={() => {}} focusFindingId={null} onNavigateToChanges={() => {}}
-          onSelectCommit={(sha, snapshot) => calls.push(`diff:${sha}:${snapshot?.headSha}`)} />
+          onReviewChange={() => {}} focusFindingId={null} onNavigateToChanges={() => {}} />
       </div>
     </>;
   }
@@ -81,70 +80,64 @@ export async function run() {
   };
   try {
     await settle();
-    const head = host.querySelector('.agr-review__head');
-    assert(head?.textContent?.includes('Agent review') === true && host.querySelector('.pull-detail__subtoolbar .agr-action') === null,
-      'Review controls must sit in the page above the review tabs, not in the WorkBench tab row');
-    const intention = host.querySelector<HTMLElement>('.agr-changed [data-review-card$=":purpose"]');
-    const commits = [...host.querySelectorAll<HTMLElement>('.agr-changed [data-review-card*=":commit:"]')];
-    assert(host.textContent?.includes('Original change explanation · head d9a0c41') === true && !intention?.textContent?.includes('Provisional'),
-      'The retained explanation must identify its original head and keep its accepted status');
-    const outline = [...host.querySelectorAll<HTMLButtonElement>('.agr-changed__items button')];
-    assert(intention !== null && commits.length === 3 && outline.length === 4 && intention.getBoundingClientRect().height > 0
-      && commits.every(card => card.getBoundingClientRect().height === 0), 'What changed must list the intention and three commits and open on the intention');
-    assert(outline[1].getBoundingClientRect().bottom <= intention.getBoundingClientRect().top, 'The items must sit in one row above the selected one');
-    outline[1].click(); await settle();
-    assert(commits[0].getBoundingClientRect().height > 0 && intention.getBoundingClientRect().height === 0
-      && outline[1].getAttribute('aria-current') === 'true', 'Picking a commit must show only that commit');
-    const tabs = [...host.querySelectorAll<HTMLButtonElement>('.agr-review__tabs button')];
-    assert(tabs.map(item => item.getAttribute('aria-selected')).join() === 'false,true,false',
-      'A running review must open on Activity');
-    assert(host.querySelector('[data-review-card="run-9:details"]') !== null && host.textContent?.includes('Follow the sort field from parsing to storage.') === false,
-      'The current review keeps its details slot in Activity without showing its change map');
-    tabs[0].click(); await settle();
-    const finding = host.querySelector<HTMLElement>('.agr-finding');
-    assert(finding !== null && finding.querySelector('.lrc.is-local') !== null, 'Findings must retain the existing local card');
-    assert(finding.getBoundingClientRect().height === 0 && host.textContent?.includes('No findings in this round.') === true,
-      'Findings must open on the last review round');
-    const filters = host.querySelector('.agr-findings__filters');
-    const others = filters?.querySelector('select');
-    assert(filters !== null && others !== null && others !== undefined, 'Older rounds must be available in Others');
-    assert([...filters.querySelectorAll('button')].map(item => item.textContent).join('|') === 'Last round0|All rounds2|Round 80',
-      'Only the last round, All rounds and the round before must be shown as buttons');
-    assert([...others.options].map(option => option.textContent).join('|') === 'Others|Round 7 · 0|Round 6 · 0|Round 5 · 0|Round 4 · 0|Round 3 · 0|Round 2 · 0|Round 1 · 2',
-      'Others must list every older round newest first, including empty rounds and finding counts');
-    others.value = fixture.review.runs[0].id;
-    others.dispatchEvent(new Event('change', { bubbles: true })); await settle();
-    assert(finding.getBoundingClientRect().height > 0 && others.classList.contains('is-selected')
-      && host.querySelector('.agr-findings__meta')?.textContent?.startsWith('Round 1 · head') === true && host.querySelector('.agr-round') === null,
-      'Selecting an older round must show its findings and identify the active round');
-    button('.agr-finding button', 'Ask reviewer').click(); await settle();
-    const draft = fixtureElement<HTMLTextAreaElement>('textarea', finding, 'Finding discussion must remain available');
+    const head = fixtureElement('.rh', host, 'The review head must sit in the page');
+    assert(host.querySelector('.pull-detail__subtoolbar .sm-btn') === null && head.textContent?.includes('Reviewing') === true, 'Review controls must sit above the cards, not in the WorkBench tab row');
+    assert(host.querySelector('[aria-label="What changed"]') === null && host.querySelector('[role="tab"][aria-selected]')?.closest('.rh') == null,
+      'The review must not carry its own explanation or tabs');
+    const scroll = fixtureElement('.review-comment-scroll', host);
+    const card = (index: number) => [...host.querySelectorAll<HTMLElement>('[data-finding-id]')][index];
+    const round = () => fixtureElement<HTMLButtonElement>('.rh__round', host);
+    const pick = async (label: string) => {
+      round().click(); await settle();
+      const items = [...host.querySelectorAll<HTMLButtonElement>('.rh .sm-menu [role="menuitemradio"]')];
+      const item = items.find(each => each.textContent?.startsWith(label));
+      assert(item !== undefined, `Missing ${label}`);
+      const menu = fixtureElement('.rh .sm-menu', host).getBoundingClientRect();
+      const column = fixtureElement('.sm-review', host).getBoundingClientRect();
+      assert(menu.left >= column.left && menu.right <= column.right, 'The round menu must stay inside the review column');
+      item.click(); await settle();
+      return items.map(each => each.textContent).join('|');
+    };
+    assert(round().textContent === 'Round 9' && card(0).getBoundingClientRect().height === 0 && host.textContent?.includes('No findings in this round.') === true,
+      'Findings must open on the newest round');
+    const listed = await pick('Round 1');
+    assert(listed.startsWith('All rounds2|Round 9') && listed.split('|').length === 10 && listed.includes('Round 1d9a0c41'), 'The menu must list every round newest first, with its commit and count');
+    const groups = () => [...host.querySelectorAll('.sm-group')].map(item => item.textContent).join('|');
+    assert(round().textContent === 'Round 1' && card(0).getBoundingClientRect().height > 0 && groups() === 'Resolved · 1',
+      'Picking an older round must show its findings, the resolved one after the open one, without a round label');
+    const top = head.getBoundingClientRect().top;
+    host.style.height = '320px'; await settle();
+    scroll.scrollTop = 120; await settle();
+    assert(head.getBoundingClientRect().top === top && scroll.scrollTop > 0, 'The head must stay put while the cards scroll');
+    scroll.scrollTop = 0;
+    host.style.height = '900px'; await settle();
+    button('.fc button', 'Ask').click(); await settle();
+    const draft = fixtureElement<HTMLTextAreaElement>('textarea', card(0), 'A finding’s own question must open in its card');
     changeInput(draft, 'Keep this private draft'); await settle();
-    button('.agr-findings__filters button', 'Last round').click(); await settle();
-    assert(finding.getBoundingClientRect().height === 0 && others.value === '' && !others.classList.contains('is-selected'),
-      'Returning to a recent round must hide older findings and reset Others');
-    button('.agr-findings__filters button', 'All rounds').click(); await settle();
-    assert(finding.querySelector('textarea')?.value === 'Keep this private draft', 'Switching rounds must retain a finding draft and its card instance');
-    assert([...host.querySelectorAll('.agr-round')].map(item => item.textContent).join('|') === 'Round 1head d9a0c41 · 2 findings',
-      'All rounds must group findings under the round that found them');
-    button('.agr-changed [data-review-card*=":commit:"] button', 'Ask reviewer').click(); await settle();
-    const question = fixtureElement<HTMLTextAreaElement>('textarea', commits[0], 'Ask reviewer must open the commit\'s own composer');
-    changeInput(question, 'Explain the boundary'); await settle();
-    button('.agr-changed .agr-composer button', 'Queue question').click(); await settle();
-    assert(fixture.calls[0] === `${fixture.review.runs[0].id}:commit:${fixture.review.runs[0].commits[0].sha}:rev1:Explain the boundary`,
-      'Questions must retain their original run, commit and summary revision');
-    button('.agr-changed [data-review-card*=":commit:"] button', 'View changes').click(); await settle();
-    assert(fixture.calls[1] === `diff:${fixture.review.runs[0].commits[0].sha}:${fixture.review.runs[0].headSha}`, 'View changes must retain the frozen head');
-    for (const width of [600, 420]) {
+    await pick('Round 9');
+    assert(card(0).getBoundingClientRect().height === 0, 'Returning to the newest round must hide older findings');
+    await pick('All rounds');
+    assert(card(0).querySelector('textarea')?.value === 'Keep this private draft', 'Switching rounds must retain a finding draft and its card instance');
+    assert(groups().startsWith('Round 1d9a0c41'), 'All rounds must group findings under the round that found them');
+    fixtureElement<HTMLButtonElement>('[aria-label="Ask the reviewer"]', host).click(); await settle();
+    const panel = fixtureElement('[aria-label="Ask the reviewer"].sm-panel', host, 'Asking about the whole review must open its one panel');
+    assert(panel.getBoundingClientRect().top < card(0).getBoundingClientRect().top, 'The panel must open above the cards');
+    changeInput(fixtureElement<HTMLTextAreaElement>('textarea', panel), 'Explain the boundary'); await settle();
+    button('.sm-panel button', 'Queue question').click(); await settle();
+    assert(fixture.calls[0] === 'ask:null:rev1:Explain the boundary', 'A whole-review question must target no finding and the reviewed revision');
+    // The tab row above has its own least width; the Summary itself must also fit a task's side panel.
+    for (const width of [600, 420, 380]) {
       host.style.width = `${width}px`; await settle();
-      assert(host.scrollWidth <= host.clientWidth + 1 && commits.every(card => card.scrollWidth <= card.clientWidth + 1), 'Narrow panes must wrap without horizontal overflow');
+      const wide = [...width < 420 ? [] : [host], scroll, head, ...host.querySelectorAll<HTMLElement>('.fc')].filter(each => each.getBoundingClientRect().height > 0 && each.scrollWidth > each.clientWidth + 1);
+      assert(wide.length === 0, `A ${width}px pane must wrap without horizontal overflow: ${wide.map(each => `${each.className || 'host'} ${each.scrollWidth}/${each.clientWidth}`).join(', ')}`);
     }
+    assert(getComputedStyle(fixtureElement('.rh .sm-local__more', host)).display === 'none', 'A narrow head must keep the lock and Local, and drop the rest');
     fixtureElement<HTMLButtonElement>('[role="tab"][aria-label="Changes"]', host).click(); await settle();
     fixtureElement<HTMLButtonElement>('[role="tab"][aria-label="Summary"]', host).click(); await settle();
-    button('.agr-review__head button', 'Stop').click(); await settle();
+    button('.rh button', 'Stop').click(); await settle();
     assert(fixture.calls.at(-1) === 'stop', 'Stop must remain wired after returning to Summary');
-    return [{ name: 'Compact Summary retains controls, discussions and narrow layouts' }];
+    return [{ name: 'Summary keeps its head, rounds, discussions and narrow layouts' }];
   }
-  catch (error) { return [{ name: 'Compact Summary', error: errorMessage(error) }]; }
+  catch (error) { return [{ name: 'Summary layout', error: errorMessage(error) }]; }
   finally { fixture.close(); host.remove(); }
 }

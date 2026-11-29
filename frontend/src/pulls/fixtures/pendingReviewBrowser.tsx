@@ -189,6 +189,11 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(codeLines?.length === 1 && codeLines[0].lineNumber === 1 && codeLines[0].prefix === '+' && codeLines[0].text === 'new',
       'Adding from Changes must stage the exact diff lines with the comment');
     button('Summary').click(); await settle();
+    const draftRow = fixtureElement('.pull-detail__review .sm-row.is-quiet', host, 'Summary must fold the draft comments into one row');
+    assert(draftRow.textContent?.includes('My draft review') && draftRow.textContent.includes('1 comment')
+      && host.querySelector('.pull-detail__review [aria-label="Pending review comments"]') === null,
+    'Summary must count the saved manual comment and keep its card folded until asked for');
+    fixtureElement<HTMLButtonElement>('[aria-label="Show my draft comments"]', draftRow).click(); await settle();
     const summaryDraft = fixtureElement('.pull-detail__review [aria-label="Pending review comments"]', host);
     assert(summaryDraft.textContent?.includes('Keep this pending review'), 'Summary must show the same manual comment saved from Changes');
     const excerpt = summaryDraft.querySelector('table.is-excerpt tbody tr.is-add');

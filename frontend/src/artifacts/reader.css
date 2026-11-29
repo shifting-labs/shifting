@@ -34,3 +34,7 @@ body { padding: 0; }
 .reader-commit { margin-left: auto; color: var(--sh-dim); }
 .reader-chapter-bar select { max-width: 100px; padding: 3px 6px; border: 1px solid var(--sh-border); border-radius: 6px; color: var(--sh-fg); background: var(--sh-surface); font: inherit; }
 .reader-chapter iframe { display: block; width: 100%; border: 0; }
+/* A host that draws its own bar: the page, its index, and nothing else. */
+.is-bare .reader-bar, .is-bare .reader-chapter-bar { display: none; }
+.is-bare #reader-index { top: 8px; max-height: calc(100vh - 16px); }
+html:has(.is-bare) { scroll-padding-top: 16px; }

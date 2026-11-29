@@ -19,7 +19,6 @@ import {
   draftItemFor,
   draftCommentCommit,
   evidenceGroups,
-  explanationRun,
   findingInResults,
   findingPill,
   findingPublication,
@@ -150,13 +149,13 @@ describe('review status', () => {
 
     // The same empty result while the run is still going is not a clean zero-finding review.
     const running = runningReviewFixture();
-    const stillWorking: AgentReviewDto = { ...running, findings: [], runs: [{ ...running.runs[0], summary: null }] };
+    const stillWorking: AgentReviewDto = { ...running, findings: [], runs: [{ ...running.runs[0] }] };
     expect(reviewStatus(stillWorking).status).toBe('running');
   });
 
   it('reports that the review could not finish when the run recorded no coverage', () => {
     const review = reviewFixture({
-      runs: [{ ...reviewFixture().runs[0], state: 'INCOMPLETE', coverage: null, summary: null, outcome: 'coverage was not recorded' }],
+      runs: [{ ...reviewFixture().runs[0], state: 'INCOMPLETE', coverage: null, outcome: 'coverage was not recorded' }],
     });
     const status = reviewStatus(review);
     expect(status.status).toBe('failed');
@@ -229,9 +228,8 @@ describe('review status', () => {
   it('reports the latest failed attempt while retaining an earlier readable report', () => {
     const review = reviewFixture();
     const failed = { ...review, runs: [...review.runs, { ...review.runs[0], id: 'failed-run', state: 'FAILED' as const,
-      summary: null, coverage: null, outcome: 'The current scope could not be reviewed' }] };
+      coverage: null, outcome: 'The current scope could not be reviewed' }] };
     expect(latestRun(failed)?.id).toBe('failed-run');
-    expect(explanationRun(failed)?.id).toBe('run-1');
     expect(reviewStatus(failed)).toMatchObject({ status: 'failed', detail: 'The current scope could not be reviewed' });
   });
 
@@ -290,10 +288,10 @@ describe('review progress', () => {
     ], investigation }] };
     expect(reviewProgress(review)).toEqual({
       phase: 'Current pass: Validation',
-      facts: ['2 of 5 commit explanations saved', '2 changed files reported assessed in this run', '2 candidate claims recorded'],
+      facts: ['5 commits in this review', '2 changed files reported assessed in this run', '2 candidate claims recorded'],
       gaps: [],
     });
-    expect(reviewProgress(review, true)).toEqual({ phase: 'Validation pass', facts: ['2/5', '2 files', '2 claims'], gaps: [] });
+    expect(reviewProgress(review, true)).toEqual({ phase: 'Validation pass', facts: ['5 commits', '2 files', '2 claims'], gaps: [] });
     expect(reviewProgress({ ...review, runs: [{ ...review.runs[0], steps: [...review.runs[0].steps.slice(0, 1),
       { ...review.runs[0].steps[1], repair: true }] }] })?.phase).toBe('Current pass: Validation · correcting report');
   });
@@ -314,7 +312,7 @@ describe('review progress', () => {
     ] }] };
     expect(reviewProgress(review)).toEqual({
       phase: 'Current pass: Evidence collection',
-      facts: ['2 of 5 commit explanations saved', '1 changed file reported assessed in this run', '1 candidate claim recorded'],
+      facts: ['5 commits in this review', '1 changed file reported assessed in this run', '1 candidate claim recorded'],
       gaps: [],
     });
   });
@@ -340,7 +338,7 @@ describe('review progress', () => {
     ] }] };
     expect(reviewProgress(review)).toEqual({
       phase: 'Current pass: Validation',
-      facts: ['2 of 5 commit explanations saved', '1 changed file reported assessed in this run', '1 candidate claim recorded'],
+      facts: ['5 commits in this review', '1 changed file reported assessed in this run', '1 candidate claim recorded'],
       gaps: [],
     });
   });
@@ -361,7 +359,7 @@ describe('review progress', () => {
     ] }] };
     expect(reviewProgress(review)).toEqual({
       phase: 'Current pass: Validation · correcting report',
-      facts: ['2 of 5 commit explanations saved', '1 changed file reported assessed in this run', '1 candidate claim recorded'],
+      facts: ['5 commits in this review', '1 changed file reported assessed in this run', '1 candidate claim recorded'],
       gaps: [],
     });
   });
@@ -370,7 +368,7 @@ describe('review progress', () => {
     const accepted = reviewFixture();
     expect(reviewProgress(accepted)?.facts).toContain('Complete review scope recorded');
     const failed: AgentReviewDto = { ...accepted, runs: [...accepted.runs, { ...accepted.runs[0], id: 'run-2',
-      state: 'INCOMPLETE', summary: null, coverage: null, steps: [], investigation: null, outcome: 'No report' }] };
+      state: 'INCOMPLETE', coverage: null, steps: [], investigation: null, outcome: 'No report' }] };
     expect(reviewProgress(failed)).toEqual({
       phase: 'Review pass not recorded', facts: ['5 commits in this review'], gaps: ['Complete review result not accepted'],
     });
@@ -378,45 +376,24 @@ describe('review progress', () => {
 });
 
 describe('run selection', () => {
-  it('adopts only the latest accepted complete explicit refresh without replacing the findings baseline', () => {
+  it('never takes a stored run that only explained the change for a round', () => {
     const original = reviewFixture();
     const refresh = explanationRunFixture({ headSha: 'a'.repeat(40) });
     const next = { ...original, observedHeadSha: refresh.headSha, runs: [...original.runs, refresh] };
-    expect(explanationRun(parseAgentReview(next))?.id).toBe(refresh.id);
-    expect(latestRun(next)?.id).toBe(original.runs[0].id);
+    expect(latestRun(parseAgentReview(next))?.id).toBe(original.runs[0].id);
     expect(newCommits(next)).toBe(true);
     expect(provisional(next)).toBe(false);
     expect(openFindings(next)).toEqual(openFindings(original));
     expect(reviewStatus(next).status).toBe('newcommits');
-    const laterReview: AgentReviewDto['runs'][number] = { ...original.runs[0], id: 'later-review', ordinal: 3, summary: null };
-    const laterRefresh = { ...refresh, id: 'later-refresh', ordinal: 4 };
-    expect(explanationRun({ ...next, runs: [...next.runs, laterReview] })?.id).toBe(refresh.id);
-    expect(explanationRun({ ...next, runs: [...next.runs, laterReview, laterRefresh] })?.id).toBe(laterRefresh.id);
   });
 
-  it.each(['RUNNING', 'FAILED', 'STOPPED', 'INCOMPLETE'] as const)('retains the prior complete explanation through a %s refresh', state => {
-    const original = reviewFixture();
-    const accepted = explanationRunFixture();
-    const attempted = explanationRunFixture({ id: 'next-explanation', ordinal: 3, state });
-    expect(explanationRun({ ...original, runs: [...original.runs, attempted] })?.id).toBe(original.runs[0].id);
-    expect(explanationRun({ ...original, runs: [...original.runs, accepted, attempted] })?.id).toBe(accepted.id);
-  });
-
-  it('rejects an accepted refresh with incomplete commit explanations', () => {
-    const original = reviewFixture();
-    const refresh = explanationRunFixture();
-    expect(explanationRun({ ...original, runs: [...original.runs, { ...refresh, summary: refresh.summary === null ? null
-      : { ...refresh.summary, commits: refresh.summary.commits.slice(1) } }] })?.id).toBe(original.runs[0].id);
-  });
-
-  it('keeps refresh execution busy without presenting it as finding review or losing the saved review progress', () => {
+  it('keeps such a run busy without presenting it as finding review or losing the saved review progress', () => {
     const original = reviewFixture();
     const refresh = explanationRunFixture({ state: 'RUNNING', endedAt: null });
     const value: AgentReviewDto = { ...original, runs: [...original.runs, refresh], activeTurn: null, followUpPaused: false };
     expect(reviewRunning(value)).toBe(true);
-    expect(reviewStatus(value)).toMatchObject({ label: 'Refreshing explanation', busy: true });
+    expect(reviewStatus(value)).toMatchObject({ label: 'Running', busy: true });
     expect(reviewProgress(value)).toEqual(reviewProgress(original));
-    expect(reviewElapsed(value, Date.parse(refresh.createdAt) + 9000)).toBe('9s');
     expect(reviewRequests(value).find(request => request.turnId === refresh.turnIds[0])).toMatchObject({
       action: 'Refresh explanation', target: { kind: 'card', runId: refresh.id, cardId: `${refresh.id}:details` },
     });
@@ -424,31 +401,15 @@ describe('run selection', () => {
     expect(reviewStatus(failed)).toEqual(reviewStatus(original));
   });
 
-  it('keeps the current run separate from the original change explanation', () => {
+  it('takes the latest attempt for the current run', () => {
     const review = reviewFixture();
-    expect(explanationRun(review)?.id).toBe('run-1');
     expect(latestRun(review)?.id).toBe('run-1');
-    expect(explanationRun(reviewFixture({ runs: [] }))).toBeNull();
-    const current: AgentReviewDto['runs'][number] = { ...review.runs[0], id: 'run-2', ordinal: 2, summary: null, state: 'FAILED',
+    const current: AgentReviewDto['runs'][number] = { ...review.runs[0], id: 'run-2', ordinal: 2, state: 'FAILED',
       headSha: 'a'.repeat(40), coverage: null };
     const updated = { ...review, observedHeadSha: current.headSha, runs: [...review.runs, current] };
     expect(latestRun(updated)).toBe(current);
-    expect(explanationRun(updated)?.id).toBe('run-1');
     expect(provisional(updated)).toBe(true);
     expect(newCommits(updated)).toBe(false);
-  });
-
-  it('selects the earliest complete explanation using its own commit identities regardless of run outcome', () => {
-    const review = reviewFixture();
-    const first = review.runs[0];
-    const summary = first.summary;
-    if (summary === null) throw new Error('Fixture needs a complete explanation');
-    const later = { ...first, id: 'run-2', ordinal: 2 };
-    expect(explanationRun({ ...review, runs: [later, { ...first, state: 'FAILED' }] })?.id).toBe(first.id);
-    for (const commits of [summary.commits.slice(1), [...summary.commits, summary.commits[0]],
-      summary.commits.map(() => summary.commits[0]), summary.commits.map((commit, index) => index === 0 ? { ...commit, sha: 'unknown' } : commit)]) {
-      expect(explanationRun({ ...review, runs: [{ ...first, summary: { ...summary, commits } }, later] })?.id).toBe(later.id);
-    }
   });
 
   it('marks results provisional until their run is accepted', () => {
@@ -471,7 +432,7 @@ describe('the elapsed clock', () => {
     const endedAt = '2026-09-06T18:45:00Z';
     const ended = new Date(endedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     for (const state of ['INCOMPLETE', 'FAILED', 'STOPPED'] as const) {
-      const latest: AgentReviewDto['runs'][number] = { ...review.runs[0], id: 'retry-run', state, summary: null, coverage: null, endedAt };
+      const latest: AgentReviewDto['runs'][number] = { ...review.runs[0], id: 'retry-run', state, coverage: null, endedAt };
       expect(reviewElapsed({ ...review, runs: [...review.runs, latest] }, Date.now())).toBe(`ended ${ended}`);
     }
     expect(reviewElapsed({ ...review, runs: [{ ...review.runs[0], coverage: null, endedAt }] }, Date.now())).toBe(`ended ${ended}`);
@@ -502,7 +463,7 @@ describe('publication eligibility', () => {
   });
 
   it('does not promote a new hypothesis merely because an earlier accepted run shares its head', () => {
-    const latest: AgentReviewDto['runs'][number] = { ...review.runs[0], id: 'run-2', state: 'RUNNING', summary: null, coverage: null };
+    const latest: AgentReviewDto['runs'][number] = { ...review.runs[0], id: 'run-2', state: 'RUNNING', coverage: null };
     const hypothesis = { ...finding, id: 'new-hypothesis', runId: latest.id };
     expect(findingPublication({ ...review, runs: [...review.runs, latest], findings: [hypothesis] }, hypothesis))
       .toMatchObject({ kind: 'blocked', reason: 'Publishing unlocks when validation and complete coverage are accepted' });
@@ -524,7 +485,7 @@ describe('publication eligibility', () => {
     const changed = { ...finding, runId: 'run-2', revision: 2, validatedHeadSha: 'e'.repeat(40), outdated: true };
     const item = draftItem();
     const carrying = reviewFixture({ findings: [changed], draft: draft([item]), runs: [...review.runs,
-      { ...review.runs[0], id: 'run-2', state: 'RUNNING', summary: null, coverage: null, headSha: changed.validatedHeadSha }] });
+      { ...review.runs[0], id: 'run-2', state: 'RUNNING', coverage: null, headSha: changed.validatedHeadSha }] });
     expect(findingPublication(carrying, changed)).toEqual({ kind: 'draft', item });
   });
 
@@ -538,9 +499,8 @@ describe('publication eligibility', () => {
 
   it('keeps an accepted earlier finding publishable while a newer run is active or incomplete', () => {
     for (const state of ['RUNNING', 'INCOMPLETE'] as const) {
-      const latest: AgentReviewDto['runs'][number] = { ...review.runs[0], id: 'run-2', state, summary: null, coverage: null };
+      const latest: AgentReviewDto['runs'][number] = { ...review.runs[0], id: 'run-2', state, coverage: null };
       const attempted: AgentReviewDto = { ...review, runs: [...review.runs, latest] };
-      expect(explanationRun(attempted)?.id).toBe('run-1');
       expect(latestRun(attempted)?.id).toBe('run-2');
       expect(findingPublication(attempted, finding)).toEqual({ kind: 'publishable' });
     }
@@ -672,24 +632,25 @@ describe('text helpers', () => {
 
 
 describe('review request topics', () => {
-  it('uses saved card/run identities and retains the requested revision when the report changes', () => {
+  it('names a finding by its saved title and gathers every other question under the whole review', () => {
     const review = reviewFixture();
     const run = review.runs[0];
-    const message = { ...review.messages[0], runId: run.id, cardId: `${run.id}:limitations` };
+    const message = { ...review.messages[0], runId: run.id };
     const requests = reviewRequests({ ...review, runs: [run, { ...run, id: 'new-run', headSha: 'f'.repeat(40) }], messages: [message,
       { ...message, id: 'reply', body: 'Follow up' },
-      { ...message, id: 'finding', findingId: review.findings[0].id, cardId: null },
-      { ...message, id: 'commit', cardId: `${run.id}:commit:${run.commits[0].sha}` },
-      { ...message, id: 'missing', cardId: 'unavailable-card', runId: 'unavailable-run' },
+      { ...message, id: 'finding', findingId: review.findings[0].id },
+      { ...message, id: 'commit' },
+      { ...message, id: 'missing', runId: 'unavailable-run' },
       { ...message, id: 'answer', author: 'AGENT' },
     ] });
     expect(requests).toHaveLength(6);
-    expect(requests[0]).toMatchObject({ action: 'Ask about review', topic: 'Limitations' });
+    expect(requests[0]).toMatchObject({ action: 'Ask about review', topic: 'Whole review' });
     expect(requests[1].action).toBe('Reply to review');
     expect(requests[2].topic).toBe(`${review.findings[0].label} · ${review.findings[0].title}`);
-    expect(requests[3].topic).toBe(`${shortSha(run.commits[0].sha)} · ${run.commits[0].message}`);
-    expect(requests[4].topic).toBe('Review summary');
-    const olderQuestion: ReviewMessageDto = { ...message, findingId: review.findings[0].id, cardId: null };
+    // A question an earlier version asked on one of the reviewer's explanation cards joins the same thread.
+    expect(requests[3]).toMatchObject({ action: 'Reply to review', topic: 'Whole review' });
+    expect(requests[4].topic).toBe('Whole review');
+    const olderQuestion: ReviewMessageDto = { ...message, findingId: review.findings[0].id };
     expect(reviewRequests({ ...review, findings: [{ ...review.findings[0], revision: 2, title: 'Revised finding' }],
       messages: [olderQuestion] })[0].topic).toBe(`${review.findings[0].label} · Review finding`);
   });
@@ -707,9 +668,9 @@ describe('review request navigation and generated turns', () => {
     expect(reviewRequests(replay).find(request => request.generated)?.topic).toBe(`${local.repo} · Past change`);
   });
 
-  it('opens current review details for an update that reuses the original explanation', () => {
+  it('opens the details of the run a generated turn belongs to', () => {
     const review = reviewFixture();
-    const current: AgentReviewDto['runs'][number] = { ...review.runs[0], id: 'run-2', ordinal: 2, summary: null, turnIds: ['update-turn'] };
+    const current: AgentReviewDto['runs'][number] = { ...review.runs[0], id: 'run-2', ordinal: 2, turnIds: ['update-turn'] };
     expect(reviewRequests({ ...review, runs: [...review.runs, current] }).find(request => request.turnId === 'update-turn')?.target)
       .toEqual({ kind: 'card', runId: current.id, cardId: `${current.id}:details` });
   });
@@ -724,10 +685,10 @@ describe('review request navigation and generated turns', () => {
       shiftingTurnIds: [...original.turnIds, 'update-turn', 'repair-turn', 'missing-run-turn'] });
     expect(requests).toHaveLength(4);
     expect(requests[0]).toMatchObject({ action: 'Review pull request', topic: `${review.repo}#${review.number}`, turnId: original.turnIds[0],
-      target: { kind: 'card', runId: original.id, cardId: `${original.id}:purpose` } });
+      target: { kind: 'card', runId: original.id, cardId: `${original.id}:details` } });
     expect(requests[1]).toMatchObject({ action: 'Review new commits', turnId: 'update-turn',
-      target: { kind: 'card', runId: updated.id, cardId: `${updated.id}:purpose` } });
-    expect(requests[2]).toMatchObject({ action: 'Retry investigation', turnId: 'repair-turn', target: { kind: 'card', runId: updated.id, cardId: `${updated.id}:purpose` } });
+      target: { kind: 'card', runId: updated.id, cardId: `${updated.id}:details` } });
+    expect(requests[2]).toMatchObject({ action: 'Retry investigation', turnId: 'repair-turn', target: { kind: 'card', runId: updated.id, cardId: `${updated.id}:details` } });
     expect(requests[3]).toMatchObject({ action: 'Review pull request', turnId: 'missing-run-turn' });
     expect(requests[3].target).toBeUndefined();
     expect(reviewRequests({ ...review, messages: [], shiftingTurnIds: [] })).toHaveLength(1);
@@ -744,20 +705,20 @@ describe('review request navigation and generated turns', () => {
     expect(requests.map(request => request.icon)).toEqual([undefined, ListChecks, ListChecks, undefined, ListChecks, ListChecks]);
   });
 
-  it('keeps original discussion targets after a later report and groups unscoped summary replies with purpose', () => {
+  it('keeps a question on the run it was asked about, in the review’s one thread', () => {
     const review = reviewFixture();
     const run = review.runs[0];
-    const user: ReviewMessageDto = { ...review.messages[0], runId: run.id, cardId: null };
+    const user: ReviewMessageDto = { ...review.messages[0], runId: run.id };
     const requests = reviewRequests({ ...review, runs: [run, { ...run, id: 'later-run', turnIds: ['later-turn'] }], messages: [
       user,
-      { ...user, id: 'purpose-reply', cardId: `${run.id}:purpose` },
-      { ...user, id: 'commit-question', cardId: `${run.id}:commit:${run.commits[0].sha}` },
+      { ...user, id: 'purpose-reply' },
+      { ...user, id: 'commit-question' },
       { ...user, id: 'finding-question', findingId: review.findings[0].id },
       { ...user, id: 'agent-answer', author: 'AGENT' },
     ] });
-    expect(requests[0].target).toEqual({ kind: 'card', runId: run.id, cardId: `${run.id}:purpose` });
+    expect(requests[0].target).toEqual({ kind: 'card', runId: run.id, cardId: `${run.id}:ask` });
     expect(requests[1]).toMatchObject({ action: 'Reply to review', target: requests[0].target });
-    expect(requests[2].target).toEqual({ kind: 'card', runId: run.id, cardId: `${run.id}:commit:${run.commits[0].sha}` });
+    expect(requests[2]).toMatchObject({ action: 'Reply to review', target: requests[0].target });
     expect(requests[3].target).toEqual({ kind: 'finding', runId: run.id, findingId: review.findings[0].id });
     expect(requests.filter(request => !request.generated)).toHaveLength(4);
   });

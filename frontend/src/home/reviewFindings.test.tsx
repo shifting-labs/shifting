@@ -28,14 +28,16 @@ describe('A review card’s findings on Home', () => {
       <ReviewFindings cardKey="card" review={current} findings={lined} onReview={() => {}} />
     </AskContext.Provider>);
 
-  it('draws private findings as their own cards with Home’s Ask and an explicit Add', () => {
+  it('draws private findings as their own cards, the first open, with Home’s Ask and the way to each one’s Summary', () => {
     const html = render();
-    expect(html.match(/<article class="agr-finding/g)).toHaveLength(lined.length);
+    expect(html.match(/<article class="fc is-narrow can-fold"/g)).toHaveLength(lined.length);
     expect(html.match(/<details[^>]* open=""/g)).toHaveLength(1);
-    expect(html.match(/>Add to my review</g)).toHaveLength(lined.length);
-    expect(html).not.toContain('>✓ In my review<');
+    expect(html.match(/>Open in Summary</g)).toHaveLength(lined.length);
+    // Adding to the review is done where the whole finding shows.
+    expect(html).not.toContain('>Add to review<');
+    expect(html).not.toContain('In my review</span>');
     expect(html.match(/<span>Ask the reviewer about this finding…<\/span>/g)).toHaveLength(lined.length);
-    expect(html).not.toContain('>Ask reviewer<');
+    expect(html).not.toContain('>Ask</button>');
   });
 
   it('uses saved outgoing text from the shared draft and puts Ask in the selected finding', () => {
@@ -46,7 +48,7 @@ describe('A review card’s findings on Home', () => {
       commitId: finding.validatedHeadSha, path: lines.path, side: lines.side, line: lines.endLine, startLine: lines.startLine,
       body: 'Edited in another view', included: true, published: false, publication: null }] });
     const html = render({ ...review, draft }, `card:${lined[1].id}`);
-    expect(html.match(/>✓ In my review</g)).toHaveLength(1);
+    expect(html.match(/In my review<\/span>/g)).toHaveLength(1);
     expect(html).toContain('Edited in another view');
     expect(html).toContain('class="upfront-finding is-asking"');
     expect(html).toContain('Reviewer');

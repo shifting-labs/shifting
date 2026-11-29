@@ -29,29 +29,23 @@ import '../../../css/agents.css';
 import '../../../css/agent-review.css';
 import { element as fixtureElement, assert, settle } from '../../../fixtures/harness';
 
-const internal = 'Review frozen scope. Use review_get_context and review_save_summary, review_save_finding and review_finish. Reply privately with review_reply. Selected card: internal context.';
+const internal = 'Review frozen scope. Use review_get_context, review_save_finding and review_finish. Reply privately with review_reply. Selected card: internal context.';
 const base = reviewFixture();
 const viewerAvatar = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22"><circle cx="11" cy="11" r="11" fill="blue"/></svg>')}`;
 const original = base.runs[0];
-assert(original.summary !== null, 'Review fixture needs a saved summary');
-const commitMessageBody = 'Represent a dotted column reference as ordered path segments.\n\nKeep schema lookup in IcebergUtil so parsing does not depend on table metadata.';
-const current: ReviewRunDto = { ...original, id: 'run-2', ordinal: 2, headSha: 'b'.repeat(40), turnIds: ['turn-review'],
-  commits: original.commits.map((entry, index) => index === 0 ? { ...entry, message: `${entry.message}\n\n${commitMessageBody}` } : entry),
-  summary: { ...original.summary, revision: 2, purpose: 'Current review explains the updated nested field lookup.',
-    commits: original.summary.commits.map((entry, index) => index === 0 ? { ...entry,
-      explanation: '**Design:** Keep syntax parsing separate from schema lookup.\n\n**Implementation:** Split dotted field names into path segments before resolving the exact field ID.',
-    } : entry) } };
-const question = (id: string, cardId: string | null, run = current, findingId: string | null = null): ReviewMessageDto => ({
+const current: ReviewRunDto = { ...original, id: 'run-2', ordinal: 2, headSha: 'b'.repeat(40), turnIds: ['turn-review'] };
+// Every question about no finding opens the review's one thread, whichever round it was asked in.
+const question = (id: string, run = current, findingId: string | null = null): ReviewMessageDto => ({
   id, author: 'USER', body: `Explain ${id} in detail. ` + 'Keep the complete original question available. '.repeat(8),
-  findingId, runId: run.id, cardId, targetRevision: run.summary?.revision ?? 1,
+  findingId, runId: run.id, targetRevision: 1,
   turnId: `turn-${id}`, queuedInputId: null, createdAt: run.createdAt,
 });
-const purpose = question('purpose', `${current.id}:purpose`);
-const reply = question('reply', `${current.id}:purpose`);
-const commit = question('commit', `${current.id}:commit:${current.commits[0].sha}`);
-const finding = question('finding', null, current, base.findings[0].id);
-const older = question('older', `${original.id}:purpose`, original);
-const limitations = question('limitations', `${original.id}:limitations`, original);
+const purpose = question('purpose');
+const reply = question('reply');
+const commit = question('commit');
+const finding = question('finding', current, base.findings[0].id);
+const older = question('older', original);
+const limitations = question('limitations', original);
 const review = { ...base, state: 'CLOSED' as const, runs: [original, current], latestCompletedRunId: current.id,
   observedHeadSha: current.headSha, shiftingTurnIds: current.turnIds, messages: [purpose, reply, commit, finding, older, limitations],
   findings: [{ ...base.findings[0], runId: current.id, state: 'RESOLVED' as const, validatedHeadSha: current.headSha }],
@@ -167,62 +161,6 @@ export async function run(): Promise<string[]> {
     assert(request('turn-reply').textContent?.includes('Reply to review') === true, 'Repeated discussion input must retain its reply label');
     results.push('Actual review workspace replays one-row instruction cards and preserves ordinary input');
 
-    button(pane, 'Summary').click(); await settle();
-    assert(pane.querySelector(`[data-review-card="${original.id}:purpose"]`) !== null,
-      'The default explanation must belong to the first complete report');
-    request('turn-review').querySelector<HTMLButtonElement>('.agt-instruction__open')?.click(); await settle();
-    const intention = pane.querySelector<HTMLElement>(`[data-review-card="${current.id}:purpose"]`);
-    const commitCards = current.commits.map(commit => pane.querySelector<HTMLElement>(`[data-review-card="${current.id}:commit:${commit.sha}"]`));
-    const rows = commitCards.map(card => card?.querySelector<HTMLElement>('.agr-changed__title') ?? null);
-    assert(intention?.querySelector('.agr-changed__item') !== null && intention?.textContent?.includes('Change intention') === true,
-      'The report must begin with a distinct Change intention item');
-    const outline = [...pane.querySelectorAll<HTMLButtonElement>('.agr-changed__items button')];
-    assert(outline.length === current.commits.length + 1
-      && outline.slice(1).every((item, index) => item.querySelector('span')?.textContent === `${index + 1}`),
-    'What changed must list the intention and every commit, numbered in source order');
-    assert(pane.querySelectorAll('.agr-changed [data-review-card]').length === current.commits.length + 1,
-      'A report without earlier discussions must contain only the Change intention and per-commit entries');
-    for (const section of ['combined-result', 'evidence', 'coverage', 'critical-issues', 'limitations']) {
-      assert(pane.querySelector(`[data-review-card="${current.id}:${section}"]`) === null,
-        `The normal report must not render a redundant ${section} card`);
-    }
-    for (let index = 0; index < rows.length; index++) {
-      const row = rows[index];
-      const card = commitCards[index];
-      outline[index + 1].click();
-      await settle();
-      assert(card !== null && row !== null && card.contains(row), 'Each commit must have its own item with its title row');
-      assert(row.querySelector('strong')?.firstChild?.textContent === current.commits[index].message.split('\n')[0],
-        'Each commit must show its Git commit title');
-      const more = row.querySelector<HTMLButtonElement>('.agr-commit__more');
-      if (index === 0) {
-        assert(more !== null && pane.querySelector('.agr-explanation__message') === null, 'The Git commit message body must start folded behind its toggle');
-        more.click();
-        await settle();
-        const body = row.nextElementSibling;
-        assert(body?.classList.contains('agr-explanation__message') === true
-          && body.textContent?.includes('Represent a dotted column reference as ordered path segments.') === true
-          && body.textContent.includes('Keep schema lookup in IcebergUtil'),
-        'The toggle must show the Git commit message below the title');
-        assert(card.textContent?.includes('Design:') === true && card.textContent?.includes('Implementation:') === true,
-          'The agent design and implementation explanation must remain beside the commit');
-        assert(!card.querySelector('.agr-changed__text')?.textContent?.includes('Represent a dotted column reference as ordered path segments.'),
-          'The explanation must not duplicate the Git commit message body');
-        more.click();
-        await settle();
-      }
-      else assert(more === null, 'A commit without a Git body must not offer a message toggle');
-      const previous = commitCards[index - 1];
-      if (previous) assert(previous.getBoundingClientRect().height === 0, 'Picking the next commit must replace the previous one');
-    }
-    const tabs = [...pane.querySelectorAll('[role="tablist"]')].find(list => list.textContent?.includes('Findings')) ?? null;
-    const lastCommit = commitCards.at(-1);
-    assert(tabs !== null && tabs.textContent?.includes('Findings') === true && lastCommit != null
-      && Boolean(lastCommit.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING), 'Findings must follow What changed');
-    outline[0].click();
-    await settle();
-    results.push('Change intention and numbered Git commits lead directly to findings');
-
     const target = (selector: string) => {
       const element = pane.querySelector<HTMLElement>(selector);
       assert(element !== null, `Missing right-pane destination ${selector}`);
@@ -232,13 +170,8 @@ export async function run(): Promise<string[]> {
       await settle();
       const destination = target(selector);
       const disclosure = destination.matches('details') ? destination as HTMLDetailsElement : destination.querySelector<HTMLDetailsElement>('details');
-      // What changed items have no disclosure of their own; they are shown by selecting them.
+      // A panel has no disclosure of its own; it is drawn only while it is open.
       assert(disclosure === null ? destination.getBoundingClientRect().height > 0 : disclosure.open, `Navigation must expand destination ${selector}`);
-      let ancestor = destination.parentElement;
-      while (ancestor !== null && ancestor !== pane) {
-        if (ancestor instanceof HTMLDetailsElement) assert(ancestor.open, 'Navigation must expand the earlier-discussions container');
-        ancestor = ancestor.parentElement;
-      }
       assert(document.activeElement === destination || destination.contains(document.activeElement), `Navigation must focus ${selector} in the right pane; active ${document.activeElement?.outerHTML.slice(0, 200)}`);
       const summary = disclosure?.querySelector('summary') ?? destination;
       const viewport = pane.getBoundingClientRect();
@@ -257,19 +190,25 @@ export async function run(): Promise<string[]> {
       control.click();
       await verifyTarget(selector);
     };
+    const activityPanel = '.sm-panel[aria-label="Activity"]';
+    const askPanel = '.sm-panel[aria-label="Ask the reviewer"]';
     button(pane, 'Changes').click(); await settle();
     assert(pane.querySelector('[aria-label="Changes source"]') === null, 'Changes must stay on the published PR without a source selector');
-    await open('turn-review', `[data-review-card="${current.id}:purpose"]`);
+    await open('turn-review', `[data-review-card="${current.id}:details"]`);
+    assert(target(`[data-review-card="${current.id}:details"]`).matches(activityPanel) && button(pane, 'Summary').getAttribute('aria-selected') === 'true',
+      'The review request must open its run’s Activity in Summary');
     button(pane, `Pull request #${review.number}`).click(); await settle();
-    await open('turn-commit', `[data-review-card="${commit.cardId}"]`);
-    const commitDestination = target(`[data-review-card="${commit.cardId}"]`);
-    const changed = commitDestination.closest('details');
-    assert(changed !== null, 'Commit destination must sit in the folding What changed section');
-    changed.open = false;
+    await open('turn-commit', `[data-review-card="${current.id}:ask"]`);
+    const thread = target(`[data-review-card="${current.id}:ask"]`);
+    assert(thread.matches(askPanel) && pane.querySelector(activityPanel) === null, 'A question about no finding must open the review’s one thread in place of Activity');
+    assert(thread.textContent?.includes(purpose.body.trim()) === true && !thread.textContent.includes(finding.body.trim()),
+      'The whole-review thread must hold the questions about no finding, and none about a finding');
+    fixtureElement<HTMLButtonElement>('[aria-label="Close"]', thread, 'The thread must close').click(); await settle();
+    assert(pane.querySelector(askPanel) === null, 'A closed panel must leave the Summary');
     pane.querySelector<HTMLElement>('.agr-summary > .review-comment-scroll')?.scrollTo(0, 0);
-    await open('turn-commit', `[data-review-card="${commit.cardId}"]`);
+    await open('turn-commit', `[data-review-card="${current.id}:ask"]`);
     await open('turn-finding', '[data-finding-id="finding-1"]');
-    const userAvatar = target('[data-finding-id="finding-1"]').querySelector<HTMLImageElement>('.agr-thread img[alt="reader"]');
+    const userAvatar = target('[data-finding-id="finding-1"]').querySelector<HTMLImageElement>('.sm-msg img[alt="reader"]');
     assert(userAvatar?.src === viewerAvatar && userAvatar.complete && userAvatar.naturalWidth > 0,
       'Saved user messages must display the repository account avatar');
     button(pane, 'Changes').click(); await settle();
@@ -280,21 +219,16 @@ export async function run(): Promise<string[]> {
     assert(button(pane, 'Changes').getAttribute('aria-selected') === 'true' && localCard.classList.contains('is-open')
       && localCard.querySelector('[data-local-review-thread="local-navigation"]') !== null,
     'A code discussion card must open its thread in place and leave the pane on Changes');
-    results.push('Clicking cards changes PR tabs, opens, focuses and scrolls summary, commit and finding cards; code discussions open in place');
+    results.push('Clicking cards changes PR tabs, opens, focuses and scrolls the Activity, whole-review thread and finding cards; code discussions open in place');
 
-    await open('turn-older', `[data-review-card="${original.id}:purpose"]`);
-    assert(target(`[data-review-card="${original.id}:purpose"]`).textContent?.includes('Lets') === true,
-      'Older questions must display their original report instead of the newest purpose');
-    const earlierDiscussions = pane.querySelector<HTMLDetailsElement>('.agr-learning-history');
-    assert(earlierDiscussions !== null && !earlierDiscussions.open && earlierDiscussions.textContent?.includes('Earlier discussions') === true,
-      'Saved removed-section discussions must start under a collapsed Earlier discussions disclosure');
-    await open('turn-limitations', `[data-review-card="${original.id}:limitations"]`);
-    assert(target(`[data-review-card="${original.id}:limitations"]`).textContent?.includes(limitations.body.trim()) === true,
-      'Saved limitations questions must open their exact original discussion card');
-    await open('turn-reply', `[data-review-card="${current.id}:purpose"]`);
-    assert(current.summary !== null, 'Current review needs a saved summary');
-    assert(target(`[data-review-card="${current.id}:purpose"]`).textContent?.includes(current.summary.purpose) === true,
-      'Returning to the current reply must restore its own report');
+    // An older round's question still belongs to the review's one thread; the Summary says which earlier review it shows.
+    const earlier = () => [...pane.querySelectorAll<HTMLElement>('.sm-row')].find(row => row.textContent?.includes('Earlier review')) ?? null;
+    await open('turn-older', askPanel);
+    assert(earlier()?.textContent?.includes(`head ${original.headSha.slice(0, 7)}`) === true,
+      'An older round’s question must show which earlier review it was asked on');
+    assert(target(askPanel).textContent?.includes(purpose.body.trim()) === true, 'An older question must open the same whole-review thread');
+    await open('turn-reply', `[data-review-card="${current.id}:ask"]`);
+    assert(earlier() === null, 'Returning to the current reply must restore the latest review');
     const replyCard = request('turn-reply');
     const toggle = fixtureElement<HTMLButtonElement>('.agt-instruction__toggle', replyCard, 'Reply must have its own disclosure');
     toggle.click(); await settle();

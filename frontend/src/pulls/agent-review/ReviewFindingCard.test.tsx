@@ -13,7 +13,7 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import ReviewFindingCard from './ReviewFindingCard';
+import ReviewFindingCard, { type FindingPlace } from './ReviewFindingCard';
 import { reviewDraftFixture, reviewFixture } from './fixtures/review';
 import type { AgentReviewDto, ReviewDraftItemDto, ReviewFindingDto, ReviewMessageDto } from './contracts';
 
@@ -25,101 +25,102 @@ const draftItem: ReviewDraftItemDto = { id: 'draft-suggestion', source: 'AGENT_F
   findingRevision: finding.revision, commitId: finding.validatedHeadSha, path: finding.path, side: 'RIGHT', line: finding.endLine, startLine: finding.startLine,
   body, included: true, published: false, publication: null };
 
-function render(value = finding, item?: ReviewDraftItemDto, projection: 'review' | 'changes' = 'review', messages: ReviewMessageDto[] = [], overrides: Partial<AgentReviewDto> = {}) {
+const actions = {
+  onAsk: async () => {}, onResolve: async () => {}, onReopen: async () => {}, onAddToReview: async () => {},
+  onPostNow: async () => {}, onEditDraft: async () => {}, onRemoveFromReview: async () => {}, onNavigate: () => {},
+};
+
+function render(value = finding, item?: ReviewDraftItemDto, place: FindingPlace = 'summary', messages: ReviewMessageDto[] = [], overrides: Partial<AgentReviewDto> = {}) {
   const review: AgentReviewDto = reviewFixture({ findings: [value], messages, draft: item === undefined ? null : reviewDraftFixture({ items: [item], updatedAt: value.updatedAt }), ...overrides });
-  return renderToStaticMarkup(<ReviewFindingCard review={review} finding={value} projection={projection}
-    viewerLogin="reviewer" viewerAvatarUrl={null} actions={{
-      onAsk: async () => {}, onResolve: async () => {}, onReopen: async () => {}, onAddToReview: async () => {},
-      onPostNow: async () => {}, onEditDraft: async () => {}, onRemoveFromReview: async () => {}, onNavigate: () => {},
-    }} />);
+  return renderToStaticMarkup(<ReviewFindingCard review={review} finding={value} place={place} viewerLogin="reviewer" viewerAvatarUrl={null} actions={actions} />);
 }
 
-describe('finding suggestions', () => {
-  it.each(['review', 'changes'] as const)('shows unconfirmed delivery without a success message in %s', projection => {
+const comment = (html: string) => html.match(/<div class="fc__comment[^>]*>([\s\S]*?)<\/div><\/div>/)?.[1];
+
+describe('the finding card', () => {
+  it.each(['summary', 'inline'] as const)('shows unconfirmed delivery without a success message in %s', place => {
     const html = render(finding, { ...draftItem, publication: {
       state: 'UNCERTAIN', remoteReviewId: null, remoteCommentId: null, url: null, at: finding.updatedAt,
-    } }, projection);
-    expect(html).toContain('Delivery unconfirmed');
-    expect(html).toContain('The server did not confirm this comment');
-    expect(html).toContain('Your comment is saved here');
+    } }, place);
+    expect(html).toContain('Unconfirmed</span>');
+    expect(html).toContain('GitHub did not confirm this comment');
+    expect(html).toContain('It is saved here and is not sent again by itself');
     expect(html).toContain('Guard the empty value.');
-    expect(html).toContain('<button type="button" class="agr-action" disabled="">Edit</button>');
-    expect(html).toContain('<button type="button" class="agr-action" disabled="">Remove</button>');
-    expect(html).not.toContain('Posted remotely');
-    expect(html).not.toContain('is-published');
-    expect(html).not.toContain('Post now');
-    expect(html).not.toContain('Add to my review');
-    expect(html).not.toContain('>Accepted</span>');
-    expect(html).not.toContain('lrc__resolved');
+    expect(html).not.toContain('Posted</span>');
+    expect(html).not.toContain('View on GitHub');
+    expect(html).not.toContain('>Add to review<');
+    expect(html).not.toContain('>Remove<');
+    expect(html).not.toContain('Resolved</span>');
   });
 
-  it.each(['review', 'changes'] as const)('shows Accepted beside Resolved after confirmed publication in %s', projection => {
+  it.each(['summary', 'inline'] as const)('folds a resolved finding to one row and still says it was posted in %s', place => {
     const html = render({ ...finding, state: 'RESOLVED' }, { ...draftItem, published: true, publication: {
-      state: 'PUBLISHED', remoteReviewId: 1, remoteCommentId: 2, url: null, at: finding.updatedAt,
-    } }, projection);
-    expect(html).toContain('>Accepted</span><span class="lrc__resolved">');
-    expect(html).toContain('Resolved</span>');
+      state: 'PUBLISHED', remoteReviewId: 1, remoteCommentId: 2, url: 'https://github.com/owner/repository/pull/30304#discussion_r2', at: finding.updatedAt,
+    } }, place);
     expect(html).toContain('data-review-closed="true"');
-    expect(html).not.toContain('open=""');
-    expect(html).toContain('Posted as a review comment');
+    expect(html).not.toContain('<details open');
+    expect(html).toContain('<span class="fc__line1 is-folded">Resolved by you.</span>');
+    expect(html).toContain('class="sm-chip is-posted is-open"');
+    expect(html).toContain('class="sm-chip is-resolved is-folded"');
     expect(html).toContain('>Reopen</button>');
-    expect(html).not.toContain('Add to my review');
+    expect(html).toContain('<a class="fc-act is-main" href="https://github.com/owner/repository/pull/30304#discussion_r2">View on GitHub</a>');
+    expect(html).not.toContain('>Add to review<');
+    // A posted finding is no longer only local.
+    expect(html).toContain('title="Posted on GitHub"');
   });
 
-  it('marks a finding accepted when it was posted in the review summary', () => {
+  it('marks a finding posted when a submitted review carried its text', () => {
     const whole: ReviewFindingDto = { ...finding, state: 'RESOLVED', path: null, side: null, startLine: null, endLine: null, range: null, excerpt: [] };
-    const html = render(whole, undefined, 'review', [], { draft: reviewDraftFixture({ postedSummaryFindingIds: [whole.id], version: 2, updatedAt: whole.updatedAt }) });
-    expect(html).toContain('>Accepted</span><span class="lrc__resolved">');
+    const html = render(whole, undefined, 'summary', [], { draft: reviewDraftFixture({ postedSummaryFindingIds: [whole.id], version: 2, updatedAt: whole.updatedAt }) });
+    expect(html).toContain('Posted</span>');
     expect(html).toContain('Whole change');
-    expect(html).toContain('Posted in your review summary');
   });
 
-  it('does not show Accepted while a comment is pending or sending, or when only resolved locally', () => {
+  it('does not say Posted while a comment is pending or sending, or when only resolved locally', () => {
     const sending: ReviewDraftItemDto = { ...draftItem, publication: {
       state: 'RESERVED', remoteReviewId: null, remoteCommentId: null, url: null, at: finding.updatedAt,
     } };
     for (const html of [render(finding, draftItem), render(finding, sending), render({ ...finding, state: 'RESOLVED' })]) {
-      expect(html).not.toContain('>Accepted</span>');
+      expect(html).not.toContain('Posted</span>');
     }
+    expect(render(finding, draftItem)).toContain('In my review</span>');
+    expect(render(finding, sending)).toContain('Sending</span>');
   });
 
-  it.each(['review', 'changes'] as const)('compares a suggestion with its exact reviewed range in %s', projection => {
-    const html = render(finding, undefined, projection);
-    if (projection === 'review') {
+  it.each(['summary', 'inline', 'file'] as const)('compares a suggestion with its exact reviewed range in %s', place => {
+    const html = render(finding, undefined, place);
+    if (place === 'inline') {
+      // The diff rows above show the code, as for GitHub threads there.
+      expect(html).not.toContain('is-excerpt');
+    }
+    else {
       expect(html).toContain('<td class="is-line">118</td>');
       expect(html).toContain('<td class="is-line">119</td>');
       expect(html).toContain('<code class="hljs">    <span class="hljs-keyword">return</span> result;</code>');
     }
-    else {
-      // The diff rows above show the code, as for GitHub threads there.
-      expect(html).not.toContain('is-excerpt');
-    }
-    // One title on every surface, and the finding reads as one comment with no heading of its own.
-    expect(html).toContain(`<code class="lrc__title" title="${finding.path}">`);
+    // The path names the finding in Summary; under its own file in Changes only the lines do. No surface gives it a heading.
+    if (place === 'summary') expect(html).toContain(`<span class="fc__where is-open" title="${finding.path}:118–119">`);
+    else expect(html).toContain('<span class="fc__range">Lines 118–119</span>');
     expect(html).not.toContain(`>${finding.title}<`);
-    expect(html).toContain('<span class="lrc__range">R118–R119</span>');
     expect(html.match(/class="md-suggestion"/g)).toHaveLength(1);
     expect(html).toContain('<td class="md-suggestion__number">118</td><td class="md-suggestion__code"><span>−</span>    Value result = input.get();</td>');
     expect(html).toContain('<td class="md-suggestion__number">119</td><td class="md-suggestion__code"><span>−</span>    return result;</td>');
     expect(html).toContain('<td class="md-suggestion__number">118</td><td class="md-suggestion__code"><span>+</span>    return input.orElseThrow();</td>');
     expect(html).not.toContain('<span>suggestion</span>');
-    expect(html).not.toContain('Reviewed code');
   });
 
   it("names a development agent's reply apart from the reviewer's own", () => {
     const message: Omit<ReviewMessageDto, 'id' | 'body' | 'createdAt'> = { findingId: finding.id, author: 'AGENT', targetRevision: finding.revision, turnId: null, queuedInputId: null };
-    const html = render(finding, undefined, 'review', [
+    const html = render(finding, undefined, 'summary', [
       { ...message, id: 'answer', body: 'The value can be empty.', createdAt: '2026-09-06T16:19:00Z' },
       { ...message, id: 'reply', body: 'Fixed in abc1234.', createdAt: '2026-09-06T16:20:00Z', developerTaskId: 'developer-task' },
     ]);
-    expect(html).toContain('data-review-comment-label="Agent review" data-review-comment-preview="The value can be empty."');
+    expect(html).toContain('data-review-comment-label="Reviewer" data-review-comment-preview="The value can be empty."');
     expect(html).toContain('data-review-comment-label="Developer" data-review-comment-preview="Fixed in abc1234."');
-    expect(html).toContain('<strong>Developer</strong>');
+    expect(html).toContain('<span>Developer</span>');
     // Only the reviewer's own messages carry the reviewer's logo: its answer, not the developer's reply.
-    // The finding itself names its author above its comment instead.
     expect(html.match(/class="provider-avatar"/g)).toHaveLength(1);
     expect(html).toContain('data-brand="openai"');
-    expect(html).toMatch(/<span class="agr-finding__by"><svg class="provider-icon" data-brand="openai"[^>]*><path [^>]*><\/path><\/svg> Agent · <time>/);
   });
 
   it('folds the middle of a long discussion, keeping the first question and the latest exchange', () => {
@@ -127,7 +128,7 @@ describe('finding suggestions', () => {
       createdAt: '2026-09-06T16:19:00Z' };
     const rounds = [1, 2, 3].flatMap(round => [{ ...message, id: `q${round}`, author: 'USER' as const, body: `Question ${round}` },
       { ...message, id: `a${round}`, author: 'AGENT' as const, body: `Answer ${round}` }]);
-    const html = render(finding, undefined, 'review', rounds);
+    const html = render(finding, undefined, 'summary', rounds);
     expect(html).toContain('Question 1');
     expect(html).toContain('Show 3 more replies');
     expect(html).not.toContain('Answer 1');
@@ -135,12 +136,12 @@ describe('finding suggestions', () => {
     expect(html).not.toContain('Answer 2');
     expect(html.indexOf('Show 3 more replies')).toBeLessThan(html.indexOf('Question 3'));
     expect(html).toContain('Answer 3');
-    expect(render(finding, undefined, 'review', rounds.slice(0, 4))).not.toContain('more replies');
+    expect(render(finding, undefined, 'summary', rounds.slice(0, 4))).not.toContain('more replies');
   });
 
-  it.each(['review', 'changes'] as const)('renders reviewer file citations in %s without exposing Markdown delimiters', projection => {
+  it.each(['summary', 'inline'] as const)('renders reviewer file citations in %s without exposing Markdown delimiters', place => {
     const path = '/Users/me/Library/Application Support/Shifting/worktree/BaseIcebergConnectorTest.java:4436';
-    const html = render(finding, undefined, projection, [{ ...reviewFixture().messages[1], findingId: finding.id,
+    const html = render(finding, undefined, place, [{ ...reviewFixture().messages[1], findingId: finding.id,
       body: `In [BaseIcebergConnectorTest.java:4436](<${path}>), the limit is **100**:\n\n\`\`\`java\nassertUpdate("CREATE TABLE example");\n\`\`\``,
     }]);
     expect(html).toContain(`<p>In <code title="${path}">BaseIcebergConnectorTest.java:4436</code>, the limit is <strong>100</strong>:</p>`);
@@ -148,42 +149,72 @@ describe('finding suggestions', () => {
     expect(html).not.toContain('href="https://github.com/Users/');
   });
 
-  it('says who resolved a finding and keeps Reopen either way', () => {
+  it('says why a finding is resolved, in its one row and above its comment, and keeps Reopen', () => {
     const mine = render({ ...finding, state: 'RESOLVED', stateReason: 'Handled elsewhere' });
-    expect(mine).toContain('Resolved locally by you · “Handled elsewhere”');
+    expect(mine).toContain('<span class="fc__line1 is-folded">Handled elsewhere</span>');
+    expect(mine).toContain('title="Resolved by you"');
     const developer = render({ ...finding, state: 'RESOLVED', stateReason: null, resolvedByTaskId: 'developer-task' });
-    expect(developer).toContain('Resolved by Developer');
-    expect(developer).not.toContain('Resolved locally by you');
-    for (const html of [mine, developer]) expect(html).toContain('>Reopen</button>');
+    expect(developer).toContain('Resolved by the developer.');
+    expect(developer).not.toContain('Resolved by you');
+    for (const html of [mine, developer]) {
+      expect(html).toContain('>Reopen</button>');
+      expect(html).toContain('class="fc can-fold"');
+    }
   });
 
-  it('folds the walkthrough apart from the comment', () => {
-    expect(render()).not.toContain('Walkthrough');
-    const html = render({ ...finding, walkthrough: 'Input: `parse(null)`.\n\n```java\nreturn reader.read(input);\n```' });
-    expect(html).toContain('Walkthrough</button>');
+  it('says why the reviewer withdrew a finding and offers no way to post it', () => {
+    const html = render({ ...finding, state: 'WITHDRAWN', stateReason: 'The lock is released in finally.' });
+    expect(html).toContain('<span class="fc__line1 is-folded">The lock is released in finally.</span>');
+    expect(html).toContain('>Ask why</button>');
+    expect(html).not.toContain('>Add to review<');
+    // Its conversation can still be copied from the menu.
+    expect(html).toContain('aria-label="More actions"');
+  });
+
+  it('keeps the walkthrough, the evidence and the memory rules folded behind counts', () => {
+    const plain = render({ ...finding, evidence: [] });
+    for (const label of ['Walkthrough', 'Evidence ·', 'from repository memory']) expect(plain).not.toContain(label);
+    const html = render({ ...finding, walkthrough: 'Input: `parse(null)`.\n\n```java\nreturn reader.read(input);\n```',
+      memories: [{ id: 'm12', line: 'Document every new table property. (PR #31188 @alice)' }] });
+    expect(html).toContain('title="Step by step, with code. Never posted."');
     expect(html).not.toContain('reader.read(input)');
-  });
-
-  it('folds the repository memories the reviewer cited', () => {
-    expect(render()).not.toContain('Memory used');
-    const html = render({ ...finding, memories: [{ id: 'm12', line: 'Document every new table property. (PR #31188 @alice)' }] });
+    expect(html).toContain('title="Evidence · 2 references"');
+    expect(html).not.toContain(finding.evidence[0].explanation);
+    expect(html).toContain('title="1 rule from repository memory"');
     expect(html).not.toContain('Document every new table property');
-    expect(html).toContain('Memory used · 1</button>');
   });
 
-  it('publishes an accepted earlier finding at the recorded code and commit', () => {
+  it('keeps an outdated finding postable at the code and commit it was found on', () => {
     const html = render({ ...finding, outdated: true });
-    expect(html).not.toContain('Recorded code');
-    expect(html).toContain('This finding describes an earlier reviewed commit');
+    expect(html).toContain('Outdated</span>');
     expect(html).toContain('md-suggestion__row is-del');
-    expect(html).toContain('Post now');
+    expect(html).toContain('>Add to review</button>');
+    expect(html).toContain('>Resolve</button>');
+  });
+
+  it('offers a provisional finding for questions only, and says why it cannot be added yet', () => {
+    const review = reviewFixture();
+    const html = render(finding, undefined, 'summary', [], { runs: [{ ...review.runs[0], state: 'RUNNING', endedAt: null, coverage: null }] });
+    expect(html).toContain('Provisional</span>');
+    expect(html).toContain('<button type="button" class="fc-act is-main" disabled="" title="Wait for the review to finish. Provisional findings can change.">Add to review</button>');
+    expect(html).toContain('>Ask</button>');
   });
 
   it('tints the lines the change added and leaves context plain, as Changes does', () => {
     const html = render({ ...finding, addedLines: [119] });
     expect(html.match(/<tr class="is-context">/g)).toHaveLength(1);
     expect(html.match(/<tr class="is-add">/g)).toHaveLength(1);
-    expect(html.indexOf('is-context')).toBeLessThan(html.indexOf('is-add'));
+    expect(html.indexOf('<tr class="is-context">')).toBeLessThan(html.indexOf('<tr class="is-add">'));
+  });
+
+  it('folds a long excerpt to eight lines, and to six in a narrow card', () => {
+    const lines = Array.from({ length: 20 }, (_, index) => `    step${index}();`);
+    const html = render({ ...finding, endLine: 137, range: 'R118–R137', excerpt: lines, body: 'Twenty lines.' });
+    expect(html.match(/<td class="is-line">/g)).toHaveLength(8);
+    expect(html).toContain('<span class="is-wide-only">12 more lines</span><span class="is-narrow-only">14 more lines</span>');
+    const short = render({ ...finding, endLine: 124, range: 'R118–R124', excerpt: lines.slice(0, 7), body: 'Seven lines.' });
+    expect(short.match(/<td class="is-line">/g)).toHaveLength(7);
+    expect(short).toContain('<button type="button" class="cx__more is-narrow-only">');
   });
 
   it('keeps suggestions on deleted lines as ordinary code, like GitHub review comments', () => {
@@ -195,7 +226,7 @@ describe('finding suggestions', () => {
 
   it('does not invent line numbers when a saved deletion excerpt has gaps', () => {
     const html = render({ ...finding, side: 'LEFT', endLine: 123, range: 'L118–L123' });
-    expect(html).toContain('L118–L123');
+    expect(html).toContain('<span class="fc__range">:118–123</span>');
     expect(html.match(/<td class="is-line"><\/td>/g)).toHaveLength(2);
     expect(html).toContain('<span class="hljs-keyword">return</span> result;');
   });
@@ -206,36 +237,45 @@ describe('finding suggestions', () => {
       path: null, side: null, startLine: null, endLine: null, range: null, excerpt: [] };
     const html = render(whole);
     expect(html).toContain('Whole change');
-    expect(html).not.toContain('Reviewed code');
-    expect(html).toContain('Add to my review');
-    expect(html).not.toContain('Post now');
+    expect(html).not.toContain('is-excerpt');
+    expect(html).toContain('title="Adds this text to your review summary, which you can edit before submitting">Add to review</button>');
     expect(html).not.toContain('View in Changes');
+    // A finding with no severity is drawn as the lowest.
+    expect(html).toContain('title="Low severity"');
 
-    const inSummary = renderToStaticMarkup(<ReviewFindingCard projection="review" viewerLogin="reviewer" viewerAvatarUrl={null} finding={whole}
-      review={reviewFixture({ findings: [whole], draft: reviewDraftFixture({ body: `Thanks.\n\n${whole.body}`, version: 2, updatedAt: whole.updatedAt }) })}
-      actions={{ onAsk: async () => {}, onResolve: async () => {}, onReopen: async () => {}, onAddToReview: async () => {},
-        onPostNow: async () => {}, onEditDraft: async () => {}, onRemoveFromReview: async () => {}, onNavigate: () => {} }} />);
-    expect(inSummary).toContain('In your review summary. Click to remove it.');
-    expect(inSummary).toContain('Your review summary');
-    expect(inSummary).toContain('>Edit</button>');
-    expect(inSummary).toContain('>Remove</button>');
+    const inSummary = renderToStaticMarkup(<ReviewFindingCard viewerLogin="reviewer" viewerAvatarUrl={null} finding={whole}
+      review={reviewFixture({ findings: [whole], draft: reviewDraftFixture({ body: `Thanks.\n\n${whole.body}`, version: 2, updatedAt: whole.updatedAt }) })} actions={actions} />);
+    expect(inSummary).toContain('In my review</span>');
+    expect(inSummary).toContain('title="Remove this finding’s text from your review summary">Remove</button>');
     expect(inSummary).toContain('<p>Thanks.</p>');
-    expect(inSummary).not.toContain('Add to my review');
+    expect(inSummary).not.toContain('>Add to review<');
   });
 
   it('renders the saved outgoing text independently of later finding revisions and resolution', () => {
-    const original = render(finding, draftItem).match(/<div class="agr-draft__body">([\s\S]*?)<\/div>/)?.[1];
+    const original = comment(render(finding, draftItem));
     expect(original).toContain('Guard the empty value.');
     expect(original).toContain('orElseThrow');
     for (const state of ['OPEN', 'RESOLVED', 'WITHDRAWN'] as const) {
       const changed = { ...finding, state, revision: 2, body: 'The agent changed its conclusion',
         path: 'src/Other.java', startLine: 1, endLine: 1, range: 'R1', excerpt: ['Different code'] };
       const html = render(changed, draftItem);
-      expect(html.match(/<div class="agr-draft__body">([\s\S]*?)<\/div>/)?.[1]).toBe(original);
-      expect(html).toContain('Your comment');
-      expect(html).not.toContain('Excluded from publication');
-      expect(html).not.toContain('can no longer be published');
-      if (state !== 'OPEN') expect(html.toLowerCase()).toContain('your saved review is unchanged');
+      expect(html).toContain('Guard the empty value.');
+      expect(comment(html)).not.toContain('The agent changed its conclusion');
+      if (state !== 'OPEN') expect(html).toContain('Your saved review is unchanged.');
     }
+  });
+
+  it('draws a finding on Home as one row until opened, with Home’s own Ask and the way to its Summary', () => {
+    const home = (open: boolean) => renderToStaticMarkup(<ReviewFindingCard review={reviewFixture({ findings: [finding] })} finding={finding} place="home" defaultOpen={open}
+      viewerLogin="reviewer" viewerAvatarUrl={null} actions={{ ...actions, onOpenSummary: () => {} }} ask={{ active: false, pill: <button type="button">Ask pill</button>, composer: null }} />);
+    expect(home(false)).not.toContain('<details open');
+    expect(home(false)).toContain('<span class="fc__line1 is-folded">Guard the empty value.</span>');
+    const html = home(true);
+    expect(html).toContain('class="fc is-narrow can-fold"');
+    expect(html).toContain('class="fc__comment is-clamped"');
+    expect(html).not.toContain('is-excerpt');
+    expect(html).toContain('Ask pill</button><button type="button" class="fc-act is-main">Open in Summary</button>');
+    expect(html).toContain('aria-label="View in Changes"');
+    expect(html).not.toContain('>Add to review<');
   });
 });

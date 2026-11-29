@@ -21,7 +21,6 @@ import taskFixture from '../../../agents/fixtures/agent-contracts-v1.json';
 import { textButton, element as fixtureElement, assert, changeInput, settle } from '../../../fixtures/harness';
 import DevelopmentLearningPanel from '../../../agents/DevelopmentLearningPanel';
 import { useLocalReviewThreads } from '../../local-review/useLocalReviewThreads';
-import ReviewSummaryCard from '../ReviewSummaryCard';
 import ReviewFindingCard from '../ReviewFindingCard';
 import { useFindingActions } from '../useFindingActions';
 import { findingReviewText } from '../model';
@@ -33,6 +32,7 @@ import '../../../css/base.css';
 import '../../../css/markdown-editor.css';
 import '../../../css/pulls.css';
 import '../../../css/agent-review.css';
+import '../../../css/review-summary.css';
 
 const base = 'a'.repeat(40);
 const head = 'b'.repeat(40);
@@ -52,6 +52,14 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     mutationClaim: null, checkoutRemovedAt: null, developmentContinuationUnfinished: false };
   const review = reviewFixture({ number: null, sourceTaskId: task.id, draft: null, pullRequest: null, messages: [] });
   const button = (label: string) => textButton(label, host, `Missing ${label}`);
+  const offers = (label: string) => [...host.querySelectorAll('button, a')].some(item => item.textContent === label);
+  // A finding's More menu is drawn only while open, and a disabled item leaves it open.
+  const menuItem = async (label: string, card: ParentNode = host) => {
+    if (card.querySelector('.sm-menu') === null) { fixtureElement<HTMLButtonElement>('[aria-label="More actions"]', card).click(); await settle(); }
+    const found = [...card.querySelectorAll<HTMLButtonElement>('.sm-menu [role="menuitem"]')].find(item => item.textContent === label);
+    assert(found !== undefined, `Missing ${label} in More actions`);
+    return found;
+  };
   const install = (bridge: Partial<Bridge>) => Object.defineProperty(window, 'bridge', { configurable: true, value: bridge });
   const scenario = async (name: string, run: () => Promise<void>) => {
     try { await run(); results.push({ name }); }
@@ -73,20 +81,25 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       }
       flushSync(() => root.render(<Summary />));
       await settle();
-      const scope = host.querySelector('.agr-review__note');
+      const scope = host.querySelector('.agr-task-review .sm-row > .sm-muted');
       assert(starts.length === 0 && scope?.textContent === `main → ${head.slice(0, 7)}`
         && scope.getAttribute('title') === 'Includes committed, staged, unstaged, and new files in this working copy.' && scopes[0] === 'ALL',
         'Opening Summary must include local edits without starting a review until the user clicks');
-      assert(button('Review changes').closest('.agr-review__head') !== null, 'Review changes must sit in the Agent review header below What changed');
-      button('Review changes').click(); await settle();
+      const changed = fixtureElement('[aria-label="What changed"]', host);
+      const start = button('Review changes');
+      assert(start.closest('.agr-task-review .sm-row') !== null && !changed.contains(start)
+        && (changed.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0, 'Review changes must sit in the Review row below What changed');
+      start.click(); await settle();
       assert(Number(starts.length) === 1 && starts[0] === `${task.workspaceId}/${task.id}`, 'Review must target the source developer task');
-      assert(host.querySelector('.agr-review .agr-review__head')?.textContent?.includes('Agent review') === true
-        && host.querySelectorAll('.agr-finding .lrc.is-local').length === review.findings.length,
+      assert(host.querySelector('.agr-task-review .rh .sm-local') !== null && host.querySelectorAll('.fc').length === review.findings.length
+        && [...host.querySelectorAll('.fc__id')].every(id => id.getAttribute('title') === 'Local · never posted'),
         'The review must show its findings as local cards');
-      assert(host.querySelectorAll('.agr-changed').length === 1 && host.querySelector('.agr-changed [data-review-card="run-1:purpose"]') !== null
-        && !host.textContent?.includes('After a turn changes code or commits'),
-        'A task without its own summary must show the reviewer\'s explanation as its only What changed');
-      assert(!host.textContent?.includes('Post now'), 'A local-only review must not offer GitHub publication');
+      assert(host.querySelectorAll('.agr-changed').length === 1 && host.querySelector('[data-review-card$=":purpose"]') === null,
+        'The developer\'s What changed must stay the only one once a reviewer exists');
+      const card = fixtureElement('.fc', host);
+      const post = await menuItem('Post now', card);
+      assert(!offers('Add to review') && post.disabled && post.title === 'Private local review' && (await menuItem('Edit text before posting', card)).disabled,
+        'A local-only review must not offer GitHub publication');
     });
     await scenario('Reviewer questions and explicit developer fixes stay in separate conversations', async () => {
       const discussionReview = { ...review, messages: reviewFixture().messages.map(message => ({ ...message, findingId: review.findings[0].id })) };
@@ -102,15 +115,15 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       function Surface() {
         const [value, setValue] = useState<AgentReviewDto>(discussionReview);
         const { actions, busy } = useFindingActions({ review: value, onReviewChange: setValue, onNavigate: () => {} });
-        return <ReviewFindingCard review={value} finding={value.findings[0]} projection="review" viewerLogin="me" viewerAvatarUrl={null}
+        return <ReviewFindingCard review={value} finding={value.findings[0]} viewerLogin="me" viewerAvatarUrl={null}
           actions={actions} busy={busy} />;
       }
       flushSync(() => root.render(<Surface />)); await settle();
-      button('Ask reviewer').click(); await settle();
+      button('Ask').click(); await settle();
       const question = fixtureElement<HTMLTextAreaElement>('textarea', host, 'Reviewer question composer must open');
       changeInput(question, 'Why does this fail?'); await settle(); button('Ask reviewer').click(); await settle();
       assert(questions[0] === review.id && fixes.length === 0, 'A question must go only to the reviewer');
-      button('Request fix').click(); await settle(); button('Send to developer').click(); await settle();
+      (await menuItem('Request fix')).click(); await settle(); button('Send to developer').click(); await settle();
       assert(host.textContent?.includes('Try again') === true, 'A failed fix request must preserve its composer');
       button('Send to developer').click(); await settle();
       assert(Number(fixes.length) === 2 && fixes[0].taskId === task.id && fixes[1].idempotencyKey === fixes[0].idempotencyKey,
@@ -157,22 +170,23 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       function Surface() {
         const [value, setValue] = useState<AgentReviewDto>(stale);
         const { actions, busy } = useFindingActions({ review: value, onReviewChange: setValue, onNavigate: () => {} });
-        return <>{value.findings.map(finding => <ReviewFindingCard key={finding.id} review={value} finding={finding} projection="changes"
+        return <>{value.findings.map(finding => <ReviewFindingCard key={finding.id} review={value} finding={finding} place="inline"
           defaultOpen viewerLogin="me" viewerAvatarUrl={null} actions={actions} busy={busy} />)}</>;
       }
       const card = (index: number) => fixtureElement<HTMLElement>(`[data-finding-id="${stale.findings[index].id}"]`, host);
+      const chip = (index: number) => card(index).querySelector('.sm-chip')?.textContent;
       flushSync(() => root.render(<Surface />)); await settle();
-      textButton('Add to my review', card(0)).click(); await settle();
-      assert(card(0).classList.contains('is-draft'), 'The first saved comment must appear without a refreshed review projection');
-      textButton('Add to my review', card(1)).click(); await settle();
+      textButton('Add to review', card(0)).click(); await settle();
+      assert(chip(0) === 'In my review', 'The first saved comment must appear without a refreshed review projection');
+      textButton('Add to review', card(1)).click(); await settle();
       assert(host.querySelectorAll('[role="alert"]').length === 1 && card(1).querySelector('[role="alert"]')?.textContent === 'Could not save this finding',
         'A failed add must show its error only on the selected finding');
       const seeded = await window.bridge.addReviewDraftFinding(stale.repo, stale.number, draft.version, stale.id, stale.findings[1].id, stale.workspaceId);
-      textButton('Add to my review', card(1)).click(); await settle();
-      assert(card(1).classList.contains('is-draft') && card(1).querySelector('[role="alert"]') === null && draft.version === seeded.version,
+      textButton('Add to review', card(1)).click(); await settle();
+      assert(chip(1) === 'In my review' && card(1).querySelector('[role="alert"]') === null && draft.version === seeded.version,
         'A freshly seeded comment must appear without adding it twice, clearing the previous error');
-      textButton('Post now', card(2)).click(); await settle();
-      const outgoing = () => fixtureElement<HTMLTextAreaElement>('textarea[aria-label="Outgoing comment text"]', card(2));
+      (await menuItem('Edit text before posting', card(2))).click(); await settle();
+      const outgoing = () => fixtureElement<HTMLTextAreaElement>('textarea[aria-label="Text to post"]', card(2));
       changeInput(outgoing(), 'My outgoing text.'); await settle();
       // Another surface can stage and edit the same comment while this composer is open.
       const third = stale.findings[2];
@@ -185,57 +199,63 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         && card(2).textContent?.includes('The saved comment changed.'), 'A stale composer must preserve both versions of the comment and report the conflict');
       changeInput(outgoing(), savedBody); await settle();
       textButton('Post now', card(2)).click(); await settle();
-      assert(Number(posts.length) === 1 && posts[0] === `outgoing-${third.id}` && card(2).textContent?.includes('Posted as a review comment'),
+      assert(Number(posts.length) === 1 && posts[0] === `outgoing-${third.id}` && chip(2) === 'Posted' && card(2).querySelector('textarea') === null,
         'The third finding must post exactly once and show its published state');
       assert(draft.items.filter(item => !item.published).map(item => item.findingId).join() === stale.findings.slice(0, 2).map(item => item.id).join()
         && draft.body === 'Keep my review summary.', 'Posting must retain the first two staged findings and the review summary');
     });
     await scenario('A failed GitHub post reloads its unconfirmed delivery and preserves the comment', async () => {
-      const stale = reviewFixture();
-      let current: AgentReviewDto = stale;
-      let posts = 0;
-      install({
-        getReviewDraft: async () => current.draft ?? reviewDraftFixture({ version: 0 }),
-        addReviewDraftFinding: async () => {
-          const finding = current.findings[0];
-          assert(finding.path !== null && finding.side !== null && finding.endLine !== null, 'The outgoing finding needs a code anchor');
-          const draft: NonNullable<AgentReviewDto['draft']> = reviewDraftFixture({ repo: current.repo,
-            updatedAt: finding.updatedAt, items: [{ id: 'outgoing', source: 'AGENT_FINDING', findingId: finding.id, findingRevision: finding.revision,
-              commitId: finding.validatedHeadSha, path: finding.path, side: finding.side, line: finding.endLine, startLine: finding.startLine,
-              body: finding.body, included: true, published: false, publication: null }] });
-          current = { ...current, draft };
-          return draft;
-        },
-        publishReviewDraftComment: async () => {
-          posts++;
-          assert(current.draft !== null, 'Posting must first save the outgoing comment');
-          current = { ...current, draft: { ...current.draft, version: 3, items: current.draft.items.map((item): ReviewDraftItemDto => ({ ...item, publication: {
-            state: 'UNCERTAIN', remoteReviewId: null, remoteCommentId: null, url: null, at: current.createdAt,
-          } })) } };
-          throw new Error('Network connection lost');
-        },
-        getAgentReview: async () => stale,
-      });
-      function Surface() {
-        const [value, setValue] = useState<AgentReviewDto>(current);
-        const { actions, busy } = useFindingActions({ review: value, onReviewChange: setValue, onNavigate: () => {} });
-        return <ReviewFindingCard review={value} finding={value.findings[0]} projection="review" viewerLogin="me" viewerAvatarUrl={null}
-          actions={actions} busy={busy} />;
+      // Post now sends the finding's text at once; Edit text before posting sends from its composer.
+      for (const edited of [false, true]) {
+        const stale = reviewFixture();
+        let current: AgentReviewDto = stale;
+        let posts = 0;
+        install({
+          getReviewDraft: async () => current.draft ?? reviewDraftFixture({ version: 0 }),
+          addReviewDraftFinding: async () => {
+            const finding = current.findings[0];
+            assert(finding.path !== null && finding.side !== null && finding.endLine !== null, 'The outgoing finding needs a code anchor');
+            const draft: NonNullable<AgentReviewDto['draft']> = reviewDraftFixture({ repo: current.repo,
+              updatedAt: finding.updatedAt, items: [{ id: 'outgoing', source: 'AGENT_FINDING', findingId: finding.id, findingRevision: finding.revision,
+                commitId: finding.validatedHeadSha, path: finding.path, side: finding.side, line: finding.endLine, startLine: finding.startLine,
+                body: finding.body, included: true, published: false, publication: null }] });
+            current = { ...current, draft };
+            return draft;
+          },
+          publishReviewDraftComment: async () => {
+            posts++;
+            assert(current.draft !== null, 'Posting must first save the outgoing comment');
+            current = { ...current, draft: { ...current.draft, version: 3, items: current.draft.items.map((item): ReviewDraftItemDto => ({ ...item, publication: {
+              state: 'UNCERTAIN', remoteReviewId: null, remoteCommentId: null, url: null, at: current.createdAt,
+            } })) } };
+            throw new Error('Network connection lost');
+          },
+          getAgentReview: async () => stale,
+        });
+        const Surface = () => {
+          const [value, setValue] = useState<AgentReviewDto>(current);
+          const { actions, busy } = useFindingActions({ review: value, onReviewChange: setValue, onNavigate: () => {} });
+          return <ReviewFindingCard review={value} finding={value.findings[0]} viewerLogin="me" viewerAvatarUrl={null}
+            actions={actions} busy={busy} />;
+        };
+        flushSync(() => root.render(<Surface key={String(edited)} />)); await settle();
+        (await menuItem(edited ? 'Edit text before posting' : 'Post now')).click(); await settle();
+        if (edited) { button('Post now').click(); await settle(); }
+        assert(host.textContent?.includes('Network connection lost') === true && host.textContent.includes('GitHub did not confirm this comment'),
+          'The network error and saved uncertain delivery must both be visible immediately');
+        assert(host.querySelector('.sm-chip')?.textContent === 'Unconfirmed' && host.querySelector('.sm-chip.is-posted') === null && !offers('View on GitHub'),
+          'A failed post must never claim success');
+        if (edited) {
+          assert(button('Post now').disabled && !button('Cancel').disabled, 'An uncertain post must block resending while allowing the composer to close');
+          button('Cancel').click(); await settle();
+        }
+        assert((await menuItem('Post now')).disabled && (await menuItem('Edit text before posting')).disabled
+          && !offers('Remove') && !offers('Add to review') && !button('Ask').disabled,
+          'Uncertain outgoing comments must block resending and editing while retaining their private discussion');
+        assert(posts === 1 && host.querySelector('.fc__comment')?.textContent?.includes('descends by the first path segment')
+          && current.draft?.items[0].body === current.findings[0].body,
+          'Failure must preserve the outgoing text without retrying the GitHub write');
       }
-      flushSync(() => root.render(<Surface />)); await settle();
-      button('Post now').click(); await settle();
-      button('Post now').click(); await settle();
-      assert(host.textContent?.includes('Network connection lost') === true && host.textContent.includes('The server did not confirm this comment'),
-        'The network error and saved uncertain delivery must both be visible immediately');
-      assert(!host.textContent?.includes('Posted remotely') && host.querySelector('.agr-notice.is-published') === null,
-        'A failed post must never claim success');
-      assert(button('Post now').disabled && !button('Cancel').disabled, 'An uncertain post must block resending while allowing the composer to close');
-      button('Cancel').click(); await settle();
-      assert(button('Edit').disabled && button('Remove').disabled && !button('Ask reviewer').disabled,
-        'Uncertain outgoing comments must retain their text and private discussion');
-      assert(posts === 1 && host.querySelector('.agr-draft__body')?.textContent?.includes('descends by the first path segment')
-        && current.draft?.items[0].body === current.findings[0].body,
-        'Failure must preserve the outgoing text without retrying the GitHub write');
     });
     await scenario('Published and withdrawn findings keep their private reviewer conversation open', async () => {
       const finding = { ...review.findings[0], state: 'WITHDRAWN' as const, outdated: true, stateReason: 'Fixed by the latest commit' };
@@ -251,24 +271,27 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       function Surface() {
         const [value, setValue] = useState<AgentReviewDto>(published);
         const { actions, busy } = useFindingActions({ review: value, onReviewChange: setValue, onNavigate: () => {} });
-        return <ReviewFindingCard review={value} finding={value.findings[0]} projection="review" viewerLogin="me" viewerAvatarUrl={null}
+        return <ReviewFindingCard review={value} finding={value.findings[0]} viewerLogin="me" viewerAvatarUrl={null}
           actions={actions} busy={busy} />;
       }
       flushSync(() => root.render(<Surface />)); await settle();
-      assert(host.textContent?.includes('Posted as a review comment') === true, 'The finding must retain its publication status');
+      const folded = fixtureElement<HTMLDetailsElement>('.fc > details', host);
+      assert(!folded.open && host.querySelector('.sm-chip.is-withdrawn')?.textContent === 'Withdrawn', 'A withdrawn finding must fold to one row');
+      fixtureElement('.fc__head', host).click(); await settle();
+      assert(folded.open && host.querySelector('.sm-chip.is-posted')?.textContent === 'Posted', 'The finding must retain its publication status');
       for (const message of ['Why was this withdrawn?', 'Which check confirmed the fix?']) {
-        assert(!button('Ask reviewer').disabled, 'Publication and withdrawal must not disable private questions');
-        button('Ask reviewer').click(); await settle();
+        assert(!button('Ask why').disabled, 'Publication and withdrawal must not disable private questions');
+        button('Ask why').click(); await settle();
         const input = fixtureElement<HTMLTextAreaElement>('textarea[aria-label="Ask the reviewer about this finding"]', host, 'The private question composer must open');
         changeInput(input, message); await settle(); button('Ask reviewer').click(); await settle();
         assert(JSON.stringify(questions.at(-1)?.slice(0, 4)) === JSON.stringify([published.id, finding.id, finding.revision, message])
           && questions.at(-1)?.[4]?.startsWith('review-ask:') === true, 'Each question must keep the original private finding identity and revision');
         assert(host.querySelector('textarea') === null, 'Sending must close the composer and allow another question');
       }
-      assert(questions.length === 2 && host.querySelectorAll('.agr-thread .lrc-message').length === published.messages.length,
+      assert(questions.length === 2 && host.querySelectorAll('.fc .sm-msg').length === published.messages.length,
         'Repeated questions must preserve the existing private conversation');
-      assert(!host.textContent?.includes('Post now') && !host.textContent?.includes('Add to my review'),
-        'Continuing discussion must not offer to repost the finding');
+      assert(!offers('Add to review') && (await menuItem('Post now')).disabled && (await menuItem('Edit text before posting')).disabled
+        && !(await menuItem('Copy conversation')).disabled, 'Continuing discussion must not offer to repost the finding, and its conversation can still be copied');
     });
     await scenario('Local diff selection rejects stale responses and preserves commit inspection', async () => {
       const pending: Array<{ scope: string; resolve: (value: WorktreeChangesDto) => void }> = [];
@@ -300,27 +323,6 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       details.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
       assert(!details.open, 'Escape must dismiss the metadata disclosure');
       assert(host.scrollWidth <= host.clientWidth + 1, 'The controls and diff must fit the panel');
-    });
-    await scenario('Historical commit inspection retains the reviewed head and comparison base', async () => {
-      const requests: Parameters<Bridge['readWorktreeChanges']>[1][] = [];
-      const run = { ...review.runs[0], headSha: head, mergeBaseSha: base, commits: changes.commits.map(commit => ({
-        ...commit, message: commit.message ?? '', author: commit.author ?? '',
-      })) };
-      install({ readWorktreeChanges: async (_host, request) => { requests.push(request); return {
-        ...changes, scope: request.scope, selectedCommit: request.commit ?? null,
-      }; } });
-      function Surface() {
-        const [selection, setSelection] = useState<{ commitSha: string; token: number; headSha?: string; baseSha?: string } | null>(null);
-        return <><ReviewSummaryCard review={review} run={run} findings={[]} viewerLogin="me" viewerAvatarUrl={null}
-          busy={false} onAsk={async () => {}} onSelectFinding={() => {}}
-          onSelectCommit={(sha, snapshot) => setSelection({ commitSha: sha, token: 1, ...snapshot })} />
-          <WorktreeChanges host={{ kind: 'review', reviewId: review.id }} selection={selection} /></>;
-      }
-      flushSync(() => root.render(<Surface />)); await settle();
-      button('View changes').click(); await settle();
-      const request = requests.at(-1);
-      assert(request?.scope === 'COMMIT' && request.commit === head && request.head === head && request.base === base,
-        'The commit card must open the saved review range even when the branch has moved');
     });
     await scenario('Reassessed findings open the validated revision instead of their original run', async () => {
       const requests: Parameters<Bridge['readWorktreeChanges']>[1][] = [];

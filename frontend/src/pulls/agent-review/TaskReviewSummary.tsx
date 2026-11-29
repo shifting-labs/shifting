@@ -13,13 +13,15 @@
  */
 import { shortSha } from '@shifting/ui/displayText';
 import { useCallback, useEffect, useState } from 'react';
-import { Eye } from 'lucide-react';
+import { Search } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { ReviewCardFocus } from '../../agents/InstructionCard';
-import type { AgentTaskDto } from '../../types';
+import type { AgentTaskDto, PullRequestViewer } from '../../types';
 import { workspaceReviewTaskRoute } from '../../workspaces/model';
 import { errorMessage } from '../../errorMessage';
 import type { WorktreeChangesDto } from '../code-tests/contracts';
-import AgentReviewTab, { type ReviewNavigationTarget } from './AgentReviewTab';
+import AgentReviewTab, { ReviewStartFrame, type ReviewNavigationTarget, type SummaryBrief } from './AgentReviewTab';
+import { Tile } from './parts';
 import type { AgentReviewDto } from './contracts';
 import { mergeReviewFindings } from './model';
 
@@ -31,7 +33,6 @@ export type TaskReviewOptions = {
   onNavigateToChanges: (target: ReviewNavigationTarget) => void;
   focusFindingId?: string | null;
   focusReviewCard?: ReviewCardFocus | null;
-  onSelectCommit?: (sha: string, snapshot?: { headSha: string; baseSha: string }) => void;
 };
 
 export type TaskReview = ReturnType<typeof useTaskReview>;
@@ -95,11 +96,7 @@ export function useTaskReview(task: AgentTaskDto, options: TaskReviewOptions | u
 }
 
 /** The task's reviewer on its Summary: the offer to start one, then the same review panel the reviewer's own page shows. */
-export function TaskReviewSection({ options, state, explain = false }: {
-  options: TaskReviewOptions; state: TaskReview;
-  /** Shows the reviewer's explanation as What changed, for a task without its own summary. */
-  explain?: boolean;
-}) {
+export function TaskReviewSection({ options, state }: { options: TaskReviewOptions; state: TaskReview }) {
   const { review, source, loading, error, starting, unavailable } = state;
   const openWorkspace = () => { if (review !== null) window.location.hash = workspaceReviewTaskRoute(options.workspaceId, review.id); };
   return <section className="agr-task-review" aria-label="Review of development changes">
@@ -107,20 +104,55 @@ export function TaskReviewSection({ options, state, explain = false }: {
       <button type="button" className="agr-action" onClick={state.retry}>Retry</button>
     </div>}
     {loading && review === null && <p className="agr-card__empty" role="status">Loading reviewer…</p>}
-    {!loading && review === null && <header className="agr-review__head">
-      <h2>Agent review</h2>
-      {unavailable !== null ? <span className="agr-review__note">{unavailable}</span>
-        : source !== null && <span className="agr-review__note" title="Includes committed, staged, unstaged, and new files in this working copy.">
+    {!loading && review === null && <div className="sm-rows"><div className="sm-row">
+      <Tile tone="neutral"><Search size={12} strokeWidth={1.5} aria-hidden="true" /></Tile>
+      <span>Review</span>
+      {unavailable !== null ? <span className="sm-muted sm-small sm-ell">{unavailable}</span>
+        : source !== null && <span className="sm-muted sm-small sm-ell" title="Includes committed, staged, unstaged, and new files in this working copy.">
           {source.baseLabel} → {shortSha(source.headSha)}
         </span>}
-      <span className="agr-spacer" />
-      <button type="button" className="agr-action" disabled={starting || unavailable !== null || error !== null}
+      <span className="sm-gap" />
+      <button type="button" className="sm-btn" disabled={starting || unavailable !== null || error !== null}
         title={unavailable ?? 'A reviewer inspects all changes in this task’s working copy'} onClick={() => { void state.start(); }}>
-        <Eye size={15} aria-hidden="true" />{starting ? 'Starting reviewer…' : 'Review changes'}
+        {starting ? 'Starting reviewer…' : 'Review changes'}
       </button>
-    </header>}
-    {review !== null && <AgentReviewTab timeline explain={explain} workspaceId={options.workspaceId} viewer={null} review={review} onReviewChange={state.changeReview}
+    </div></div>}
+    {review !== null && <AgentReviewTab timeline workspaceId={options.workspaceId} viewer={null} review={review} onReviewChange={state.changeReview}
       ownStream={options.active ?? true} focusFindingId={options.focusFindingId ?? null} focusReviewCard={options.focusReviewCard} headSha={source?.headSha}
-      onSelectCommit={options.onSelectCommit} onNavigateToChanges={options.onNavigateToChanges} onOpenWorkspace={openWorkspace} />}
+      onNavigateToChanges={options.onNavigateToChanges} onOpenWorkspace={openWorkspace} />}
   </section>;
+}
+
+/**
+ * The task's reviewer as its pull request's Summary: the offer to start one, then the review column beside the brief.
+ * The developer's own account of the change stays on the task.
+ */
+export function TaskReviewColumn({ task, options, viewer, brief, pending }: {
+  task: AgentTaskDto; options: TaskReviewOptions; viewer: PullRequestViewer | null;
+  brief: SummaryBrief | undefined; pending?: { count: number; cards: ReactNode };
+}) {
+  const state = useTaskReview(task, options);
+  const { review, source, loading, error, starting, unavailable } = state;
+  if (review !== null) {
+    return <AgentReviewTab workspaceId={options.workspaceId} viewer={viewer} review={review} onReviewChange={state.changeReview} brief={brief} pending={pending}
+      ownStream={options.active ?? true} focusFindingId={options.focusFindingId ?? null} focusReviewCard={options.focusReviewCard} headSha={source?.headSha}
+      onNavigateToChanges={options.onNavigateToChanges}
+      onOpenWorkspace={() => { window.location.hash = workspaceReviewTaskRoute(options.workspaceId, review.id); }} />;
+  }
+  return <ReviewStartFrame brief={brief}>
+    <div className="sm-row is-start">
+      <Tile tone="neutral" size="lg"><Search size={15} strokeWidth={1.5} aria-hidden="true" /></Tile>
+      <div className="sm-start__txt">
+        <div className="sm-start__name"><span>Review</span>
+          <span className="sm-muted sm-small" title="Includes committed, staged, unstaged, and new files in this working copy.">
+            {loading ? 'Loading reviewer…' : unavailable ?? (source === null ? 'Development changes' : `${source.baseLabel} → ${shortSha(source.headSha)}`)}</span>
+        </div>
+        {error !== null && <div className="sm-error" role="alert">{error} <button type="button" className="sm-tl" onClick={state.retry}>Retry</button></div>}
+      </div>
+      <button type="button" className="sm-btn is-lg" disabled={loading || starting || unavailable !== null || error !== null}
+        title={unavailable ?? 'A reviewer inspects all changes in this task’s working copy'} onClick={() => { void state.start(); }}>
+        {starting ? 'Starting reviewer…' : 'Review changes'}
+      </button>
+    </div>
+  </ReviewStartFrame>;
 }

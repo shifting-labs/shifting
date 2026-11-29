@@ -49,6 +49,7 @@
             ><span class="mini-label doc-on-page">On this page</span
             ><a href="#pull-requests">Review a pull request</a
             ><a href="#explore-locally">Explore code and tests</a
+            ><a href="#pull-request-brief">Pull request briefs</a
             ><a href="#private-review">Private agent reviews</a
             ><a href="#ask-from-review">Ask from a review card</a
             ><a href="#link-previews">PR and issue previews</a
@@ -127,6 +128,49 @@
               bar opens it over the page.
             </p>
           </section>
+          <section id="pull-request-brief">
+            <h2>Get a brief of a pull request</h2>
+            <p>
+              Watch the repository and pick a ready Development model first.
+            </p>
+            <ol>
+              <li>
+                Open the pull request's <strong>Summary</strong> and choose
+                <strong>Write brief</strong>. Nothing is written until you ask,
+                and writing takes a minute or two.
+              </li>
+              <li>
+                The page opens beside the review, or below it in a narrow
+                window: what the pull request changes, where it stands, and
+                what to look at first. Drag the divider to resize it. The
+                expand icon gives the page the whole area, the panel icon folds
+                it away, and <strong>Index</strong> lists its sections.
+              </li>
+              <li>
+                The refresh icon, <strong>Update</strong>, writes it again from
+                the pull request as it is. <strong>Behind</strong> marks a
+                brief older than the newest commit, and the version button,
+                such as <strong>v2</strong>, lists the earlier ones.
+              </li>
+              <li>
+                Choose <strong>Rules</strong> to say what makes a pull request
+                not good, one rule a line, for every repository or for this one
+                alone. With rules, the brief opens with <strong>Good</strong>
+                or <strong>Not good</strong> and shows how each rule scored and
+                why. Rules count from the next write.
+              </li>
+              <li>
+                The chat icon, <strong>Ask about it</strong>, opens the brief's
+                conversation in Artifacts.
+              </li>
+            </ol>
+            <p>
+              A brief is written from the pull request as Shifting has it
+              stored: its description, changes, commits, comments, reviews and
+              checks, and your private agent review when one ran. It reads
+              nothing else and stays on this Mac.
+            </p>
+          </section>
           <section id="private-review">
             <h2>Ask for a private review</h2>
             <p>
@@ -141,31 +185,40 @@
                 later covers the whole pull request.
               </li>
               <li>
-                Read <strong>What changed</strong> and the findings. Each finding
-                appears as soon as the agent confirms it and stays Provisional
-                until the review finishes. A finding's comment is the short ask
+                Read the findings; the brief explains the change itself. Each
+                finding appears as soon as the agent confirms it and stays
+                Provisional until the review finishes. The counts in the
+                review's head filter by severity, and the icons beside them
+                open <strong>Activity</strong>, with the review's coverage and
+                warnings, and <strong>Evidence</strong>. A finding's comment is the short ask
                 that would be posted under your name, worded after review
                 comments you typed yourself on that repository when Shifting has
                 some stored. The reasoning is in <strong>Walkthrough</strong>,
                 which follows one example input through the code, step by step,
                 to the result that goes wrong, then shows the fix; it is never
                 posted.
-                <strong>Ask reviewer</strong> opens a private discussion.
+                <strong>Ask</strong> on a finding opens a private discussion
+                about it; the chat icon in the review's head asks about the
+                review as a whole.
               </li>
               <li>
                 A completed pull request review adds its eligible inline
-                findings to your pending review; <strong>Add to my
-                review</strong> adds one it left out. <strong>Submit
-                review</strong> previews and publishes them. <strong>Request
-                fix → Send to developer</strong> asks the development agent to
-                fix a finding instead.
+                findings to your pending review; <strong>Add to review</strong>
+                adds one it left out. <strong>Submit review</strong> previews
+                and publishes them. A finding's <strong>More</strong> menu has
+                <strong>Edit text before posting</strong>, <strong>Post
+                now</strong> for that one comment, and <strong>Request fix →
+                Send to developer</strong>, which asks the development agent to
+                fix it instead.
               </li>
               <li>
-                <strong>Review latest</strong> checks new commits.
+                <strong>Review latest</strong> checks new commits. Once a
+                review has run more than once, the <strong>Round</strong> menu
+                shows one round or all of them.
               </li>
             </ol>
             <p>
-              If a review could not finish, use <strong>Resume review</strong>.
+              If a review could not finish, use <strong>Try again</strong>.
             </p>
           </section>
           <section id="ask-from-review">

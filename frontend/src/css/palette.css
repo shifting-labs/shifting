@@ -57,6 +57,9 @@
   --bg-danger: light-dark(#ffebe9, var(--dark-red-soft));
   --bg-warning: light-dark(#fff8c5, var(--dark-amber-soft));
   --bg-purple: light-dark(#fbefff, var(--dark-purple-soft));
+  --bg-orange: light-dark(#fff1e5, var(--dark-orange-soft));
+  --bg-neutral: light-dark(#eceff2, var(--dark-subtle));
+  --menu-shadow: 0 8px 24px light-dark(rgba(31, 35, 40, 0.12), rgb(0 0 0 / 40%));
   --on-solid: #ffffff;
   --heatmap-0: light-dark(#efece6, #2b3038);
   --heatmap-1: light-dark(#d3ead6, #244731);

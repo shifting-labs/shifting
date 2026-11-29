@@ -22,15 +22,6 @@ export type ReviewSide = 'LEFT' | 'RIGHT';
 
 type ReviewCommitDto = { sha: string; message: string; author: string };
 
-type ReviewSummaryDto = {
-  revision: number;
-  purpose: string;
-  commits: Array<{ sha: string; explanation: string }>;
-  combinedResult: string;
-  evidence?: string | null;
-  criticalFindingIds: string[];
-};
-
 type ReviewCoverageDto = NonNullable<ReturnType<typeof parseCoverage>>;
 
 export type ReviewCandidateValidationDto = ReturnType<typeof parseCandidateValidation>;
@@ -68,7 +59,6 @@ export type ReviewRunDto = {
   changedFiles: number;
   turnIds: string[];
   state: ReviewRunState;
-  summary: ReviewSummaryDto | null;
   coverage: ReviewCoverageDto | null;
   investigation: ReviewInvestigationDto | null;
   steps: ReviewStepDto[];
@@ -126,7 +116,6 @@ export function findingLines(finding: ReviewFindingDto): FindingLines | null {
 export type ReviewMessageDto = {
   id: string;
   runId?: string;
-  cardId?: string | null;
   findingId: string | null;
   author: 'USER' | 'AGENT';
   body: string;
@@ -252,22 +241,6 @@ function list(value: unknown): unknown[] {
 
 function strings(value: unknown): string[] {
   return list(value).filter((item): item is string => typeof item === 'string');
-}
-
-function parseSummary(value: unknown): ReviewSummaryDto | null {
-  if (value === null || value === undefined) return null;
-  const summary = object(value, 'summary');
-  return {
-    revision: count(summary.revision, 'summary revision'),
-    purpose: text(summary.purpose, 'summary purpose'),
-    commits: list(summary.commits).map(item => {
-      const commit = object(item, 'commit explanation');
-      return { sha: text(commit.sha, 'commit sha'), explanation: text(commit.explanation, 'commit explanation') };
-    }),
-    combinedResult: text(summary.combinedResult, 'combined result'),
-    evidence: optionalText(summary.evidence),
-    criticalFindingIds: strings(summary.criticalFindingIds),
-  };
 }
 
 function parseCoverage(value: unknown) {
@@ -413,7 +386,6 @@ function parseRun(value: unknown): ReviewRunDto {
     changedFiles: count(run.changedFiles, 'changed files'),
     turnIds: strings(run.turnIds),
     state: oneOf(run.state, ['RUNNING', 'ACCEPTED', 'INCOMPLETE', 'STOPPED', 'FAILED'] as const, 'run state'),
-    summary: parseSummary(run.summary),
     coverage: parseCoverage(run.coverage),
     investigation: parseInvestigation(run.investigation),
     steps: list(run.steps).map(parseStep),
@@ -467,7 +439,6 @@ function parseMessage(value: unknown): ReviewMessageDto {
   return {
     id: text(message.id, 'message id'),
     runId: optionalText(message.runId) ?? undefined,
-    cardId: optionalText(message.cardId),
     findingId: optionalText(message.findingId),
     author: oneOf(message.author, ['USER', 'AGENT'] as const, 'message author'),
     body: text(message.body, 'message body'),

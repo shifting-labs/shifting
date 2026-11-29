@@ -26,6 +26,7 @@ import type { LocalReviewThreadDto } from '../local-review/types';
 import { errorMessage } from '../../errorMessage';
 import '../../css/base.css';
 import '../../css/agent-review.css';
+import '../../css/review-summary.css';
 import '../../css/commits.css';
 
 const base = reviewFixture();
@@ -241,14 +242,16 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         marker(review.findings[0].title).click(); await settle();
         assert(host.querySelector('[role="tooltip"]') === null, 'Jumping to a comment must close its preview');
         assert(document.activeElement?.closest('[data-finding-id]')?.getAttribute('data-finding-id') === review.findings[0].id, 'Index must focus the selected finding');
-        const filter = (text: string) => {
-          const button = Array.from(host.querySelectorAll<HTMLButtonElement>('.agr-findings__filters button')).find(item => item.textContent?.startsWith(text));
-          assert(button !== undefined, `Missing ${text} filter`); button.click();
+        const round = async (text: string) => {
+          fixtureElement<HTMLButtonElement>('.rh__round', host, 'Two rounds must offer the round picker').click(); await settle();
+          const item = Array.from(host.querySelectorAll<HTMLButtonElement>('.rh .sm-menu [role="menuitemradio"]')).find(item => item.textContent?.startsWith(text));
+          assert(item !== undefined, `Missing ${text} in the round picker`); item.click(); await settle();
         };
         await mount(render(false, false, twoRounds));
         assert(!entries().some(button => review.findings.some(finding => button.getAttribute('aria-label')?.includes(finding.title))),
           'Findings of another review round must not leave unreachable index entries');
-        filter('All rounds'); await settle();
+        await round('All rounds');
+        assert(entries().some(button => button.getAttribute('aria-label')?.includes(review.findings[0].title)), 'Showing every round must index its findings again');
         await mount(render(true));
         assert(entries().length === 6, 'New replies must join the index without remounting');
         marker('New streamed reply').click(); await settle();

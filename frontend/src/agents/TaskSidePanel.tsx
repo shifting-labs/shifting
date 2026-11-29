@@ -206,8 +206,8 @@ export default function TaskSidePanel({
   const [reviewNavigation, setReviewNavigation] = useState<ReviewNavigationTarget | null>(null);
   const [focusFindingId, setFocusFindingId] = useState<string | null>(null);
   const [changesToolbar, setChangesToolbar] = useState<HTMLElement | null>(null);
-  const [commitSelection, setCommitSelection] = useState<{ source: 'task' | 'review'; commitSha: string; headSha?: string; baseSha?: string; token: number } | null>(null);
-  const selectCommit = (source: 'task' | 'review', commitSha: string, snapshot?: { headSha: string; baseSha: string }): void => {
+  const [commitSelection, setCommitSelection] = useState<{ commitSha: string; token: number } | null>(null);
+  const selectCommit = (commitSha: string): void => {
     setReviewNavigation(null);
     if (pullRequest !== null) {
       setCommitSelection(null);
@@ -215,7 +215,7 @@ export default function TaskSidePanel({
       onSelectTab('files');
       return;
     }
-    setCommitSelection(current => ({ source, commitSha, ...snapshot, token: (current?.token ?? 0) + 1 }));
+    setCommitSelection(current => ({ commitSha, token: (current?.token ?? 0) + 1 }));
     onSelectTab('changes');
   };
   const navigateToChanges = (target: ReviewNavigationTarget): void => {
@@ -225,7 +225,7 @@ export default function TaskSidePanel({
     if (pullRequest !== null) onPullRequestCommitRangeChange(null);
     onSelectTab(pullRequest === null ? 'changes' : 'files');
   };
-  const showReviewedChanges = review !== null && (!codeAvailable || reviewNavigation !== null || commitSelection?.source === 'review');
+  const showReviewedChanges = review !== null && (!codeAvailable || reviewNavigation !== null);
   const changesHost: CodeHostRef | null = showReviewedChanges ? { kind: 'review', reviewId: review.id }
     : codeAvailable ? { kind: 'task', taskId: task.id, workspaceId } : null;
   const prRepo = pullRequest?.repo;
@@ -394,13 +394,13 @@ export default function TaskSidePanel({
   ) : null;
   const taskReview: TaskReviewOptions | undefined = task !== null && task.interactive && workspaceId !== undefined
     && (review === null || review.sourceTaskId === task.id) ? {
-    workspaceId, active: tab === 'review', onReviewChange: setReview, onSelectCommit: (sha, snapshot) => selectCommit('review', sha, snapshot),
+    workspaceId, active: tab === 'review', onReviewChange: setReview,
     focusFindingId, focusReviewCard: reviewFocus, onNavigateToChanges: navigateToChanges,
   } : undefined;
   const summaryBody = summaryVisited ? <ReviewCommentIndex className="agr-development-learning" ref={reviewContainer} hidden={tab !== 'review'}>
     {pullRequest !== null && <PendingReviewCards items={draft?.items ?? []} repository={pullRequest.repo}
       number={tab === 'review' ? pullRequest.number : undefined} route={workspaceId} onChange={onPullRequestPendingCommentsChange} />}
-    {(typeof learning === 'function' ? learning(sha => selectCommit('task', sha), taskReview) : learning) ?? <p className="agr-card__empty">No summary yet.</p>}
+    {(typeof learning === 'function' ? learning(selectCommit, taskReview) : learning) ?? <p className="agr-card__empty">No summary yet.</p>}
     {localThreads.threads.length > 0 && <LocalFindings local={localThreads} />}
     {taskReview !== undefined ? null
       : pullRequest !== null && reviewLoading ? <div className="agt-panel__empty" role="status">Loading review cards…</div>
@@ -408,7 +408,7 @@ export default function TaskSidePanel({
         <button type="button" className="agt-action" onClick={() => setReviewReload(value => value + 1)}>Retry</button>
       </div>
       : review !== null && <AgentReviewTab detail={detail ?? undefined} workspaceId={workspaceId} viewer={null}
-        review={review} onReviewChange={updateReview} onSelectCommit={(sha, snapshot) => selectCommit('review', sha, snapshot)} focusFindingId={focusFindingId} ownStream={tab === 'review'}
+        review={review} onReviewChange={updateReview} focusFindingId={focusFindingId} ownStream={tab === 'review'}
         onOpenWorkspace={() => { window.location.hash = workspaceReviewTaskRoute(review.workspaceId, review.id); }}
         onNavigateToChanges={navigateToChanges} />}
   </ReviewCommentIndex> : null;
