@@ -1474,10 +1474,9 @@ public class CompanionHomeReader
         if (!subject.kind().equals("pullRequest")) {
             return Optional.empty();
         }
-        // ponytail: the stored detail keeps no commit count, so commits is always empty; fill it here once the detail stores the host's count.
         return numbered(subject.ref()).flatMap(ref -> pullRequests.findIdByRepoAndNumber(ref.repo(), ref.number())).flatMap(details::findMetadata).map(CachedPrMetadata::raw)
                 .filter(raw -> raw.additions() >= 0 && raw.deletions() >= 0)
-                .map(raw -> new PullFacts(Optional.empty(), Optional.of(raw.changedFiles()).filter(files -> files >= 0), raw.additions(), raw.deletions()));
+                .map(raw -> new PullFacts(raw.commits(), Optional.of(raw.changedFiles()).filter(files -> files >= 0), raw.additions(), raw.deletions()));
     }
 
     private static Pick withThread(Pick pick, Optional<String> thread)

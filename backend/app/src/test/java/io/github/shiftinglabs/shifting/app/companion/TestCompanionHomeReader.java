@@ -331,21 +331,24 @@ class TestCompanionHomeReader
                 new ResultDigest.Check("ManifestReaderIT", "failing", Optional.empty())))), Optional.empty(), Optional.empty(), ImmutableList.of()));
         when(notices.taskAlerts()).thenReturn(ImmutableList.of(failed, finished));
         when(pullRequests.findIdByRepoAndNumber("owner/repo", 52)).thenReturn(Optional.of(52L));
-        when(details.findMetadata(52)).thenReturn(Optional.of(metadata(420, 30, 6)));
+        when(details.findMetadata(52)).thenReturn(Optional.of(metadata(420, 30, 6, Optional.of(3))));
 
         Home home = reader.home();
         assertThat(home.cards()).extracting(card -> card.subject().kind()).containsExactly("task", "pullRequest");
         assertThat(home.cards().getFirst().pull()).isEmpty();
-        assertThat(home.cards().get(1).pull()).contains(new PullFacts(Optional.empty(), Optional.of(6), 420, 30));
+        assertThat(home.cards().get(1).pull()).contains(new PullFacts(Optional.of(3), Optional.of(6), 420, 30));
         // The key is always sent, as the relay's schema requires of every field it names.
         JsonNode sent = MAPPER.valueToTree(home).get("cards");
         assertThat(sent.get(0).get("pull")).isEqualTo(MAPPER.readTree("null"));
-        assertThat(sent.get(1).get("pull")).isEqualTo(MAPPER.readTree("{\"commits\":null,\"files\":6,\"additions\":420,\"deletions\":30}"));
+        assertThat(sent.get(1).get("pull")).isEqualTo(MAPPER.readTree("{\"commits\":3,\"files\":6,\"additions\":420,\"deletions\":30}"));
 
-        // A count the host did not give exactly is left out; without line counts, or with nothing stored, there is no size to show.
-        when(details.findMetadata(52)).thenReturn(Optional.of(metadata(420, 30, PrRawDetail.UNKNOWN_COUNT)));
-        assertThat(reader.home().cards().get(1).pull()).contains(new PullFacts(Optional.empty(), Optional.empty(), 420, 30));
-        when(details.findMetadata(52)).thenReturn(Optional.of(metadata(PrRawDetail.UNKNOWN_COUNT, PrRawDetail.UNKNOWN_COUNT, 6)));
+        // A count the host did not give, or did not give exactly, is left out; without line counts, or with nothing stored, there is no size to show.
+        when(details.findMetadata(52)).thenReturn(Optional.of(metadata(420, 30, PrRawDetail.UNKNOWN_COUNT, Optional.empty())));
+        Home uncounted = reader.home();
+        assertThat(uncounted.cards().get(1).pull()).contains(new PullFacts(Optional.empty(), Optional.empty(), 420, 30));
+        assertThat(MAPPER.valueToTree(uncounted).get("cards").get(1).get("pull"))
+                .isEqualTo(MAPPER.readTree("{\"commits\":null,\"files\":null,\"additions\":420,\"deletions\":30}"));
+        when(details.findMetadata(52)).thenReturn(Optional.of(metadata(PrRawDetail.UNKNOWN_COUNT, PrRawDetail.UNKNOWN_COUNT, 6, Optional.of(3))));
         assertThat(reader.home().cards().get(1).pull()).isEmpty();
         when(details.findMetadata(52)).thenReturn(Optional.empty());
         assertThat(reader.home().cards().get(1).pull()).isEmpty();
@@ -888,11 +891,11 @@ class TestCompanionHomeReader
                 Optional.of("main"), 420, 30, 6, checks, ImmutableList.of(), false, false, Optional.of(true), true);
     }
 
-    private static CachedPrMetadata metadata(int additions, int deletions, int changedFiles)
+    private static CachedPrMetadata metadata(int additions, int deletions, int changedFiles, Optional<Integer> commits)
     {
         return new CachedPrMetadata(new PrRawDetail("Reader", "https://github.com/owner/repo/pull/52", "open", "alex", null, NOW.minusSeconds(86400), NOW, null, "",
                 ImmutableList.of(), ImmutableMap.of(), ImmutableList.of(), null, false, true, "clean", additions, deletions, changedFiles, 0, ImmutableList.of(), "a".repeat(40),
-                "plugin/storage", "main"), Optional.empty(), Optional.empty(), ImmutableList.of());
+                "plugin/storage", "main", null, commits), Optional.empty(), Optional.empty(), ImmutableList.of());
     }
 
     private static PullRequest stored(int number, boolean draft, String mergeableState)
