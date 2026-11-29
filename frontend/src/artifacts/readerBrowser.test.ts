@@ -103,7 +103,7 @@ it('wraps long content and reads isolated pages continuously with a section inde
           nativeTheme.themeSource = 'light';
         }
         await book('document.getElementById("index-toggle").click(); [...document.querySelectorAll(".reader-index-heading")].filter(button => button.textContent === "Details")[1].click()');
-        const sectionJump = await until(() => book('scrollY > 700 && document.querySelector("[aria-current]")?.textContent === "Details"'));
+        const sectionJump = await until(() => book('scrollY > 700 && document.querySelector("[aria-current]")?.textContent === "Details" && document.getElementById("reader-section").textContent === "Details"'));
         await book('scrollTo(0,0)');
         await page('first', 'document.querySelector("a").click()');
         const anchorJump = await until(() => book('scrollY > 700'));

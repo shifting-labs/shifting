@@ -21,7 +21,7 @@ export function artifactReader(target: ArtifactReaderTarget): string {
   return `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="theme.css"><style>${style}</style>
     <title>Artifact reader</title></head><body>
     <header class="reader-bar"><button id="index-toggle" aria-expanded="false" aria-controls="reader-index">Index</button>
-    <span id="reader-title"></span><span id="reader-position" aria-live="polite"></span></header>
+    <span id="reader-title"></span><span id="reader-section"></span><span id="reader-position" aria-live="polite"></span></header>
     <nav id="reader-index" aria-label="Table of contents" hidden></nav><div id="reader-pages"></div>
     <script>(${startReader.toString()})(${data})</script></body></html>`;
 }
@@ -84,6 +84,7 @@ function startReader({ pages, pageId }: { pages: ArtifactReaderPage[]; pageId: s
   const index = document.getElementById('reader-index') as HTMLElement;
   const toggle = document.getElementById('index-toggle') as HTMLElement;
   const title = document.getElementById('reader-title') as HTMLElement;
+  const section = document.getElementById('reader-section') as HTMLElement;
   const position = document.getElementById('reader-position') as HTMLElement;
   const toolbar = document.querySelector('header') as HTMLElement;
   const groups = [...new Set(pages.map(page => page.key))];
@@ -200,6 +201,10 @@ function startReader({ pages, pageId }: { pages: ArtifactReaderPage[]; pageId: s
     for (const chapter of chapters) {
       const frameTop = topOf(chapter.frame);
       const heading = chapter.headings.findLastIndex(entry => frameTop + entry.top <= line);
+      if (chapter === active) {
+        const reading = chapter.headings[heading]?.text ?? '';
+        if (section.textContent !== reading) section.textContent = reading;
+      }
       chapter.links.forEach((link, number) => {
         if (chapter === active && number === heading + 1) link.setAttribute('aria-current', 'location');
         else link.removeAttribute('aria-current');
