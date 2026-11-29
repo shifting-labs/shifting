@@ -203,6 +203,26 @@ final class HomeDesignTests: XCTestCase {
     }
   }
 
+  /// A pull request's card gives its size in one row. Its description opens under the row, cut with Read all when it is long, and
+  /// Read all opens the whole of it in a sheet with a way to the pull request.
+  @MainActor
+  func testAPullRequestCardOpensItsDescription() {
+    let app = launch(["--ui-cards", "decide", "--ui-frozen"], dark: false)
+    // The board draws every card at once, so its last ones are there to tap, which scrolls to them.
+    let readAll = app.buttons["Read all"]
+    XCTAssertTrue(readAll.waitForExistence(timeout: 10))
+    XCTAssertTrue(element(app, "3 commits, 6 files, 420 lines added, 30 removed").exists)
+    XCTAssertTrue(element(app, "No description").exists)
+    readAll.tap()
+    XCTAssertTrue(app.buttons["Open the pull request"].waitForExistence(timeout: 3))
+    XCTAssertTrue(element(app, "7 of 9 checks passed").exists)
+    shot("pull-sheet")
+    app.buttons["Close"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["Open the pull request"].waitForNonExistence(timeout: 3))
+    shot("pull-description")
+    app.terminate()
+  }
+
   private func element(_ app: XCUIApplication, _ text: String) -> XCUIElement {
     app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
   }

@@ -199,6 +199,35 @@ struct HomeFinding: Decodable, Hashable, Sendable {
   }
 }
 
+/// A pull request's size as its Mac has it stored.
+struct HomePull: Decodable, Hashable, Sendable {
+  /// Nil until its Mac stores the count.
+  let commits: Int?
+  /// Nil when its host gave no exact count.
+  let files: Int?
+  let additions: Int
+  let deletions: Int
+
+  init(commits: Int?, files: Int?, additions: Int, deletions: Int) {
+    self.commits = commits
+    self.files = files
+    self.additions = additions
+    self.deletions = deletions
+  }
+
+  private enum CodingKeys: String, CodingKey { case commits, files, additions, deletions }
+
+  /// A count below zero is no size, so its card can't be read and is left out like any other this build can't read.
+  init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    try self.init(commits: values.decodeIfPresent(Int.self, forKey: .commits), files: values.decodeIfPresent(Int.self, forKey: .files),
+                  additions: values.decode(Int.self, forKey: .additions), deletions: values.decode(Int.self, forKey: .deletions))
+    guard [commits ?? 0, files ?? 0, additions, deletions].allSatisfy({ $0 >= 0 }) else {
+      throw DecodingError.dataCorrupted(DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "A negative count"))
+    }
+  }
+}
+
 struct HomeCard: Decodable, Hashable, Sendable {
   enum Kind: String, Decodable, Sendable { case question, approval, mention, reply, failed, stuck, review, outdated, draft, delivered, fyi }
   let id: String
@@ -224,6 +253,8 @@ struct HomeCard: Decodable, Hashable, Sendable {
   let findings: [HomeFinding]
   /// The Assistant conversation the card's asks go to, once it has one.
   let thread: String?
+  /// The size of the pull request the card is about, when its Mac has it stored; an older Mac sends none.
+  var pull: HomePull?
 
   /// The first option is the one the Mac recommends, unless it only sets the card aside, as when Keep for tomorrow is all a card offers.
   var recommended: Int? {

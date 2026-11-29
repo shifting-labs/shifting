@@ -32,6 +32,10 @@ struct QueueCard: View {
   var showsMac = false
   let actions: HomeActions
   @State private var contextOpen = false
+  /// The pull request's description is open under its facts row.
+  @State private var pullOpen = false
+  /// The pull request's whole description is open in its sheet.
+  @State private var pullSheet = false
   @State private var commandOpen = false
   @State private var confirming: String?
   @State private var lit = false
@@ -49,7 +53,7 @@ struct QueueCard: View {
   }
 
   init(source: Source, fresh: Bool = false, showsMac: Bool = false, actions: HomeActions, confirming: String? = nil, contextOpen: Bool = false,
-       drag: SwipeDrag? = nil)
+       pullOpen: Bool = false, drag: SwipeDrag? = nil)
   {
     self.source = source
     self.fresh = fresh
@@ -57,6 +61,7 @@ struct QueueCard: View {
     self.actions = actions
     _confirming = State(initialValue: confirming)
     _contextOpen = State(initialValue: contextOpen)
+    _pullOpen = State(initialValue: pullOpen)
     #if DEBUG
       // A design capture poses its card mid-swipe.
       let id = switch source {
@@ -138,14 +143,14 @@ struct QueueCard: View {
       lineOne
       texts
       LinkChips(links: card?.links ?? pick?.links ?? []) { open($0) }
-      if let card, card.command != nil || !card.facts.isEmpty {
+      if let card, card.command != nil || !facts(card).isEmpty {
         VStack(alignment: .leading, spacing: 6) {
           if let command = card.command {
             CommandBox(command: command, open: $commandOpen).dimmed(holding != nil)
           }
-          if !card.facts.isEmpty {
+          if !facts(card).isEmpty {
             FlowRow(spacing: 6, lineSpacing: 6) {
-              ForEach(card.facts, id: \.self) { FactChip(fact: $0) }
+              ForEach(facts(card), id: \.self) { FactChip(fact: $0) }
             }
           }
         }
@@ -153,9 +158,17 @@ struct QueueCard: View {
       if let card, !card.findings.isEmpty {
         FindingsList(card: card, key: key, mac: mac, actions: actions)
       }
-      if let card, !card.context.isEmpty || card.asked != nil {
-        ContextRow(card: card, open: $contextOpen) { task in actions.openTask(task, mac: mac) }
-          .dimmed(holding != nil)
+      if let card, pull(card) != nil || !card.context.isEmpty || card.asked != nil {
+        // Two 44-point rows, one under the other.
+        VStack(alignment: .leading, spacing: 0) {
+          if let pull = pull(card) {
+            PullFacts(subject: card.subject, pull: pull, mac: mac, open: $pullOpen) { pullSheet = true }
+          }
+          if !card.context.isEmpty || card.asked != nil {
+            ContextRow(card: card, open: $contextOpen) { task in actions.openTask(task, mac: mac) }
+          }
+        }
+        .dimmed(holding != nil)
       }
       if let card, let draft = card.draft, memory.asking?.key != key {
         DraftBox(text: memory.drafts[key] ?? draft) {
@@ -173,6 +186,11 @@ struct QueueCard: View {
       }
     }
     .modifier(QueueCardFrame(asking: memory.asking?.key == key, stuck: card?.kind == .stuck, fresh: fresh, highlighted: lit))
+    .sheet(isPresented: $pullSheet) {
+      if let card, let pull = pull(card) {
+        PullDescriptionSheet(card: card, pull: pull, mac: mac) { actions.open(card.subject, mac: mac) } choose: { tap($0, control: "o\($0.id)") }
+      }
+    }
     .task(id: memory.highlighted == key) {
       guard memory.highlighted == key else { return }
       lit = true
@@ -181,6 +199,16 @@ struct QueueCard: View {
       withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { lit = false }
       memory.highlighted = nil
     }
+  }
+
+  /// The pull request's size, on a card about one.
+  private func pull(_ card: HomeCard) -> HomePull? {
+    card.subject.kind == .pullRequest ? card.pull : nil
+  }
+
+  /// The card's facts; the facts row already gives a pull request's lines, so its own lines chip is left out beside it.
+  private func facts(_ card: HomeCard) -> [HomeFact] {
+    pull(card) == nil ? card.facts : card.facts.filter { $0.icon != "file-diff" }
   }
 
   // MARK: Line 1, title, verdict

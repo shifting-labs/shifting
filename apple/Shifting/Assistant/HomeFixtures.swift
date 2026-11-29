@@ -227,7 +227,8 @@
     static let decideGroups: [(String?, String)] = [("1 · Waiting on you · timed, least time left first", "ap2"), (nil, "ap1"), (nil, "q1"),
                                                     ("Context opened · Asked by + full text", "q1"), ("1 · Waiting on you · another person", "mn1"), (nil, "rp1"),
                                                     ("Reply · Edit puts the draft in the card’s composer", "rp1"), ("2 · Results to decide", "f1"), (nil, "s1"),
-                                                    (nil, "rv1"), (nil, "od1"), (nil, "dr1"), ("3 · Next steps", "dl1"), ("4 · FYI", "fy1")]
+                                                    (nil, "rv1"), (nil, "od1"), (nil, "dr1"), ("3 · Next steps", "dl1"), ("4 · FYI", "fy1"),
+                                                    ("Pull request · description opened, long", "f1"), ("Pull request · description opened, none", "od1")]
 
     private func decide(_ actions: HomeActions) -> some View {
       ForEach(Array(Self.decideGroups.enumerated()), id: \.offset) { index, entry in
@@ -235,7 +236,8 @@
           caption(text)
         }
         if let card = CatalogData.card(entry.1, mac: CatalogData.mac(index + 1)) {
-          QueueCard(source: .decision(card), actions: actions, contextOpen: entry.0?.hasPrefix("Context opened") == true)
+          QueueCard(source: .decision(card), actions: actions, contextOpen: entry.0?.hasPrefix("Context opened") == true,
+                    pullOpen: entry.0?.hasPrefix("Pull request · description opened") == true)
         }
       }
     }
@@ -434,6 +436,14 @@
             if let data = try? JSONSerialization.data(withJSONObject: SampleHome.taskRead(sample, now: .now)), let read = try? ReadData.decode(data, query: query) {
               sync.reads.adopt(ReadViewState(data: read, generatedAt: .distantFuture), query: query, macID: CatalogData.mac(index).id)
             }
+          }
+        }
+      }
+      if key == "decide" {
+        // The cards drawn with their description open read it from their own sample Mac.
+        for (index, entry) in Self.decideGroups.enumerated() where entry.0?.hasPrefix("Pull request · description opened") == true {
+          for (address, data) in SampleData.homePullRequestReads(now: .now) where address.macID == SampleData.studio {
+            sync.reads.adopt(ReadViewState(data: data, generatedAt: .distantFuture), query: address.query, macID: CatalogData.mac(index + 1).id)
           }
         }
       }

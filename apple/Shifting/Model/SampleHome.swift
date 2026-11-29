@@ -103,14 +103,18 @@ enum SampleHome {
 
   private static func card(_ id: String, _ kind: String, subject: JSON, links: [JSON] = [], task: Int? = nil, deadline: TimeInterval? = nil, wait: TimeInterval? = nil,
                            verdict: String, command: String? = nil, facts: [(String, String, String, Bool)] = [], options: [JSON] = [], dismiss: JSON = dismiss,
-                           context: [String] = [], asked: String? = nil, draft: String? = nil, findings: [JSON] = [], now: Date) -> JSON
+                           context: [String] = [], asked: String? = nil, draft: String? = nil, findings: [JSON] = [],
+                           pull: (commits: Int?, files: Int?, additions: Int, deletions: Int)? = nil, now: Date) -> JSON
   {
-    ["id": id, "kind": kind, "subject": subject, "links": links, "taskID": task.map { SampleData.id($0) } ?? NSNull(),
-     "deadline": deadline.map { SampleData.ms(now.addingTimeInterval($0)) } ?? NSNull(),
-     "since": (deadline.map { now.addingTimeInterval($0 - 900) } ?? wait.map { now.addingTimeInterval(-$0) }).map(SampleData.ms) ?? NSNull(),
-     "verdict": verdict, "command": command ?? NSNull(), "facts": facts.map { ["icon": $0.0, "text": $0.1, "tone": $0.2, "mono": $0.3] }, "options": options,
-     "dismiss": dismiss, "context": context, "asked": asked ?? NSNull(), "draft": draft ?? NSNull(), "reviewID": findings.isEmpty ? NSNull() : "review-612" as Any,
-     "findings": findings, "thread": NSNull()]
+    let size: Any = pull.map { ["commits": $0.commits.map { $0 as Any } ?? NSNull(), "files": $0.files.map { $0 as Any } ?? NSNull(), "additions": $0.additions,
+                                "deletions": $0.deletions] as JSON } ?? NSNull()
+    return
+      ["id": id, "kind": kind, "subject": subject, "links": links, "taskID": task.map { SampleData.id($0) } ?? NSNull(),
+       "deadline": deadline.map { SampleData.ms(now.addingTimeInterval($0)) } ?? NSNull(),
+       "since": (deadline.map { now.addingTimeInterval($0 - 900) } ?? wait.map { now.addingTimeInterval(-$0) }).map(SampleData.ms) ?? NSNull(),
+       "verdict": verdict, "command": command ?? NSNull(), "facts": facts.map { ["icon": $0.0, "text": $0.1, "tone": $0.2, "mono": $0.3] }, "options": options,
+       "dismiss": dismiss, "context": context, "asked": asked ?? NSNull(), "draft": draft ?? NSNull(), "reviewID": findings.isEmpty ? NSNull() : "review-612" as Any,
+       "findings": findings, "thread": NSNull(), "pull": size]
   }
 
   private static func finding(_ id: String, _ severity: String, _ place: String, _ title: String, _ body: String, suggestion: String? = nil,
@@ -168,11 +172,11 @@ enum SampleHome {
     let rp1 = card("pick:pr:owner/repo#41", "reply", subject: pull("owner/repo#41", t41, author: "riley"), wait: 2 * hour,
                    verdict: "riley asks whether the reader pool is bounded. A reply is drafted.", options: [option("reply", "Post reply", "Reply posted")],
                    context: ["riley commented on ManifestReader.java:88, asking whether the pool can grow without a limit.", "It can’t: the pool is created with storage.reader.threads."],
-                   draft: "Yes, it’s capped at storage.reader.threads (default 8). I’ll add a test that checks the cap.", now: now)
+                   draft: "Yes, it’s capped at storage.reader.threads (default 8). I’ll add a test that checks the cap.", pull: (2, 4, 96, 12), now: now)
     let f1 = card("result:f1", "failed", subject: pull("owner/repo#52", "Read manifests through the new snapshot reader", author: "yuki"), wait: 6 * minute,
                   verdict: "Two integration tests time out on the new reader.", facts: [("circle-x", "2 of 9 checks failing", "risk", false), ("file-diff", "+420 −30", "neutral", true)],
                   options: [option("fixChecks", "Ask Claude to fix it", "Fix started"), option("rerunChecks", "Rerun failed checks", "Rerunning 2 checks")],
-                  context: ["Both failures are ManifestReaderIT timeouts after 60 s.", "The same tests passed on your Mac in 41 s."], now: now)
+                  context: ["Both failures are ManifestReaderIT timeouts after 60 s.", "The same tests passed on your Mac in 41 s."], pull: (3, 6, 420, 30), now: now)
     let s1 = card("notice:s1", "stuck", subject: task("Add Parquet stats to plugin/storage", 34, state: "running"), task: 34, wait: 18 * minute,
                   verdict: "No output for 18 minutes; the Gradle daemon looks hung.",
                   options: [option("restart", "Restart the daemon", "Daemon restarted"), option("stop", "Stop the task", "Stopped", confirm: ("Stops the task. Its commits stay on the branch.", "Stop"))],
@@ -191,7 +195,7 @@ enum SampleHome {
     options: [option("postFindings", "Post as review comments", "Posted")], findings: found, now: now)
     let od1 = card("result:od1", "outdated", subject: pull("owner/repo#618", "Cache snapshot listings across readers", author: "riley"), wait: 13 * hour,
                    verdict: "This review is out of date. The pull request changed after it ran.", facts: [("git-commit-horizontal", "4 commits since the review", "neutral", false)],
-                   options: [option("rereview", "Re-review #618", "Re-review started")], now: now)
+                   options: [option("rereview", "Re-review #618", "Re-review started")], pull: (nil, 9, 18420, 9311), now: now)
     let dr1 = card("result:dr1", "draft", subject: pull("owner/repo#58", t41, author: "yuki", state: "draft"), links: [task("Parallelize manifest reads", 35)], task: 35,
                    wait: 40 * minute, verdict: "The draft pull request is ready. Checks pass.",
                    facts: [("circle-check", "12/12", "ok", false), ("file-diff", "+180 −42", "neutral", true)], now: now)

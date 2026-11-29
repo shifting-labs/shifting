@@ -648,6 +648,57 @@ extension SampleData {
     return HostingJob(steps: steps, log: check.completedAt == nil ? "Running \(check.name)…" : log)
   }
 
+  /// The pull requests Home's sample cards are about, so a card's Description opens: one long, one short, one with none.
+  static func homePullRequestReads(now: Date) -> [(ReadAddress, ReadData)] {
+    let generated = ms(now)
+    let long = """
+    ## Why
+
+    Two integration tests read every manifest of a large table through the old reader and time out after 60 s. The new snapshot reader \
+    lists manifests once per snapshot and reads them in parallel.
+
+    ## What changed
+
+    - Read manifests through `SnapshotReader`, eight at a time
+    - Cap the pool with `storage.reader.threads`
+    - Keep the old reader behind `storage.reader.legacy` for one release
+    - A metric for manifests read and for reads that waited on the pool
+
+    ```
+    storage.reader.threads = 8
+    storage.reader.legacy = false
+    ```
+
+    ## How I tested
+
+    - [x] Unit tests for the pool's limit
+    - [x] `ManifestReaderIT` against a table with 40,000 manifests
+
+    ## Open questions
+
+    Should the limit follow the number of cores, or stay a fixed setting that an operator can raise?
+    """
+    let pulls: [(number: Int, title: String, author: String, body: String, head: String, commits: Int, lines: (Int, Int), checks: CheckCounts)] = [
+      (52, "Read manifests through the new snapshot reader", "yuki", long, "snapshot-reader", 3, (420, 30), CheckCounts(passed: 7, failed: 2, pending: 0)),
+      (41, "Parallelize manifest reads in storage plugins", "riley", "Reads each plugin's manifests in parallel, up to `storage.reader.threads` at once.", "parallel-manifests",
+       2, (96, 12), CheckCounts(passed: 9, failed: 0, pending: 0)),
+      (618, "Cache snapshot listings across readers", "riley", "", "snapshot-cache", 47, (18420, 9311), CheckCounts(passed: 21, failed: 0, pending: 3)),
+    ]
+    return [studio, travel].flatMap { mac in
+      pulls.map { pull in
+        let detail = ReadPullRequestDetail(
+          version: 1, generatedAt: generated, workspaceID: "app", hostingAccountID: 1, hostingRepositoryID: 1, provider: "GITHUB", serverHost: "github.com",
+          id: Int64(pull.number), number: pull.number, title: pull.title, author: pull.author, state: "open", draft: false, body: pull.body, expectedHead: nil,
+          requestedReviewers: [], requestedReviewersComplete: true, viewerCanWrite: true, validatedAt: generated, permissionsValidatedAt: generated,
+          checksValidatedAt: generated, checks: sampleChecks(pull.checks, generated: generated), checksComplete: true, stale: false, truncated: false, headRef: pull.head,
+          baseRef: "main", linkedTask: nil, privateReview: nil, linksComplete: true, cardExpiresAt: nil,
+          facts: HostingPullRequestFacts(commits: pull.commits, additions: pull.lines.0, deletions: pull.lines.1)
+        )
+        return (ReadAddress(macID: mac, query: .pullRequest(workspaceID: "app", number: pull.number)), .pullRequest(detail))
+      }
+    }
+  }
+
   static func pullRequestReads(now: Date) -> [(ReadAddress, ReadData)] {
     let generated = ms(now)
     return pullRequests(now: now).flatMap { pull -> [(ReadAddress, ReadData)] in
