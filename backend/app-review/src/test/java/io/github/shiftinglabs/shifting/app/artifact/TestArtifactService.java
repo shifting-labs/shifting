@@ -48,6 +48,7 @@ import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryContext;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryService;
 import io.github.shiftinglabs.shifting.core.domain.Artifact;
+import io.github.shiftinglabs.shifting.core.domain.ArtifactBrief;
 import io.github.shiftinglabs.shifting.core.domain.ArtifactOffer;
 import io.github.shiftinglabs.shifting.core.domain.ArtifactPage;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
@@ -507,6 +508,37 @@ class TestArtifactService
         assertThat(dismissed.offers()).extracting(ArtifactOffer::state).containsExactly(ArtifactOffer.State.DISMISSED);
         assertThatThrownBy(() -> artifacts.answerOffer(WORKSPACE, id, offer.id(), true)).isInstanceOf(IllegalArgumentException.class);
         assertThat(dismissed.artifact().working()).isFalse();
+    }
+
+    @Test
+    void savesABriefAsTheNextVersionOfItsPullRequestsPage()
+    {
+        String html = "<!doctype html><html><head><link rel=\"stylesheet\" href=\"theme.css\"></head><body><main><h1>Uploads <em>retry</em> &amp; back off</h1></main></body></html>";
+        ArtifactBrief first = new ArtifactBrief("owner/repo", 128, Optional.empty());
+        assertThat(artifacts.brief(WORKSPACE, "owner/repo", 128)).isEmpty();
+        assertThat(ArtifactService.pageTitle(html)).contains("Uploads retry & back off");
+        assertThat(ArtifactService.pageTitle("<p>no heading</p>")).isEmpty();
+
+        ArtifactView saved = artifacts.saveBrief(WORKSPACE, "Uploads retry", html, "3f2a91c", first);
+
+        assertThat(saved.artifact().brief()).contains(first);
+        assertThat(saved.pages()).singleElement().satisfies(page -> {
+            assertThat(page.key()).isEqualTo("p1");
+            assertThat(page.version()).isEqualTo(1);
+            assertThat(page.commit()).isEqualTo("3f2a91c");
+            assertThat(page.turnId()).isEmpty();
+        });
+
+        // Writing it again keeps one conversation: the page's next version, named and judged by the newest.
+        ArtifactBrief judged = new ArtifactBrief("Owner/Repo", 128, Optional.of(ArtifactBrief.Verdict.NOT_GOOD));
+        ArtifactView again = artifacts.saveBrief(WORKSPACE, "Uploads retry three times", html, "9ab01cd", judged);
+
+        assertThat(again.artifact().id()).isEqualTo(saved.artifact().id());
+        assertThat(again.artifact().title()).isEqualTo("Uploads retry three times");
+        assertThat(again.pages()).extracting(ArtifactPage::version, ArtifactPage::commit).containsExactly(tuple(1, "3f2a91c"), tuple(2, "9ab01cd"));
+        assertThat(artifacts.brief(WORKSPACE, "owner/repo", 128)).hasValueSatisfying(found -> assertThat(found.brief()).contains(judged));
+        assertThat(artifacts.brief(WORKSPACE, "owner/repo", 129)).isEmpty();
+        assertThatThrownBy(() -> artifacts.saveBrief(WORKSPACE, "Uploads retry", "<p>no theme</p>", "3f2a91c", first)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

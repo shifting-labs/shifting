@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.persistence.sqlite.store;
 
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionSession;
 import io.github.shiftinglabs.shifting.core.domain.Artifact;
+import io.github.shiftinglabs.shifting.core.domain.ArtifactBrief;
 import io.github.shiftinglabs.shifting.core.domain.ArtifactOffer;
 import io.github.shiftinglabs.shifting.core.domain.ArtifactPage;
 import io.github.shiftinglabs.shifting.core.domain.ArtifactSession;
@@ -106,7 +107,15 @@ class TestSqliteArtifactStore
         flush();
 
         assertThat(store.missed()).containsExactly(missed);
-        assertThat(store.find("workspace", "a3")).hasValueSatisfying(older -> assertThat(older.missed()).isEmpty());
+        assertThat(store.find("workspace", "a3")).hasValueSatisfying(older -> {
+            assertThat(older.missed()).isEmpty();
+            assertThat(older.brief()).isEmpty();
+        });
+        // A pull request's brief is kept with its conversation.
+        Artifact brief = Artifact.brief("a4", "workspace", "Uploads retry", new ArtifactBrief("owner/repo", 128, Optional.of(ArtifactBrief.Verdict.NOT_GOOD)), AT);
+        store.save(brief);
+        flush();
+        assertThat(store.find("workspace", "a4")).contains(brief);
 
         store.save(missed.missing(Optional.empty(), AT.plusSeconds(1)));
         flush();

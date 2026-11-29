@@ -52,6 +52,7 @@ import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceDataOwner;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionSession;
 import io.github.shiftinglabs.shifting.core.domain.Artifact;
+import io.github.shiftinglabs.shifting.core.domain.ArtifactBrief;
 import io.github.shiftinglabs.shifting.core.domain.ArtifactOffer;
 import io.github.shiftinglabs.shifting.core.domain.ArtifactPage;
 import io.github.shiftinglabs.shifting.core.domain.ArtifactSession;
@@ -83,6 +84,8 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -113,6 +116,8 @@ public class ArtifactService
     private static final int EVENT_PAGE = 500;
     private static final int SEED_ITEMS = 20;
     private static final int SEED_TEXT = 600;
+    private static final Pattern HEADING = Pattern.compile("<h1\\b[^>]*>(.*?)</h1>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern TAG = Pattern.compile("<[^>]*>");
     /** How a page is written: who reads it, the markup the reader styles and what a page may hold. Story pages follow it too. */
     public static final String PAGE_RULES = """
             The page:
@@ -243,6 +248,18 @@ public class ArtifactService
         return ArtifactTools.problem(new ArtifactTools.Page(title, html, Optional.empty()));
     }
 
+    /** The page's own name for what it tells, from its first h1, within the length a title may have. */
+    public static Optional<String> pageTitle(String html)
+    {
+        Matcher heading = HEADING.matcher(html);
+        if (!heading.find()) {
+            return Optional.empty();
+        }
+        String text = TAG.matcher(heading.group(1)).replaceAll("").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
+                .replace("&#39;", "'").replaceAll("\\s+", " ").strip();
+        return Optional.of(ellipsize(text, ArtifactTools.MAXIMUM_TITLE)).filter(name -> !name.isEmpty());
+    }
+
     /** Keeps a drafted story, or discards it, which takes it off the conversations; nothing is deleted. */
     public ArtifactView decideStory(String workspaceId, String artifactId, boolean keep)
     {
@@ -250,6 +267,32 @@ public class ArtifactService
         checkArgument(artifact.story().isPresent(), "This conversation is not a story");
         store.save(artifact.decided(keep, clock.instant()));
         return view(workspaceId, artifactId);
+    }
+
+    /** The conversation that briefs this pull request, once its first page was written. */
+    public Optional<Artifact> brief(String workspaceId, String repository, int number)
+    {
+        return store.list(workspaceId).stream().filter(artifact -> artifact.brief().filter(brief -> brief.of(repository, number)).isPresent()).findFirst();
+    }
+
+    /**
+     * Saves a pull request's brief as the next version of its conversation's page, making the conversation on the first write, with no
+     * turn behind it. The page follows the same rules as one the agent saves; asking about it later goes to the workspace's agent as usual.
+     *
+     * @param commit the pull request's head the brief was written from, which the reader shows under the page
+     */
+    public synchronized ArtifactView saveBrief(String workspaceId, String title, String html, String commit, ArtifactBrief brief)
+    {
+        pageProblem(title, html).ifPresent(problem -> {
+            throw new IllegalArgumentException("The brief page is not valid: " + problem);
+        });
+        Instant now = clock.instant();
+        Artifact artifact = brief(workspaceId, brief.repository(), brief.number()).map(found -> found.briefed(title, brief, now))
+                .orElseGet(() -> Artifact.brief(UUID.randomUUID().toString(), workspaceId, title, brief, now));
+        int version = (int) store.pages(workspaceId, artifact.id()).stream().filter(page -> page.key().equals("p1")).count() + 1;
+        store.save(artifact);
+        store.savePage(workspaceId, new ArtifactPage(UUID.randomUUID().toString(), artifact.id(), "p1", version, title, commit, now, Optional.empty()), html);
+        return view(workspaceId, artifact.id());
     }
 
     /** Opens at the latest events; older and newer pages are read only when requested. */
@@ -718,7 +761,11 @@ public class ArtifactService
         }
         store.offers(artifact.workspaceId(), artifact.id())
                 .forEach(offer -> lines.add("[you offered a page] " + offer.title() + " (" + offer.state().name().toLowerCase(Locale.ROOT) + ")"));
-        StringBuilder seed = new StringBuilder("Earlier in this conversation:\n");
+        StringBuilder seed = new StringBuilder();
+        // The checkout holds the base, so the agent must not look for the pull request's own changes in it.
+        artifact.brief().ifPresent(brief -> seed.append("This conversation is about pull request ").append(brief.repository()).append('#').append(brief.number())
+                .append(". Your page briefs it; the checkout does not hold its changes.\n"));
+        seed.append("Earlier in this conversation:\n");
         lines.subList(Math.max(0, lines.size() - SEED_ITEMS), lines.size()).forEach(line -> seed.append(line).append('\n'));
         List<ArtifactPage> pages = store.pages(artifact.workspaceId(), artifact.id());
         pages.stream().map(ArtifactPage::key).distinct().forEach(key -> {

@@ -35,8 +35,6 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.ellipsize;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.unfence;
@@ -54,8 +52,6 @@ public class StoryWriter
     private static final Logger log = LoggerFactory.getLogger(StoryWriter.class);
     private static final Duration MAXIMUM_RUNTIME = Duration.ofMinutes(3);
     private static final int TITLE = 120;
-    private static final Pattern HEADING = Pattern.compile("<h1\\b[^>]*>(.*?)</h1>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
-    private static final Pattern TAG = Pattern.compile("<[^>]*>");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH);
     private static final Escaper HTML = HtmlEscapers.htmlEscaper();
     static final String INSTRUCTIONS = """
@@ -109,7 +105,7 @@ public class StoryWriter
             log.info("The story {} is kept as a plain page: {}", story.key(), unavailable.getMessage());
         }
         if (page.isPresent()) {
-            String title = title(page.get()).orElse(clip(facts.title()));
+            String title = ArtifactService.pageTitle(page.get()).orElse(clip(facts.title()));
             Optional<String> problem = ArtifactService.pageProblem(title, page.get());
             if (problem.isEmpty()) {
                 return artifacts.saveStory(workspaceId, title, page.get(), commit, story);
@@ -166,18 +162,6 @@ public class StoryWriter
             page.append("<h2>What you learned</h2><ul>").append(asked).append("</ul>");
         }
         return page.append("</main></body></html>").toString();
-    }
-
-    /** The page's own name for the work, from its first h1. */
-    static Optional<String> title(String html)
-    {
-        Matcher heading = HEADING.matcher(html);
-        if (!heading.find()) {
-            return Optional.empty();
-        }
-        String text = TAG.matcher(heading.group(1)).replaceAll("").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
-                .replace("&#39;", "'").replaceAll("\\s+", " ").strip();
-        return Optional.of(clip(text)).filter(name -> !name.isEmpty());
     }
 
     private static String item(StoryFacts.Item item, ZoneId zone)
