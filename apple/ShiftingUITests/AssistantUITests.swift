@@ -22,8 +22,7 @@ final class AssistantUITests: XCTestCase {
     for dark in [false, true] {
       let app = launch(["--ui-sample", "--ui-design-capture"] + (dark ? darkLarge : []))
       let suffix = dark ? "Dark · Large text" : "Light"
-      XCTAssertTrue(app.buttons["tab-assistant"].waitForExistence(timeout: 10))
-      XCTAssertTrue(app.buttons["tab-work"].exists && app.buttons["tab-settings"].exists)
+      XCTAssertTrue(app.areas.waitForExistence(timeout: 10))
       XCTAssertTrue(decideTab(app).waitForExistence(timeout: 5))
       capture("Assistant home · \(suffix)")
 
@@ -32,10 +31,10 @@ final class AssistantUITests: XCTestCase {
       capture("Chats · \(suffix)")
       app.buttons["Webhook retries, Studio Mac"].tap()
       XCTAssertTrue(app.staticTexts["Webhook retries"].waitForExistence(timeout: 5))
-      XCTAssertFalse(app.buttons["tab-assistant"].exists, "A conversation hides the tab bar")
+      XCTAssertFalse(app.areas.exists, "A conversation hides the areas")
       capture("Conversation · \(suffix)")
       app.buttons["Back to Home"].firstMatch.tap()
-      XCTAssertTrue(app.buttons["tab-assistant"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.areas.waitForExistence(timeout: 5))
       app.terminate()
     }
   }

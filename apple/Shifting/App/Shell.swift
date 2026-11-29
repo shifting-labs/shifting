@@ -77,6 +77,8 @@ final class Shell {
   /// How many times each area has shown again after another one.
   private(set) var returns: [Area: Int] = [:]
   var drawerOpen = false
+  /// The areas at the bottom of a home are unfolded; a home shows one button for them until it is tapped.
+  var areasOpen = false
   var keyboardVisible = false
   /// The id of the inline field being typed in, which its screen scrolls fully above the keyboard.
   var editingField: String?
@@ -126,6 +128,7 @@ final class Shell {
   /// so Back returns to where they were opened; Settings hands them to Work.
   func show(_ route: some Hashable) {
     drawerOpen = false
+    areasOpen = false
     switch area {
     case .assistant: assistantPath.append(route)
     case .work: workPath.append(route)
@@ -154,6 +157,7 @@ final class Shell {
     }
     area = next
     drawerOpen = false
+    areasOpen = false
   }
 }
 
@@ -288,16 +292,21 @@ private struct AreaBar<Bar: View>: ViewModifier {
   }
 }
 
-/// Assistant · Work · Settings at the bottom of a home, the selected one on a raised pill: icons beside the home's composer,
-/// icons with their names where the row has the room. A tap changes the area; no swipe does, so a sideways swipe on a home is
-/// only ever its own tabs'.
+/// Assistant · Work · Settings at the bottom of a home, folded into one round button that shows the area's icon. A tap unfolds
+/// them into a row with their names, the selected one on a raised pill; picking one, or a tap on the page, folds them again. Only
+/// a tap changes the area, so a sideways swipe on a home is only ever its own tabs'.
 struct AreaDock: View {
   @Environment(Shell.self) private var shell
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(\.isShownTab) private var shown
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let area: Area
-  var named = false
+
+  private static let areas: [(area: Area, title: LocalizedStringKey, name: String, icon: String)] = [
+    (.assistant, "Assistant", String(localized: "Assistant"), "sparkles"), (.work, "Work", String(localized: "Work"), "briefcase"),
+    (.settings, "Settings", String(localized: "Settings"), "settings"),
+  ]
 
   /// A task runs on a Mac, or a request is on its way to one: the Assistant's icon carries a dot, on every area.
   private var busy: Bool {
@@ -305,13 +314,50 @@ struct AreaDock: View {
   }
 
   var body: some View {
+    Group {
+      if shell.areasOpen {
+        unfolded.transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.6, anchor: .leading)))
+      } else {
+        folded.transition(reduceMotion ? .identity : .opacity)
+      }
+    }
+    // Each area kept alive behind the one showing has its own copy, which must not answer for it.
+    .accessibilityHidden(!shown)
+  }
+
+  /// One round button with this area's icon; the dot shows on it from any area.
+  private var folded: some View {
+    let here = Self.areas.first { $0.area == area } ?? Self.areas[0]
+    return Button { fold(false) } label: {
+      DesignIcon(here.icon, size: 20).foregroundStyle(SH.fg)
+        .overlay(alignment: .topTrailing) { dot(on: SH.surface, shown: busy) }
+        .frame(width: 54, height: 54)
+        .background(SH.surface, in: Circle())
+        .overlay { Circle().strokeBorder(SH.line, lineWidth: 1) }
+        .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
+        .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Areas")
+    .accessibilityValue(busy ? String(localized: "\(here.name), something is running") : here.name)
+    .accessibilityHint("Shows Assistant, Work and Settings")
+    .accessibilityIdentifier(shown ? "areas" : "")
+    // VoiceOver switches straight from the button, with no need to unfold it first.
+    .accessibilityActions {
+      ForEach(Self.areas, id: \.area) { entry in
+        Button(entry.title) { shell.select(entry.area) }
+      }
+    }
+  }
+
+  private var unfolded: some View {
     HStack(spacing: 2) {
-      tab(.assistant, "Assistant", icon: "sparkles")
-      tab(.work, "Work", icon: "briefcase")
-      tab(.settings, "Settings", icon: "settings")
+      ForEach(Self.areas, id: \.area) { entry in
+        tab(entry.area, entry.title, icon: entry.icon)
+      }
     }
     .padding(4)
-    .frame(minHeight: 54)
+    .frame(maxWidth: .infinity, minHeight: 54)
     .background(SH.surface, in: Capsule())
     .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
     .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
@@ -320,29 +366,25 @@ struct AreaDock: View {
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Areas")
     .accessibilityIdentifier(shown ? "tabBar" : "")
-    // Each area kept alive behind the one showing has its own copy, which must not answer for it.
-    .accessibilityHidden(!shown)
   }
 
   private func tab(_ tab: Area, _ title: LocalizedStringKey, icon: String) -> some View {
     let selected = tab == area
-    return Button { shell.select(tab) } label: {
+    return Button {
+      // The area showing only folds the row again; another one replaces the whole screen, fold and all.
+      if selected {
+        fold(true)
+      }
+      shell.select(tab)
+    } label: {
       HStack(spacing: 6) {
-        DesignIcon(icon, size: named ? 18 : 20)
-          .overlay(alignment: .topTrailing) {
-            if tab == .assistant, busy {
-              Circle().fill(SH.color(0xBF8700, 0xEAC479)).frame(width: 8, height: 8)
-                .overlay { Circle().stroke(selected ? HomeInk.selectedTab : SH.surface, lineWidth: 2) }
-                .offset(x: 4, y: -3)
-            }
-          }
-        if named {
-          Text(title).lineLimit(1).minimumScaleFactor(0.8)
-        }
+        DesignIcon(icon, size: 18)
+          .overlay(alignment: .topTrailing) { dot(on: selected ? HomeInk.selectedTab : SH.surface, shown: tab == .assistant && busy) }
+        Text(title).lineLimit(1).minimumScaleFactor(0.8)
       }
       .shFont(14, 18, weight: selected ? .semibold : .medium, relativeTo: .subheadline)
       .foregroundStyle(selected ? SH.fg : SH.fg2)
-      .frame(minWidth: 44, maxWidth: named ? .infinity : 44, minHeight: 44)
+      .frame(maxWidth: .infinity, minHeight: 44)
       .background {
         if selected {
           Capsule().fill(HomeInk.selectedTab).shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
@@ -356,10 +398,33 @@ struct AreaDock: View {
     .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     .accessibilityIdentifier(shown ? "tab-\(tab.rawValue)" : "")
   }
+
+  @ViewBuilder private func dot(on ground: Color, shown: Bool) -> some View {
+    if shown {
+      Circle().fill(SH.color(0xBF8700, 0xEAC479)).frame(width: 8, height: 8)
+        .overlay { Circle().stroke(ground, lineWidth: 2) }
+        .offset(x: 4, y: -3)
+    }
+  }
+
+  private func fold(_ folded: Bool) {
+    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { shell.areasOpen = !folded }
+  }
 }
 
-/// The dock of a home with no composer: the areas with their names, then one round button's square for the home's own action,
-/// empty or not, so the areas sit in the same place on each such home. It leaves while the keyboard shows.
+extension View {
+  /// A tap on a home's page folds the areas again.
+  func foldsAreas(_ shell: Shell) -> some View {
+    simultaneousGesture(TapGesture().onEnded {
+      if shell.areasOpen {
+        withAnimation(.easeOut(duration: 0.2)) { shell.areasOpen = false }
+      }
+    })
+  }
+}
+
+/// The dock of a home with no composer: the areas at the left, folded or not, and the home's own round button at the right. It
+/// leaves while the keyboard shows.
 struct AreaDockBar<Action: View>: View {
   @Environment(Shell.self) private var shell
   let area: Area
@@ -370,8 +435,8 @@ struct AreaDockBar<Action: View>: View {
   var body: some View {
     if !shell.keyboardVisible {
       HStack(spacing: 8) {
-        AreaDock(area: area, named: true)
-        Color.clear.frame(width: 54, height: 54).overlay { action }
+        AreaDock(area: area).frame(maxWidth: .infinity, alignment: .leading)
+        action
       }
       // 30 points above the screen's edge, as a composer sits.
       .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 30 - Composer.homeIndicator)

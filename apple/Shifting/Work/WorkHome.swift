@@ -45,6 +45,7 @@ struct WorkHome: View {
       }
       .padding(.horizontal, 16).padding(.bottom, 16)
     }
+    .foldsAreas(shell)
     .areaBar(background: SH.grouped) { TopBar {} middle: {} trailing: { MacFilterButton() } }
     .safeAreaInset(edge: .bottom, spacing: 0) {
       AreaDockBar(area: .work, backdrop: SH.grouped) {

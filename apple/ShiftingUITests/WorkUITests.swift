@@ -14,10 +14,10 @@
 import XCTest
 
 final class WorkUITests: XCTestCase {
-  /// The areas sit at the bottom of every area's home at one height: icons beside the composer on Assistant, and their names in
-  /// one place on Work and Settings, in light text and in dark at the largest size.
+  /// The areas fold into one round button that keeps its place on Assistant, Work and Settings, in light text and in dark at the
+  /// largest size, so switching areas never moves it. A tap unfolds the three areas, and a tap on the page folds them again.
   @MainActor
-  func testAreasSitAtTheBottomOfEveryHome() {
+  func testTheAreasButtonKeepsItsPlaceAndUnfolds() {
     for dark in [false, true] {
       let app = XCUIApplication()
       app.launchArguments = ["--ui-sample"]
@@ -25,38 +25,42 @@ final class WorkUITests: XCTestCase {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]
       }
       app.launch()
-      XCTAssertTrue(app.buttons["tab-assistant"].waitForExistence(timeout: 10))
-      // The dock the three areas fill; within it they may trade half a point as the selection's bolder name lays out.
+      XCTAssertTrue(app.areas.waitForExistence(timeout: 10))
       var frames: [String: CGRect] = [:]
-      for area in ["assistant", "work", "settings"] {
-        app.buttons["tab-\(area)"].tap()
-        let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: app.buttons["tab-\(area)"])
-        wait(for: [selected], timeout: 5)
-        let dock = ["assistant", "work", "settings"].map { app.buttons["tab-\($0)"].frame }.reduce(CGRect.null) { $0.union($1) }
-        frames[area] = dock
-        XCTAssertGreaterThan(dock.minY, app.frame.height * 0.75, "\(area): at the bottom")
-        capture("Areas on \(area) · \(dark ? "Dark · Large text" : "Light")")
+      for (area, name) in [("assistant", "Assistant"), ("work", "Work"), ("settings", "Settings")] {
+        app.showArea(area)
+        let named = expectation(for: NSPredicate(format: "value BEGINSWITH %@", name), evaluatedWith: app.areas)
+        wait(for: [named], timeout: 5)
+        frames[area] = app.areas.frame
+        XCTAssertGreaterThan(app.areas.frame.minY, app.frame.height * 0.75, "\(area): at the bottom")
+        XCTAssertFalse(app.buttons["tab-work"].exists, "\(area): folded after the pick")
+        capture("Areas folded on \(area) · \(dark ? "Dark · Large text" : "Light")")
       }
-      XCTAssertEqual(frames["settings"], frames["work"], "Settings")
-      XCTAssertEqual(frames["work"]?.maxY ?? 0, frames["assistant"]?.maxY ?? -1, accuracy: 1, "One height")
+      XCTAssertEqual(frames["work"], frames["assistant"], "Work")
+      XCTAssertEqual(frames["settings"], frames["assistant"], "Settings")
+      app.areas.tap()
+      XCTAssertTrue(app.buttons["tab-assistant"].waitForExistence(timeout: 3) && app.buttons["tab-work"].exists && app.buttons["tab-settings"].isSelected)
+      capture("Areas unfolded · \(dark ? "Dark · Large text" : "Light")")
+      // A tap on the page folds them without changing the area.
+      app.staticTexts["Settings"].firstMatch.tap()
+      XCTAssertTrue(app.buttons["tab-work"].waitForNonExistence(timeout: 3))
+      XCTAssertEqual((app.areas.value as? String)?.hasPrefix("Settings"), true)
       app.terminate()
     }
   }
 
-  /// Scrolling down slides a home's header away and scrolling back up brings it back; the areas stay where they are.
+  /// Scrolling down slides a home's header away and scrolling back up brings it back; the areas button stays where it is.
   @MainActor
   func testHeaderHidesWhileScrollingDownAndTheAreasStay() {
     let app = XCUIApplication()
     app.launchArguments = ["--ui-sample"]
     app.launch()
-    let tab = app.buttons["tab-work"]
-    XCTAssertTrue(tab.waitForExistence(timeout: 10))
-    tab.tap()
+    app.showArea("work")
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull requests")).firstMatch.waitForExistence(timeout: 5))
     let filter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Show work from")).firstMatch
     XCTAssertTrue(filter.waitForExistence(timeout: 5))
     let shown = filter.frame
-    let dock = tab.frame
+    let dock = app.areas.frame
     // Whether `done` holds within three seconds, as the header slides.
     func soon(_ done: () -> Bool) -> Bool {
       let end = Date.now.addingTimeInterval(3)
@@ -67,7 +71,7 @@ final class WorkUITests: XCTestCase {
     }
     app.swipeUp()
     XCTAssertTrue(soon { filter.frame.minY < shown.minY - 30 }, "Slides up")
-    XCTAssertEqual(tab.frame, dock, "The areas stay")
+    XCTAssertEqual(app.areas.frame, dock, "The areas stay")
     capture("Header hidden after scrolling down")
     app.swipeDown()
     XCTAssertTrue(soon { filter.frame == shown }, "Comes back")
@@ -84,7 +88,7 @@ final class WorkUITests: XCTestCase {
       }
       app.launch()
       let suffix = dark ? "Dark · Large text" : "Light"
-      app.buttons["tab-work"].tap()
+      app.showArea("work")
       XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull requests")).firstMatch.waitForExistence(timeout: 5))
       XCTAssertTrue(app.buttons["New task"].exists)
       capture("Work · \(suffix)")

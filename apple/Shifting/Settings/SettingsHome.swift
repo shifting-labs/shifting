@@ -168,6 +168,7 @@ struct SettingsHome: View {
       }
       .padding(.horizontal, 16).padding(.bottom, 24)
     }
+    .foldsAreas(shell)
     // An empty header keeps the title where Work's is.
     .areaBar(background: SH.grouped) { TopBar {} middle: {} trailing: {} }
     .safeAreaInset(edge: .bottom, spacing: 0) { AreaDockBar(area: .settings, backdrop: SH.grouped) {} }

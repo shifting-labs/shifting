@@ -20,9 +20,9 @@ final class CompanionNavigationTests: XCTestCase {
     app.launchArguments = ["--ui-sample", "--ui-design-capture", "--ui-dark"]
     app.launch()
     for (tab, title) in [("assistant", "Assistant"), ("work", "Work"), ("settings", "Settings")] {
-      app.buttons["tab-\(tab)"].tap()
-      // The areas are tabs at the bottom; the one showing is selected.
-      XCTAssertTrue(app.buttons["tab-\(tab)"].waitForExistence(timeout: 5) && app.buttons["tab-\(tab)"].isSelected, title)
+      app.showArea(tab)
+      // The areas fold into one button at the bottom, which names the one showing.
+      XCTAssertTrue(app.areas.waitForExistence(timeout: 5) && (app.areas.value as? String)?.hasPrefix(title) == true, title)
       capture("\(title) · Dark default")
     }
   }
@@ -33,16 +33,16 @@ final class CompanionNavigationTests: XCTestCase {
     app.launch()
     XCTAssertTrue(app.staticTexts["No Macs yet"].waitForExistence(timeout: 10))
     capture("Unpaired")
-    app.buttons["tab-settings"].tap()
+    app.showArea("settings")
     reveal(app.buttons["Explore with sample data"], in: app)
     app.buttons["Explore with sample data"].tap()
     // Sample data starts a fresh shell on the Assistant home.
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Decide")).firstMatch.waitForExistence(timeout: 5))
-    app.buttons["tab-work"].tap()
+    app.showArea("work")
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull requests")).firstMatch.waitForExistence(timeout: 5))
     capture("Work")
 
-    app.buttons["tab-settings"].tap()
+    app.showArea("settings")
     // Settings' row, not Home's Mac button in the area kept behind it.
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Studio Mac")).allElementsBoundByIndex.first { $0.isHittable }?.tap()
     XCTAssertTrue(app.staticTexts["Payments"].waitForExistence(timeout: 5))
@@ -58,7 +58,7 @@ final class CompanionNavigationTests: XCTestCase {
   func testUnsignedCloudConnectionAndPreviewIsolation() {
     let app = XCUIApplication()
     app.launch()
-    app.buttons["tab-settings"].tap()
+    app.showArea("settings")
     XCTAssertTrue(app.staticTexts["Settings"].firstMatch.waitForExistence(timeout: 5))
 
     reveal(app.buttons["settingsCloud"], in: app)
@@ -74,7 +74,7 @@ final class CompanionNavigationTests: XCTestCase {
     reveal(app.buttons["Explore with sample data"], in: app)
     app.buttons["Explore with sample data"].tap()
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Decide")).firstMatch.waitForExistence(timeout: 5))
-    app.buttons["tab-settings"].tap()
+    app.showArea("settings")
     reveal(app.buttons["settingsCloud"], in: app)
     app.buttons["settingsCloud"].tap()
     reveal(app.staticTexts["Exit sample data to check your iCloud connection. Sample data is never uploaded."], in: app)
@@ -88,7 +88,7 @@ final class CompanionNavigationTests: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]
     app.launch()
-    app.buttons["tab-settings"].tap()
+    app.showArea("settings")
     app.buttons["pairMac"].tap()
     XCTAssertTrue(app.staticTexts["Pair a Mac"].waitForExistence(timeout: 5))
     XCTAssertTrue(app.staticTexts["iCloud pairing is not available in this build."].exists)
@@ -99,7 +99,7 @@ final class CompanionNavigationTests: XCTestCase {
   /// Scrolls until `element` can be tapped: on a home, clear of the areas that float over the page's end.
   @MainActor
   private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
-    let areas = app.buttons["tab-settings"]
+    let areas = app.areas
     func clear() -> Bool {
       element.exists && element.isHittable && (!areas.exists || element.frame.maxY < areas.frame.minY - 14)
     }

@@ -20,7 +20,7 @@ final class IssuesAndTasksUITests: XCTestCase {
     for dark in [false, true] {
       let app = launch(dark: dark)
       let suffix = dark ? "Dark · Large text" : "Light"
-      app.buttons["tab-work"].tap()
+      app.showArea("work")
       app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tap()
       let issue = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show an estimated delivery date")).firstMatch
       XCTAssertTrue(issue.waitForExistence(timeout: 5))
@@ -48,7 +48,7 @@ final class IssuesAndTasksUITests: XCTestCase {
     for dark in [false, true] {
       let app = launch(dark: dark)
       let suffix = dark ? "Dark · Large text" : "Light"
-      app.buttons["tab-work"].tap()
+      app.showArea("work")
       app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tasks")).firstMatch.tap()
       let running = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Retry failed webhook deliveries")).firstMatch
       XCTAssertTrue(app.staticTexts["Upgrade the date library to 4.2"].waitForExistence(timeout: 5))
@@ -118,7 +118,7 @@ final class IssuesAndTasksUITests: XCTestCase {
   @MainActor
   func testAnIssueRowShowsTheRepositoryAndAuthorFaces() {
     let app = launch(dark: false)
-    app.buttons["tab-work"].tap()
+    app.showArea("work")
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tap()
     let issue = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show an estimated delivery date")).firstMatch
     XCTAssertTrue(issue.waitForExistence(timeout: 5))
@@ -129,7 +129,7 @@ final class IssuesAndTasksUITests: XCTestCase {
   @MainActor
   func testALocalWorkItemShowsItsContextAsItsDescription() {
     let app = launch(dark: false)
-    app.buttons["tab-work"].tap()
+    app.showArea("work")
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tap()
     let item = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Remove the legacy admin export")).firstMatch
     XCTAssertTrue(item.waitForExistence(timeout: 5))

@@ -33,7 +33,8 @@ struct Composer: View {
   var sendLabel: LocalizedStringResource = "Send"
   /// The page behind it, which its gradient fades into.
   var backdrop = SH.page
-  /// What shares the pill's row at its left, such as Home's areas; typing and talking take the whole row.
+  /// What shares the pill's row at its left, such as Home's areas; typing and talking take the whole row, and so do the areas
+  /// while they are unfolded.
   var beside: AnyView?
   let send: () -> Void
   @FocusState private var focused: Bool
@@ -48,10 +49,13 @@ struct Composer: View {
         DictatedLabel().padding(.leading, 16)
       }
       HStack(alignment: .bottom, spacing: 8) {
-        if let beside, !focused, !talking {
+        let besideShown = beside != nil && !focused && !talking
+        if let beside, besideShown {
           beside
         }
-        pill(talking: talking)
+        if !besideShown || !shell.areasOpen {
+          pill(talking: talking)
+        }
       }
     }
     // 30 points above the screen's edge, as the design draws it, home indicator or not; just above the keyboard while typing.

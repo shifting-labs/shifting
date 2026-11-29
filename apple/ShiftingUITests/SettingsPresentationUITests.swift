@@ -19,7 +19,7 @@ final class SettingsPresentationUITests: XCTestCase {
     continueAfterFailure = false
     for largeText in [false, true] {
       let app = launch(largeText: largeText)
-      app.buttons["tab-settings"].tap()
+      app.showArea("settings")
       XCTAssertTrue(app.staticTexts["Settings"].firstMatch.waitForExistence(timeout: 5))
       capture("Settings", largeText: largeText)
 
@@ -65,7 +65,7 @@ final class SettingsPresentationUITests: XCTestCase {
     continueAfterFailure = false
     for largeText in [false, true] {
       let app = launch(largeText: largeText)
-      app.buttons["tab-settings"].tap()
+      app.showArea("settings")
       reveal(app.buttons["settingsVoice"], in: app)
       app.buttons["settingsVoice"].tap()
       XCTAssertTrue(app.staticTexts["Dictation language"].waitForExistence(timeout: 5))
@@ -79,7 +79,7 @@ final class SettingsPresentationUITests: XCTestCase {
       threeSeconds.tap()
       XCTAssertTrue(threeSeconds.isSelected && !review.isSelected)
       app.buttons["Back"].firstMatch.tap()
-      XCTAssertTrue(app.buttons["tab-settings"].exists)
+      XCTAssertTrue(app.areas.exists)
       app.terminate()
     }
   }
@@ -98,7 +98,7 @@ final class SettingsPresentationUITests: XCTestCase {
   /// Scrolls until `element` can be tapped: on a home, clear of the areas that float over the page's end.
   @MainActor
   private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
-    let areas = app.buttons["tab-settings"]
+    let areas = app.areas
     func clear() -> Bool {
       element.exists && element.isHittable && (!areas.exists || element.frame.maxY < areas.frame.minY - 14)
     }

@@ -59,6 +59,7 @@ struct AssistantHome: View {
       }
       .scrollDismissesKeyboard(.interactively)
       .simultaneousGesture(TapGesture().onEnded { shell.shortcutsOpen = false })
+      .foldsAreas(shell)
       .areaBar(background: SH.page) {
         TopBar {
           GlassButton(icon: "messages-square", label: "Chats") { shell.drawerOpen = true }
