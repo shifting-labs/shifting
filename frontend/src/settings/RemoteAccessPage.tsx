@@ -59,8 +59,12 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
   const invitation = value.invitation !== null && value.invitation.expiresAt > now ? value.invitation : null;
   const phone = value.pendingPhone !== null && value.pendingPhone.expiresAt > now ? value.pendingPhone : null;
   const unavailable = value.availability === 'unavailable';
-  // With access off, the name waits for the switch; with it on, a changed name saves.
-  const rename = () => { if (value.enabled && name.trim() !== value.macName) act('rename'); };
+  // With access off, the name waits for the switch; with it on, a changed name saves and an emptied one goes back to the saved name.
+  const rename = () => {
+    if (!value.enabled) return;
+    if (!name.trim()) setName(value.macName ?? '');
+    else if (name.trim() !== value.macName) act('rename');
+  };
   return <div className="setw-page">
     <h1>iPhone access</h1>
     {value.message !== null && <div className={value.availability === 'error' ? 'setw-error' : 'setw-row-empty'} role={value.availability === 'error' ? 'alert' : 'status'}>{value.message}</div>}

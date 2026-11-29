@@ -87,6 +87,10 @@ export async function run(): Promise<{ name: string }[]> {
     field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
     await settle();
     await until(() => value.macName === 'Desk Mac' && renames.length === 2 && !field.disabled, 'Leaving the field saves a changed name');
+    changeInput(field, ' ');
+    field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await settle();
+    assert(shown() === 'Desk Mac' && renames.length === 2 && document.querySelector('[role="alert"]') === null, 'An emptied Mac name goes back to the saved one');
 
     const phoneName = () => element<HTMLInputElement>('input[aria-label="iPhone name"]');
     changeInput(phoneName(), '  Work iPhone ');
