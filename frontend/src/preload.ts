@@ -63,6 +63,7 @@ const bridge: Bridge = {
   createCompanionInvitation: invoke('companion:pairing-create'),
   approveCompanion: invoke('companion:pairing-approve'),
   revokeCompanion: invoke('companion:pairing-revoke'),
+  renameCompanionPhone: invoke('companion:phone-rename'),
   openLocalNetworkPrivacy: invoke('companion:local-network'),
   onCompanionChanged: callback => subscribe('companion:changed', callback),
   readAppUpdate: invoke('app:update-read'),

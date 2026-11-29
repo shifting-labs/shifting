@@ -24,7 +24,8 @@ export type CompanionView = {
   macName: string | null;
   invitation: (CompanionInvitation & { code: string }) | null;
   pendingPhone: { invitationID: string; claimID: string; name: string; fingerprint: string; expiresAt: number } | null;
-  /** Active phones: when each was paired and last reached this Mac, where known, and whether it is on the Wi-Fi link now. */
+  /** Active phones: the name this Mac gave each, else its own; when each was paired and last reached this Mac, where known;
+   * and whether it is on the Wi-Fi link now. */
   phones: { grantID: string; name: string; pairedAt: number | null; reachedAt: number | null; linked: boolean }[];
   /** macOS seems to keep Local Network off for Shifting, so phones reach this Mac only through iCloud. */
   localNetworkDenied: boolean;
@@ -42,6 +43,8 @@ export interface CompanionBridge {
   createCompanionInvitation(): Promise<CompanionView>;
   approveCompanion(invitationID: string, claimID: string): Promise<CompanionView>;
   revokeCompanion(grantID: string): Promise<CompanionView>;
+  /** A name kept on this Mac; the phone's own, in its signed grant, is unchanged. */
+  renameCompanionPhone(grantID: string, name: string): Promise<CompanionView>;
   /** System Settings' Local Network page, where the Mac's Wi-Fi link is allowed. */
   openLocalNetworkPrivacy(): Promise<void>;
   onCompanionChanged(listener: (value: CompanionView) => void): () => void;
@@ -53,9 +56,9 @@ export function companionID(value: unknown): string {
   return value.toLowerCase();
 }
 /** Cf too, such as an emoji's zero-width joiner: the helper and phone check Swift's control set, which holds it. */
-export function companionName(value: unknown): string {
+export function companionName(value: unknown, what = 'a Mac name'): string {
   if (typeof value !== 'string' || !value.trim() || value !== value.trim() || new TextEncoder().encode(value).length > 120 || /[\p{Cc}\p{Cf}]/u.test(value)) {
-    throw new Error('Choose a Mac name between 1 and 120 bytes without control characters.');
+    throw new Error(`Choose ${what} between 1 and 120 bytes without control characters.`);
   }
   return value;
 }

@@ -1016,6 +1016,23 @@ it('shows which phone is on the link and when each last reached this Mac, saving
   expect(view()?.phones[0]).toMatchObject({ reachedAt: 1_800_000_020_000 });
 });
 
+it('names a paired phone on this Mac, showing that name in place of the one in its grant', async () => {
+  const { host, backend, view } = commandFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  let saved: string | null = null;
+  backend.mockImplementation(async (path, body) => {
+    if (path === '/phones/name') saved = (body as { name: string }).name;
+    return path === '/phones' || path === '/phones/name' ? [{ grantID, pairedAt: null, reachedAt: null, name: saved }] : normal(path, body);
+  });
+  await host.read();
+  expect(view()?.phones[0]?.name).toBe('My iPhone');
+  await host.renamePhone(grantID, 'Work iPhone');
+  expect(backend).toHaveBeenCalledWith('/phones/name', { grantID, name: 'Work iPhone' });
+  expect(view()?.phones[0]?.name).toBe('Work iPhone');
+  for (const name of ['', ' Work iPhone', 'Work\u200diPhone']) expect(() => host.renamePhone(grantID, name)).toThrow('Choose an iPhone name');
+});
+
 it('takes a burst of link requests turn after turn until the helper has none left', async () => {
   const { host, helper, backend } = commandFixture();
   const waiting = [signed, signed, signed, signed, signed];

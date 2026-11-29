@@ -18,6 +18,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Claim
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Identity;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Invitation;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Phone;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.PhoneName;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Reached;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Rename;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Revocation;
@@ -103,6 +104,12 @@ public class CompanionController
     public List<Phone> reached(@RequestBody Reached reached)
     {
         return pairing.reached(reached);
+    }
+
+    @PostMapping("/phones/name")
+    public List<Phone> name(@RequestBody PhoneName name)
+    {
+        return pairing.name(name);
     }
 
     @GetMapping("/snapshot")

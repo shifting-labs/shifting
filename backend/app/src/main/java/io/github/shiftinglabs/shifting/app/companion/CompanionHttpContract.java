@@ -204,14 +204,33 @@ public final class CompanionHttpContract
         }
     }
 
-    /** When this Mac paired a phone and last heard from it, by iCloud or the link; neither is part of the signed grant. */
-    public record Phone(@JsonProperty("grantID") String grantId, Optional<Long> pairedAt, Optional<Long> reachedAt)
+    /**
+     * When this Mac paired a phone and last heard from it, by iCloud or the link, and the name the user gave it here; none of these
+     * is part of the signed grant. iOS reports most phones as "iPhone", so the grant's own name rarely tells them apart.
+     */
+    public record Phone(@JsonProperty("grantID") String grantId, Optional<Long> pairedAt, Optional<Long> reachedAt, Optional<String> name)
     {
         public Phone
         {
             grantId = uuid(grantId);
             requireNonNull(pairedAt, "pairedAt is null");
             requireNonNull(reachedAt, "reachedAt is null");
+            requireNonNull(name, "name is null");
+            name.ifPresent(CompanionHttpContract::name);
+        }
+
+        Phone(String grantId)
+        {
+            this(grantId, Optional.empty(), Optional.empty(), Optional.empty());
+        }
+    }
+
+    public record PhoneName(@JsonProperty("grantID") String grantId, String name)
+    {
+        public PhoneName
+        {
+            grantId = uuid(grantId);
+            CompanionHttpContract.name(name);
         }
     }
 

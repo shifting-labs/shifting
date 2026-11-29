@@ -27,6 +27,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Grant
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Identity;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Invitation;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Phone;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.PhoneName;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Reached;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Rename;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Revocation;
@@ -217,7 +218,7 @@ public class CompanionPairingService
                 old.macName().orElseThrow(), old.macPublicKey().orElseThrow(), claim.phoneId(), claim.phoneName(), claim.phonePublicKey(),
                 now, Math.addExact(now, GRANT_LIFETIME), revision, Grant.Status.ACTIVE));
         State saved = save(copy(old, true, revision, Optional.empty(), Optional.empty(), grants.build()));
-        updatePhone(claim.invitationId(), phone -> new Phone(phone.grantId(), Optional.of(now), phone.reachedAt()));
+        updatePhone(claim.invitationId(), phone -> new Phone(phone.grantId(), Optional.of(now), phone.reachedAt(), phone.name()));
         return saved;
     }
 
@@ -226,7 +227,7 @@ public class CompanionPairingService
     {
         Map<String, Phone> saved = savedPhones();
         return read().grants().stream().filter(grant -> grant.status() == Grant.Status.ACTIVE)
-                .map(grant -> saved.getOrDefault(grant.grantId(), new Phone(grant.grantId(), Optional.empty(), Optional.empty())))
+                .map(grant -> saved.getOrDefault(grant.grantId(), new Phone(grant.grantId())))
                 .collect(toImmutableList());
     }
 
@@ -236,7 +237,15 @@ public class CompanionPairingService
         requireNonNull(reached, "reached is null");
         checkArgument(reached.reachedAt() <= clock.millis() + CLOCK_SKEW, "Reach time is in the future");
         updatePhone(reached.grantId(), phone -> phone.reachedAt().filter(at -> at >= reached.reachedAt()).isPresent() ? phone
-                : new Phone(phone.grantId(), phone.pairedAt(), Optional.of(reached.reachedAt())));
+                : new Phone(phone.grantId(), phone.pairedAt(), Optional.of(reached.reachedAt()), phone.name()));
+        return phones();
+    }
+
+    /** The name this Mac shows for a paired phone, in place of the one in its grant. */
+    public synchronized List<Phone> name(PhoneName name)
+    {
+        requireNonNull(name, "name is null");
+        updatePhone(name.grantId(), phone -> new Phone(phone.grantId(), phone.pairedAt(), phone.reachedAt(), Optional.of(name.name())));
         return phones();
     }
 
@@ -249,7 +258,7 @@ public class CompanionPairingService
         }
         Map<String, Phone> saved = savedPhones();
         List<Phone> phones = active.stream()
-                .flatMap(id -> id.equals(grantId) ? Stream.of(change.apply(saved.getOrDefault(id, new Phone(id, Optional.empty(), Optional.empty()))))
+                .flatMap(id -> id.equals(grantId) ? Stream.of(change.apply(saved.getOrDefault(id, new Phone(id))))
                         : Optional.ofNullable(saved.get(id)).stream())
                 .collect(toImmutableList());
         try {

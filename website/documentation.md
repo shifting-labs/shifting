@@ -1371,7 +1371,9 @@ data**.
 3. On iPhone, open **Settings → Pair a Mac** and type the six digits on the
    keypad. If several Macs show codes, pick the one you are pairing.
 4. On the Mac, choose **Approve iPhone**. Its work appears on the phone after
-   sync.
+   sync. iOS shares most phones' names only as "iPhone", so to tell phones
+   apart, click the name under **Paired iPhones** and type another; it stays
+   on this Mac.
 
 Codes expire after five minutes; create another if needed. Repeat these steps
 on each Mac. Keep each Mac awake with Shifting running to receive requests and

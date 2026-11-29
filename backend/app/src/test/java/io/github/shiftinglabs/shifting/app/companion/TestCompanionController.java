@@ -14,9 +14,11 @@
 package io.github.shiftinglabs.shifting.app.companion;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.agent.runtime.AgentProperties;
 import io.github.shiftinglabs.shifting.app.agent.runtime.AgentServingGate;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Approval;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.PhoneName;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Rename;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.State;
 import io.github.shiftinglabs.shifting.app.web.agent.AgentRequestFilter;
@@ -82,6 +84,19 @@ class TestCompanionController
                         .contentType(MediaType.APPLICATION_JSON).content("{\"macName\":\"Studio Mac\"}"))
                 .andExpect(status().isOk());
         verify(pairing).rename(new Rename("Studio Mac"));
+    }
+
+    @Test
+    void namesAPhoneWithAnExplicitPost()
+            throws Exception
+    {
+        CompanionPairingService pairing = mock(CompanionPairingService.class);
+        PhoneName name = new PhoneName("aaaaaaaa-0000-0000-0000-000000000001", "Work iPhone");
+        when(pairing.name(name)).thenReturn(ImmutableList.of());
+        mvc(pairing, readyAgentServingGate()).perform(post("/agent/companion/phones/name").header("X-Shifting-Session", "session")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"grantID\":\"AAAAAAAA-0000-0000-0000-000000000001\",\"name\":\"Work iPhone\"}"))
+                .andExpect(status().isOk());
+        verify(pairing).name(name);
     }
 
     private static MockMvc mvc(CompanionPairingService pairing, AgentServingGate gate)

@@ -20,7 +20,7 @@ const base: CompanionView = { enabled: false, availability: 'disabled', macName:
   phones: [], localNetworkDenied: false, lastSyncedAt: null, contentBytes: null, message: null };
 function render(value: Partial<CompanionView>, now = 100) {
   return renderToStaticMarkup(<RemoteAccessContents value={{ ...base, ...value }} busy={false} name="Office Mac" setName={() => {}} copied={false} now={now}
-    act={() => {}} copy={() => {}} openLocalNetwork={() => {}} />);
+    act={() => {}} renamePhone={() => {}} copy={() => {}} openLocalNetwork={() => {}} />);
 }
 
 it('keeps the Mac name editable with access on and off', () => {
@@ -81,6 +81,7 @@ it('says what iPhone access shares, the iCloud connection and the synced storage
   expect(html).toContain('Connected · last sync');
   expect(html).toContain('38 MB in iCloud');
   expect(html).toContain('setw-btn is-danger');
+  expect(html).toContain('<input aria-label="iPhone name" class="setw-phone-name" maxLength="120" value="Work iPhone"/>');
   expect(html.indexOf('>iCloud connection<')).toBeLessThan(html.indexOf('>Wi-Fi link<'));
   expect(render({ enabled: true })).toContain('No successful sync yet.');
 });

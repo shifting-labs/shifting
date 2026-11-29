@@ -14,6 +14,6 @@
 import { testBrowserScenarios } from '../fixtures/browserScenarios';
 
 testBrowserScenarios([{
-  name: 'pairs only after explicit approval, renames with access on, and allows disabling during a connection check', expected: 3, timeout: 20_000,
+  name: 'pairs only after explicit approval, renames the Mac and its phones, and allows disabling during a connection check', expected: 4, timeout: 20_000,
   fixture: { prefix: 'shifting-companion-settings-', entry: 'src/settings/fixtures/remoteAccessBrowser.tsx', global: 'RemoteAccessTests', styles: true, width: 1000, height: 800 },
 }]);

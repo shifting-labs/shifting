@@ -37,11 +37,24 @@ function PhoneRoute({ phone, now }: { phone: CompanionView['phones'][number]; no
   </div>;
 }
 
+/** iOS reports most phones as "iPhone", so the name on the row is the user's to change; it saves on blur or Enter, and an empty one
+ * goes back to the saved name. The row remounts when the saved name changes. */
+function PhoneName({ phone, busy, rename }: { phone: CompanionView['phones'][number]; busy: boolean; rename(grantID: string, name: string): void }) {
+  const [name, setName] = useState(phone.name);
+  const save = () => {
+    const next = name.trim();
+    if (!next) setName(phone.name);
+    else if (next !== phone.name) rename(phone.grantID, next);
+  };
+  return <input aria-label="iPhone name" className="setw-phone-name" value={name} disabled={busy} maxLength={120} onChange={event => setName(event.target.value)}
+    onBlur={save} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) save(); }} />;
+}
+
 type CompanionAction = 'enable' | 'disable' | 'rename' | 'check' | 'invite' | 'approve' | 'revoke';
 
-export function RemoteAccessContents({ value, busy, name, setName, copied, now, act, copy, openLocalNetwork }: {
+export function RemoteAccessContents({ value, busy, name, setName, copied, now, act, renamePhone, copy, openLocalNetwork }: {
   value: CompanionView; busy: boolean; name: string; setName(name: string): void; copied: boolean; now: number;
-  act(action: CompanionAction, id?: string): void; copy(): void; openLocalNetwork(): void;
+  act(action: CompanionAction, id?: string): void; renamePhone(grantID: string, name: string): void; copy(): void; openLocalNetwork(): void;
 }) {
   const invitation = value.invitation !== null && value.invitation.expiresAt > now ? value.invitation : null;
   const phone = value.pendingPhone !== null && value.pendingPhone.expiresAt > now ? value.pendingPhone : null;
@@ -97,7 +110,7 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
       {value.phones.length === 0 ? <div className="setw-row-empty">No iPhones paired.</div> : value.phones.map(phone => <div key={phone.grantID} className="setw-row setw-phone">
         <span className="setw-phone-tile"><Smartphone size={16} aria-hidden /></span>
         <div className="setw-row-main">
-          <div className="setw-row-title setw-phone-name">{phone.name}</div>
+          <div className="setw-row-title"><PhoneName key={phone.name} phone={phone} busy={busy} rename={renamePhone} /></div>
           <div className="setw-row-sub"><PhoneRoute phone={phone} now={now} /></div>
         </div>
         <div className="setw-row-controls">
@@ -143,9 +156,14 @@ export default function RemoteAccessPage() {
               : id !== undefined ? window.bridge.revokeCompanion(id) : Promise.resolve(value);
     void request.then(setValue).catch(failure => setError(errorMessage(failure))).finally(() => setBusy(false));
   };
+  const renamePhone = (grantID: string, phoneName: string) => {
+    if (busy) return;
+    setBusy(true); setError(null);
+    void window.bridge.renameCompanionPhone(grantID, phoneName).then(setValue).catch(failure => setError(errorMessage(failure))).finally(() => setBusy(false));
+  };
   return <>{error !== null && <div className="setw-error" role="alert">{error}</div>}
     {value === null ? <div className="setw-row-empty">Loading iPhone access…</div> : <RemoteAccessContents value={value} busy={busy} name={name} setName={setName}
-      copied={copied} now={now} act={act} openLocalNetwork={() => void window.bridge.openLocalNetworkPrivacy().catch(failure => setError(errorMessage(failure)))} copy={() => {
+      copied={copied} now={now} act={act} renamePhone={renamePhone} openLocalNetwork={() => void window.bridge.openLocalNetworkPrivacy().catch(failure => setError(errorMessage(failure)))} copy={() => {
         if (value.invitation !== null) void navigator.clipboard.writeText(value.invitation.code).then(() => setCopied(true)).catch(failure => setError(errorMessage(failure)));
       }} />}
   </>;

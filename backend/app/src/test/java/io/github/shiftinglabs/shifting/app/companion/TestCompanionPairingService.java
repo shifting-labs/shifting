@@ -22,6 +22,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Grant
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Identity;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Invitation;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Phone;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.PhoneName;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Reached;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Rename;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Revocation;
@@ -109,19 +110,42 @@ class TestCompanionPairingService
         Harness test = new Harness();
         test.enable();
         Grant grant = test.pair(PHONE_ID, PHONE);
-        assertThat(test.service.phones()).containsExactly(new Phone(grant.grantId(), Optional.of(NOW), Optional.empty()));
+        assertThat(test.service.phones()).containsExactly(new Phone(grant.grantId(), Optional.of(NOW), Optional.empty(), Optional.empty()));
         test.service.reached(new Reached(grant.grantId(), NOW + 5_000));
         assertThat(test.service.reached(new Reached(grant.grantId(), NOW + 1_000)))
-                .containsExactly(new Phone(grant.grantId(), Optional.of(NOW), Optional.of(NOW + 5_000)));
+                .containsExactly(new Phone(grant.grantId(), Optional.of(NOW), Optional.of(NOW + 5_000), Optional.empty()));
         assertThatThrownBy(() -> test.service.reached(new Reached(grant.grantId(), NOW + 3_600_000))).isInstanceOf(IllegalArgumentException.class);
         test.stored.set(null);
         assertThat(test.service.phones()).isEmpty();
         test.phones.set("not json");
         test.enable();
         Grant again = test.pair(PHONE_ID, PHONE);
-        assertThat(test.service.phones()).containsExactly(new Phone(again.grantId(), Optional.of(NOW), Optional.empty()));
+        assertThat(test.service.phones()).containsExactly(new Phone(again.grantId(), Optional.of(NOW), Optional.empty(), Optional.empty()));
         test.service.revoke(new Revocation(again.grantId()));
         assertThat(test.service.reached(new Reached(again.grantId(), NOW))).isEmpty();
+    }
+
+    @Test
+    void namesAPairedPhoneOnThisMacAndKeepsItsGrantAndTimes()
+            throws Exception
+    {
+        Harness test = new Harness();
+        test.enable();
+        Grant grant = test.pair(PHONE_ID, PHONE);
+        // What 0.5.8 saved, before phones had a name here.
+        test.phones.set("[{\"grantID\":\"" + grant.grantId() + "\",\"pairedAt\":" + NOW + ",\"reachedAt\":null}]");
+        assertThat(test.service.phones()).containsExactly(new Phone(grant.grantId(), Optional.of(NOW), Optional.empty(), Optional.empty()));
+        int writes = test.writes.get();
+        assertThat(test.service.name(new PhoneName(grant.grantId(), "Work iPhone")))
+                .containsExactly(new Phone(grant.grantId(), Optional.of(NOW), Optional.empty(), Optional.of("Work iPhone")));
+        assertThat(test.writes.get()).isEqualTo(writes);
+        assertThat(test.service.state().grants().getFirst().phoneName()).isEqualTo("My phone");
+        assertThat(test.service.reached(new Reached(grant.grantId(), NOW + 1_000)).getFirst().name()).contains("Work iPhone");
+        for (String invalid : ImmutableList.of("", " Work iPhone", "Work\u200DiPhone")) {
+            assertThatThrownBy(() -> new PhoneName(grant.grantId(), invalid)).isInstanceOf(IllegalArgumentException.class);
+        }
+        test.service.revoke(new Revocation(grant.grantId()));
+        assertThat(test.service.name(new PhoneName(grant.grantId(), "Desk iPhone"))).isEmpty();
     }
 
     @Test

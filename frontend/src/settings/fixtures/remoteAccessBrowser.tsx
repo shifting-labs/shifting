@@ -41,6 +41,7 @@ export async function run(): Promise<{ name: string }[]> {
       return publish({ phones: [{ grantID: 'grant', name: 'My iPhone', pairedAt: Date.now(), reachedAt: null, linked: false }], pendingPhone: null, invitation: null });
     },
     revokeCompanion: async () => publish({ phones: [] }),
+    renameCompanionPhone: async (grantID, name) => publish({ phones: value.phones.map(phone => phone.grantID === grantID ? { ...phone, name } : phone) }),
     openLocalNetworkPrivacy: async () => {},
     onCompanionChanged: callback => { receive = callback; return () => { receive = undefined; }; },
   };
@@ -87,13 +88,23 @@ export async function run(): Promise<{ name: string }[]> {
     await settle();
     await until(() => value.macName === 'Desk Mac' && renames.length === 2 && !field.disabled, 'Leaving the field saves a changed name');
 
+    const phoneName = () => element<HTMLInputElement>('input[aria-label="iPhone name"]');
+    changeInput(phoneName(), '  Work iPhone ');
+    phoneName().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await settle();
+    await until(() => value.phones[0]?.name === 'Work iPhone' && phoneName().value === 'Work iPhone' && !phoneName().disabled, 'The phone takes the name given here');
+    changeInput(phoneName(), ' ');
+    phoneName().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await settle();
+    assert(phoneName().value === 'Work iPhone' && value.phones[0]?.name === 'Work iPhone', 'An emptied phone name goes back to the saved one');
+
     button('Check connection')?.click();
     await until(() => finishCheck !== undefined, 'Connection check is in flight');
     assert(toggle()?.disabled === false, 'An enabled Mac can still be disabled while checking');
     toggle()?.click();
     await until(() => !value.enabled && value.phones.length === 0, 'Disable removes local authority');
     finishCheck?.(value);
-    return [{ name: 'Explicit pairing approval' }, { name: 'Rename with access on' }, { name: 'Disable during a pending check' }];
+    return [{ name: 'Explicit pairing approval' }, { name: 'Rename with access on' }, { name: 'Name a paired phone' }, { name: 'Disable during a pending check' }];
   }
   finally { dispose(); }
 }

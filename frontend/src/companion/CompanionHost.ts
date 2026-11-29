@@ -142,9 +142,9 @@ export class CompanionHost {
   private synchronizing: Promise<void> | null = null;
   private linkHinted = false;
   private linking: Promise<void> | null = null;
-  /** Phones on the link now, by phone ID; when each phone was paired and last reached this Mac, by grant ID. */
+  /** Phones on the link now, by phone ID; the name this Mac gave each phone, and when it was paired and last reached this Mac, by grant ID. */
   private linkedPhones = new Set<string>();
-  private phones = new Map<string, { pairedAt: number | null; reachedAt: number | null }>();
+  private phones = new Map<string, { name: string | null; pairedAt: number | null; reachedAt: number | null }>();
   private localNetworkDenied = false;
   /** While a phone is linked, the task snapshot is compared every few seconds, so a change reaches it without waiting for iCloud. */
   private watch?: ReturnType<typeof setInterval>;
@@ -286,7 +286,7 @@ export class CompanionHost {
     const now = Date.now();
     for (const grant of this.state?.grants ?? []) {
       if (grant.status !== 'active' || !reached.has(grant.phoneID.toLowerCase())) continue;
-      const saved = this.phones.get(grant.grantID) ?? { pairedAt: null, reachedAt: null };
+      const saved = this.phones.get(grant.grantID) ?? { name: null, pairedAt: null, reachedAt: null };
       this.phones.set(grant.grantID, { ...saved, reachedAt: now });
       // Kept to the minute: a phone on the link is reached every few seconds.
       if (saved.reachedAt === null || now - saved.reachedAt >= 60_000) {
@@ -304,13 +304,15 @@ export class CompanionHost {
       const phone = object(item);
       const saved = this.phones.get(companionID(phone.grantID));
       const reachedAt = Math.max(time(phone.reachedAt) ?? 0, saved?.reachedAt ?? 0);
-      this.phones.set(companionID(phone.grantID), { pairedAt: time(phone.pairedAt), reachedAt: reachedAt > 0 ? reachedAt : null });
+      this.phones.set(companionID(phone.grantID), { name: phone.name === null || phone.name === undefined ? null : companionName(phone.name),
+        pairedAt: time(phone.pairedAt), reachedAt: reachedAt > 0 ? reachedAt : null });
     }
     this.publish({ phones: this.phoneRows() });
   }
 
   private phoneRows(): CompanionView['phones'] {
-    return (this.state?.grants ?? []).filter(grant => grant.status === 'active').map(grant => ({ grantID: grant.grantID, name: grant.phoneName,
+    return (this.state?.grants ?? []).filter(grant => grant.status === 'active').map(grant => ({ grantID: grant.grantID,
+      name: this.phones.get(grant.grantID)?.name ?? grant.phoneName,
       pairedAt: this.phones.get(grant.grantID)?.pairedAt ?? null, reachedAt: this.phones.get(grant.grantID)?.reachedAt ?? null,
       linked: this.linkedPhones.has(grant.phoneID.toLowerCase()) }));
   }
@@ -423,6 +425,15 @@ export class CompanionHost {
     this.host.helper.stop();
     this.publish({ invitation: null });
     return this.saveState('/revoke', revocation);
+  }
+
+  /** iOS reports most phones as "iPhone", so the user names them here; the signed grant keeps the phone's own name. */
+  renamePhone(grantID: unknown, name: unknown): Promise<CompanionView> {
+    const change = { grantID: companionID(grantID), name: companionName(name, 'an iPhone name') };
+    return this.mutate(async generation => {
+      await this.host.backend('/phones/name', change);
+      await this.loadPhones(generation);
+    });
   }
 
   private current(generation: number): boolean { return !this.stopped && generation === this.generation; }

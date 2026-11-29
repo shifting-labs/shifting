@@ -374,11 +374,25 @@
   background: light-dark(#eff1f3, #30353e);
 }
 
+/* Reads as the row's title; the field shows only on hover and focus. The offsets keep the text where the title's was. */
 .setw-phone-name {
+  flex: 1;
+  min-width: 0;
+  margin: -3px 0 -3px -6px;
+  padding: 2px 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  outline: none;
+  font: inherit;
+  color: inherit;
+  background: transparent;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.setw-phone-name:hover:not(:disabled) { border-color: light-dark(#dcdce1, var(--dark-border)); }
+.setw-phone-name:focus { border-color: var(--accent); background: var(--surface-canvas); }
 
 .setw-status {
   display: flex;
