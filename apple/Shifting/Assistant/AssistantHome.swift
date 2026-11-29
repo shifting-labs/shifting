@@ -63,7 +63,7 @@ struct AssistantHome: View {
         TopBar {
           GlassButton(icon: "messages-square", label: "Chats") { shell.drawerOpen = true }
         } middle: {
-          HeaderTitle(text: "Assistant")
+          NowCapsule(home: home, actions: actions)
         } trailing: {
           MacButton(feed: feed)
         }

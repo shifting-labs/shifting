@@ -57,7 +57,8 @@ struct HomeFeedTests {
   }
 
   /// A held action keeps its card in the queue until the hold ends; then it folds into a line and a pick counts as done or for
-  /// tomorrow at once. A queued or failed answer leaves the queue for a folded line with Cancel or Retry.
+  /// tomorrow at once. A queued or failed answer leaves the queue for a folded line with Cancel or Retry. The header's middle
+  /// says one thing at a time: a failed send first, then what is on its way, a task that just ended, and what runs.
   @Test func heldAndWaitingAnswersFoldIntoLines() throws {
     let (store, sync) = try sample(.busy)
     let memory = HomeMemory()
@@ -77,6 +78,12 @@ struct HomeFeedTests {
     memory.previewPhases["\(mac)/decision:q1"] = .failed(option: "choice.0", message: nil)
     queues = HomeQueues(home: Feed(store: store, sync: sync, now: now).home(memory: memory), memory: memory)
     #expect(queues.cards.first?.card.id == "pick:issue:owner/repo#61" && queues.cardLines.map(\.id) == ["\(mac)/decision:ap1", "\(mac)/decision:q1"])
+    let task = (title: "Fix flaky upload test", since: now)
+    #expect(Now.of(failed: 1, sending: 2, running: [task], ended: nil) == .failed(1))
+    #expect(Now.of(failed: 0, sending: 2, running: [task], ended: ("Review", .completed)) == .sending(2))
+    #expect(Now.of(failed: 0, sending: 0, running: [task], ended: ("Review", .completed)) == .ended(title: "Review", status: .completed))
+    #expect(Now.of(failed: 0, sending: 0, running: [task], ended: nil) == .running(title: task.title, since: now))
+    #expect(Now.of(failed: 0, sending: 0, running: [task, task], ended: nil) == .runningMany(2) && Now.of(failed: 0, sending: 0, running: [], ended: nil) == .quiet)
   }
 
   /// An answer in iCloud stays on its way however slow; only one that never got there in time, or whose Mac is away, says so.

@@ -223,6 +223,26 @@ final class HomeDesignTests: XCTestCase {
     app.terminate()
   }
 
+  /// While tasks run, the header's middle says so, and a tap lists them with a way to every task; a lone task is named.
+  @MainActor
+  func testTheHeaderSaysWhatRunsAndListsIt() {
+    var app = launch(["--ui-home", "busy", "--ui-frozen"], dark: false)
+    var capsule = app.buttons["nowCapsule"]
+    XCTAssertTrue(capsule.waitForExistence(timeout: 10))
+    XCTAssertTrue(capsule.label.hasSuffix("running"), capsule.label)
+    shot("now-running")
+    capsule.tap()
+    XCTAssertTrue(app.buttons["All tasks"].waitForExistence(timeout: 3))
+    shot("now-list")
+    app.terminate()
+    app = launch(["--ui-home", "quiet", "--ui-frozen"], dark: false)
+    capsule = app.buttons["nowCapsule"]
+    XCTAssertTrue(capsule.waitForExistence(timeout: 10))
+    XCTAssertFalse(capsule.label.isEmpty || capsule.label.hasSuffix("running"), capsule.label)
+    shot("now-one")
+    app.terminate()
+  }
+
   private func element(_ app: XCUIApplication, _ text: String) -> XCUIElement {
     app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
   }

@@ -293,9 +293,16 @@ private struct AreaBar<Bar: View>: ViewModifier {
 /// only ever its own tabs'.
 struct AreaDock: View {
   @Environment(Shell.self) private var shell
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
   @Environment(\.isShownTab) private var shown
   let area: Area
   var named = false
+
+  /// A task runs on a Mac, or a request is on its way to one: the Assistant's icon carries a dot, on every area.
+  private var busy: Bool {
+    store.tasks.contains { $0.status == .running } || !store.isPreview && RequestsPage.waiting(sync) > 0
+  }
 
   var body: some View {
     HStack(spacing: 2) {
@@ -322,6 +329,13 @@ struct AreaDock: View {
     return Button { shell.select(tab) } label: {
       HStack(spacing: 6) {
         DesignIcon(icon, size: named ? 18 : 20)
+          .overlay(alignment: .topTrailing) {
+            if tab == .assistant, busy {
+              Circle().fill(SH.color(0xBF8700, 0xEAC479)).frame(width: 8, height: 8)
+                .overlay { Circle().stroke(selected ? HomeInk.selectedTab : SH.surface, lineWidth: 2) }
+                .offset(x: 4, y: -3)
+            }
+          }
         if named {
           Text(title).lineLimit(1).minimumScaleFactor(0.8)
         }
@@ -338,6 +352,7 @@ struct AreaDock: View {
     }
     .buttonStyle(.plain)
     .accessibilityLabel(title)
+    .accessibilityValue(tab == .assistant && busy ? String(localized: "Something is running") : "")
     .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     .accessibilityIdentifier(shown ? "tab-\(tab.rawValue)" : "")
   }
