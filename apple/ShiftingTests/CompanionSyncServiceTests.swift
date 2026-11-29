@@ -815,6 +815,26 @@ struct CompanionSyncServiceTests {
     #expect(service.message == nil)
   }
 
+  /// A rename re-issues the grant while a request checks the Mac's checkpoint: the same pairing, so the request still goes out.
+  @Test func aGrantReissuedDuringASendStillSends() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    await fixture.cloud.pauseRead(CloudDocument.key(.sourceCheckpoint, id: fixture.mac.id))
+    let send = Task { await service.send(.startTask(workspaceID: "workspace-1", prompt: "Check the build"), macID: fixture.mac.id, store: store) }
+    await fixture.cloud.waitForRead()
+    try await fixture.grant(claim: claim, revision: 2, macName: "Studio Mac")
+    await service.refresh(store: store)
+    #expect(service.paired.first?.grant.macName == "Studio Mac")
+    await fixture.cloud.resumeRead()
+    #expect(await send.value != nil)
+    #expect(service.message == nil)
+  }
+
   @Test func missingSnapshotRevocationAndReplayNeverKeepFalseLiveStatus() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }

@@ -1262,7 +1262,9 @@ final class CompanionSyncService {
     }
     let update = try await SourceUpdate.fetch(grant: grant, previous: entry.sources, via: connection(), now: Self.now, prefetched: prefetched)
     try checkGeneration(current)
-    guard let index = paired.firstIndex(where: { $0.id == grant.macID }), paired[index].grant == grant else { throw PairingError.revoked }
+    // The same pairing, still active; a rename or a lease renewal may have re-issued its grant at a higher revision meanwhile.
+    guard let index = paired.firstIndex(where: { $0.id == grant.macID }), paired[index].grant.grantID == grant.grantID,
+          paired[index].grant.status == .active else { throw PairingError.revoked }
     // A concurrently completed newer checkpoint wins; this read may never roll the source back.
     if let latest = paired[index].sources, latest != entry.sources {
       guard latest.source == update.progress.source, latest.publishedAt <= update.progress.publishedAt,
