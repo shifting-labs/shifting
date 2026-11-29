@@ -239,7 +239,7 @@ class TestSqliteAgentAttentionStore
     {
         String sha = "3".repeat(40);
         return new ReviewRun(id, reviewId, 1, ReviewRun.Scope.FULL, "main", "0".repeat(40), "1".repeat(40), sha, Optional.empty(), Optional.empty(),
-                ImmutableList.of(), ImmutableList.of(), ImmutableList.of(turn.id().toString()), ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(),
+                ImmutableList.of(), ImmutableList.of(), ImmutableList.of(turn.id().toString()), ReviewRun.State.RUNNING, Optional.empty(),
                 Optional.empty(), ImmutableList.of(ReviewStep.initial()), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0,
                 NOW.minusSeconds(40), NOW.minusSeconds(40), Optional.empty());
     }

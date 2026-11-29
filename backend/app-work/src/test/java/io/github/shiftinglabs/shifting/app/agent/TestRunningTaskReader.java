@@ -208,7 +208,7 @@ class TestRunningTaskReader
         when(reviews.findReviewByTask(task.id().toString())).thenReturn(Optional.of(review));
         ReviewRun run = new ReviewRun("run", review.id(), 1, ReviewRun.Scope.FULL, "main", "base", "base", "head", Optional.empty(), Optional.empty(),
                 ImmutableList.of(), ImmutableList.of(), ImmutableList.of(finished.id().toString()), ReviewRun.State.RUNNING,
-                Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(ReviewStep.initial()), false,
+                Optional.empty(), Optional.empty(), ImmutableList.of(ReviewStep.initial()), false,
                 ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW.minusSeconds(60), NOW.minusSeconds(10), Optional.empty());
         showRun(run);
         show(task, finished);

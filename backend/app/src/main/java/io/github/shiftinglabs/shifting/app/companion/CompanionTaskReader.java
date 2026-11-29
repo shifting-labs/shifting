@@ -67,7 +67,6 @@ import io.github.shiftinglabs.shifting.app.utils.ContextText;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
-import io.github.shiftinglabs.shifting.core.review.ReviewSummary;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -409,13 +408,13 @@ public class CompanionTaskReader
                 Optional.of(report.readyForDelivery()), turn.endedAt().orElse(turn.createdAt()).toEpochMilli(), expiresAt));
     }
 
-    /** A review's latest verdict, in its own combined words; the findings it stands by come with the evidence. */
+    /** That a review reached its latest verdict; the findings it stands by come with the evidence. */
     private Optional<Result> verdict(AgentTask task, long expiresAt)
     {
         return reviews.findReviewByTask(task.id().toString()).flatMap(AgentReview::latestCompletedRunId).flatMap(reviews::findRun)
                 .filter(run -> run.endedAt().isPresent())
                 .map(run -> resultOf(run.turnIds().stream().reduce((first, last) -> last),
-                        run.summary().map(ReviewSummary::combinedResult).filter(text -> !text.isBlank()).orElse("The review reached its verdict."), Optional.empty(),
+                        "The review reached its verdict.", Optional.empty(),
                         run.endedAt().orElseThrow().toEpochMilli(), expiresAt));
     }
 

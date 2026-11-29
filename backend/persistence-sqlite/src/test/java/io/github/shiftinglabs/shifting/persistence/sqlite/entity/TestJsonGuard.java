@@ -21,7 +21,6 @@ import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderAgentEventSource;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.core.review.ReviewCoverage;
-import io.github.shiftinglabs.shifting.core.review.ReviewSummary;
 import io.github.shiftinglabs.shifting.core.review.ReviewValidation;
 import org.junit.jupiter.api.Test;
 
@@ -68,13 +67,9 @@ class TestJsonGuard
     @Test
     void decodesReviewRunsStoredWithLimitations()
     {
-        ReviewSummary summary = REVIEW.read("""
-                {"revision":1,"purpose":"Fix the parser reset","commits":[],"combinedResult":"Sound","evidence":null,
-                 "criticalFindingIds":[],"limitations":["No local build"]}""", ReviewSummary.class, "summary");
         ReviewCoverage coverage = REVIEW.read("""
                 {"complete":true,"omissions":[],"limitations":["No local build"],"recordedAt":"2026-09-14T00:00:00Z"}""", ReviewCoverage.class, "coverage");
 
-        assertThat(summary.purpose()).isEqualTo("Fix the parser reset");
         assertThat(coverage.complete()).isTrue();
         assertThat(coverage.warnings()).isEmpty();
     }

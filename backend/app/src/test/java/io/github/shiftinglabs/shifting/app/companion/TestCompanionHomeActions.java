@@ -230,7 +230,7 @@ class TestCompanionHomeActions
                 eq(Optional.of("pr:owner/repo#58")), eq("companion:key"), any());
 
         run("result:" + TURN, "finding.ask:F-1", Optional.of("Is 20 s the timeout everywhere?"));
-        verify(reviewFindings).ask("review", Optional.of("finding-1"), Optional.empty(), 2, "Is 20 s the timeout everywhere?", "companion:key");
+        verify(reviewFindings).ask("review", Optional.of("finding-1"), 2, "Is 20 s the timeout everywhere?", "companion:key");
         run("result:" + TURN, "finding.resolve:F-1", Optional.empty());
         verify(reviewFindings).resolveFinding("review", "finding-1", 4, "");
         verify(log, never()).record(any());

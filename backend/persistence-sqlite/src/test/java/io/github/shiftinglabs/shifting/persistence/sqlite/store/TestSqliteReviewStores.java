@@ -51,7 +51,6 @@ import io.github.shiftinglabs.shifting.core.review.ReviewPublication;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewRunOverview;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
-import io.github.shiftinglabs.shifting.core.review.ReviewSummary;
 import io.github.shiftinglabs.shifting.core.review.ReviewTestCheck;
 import io.github.shiftinglabs.shifting.core.review.ReviewThreadVerdict;
 import io.github.shiftinglabs.shifting.core.review.ReviewValidation;
@@ -106,13 +105,6 @@ class TestSqliteReviewStores
             "command",
             "Tests run: 41, Failures: 0",
             "The suite passes without covering the branch the finding names");
-    private static final ReviewSummary SUMMARY = new ReviewSummary(
-            2,
-            "Explain the new review tool surface",
-            ImmutableList.of(new ReviewSummary.CommitExplanation(HEAD_SHA, "Adds the review tool surface and its prompts")),
-            "Two findings, one of them critical",
-            Optional.of("The focused parser tests passed"),
-            ImmutableList.of("finding-1"));
     private static final ReviewCoverage COVERAGE = new ReviewCoverage(
             false,
             ImmutableList.of("generated sources", "vendored fixtures"),
@@ -235,7 +227,6 @@ class TestSqliteReviewStores
         AgentReview review = newReview("review-1", "workspace-a", "shifting/sample", 7, "task-1", NOW);
         ReviewRun run = newRun("run-1", "review-1")
                 .withTurn("turn-2", NOW.plusSeconds(1))
-                .withSummary(SUMMARY, NOW.plusSeconds(2))
                 .withCoverage(COVERAGE, NOW.plusSeconds(3))
                 .withInvestigation(new ReviewInvestigation("Follow the new publication count", ImmutableList.of(REVIEW_TOOLS), ImmutableList.of("ev-1"),
                         ImmutableList.of(candidate("The count might never reach callers")),
@@ -254,7 +245,7 @@ class TestSqliteReviewStores
         ReviewFinding finding = newFinding("finding-1", "review-1", "run-1");
         ReviewMessage question = newMessage("message-1", Optional.of("finding-1"), ReviewMessage.Author.USER, "Why is this critical?", NOW.plusSeconds(8));
         ReviewMessage answer = newMessage("message-2", Optional.empty(), ReviewMessage.Author.AGENT, "The published count never reaches the caller.", NOW.plusSeconds(9));
-        ReviewMessage developerReply = new ReviewMessage("message-3", "review-1", Optional.of("finding-1"), Optional.empty(), ReviewMessage.Author.AGENT,
+        ReviewMessage developerReply = new ReviewMessage("message-3", "review-1", Optional.of("finding-1"), ReviewMessage.Author.AGENT,
                 "Fixed in abc1234.", 2, "run-1", Optional.empty(), Optional.empty(), 0, NOW.plusSeconds(10), Optional.of("developer-task"));
 
         store.insertReview(review);
@@ -273,7 +264,7 @@ class TestSqliteReviewStores
         // The development task that replied stays on the message; the user's and the reviewer's messages name none.
         assertThat(store.listMessages("review-1")).containsExactly(question, answer, developerReply);
         assertThat(store.findMessage("message-3")).map(ReviewMessage::developerTaskId).contains(Optional.of("developer-task"));
-        assertThatThrownBy(() -> new ReviewMessage("message-4", "review-1", Optional.of("finding-1"), Optional.empty(), ReviewMessage.Author.USER,
+        assertThatThrownBy(() -> new ReviewMessage("message-4", "review-1", Optional.of("finding-1"), ReviewMessage.Author.USER,
                 "Mine", 2, "run-1", Optional.empty(), Optional.empty(), 0, NOW, Optional.of("developer-task")))
                 .isInstanceOf(IllegalArgumentException.class);
 
@@ -835,7 +826,7 @@ class TestSqliteReviewStores
         ReviewRun run = store.insertRun(newRun("run-withdrawn", "review-withdrawn"));
         ReviewFinding finding = store.insertFinding(newFinding("finding-withdrawn", "review-withdrawn", "run-withdrawn"));
         ReviewFinding withdrawn = finding.withState(ReviewFinding.State.WITHDRAWN, Optional.of("Unreachable"), NOW.plusSeconds(1));
-        ReviewMessage message = new ReviewMessage("message-withdrawn", "review-withdrawn", Optional.of(finding.id()), Optional.empty(), ReviewMessage.Author.AGENT,
+        ReviewMessage message = new ReviewMessage("message-withdrawn", "review-withdrawn", Optional.of(finding.id()), ReviewMessage.Author.AGENT,
                 "Withdrawn: Unreachable", 2, "run-withdrawn", Optional.empty(), Optional.empty(), 0, NOW.plusSeconds(1), Optional.empty());
         ReviewRun concurrent = store.updateRun(run.withCoverage(COVERAGE, NOW.plusSeconds(1)));
         ReviewOperation operation = new ReviewOperation("sha256:22cd", "accepted");
@@ -902,7 +893,6 @@ class TestSqliteReviewStores
                 ReviewRun.State.RUNNING,
                 Optional.empty(),
                 Optional.empty(),
-                Optional.empty(),
                 ImmutableList.of(ReviewStep.initial()),
                 false,
                 ImmutableMap.of("review_context:ev-1", new ReviewOperation("sha256:11ab", "read")),
@@ -965,7 +955,6 @@ class TestSqliteReviewStores
                 id,
                 "review-1",
                 findingId,
-                findingId.isEmpty() ? Optional.of("run-1:purpose") : Optional.empty(),
                 author,
                 body,
                 2,

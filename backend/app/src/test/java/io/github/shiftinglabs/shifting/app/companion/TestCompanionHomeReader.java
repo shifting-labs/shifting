@@ -791,7 +791,7 @@ class TestCompanionHomeReader
 
     private static ReviewMessage message(String findingId, ReviewMessage.Author author, String body, Instant at)
     {
-        return new ReviewMessage("message-" + at.toEpochMilli(), "review", Optional.of(findingId), Optional.empty(), author, body, 1, "run-1", Optional.empty(), Optional.empty(),
+        return new ReviewMessage("message-" + at.toEpochMilli(), "review", Optional.of(findingId), author, body, 1, "run-1", Optional.empty(), Optional.empty(),
                 1, at, Optional.empty());
     }
 

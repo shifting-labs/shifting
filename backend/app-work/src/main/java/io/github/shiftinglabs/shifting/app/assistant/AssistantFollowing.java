@@ -541,10 +541,6 @@ class AssistantFollowing
     private String reviewEvidence(ReviewRun run)
     {
         StringBuilder text = new StringBuilder("Accepted private review at " + run.headSha() + " (" + run.scope() + ").\n");
-        run.summary().ifPresent(summary -> {
-            text.append("Purpose: ").append(clip(summary.purpose(), 1500)).append("\nResult: ").append(clip(summary.combinedResult(), 3500)).append('\n');
-            summary.evidence().ifPresent(evidence -> text.append("Verification reported: ").append(clip(evidence, 1500)).append('\n'));
-        });
         run.latestSealedInvestigation().flatMap(step -> step.investigation())
                 .ifPresent(investigation -> text.append("Changes investigated: ").append(clip(investigation.changeMap(), 5000)).append('\n'));
         run.coverage().ifPresent(coverage -> text.append("Coverage complete: ").append(coverage.complete())

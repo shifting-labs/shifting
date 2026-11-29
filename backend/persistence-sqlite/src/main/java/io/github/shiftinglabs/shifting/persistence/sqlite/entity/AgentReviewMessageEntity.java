@@ -42,9 +42,6 @@ public class AgentReviewMessageEntity
     @Column(name = "finding_id")
     private String findingId;
 
-    @Column(name = "card_id")
-    private String cardId;
-
     @Column(nullable = false)
     @Enumerated(EnumType.STRING)
     private ReviewMessage.Author author;
@@ -89,7 +86,6 @@ public class AgentReviewMessageEntity
     {
         reviewId = message.reviewId();
         findingId = message.findingId().orElse(null);
-        cardId = message.cardId().orElse(null);
         author = message.author();
         body = message.body();
         targetRevision = message.targetRevision();
@@ -103,7 +99,7 @@ public class AgentReviewMessageEntity
     public ReviewMessage toDomain()
     {
         return new ReviewMessage(
-                id, reviewId, Optional.ofNullable(findingId), Optional.ofNullable(cardId), author, body, targetRevision, runId, Optional.ofNullable(turnId),
+                id, reviewId, Optional.ofNullable(findingId), author, body, targetRevision, runId, Optional.ofNullable(turnId),
                 Optional.ofNullable(queuedInputId), version, createdAt, Optional.ofNullable(developerTaskId));
     }
 }

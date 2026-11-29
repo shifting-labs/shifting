@@ -20,10 +20,9 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
- * One private discussion message on a summary card or a finding.
+ * One private discussion message on a finding or on the whole review.
  *
- * @param findingId the finding discussed, or empty for a summary discussion
- * @param cardId the run-scoped summary card, or empty for a finding or a whole-summary discussion
+ * @param findingId the finding discussed, or empty for the whole review
  * @param queuedInputId the queue row carrying a user question while the agent was busy; a question
  *        with a queue row and no turn is still waiting
  * @param developerTaskId the development task whose agent replied to the finding; empty for the
@@ -33,7 +32,6 @@ public record ReviewMessage(
         String id,
         String reviewId,
         Optional<String> findingId,
-        Optional<String> cardId,
         Author author,
         String body,
         int targetRevision,
@@ -49,8 +47,6 @@ public record ReviewMessage(
         requireNonNull(id, "id is null");
         requireNonNull(reviewId, "reviewId is null");
         requireNonNull(findingId, "findingId is null");
-        requireNonNull(cardId, "cardId is null");
-        checkArgument(findingId.isEmpty() || cardId.isEmpty(), "A message cannot target both a finding and a summary card");
         requireNonNull(author, "author is null");
         requireNonNull(body, "body is null");
         checkArgument(targetRevision > 0, "targetRevision is not positive");

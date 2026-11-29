@@ -254,7 +254,7 @@ class TestResultDigestService
     {
         return new ReviewRun("run", "review", 1, ReviewRun.Scope.FULL, "main", "base", "base", "head", Optional.empty(), Optional.empty(),
                 ImmutableList.of(), files.stream().map(file -> new DiffFile(file, "modified", 1, 1, "")).collect(ImmutableList.toImmutableList()), ImmutableList.of(),
-                state, Optional.empty(), coverage, investigation, ImmutableList.of(), false, ImmutableMap.of(), evidence, ImmutableList.of(), Optional.empty(), 0, NOW, NOW,
+                state, coverage, investigation, ImmutableList.of(), false, ImmutableMap.of(), evidence, ImmutableList.of(), Optional.empty(), 0, NOW, NOW,
                 Optional.of(NOW));
     }
 

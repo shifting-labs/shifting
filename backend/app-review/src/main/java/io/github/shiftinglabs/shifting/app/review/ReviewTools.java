@@ -51,7 +51,6 @@ import io.github.shiftinglabs.shifting.core.review.ReviewOperation;
 import io.github.shiftinglabs.shifting.core.review.ReviewPerspectiveAssessment;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
-import io.github.shiftinglabs.shifting.core.review.ReviewSummary;
 import io.github.shiftinglabs.shifting.core.review.ReviewTestCheck;
 import io.github.shiftinglabs.shifting.core.review.ReviewThreadVerdict;
 import io.github.shiftinglabs.shifting.core.review.ReviewValidation;
@@ -110,7 +109,6 @@ import static io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidat
 import static io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation.Outcome.SUPPORTED;
 import static io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation.Outcome.UNRESOLVED;
 import static io.github.shiftinglabs.shifting.core.review.ReviewStep.Kind.COLLECT_EVIDENCE;
-import static io.github.shiftinglabs.shifting.core.review.ReviewStep.Kind.EXPLAIN;
 import static io.github.shiftinglabs.shifting.core.review.ReviewStep.Kind.INVESTIGATE;
 import static io.github.shiftinglabs.shifting.core.review.ReviewStep.Kind.VALIDATE;
 import static java.util.Objects.requireNonNull;
@@ -173,7 +171,6 @@ public class ReviewTools
     {
         return new ReviewBridge(ImmutableList.of(
                 ReviewToolDefinitions.getContext(arguments -> call("review_get_context", reviewId, turnId, arguments, context::getContext)),
-                ReviewToolDefinitions.saveSummary(arguments -> call("review_save_summary", reviewId, turnId, arguments, this::saveSummary)),
                 ReviewToolDefinitions.recordDiscovery(arguments -> call("review_record_discovery", reviewId, turnId, arguments, this::recordDiscovery)),
                 ReviewToolDefinitions.saveInvestigation(arguments -> call("review_save_investigation", reviewId, turnId, arguments, this::saveInvestigation)),
                 ReviewToolDefinitions.saveFinding(arguments -> call("review_save_finding", reviewId, turnId, arguments, this::saveFinding)),
@@ -208,11 +205,6 @@ public class ReviewTools
     {
         return call(tool, reviewId, arguments, (review, parsed) -> {
             ReviewToolAssignment.Binding bound = assignments.resolve(reviewId, turnId);
-            if (bound.run().explanationOnly() && !tool.equals("review_get_context") && !tool.equals("review_save_summary")
-                    && !(bound.step().isEmpty() && tool.equals("review_reply"))) {
-                throw new ReviewInvalidRequestException("assignment: this explanation refresh can only read context and save its explanation; "
-                        + "findings require a review assignment");
-            }
             return new ReviewToolCall(tool, review, bound.run(), bound.step(), bound.discussion(), turnId, parsed, false);
         }, handler);
     }
@@ -256,47 +248,6 @@ public class ReviewTools
     }
 
     // ---- writes ----
-
-    private JsonNode saveSummary(ReviewToolCall call)
-    {
-        boolean refresh = call.step().filter(step -> step.kind() == EXPLAIN && call.run().active()).isPresent();
-        if (!refresh && (call.step().filter(step -> step.number() == 1 && step.kind() == INVESTIGATE).isEmpty()
-                || ReviewCards.explanationRun(store.listRuns(call.review().id()).stream()
-                        .filter(run -> run.ordinal() < call.run().ordinal()).collect(toImmutableList())).isPresent())) {
-            throw new ReviewInvalidRequestException("summary: retain the initial change explanation; focus on findings and use review_reply for discussion");
-        }
-        Replay replay = replay(call);
-        if (replay.result().isPresent()) {
-            return replay.result().orElseThrow();
-        }
-        writable(call);
-        ObjectNode arguments = call.arguments();
-        List<String> commitShas = call.run().commits().stream().map(commit -> commit.sha()).collect(toImmutableList());
-        List<ReviewSummary.CommitExplanation> commits = new ArrayList<>();
-        for (JsonNode commit : array(arguments, "commits", 200)) {
-            String sha = text(commit, "sha", 64);
-            List<String> matches = commitShas.stream().filter(candidate -> candidate.startsWith(sha)).collect(toImmutableList());
-            if (sha.length() < 7 || matches.size() != 1) {
-                throw new ReviewInvalidRequestException("commits: " + sha + " is not a commit in this run's scope");
-            }
-            commits.add(new ReviewSummary.CommitExplanation(matches.getFirst(), text(commit, "explanation", 1000)));
-        }
-        if (commits.size() != commitShas.size() || commits.stream().map(ReviewSummary.CommitExplanation::sha).distinct().count() != commitShas.size()) {
-            throw new ReviewInvalidRequestException("commits: include each actual commit exactly once");
-        }
-        Optional<ReviewSummary> previous = call.run().summary();
-        int revision = previous.map(ReviewSummary::revision).orElse(0) + 1;
-        ReviewSummary summary = new ReviewSummary(
-                revision,
-                text(arguments, "purpose", 2000),
-                commits,
-                previous.map(ReviewSummary::combinedResult).orElse(""),
-                previous.flatMap(ReviewSummary::evidence),
-                previous.map(ReviewSummary::criticalFindingIds).orElseGet(ImmutableList::of));
-        ObjectNode result = objectMapper.createObjectNode().put("revision", revision).put("status", "accepted");
-        store.updateRun(replay.recordedOn(call.run().withSummary(summary, now()), result, now()));
-        return result;
-    }
 
     private JsonNode recordDiscovery(ReviewToolCall call)
     {
@@ -392,9 +343,6 @@ public class ReviewTools
             return replay.result().orElseThrow();
         }
         ReviewStep step = assigned(call, INVESTIGATE, COLLECT_EVIDENCE);
-        if (!ReviewCards.hasExplanation(store, call.run())) {
-            throw new ReviewInvalidRequestException("summary: save the initial intention and every actual commit before sealing the investigation");
-        }
         List<String> files = strings(call.arguments(), "reviewedFiles", 1000, 1000);
         Set<String> allowedFiles = new HashSet<>(context.requiredFiles(call));
         call.run().diff().forEach(file -> allowedFiles.add(file.filename()));
@@ -795,33 +743,18 @@ public class ReviewTools
             return replay.result().orElseThrow();
         }
         String body = text(arguments, "body", MAX_TEXT);
-        Optional<String> findingId = Optional.empty();
-        Optional<String> cardId = Optional.empty();
-        ReviewRun targetRun = call.run();
-        int revision;
-        if (target.equalsIgnoreCase("summary")) {
-            revision = call.run().summary().map(ReviewSummary::revision).orElse(1);
-        }
-        else if (target.contains(":")) {
-            targetRun = ReviewCards.requireRun(store, call.review().id(), target);
-            cardId = Optional.of(target);
-            revision = targetRun.summary().map(ReviewSummary::revision).orElse(1);
-        }
-        else {
-            ReviewFinding finding = store.listFindings(call.review().id()).stream().filter(candidate -> candidate.id().equals(target)).findFirst()
-                    .orElseThrow(() -> new ReviewInvalidRequestException("target: unknown finding " + target + "; use \"summary\" or a findingId"));
-            findingId = Optional.of(finding.id());
-            revision = finding.revision();
-        }
+        // The whole review is one thread; it has no revisions of its own.
+        Optional<ReviewFinding> finding = target.equalsIgnoreCase("summary") ? Optional.empty()
+                : Optional.of(store.listFindings(call.review().id()).stream().filter(candidate -> candidate.id().equals(target)).findFirst()
+                        .orElseThrow(() -> new ReviewInvalidRequestException("target: unknown finding " + target + "; use \"summary\" or a findingId")));
         ReviewMessage message = new ReviewMessage(
                 UUID.randomUUID().toString(),
                 call.review().id(),
-                findingId,
-                cardId,
+                finding.map(ReviewFinding::id),
                 ReviewMessage.Author.AGENT,
                 body,
-                revision,
-                targetRun.id(),
+                finding.map(ReviewFinding::revision).orElse(1),
+                call.run().id(),
                 Optional.empty(),
                 Optional.empty(),
                 0,
@@ -858,7 +791,7 @@ public class ReviewTools
         Instant now = now();
         // A user's local resolution stands; the withdrawal then lives in the discussion, not the state.
         ReviewFinding updated = finding.state() == ReviewFinding.State.OPEN ? finding.withState(ReviewFinding.State.WITHDRAWN, Optional.of(explanation), now) : finding;
-        ReviewMessage message = new ReviewMessage(UUID.randomUUID().toString(), call.review().id(), Optional.of(finding.id()), Optional.empty(), ReviewMessage.Author.AGENT,
+        ReviewMessage message = new ReviewMessage(UUID.randomUUID().toString(), call.review().id(), Optional.of(finding.id()), ReviewMessage.Author.AGENT,
                 "Withdrawn: " + explanation + (refs.isEmpty() ? "" : "\n\nEvidence: " + String.join(", ", refs)),
                 finding.revision(), call.run().id(), Optional.empty(), Optional.empty(), 0, now, Optional.empty());
         ObjectNode result = objectMapper.createObjectNode().put("findingId", finding.id()).put("state", updated.state().name()).put("status", "accepted");
@@ -993,9 +926,6 @@ public class ReviewTools
             }
             if (!investigation.completePerspectives()) {
                 throw new ReviewInvalidRequestException("perspectives: complete review requires all perspectives without blocked assessments");
-            }
-            if (!ReviewCards.hasExplanation(store, call.run())) {
-                throw new ReviewInvalidRequestException("summary: the initial change explanation is missing");
             }
             if (!investigation.reviewedFiles().containsAll(context.requiredFiles(call))) {
                 throw new ReviewInvalidRequestException("reviewedFiles: account for every required changed file or finish with complete=false and omissions");
@@ -1140,11 +1070,11 @@ public class ReviewTools
 
     private static void discussionTarget(ReviewToolCall call, String target)
     {
-        if (call.discussion().isEmpty() && (target.equalsIgnoreCase("summary") || target.contains(":"))) {
-            throw new ReviewInvalidRequestException("target: summary replies require a question sent from that card; use review_save_finding for findings or answer in chat");
+        if (call.discussion().isEmpty() && target.equalsIgnoreCase("summary")) {
+            throw new ReviewInvalidRequestException("target: summary replies require a question about the whole review; use review_save_finding for findings or answer in chat");
         }
         call.discussion().ifPresent(message -> {
-            String expected = message.findingId().or(() -> message.cardId()).orElse("summary");
+            String expected = message.findingId().orElse("summary");
             if (!expected.equals(target)) {
                 throw new ReviewInvalidRequestException("target: this discussion is assigned to " + expected);
             }

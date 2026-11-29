@@ -281,7 +281,7 @@ public class CompanionCommandExecutor
         return switch (input.action()) {
             case "ask" -> {
                 authorize(request, accepted);
-                local(() -> reviewFindings.ask(review.id(), Optional.of(input.findingId()), Optional.empty(), input.revision(), input.text().orElseThrow(), key));
+                local(() -> reviewFindings.ask(review.id(), Optional.of(input.findingId()), input.revision(), input.text().orElseThrow(), key));
                 yield done("Asked the reviewer", "review", review.id(), workspace);
             }
             case "dismiss" -> {

@@ -311,7 +311,7 @@ public class CompanionHomeActions
             }
             case AskFinding value -> {
                 authorize.run();
-                checked(() -> reviewFindings.ask(value.reviewId(), Optional.of(value.findingId()), Optional.empty(), value.revision(), action.text().orElseThrow(), key),
+                checked(() -> reviewFindings.ask(value.reviewId(), Optional.of(value.findingId()), value.revision(), action.text().orElseThrow(), key),
                         "The review can no longer be asked");
                 yield Optional.empty();
             }

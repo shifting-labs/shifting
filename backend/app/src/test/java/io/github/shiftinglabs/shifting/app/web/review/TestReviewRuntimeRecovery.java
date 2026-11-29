@@ -80,7 +80,6 @@ import io.github.shiftinglabs.shifting.core.review.ReviewInvalidRequestException
 import io.github.shiftinglabs.shifting.core.review.ReviewMessage;
 import io.github.shiftinglabs.shifting.core.review.ReviewNotFoundException;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
-import io.github.shiftinglabs.shifting.core.review.ReviewSummary;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -174,14 +173,14 @@ class TestReviewRuntimeRecovery
                         .content("{\"expectedVersion\":1,\"laneId\":\"codex\",\"model\":\"gpt-5-codex\",\"effort\":null}"))
                 .andExpect(status().isOk());
         mvc.perform(post("/api/agent-review/{reviewId}/questions", REVIEW_ID).header("Idempotency-Key", "ask-1").contentType("application/json")
-                        .content("{\"findingId\":null,\"cardId\":\" \",\"targetRevision\":2,\"message\":\"Why?\"}"))
+                        .content("{\"findingId\":null,\"targetRevision\":2,\"message\":\"Why?\"}"))
                 .andExpect(status().isOk());
         mvc.perform(post("/api/agent-review/{reviewId}/questions", REVIEW_ID).header("Idempotency-Key", "ask-2").contentType("application/json")
                         .content("{\"findingId\":\"finding-1\",\"targetRevision\":2,\"message\":\"Why?\"}"))
                 .andExpect(status().isOk());
 
-        verify(findings).ask(REVIEW_ID, Optional.empty(), Optional.empty(), 2, "Why?", "ask-1");
-        verify(findings).ask(REVIEW_ID, Optional.of("finding-1"), Optional.empty(), 2, "Why?", "ask-2");
+        verify(findings).ask(REVIEW_ID, Optional.empty(), 2, "Why?", "ask-1");
+        verify(findings).ask(REVIEW_ID, Optional.of("finding-1"), 2, "Why?", "ask-2");
     }
 
     @Test
@@ -191,8 +190,6 @@ class TestReviewRuntimeRecovery
         ReviewEvidence evidence = new ReviewEvidence("e1", "src/App.java:1", "git", "return value;", "Value is returned");
         ReviewRun run = new ReviewRun("run-1", REVIEW_ID, 1, ReviewRun.Scope.FULL, "main", "base", "merge-base", "head", Optional.empty(), Optional.empty(),
                 ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ReviewRun.State.RUNNING,
-                Optional.of(new ReviewSummary(2, "Purpose", ImmutableList.of(new ReviewSummary.CommitExplanation("head", "Change")), "Result", Optional.empty(),
-                        ImmutableList.of("finding-1"))),
                 Optional.of(new ReviewCoverage(true, ImmutableList.of(), ImmutableList.of("Limited tests"), NOW)), Optional.empty(), ImmutableList.of(), false,
                 ImmutableMap.of(), ImmutableMap.of("e1", evidence), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.empty());
         ReviewFinding finding = new ReviewFinding("finding-1", REVIEW_ID, "run-1", 1, "Title", "Body", Optional.empty(), Optional.empty(), Optional.empty(),
@@ -215,10 +212,6 @@ class TestReviewRuntimeRecovery
         assertThat(json.path("worktreeSync")).isEqualTo(mapper.readTree("""
                 {"state":"BLOCKED","headSha":"head","targetHeadSha":"next","dirty":true,"reason":"Local edits"}
                 """));
-        assertThat(json.at("/runs/0/summary")).isEqualTo(mapper.readTree("""
-                {"revision":2,"purpose":"Purpose","commits":[{"sha":"head","explanation":"Change"}],"combinedResult":"Result",
-                 "evidence":null,"criticalFindingIds":["finding-1"]}
-                """));
         assertThat(json.at("/runs/0/coverage")).isEqualTo(mapper.readTree("""
                 {"complete":true,"omissions":[],"warnings":["Limited tests"],"recordedAt":"2026-09-07T15:00:00Z"}
                 """));
@@ -228,7 +221,7 @@ class TestReviewRuntimeRecovery
         assertThat(json.at("/runs/0/evidence")).isEqualTo(expectedEvidence);
         assertThat(json.at("/findings/0/evidence")).isEqualTo(expectedEvidence);
         assertThat(json.at("/runs/0").properties()).extracting(Map.Entry::getKey)
-                .doesNotContain("diff", "operations", "completionRepairUsed", "version", "updatedAt", "reviewId");
+                .doesNotContain("diff", "operations", "completionRepairUsed", "version", "updatedAt", "reviewId", "summary");
     }
 
     @Test
@@ -246,7 +239,7 @@ class TestReviewRuntimeRecovery
                 .andExpect(jsonPath("$[0].id").value(REVIEW_ID))
                 .andExpect(jsonPath("$[0].task.laneLabel").value("Claude Code"))
                 .andExpect(jsonPath("$[0].messages[0].body").value("Explain this limitation"))
-                .andExpect(jsonPath("$[0].messages[0].cardId").value("run-1:limitations"))
+                .andExpect(jsonPath("$[0].messages[0].cardId").doesNotExist())
                 .andExpect(jsonPath("$[0].messages[0].turnId").value("turn-2"))
                 .andExpect(jsonPath("$[0].messages[0].queuedInputId").value("queue-1"))
                 .andExpect(jsonPath("$[0].messages[0].messageEventId").value("event-1"))
@@ -268,24 +261,6 @@ class TestReviewRuntimeRecovery
         verify(reviews).find("workspace-1", "owner/repo", 7);
         verifyNoMoreInteractions(reviews);
         verifyNoInteractions(turns, supervisor, taskStore, turnStore, launchStore);
-    }
-
-    @Test
-    void explanationRefreshBindsTheDisplayedRunAndRevisionWithoutUpdatingTheReview()
-            throws Exception
-    {
-        when(reviews.refreshExplanation(REVIEW_ID, "run-1", 3)).thenReturn(projection());
-        MockMvc mvc = standaloneSetup(controller).build();
-
-        mvc.perform(post("/api/agent-review/{reviewId}/explanation/refresh", REVIEW_ID)
-                        .contentType("application/json")
-                        .content("{\"runId\":\"run-1\",\"expectedRevision\":3}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(REVIEW_ID));
-
-        verify(reviews).refreshExplanation(REVIEW_ID, "run-1", 3);
-        verifyNoMoreInteractions(reviews);
-        verifyNoInteractions(turns);
     }
 
     @Test
@@ -556,7 +531,7 @@ class TestReviewRuntimeRecovery
                 Optional.empty());
         return new AgentReviewProjection(
                 review, runs, findings, ImmutableList.of(new AgentReviewProjection.MessageView(
-                        new ReviewMessage("message-1", REVIEW_ID, Optional.empty(), Optional.of("run-1:limitations"), ReviewMessage.Author.USER,
+                        new ReviewMessage("message-1", REVIEW_ID, Optional.empty(), ReviewMessage.Author.USER,
                                 "Explain this limitation", 1, "run-1", Optional.empty(), Optional.of("queue-1"), 0, NOW, Optional.empty()),
                         Optional.of("turn-2"), Optional.of("event-1"))),
                 new AgentReviewProjection.TaskView(TASK_ID.toString(), "workspace-1", "OPEN", 8, "claude", "Claude Code",

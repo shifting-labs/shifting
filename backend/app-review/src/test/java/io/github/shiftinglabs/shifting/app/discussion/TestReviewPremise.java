@@ -26,7 +26,6 @@ import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import io.github.shiftinglabs.shifting.core.review.ReviewInvestigation;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
-import io.github.shiftinglabs.shifting.core.review.ReviewSummary;
 import io.github.shiftinglabs.shifting.core.review.ReviewValidation;
 import org.junit.jupiter.api.Test;
 
@@ -48,16 +47,12 @@ class TestReviewPremise
     private static final String HEADER = "--- review so far ---\n\n";
 
     @Test
-    void retainsTheFirstCompleteExplanationWithEveryFindingAndTheNewestCandidatesAtTheirLatestAssessment()
+    void carriesEveryFindingAndTheNewestCandidatesAtTheirLatestAssessment()
             throws Exception
     {
         ReviewRun older = run("run-1", 1, "a".repeat(40))
-                .withSummary(new ReviewSummary(1, "The original purpose", ImmutableList.of(new ReviewSummary.CommitExplanation("a".repeat(40), "Introduces the cache.")),
-                        "", Optional.empty(), ImmutableList.of()), NOW)
                 .withInvestigation(investigation(ImmutableList.of("An older claim"), ImmutableList.of()), NOW);
         ReviewRun newer = run("run-2", 2, "b".repeat(40))
-                .withSummary(new ReviewSummary(1, "Resolve owners by id", ImmutableList.of(new ReviewSummary.CommitExplanation("b".repeat(40), "Keys the cache by id.")),
-                        "", Optional.empty(), ImmutableList.of()), NOW)
                 .withInvestigation(investigation(
                         ImmutableList.of("@carol: the cache leaks entries", "The parser keeps state"),
                         ImmutableList.of(
@@ -70,78 +65,13 @@ class TestReviewPremise
 
         JsonNode premise = parse(ReviewPremise.render(ImmutableList.of(seal(newer), seal(older)), ImmutableList.of(later, earlier)));
 
-        assertThat(premise.path("explanationRunId").asText()).isEqualTo("run-1");
-        assertThat(premise.path("explanationHead").asText()).isEqualTo("a".repeat(40));
-        assertThat(premise.path("purpose").asText()).isEqualTo("The original purpose");
-        assertThat(premise.path("commits").toString()).isEqualTo("[{\"sha\":\"" + "a".repeat(40) + "\",\"explanation\":\"Introduces the cache.\"}]");
+        assertThat(premise.properties().stream().map(property -> property.getKey())).containsExactly("findings", "candidates");
         assertThat(premise.path("findings").toString()).isEqualTo("""
                 [{"id":"f1","title":"Reset the parser","revision":1,"origin":"AUTOMATIC","selected":false,"severity":"major","state":"OPEN","outdated":true,"path":"src/Parser.java","range":"R3–R5","body":"Body of Reset the parser"},\
                 {"id":"f2","title":"A later finding","revision":1,"origin":"AUTOMATIC","selected":false,"severity":"major","state":"OPEN","body":"Body of A later finding"}]""");
         assertThat(premise.path("candidates").toString()).isEqualTo("""
                 [{"number":1,"perspective":"BEHAVIOR","claim":"@carol: the cache leaks entries","outcome":"REJECTED","conclusion":"close() evicts every entry"},\
                 {"number":2,"perspective":"BEHAVIOR","claim":"The parser keeps state","outcome":"SUPPORTED","conclusion":"It does; see F-1"}]""");
-    }
-
-    @Test
-    void skipsIncompleteExplanationsAndRetainsTheirOriginalScopeWhenLaterRunsHaveNoSummary()
-            throws Exception
-    {
-        ReviewRun incomplete = run("run-1", 1, "a".repeat(40))
-                .withSummary(new ReviewSummary(1, "Missing commit explanation", ImmutableList.of(), "", Optional.empty(), ImmutableList.of()), NOW);
-        ReviewRun explained = run("run-2", 2, "b".repeat(40))
-                .withSummary(new ReviewSummary(1, "The first complete explanation",
-                        ImmutableList.of(new ReviewSummary.CommitExplanation("b".repeat(40), "Explains the retained commit.")), "", Optional.empty(), ImmutableList.of()), NOW)
-                .ended(ReviewRun.State.FAILED, Optional.of("Findings investigation failed after saving the explanation"), NOW);
-        ReviewRun current = run("run-3", 3, "c".repeat(40))
-                .withInvestigation(investigation(ImmutableList.of("New code requires a separate ownership check"), ImmutableList.of()), NOW);
-
-        JsonNode premise = parse(ReviewPremise.render(ImmutableList.of(seal(current), explained, incomplete), ImmutableList.of()));
-
-        assertThat(premise.path("explanationRunId").asText()).isEqualTo("run-2");
-        assertThat(premise.path("explanationHead").asText()).isEqualTo("b".repeat(40));
-        assertThat(premise.path("purpose").asText()).isEqualTo("The first complete explanation");
-        assertThat(premise.path("commits").get(0).path("sha").asText()).isEqualTo("b".repeat(40));
-        assertThat(premise.path("candidates").get(0).path("claim").asText()).isEqualTo("New code requires a separate ownership check");
-    }
-
-    @Test
-    void replacesTheExplanationOnlyAfterAnExplicitRefreshIsAccepted()
-            throws Exception
-    {
-        ReviewRun original = run("original", 1, "a".repeat(40))
-                .withSummary(new ReviewSummary(1, "Original intent", ImmutableList.of(new ReviewSummary.CommitExplanation("a".repeat(40), "Original commit")),
-                        "", Optional.empty(), ImmutableList.of()), NOW);
-        ReviewRun refresh = run("refresh", 2, "b".repeat(40)).withStep(ReviewStep.explanation(), NOW)
-                .withSummary(new ReviewSummary(1, "Refreshed intent", ImmutableList.of(new ReviewSummary.CommitExplanation("b".repeat(40), "Updated commit")),
-                        "", Optional.empty(), ImmutableList.of()), NOW);
-        ReviewRun current = seal(run("findings", 3, "c".repeat(40))
-                .withInvestigation(investigation(ImmutableList.of("Current candidate"), ImmutableList.of()), NOW));
-        ReviewFinding finding = finding("f1", "Existing finding", NOW, Optional.empty(), false);
-
-        for (ReviewRun pending : ImmutableList.of(refresh, refresh.ended(ReviewRun.State.FAILED, Optional.of("Refresh interrupted"), NOW))) {
-            JsonNode premise = parse(ReviewPremise.render(ImmutableList.of(current, pending, original), ImmutableList.of(finding)));
-            assertThat(premise.path("explanationRunId").asText()).isEqualTo("original");
-            assertThat(premise.path("purpose").asText()).isEqualTo("Original intent");
-        }
-
-        ReviewRun accepted = refresh.ended(ReviewRun.State.ACCEPTED, Optional.empty(), NOW);
-        ReviewRun next = run("next-refresh", 4, "d".repeat(40)).withStep(ReviewStep.explanation(), NOW)
-                .withSummary(new ReviewSummary(1, "Newest intent", ImmutableList.of(new ReviewSummary.CommitExplanation("d".repeat(40), "Newest commit")),
-                        "", Optional.empty(), ImmutableList.of()), NOW);
-        JsonNode retained = parse(ReviewPremise.render(ImmutableList.of(next, current, original, accepted), ImmutableList.of(finding)));
-        assertThat(retained.path("explanationRunId").asText()).isEqualTo("refresh");
-        ReviewRun incomplete = next.withSummary(new ReviewSummary(2, "Incomplete refresh", ImmutableList.of(), "", Optional.empty(), ImmutableList.of()), NOW)
-                .ended(ReviewRun.State.ACCEPTED, Optional.empty(), NOW);
-        assertThat(parse(ReviewPremise.render(ImmutableList.of(incomplete, accepted, original), ImmutableList.of())).path("explanationRunId").asText()).isEqualTo("refresh");
-
-        JsonNode premise = parse(ReviewPremise.render(
-                ImmutableList.of(next.ended(ReviewRun.State.ACCEPTED, Optional.empty(), NOW), current, original, accepted), ImmutableList.of(finding)));
-        assertThat(premise.path("explanationRunId").asText()).isEqualTo("next-refresh");
-        assertThat(premise.path("explanationHead").asText()).isEqualTo("d".repeat(40));
-        assertThat(premise.path("purpose").asText()).isEqualTo("Newest intent");
-        assertThat(premise.path("commits").get(0).path("sha").asText()).isEqualTo("d".repeat(40));
-        assertThat(premise.path("findings").get(0).path("id").asText()).isEqualTo("f1");
-        assertThat(premise.path("candidates").get(0).path("claim").asText()).isEqualTo("Current candidate");
     }
 
     @Test
@@ -156,13 +86,10 @@ class TestReviewPremise
             throws Exception
     {
         ReviewRun run = run("run-1", 1, "a".repeat(40))
-                .withSummary(new ReviewSummary(1, "p".repeat(5_000),
-                        ImmutableList.of(new ReviewSummary.CommitExplanation("a".repeat(40), "Changes input")), "", Optional.empty(), ImmutableList.of()), NOW)
                 .withInvestigation(investigation(ImmutableList.of("x".repeat(1_500)), ImmutableList.of()), NOW);
 
         JsonNode premise = parse(ReviewPremise.render(ImmutableList.of(seal(run)), ImmutableList.of()));
 
-        assertThat(premise.path("purpose").asText()).isEqualTo("p".repeat(4_000) + " [truncated]");
         assertThat(premise.path("candidates").get(0).path("claim").asText()).isEqualTo("x".repeat(1_000) + " [truncated]");
         assertThat(premise.path("candidates").get(0).has("outcome")).isFalse();
     }
@@ -226,7 +153,7 @@ class TestReviewPremise
     {
         return new ReviewRun(id, "r1", ordinal, ReviewRun.Scope.FULL, "main", "0".repeat(40), "0".repeat(40), headSha, Optional.empty(), Optional.empty(),
                 ImmutableList.of(new ReviewCommit(headSha, "Change input", "dev")), ImmutableList.of(), ImmutableList.of(),
-                ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(), Optional.empty(),
+                ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(),
                 ImmutableList.of(), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.empty());
     }
 }

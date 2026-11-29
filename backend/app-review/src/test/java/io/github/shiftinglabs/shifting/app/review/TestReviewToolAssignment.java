@@ -219,25 +219,25 @@ class TestReviewToolAssignment
     }
 
     @Test
-    void explanationRefreshKeepsStepAndCardBindingsButGenericInputUsesTheFindingsRun()
+    void aStoredRunThatOnlyExplainedTheChangeGetsNoStepAndItsQuestionsBindToTheFindingsRun()
     {
-        ReviewRun explanation = run("refresh", ReviewStep.explanation());
+        ReviewRun explanation = run("refresh", new ReviewStep(1, ReviewStep.Kind.EXPLAIN, false, Optional.empty(), Optional.empty()));
         when(reviews.listRuns(REVIEW_ID)).thenReturn(ImmutableList.of(run, explanation));
         AgentTurn refresh = activate("review-step:refresh:1");
 
-        ReviewToolAssignment.Binding assigned = assignments.resolve(REVIEW_ID, Optional.of(refresh.id()));
-        assertThat(assigned.run()).isSameAs(explanation);
-        assertThat(assigned.step()).contains(ReviewStep.explanation());
+        assertThatThrownBy(() -> assignments.resolve(REVIEW_ID, Optional.of(refresh.id())))
+                .isInstanceOf(ReviewConflictException.class).hasMessageContaining("assignment has been replaced");
 
         AgentTurn input = activate("user-input-1");
         assertThat(assignments.resolve(REVIEW_ID, Optional.of(input.id())).run()).isSameAs(run);
 
+        // A question a released version saved on the explanation's card.
         AgentTurn question = activate("review-ask:message-1");
-        ReviewMessage message = new ReviewMessage("message-1", REVIEW_ID, Optional.empty(), Optional.of("refresh:purpose"), ReviewMessage.Author.USER,
+        ReviewMessage message = new ReviewMessage("message-1", REVIEW_ID, Optional.empty(), ReviewMessage.Author.USER,
                 "Explain the intention", 1, explanation.id(), Optional.of(question.id().toString()), Optional.empty(), 0, NOW, Optional.empty());
         when(reviews.listMessages(REVIEW_ID)).thenReturn(ImmutableList.of(message));
         ReviewToolAssignment.Binding discussion = assignments.resolve(REVIEW_ID, Optional.of(question.id()));
-        assertThat(discussion.run()).isSameAs(explanation);
+        assertThat(discussion.run()).isSameAs(run);
         assertThat(discussion.discussion()).contains(message);
         assertThat(discussion.step()).isEmpty();
     }
@@ -262,7 +262,7 @@ class TestReviewToolAssignment
     private ReviewRun run(String id, ReviewStep step)
     {
         ReviewRun result = new ReviewRun(id, REVIEW_ID, 1, ReviewRun.Scope.FULL, "main", "base", "base", "head", Optional.empty(), Optional.empty(),
-                ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(), Optional.empty(),
+                ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(),
                 ImmutableList.of(step), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.empty());
         when(reviews.findRun(id)).thenReturn(Optional.of(result));
         return result;
@@ -282,7 +282,7 @@ class TestReviewToolAssignment
 
     private static ReviewMessage question(String runId, Optional<String> turnId, Optional<String> queuedId)
     {
-        return new ReviewMessage("message-1", REVIEW_ID, Optional.of("finding-1"), Optional.empty(), ReviewMessage.Author.USER,
+        return new ReviewMessage("message-1", REVIEW_ID, Optional.of("finding-1"), ReviewMessage.Author.USER,
                 "Does this finding apply to the old version?", 1, runId, turnId, queuedId, 0, NOW, Optional.empty());
     }
 

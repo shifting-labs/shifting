@@ -69,7 +69,6 @@ import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
-import io.github.shiftinglabs.shifting.core.review.ReviewSummary;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -426,14 +425,13 @@ class TestCompanionTaskReader
         TurnId verdictTurn = TurnId.random();
         ReviewRun run = new ReviewRun("verdict", "review", 1, ReviewRun.Scope.FULL, "main", "0".repeat(40), "1".repeat(40), "3".repeat(40), Optional.empty(),
                 Optional.empty(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(TurnId.random().toString(), verdictTurn.toString()), ReviewRun.State.ACCEPTED,
-                Optional.of(new ReviewSummary(1, "Fix the test", ImmutableList.of(), "Two findings need fixes before merge.", Optional.empty(), ImmutableList.of())),
                 Optional.empty(), Optional.empty(), ImmutableList.of(ReviewStep.initial()), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(),
                 Optional.empty(), 0, NOW.minusSeconds(60), NOW.minusSeconds(5), Optional.of(NOW.minusSeconds(5)));
         when(reviews.findReviewByTask(id.toString())).thenReturn(Optional.of(review.withLatestCompletedRun(run.id(), NOW)));
         when(reviews.findRun("verdict")).thenReturn(Optional.of(run));
         assertThat(reader.detail("workspace", id.toString()).latestResult()).get().satisfies(result -> {
             assertThat(result.turnId()).contains(verdictTurn.toString());
-            assertThat(result.text()).isEqualTo("Two findings need fixes before merge.");
+            assertThat(result.text()).isEqualTo("The review reached its verdict.");
             assertThat(result.updatedAt()).isEqualTo(NOW.minusSeconds(5).toEpochMilli());
             assertThat(result.readyForDelivery()).isEmpty();
             assertThat(result.findings()).contains(new CompanionTaskContract.Findings(2, 0, 1, 1, 0));

@@ -158,9 +158,9 @@ class TestCompanionPullRequestReviewReader
                 Optional.empty(), Optional.of("medium"), Optional.of(anchor), ImmutableList.of(), 3, ReviewFinding.State.OPEN, Optional.empty(),
                 HEAD, false, 5, NOW, NOW, ImmutableList.of(), ReviewFinding.Origin.AUTOMATIC, Optional.empty())));
         when(reviews.listMessages("review")).thenReturn(ImmutableList.of(
-                new ReviewMessage("m1", "review", Optional.of("finding"), Optional.empty(), ReviewMessage.Author.USER, "Does this break imports?", 3, "run",
+                new ReviewMessage("m1", "review", Optional.of("finding"), ReviewMessage.Author.USER, "Does this break imports?", 3, "run",
                         Optional.empty(), Optional.empty(), 0, NOW.minusSeconds(120), Optional.empty()),
-                new ReviewMessage("m2", "review", Optional.of("finding"), Optional.empty(), ReviewMessage.Author.AGENT, "No, the import retries.", 3, "run",
+                new ReviewMessage("m2", "review", Optional.of("finding"), ReviewMessage.Author.AGENT, "No, the import retries.", 3, "run",
                         Optional.empty(), Optional.empty(), 0, NOW.minusSeconds(60), Optional.empty())));
         ReviewDraftItem item = new ReviewDraftItem("item", ReviewDraftItem.Source.AGENT_FINDING, Optional.of("finding"), OptionalInt.of(3), "src/tax/cache.ts", "RIGHT", 43,
                 OptionalInt.of(41), "Body", true, Optional.empty(), Optional.of(HEAD), OptionalLong.empty());

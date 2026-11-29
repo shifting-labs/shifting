@@ -88,7 +88,6 @@ import io.github.shiftinglabs.shifting.core.review.ReviewPerspectiveAssessment;
 import io.github.shiftinglabs.shifting.core.review.ReviewPublication;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
-import io.github.shiftinglabs.shifting.core.review.ReviewSummary;
 import io.github.shiftinglabs.shifting.core.review.ReviewTestCheck;
 import io.github.shiftinglabs.shifting.core.review.ReviewThreadVerdict;
 import io.github.shiftinglabs.shifting.core.review.ReviewValidation;
@@ -1031,7 +1030,6 @@ class TestReviewTools
     {
         assertThat(bridge.tools()).extracting(Tool::name).containsExactly(
                 "review_get_context",
-                "review_save_summary",
                 "review_record_discovery",
                 "review_save_investigation",
                 "review_save_finding",
@@ -1046,12 +1044,9 @@ class TestReviewTools
         }
         assertThat(bridge.tools()).filteredOn(tool -> tool.name().startsWith(ReviewTool.NAME_PREFIX))
                 .allSatisfy(tool -> assertThat(bridge.instruction()).contains(tool.name()));
-        Tool summary = bridge.tools().stream().filter(tool -> tool.name().equals("review_save_summary")).findFirst().orElseThrow();
-        JsonNode schema = objectMapper.readTree(summary.inputSchema());
-        assertThat(schema.path("properties").size()).isEqualTo(3);
-        assertThat(schema.path("required")).isEqualTo(objectMapper.valueToTree(ImmutableList.of("operationKey", "purpose", "commits")));
-        assertThat(summary.description()).doesNotContain("combined result", "critical findings", "supporting evidence");
-        assertThat(bridge.instruction()).contains("Save purpose", "design/implementation", "exact replacement", "RIGHT-side", "omit severity");
+        // The pull request's brief explains the change; the reviewer is not asked to.
+        assertThat(bridge.instruction()).doesNotContain("review_save_summary", "changeExplanationRequired", "EXPLAIN");
+        assertThat(bridge.instruction()).contains("exact replacement", "RIGHT-side", "omit severity");
         assertThat(bridge.instruction()).contains("build that module from this", "rebuilt from the worktree, not reported", "the recovery that was tried");
         assertThat(bridge.instruction()).contains("drive the changed code end", "Never call a test unavailable without running it", "never attempted is not unavailable");
         assertThat(bridge.instruction()).contains("at most 40 prose words", "at most 20 words", "executed or only traced from source");
@@ -1101,7 +1096,6 @@ class TestReviewTools
         store.updateRun(store.findRun(RUN_ID).orElseThrow().withEvidence(ref, captured, NOW));
         assertThat(call("review_get_context", ImmutableMap.of("kind", "evidence", "ref", ref)))
                 .isEqualTo(objectMapper.<ObjectNode>valueToTree(captured).put("activityLine", "Read evidence"));
-        call("review_save_summary", summary("summary", "Guard input"));
         List<String> refs = ImmutableList.of("E1", ref);
 
         assertThat(discoverAndSeal(investigation("investigate", ImmutableList.of(DIFF_PATH), refs, ImmutableList.of(CANDIDATE)))
@@ -1407,30 +1401,6 @@ class TestReviewTools
     }
 
     @Test
-    void retainedSummarySectionsRemainAvailableToTheirSavedDiscussions()
-    {
-        ReviewSummary saved = new ReviewSummary(1, "Keep state", ImmutableList.of(), "Old combined result", Optional.of("Recorded evidence"), ImmutableList.of("old-finding"));
-        store.updateRun(run(RUN_ID, 1, PATCH, false).withSummary(saved, NOW));
-        assertThat(call("review_save_summary", summary("revise-intention", "Explain the new intention")).path("revision").asInt()).isEqualTo(2);
-        ReviewSummary revised = store.findRun(RUN_ID).orElseThrow().summary().orElseThrow();
-        assertThat(revised.purpose()).isEqualTo("Explain the new intention");
-        assertThat(revised.commits()).extracting(ReviewSummary.CommitExplanation::sha).containsExactly(COMMIT_SHA);
-        assertThat(revised.criticalFindingIds()).containsExactly("old-finding");
-        assertThat(call("review_get_context", ImmutableMap.of("kind", "summary", "target", RUN_ID + ":combined-result")).path("body").asText())
-                .isEqualTo("Old combined result");
-        assertThat(call("review_get_context", ImmutableMap.of("kind", "summary", "target", RUN_ID + ":evidence")).path("body").asText())
-                .isEqualTo("Recorded evidence");
-        String limitations = RUN_ID + ":limitations";
-        discussSummary(limitations);
-        assertThat(call("review_reply", ImmutableMap.of("operationKey", "retained-reply", "target", limitations, "body", "Earlier discussion answer"))
-                .path("status").asText()).isEqualTo("accepted");
-        assertThat(call("review_get_context", ImmutableMap.of("kind", "discussion", "target", limitations)).at("/messages/0/body").asText())
-                .isEqualTo("Earlier discussion answer");
-        assertThat(call("review_get_context", ImmutableMap.of("kind", "summary", "target", limitations)).path("body").asText())
-                .contains("original card body is not retained", "saved discussion messages");
-    }
-
-    @Test
     void previousRunCommandResultsCannotBecomeFreshEvidence()
     {
         commandRan(TurnId.random(), "Old head passed the check");
@@ -1533,7 +1503,6 @@ class TestReviewTools
     void theInvestigationContextListsCandidatesAPageAtATime()
     {
         store.updateRun(run(RUN_ID, 1, PATCH, false));
-        call("review_save_summary", summary("summary", "Reject unchecked input"));
         readSource();
         List<String> hypotheses = IntStream.rangeClosed(1, 25).mapToObj(index -> "Unchecked input " + index).collect(toImmutableList());
         assertThat(discoverAndSeal(investigation("investigation", ImmutableList.of(DIFF_PATH), ImmutableList.of("E1"), hypotheses))
@@ -1561,7 +1530,6 @@ class TestReviewTools
     void aSelectionHoldsAtMostTwoQuestions()
     {
         store.updateRun(run(RUN_ID, 1, PATCH, false));
-        call("review_save_summary", summary("summary", "Reject unchecked input"));
         readSource();
         List<String> hypotheses = ImmutableList.of("Unchecked input", "Two parsers", "Two caches", "One guard");
         assertThat(discoverAndSeal(investigation("investigation", ImmutableList.of(DIFF_PATH), ImmutableList.of("E1"), hypotheses))
@@ -1591,7 +1559,6 @@ class TestReviewTools
     {
         int limit = ReviewValidation.MAX_SELECTED;
         store.updateRun(run(RUN_ID, 1, PATCH, false));
-        call("review_save_summary", summary("summary", "Reject unchecked input"));
         readSource();
         List<String> hypotheses = IntStream.rangeClosed(1, limit + 1).mapToObj(index -> "Unchecked input " + index).collect(toImmutableList());
         assertThat(discoverAndSeal(investigation("investigation", ImmutableList.of(DIFF_PATH), ImmutableList.of("E1"), hypotheses))
@@ -1653,65 +1620,12 @@ class TestReviewTools
     }
 
     @Test
-    void saveSummaryValidatesScopeAndRevisesOnEachAcceptedSave()
-    {
-        store.updateRun(run(RUN_ID, 1, PATCH, false));
-        Map<String, Object> foreignCommit = ImmutableMap.<String, Object>of(
-                "operationKey", "out-of-scope",
-                "purpose", "Explains the change",
-                "commits", ImmutableList.of(ImmutableMap.of("sha", "deadbeef", "explanation", "not a commit of this run")));
-        JsonNode rejectedCommit = call("review_save_summary", foreignCommit);
-        assertThat(rejectedCommit.path("error").path("field").asText()).isEqualTo("commits");
-        assertThat(store.findRun(RUN_ID).orElseThrow().summary()).isEmpty();
-
-        JsonNode accepted = call("review_save_summary", summary("summary-1", "Explains the change"));
-        assertThat(accepted.path("status").asText()).isEqualTo("accepted");
-        assertThat(accepted.path("revision").asInt()).isEqualTo(1);
-
-        JsonNode revised = call("review_save_summary", summary("summary-2", "Explains the change more carefully"));
-        assertThat(revised.path("revision").asInt()).isEqualTo(2);
-
-        ReviewSummary stored = store.findRun(RUN_ID).orElseThrow().summary().orElseThrow();
-        assertThat(stored.revision()).isEqualTo(2);
-        assertThat(stored.purpose()).isEqualTo("Explains the change more carefully");
-        assertThat(stored.commits()).extracting(ReviewSummary.CommitExplanation::sha).containsExactly(COMMIT_SHA);
-        assertThat(stored.combinedResult()).isEmpty();
-        assertThat(stored.evidence()).isEmpty();
-        assertThat(stored.criticalFindingIds()).isEmpty();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"VALIDATE", "COLLECT_EVIDENCE"})
-    void laterPassesCannotRewriteTheInitialExplanation(String kind)
-    {
-        store.updateRun(run(RUN_ID, 1, PATCH, false));
-        Map<String, Object> input = summary("initial-explanation", "Original intention");
-        assertThat(call("review_save_summary", input).path("status").asText()).isEqualTo("accepted");
-        readSource();
-        assertThat(discoverAndSeal(investigation("initial-map", ImmutableList.of(DIFF_PATH), ImmutableList.of("E1"), ImmutableList.of()))
-                .path("status").asText()).isEqualTo("accepted");
-        assertThat(call("review_save_summary", input).path("revision").asInt()).isEqualTo(1);
-        advance(ReviewStep.Kind.valueOf(kind));
-        ReviewRun before = store.findRun(RUN_ID).orElseThrow();
-
-        assertThat(call("review_save_summary", summary("rewrite", "Changed explanation")).at("/error/field").asText()).isEqualTo("summary");
-        assertThat(store.findRun(RUN_ID)).contains(before);
-        assertThat(call("review_get_context", ImmutableMap.of("kind", "assignment")).path("changeExplanationRequired").asBoolean()).isFalse();
-    }
-
-    @Test
-    void subsequentReviewKeepsExplanationButRequiresItsOwnMapAndValidation()
+    void subsequentReviewRequiresItsOwnMapAndValidation()
     {
         ReviewRun original = store.findRun(RUN_ID).orElseThrow().ended(ReviewRun.State.ACCEPTED, Optional.empty(), NOW);
         store.updateRun(original);
         store.insertRun(run("run-2", 2, PATCH, false));
 
-        JsonNode context = call("review_get_context", ImmutableMap.of("kind", "summary"));
-        assertThat(context.path("runId").asText()).isEqualTo(RUN_ID);
-        assertThat(context.path("headSha").asText()).isEqualTo(HEAD_SHA);
-        assertThat(context.path("retained").asBoolean()).isTrue();
-        assertThat(call("review_get_context", ImmutableMap.of("kind", "assignment")).path("changeExplanationRequired").asBoolean()).isFalse();
-        assertThat(call("review_save_summary", summary("rewrite", "Unneeded explanation")).at("/error/field").asText()).isEqualTo("summary");
         assertThat(call("review_record_discovery", ImmutableMap.of("operationKey", "no-map", "candidates", ImmutableList.of(candidateInput(CANDIDATE)),
                 "perspectives", ImmutableList.of())).at("/error/field").asText()).isEqualTo("changeMap");
         readSource();
@@ -1721,77 +1635,11 @@ class TestReviewTools
         assertThat(call("review_finish", finish("current-verdict", ImmutableList.of(assessment(1, "REJECTED")))).path("status").asText()).isEqualTo("accepted");
 
         assertThat(store.findRun(RUN_ID)).contains(original.withVersion(original.version() + 1));
-        assertThat(store.findRun("run-2").orElseThrow().summary()).isEmpty();
         assertThat(store.findRun("run-2").orElseThrow().coverage().orElseThrow().complete()).isTrue();
     }
 
     @Test
-    void explicitRefreshSavesOnlyExplanationAndPublishesItAfterAcceptance()
-    {
-        ReviewRun original = store.updateRun(store.findRun(RUN_ID).orElseThrow().ended(ReviewRun.State.ACCEPTED, Optional.empty(), NOW));
-        ReviewFinding retained = store.insertFinding(resolvedFinding());
-        store.insertRun(run("refresh", 2, PATCH, false).replaceCurrentStep(ReviewStep.explanation(), NOW));
-        assertThat(call("review_get_context", ImmutableMap.of("kind", "assignment")).path("kind").asText()).isEqualTo("EXPLAIN");
-        assertThat(call("review_get_context", ImmutableMap.of("kind", "assignment")).path("changeExplanationRequired").asBoolean()).isTrue();
-        readSource();
-        for (String tool : ImmutableList.of("review_save_finding", "review_withdraw_finding", "review_record_discovery", "review_save_investigation", "review_finish")) {
-            assertThat(call(tool, ImmutableMap.of()).at("/error/field").asText()).as(tool).isEqualTo("assignment");
-        }
-        Map<String, Object> input = summary("refresh-explanation", "New intention from the current source");
-        JsonNode saved = call("review_save_summary", input);
-        assertThat(saved.path("status").asText()).isEqualTo("accepted");
-        assertThat(call("review_save_summary", input)).isEqualTo(saved);
-        JsonNode draft = call("review_get_context", ImmutableMap.of("kind", "summary"));
-        assertThat(draft.path("runId").asText()).isEqualTo("refresh");
-        assertThat(draft.path("draft").asBoolean()).isTrue();
-        assertThat(ReviewCards.explanationRun(store.listRuns(REVIEW_ID))).contains(original);
-        ReviewRun refresh = store.findRun("refresh").orElseThrow();
-        assertThat(refresh.coverage()).isEmpty();
-        assertThat(refresh.investigation()).isEmpty();
-        store.updateRun(refresh.ended(ReviewRun.State.FAILED, Optional.of("Provider failed"), NOW));
-        assertThat(ReviewCards.explanationRun(store.listRuns(REVIEW_ID))).contains(original);
-        ReviewRun accepted = store.updateRun(store.findRun("refresh").orElseThrow().ended(ReviewRun.State.ACCEPTED, Optional.empty(), NOW));
-        assertThat(ReviewCards.explanationRun(store.listRuns(REVIEW_ID))).contains(accepted);
-        assertThat(store.findRun(RUN_ID)).contains(original);
-        assertThat(store.listFindings(REVIEW_ID)).containsExactly(retained);
-
-        store.insertRun(run("later-review", 3, PATCH, false));
-        assertThat(call("review_get_context", ImmutableMap.of("kind", "summary")).path("runId").asText()).isEqualTo("refresh");
-        assertThat(call("review_get_context", ImmutableMap.of("kind", "assignment")).path("changeExplanationRequired").asBoolean()).isFalse();
-        assertThat(call("review_save_summary", summary("automatic-rewrite", "Should not replace explicit refresh"))
-                .at("/error/field").asText()).isEqualTo("summary");
-    }
-
-    @Test
-    void explanationCardDiscussionAllowsRepliesWithoutFindingOrSummaryWrites()
-    {
-        ReviewRun refreshed = store.updateRun(run(RUN_ID, 1, PATCH, false).replaceCurrentStep(ReviewStep.explanation(), NOW)
-                .withSummary(new ReviewSummary(1, "Refreshed intention", ImmutableList.of(new ReviewSummary.CommitExplanation(COMMIT_SHA, "Commit implementation")),
-                        "", Optional.empty(), ImmutableList.of()), NOW).ended(ReviewRun.State.ACCEPTED, Optional.empty(), NOW));
-        String target = RUN_ID + ":purpose";
-        discussSummary(target);
-        assertThat(call("review_reply", ImmutableMap.of("operationKey", "clarify", "target", target, "body", "This explains the committed change"))
-                .path("status").asText()).isEqualTo("accepted");
-        assertThat(call("review_save_finding", ImmutableMap.of()).at("/error/field").asText()).isEqualTo("assignment");
-        assertThat(call("review_withdraw_finding", ImmutableMap.of()).at("/error/field").asText()).isEqualTo("assignment");
-        assertThat(call("review_save_summary", summary("rewrite", "Unrequested rewrite")).at("/error/field").asText()).isEqualTo("summary");
-        assertThat(store.findRun(RUN_ID).orElseThrow().summary()).isEqualTo(refreshed.summary());
-        assertThat(store.listFindings(REVIEW_ID)).isEmpty();
-    }
-
-    @Test
-    void retryCanCreateTheInitialExplanationIfTheFirstAttemptNeverSavedIt()
-    {
-        store.updateRun(run(RUN_ID, 1, PATCH, false).ended(ReviewRun.State.FAILED, Optional.empty(), NOW));
-        store.insertRun(run("retry", 2, PATCH, false));
-        assertThat(call("review_get_context", ImmutableMap.of("kind", "assignment")).path("changeExplanationRequired").asBoolean()).isTrue();
-        assertThat(call("review_save_summary", summary("initial-explanation", "First saved explanation")).path("status").asText()).isEqualTo("accepted");
-        assertThat(store.findRun(RUN_ID).orElseThrow().summary()).isEmpty();
-        assertThat(store.findRun("retry").orElseThrow().summary().orElseThrow().purpose()).isEqualTo("First saved explanation");
-    }
-
-    @Test
-    void finishRecordsPartialCoverageWithoutPretendingTheMissingSummaryIsComplete()
+    void finishRecordsPartialCoverageWithoutPretendingItIsComplete()
     {
         Map<String, Object> contradictory = ImmutableMap.<String, Object>of(
                 "operationKey", "finish-contradictory",
@@ -1843,48 +1691,38 @@ class TestReviewTools
     }
 
     @Test
-    void intentionAndCommitCardsKeepIndependentDiscussions()
+    void theWholeReviewHasOneThreadAcrossItsRounds()
     {
-        store.updateRun(run(RUN_ID, 1, PATCH, false));
-        Map<String, Object> report = ImmutableMap.<String, Object>builder()
-                .put("operationKey", "report").put("purpose", "Avoid losing parser state")
-                .put("commits", ImmutableList.of(ImmutableMap.of("sha", COMMIT_SHA, "explanation", "Keep the parser snapshot"))).buildOrThrow();
-        assertThat(call("review_save_summary", report).path("status").asText()).isEqualTo("accepted");
-        assertThat(store.findRun(RUN_ID).orElseThrow().summary().orElseThrow().evidence()).isEmpty();
-        discussSummary("summary");
-        assertThat(call("review_reply", ImmutableMap.of("operationKey", "old-summary", "target", "summary", "body", "Earlier summary answer"))
+        discussWholeReview();
+        assertThat(call("review_reply", ImmutableMap.of("operationKey", "earlier", "target", "summary", "body", "Earlier answer"))
                 .path("status").asText()).isEqualTo("accepted");
         store.insertRun(run("newer-run", 2));
-        String purposeCard = RUN_ID + ":purpose";
-        String commitCard = RUN_ID + ":commit:" + COMMIT_SHA;
-        discussSummary(purposeCard);
-        assertThat(call("review_reply", ImmutableMap.of("operationKey", "purpose-reply", "target", purposeCard, "body", "Purpose answer"))
+        ReviewMessage question = new ReviewMessage("later-question", REVIEW_ID, Optional.empty(), ReviewMessage.Author.USER, "And now?", 1, "newer-run",
+                Optional.of(capturedTurn.toString()), Optional.empty(), 0, NOW, Optional.empty());
+        when(assignments.resolve(REVIEW_ID, Optional.of(capturedTurn))).thenAnswer(_ ->
+                new ReviewToolAssignment.Binding(store.findRun("newer-run").orElseThrow(), Optional.empty(), Optional.of(question)));
+        assertThat(call("review_reply", ImmutableMap.of("operationKey", "later", "target", "summary", "body", "Later answer"))
                 .path("status").asText()).isEqualTo("accepted");
-        discussSummary(commitCard);
-        assertThat(call("review_reply", ImmutableMap.of("operationKey", "commit-reply", "target", commitCard, "body", "Commit answer"))
-                .path("status").asText()).isEqualTo("accepted");
-        assertThat(store.listMessages(REVIEW_ID)).extracting(ReviewMessage::runId).containsOnly(RUN_ID);
-        assertThat(store.listMessages(REVIEW_ID)).extracting(ReviewMessage::cardId).containsExactly(Optional.empty(), Optional.of(purposeCard), Optional.of(commitCard));
-        JsonNode discussion = call("review_get_context", ImmutableMap.of("kind", "discussion", "target", purposeCard));
-        assertThat(discussion.path("messages")).hasSize(2);
-        assertThat(discussion.at("/messages/0/body").asText()).isEqualTo("Earlier summary answer");
-        assertThat(discussion.at("/messages/1/body").asText()).isEqualTo("Purpose answer");
-        JsonNode context = call("review_get_context", ImmutableMap.of("kind", "summary", "target", commitCard));
-        assertThat(context.path("body").asText()).contains("Add the beta line", "Keep the parser snapshot");
-        assertThat(context.path("headSha").asText()).isEqualTo(HEAD_SHA);
-        assertThat(call("review_reply", ImmutableMap.of("operationKey", "foreign", "target", "foreign-run:purpose", "body", "Wrong target"))
-                .path("error").path("field").asText()).isEqualTo("target");
-        assertThat(store.listMessages(REVIEW_ID)).hasSize(3);
+
+        assertThat(store.listMessages(REVIEW_ID)).extracting(ReviewMessage::runId).containsExactly(RUN_ID, "newer-run");
+        assertThat(store.listMessages(REVIEW_ID)).extracting(ReviewMessage::findingId).containsOnly(Optional.empty());
+        JsonNode discussion = call("review_get_context", ImmutableMap.of("kind", "discussion", "target", "summary"));
+        assertThat(discussion.path("messages")).extracting(message -> message.path("body").asText()).containsExactly("Earlier answer", "Later answer");
+        // A card of the explanation a released version kept is no target, and that explanation is no context.
+        assertThat(call("review_reply", ImmutableMap.of("operationKey", "card", "target", RUN_ID + ":purpose", "body", "Wrong target"))
+                .at("/error/field").asText()).isEqualTo("target");
+        assertThat(call("review_get_context", ImmutableMap.of("kind", "summary")).at("/error/field").asText()).isEqualTo("kind");
+        assertThat(store.listMessages(REVIEW_ID)).hasSize(2);
     }
 
     @Test
     void findingDiscussionNamesADevelopmentAgentsReply()
     {
-        store.insertMessage(new ReviewMessage("question", REVIEW_ID, Optional.of("finding-1"), Optional.empty(), ReviewMessage.Author.USER, "Is this real?", 1, RUN_ID,
+        store.insertMessage(new ReviewMessage("question", REVIEW_ID, Optional.of("finding-1"), ReviewMessage.Author.USER, "Is this real?", 1, RUN_ID,
                 Optional.empty(), Optional.empty(), 0, NOW, Optional.empty()));
-        store.insertMessage(new ReviewMessage("answer", REVIEW_ID, Optional.of("finding-1"), Optional.empty(), ReviewMessage.Author.AGENT, "It is", 1, RUN_ID,
+        store.insertMessage(new ReviewMessage("answer", REVIEW_ID, Optional.of("finding-1"), ReviewMessage.Author.AGENT, "It is", 1, RUN_ID,
                 Optional.empty(), Optional.empty(), 0, NOW.plusSeconds(1), Optional.empty()));
-        store.insertMessage(new ReviewMessage("developer", REVIEW_ID, Optional.of("finding-1"), Optional.empty(), ReviewMessage.Author.AGENT, "Fixed in abc1234", 1, RUN_ID,
+        store.insertMessage(new ReviewMessage("developer", REVIEW_ID, Optional.of("finding-1"), ReviewMessage.Author.AGENT, "Fixed in abc1234", 1, RUN_ID,
                 Optional.empty(), Optional.empty(), 0, NOW.plusSeconds(2), Optional.of("developer-task")));
 
         // The reviewer must be able to tell the developer's claim from its own earlier answer.
@@ -1893,35 +1731,27 @@ class TestReviewTools
     }
 
     @Test
-    void discussionCanClarifyButCannotRewriteTheRetainedExplanation()
+    void aSummaryReplyNeedsAQuestionAboutTheWholeReview()
     {
         store.updateRun(store.findRun(RUN_ID).orElseThrow().ended(ReviewRun.State.ACCEPTED, Optional.empty(), NOW));
-        ReviewSummary original = store.findRun(RUN_ID).orElseThrow().summary().orElseThrow();
         when(assignments.resolve(REVIEW_ID, Optional.of(capturedTurn))).thenAnswer(_ ->
                 new ReviewToolAssignment.Binding(store.findRun(RUN_ID).orElseThrow(), Optional.empty(), Optional.empty()));
-        for (String target : ImmutableList.of("summary", "SUMMARY", RUN_ID + ":purpose", RUN_ID + ":commit:" + COMMIT_SHA)) {
+        for (String target : ImmutableList.of("summary", "SUMMARY")) {
             assertThat(call("review_reply", ImmutableMap.of("operationKey", "reply", "target", target, "body", "A clarification"))
-                    .at("/error/message").asText()).contains("question sent from that card", "review_save_finding");
+                    .at("/error/message").asText()).contains("question about the whole review", "review_save_finding");
         }
-        Map<String, Object> revision = summary("revise", "Clarified intention");
-        assertThat(call("review_save_summary", revision).at("/error/field").asText()).isEqualTo("summary");
-        assertThat(store.findRun(RUN_ID).orElseThrow().summary()).contains(original);
         assertThat(store.listMessages(REVIEW_ID)).isEmpty();
 
-        String purpose = RUN_ID + ":purpose";
-        Map<String, Object> reply = ImmutableMap.of("operationKey", "reply", "target", purpose, "body", "A clarification");
-        discussSummary(purpose);
+        Map<String, Object> reply = ImmutableMap.of("operationKey", "reply", "target", "summary", "body", "A clarification");
+        discussWholeReview();
         JsonNode saved = call("review_reply", reply);
         assertThat(saved.path("status").asText()).isEqualTo("accepted");
         assertThat(call("review_reply", reply)).isEqualTo(saved);
-        assertThat(call("review_save_summary", revision).at("/error/field").asText()).isEqualTo("summary");
 
         when(assignments.resolve(REVIEW_ID, Optional.of(capturedTurn))).thenAnswer(_ ->
                 new ReviewToolAssignment.Binding(store.findRun(RUN_ID).orElseThrow(), Optional.empty(), Optional.empty()));
         assertThat(call("review_reply", reply).at("/error/field").asText()).isEqualTo("target");
-        assertThat(call("review_save_summary", revision).at("/error/field").asText()).isEqualTo("summary");
         assertThat(store.listMessages(REVIEW_ID)).hasSize(1);
-        assertThat(store.findRun(RUN_ID).orElseThrow().summary()).contains(original);
     }
 
     @Test
@@ -2276,7 +2106,6 @@ class TestReviewTools
                 .at("/error/field").asText()).isEqualTo("validation");
         assertThat(store.listFindings(REVIEW_ID)).isEmpty();
         assertThat(call("review_finish", finish("early-finish", ImmutableList.of())).at("/error/field").asText()).isEqualTo("validation");
-        call("review_save_summary", summary("summary", "Guard input"));
         assertThat(discoverAndSeal(investigation("draft", ImmutableList.of(DIFF_PATH), ImmutableList.of("E1"), ImmutableList.of("Input bypasses a guard")))
                 .path("next").asText()).contains("End this investigation turn");
         assertThat(store.findRun(RUN_ID).orElseThrow().investigation().orElseThrow().candidates()).extracting(ReviewCandidate::hypothesis)
@@ -2304,7 +2133,6 @@ class TestReviewTools
     {
         store.updateRun(run(RUN_ID, 1, PATCH, false));
         readSource();
-        call("review_save_summary", summary("summary", "Input change"));
         List<Map<String, Object>> perspectives = Arrays.stream(ReviewPerspectiveAssessment.Perspective.values())
                 .map(perspective -> ImmutableMap.<String, Object>of("perspective", perspective.name(), "question", "Does input respect caller ownership?",
                         "responsibilities", ImmutableList.of("Caller ownership"), "paths", ImmutableList.of(DIFF_PATH), "evidenceRefs", ImmutableList.of("E1"),
@@ -2347,7 +2175,6 @@ class TestReviewTools
     void sharedRootCauseUsesOneFindingAndSelectionRejectsUnassessedIds()
     {
         store.updateRun(run(RUN_ID, 1, PATCH, false));
-        call("review_save_summary", summary("summary", "Input change"));
         readSource();
         assertThat(discoverAndSeal(investigation("investigate", ImmutableList.of(DIFF_PATH), ImmutableList.of("E1"),
                 ImmutableList.of(CANDIDATE, "A second caller reaches the same unchecked input"))).path("status").asText()).isEqualTo("accepted");
@@ -2388,7 +2215,6 @@ class TestReviewTools
         }
         assertThat(store.runUpdates()).isEqualTo(writes);
         assertThat(store.findRun(RUN_ID).orElseThrow().investigation()).isEmpty();
-        call("review_save_summary", summary("summary", "Input change"));
         assertThat(call("review_save_investigation", ImmutableMap.of("operationKey", "no-map-seal", "reviewedFiles", ImmutableList.of(DIFF_PATH),
                 "answers", ImmutableList.of())).at("/error/field").asText()).isEqualTo("changeMap");
     }
@@ -2435,7 +2261,6 @@ class TestReviewTools
         assertThat(context.path("changeMap").asText()).isEqualTo(initialMap);
         assertThat(context.path("contextEvidenceRefs")).isEqualTo(objectMapper.valueToTree(ImmutableList.of("E1")));
         assertThat(context.path("candidates")).isEmpty();
-        assertThat(store.findRun(RUN_ID).orElseThrow().summary()).isEmpty();
         assertThat(call("review_record_discovery", ImmutableMap.of("operationKey", "hypothesis", "candidates", ImmutableList.of(candidateInput(CANDIDATE)),
                 "perspectives", checkedPerspectives())).path("candidateCount").asInt()).isEqualTo(1);
         ReviewInvestigation before = store.findRun(RUN_ID).orElseThrow().investigation().orElseThrow();
@@ -2466,7 +2291,6 @@ class TestReviewTools
         assertThat(current.latestSealedInvestigation()).isEmpty();
         assertThat(current.currentStep().orElseThrow().sealed()).isFalse();
 
-        call("review_save_summary", summary("summary", "Input change"));
         Map<String, Object> seal = ImmutableMap.of("operationKey", "seal-map", "reviewedFiles", ImmutableList.of(DIFF_PATH), "answers", ImmutableList.of());
         assertThat(call("review_save_investigation", with(seal, "late-map", "changeMap", "A replacement supplied only at sealing"))
                 .at("/error/field").asText()).isEqualTo("changeMap");
@@ -2504,7 +2328,6 @@ class TestReviewTools
         assertThat(call("review_record_discovery", input)).isEqualTo(recorded);
         assertThat(call("review_record_discovery", with(input, "second-batch", "candidates", ImmutableList.of(candidateInput("Simplify ownership"))))
                 .path("candidateCount").asInt()).isEqualTo(2);
-        call("review_save_summary", summary("summary", "Input change"));
         Map<String, Object> seal = ImmutableMap.of("operationKey", "seal", "reviewedFiles", ImmutableList.of(DIFF_PATH), "answers", ImmutableList.of());
         assertThat(call("review_save_investigation", seal).at("/error/field").asText()).isEqualTo("perspectives");
         assertThat(call("review_save_investigation", investigation("replace", ImmutableList.of(DIFF_PATH), ImmutableList.of("E1"), ImmutableList.of()))
@@ -2520,13 +2343,12 @@ class TestReviewTools
     @ValueSource(strings = {"conversation", "purpose", "commit"})
     void followUpSavesPrivateFindingsAtFrozenLines(String target)
     {
-        call("review_save_summary", summary("summary", "Input change"));
         readSource();
         assertThat(call("review_finish", finish("finished", ImmutableList.of(assessment(1, "REJECTED")))).path("status").asText()).isEqualTo("accepted");
         ReviewRun accepted = store.updateRun(store.findRun(RUN_ID).orElseThrow().ended(ReviewRun.State.ACCEPTED, Optional.empty(), NOW));
         Optional<ReviewMessage> question = target.equals("conversation") ? Optional.empty() : Optional.of(new ReviewMessage(
-                "question", REVIEW_ID, Optional.empty(), Optional.of(RUN_ID + ":" + (target.equals("commit") ? "commit:" + COMMIT_SHA : target)),
-                ReviewMessage.Author.USER, "Review the tests and save private findings", 1, RUN_ID, Optional.of(capturedTurn.toString()), Optional.empty(), 0, NOW,
+                "question", REVIEW_ID, Optional.empty(), ReviewMessage.Author.USER, "Review the tests and save private findings", 1, RUN_ID,
+                Optional.of(capturedTurn.toString()), Optional.empty(), 0, NOW,
                 Optional.empty()));
         when(assignments.resolve(REVIEW_ID, Optional.of(capturedTurn))).thenAnswer(_ ->
                 new ReviewToolAssignment.Binding(store.findRun(RUN_ID).orElseThrow(), Optional.empty(), question));
@@ -2556,7 +2378,6 @@ class TestReviewTools
         assertThat(store.listMessages(REVIEW_ID)).isEmpty();
         ReviewRun after = store.findRun(RUN_ID).orElseThrow();
         assertThat(after.state()).isEqualTo(ReviewRun.State.ACCEPTED);
-        assertThat(after.summary()).isEqualTo(accepted.summary());
         assertThat(after.steps()).isEqualTo(accepted.steps());
         assertThat(after.coverage()).isEqualTo(accepted.coverage());
         assertThat(call("review_finish", finish("discussion-finish", ImmutableList.of())).at("/error/field").asText()).isEqualTo("validation");
@@ -2592,7 +2413,6 @@ class TestReviewTools
         assertThat(old.path("sourceRunId").asText()).isEqualTo("earlier-run");
         assertThat(old.path("historicalEvidence")).hasSize(1);
         assertThat(old.at("/historicalEvidence/0/ref").isMissingNode()).isTrue();
-        call("review_save_summary", summary("summary", "Reject unchecked input"));
         readSource();
         assertThat(discoverAndSeal(investigation("missing-carried", ImmutableList.of(DIFF_PATH), ImmutableList.of("E1"), ImmutableList.of()))
                 .at("/error/field").asText()).isEqualTo("candidates");
@@ -2630,7 +2450,6 @@ class TestReviewTools
         }
         bridge = tools.bridge(TASK_ID).orElseThrow();
         assertThat(bridge.tools().stream().map(Tool::inputSchema).collect(toImmutableList())).isEqualTo(initialSchemas);
-        call("review_save_summary", summary("summary", "Reassess prior claims"));
         readSource();
         List<String> candidates = IntStream.rangeClosed(1, 31).mapToObj(index -> "Reassess carried-" + index).collect(toImmutableList());
         assertThat(discoverAndSeal(investigation("investigate", ImmutableList.of(DIFF_PATH), ImmutableList.of("E1"), candidates))
@@ -2796,7 +2615,6 @@ class TestReviewTools
     void fullCoverageSealingUsesFrozenPathsWithoutReopeningTheWorkspace()
     {
         store.updateRun(run(RUN_ID, 1, PATCH, false));
-        call("review_save_summary", summary("summary", "Input change"));
         readSource();
         clearInvocations(git, workspaces);
 
@@ -2808,15 +2626,9 @@ class TestReviewTools
     }
 
     @Test
-    void completeCoverageRequiresEveryCommitAndRequiredChangedFile()
+    void completeCoverageRequiresEveryRequiredChangedFile()
     {
         store.updateRun(run(RUN_ID, 1, PATCH, false));
-        Map<String, Object> missing = ImmutableMap.of("operationKey", "missing", "purpose", "Input change", "commits", ImmutableList.of());
-        assertThat(call("review_save_summary", missing).at("/error/field").asText()).isEqualTo("commits");
-        Map<String, String> commit = ImmutableMap.of("sha", COMMIT_SHA, "explanation", "Changes input");
-        assertThat(call("review_save_summary", ImmutableMap.of("operationKey", "duplicate", "purpose", "Input change", "commits", ImmutableList.of(commit, commit)))
-                .at("/error/field").asText()).isEqualTo("commits");
-        call("review_save_summary", summary("summary", "Input change"));
         readSource();
         assertThat(discoverAndSeal(investigation("omitted", ImmutableList.of(), ImmutableList.of(), ImmutableList.of("The new input might bypass validation")))
                 .path("status").asText()).isEqualTo("accepted");
@@ -2835,9 +2647,6 @@ class TestReviewTools
         assertThat(discoverAndSeal(investigation("wrong-stage", ImmutableList.of(DIFF_PATH), ImmutableList.of(), ImmutableList.of()))
                 .at("/error/field").asText()).isEqualTo("validation");
         store.updateRun(run(RUN_ID, 1, PATCH, false));
-        assertThat(discoverAndSeal(investigation("missing-summary", ImmutableList.of(DIFF_PATH), ImmutableList.of(), ImmutableList.of()))
-                .at("/error/field").asText()).isEqualTo("summary");
-        call("review_save_summary", summary("summary", "Input change"));
         assertThat(discoverAndSeal(investigation("foreign-path", ImmutableList.of("elsewhere.txt"), ImmutableList.of(), ImmutableList.of()))
                 .at("/error/field").asText()).isEqualTo("reviewedFiles");
         assertThat(discoverAndSeal(investigation("foreign-ref", ImmutableList.of(DIFF_PATH), ImmutableList.of("E99"), ImmutableList.of()))
@@ -2894,13 +2703,11 @@ class TestReviewTools
     void sealedResultsAllowExactReplayButRejectFurtherReportWrites()
     {
         store.updateRun(run(RUN_ID, 1, PATCH, false));
-        call("review_save_summary", summary("summary", "Input change"));
         readSource();
         Map<String, Object> investigation = investigation("investigation", ImmutableList.of(DIFF_PATH), ImmutableList.of("E1"), ImmutableList.of(CANDIDATE));
         JsonNode first = discoverAndSeal(investigation);
         assertThat(first.path("status").asText()).isEqualTo("accepted");
         assertThat(discoverAndSeal(investigation)).isEqualTo(first);
-        assertThat(call("review_save_summary", summary("changed-summary", "Another intention")).at("/error/field").asText()).isEqualTo("assignment");
         assertThat(discoverAndSeal(investigation("changed", ImmutableList.of(), ImmutableList.of(), ImmutableList.of()))
                 .at("/error/field").asText()).isEqualTo("assignment");
         advance(VALIDATE);
@@ -2908,7 +2715,6 @@ class TestReviewTools
         JsonNode second = call("review_finish", validation);
         assertThat(second.path("status").asText()).isEqualTo("accepted");
         assertThat(call("review_finish", validation)).isEqualTo(second);
-        assertThat(call("review_save_summary", summary("changed-summary", "Another intention")).at("/error/field").asText()).isEqualTo("summary");
         assertThat(call("review_save_finding", finding("late", "Unchecked input", "A2", ImmutableList.of(evidence("E1"))))
                 .at("/error/field").asText()).isEqualTo("assignment");
     }
@@ -2934,7 +2740,6 @@ class TestReviewTools
     void verificationHandoffRequiresCommandEvidenceAndSurvivesValidationAndCollection()
     {
         store.updateRun(run(RUN_ID, 1, PATCH, false));
-        call("review_save_summary", summary("summary", "Input change"));
         readSource();
         commandRan(TurnId.random(), "Tests run: 1, Failures: 1; null was accepted instead of rejected");
         String commandRef = call("review_get_context", ImmutableMap.of("kind", "command_output")).at("/commands/0/evidenceRef").asText();
@@ -3074,7 +2879,6 @@ class TestReviewTools
     private void investigateAChangeWithATest()
     {
         store.updateRun(run(RUN_ID, 1, ImmutableList.of(new DiffFile(DIFF_PATH, "modified", 1, 0, PATCH), new DiffFile(TEST_PATH, "added", 1, 0, null)), false));
-        call("review_save_summary", summary("summary", "Input change"));
         readSource();
     }
 
@@ -3191,7 +2995,6 @@ class TestReviewTools
     void noCandidatesStillRequiresASeparateValidationReport()
     {
         store.updateRun(run(RUN_ID, 1, PATCH, false));
-        call("review_save_summary", summary("summary", "Input change"));
         discoverAndSeal(investigation("investigation", ImmutableList.of(DIFF_PATH), ImmutableList.of(), ImmutableList.of()));
         assertThat(store.findRun(RUN_ID).orElseThrow().coverage()).isEmpty();
         advance(VALIDATE);
@@ -3216,14 +3019,13 @@ class TestReviewTools
     @Test
     void incrementalCoverageIncludesRevertedPathsAndPatchlessChanges()
     {
-        ReviewRun previous = run().withSummary(new ReviewSummary(1, "Original change",
-                ImmutableList.of(new ReviewSummary.CommitExplanation(COMMIT_SHA, "Changes input")), "", Optional.empty(), ImmutableList.of()), NOW)
+        ReviewRun previous = run()
                 .withCoverage(new ReviewCoverage(true, ImmutableList.of(), ImmutableList.of(), NOW), NOW).ended(ReviewRun.State.ACCEPTED, Optional.empty(), NOW);
         store.updateRun(previous);
         String nextHead = "4444444444444444444444444444444444444444";
         ReviewRun next = new ReviewRun("incremental", REVIEW_ID, 2, ReviewRun.Scope.INCREMENTAL, "main", BASE_SHA, BASE_SHA, nextHead, Optional.empty(),
                 Optional.of(HEAD_SHA), previous.commits(), ImmutableList.of(new DiffFile("image.png", "modified", 0, 0, null)), ImmutableList.of(),
-                ReviewRun.State.RUNNING, previous.summary(), Optional.empty(), Optional.empty(), ImmutableList.of(ReviewStep.initial()), false,
+                ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(), ImmutableList.of(ReviewStep.initial()), false,
                 ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.empty());
         store.insertRun(next);
         when(git.run(repository, "show", nextHead + ":" + DIFF_PATH)).thenReturn(new GitCommandRunner.Result(0, "alpha\nbeta\ngamma\n", false));
@@ -3313,10 +3115,10 @@ class TestReviewTools
         assertThat(source.path("evidenceRef").asText()).isEqualTo("E1");
     }
 
-    private void discussSummary(String target)
+    private void discussWholeReview()
     {
-        ReviewMessage question = new ReviewMessage("question", REVIEW_ID, Optional.empty(), target.equals("summary") ? Optional.empty() : Optional.of(target),
-                ReviewMessage.Author.USER, "Explain this card", 1, RUN_ID, Optional.of(capturedTurn.toString()), Optional.empty(), 0, NOW, Optional.empty());
+        ReviewMessage question = new ReviewMessage("question", REVIEW_ID, Optional.empty(), ReviewMessage.Author.USER, "Explain this review", 1, RUN_ID,
+                Optional.of(capturedTurn.toString()), Optional.empty(), 0, NOW, Optional.empty());
         when(assignments.resolve(REVIEW_ID, Optional.of(capturedTurn))).thenAnswer(_ ->
                 new ReviewToolAssignment.Binding(store.findRun(RUN_ID).orElseThrow(), Optional.empty(), Optional.of(question)));
     }
@@ -3329,7 +3131,7 @@ class TestReviewTools
         Object map = seal.remove("changeMap");
         Object contextRefs = seal.remove("contextEvidenceRefs");
         ReviewRun current = store.listRuns(REVIEW_ID).getLast();
-        if (current.currentStep().filter(step -> step.kind() != VALIDATE && !step.sealed()).isPresent() && ReviewCards.hasExplanation(store, current)) {
+        if (current.currentStep().filter(step -> step.kind() != VALIDATE && !step.sealed()).isPresent()) {
             if (!current.evidence().containsKey("E1")) {
                 readSource();
             }
@@ -3424,14 +3226,6 @@ class TestReviewTools
         return ImmutableMap.of("ref", ref, "explanation", "the frozen source window shows the missing check");
     }
 
-    private static Map<String, Object> summary(String operationKey, String purpose)
-    {
-        return ImmutableMap.<String, Object>of(
-                "operationKey", operationKey,
-                "purpose", purpose,
-                "commits", ImmutableList.of(ImmutableMap.of("sha", COMMIT_SHA.substring(0, 7), "explanation", "adds the beta line")));
-    }
-
     private static Map<String, Object> withdrawal(String operationKey, String findingId, int expectedRevision)
     {
         return ImmutableMap.<String, Object>of(
@@ -3481,8 +3275,6 @@ class TestReviewTools
                 diff,
                 ImmutableList.of(),
                 ReviewRun.State.RUNNING,
-                validating ? Optional.of(new ReviewSummary(1, "Input change", ImmutableList.of(new ReviewSummary.CommitExplanation(COMMIT_SHA, "adds the beta line")),
-                        "", Optional.empty(), ImmutableList.of())) : Optional.empty(),
                 Optional.empty(),
                 validating ? Optional.of(investigation) : Optional.empty(),
                 validating ? ImmutableList.of(initial.withInvestigation(investigation), initial.next(VALIDATE)) : ImmutableList.of(initial),

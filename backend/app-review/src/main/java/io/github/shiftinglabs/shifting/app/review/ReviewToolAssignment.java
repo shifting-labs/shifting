@@ -72,9 +72,11 @@ public class ReviewToolAssignment
             throw new ReviewConflictException("review: this review has no run yet");
         }
         ReviewRun latest = runs.getLast();
+        // A released version could save a run that only explained the change. Nothing works on one now: its questions go to the findings run.
+        ReviewRun findingsRun = runs.reversed().stream().filter(run -> !run.explanationOnly()).findFirst().orElse(latest);
         if (turn.idempotencyKey().startsWith("review-step:")) {
             ReviewStep step = latest.currentStep()
-                    .filter(value -> latest.active() && value.key(latest.id()).equals(turn.idempotencyKey()))
+                    .filter(value -> latest.active() && !latest.explanationOnly() && value.key(latest.id()).equals(turn.idempotencyKey()))
                     .orElseThrow(() -> new ReviewConflictException("step: this turn's review assignment has been replaced"));
             return new Binding(latest, Optional.of(step), Optional.empty());
         }
@@ -87,7 +89,7 @@ public class ReviewToolAssignment
             ReviewRun source = reviews.findRun(discussion.orElseThrow().runId())
                     .filter(value -> value.reviewId().equals(reviewId))
                     .orElseThrow(() -> new ReviewConflictException("discussion: its reviewed version is unavailable"));
-            return new Binding(source, Optional.empty(), discussion);
+            return new Binding(source.explanationOnly() ? findingsRun : source, Optional.empty(), discussion);
         }
         boolean pendingDiscussion = turn.idempotencyKey().startsWith("review-ask:")
                 || queue.listQueued(taskId).stream().anyMatch(input -> input.turnId().filter(turn.id()::equals).isPresent()
@@ -95,7 +97,6 @@ public class ReviewToolAssignment
         if (pendingDiscussion) {
             throw new ReviewConflictException("discussion: its question is still being saved; retry this tool call");
         }
-        ReviewRun findingsRun = runs.reversed().stream().filter(run -> !run.explanationOnly()).findFirst().orElse(latest);
         return new Binding(findingsRun, Optional.empty(), Optional.empty());
     }
 

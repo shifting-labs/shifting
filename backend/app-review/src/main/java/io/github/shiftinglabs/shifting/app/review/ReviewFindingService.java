@@ -62,16 +62,12 @@ public class ReviewFindingService
     }
 
     /**
-     * A private question on the summary or a finding: a turn when idle, a visible queue entry when busy. The key names the
+     * A private question on the whole review or a finding: a turn when idle, a visible queue entry when busy. The key names the
      * question, so a retry whose answer was lost returns it instead of asking again.
      */
-    public ReviewMessage ask(String reviewId, Optional<String> findingId, Optional<String> cardId, int targetRevision, String message, String idempotencyKey)
+    public ReviewMessage ask(String reviewId, Optional<String> findingId, int targetRevision, String message, String idempotencyKey)
     {
         requireNonNull(findingId, "findingId is null");
-        requireNonNull(cardId, "cardId is null");
-        if (findingId.isPresent() && cardId.isPresent()) {
-            throw new ReviewInvalidRequestException("A question must target either a finding or a summary card");
-        }
         String text = requireNonNull(message, "message is null").strip();
         if (text.isEmpty()) {
             throw new ReviewInvalidRequestException("message must not be blank");
@@ -84,15 +80,14 @@ public class ReviewFindingService
             Optional<ReviewMessage> asked = store.findMessage(messageId);
             if (asked.isPresent()) {
                 ReviewMessage existing = asked.orElseThrow();
-                if (!existing.reviewId().equals(reviewId) || !existing.findingId().equals(findingId) || !existing.cardId().equals(cardId) || !existing.body().equals(text)) {
+                if (!existing.reviewId().equals(reviewId) || !existing.findingId().equals(findingId) || !existing.body().equals(text)) {
                     throw new ReviewConflictException("The question key was reused for a different question");
                 }
                 return existing;
             }
             AgentReview review = requireOpen(store, reviewId);
-            ReviewRun run = cardId.map(id -> ReviewCards.requireRun(store, reviewId, id))
-                    .orElseGet(() -> latestFindingsRun(store.listRuns(reviewId)).orElseThrow(() -> new ReviewConflictException("The review has no findings run yet")));
-            String label;
+            ReviewRun run = latestFindingsRun(store.listRuns(reviewId)).orElseThrow(() -> new ReviewConflictException("The review has no findings run yet"));
+            String label = "summary";
             String reassessmentNote = "";
             if (findingId.isPresent()) {
                 ReviewFinding finding = requireFinding(review, findingId.orElseThrow());
@@ -105,16 +100,7 @@ public class ReviewFindingService
                             + "Check its claim against the current base and head before standing behind it.";
                 }
             }
-            else {
-                int revision = run.summary().map(summary -> summary.revision()).orElse(1);
-                if (revision != targetRevision) {
-                    throw new ReviewConflictException("The summary was revised to revision " + revision + "; reload before asking");
-                }
-                label = cardId.orElse("summary");
-            }
-            String prompt = ReviewPrompts.question(label, targetRevision, run, text)
-                    + reassessmentNote
-                    + cardId.map(id -> "\n\nSelected card:\n" + ReviewCards.content(run, id)).orElse("");
+            String prompt = ReviewPrompts.question(label, targetRevision, run, text) + reassessmentNote;
             TaskId taskId = TaskId.valueOf(review.taskId());
             AgentTask task = tasks.get(taskId);
             // A synchronous launch can resolve this discussion before start returns its turn ID.
@@ -122,7 +108,6 @@ public class ReviewFindingService
                     messageId,
                     reviewId,
                     findingId,
-                    cardId,
                     ReviewMessage.Author.USER,
                     text,
                     targetRevision,
@@ -161,7 +146,6 @@ public class ReviewFindingService
                 question.id(),
                 question.reviewId(),
                 question.findingId(),
-                question.cardId(),
                 question.author(),
                 question.body(),
                 question.targetRevision(),
@@ -211,7 +195,7 @@ public class ReviewFindingService
                 }
                 return reply;
             }
-            return store.insertMessage(new ReviewMessage(messageId, reviewId, Optional.of(finding.id()), Optional.empty(), ReviewMessage.Author.AGENT, text,
+            return store.insertMessage(new ReviewMessage(messageId, reviewId, Optional.of(finding.id()), ReviewMessage.Author.AGENT, text,
                     finding.revision(), finding.runId(), Optional.empty(), Optional.empty(), 0, Instant.now(clock), Optional.of(developerTaskId)));
         });
     }

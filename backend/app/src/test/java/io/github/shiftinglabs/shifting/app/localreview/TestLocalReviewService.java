@@ -484,9 +484,9 @@ class TestLocalReviewService
                 review("ended", OptionalInt.of(7), Optional.empty()).closed(Instant.EPOCH),
                 review("another-pull-request", OptionalInt.of(8), Optional.empty())));
         when(reviews.listFindings(anyString())).thenAnswer(call -> ImmutableList.of(finding("finding-" + call.getArgument(0), call.getArgument(0))));
-        ReviewMessage question = new ReviewMessage("question", "pull-request", Optional.of("finding-pull-request"), Optional.empty(), ReviewMessage.Author.USER,
+        ReviewMessage question = new ReviewMessage("question", "pull-request", Optional.of("finding-pull-request"), ReviewMessage.Author.USER,
                 "Is this real?", 1, "run", Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Optional.empty());
-        ReviewMessage summaryQuestion = new ReviewMessage("summary", "pull-request", Optional.empty(), Optional.empty(), ReviewMessage.Author.USER,
+        ReviewMessage summaryQuestion = new ReviewMessage("summary", "pull-request", Optional.empty(), ReviewMessage.Author.USER,
                 "What changed?", 1, "run", Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Optional.empty());
         when(reviews.listMessages("pull-request")).thenReturn(ImmutableList.of(question, summaryQuestion));
 
@@ -495,7 +495,7 @@ class TestLocalReviewService
         assertThat(service.findingsForAgent(taskId.toString())).extracting(value -> value.review().id()).containsExactly("own", "pull-request", "another-task");
         assertThat(service.findingsForAgent(taskId.toString()).get(1).messages()).containsExactly(question);
 
-        ReviewMessage saved = new ReviewMessage("reply", "another-task", Optional.of("finding-another-task"), Optional.empty(), ReviewMessage.Author.AGENT,
+        ReviewMessage saved = new ReviewMessage("reply", "another-task", Optional.of("finding-another-task"), ReviewMessage.Author.AGENT,
                 "Fixed in abc1234", 1, "run", Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Optional.of(taskId.toString()));
         when(reviewFindings.replyFromDeveloper(eq("another-task"), eq("finding-another-task"), eq(taskId.toString()), anyString(), eq("Fixed in abc1234"))).thenReturn(saved);
         assertThat(service.replyToFindingFromAgent(taskId.toString(), "finding-another-task", "  Fixed in abc1234  ", "key-1")).contains(saved);
@@ -526,13 +526,13 @@ class TestLocalReviewService
 
         // The card's reason is the agent's own reply, so resolving without one is refused; another task's reply is not its own.
         assertThatThrownBy(() -> service.resolveFindingFromAgent(taskId.toString(), "finding-own", true)).hasMessageContaining("Reply on the finding");
-        when(reviews.listMessages("own")).thenReturn(ImmutableList.of(new ReviewMessage("earlier", "own", Optional.of("finding-own"), Optional.empty(),
-                ReviewMessage.Author.AGENT, "Fixed", 1, "run", Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Optional.of(TaskId.random().toString()))));
+        when(reviews.listMessages("own")).thenReturn(ImmutableList.of(new ReviewMessage("earlier", "own", Optional.of("finding-own"), ReviewMessage.Author.AGENT, "Fixed", 1,
+                "run", Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Optional.of(TaskId.random().toString()))));
         assertThatThrownBy(() -> service.resolveFindingFromAgent(taskId.toString(), "finding-own", true)).hasMessageContaining("Reply on the finding");
         verify(reviewFindings, never()).resolveFromDeveloper(anyString(), anyString(), anyString(), eq(true));
 
-        when(reviews.listMessages("own")).thenReturn(ImmutableList.of(new ReviewMessage("reply", "own", Optional.of("finding-own"), Optional.empty(),
-                ReviewMessage.Author.AGENT, "Fixed in abc1234", 1, "run", Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Optional.of(taskId.toString()))));
+        when(reviews.listMessages("own")).thenReturn(ImmutableList.of(new ReviewMessage("reply", "own", Optional.of("finding-own"), ReviewMessage.Author.AGENT,
+                "Fixed in abc1234", 1, "run", Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Optional.of(taskId.toString()))));
         assertThat(service.resolveFindingFromAgent(taskId.toString(), "finding-own", true)).contains(resolved);
         assertThat(service.resolveFindingFromAgent(taskId.toString(), "finding-own", false)).contains(open);
 

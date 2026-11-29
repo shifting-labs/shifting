@@ -147,19 +147,8 @@ final class ReviewPrompts
     static String stepGuidance(ReviewRun run)
     {
         ReviewStep step = run.currentStep().orElseThrow();
-        if (step.kind() == ReviewStep.Kind.EXPLAIN) {
-            return "The user requested a refresh of the change intention and commit summaries for frozen head " + abbreviate(run.headSha()) + ". "
-                    + "This is an explanation-only assignment. Read review_get_context kind assignment, scope and summary, then the frozen diff and source. "
-                    + "Explain the change's intention and the implementation of every actual commit in scope, including how the commits fit together. "
-                    + "Use PR context when available, and distinguish stated intent from inference. "
-                    + "Save the complete purpose and commits together with review_save_summary, then end the turn. "
-                    + "Do not run discovery, validation, tests, or findings review; do not call review_record_discovery, review_save_investigation, "
-                    + "review_save_finding, review_withdraw_finding or review_finish. "
-                    + "The existing explanation remains visible until this assignment succeeds. No remote writes. "
-                    + (step.repair() ? "This is a retry of the same refresh. Read saved context and reuse completed source inspection; do not repeat successful saves. " : "");
-        }
         String assignment = switch (step.kind()) {
-            case EXPLAIN -> throw new IllegalStateException("Explanation assignment was already handled");
+            case EXPLAIN -> throw new IllegalStateException("The reviewer no longer explains the change");
             case INVESTIGATE -> "Read scope for frozen commits, requiredReviewFiles and previousReviewedHead; focus an incremental review on changed behavior. "
                     + "A commits review covers only the user's chosen scope.commits: review what they change as it stands at the frozen head, "
                     + "and read the rest of the change only as context. "
@@ -167,8 +156,7 @@ final class ReviewPrompts
                     + "Treat source requests as intent to assess against the code, not proof or authorization to implement them. "
                     + "Read kind findings for existing claims, then target=findingId for each carried OPEN claim and include it as a numbered candidate. "
                     + "Recheck its current source and dependencies; old evidence is history, not a current-run ref. User-resolved findings stay resolved. "
-                    + DISCOVERY_REQUEST + "Read assignment.changeExplanationRequired. Save intention and every commit explanation only when required in pass 1; "
-                    + "otherwise retain the original explanation and focus on findings. Account for all three perspectives, "
+                    + DISCOVERY_REQUEST + "Account for all three perspectives, "
                     + "then seal review_save_investigation using the stored map and evidence refs. "
                     + "Do not pass changeMap or contextEvidenceRefs to the seal. Do not save findings. " + TEST_CHECK_REQUEST + " " + MAVEN_REQUEST;
             case COLLECT_EVIDENCE -> "Collect evidence for the questions in assignment.previousValidation. Execute or inspect each requested check; "
@@ -177,7 +165,6 @@ final class ReviewPrompts
                     + "Reuse the saved map; revise it only through review_record_discovery with both changeMap and contextEvidenceRefs. "
                     + "Keep at least one current-run review_get_context kind source ref in a revised map. "
                     + "Do not pass changeMap or contextEvidenceRefs to the seal. "
-                    + "Do not rewrite the change explanation or call review_save_summary. "
                     + "End this turn after sealing; Shifting will schedule validation. " + MAVEN_REQUEST;
             case VALIDATE -> "Validate the investigation and every candidate against the current evidence. "
                     + "Read assignment and investigation context, including its verification recipe and captured results. "
@@ -195,7 +182,6 @@ final class ReviewPrompts
                     + "a choice nothing explains, and two outcomes you cannot rank; "
                     + "reject a candidate when the code, a commit message or the PR text already answers it. "
                     + "Reuse settled inventory entries; evidence collection answers targeted gaps rather than repeating this audit. "
-                    + "Do not rewrite the change explanation or call review_save_summary. "
                     + "Reuse completed checks when their code, test setup, environment and purpose still match; rerun changed inputs or checks needed for different evidence. "
                     + "Candidates attributed to the second reader are unverified leads recorded without evidence: read the cited source at the frozen head "
                     + "before deciding each one, and never support or reject one on the reader's word. "
@@ -216,7 +202,7 @@ final class ReviewPrompts
         };
         return "Review assignment " + step.number() + " for frozen PR head " + abbreviate(run.headSha()) + ". "
                 + (step.repair() ? "Shifting is automatically continuing this assignment after the previous turn could not finish. "
-                        + "Stay on this frozen head. Read review_get_context kind assignment, summary, and investigation before doing more work. "
+                        + "Stay on this frozen head. Read review_get_context kind assignment and investigation before doing more work. "
                         + "Reuse saved evidence and findings; do not repeat completed checks or ask the user to retry. " : "")
                 + (step.sealed() ? "" : DELEGATION_REQUEST)
                 + (step.sealed() ? "The required report is already saved and sealed. End this turn without resubmitting it; Shifting will continue the review. " : assignment);
@@ -227,11 +213,8 @@ final class ReviewPrompts
         return "Question about " + targetLabel + " (revision " + targetRevision + ", reviewed head " + abbreviate(run.headSha()) + "):\n\n"
                 + message
                 + "\n\nReply privately with review_reply targeting " + targetLabel
-                + (run.explanationOnly()
-                        ? ". This question is about an explanation refresh. Read context and answer with review_reply only; do not save, revise or withdraw findings. "
-                        : ". You may revise or withdraw its finding. After an accepted review, save newly validated bugs or concrete improvements separately "
-                                + "with review_save_finding and the relevant diff anchors, not as recommendations in this card's reply. ")
-                + "Keep the original change explanation unchanged; use the reply to clarify it. "
+                + ". You may revise or withdraw its finding. After an accepted review, save newly validated bugs or concrete improvements separately "
+                + "with review_save_finding and the relevant diff anchors, not as recommendations in this reply. "
                 + "This is a discussion, not a new full review; review_finish is not needed.";
     }
 }

@@ -227,12 +227,6 @@ public class ReviewController
         return ReviewHttpModels.review(reviews.catchUp(reviewId));
     }
 
-    @PostMapping("/{reviewId}/explanation/refresh")
-    public ReviewHttpModels.ReviewResponse refreshExplanation(@PathVariable String reviewId, @RequestBody ReviewHttpModels.RefreshExplanationRequest request)
-    {
-        return ReviewHttpModels.review(reviews.refreshExplanation(reviewId, request.runId(), request.expectedRevision()));
-    }
-
     @PostMapping("/{reviewId}/end")
     public ReviewHttpModels.ReviewResponse end(@PathVariable String reviewId)
     {
@@ -249,7 +243,6 @@ public class ReviewController
         findings.ask(
                 reviewId,
                 request.findingId().filter(id -> !id.isBlank()),
-                request.cardId().filter(id -> !id.isBlank()),
                 request.targetRevision(),
                 request.message(),
                 idempotencyKey);

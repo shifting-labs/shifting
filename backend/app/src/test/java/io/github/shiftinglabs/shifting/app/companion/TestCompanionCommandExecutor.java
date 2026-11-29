@@ -694,9 +694,9 @@ class TestCompanionCommandExecutor
         CompanionRequest.Result result = executor(test).execute(ask, test.rows.get(ID)).result();
         assertThat(result.kind()).isEqualTo("review");
         assertThat(result.id()).isEqualTo("review");
-        verify(reviewFindings).ask("review", Optional.of("finding"), Optional.empty(), 3, "Would this break the import?", "companion:" + ID);
+        verify(reviewFindings).ask("review", Optional.of("finding"), 3, "Would this break the import?", "companion:" + ID);
         // A question the review can no longer take is refused, never left uncertain.
-        when(reviewFindings.ask(anyString(), any(), any(), anyInt(), anyString(), anyString())).thenThrow(new ReviewConflictException("The finding changed"));
+        when(reviewFindings.ask(anyString(), any(), anyInt(), anyString(), anyString())).thenThrow(new ReviewConflictException("The finding changed"));
         assertThatThrownBy(() -> executor(test).execute(ask, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage("The finding changed");
 
         Request dismiss = request(new FindingAction(target, "review", "finding", "dismiss", 3, 5, Optional.empty()));

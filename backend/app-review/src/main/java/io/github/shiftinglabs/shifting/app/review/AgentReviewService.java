@@ -530,7 +530,6 @@ public class AgentReviewService
             AgentReview review = requireOpen(reviewId);
             requireNoLocalRun(tasks.get(TaskId.valueOf(review.taskId())));
             Optional<ReviewRun> active = latestRun(reviewId).filter(ReviewRun::active);
-            boolean explaining = active.filter(ReviewRun::explanationOnly).isPresent();
             if (active.isPresent()) {
                 review = settle(review, active.orElseThrow(), tasks.get(TaskId.valueOf(review.taskId())));
             }
@@ -538,9 +537,6 @@ public class AgentReviewService
             Optional<ReviewRun> resumed = latestRun(reviewId).filter(ReviewRun::active);
             if (resumed.isPresent()) {
                 review = settle(review, resumed.orElseThrow(), tasks.get(TaskId.valueOf(review.taskId())));
-            }
-            if (explaining) {
-                return projection(reviewId);
             }
             Optional<ReviewRun> latest = latestFindingsRun(store.listRuns(reviewId));
             boolean retry = latest.map(run -> run.state() != ReviewRun.State.ACCEPTED && !run.active()).orElse(true);
@@ -632,65 +628,6 @@ public class AgentReviewService
             worktreeSync.clearFailure(reviewId);
             return projection(reviewId);
         });
-    }
-
-    /** Regenerates only the displayed change explanation at the latest committed head. */
-    public AgentReviewProjection refreshExplanation(String reviewId, String runId, int expectedRevision)
-    {
-        checkArgument(runId != null && !runId.isBlank(), "runId must not be blank");
-        checkArgument(expectedRevision > 0, "expectedRevision must be positive");
-        AgentReview review = withLock(locks.lock(reviewId), () -> requireExplanationRefresh(reviewId, runId, expectedRevision));
-        WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(review.workspaceId());
-        OptionalInt number = review.number();
-        Snapshot snapshot;
-        if (review.replay().isPresent()) {
-            snapshot = ReviewSnapshots.frozen(store.listRuns(reviewId).getFirst());
-        }
-        else if (review.sourceTaskId().isPresent()) {
-            AgentTask source = sourceTask(review);
-            number = number.isPresent() ? number : sourcePullRequest(source, review.repo());
-            snapshot = localSnapshot(source, workspace, number);
-        }
-        else {
-            refresh.refreshAllDetail(pullRequests.prepareRead(review.workspaceId(), review.repo(), number.orElseThrow()));
-            snapshot = snapshots.pullRequest(workspace, review.repo(), number.orElseThrow());
-        }
-        OptionalInt refreshedNumber = number;
-        return withLock(locks.lock(reviewId), () -> {
-            AgentReview current = requireExplanationRefresh(reviewId, runId, expectedRevision);
-            if (!current.observedHeadSha().equals(review.observedHeadSha()) && !current.observedHeadSha().equals(Optional.of(snapshot.headSha()))) {
-                throw new ReviewConflictException("The change moved while refreshing its explanation; reload and try again");
-            }
-            AgentTask task = tasks.get(TaskId.valueOf(current.taskId()));
-            turns.synchronizeWorktree(task.id(), task.version(),
-                    claimed -> worktreeSync.moveWorktree(claimed, current.worktreeHeadSha().or(() -> latestRun(reviewId).map(ReviewRun::headSha)), snapshot.headSha(), workspace));
-            Instant now = Instant.now(clock);
-            AgentReview synchronizedReview = requireOpen(reviewId).withObservedHead(snapshot.headSha(), now).withWorktreeHead(snapshot.headSha(), now)
-                    .withFollowUpPaused(false, now);
-            if (synchronizedReview.number().isEmpty() && refreshedNumber.isPresent()) {
-                synchronizedReview = synchronizedReview.withPullRequest(refreshedNumber.getAsInt(), snapshot.pullRequestId(), now);
-            }
-            store.updateReview(synchronizedReview);
-            worktreeSync.clearFailure(reviewId);
-            ReviewRun run = insertRun(current, snapshot, store.listRuns(reviewId).size() + 1, ReviewRun.Scope.FULL, Optional.empty(), ReviewStep.explanation());
-            startFollowup(run, tasks.get(task.id()));
-            return projection(reviewId);
-        });
-    }
-
-    private AgentReview requireExplanationRefresh(String reviewId, String runId, int expectedRevision)
-    {
-        AgentReview review = requireOpen(reviewId);
-        List<ReviewRun> runs = store.listRuns(reviewId);
-        ReviewRun explanation = ReviewCards.explanationRun(runs).orElseThrow(() -> new ReviewConflictException("The initial change explanation is not ready"));
-        if (!explanation.id().equals(runId) || explanation.summary().orElseThrow().revision() != expectedRevision) {
-            throw new ReviewConflictException("The change explanation was revised; reload before refreshing it");
-        }
-        LocalRunService.requireIdle(turns, runs, review, tasks.get(TaskId.valueOf(review.taskId())));
-        if (runs.stream().anyMatch(ReviewRun::active)) {
-            throw new ReviewConflictException("Finish or stop the current review before refreshing its explanation");
-        }
-        return review;
     }
 
     /** Completes the task, closes the review durably, then requests clean worktree cleanup. */
@@ -937,6 +874,12 @@ public class AgentReviewService
     /** Applies only the current assignment's accepted turn after its runtime has stopped. */
     private AgentReview settle(AgentReview review, ReviewRun run, AgentTask task)
     {
+        // A released version could leave a run that only explained the change still running. Nothing continues it, and left active it
+        // would start a turn and block every later run; the review itself is not paused by it.
+        if (run.explanationOnly()) {
+            store.updateRun(run.ended(ReviewRun.State.INCOMPLETE, Optional.of("The reviewer no longer explains the change; the pull request's brief does"), Instant.now(clock)));
+            return review;
+        }
         if (run.currentStep().isEmpty()) {
             return incomplete(review, run, "The review has no current assignment; start a new review run");
         }
@@ -1002,10 +945,6 @@ public class AgentReviewService
                 yield review;
             }
             case ACCEPT -> {
-                if (run.explanationOnly()) {
-                    store.updateRun(run.ended(ReviewRun.State.ACCEPTED, Optional.empty(), now));
-                    yield review;
-                }
                 AgentReview advanced = review.withLatestCompletedRun(run.id(), now);
                 ReviewRun completed = run.withCoverage(step.validation().orElseThrow().coverage(), now);
                 store.acceptRun(advanced, completed.ended(ReviewRun.State.ACCEPTED, Optional.empty(), now));
@@ -1014,9 +953,7 @@ public class AgentReviewService
             case INCOMPLETE_COVERAGE -> incomplete(review, run, step.validation().filter(ReviewValidation::needsEvidence).isPresent()
                     ? "The evidence follow-up limit was exhausted; candidates remain unresolved"
                     : "The review has unresolved candidates or incomplete coverage");
-            case INCOMPLETE_REPORT -> incomplete(review, run, run.explanationOnly()
-                    ? "The agent stopped before saving a complete change explanation"
-                    : "The agent stopped before saving a complete review report");
+            case INCOMPLETE_REPORT -> incomplete(review, run, "The agent stopped before saving a complete review report");
         };
     }
 
@@ -1049,9 +986,6 @@ public class AgentReviewService
     private CompletionAction completionAction(ReviewRun run)
     {
         ReviewStep step = run.currentStep().orElseThrow();
-        if (run.explanationOnly()) {
-            return run.hasCompleteSummary() ? ACCEPT : step.repair() ? INCOMPLETE_REPORT : REPAIR;
-        }
         if (step.validation().isPresent()) {
             ReviewValidation validation = step.validation().orElseThrow();
             if (!currentValidation(run, validation)) {
@@ -1069,7 +1003,7 @@ public class AgentReviewService
         if (run.coverage().filter(coverage -> !coverage.complete() || !coverage.omissions().isEmpty()).isPresent()) {
             return INCOMPLETE_COVERAGE;
         }
-        if (step.investigation().isPresent() && ReviewCards.hasExplanation(store, run)) {
+        if (step.investigation().isPresent()) {
             return VALIDATE;
         }
         return step.repair() ? INCOMPLETE_REPORT : REPAIR;
@@ -1079,8 +1013,7 @@ public class AgentReviewService
     {
         ReviewStep step = run.currentStep().orElseThrow();
         // A stale sealed report needs a new identity: replaying its old operation key would restore the stale result.
-        boolean stale = step.validation().filter(report -> !currentValidation(run, report)).isPresent()
-                || (step.investigation().isPresent() && !ReviewCards.hasExplanation(store, run));
+        boolean stale = step.validation().filter(report -> !currentValidation(run, report)).isPresent();
         ReviewRun repairing = stale ? run.withStep(step.next(step.kind()).forRepair(), Instant.now(clock)) : run.replaceCurrentStep(step.forRepair(), Instant.now(clock));
         startFollowup(store.updateRun(repairing.withCompletionRepairUsed(Instant.now(clock))), task);
     }
@@ -1089,7 +1022,7 @@ public class AgentReviewService
     private boolean currentValidation(ReviewRun run, ReviewValidation validation)
     {
         Optional<ReviewStep> investigation = run.latestSealedInvestigation();
-        if (!ReviewCards.hasExplanation(store, run) || investigation.isEmpty() || investigation.orElseThrow().number() != validation.investigationStep()) {
+        if (investigation.isEmpty() || investigation.orElseThrow().number() != validation.investigationStep()) {
             return false;
         }
         ReviewInvestigation report = investigation.orElseThrow().investigation().orElseThrow();
@@ -1321,7 +1254,7 @@ public class AgentReviewService
         ReviewRun run = new ReviewRun(
                 UUID.randomUUID().toString(), review.id(), ordinal, ReviewRun.Scope.FULL, snapshot.baseRef(), snapshot.baseSha(), snapshot.mergeBaseSha(),
                 snapshot.headSha(), snapshot.worktreeTreeSha(),
-                Optional.of(reviewed.headSha()), snapshot.commits(), snapshot.diff(), ImmutableList.of(), ReviewRun.State.RUNNING, Optional.empty(), reviewed.coverage(),
+                Optional.of(reviewed.headSha()), snapshot.commits(), snapshot.diff(), ImmutableList.of(), ReviewRun.State.RUNNING, reviewed.coverage(),
                 reviewed.investigation(), reviewed.steps(), false, ImmutableMap.of(), reviewed.evidence(), ImmutableList.of(), Optional.empty(), 0, now, now, Optional.empty());
         // One transaction: a run left RUNNING with the copied, already sealed steps would start a turn for nothing.
         store.carryRun(review.withLatestCompletedRun(run.id(), now), run.ended(ReviewRun.State.ACCEPTED, Optional.of("The change and its commit messages are identical to "
@@ -1379,7 +1312,7 @@ public class AgentReviewService
         return store.insertRun(new ReviewRun(
                 UUID.randomUUID().toString(), review.id(), ordinal, scope, snapshot.baseRef(), snapshot.baseSha(), snapshot.mergeBaseSha(),
                 snapshot.headSha(), snapshot.worktreeTreeSha(), priorHead,
-                snapshot.commits(), snapshot.diff(), ImmutableList.of(), ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(), Optional.empty(),
+                snapshot.commits(), snapshot.diff(), ImmutableList.of(), ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(),
                 ImmutableList.of(step), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, now, now, Optional.empty()));
     }
 

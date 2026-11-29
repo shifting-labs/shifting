@@ -40,11 +40,6 @@ public record ReviewStep(int number, Kind kind, boolean repair, Optional<ReviewI
         return new ReviewStep(1, INVESTIGATE, false, Optional.empty(), Optional.empty());
     }
 
-    public static ReviewStep explanation()
-    {
-        return new ReviewStep(1, EXPLAIN, false, Optional.empty(), Optional.empty());
-    }
-
     public ReviewStep next(Kind nextKind)
     {
         return new ReviewStep(number + 1, nextKind, false, Optional.empty(), Optional.empty());

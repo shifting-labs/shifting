@@ -58,7 +58,6 @@ import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
-import io.github.shiftinglabs.shifting.core.review.ReviewSummary;
 import io.github.shiftinglabs.shifting.core.store.AssistantFollowStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
 import org.junit.jupiter.api.BeforeEach;
@@ -547,7 +546,7 @@ class TestAssistantFollowing
 
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
         verify(textOnly).answer(any(), any(), any(), prompt.capture(), any(), any(), any());
-        assertThat(prompt.getValue()).contains("Avoid duplicate rows", "The join now groups by key", "F-1 [OPEN; P1]", "Rows can be lost", "RESOLVED")
+        assertThat(prompt.getValue()).contains("Accepted private review at head-a", "F-1 [OPEN; P1]", "Rows can be lost", "RESOLVED")
                 .doesNotContain("Outdated finding");
         verify(logs, never()).readHistory(any(), any(), any());
         verify(setup, never()).requireUsableDevelopmentAgent();
@@ -831,8 +830,6 @@ class TestAssistantFollowing
         when(run.scope()).thenReturn(ReviewRun.Scope.INCREMENTAL);
         when(run.state()).thenReturn(ReviewRun.State.ACCEPTED);
         when(run.turnIds()).thenReturn(ImmutableList.of(TURN.toString()));
-        when(run.summary()).thenReturn(Optional.of(new ReviewSummary(1, "Avoid duplicate rows", ImmutableList.of(), "The join now groups by key",
-                Optional.of("Focused tests passed"), ImmutableList.of("finding-1"))));
         when(reviews.listRuns("review-1")).thenReturn(ImmutableList.of(run));
         when(reviews.findRun("review-run-1")).thenReturn(Optional.of(run));
         ReviewFinding finding = mock(ReviewFinding.class, withSettings().mockMaker(INLINE));

@@ -53,7 +53,6 @@ public record ReviewRun(
         List<DiffFile> diff,
         List<String> turnIds,
         State state,
-        Optional<ReviewSummary> summary,
         Optional<ReviewCoverage> coverage,
         Optional<ReviewInvestigation> investigation,
         List<ReviewStep> steps,
@@ -83,7 +82,6 @@ public record ReviewRun(
         diff = ImmutableList.copyOf(diff);
         turnIds = ImmutableList.copyOf(turnIds);
         requireNonNull(state, "state is null");
-        requireNonNull(summary, "summary is null");
         requireNonNull(coverage, "coverage is null");
         requireNonNull(investigation, "investigation is null");
         steps = ImmutableList.copyOf(steps);
@@ -113,6 +111,7 @@ public record ReviewRun(
         return !state.terminal();
     }
 
+    /** A run a released version saved that only explained the change. Nothing starts one; readers of findings skip it. */
     public boolean explanationOnly()
     {
         return !steps.isEmpty() && steps.getFirst().kind() == ReviewStep.Kind.EXPLAIN;
@@ -127,11 +126,6 @@ public record ReviewRun(
     {
         List<String> nextTurnIds = ImmutableList.<String>builder().addAll(turnIds).add(turnId).build();
         return toBuilder().turnIds(nextTurnIds).updatedAt(now).build();
-    }
-
-    public ReviewRun withSummary(ReviewSummary updatedSummary, Instant now)
-    {
-        return toBuilder().summary(Optional.of(updatedSummary)).updatedAt(now).build();
     }
 
     public ReviewRun withCoverage(ReviewCoverage updatedCoverage, Instant now)
@@ -167,13 +161,6 @@ public record ReviewRun(
         checkArgument(!steps.isEmpty() && step.number() == steps.size(), "only the current step can be replaced");
         List<ReviewStep> next = ImmutableList.<ReviewStep>builder().addAll(steps.subList(0, steps.size() - 1)).add(step).build();
         return toBuilder().steps(next).updatedAt(now).build();
-    }
-
-    public boolean hasCompleteSummary()
-    {
-        return summary.filter(value -> value.commits().size() == commits.size()
-                && value.commits().stream().map(ReviewSummary.CommitExplanation::sha).distinct().count() == commits.size()
-                && value.commits().stream().allMatch(explanation -> commits.stream().anyMatch(commit -> commit.sha().equals(explanation.sha())))).isPresent();
     }
 
     public ReviewRun withOperation(String key, ReviewOperation operation, Instant now)

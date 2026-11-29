@@ -102,7 +102,6 @@ import io.github.shiftinglabs.shifting.core.review.ReviewNotFoundException;
 import io.github.shiftinglabs.shifting.core.review.ReviewPerspectiveAssessment;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
-import io.github.shiftinglabs.shifting.core.review.ReviewSummary;
 import io.github.shiftinglabs.shifting.core.review.ReviewValidation;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestTaskStore;
@@ -1130,7 +1129,7 @@ class TestAgentReviewService
         assertThatThrownBy(() -> fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty())).hasMessageContaining("Initial attachment failed");
         String reviewId = fixture.store.findOpenReview(WORKSPACE, REPO, NUMBER).orElseThrow().id();
         ReviewRun unlinked = fixture.store.listRuns(reviewId).getLast();
-        fixture.store.updateRun(sealInvestigation(unlinked.withSummary(summary(), NOW).withInvestigation(investigation(), NOW)));
+        fixture.store.updateRun(sealInvestigation(unlinked.withInvestigation(investigation(), NOW)));
         AgentTurn completed = settledTurn(TURN_ONE, TurnState.COMPLETED, Optional.empty());
         when(fixture.turns.findTurnByIdempotencyKey(TASK_ID, "review-step:" + unlinked.id() + ":1")).thenReturn(Optional.of(completed));
         when(fixture.turns.get(TURN_ONE)).thenReturn(completed);
@@ -1199,7 +1198,7 @@ class TestAgentReviewService
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         String runId = fixture.store.listRuns(reviewId).getLast().id();
 
-        ReviewMessage message = fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 1, "  Why is the parser reset here?  ", "ask-864");
+        ReviewMessage message = fixture.findings.ask(reviewId, Optional.empty(), 1, "  Why is the parser reset here?  ", "ask-864");
 
         assertThat(message.body()).isEqualTo("Why is the parser reset here?");
         assertThat(message.author()).isEqualTo(ReviewMessage.Author.USER);
@@ -1220,16 +1219,14 @@ class TestAgentReviewService
     }
 
     @Test
-    void cardQuestionKeepsItsRunAndSelectedContent()
+    void wholeReviewQuestionBelongsToTheLatestFindingsRun()
     {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         ReviewRun original = fixture.store.listRuns(reviewId).getLast();
-        fixture.store.updateRun(original.withSummary(summary(), NOW));
         fixture.store.insertRun(new ReviewRun("newer-run", reviewId, 2, original.scope(), original.baseRef(), original.baseSha(),
                 original.mergeBaseSha(), NEW_HEAD, Optional.empty(),
-                Optional.of(HEAD), original.commits(), original.diff(), ImmutableList.of(), original.state(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(HEAD), original.commits(), original.diff(), ImmutableList.of(), original.state(), Optional.empty(), Optional.empty(),
                 original.steps(), false, original.operations(), original.evidence(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.empty()));
-        String cardId = original.id() + ":purpose";
         AgentTurnStore turnStore = mock(AgentTurnStore.class);
         ReviewToolAssignment assignments = new ReviewToolAssignment(turnStore, fixture.queueStore, fixture.store);
         doAnswer(invocation -> {
@@ -1241,21 +1238,18 @@ class TestAgentReviewService
             AgentTurn accepted = AgentTurn.accepted(TURN_TWO, TASK_ID, command.idempotencyKey(), SETTINGS, NOW);
             when(turnStore.findActive(TASK_ID)).thenReturn(Optional.of(accepted));
             ReviewToolAssignment.Binding binding = assignments.resolve(reviewId, Optional.of(TURN_TWO));
-            assertThat(binding.run().id()).isEqualTo(original.id());
+            assertThat(binding.run().id()).isEqualTo("newer-run");
             assertThat(binding.discussion()).contains(saved);
             fixture.acceptedTurns.put(command.idempotencyKey(), accepted);
             return accepted;
         }).when(fixture.turns).start(any(StartAgentTurnCommand.class));
-        ReviewMessage message = fixture.findings.ask(reviewId, Optional.empty(), Optional.of(cardId), 1, "Why this approach?", "ask-912");
-        assertThat(message.cardId()).contains(cardId);
-        assertThat(message.runId()).isEqualTo(original.id());
+        // The whole review has no revisions, so the number the caller saw is not checked.
+        ReviewMessage message = fixture.findings.ask(reviewId, Optional.empty(), 3, "Why this approach?", "ask-912");
+        assertThat(message.findingId()).isEmpty();
+        assertThat(message.runId()).isEqualTo("newer-run");
         ArgumentCaptor<StartAgentTurnCommand> started = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
         verify(fixture.turns, times(2)).start(started.capture());
-        assertThat(started.getValue().message()).contains("review_reply targeting " + cardId, "Selected card:\nFix the parser reset");
-        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.empty(), Optional.of(original.id() + ":commit:unknown"), 1, "Explain", "ask-918"))
-                .hasMessageContaining("unknown commit");
-        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.empty(), Optional.of("another-run:purpose"), 1, "Explain", "ask-920"))
-                .hasMessageContaining("does not belong");
+        assertThat(started.getValue().message()).contains("review_reply targeting summary").doesNotContain("Selected card");
     }
 
     @ParameterizedTest
@@ -1294,7 +1288,7 @@ class TestAgentReviewService
                 return AgentTurn.accepted(TURN_TWO, TASK_ID, command.idempotencyKey(), SETTINGS, NOW);
             });
         }
-        fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Check the upstream behavior", "ask-961");
+        fixture.findings.ask(reviewId, Optional.empty(), 1, "Check the upstream behavior", "ask-961");
     }
 
     @Test
@@ -1311,7 +1305,7 @@ class TestAgentReviewService
             return queuedInput();
         });
 
-        ReviewMessage message = fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Does this handle an empty patch?", "ask-979");
+        ReviewMessage message = fixture.findings.ask(reviewId, Optional.empty(), 1, "Does this handle an empty patch?", "ask-979");
 
         assertThat(message.queuedInputId()).contains(QUEUED_INPUT.toString());
         assertThat(message.turnId()).isEmpty();
@@ -1329,9 +1323,6 @@ class TestAgentReviewService
     void questionNothingAcceptedIsRemovedWhenAdmissionFails(boolean queued)
     {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
-        ReviewRun run = fixture.store.listRuns(reviewId).getLast();
-        fixture.store.updateRun(run.withSummary(summary(), NOW));
-        String cardId = run.id() + ":purpose";
         AgentConflictException failure = new AgentConflictException("Admission failed");
         if (queued) {
             when(fixture.tasks.get(TASK_ID)).thenReturn(busyTask());
@@ -1341,7 +1332,7 @@ class TestAgentReviewService
             doThrow(failure).when(fixture.turns).start(any(StartAgentTurnCommand.class));
         }
 
-        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.empty(), Optional.of(cardId), 1, "Explain the parser reset", "ask-1010"))
+        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.empty(), 1, "Explain the parser reset", "ask-1010"))
                 .isSameAs(failure);
 
         // No answer can come, so the question does not stay looking sent; the caller shows the error and keeps the text to ask again.
@@ -1377,7 +1368,7 @@ class TestAgentReviewService
             }).when(fixture.turns).start(any(StartAgentTurnCommand.class));
         }
 
-        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Explain the parser reset", "ask-1047"))
+        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.empty(), 1, "Explain the parser reset", "ask-1047"))
                 .isSameAs(failure);
 
         ReviewMessage saved = fixture.store.listMessages(reviewId).getFirst();
@@ -1394,7 +1385,7 @@ class TestAgentReviewService
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         when(fixture.tasks.get(TASK_ID)).thenReturn(busyTask());
         when(fixture.turns.enqueue(any(QueueAgentInputCommand.class))).thenReturn(queuedInput());
-        ReviewMessage message = fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Explain this limitation", "ask-1065");
+        ReviewMessage message = fixture.findings.ask(reviewId, Optional.empty(), 1, "Explain this limitation", "ask-1065");
         QueuedAgentInput queued = queuedInput();
         when(fixture.queueStore.find(QUEUED_INPUT)).thenReturn(Optional.of(queued));
         AgentReviewProjection.MessageView waiting = fixture.service.get(reviewId).messages().getFirst();
@@ -1435,12 +1426,9 @@ class TestAgentReviewService
                 original.revised("Reset the parser again", "Body", Optional.empty(), Optional.of("major"), original.anchor(), ImmutableList.of(), HEAD, NOW));
 
         assertThat(revised.revision()).isEqualTo(2);
-        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.of(revised.id()), Optional.empty(), 1, "Still true?", "ask-1107"))
+        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.of(revised.id()), 1, "Still true?", "ask-1107"))
                 .isInstanceOf(ReviewConflictException.class)
                 .hasMessageContaining("revised to revision 2");
-        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 4, "Still true?", "ask-1110"))
-                .isInstanceOf(ReviewConflictException.class)
-                .hasMessageContaining("The summary was revised to revision 1");
 
         assertThat(fixture.store.listMessages(reviewId)).isEmpty();
         verify(fixture.turns, times(1)).start(any(StartAgentTurnCommand.class));
@@ -1458,8 +1446,8 @@ class TestAgentReviewService
             when(fixture.turns.enqueue(any(QueueAgentInputCommand.class))).thenReturn(queuedInput());
         }
 
-        ReviewMessage first = fixture.findings.ask(reviewId, Optional.of(withdrawn.id()), Optional.empty(), withdrawn.revision(), "Why was this withdrawn?", "ask-1131");
-        ReviewMessage second = fixture.findings.ask(reviewId, Optional.of(withdrawn.id()), Optional.empty(), withdrawn.revision(), "Which check confirmed the fix?", "ask-1132");
+        ReviewMessage first = fixture.findings.ask(reviewId, Optional.of(withdrawn.id()), withdrawn.revision(), "Why was this withdrawn?", "ask-1131");
+        ReviewMessage second = fixture.findings.ask(reviewId, Optional.of(withdrawn.id()), withdrawn.revision(), "Which check confirmed the fix?", "ask-1132");
 
         assertThat(fixture.store.listMessages(reviewId)).containsExactly(first, second);
         assertThat(second.findingId()).contains(withdrawn.id());
@@ -1472,7 +1460,7 @@ class TestAgentReviewService
         verify(fixture.turns, times(queued ? 2 : 0)).enqueue(any(QueueAgentInputCommand.class));
 
         fixture.store.updateReview(fixture.store.findReview(reviewId).orElseThrow().closed(NOW));
-        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.of(withdrawn.id()), Optional.empty(), withdrawn.revision(), "One more question", "ask-1145"))
+        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.of(withdrawn.id()), withdrawn.revision(), "One more question", "ask-1145"))
                 .isInstanceOf(ReviewConflictException.class)
                 .hasMessageContaining("The review has ended");
         assertThat(fixture.store.listMessages(reviewId)).containsExactly(first, second);
@@ -1615,7 +1603,7 @@ class TestAgentReviewService
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void reconcileAcceptsACompletedRunWithASummaryAndCoverage(boolean paused)
+    void reconcileAcceptsACompletedRunWithCoverage(boolean paused)
     {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         ReviewRun run = fixture.store.listRuns(reviewId).getLast();
@@ -1638,7 +1626,7 @@ class TestAgentReviewService
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void laterReviewsRetainTheFirstExplanationAndAdvanceTheirOwnCoverageBaseline(boolean firstReviewAccepted)
+    void laterReviewsAdvanceTheirOwnCoverageBaseline(boolean firstReviewAccepted)
     {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         ReviewRun initial = fixture.store.listRuns(reviewId).getLast();
@@ -1647,11 +1635,10 @@ class TestAgentReviewService
             fixture.service.reconcile(reviewId);
         }
         else {
-            fixture.store.updateRun(initial.withSummary(summary(), NOW).ended(ReviewRun.State.FAILED, Optional.of("Investigation interrupted"), NOW));
+            fixture.store.updateRun(initial.ended(ReviewRun.State.FAILED, Optional.of("Investigation interrupted"), NOW));
             when(fixture.turns.get(TURN_ONE)).thenReturn(settledTurn(TURN_ONE, TurnState.FAILED, Optional.of("Investigation interrupted")));
         }
-        ReviewRun explanationOwner = fixture.store.findRun(initial.id()).orElseThrow();
-        ReviewSummary explanation = explanationOwner.summary().orElseThrow();
+        ReviewRun first = fixture.store.findRun(initial.id()).orElseThrow();
 
         pushHead(fixture, NEW_HEAD);
         when(fixture.git.run(REPOSITORY, "merge-base", "--is-ancestor", HEAD, NEW_HEAD)).thenReturn(ok(""));
@@ -1659,7 +1646,6 @@ class TestAgentReviewService
         fixture.service.update(reviewId);
         ReviewRun second = fixture.store.listRuns(reviewId).getLast();
         assertThat(second.scope()).isEqualTo(firstReviewAccepted ? ReviewRun.Scope.INCREMENTAL : ReviewRun.Scope.FULL);
-        assertThat(second.summary()).isEmpty();
         assertThat(second.investigation()).isEmpty();
         assertThat(second.commits()).extracting(ReviewCommit::sha).containsExactly(NEW_HEAD);
 
@@ -1671,18 +1657,15 @@ class TestAgentReviewService
         fixture.service.reconcile(reviewId);
         ReviewRun validating = fixture.store.findRun(second.id()).orElseThrow();
         assertThat(validating.currentStep().map(ReviewStep::kind)).contains(ReviewStep.Kind.VALIDATE);
-        assertThat(validating.summary()).isEmpty();
         assertThat(validating.investigation()).contains(investigation);
 
         completeCleanReview(fixture, validating);
         fixture.service.reconcile(reviewId);
         ReviewRun accepted = fixture.store.findRun(second.id()).orElseThrow();
         assertThat(accepted.state()).isEqualTo(ReviewRun.State.ACCEPTED);
-        assertThat(accepted.summary()).isEmpty();
         assertThat(accepted.investigation()).contains(investigation);
         assertThat(fixture.store.findReview(reviewId).orElseThrow().latestCompletedRunId()).contains(second.id());
-        assertThat(fixture.store.findRun(initial.id())).contains(explanationOwner);
-        assertThat(explanation.commits()).extracting(ReviewSummary.CommitExplanation::sha).containsExactly(HEAD);
+        assertThat(fixture.store.findRun(initial.id())).contains(first);
 
         String thirdHead = "c".repeat(40);
         pushHead(fixture, thirdHead);
@@ -1694,223 +1677,43 @@ class TestAgentReviewService
         assertThat(third.scope()).isEqualTo(ReviewRun.Scope.INCREMENTAL);
         assertThat(third.priorHeadSha()).contains(NEW_HEAD);
         assertThat(third.headSha()).isEqualTo(thirdHead);
-        assertThat(third.summary()).isEmpty();
         assertThat(third.investigation()).isEmpty();
-        assertThat(fixture.store.findRun(initial.id())).contains(explanationOwner);
-        assertThat(fixture.store.findRun(second.id()).orElseThrow().summary()).isEmpty();
+        assertThat(fixture.store.findRun(initial.id())).contains(first);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void explicitExplanationRefreshUsesTheNewHeadWithoutReviewingItsFindings(boolean gitLab)
+    @Test
+    void aStoredRunThatOnlyExplainedTheChangeIsEndedWithoutPausingTheReviewOrStartingATurn()
     {
-        Fixture fixture = new Fixture(gitLab);
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         ReviewRun initial = fixture.store.listRuns(reviewId).getLast();
         completeCleanReview(fixture, beginValidation(fixture, initial));
         fixture.service.reconcile(reviewId);
-        ReviewRun original = fixture.store.findRun(initial.id()).orElseThrow();
-        ReviewFinding finding = fixture.store.insertFinding(finding("finding-1", reviewId, original.id(), 1, ReviewFinding.State.OPEN));
+        // As a released version could leave it: still running, its turn never settled.
+        fixture.store.insertRun(new ReviewRun("explaining", reviewId, 2, ReviewRun.Scope.FULL, initial.baseRef(), initial.baseSha(), initial.mergeBaseSha(), HEAD,
+                Optional.empty(), Optional.empty(), initial.commits(), initial.diff(), ImmutableList.of(), ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(),
+                ImmutableList.of(new ReviewStep(1, ReviewStep.Kind.EXPLAIN, false, Optional.empty(), Optional.empty())), false, ImmutableMap.of(), ImmutableMap.of(),
+                ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.empty()));
+
+        fixture.service.reconcile(reviewId);
+
+        ReviewRun ended = fixture.store.findRun("explaining").orElseThrow();
+        assertThat(ended.state()).isEqualTo(ReviewRun.State.INCOMPLETE);
+        assertThat(ended.outcome().orElseThrow()).contains("no longer explains the change");
+        AgentReview review = fixture.store.findReview(reviewId).orElseThrow();
+        assertThat(review.followUpPaused()).isFalse();
+        assertThat(review.latestCompletedRunId()).contains(initial.id());
+        // The review request and its validation; nothing for the explanation.
+        verify(fixture.turns, times(2)).start(any(StartAgentTurnCommand.class));
+
+        // The next commits are reviewed against the accepted findings run, not the explanation.
         pushHead(fixture, NEW_HEAD);
-        when(fixture.worktrees.inspect(taskWorktree())).thenReturn(new WorktreeSnapshot(taskWorktree(), NEW_HEAD, false, false, false));
-
-        AgentReviewProjection refreshed = fixture.service.refreshExplanation(reviewId, original.id(), original.summary().orElseThrow().revision());
-
-        verify(fixture.refresh).refreshAllDetail(fixture.route);
-        verify(fixture.pullRequests, never()).prepareRead(anyString(), anyInt());
-        ReviewRun explaining = refreshed.runs().getLast();
-        assertThat(explaining.explanationOnly()).isTrue();
-        assertThat(explaining.headSha()).isEqualTo(NEW_HEAD);
-        assertThat(explaining.commits()).extracting(ReviewCommit::sha).containsExactly(NEW_HEAD);
-        assertThat(explaining.steps()).hasSize(1);
-        assertThat(explaining.currentStep().orElseThrow().kind()).isEqualTo(ReviewStep.Kind.EXPLAIN);
-        assertThat(explaining.investigation()).isEmpty();
-        assertThat(explaining.coverage()).isEmpty();
-        assertThat(ReviewCards.explanationRun(refreshed.runs())).contains(original);
-        assertThat(refreshed.findings()).containsExactly(finding);
-        assertThat(refreshed.review().latestCompletedRunId()).contains(original.id());
-
-        ReviewSummary updated = new ReviewSummary(1, "Explain the updated parser", ImmutableList.of(new ReviewSummary.CommitExplanation(NEW_HEAD, "Reset before dispatch")),
-                "", Optional.empty(), ImmutableList.of());
-        fixture.store.updateRun(explaining.withSummary(updated, NOW));
-        settleCurrentTurn(fixture, explaining);
-        TurnId refreshTurn = TurnId.valueOf(explaining.turnIds().getLast());
-        when(fixture.tasks.get(TASK_ID)).thenReturn(idleTask().claimWorktreeMutation(WorktreeMutationClaim.turn(refreshTurn, NOW), NOW));
-        fixture.service.reconcile(reviewId);
-        assertThat(fixture.store.findRun(explaining.id()).orElseThrow().state()).isEqualTo(ReviewRun.State.RUNNING);
-        assertThat(ReviewCards.explanationRun(fixture.store.listRuns(reviewId))).contains(original);
-
-        when(fixture.tasks.get(TASK_ID)).thenReturn(idleTask());
-        fixture.service.reconcile(reviewId);
-        ReviewRun accepted = fixture.store.findRun(explaining.id()).orElseThrow();
-        assertThat(accepted.state()).isEqualTo(ReviewRun.State.ACCEPTED);
-        assertThat(accepted.summary()).contains(updated);
-        assertThat(accepted.investigation()).isEmpty();
-        assertThat(accepted.coverage()).isEmpty();
-        assertThat(accepted.steps()).hasSize(1);
-        assertThat(ReviewCards.explanationRun(fixture.store.listRuns(reviewId))).contains(accepted);
-        assertThat(fixture.store.findRun(original.id())).contains(original);
-        assertThat(fixture.store.listFindings(reviewId)).containsExactly(finding);
-        assertThat(fixture.store.findReview(reviewId).orElseThrow().latestCompletedRunId()).contains(original.id());
-        verify(fixture.turns, times(3)).start(any(StartAgentTurnCommand.class));
-
         when(fixture.git.run(REPOSITORY, "merge-base", "--is-ancestor", HEAD, NEW_HEAD)).thenReturn(ok(""));
-        fixture.service.update(reviewId);
-        ReviewRun reviewing = fixture.store.listRuns(reviewId).getLast();
-        assertThat(reviewing.explanationOnly()).isFalse();
-        assertThat(reviewing.headSha()).isEqualTo(NEW_HEAD);
-        assertThat(reviewing.scope()).isEqualTo(ReviewRun.Scope.INCREMENTAL);
-        assertThat(reviewing.priorHeadSha()).contains(HEAD);
-        assertThat(reviewing.summary()).isEmpty();
-        assertThat(fixture.store.findReview(reviewId).orElseThrow().latestCompletedRunId()).contains(original.id());
-    }
-
-    @Test
-    void explanationRefreshRepairsOnlyItsOwnMissingReportAndRetainsThePreviousExplanation()
-    {
-        String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
-        ReviewRun initial = fixture.store.listRuns(reviewId).getLast();
-        completeCleanReview(fixture, beginValidation(fixture, initial));
-        fixture.service.reconcile(reviewId);
-        ReviewRun original = fixture.store.findRun(initial.id()).orElseThrow();
-        fixture.service.refreshExplanation(reviewId, original.id(), 1);
-        ReviewRun explaining = fixture.store.listRuns(reviewId).getLast();
-        settleCurrentTurn(fixture, explaining);
-
-        fixture.service.reconcile(reviewId);
-
-        ReviewRun repairing = fixture.store.findRun(explaining.id()).orElseThrow();
-        assertThat(repairing.explanationOnly()).isTrue();
-        assertThat(repairing.currentStep().orElseThrow().kind()).isEqualTo(ReviewStep.Kind.EXPLAIN);
-        assertThat(repairing.currentStep().orElseThrow().repair()).isTrue();
-        assertThat(repairing.steps()).hasSize(1);
-        assertThat(ReviewCards.explanationRun(fixture.store.listRuns(reviewId))).contains(original);
-        settleCurrentTurn(fixture, repairing);
-        fixture.service.reconcile(reviewId);
-        ReviewRun incomplete = fixture.store.findRun(explaining.id()).orElseThrow();
-        assertThat(incomplete.state()).isEqualTo(ReviewRun.State.INCOMPLETE);
-        assertThat(incomplete.outcome()).contains("The agent stopped before saving a complete change explanation");
-        assertThat(incomplete.coverage()).isEmpty();
-        assertThat(fixture.store.findReview(reviewId).orElseThrow().latestCompletedRunId()).contains(original.id());
-        assertThat(ReviewCards.explanationRun(fixture.store.listRuns(reviewId))).contains(original);
-        verify(fixture.turns, times(4)).start(any(StartAgentTurnCommand.class));
-    }
-
-    @Test
-    void explanationRefreshRejectsStaleDisplayedCardsAndConcurrentAssignments()
-    {
-        String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
-        ReviewRun initial = fixture.store.listRuns(reviewId).getLast();
-        fixture.store.updateRun(initial.withSummary(summary(), NOW));
-        assertThatThrownBy(() -> fixture.service.refreshExplanation(reviewId, initial.id(), 1))
-                .isInstanceOf(ReviewConflictException.class).hasMessageContaining("working");
-        completeCleanReview(fixture, beginValidation(fixture, fixture.store.findRun(initial.id()).orElseThrow()));
-        fixture.service.reconcile(reviewId);
-
-        assertThatThrownBy(() -> fixture.service.refreshExplanation(reviewId, initial.id(), 2))
-                .isInstanceOf(ReviewConflictException.class).hasMessageContaining("revised");
-        assertThatThrownBy(() -> fixture.service.refreshExplanation(reviewId, "another-run", 1))
-                .isInstanceOf(ReviewConflictException.class).hasMessageContaining("revised");
-        when(fixture.turns.queued(TASK_ID)).thenReturn(ImmutableList.of(queuedInput()));
-        assertThatThrownBy(() -> fixture.service.refreshExplanation(reviewId, initial.id(), 1))
-                .isInstanceOf(ReviewConflictException.class).hasMessageContaining("queued");
-        assertThat(fixture.store.listRuns(reviewId)).hasSize(1);
-        verify(fixture.refresh, never()).refreshAllDetail(fixture.route);
-    }
-
-    @Test
-    void findingQuestionsAfterExplanationRefreshKeepTheFindingsScope()
-    {
-        String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
-        ReviewRun initial = fixture.store.listRuns(reviewId).getLast();
-        completeCleanReview(fixture, beginValidation(fixture, initial));
-        fixture.service.reconcile(reviewId);
-        ReviewFinding finding = fixture.store.insertFinding(finding("finding-1", reviewId, initial.id(), 1, ReviewFinding.State.OPEN));
-        fixture.service.refreshExplanation(reviewId, initial.id(), 1);
-        ReviewRun explaining = fixture.store.listRuns(reviewId).getLast();
-        fixture.store.updateRun(explaining.withSummary(summary(), NOW));
-        settleCurrentTurn(fixture, explaining);
-        fixture.service.reconcile(reviewId);
-
-        ReviewMessage question = fixture.findings.ask(reviewId, Optional.of(finding.id()), Optional.empty(), finding.revision(), "Is this still an issue?", "ask-1511");
-
-        assertThat(question.runId()).isEqualTo(initial.id());
-        assertThat(question.findingId()).contains(finding.id());
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = TurnState.class, names = {"CANCELLED", "FAILED"})
-    void unsuccessfulExplanationRefreshDoesNotReplaceEvenACompleteDraft(TurnState state)
-    {
-        String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
-        ReviewRun initial = fixture.store.listRuns(reviewId).getLast();
-        completeCleanReview(fixture, beginValidation(fixture, initial));
-        fixture.service.reconcile(reviewId);
-        ReviewRun original = fixture.store.findRun(initial.id()).orElseThrow();
-        fixture.service.refreshExplanation(reviewId, original.id(), 1);
-        ReviewRun explaining = fixture.store.listRuns(reviewId).getLast();
-        fixture.store.updateRun(explaining.withSummary(summary(), NOW));
-        TurnId turnId = TurnId.valueOf(explaining.turnIds().getLast());
-        when(fixture.turns.get(turnId)).thenReturn(settledTurn(turnId, state, Optional.of("Explanation interrupted")));
-
-        fixture.service.reconcile(reviewId);
-
-        ReviewRun failed = fixture.store.findRun(explaining.id()).orElseThrow();
-        assertThat(failed.state()).isEqualTo(state == TurnState.CANCELLED ? ReviewRun.State.STOPPED : ReviewRun.State.FAILED);
-        assertThat(ReviewCards.explanationRun(fixture.store.listRuns(reviewId))).contains(original);
-        assertThat(fixture.store.findReview(reviewId).orElseThrow().latestCompletedRunId()).contains(original.id());
-        verify(fixture.turns, times(3)).start(any(StartAgentTurnCommand.class));
-    }
-
-    @Test
-    void explanationRefreshRecoversAnAcceptedTurnWhoseAssociationWasNotSaved()
-    {
-        String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
-        ReviewRun initial = fixture.store.listRuns(reviewId).getLast();
-        completeCleanReview(fixture, beginValidation(fixture, initial));
-        fixture.service.reconcile(reviewId);
-        doThrow(new IllegalStateException("Refresh association failed"))
-                .when(fixture.store).updateRun(argThat(run -> run.explanationOnly() && !run.turnIds().isEmpty()));
-
-        assertThatThrownBy(() -> fixture.service.refreshExplanation(reviewId, initial.id(), 1)).hasMessage("Refresh association failed");
-        ReviewRun explaining = fixture.store.listRuns(reviewId).getLast();
-        assertThat(explaining.active()).isTrue();
-        assertThat(explaining.turnIds()).isEmpty();
-        doAnswer(invocation -> invocation.callRealMethod()).when(fixture.store).updateRun(any(ReviewRun.class));
-        fixture.service.reconcile(reviewId);
-
-        ReviewRun attached = fixture.store.findRun(explaining.id()).orElseThrow();
-        assertThat(attached.turnIds()).hasSize(1);
-        fixture.store.updateRun(attached.withSummary(summary(), NOW));
-        settleCurrentTurn(fixture, attached);
-        fixture.service.reconcile(reviewId);
-        assertThat(fixture.store.findRun(explaining.id()).orElseThrow().state()).isEqualTo(ReviewRun.State.ACCEPTED);
-        assertThat(fixture.store.findReview(reviewId).orElseThrow().latestCompletedRunId()).contains(initial.id());
-        verify(fixture.turns, times(3)).start(any(StartAgentTurnCommand.class));
-    }
-
-    @Test
-    void developmentExplanationRefreshFreezesTheLatestCommittedSourceHead()
-    {
-        AgentTask source = developmentSource();
-        localSource(fixture, source, HEAD);
-        String reviewId = fixture.service.startForTask(WORKSPACE, source.id().toString()).review().id();
-        ReviewRun initial = fixture.store.listRuns(reviewId).getLast();
-        completeCleanReview(fixture, beginValidation(fixture, initial));
-        fixture.service.reconcile(reviewId);
-        localSource(fixture, source, NEW_HEAD);
         when(fixture.worktrees.inspect(taskWorktree())).thenReturn(new WorktreeSnapshot(taskWorktree(), NEW_HEAD, false, false, false));
-
-        AgentReviewProjection result = fixture.service.refreshExplanation(reviewId, initial.id(), 1);
-
-        ReviewRun explaining = result.runs().getLast();
-        assertThat(explaining.explanationOnly()).isTrue();
-        assertThat(explaining.headSha()).isEqualTo(NEW_HEAD);
-        assertThat(explaining.commits()).extracting(ReviewCommit::sha).containsExactly(NEW_HEAD);
-        assertThat(result.review().latestCompletedRunId()).contains(initial.id());
-        assertThat(result.findings()).isEmpty();
-        verify(fixture.refresh, never()).refreshAllDetail(any(PullRequestRead.class));
-        verify(fixture.turns, atLeastOnce()).synchronizeWorktree(eq(source.id()), anyLong(), any());
+        fixture.service.update(reviewId);
+        ReviewRun next = fixture.store.listRuns(reviewId).getLast();
+        assertThat(next.explanationOnly()).isFalse();
+        assertThat(next.scope()).isEqualTo(ReviewRun.Scope.INCREMENTAL);
+        assertThat(next.priorHeadSha()).contains(HEAD);
     }
 
     @Test
@@ -1918,7 +1721,7 @@ class TestAgentReviewService
     {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         ReviewRun run = fixture.store.listRuns(reviewId).getLast();
-        fixture.store.updateRun(sealInvestigation(run.withSummary(summary(), NOW).withInvestigation(investigation(), NOW)));
+        fixture.store.updateRun(sealInvestigation(run.withInvestigation(investigation(), NOW)));
         when(fixture.turns.get(TURN_ONE)).thenReturn(settledTurn(TURN_ONE, TurnState.COMPLETED, Optional.empty()));
         fixture.service.stop(reviewId);
 
@@ -1946,7 +1749,7 @@ class TestAgentReviewService
         verify(fixture.sweeps).start(any(AgentReview.class), argThat(started -> started.id().equals(run.id())), any(AgentTask.class), any(Runnable.class));
         ReviewInvestigation investigation = new ReviewInvestigation("Parser lifetime", ImmutableList.of("src/App.java"), ImmutableList.of("E1"),
                 ImmutableList.of(discoveryCandidate(1, "The parser may leak")), ImmutableList.of(), ImmutableList.of(), Optional.empty(), perspectives(), Optional.empty());
-        fixture.store.updateRun(sealInvestigation(run.withSummary(summary(), NOW).withInvestigation(investigation, NOW)));
+        fixture.store.updateRun(sealInvestigation(run.withInvestigation(investigation, NOW)));
         settleCurrentTurn(fixture, run);
         when(fixture.sweeps.pending(reviewId, run.id())).thenReturn(true);
 
@@ -2006,7 +1809,7 @@ class TestAgentReviewService
         }
         ReviewInvestigation investigation = new ReviewInvestigation("Parser lifetime", ImmutableList.of("src/App.java"), ImmutableList.of("E1"),
                 recorded.build(), ImmutableList.of(), ImmutableList.of(), Optional.empty(), perspectives(), Optional.empty());
-        fixture.store.updateRun(sealInvestigation(run.withSummary(summary(), NOW).withInvestigation(investigation, NOW)));
+        fixture.store.updateRun(sealInvestigation(run.withInvestigation(investigation, NOW)));
         settleCurrentTurn(fixture, run);
         ReviewLead lead = new ReviewLead("src/App.java", OptionalInt.of(12), ReviewLead.Lens.TESTS, ReviewLead.Kind.SUGGESTION, "Two fixtures are the same.", "Merge them.");
         when(fixture.sweeps.take(reviewId, run.id())).thenReturn(ImmutableList.of(lead, lead, lead));
@@ -2029,7 +1832,7 @@ class TestAgentReviewService
     {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         ReviewRun run = fixture.store.listRuns(reviewId).getLast();
-        fixture.store.updateRun(sealInvestigation(run.withSummary(summary(), NOW).withInvestigation(investigation(), NOW)));
+        fixture.store.updateRun(sealInvestigation(run.withInvestigation(investigation(), NOW)));
         when(fixture.turns.get(TURN_ONE)).thenReturn(settledTurn(TURN_ONE, TurnState.COMPLETED, Optional.empty()));
         when(fixture.tasks.get(TASK_ID)).thenReturn(idleTask().claimWorktreeMutation(WorktreeMutationClaim.recovery("cleanup", NOW), NOW));
 
@@ -2060,7 +1863,6 @@ class TestAgentReviewService
     {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         ReviewRun run = fixture.store.listRuns(reviewId).getLast();
-        fixture.store.updateRun(run.withSummary(summary(), NOW));
         when(fixture.turns.get(TURN_ONE)).thenReturn(settledTurn(TURN_ONE, TurnState.COMPLETED, Optional.empty()));
 
         fixture.service.reconcile(reviewId);
@@ -2106,7 +1908,7 @@ class TestAgentReviewService
     {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         ReviewRun run = fixture.store.listRuns(reviewId).getLast();
-        fixture.store.updateRun(sealInvestigation(run.withSummary(summary(), NOW).withInvestigation(investigation(), NOW)));
+        fixture.store.updateRun(sealInvestigation(run.withInvestigation(investigation(), NOW)));
         when(fixture.turns.get(TURN_ONE)).thenReturn(settledTurn(TURN_ONE, TurnState.COMPLETED, Optional.empty()));
         doThrow(new ReviewConflictException("Validation association failed")).doCallRealMethod()
                 .when(fixture.store).updateRun(argThat(candidate -> candidate.turnIds().size() == 2));
@@ -2128,7 +1930,7 @@ class TestAgentReviewService
     {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         ReviewRun run = fixture.store.listRuns(reviewId).getLast();
-        fixture.store.updateRun(sealInvestigation(run.withSummary(summary(), NOW).withInvestigation(investigation(), NOW)));
+        fixture.store.updateRun(sealInvestigation(run.withInvestigation(investigation(), NOW)));
         when(fixture.turns.get(TURN_ONE)).thenReturn(settledTurn(TURN_ONE, TurnState.COMPLETED, Optional.empty()));
         TurnId question = TurnId.random();
         when(fixture.turnStore.findActive(TASK_ID)).thenReturn(Optional.of(AgentTurn.accepted(question, TASK_ID, "ask", SETTINGS, NOW)));
@@ -2154,7 +1956,7 @@ class TestAgentReviewService
     {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         ReviewRun run = fixture.store.listRuns(reviewId).getLast();
-        fixture.store.updateRun(sealInvestigation(run.withSummary(summary(), NOW).withInvestigation(investigation(), NOW))
+        fixture.store.updateRun(sealInvestigation(run.withInvestigation(investigation(), NOW))
                 .withStep(run.currentStep().orElseThrow().next(ReviewStep.Kind.VALIDATE), NOW));
         when(fixture.turns.get(TURN_ONE)).thenReturn(settledTurn(TURN_ONE, TurnState.COMPLETED, Optional.empty()));
 
@@ -2472,7 +2274,6 @@ class TestAgentReviewService
         ReviewRun incomplete = fixture.store.findRun(validating.id()).orElseThrow();
         assertThat(incomplete.state()).isEqualTo(ReviewRun.State.INCOMPLETE);
         assertThat(incomplete.completionRepairUsed()).isFalse();
-        assertThat(incomplete.summary()).isPresent();
         assertThat(incomplete.investigation()).isPresent();
         assertThat(fixture.store.findReview(reviewId).orElseThrow().latestCompletedRunId()).contains(baseline.id());
         assertThat(fixture.store.findReview(reviewId).orElseThrow().followUpPaused()).isTrue();
@@ -2492,7 +2293,7 @@ class TestAgentReviewService
     {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         ReviewRun run = fixture.store.listRuns(reviewId).getLast();
-        fixture.store.updateRun(run.withSummary(summary(), NOW)
+        fixture.store.updateRun(run
                 .withCoverage(new ReviewCoverage(false, ImmutableList.of("The required source is unavailable"), ImmutableList.of(), NOW), NOW));
         when(fixture.turns.get(TURN_ONE)).thenReturn(settledTurn(TURN_ONE, TurnState.COMPLETED, Optional.empty()));
         if (paused) {
@@ -2508,23 +2309,6 @@ class TestAgentReviewService
         assertThat(fixture.store.findReview(reviewId).orElseThrow().latestCompletedRunId()).isEmpty();
         assertThat(fixture.store.findReview(reviewId).orElseThrow().followUpPaused()).isTrue();
         verify(fixture.turns, times(1)).start(any(StartAgentTurnCommand.class));
-    }
-
-    @Test
-    void incompleteCommitExplanationsCannotCompleteValidation()
-    {
-        String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
-        ReviewRun validating = beginValidation(fixture, fixture.store.listRuns(reviewId).getLast());
-        ReviewSummary missingCommit = new ReviewSummary(2, "Fix parser state", ImmutableList.of(), "", Optional.empty(), ImmutableList.of());
-        fixture.store.updateRun(validating.withSummary(missingCommit, NOW).withCoverage(coverage(), NOW));
-        when(fixture.turns.get(TURN_TWO)).thenReturn(settledTurn(TURN_TWO, TurnState.COMPLETED, Optional.empty()));
-
-        fixture.service.reconcile(reviewId);
-
-        ReviewRun repairing = fixture.store.findRun(validating.id()).orElseThrow();
-        assertThat(repairing.state()).isEqualTo(ReviewRun.State.RUNNING);
-        assertThat(repairing.completionRepairUsed()).isTrue();
-        assertThat(fixture.store.findReview(reviewId).orElseThrow().latestCompletedRunId()).isEmpty();
     }
 
     @Test
@@ -2554,7 +2338,7 @@ class TestAgentReviewService
     {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         ReviewRun original = fixture.store.listRuns(reviewId).getLast();
-        fixture.store.updateRun(original.withSummary(summary(), NOW).withCoverage(coverage(), NOW));
+        fixture.store.updateRun(original.withCoverage(coverage(), NOW));
         ReviewFinding originalFinding = fixture.store.insertFinding(finding("finding-1", reviewId, original.id(), 1, ReviewFinding.State.OPEN));
         when(fixture.tasks.get(TASK_ID)).thenReturn(idleTask().claimWorktreeMutation(WorktreeMutationClaim.recovery("old-launch", NOW), NOW));
         when(fixture.turns.get(TURN_ONE)).thenReturn(settledTurn(TURN_ONE, TurnState.INTERRUPTED, Optional.of("Cleanup unverified")));
@@ -2572,7 +2356,6 @@ class TestAgentReviewService
         assertThat(baseline.scope()).isEqualTo(ReviewRun.Scope.FULL);
         assertThat(baseline.priorHeadSha()).isEmpty();
         assertThat(fixture.store.listRuns(reviewId).getFirst().state()).isEqualTo(ReviewRun.State.FAILED);
-        assertThat(fixture.store.listRuns(reviewId).getFirst().summary()).contains(summary());
         assertThat(fixture.store.findFinding(originalFinding.id()).orElseThrow().outdated()).isTrue();
         assertThat(fixture.store.findReview(reviewId).orElseThrow().latestCompletedRunId()).isEmpty();
 
@@ -2797,7 +2580,6 @@ class TestAgentReviewService
     {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         ReviewRun run = fixture.store.listRuns(reviewId).getLast();
-        fixture.store.updateRun(run.withSummary(summary(), NOW));
         AgentTurn failed = AgentTurn.accepted(TURN_ONE, TASK_ID, run.currentStep().orElseThrow().key(run.id()), SETTINGS, NOW)
                 .markDeliveryStarted(NOW).running(new ProviderTurnRef("provider-turn"), Optional.empty())
                 .finish(state, AgentMetrics.empty(), Optional.of("Connection lost"), NOW);
@@ -2815,7 +2597,6 @@ class TestAgentReviewService
         ReviewRun continuing = fixture.store.findRun(run.id()).orElseThrow();
         assertThat(continuing.state()).isEqualTo(ReviewRun.State.RUNNING);
         assertThat(continuing.headSha()).isEqualTo(HEAD);
-        assertThat(continuing.summary()).contains(summary());
         assertThat(continuing.currentStep().orElseThrow().repair()).isTrue();
         verify(fixture.turns, times(2)).start(any(StartAgentTurnCommand.class));
         completeCleanReview(fixture, beginValidation(fixture, continuing));
@@ -3067,14 +2848,14 @@ class TestAgentReviewService
     {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
 
-        ReviewMessage first = fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Why is the parser reset here?", "question-1");
-        ReviewMessage retried = fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Why is the parser reset here?", "question-1");
+        ReviewMessage first = fixture.findings.ask(reviewId, Optional.empty(), 1, "Why is the parser reset here?", "question-1");
+        ReviewMessage retried = fixture.findings.ask(reviewId, Optional.empty(), 1, "Why is the parser reset here?", "question-1");
 
         assertThat(retried.id()).isEqualTo(first.id());
         assertThat(fixture.store.listMessages(reviewId)).hasSize(1);
         // One turn for the review itself and one for the question, not a second one for the retry.
         verify(fixture.turns, times(2)).start(any(StartAgentTurnCommand.class));
-        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.empty(), Optional.empty(), 1, "Something else", "question-1"))
+        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.empty(), 1, "Something else", "question-1"))
                 .isInstanceOf(ReviewConflictException.class).hasMessageContaining("reused");
     }
 
@@ -3872,12 +3653,6 @@ class TestAgentReviewService
         return QueuedAgentInput.queued(QUEUED_INPUT, TASK_ID, 1, "review-ask", new BlobRef("queued.txt", "text/plain", 4), "Queued question", SETTINGS, NOW);
     }
 
-    private static ReviewSummary summary()
-    {
-        return new ReviewSummary(1, "Fix the parser reset",
-                ImmutableList.of(new ReviewSummary.CommitExplanation(HEAD, "Reset state before parsing each file")), "", Optional.empty(), ImmutableList.of());
-    }
-
     private static ReviewInvestigation investigation()
     {
         return new ReviewInvestigation("Each parser invocation owns fresh state", ImmutableList.of("src/App.java"),
@@ -3891,7 +3666,7 @@ class TestAgentReviewService
         ReviewInvestigation investigation = new ReviewInvestigation("Parser lifetime", ImmutableList.of("src/App.java"), ImmutableList.of("E1"),
                 ImmutableList.of(discoveryCandidate(1, "The parser may leak")), ImmutableList.of(), ImmutableList.of(), Optional.empty(), perspectives(), Optional.empty());
         ReviewEvidence evidence = new ReviewEvidence("E1", "src/App.java", "frozen head", "new Parser()", "allocation");
-        fixture.store.updateRun(sealInvestigation(run.withSummary(summary(), NOW).withInvestigation(investigation, NOW).withEvidence("E1", evidence, NOW)));
+        fixture.store.updateRun(sealInvestigation(run.withInvestigation(investigation, NOW).withEvidence("E1", evidence, NOW)));
         settleCurrentTurn(fixture, run);
         fixture.service.reconcile(reviewId);
         return fixture.store.findRun(run.id()).orElseThrow();
@@ -3946,10 +3721,7 @@ class TestAgentReviewService
 
     private static ReviewRun beginValidation(Fixture fixture, ReviewRun run, ReviewInvestigation investigation)
     {
-        ReviewSummary summary = new ReviewSummary(1, "Fix the parser reset", run.commits().stream()
-                .map(commit -> new ReviewSummary.CommitExplanation(commit.sha(), "Reset state before parsing each file")).collect(toImmutableList()),
-                "", Optional.empty(), ImmutableList.of());
-        fixture.store.updateRun(sealInvestigation(run.withSummary(summary, NOW).withInvestigation(investigation, NOW)));
+        fixture.store.updateRun(sealInvestigation(run.withInvestigation(investigation, NOW)));
         when(fixture.turns.get(TurnId.valueOf(run.turnIds().getLast())))
                 .thenReturn(settledTurn(TurnId.valueOf(run.turnIds().getLast()), TurnState.COMPLETED, Optional.empty()));
         fixture.service.reconcile(run.reviewId());

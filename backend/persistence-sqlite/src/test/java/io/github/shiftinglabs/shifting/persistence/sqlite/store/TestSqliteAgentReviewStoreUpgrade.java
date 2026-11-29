@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.persistence.sqlite.store;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.core.review.ReviewCommit;
+import io.github.shiftinglabs.shifting.core.review.ReviewMessage;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
 import jakarta.persistence.EntityManager;
@@ -56,7 +57,7 @@ class TestSqliteAgentReviewStoreUpgrade
     {
         ReviewRun run = new ReviewRun("run-commits", "review-1", 1, ReviewRun.Scope.COMMITS, "main", "0".repeat(40), "1".repeat(40), HEAD_SHA, Optional.empty(),
                 Optional.empty(), ImmutableList.of(new ReviewCommit(HEAD_SHA, "Add the chosen commit", "octocat")), ImmutableList.of(), ImmutableList.of("turn-1"),
-                ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(ReviewStep.initial()), false, ImmutableMap.of(),
+                ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(), ImmutableList.of(ReviewStep.initial()), false, ImmutableMap.of(),
                 ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.empty());
 
         store.insertRun(run);
@@ -66,7 +67,41 @@ class TestSqliteAgentReviewStoreUpgrade
         assertThat(store.findRun(run.id())).contains(run);
     }
 
-    // The agent_review_run table as Hibernate created it before reviews could cover chosen commits.
+    @Test
+    void readsAndUpdatesARunThatOnlyExplainedTheChangeAndAQuestionOnItsCard()
+    {
+        ReviewRun run = store.insertRun(new ReviewRun("run-explained", "review-1", 2, ReviewRun.Scope.FULL, "main", "0".repeat(40), "1".repeat(40), HEAD_SHA,
+                Optional.empty(), Optional.empty(), ImmutableList.of(new ReviewCommit(HEAD_SHA, "Reorder the steps", "octocat")), ImmutableList.of(),
+                ImmutableList.of("turn-2"), ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(),
+                ImmutableList.of(new ReviewStep(1, ReviewStep.Kind.EXPLAIN, false, Optional.empty(), Optional.empty())), false, ImmutableMap.of(),
+                ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.empty()));
+        store.insertMessage(new ReviewMessage("question", "review-1", Optional.empty(), ReviewMessage.Author.USER, "Why this order?", 2, run.id(),
+                Optional.empty(), Optional.empty(), 0, NOW, Optional.empty()));
+        entities.flush();
+        // What a released version stored beside them.
+        entities.createNativeQuery("update agent_review_run set summary_json = :json where id = 'run-explained'")
+                .setParameter("json", "{\"revision\":2,\"purpose\":\"Reorder the steps\",\"commits\":[],\"combinedResult\":\"\",\"evidence\":null,\"criticalFindingIds\":[]}")
+                .executeUpdate();
+        entities.createNativeQuery("update agent_review_message set card_id = 'run-explained:purpose' where id = 'question'").executeUpdate();
+        entities.clear();
+
+        ReviewRun stored = store.findRun(run.id()).orElseThrow();
+        assertThat(stored.explanationOnly()).isTrue();
+        ReviewRun ended = store.updateRun(stored.ended(ReviewRun.State.INCOMPLETE, Optional.of("Nothing continues it"), NOW.plusSeconds(1)));
+        ReviewMessage question = store.listMessages("review-1").getFirst();
+        assertThat(question.findingId()).isEmpty();
+        ReviewMessage delivered = store.updateMessage(new ReviewMessage(question.id(), question.reviewId(), question.findingId(), question.author(), question.body(),
+                question.targetRevision(), question.runId(), Optional.of("turn-3"), Optional.empty(), question.version(), question.createdAt(), Optional.empty()));
+        entities.flush();
+        entities.clear();
+
+        assertThat(store.findRun(run.id())).contains(ended.withVersion(ended.version()));
+        assertThat(store.findRun(run.id()).orElseThrow().active()).isFalse();
+        assertThat(store.findMessage("question").orElseThrow().turnId()).isEqualTo(delivered.turnId());
+    }
+
+    // The review tables as Hibernate created them for a released version: before reviews could cover chosen commits, and while a run kept the
+    // reviewer's own explanation of the change and a question could be asked on one of its cards.
     private static void createRunTableBeforeChosenCommits()
     {
         try (var connection = DriverManager.getConnection(DATABASE_URL);
@@ -80,6 +115,12 @@ class TestSqliteAgentReviewStoreUpgrade
                         state varchar(255) not null check (state in ('RUNNING','ACCEPTED','INCOMPLETE','STOPPED','FAILED')), steps_json TEXT,
                         summary_json TEXT, turn_ids_json TEXT not null, updated_at varchar(255) not null, version bigint not null,
                         worktree_tree_sha varchar(255), primary key (id))
+                    """);
+            statement.execute("""
+                    create table agent_review_message (id varchar(255) not null, author varchar(255) not null check (author in ('USER','AGENT')),
+                        body TEXT not null, card_id varchar(255), created_at varchar(255) not null, developer_task_id varchar(255), finding_id varchar(255),
+                        queued_input_id varchar(255), review_id varchar(255) not null, run_id varchar(255) not null, target_revision integer not null,
+                        turn_id varchar(255), version bigint not null, primary key (id))
                     """);
         }
         catch (SQLException e) {

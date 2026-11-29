@@ -178,7 +178,7 @@ class TestLocalReviewBridgeResolverImpl
                 .mapToObj(index -> new ReviewEvidence("E" + index, "Example.java", "source read", "\u0001".repeat(20_000), "x".repeat(20_000)))
                 .collect(toImmutableList());
         List<ReviewMessage> discussion = IntStream.range(0, 200)
-                .mapToObj(index -> new ReviewMessage("message-" + index, "own", Optional.of("finding-0"), Optional.empty(), ReviewMessage.Author.USER,
+                .mapToObj(index -> new ReviewMessage("message-" + index, "own", Optional.of("finding-0"), ReviewMessage.Author.USER,
                         "\u0001".repeat(16_000), 1, "run", Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Optional.empty()))
                 .collect(toImmutableList());
         // The first finding is large but ordinary text; every other one is made of characters JSON escapes to six.
@@ -360,7 +360,7 @@ class TestLocalReviewBridgeResolverImpl
 
     private static ReviewMessage message(String id, ReviewMessage.Author author, Optional<String> developerTaskId)
     {
-        return new ReviewMessage(id, "own", Optional.of("finding-2"), Optional.empty(), author, "Body of " + id, 1, "run", Optional.empty(), Optional.empty(), 0,
+        return new ReviewMessage(id, "own", Optional.of("finding-2"), author, "Body of " + id, 1, "run", Optional.empty(), Optional.empty(), 0,
                 Instant.EPOCH, developerTaskId);
     }
 }

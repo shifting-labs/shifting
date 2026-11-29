@@ -168,7 +168,7 @@ class TestReviewChecker
     {
         return new ReviewRun("run", "review", 1, ReviewRun.Scope.FULL, "main", HEAD, HEAD, HEAD, Optional.empty(), Optional.empty(), ImmutableList.of(),
                 ImmutableList.of(new DiffFile("src/App.java", "modified", 1, 0, "@@ -1 +1 @@\n-old\n+new")), ImmutableList.of(), ReviewRun.State.RUNNING, Optional.empty(),
-                Optional.empty(), Optional.of(draft(numbers)), ImmutableList.of(ReviewStep.initial()), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(),
+                Optional.of(draft(numbers)), ImmutableList.of(ReviewStep.initial()), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(),
                 Optional.empty(), 0, NOW, NOW, Optional.empty());
     }
 

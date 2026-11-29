@@ -23,7 +23,6 @@ import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import io.github.shiftinglabs.shifting.core.review.ReviewInvestigation;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
-import io.github.shiftinglabs.shifting.core.review.ReviewSummary;
 
 import java.util.Comparator;
 import java.util.List;
@@ -38,8 +37,6 @@ import static io.github.shiftinglabs.shifting.app.discussion.ReviewCommentReader
  */
 final class ReviewPremise
 {
-    private static final int PURPOSE_CHARACTERS = 4_000;
-    private static final int EXPLANATION_CHARACTERS = 2_000;
     private static final int TITLE_CHARACTERS = 300;
     private static final int BODY_CHARACTERS = 4_000;
     private static final int CLAIM_CHARACTERS = 1_000;
@@ -49,7 +46,7 @@ final class ReviewPremise
     private ReviewPremise() {}
 
     /**
-     * The visible complete explanation, every finding, and the newest investigation's candidates with their latest assessment, as JSON
+     * Every finding and the newest investigation's candidates with their latest assessment, as JSON
      * under its own delimiter. A review with no results yet still renders, because the code is a thread's real premise.
      *
      * @throws AgentConflictException when the premise is over the seed budget
@@ -57,17 +54,6 @@ final class ReviewPremise
     static String render(List<ReviewRun> runs, List<ReviewFinding> findings)
     {
         ObjectNode premise = JsonNodeFactory.instance.objectNode();
-        newest(runs, run -> run.explanationOnly() && run.state() == ReviewRun.State.ACCEPTED && run.hasCompleteSummary())
-                .or(() -> runs.stream().filter(run -> !run.explanationOnly() && run.hasCompleteSummary()).min(Comparator.comparingInt(ReviewRun::ordinal)))
-                .ifPresent(run -> {
-                    ReviewSummary summary = run.summary().orElseThrow();
-                    premise.put("explanationRunId", run.id()).put("explanationHead", run.headSha())
-                            .put("purpose", head(summary.purpose(), PURPOSE_CHARACTERS, TRUNCATED));
-                    ArrayNode commits = premise.putArray("commits");
-                    summary.commits().forEach(commit -> commits.addObject()
-                            .put("sha", commit.sha())
-                            .put("explanation", head(commit.explanation(), EXPLANATION_CHARACTERS, TRUNCATED)));
-                });
         ArrayNode saved = premise.putArray("findings");
         findings.stream().sorted(Comparator.comparing(ReviewFinding::createdAt)).forEach(finding -> {
             ObjectNode item = saved.addObject().put("id", finding.id()).put("title", head(finding.title(), TITLE_CHARACTERS, TRUNCATED))

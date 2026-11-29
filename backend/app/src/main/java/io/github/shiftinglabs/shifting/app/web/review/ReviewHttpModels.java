@@ -35,7 +35,6 @@ import io.github.shiftinglabs.shifting.core.review.ReviewMessage;
 import io.github.shiftinglabs.shifting.core.review.ReviewPublication;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
-import io.github.shiftinglabs.shifting.core.review.ReviewSummary;
 
 import java.time.Instant;
 import java.util.List;
@@ -102,7 +101,6 @@ final class ReviewHttpModels
                 run.diff().size(),
                 run.turnIds(),
                 run.state().name(),
-                run.summary(),
                 run.coverage(),
                 run.investigation(),
                 run.steps(),
@@ -149,7 +147,6 @@ final class ReviewHttpModels
         return new MessageResponse(
                 message.id(),
                 message.findingId(),
-                message.cardId(),
                 message.runId(),
                 message.author().name(),
                 message.body(),
@@ -246,7 +243,6 @@ final class ReviewHttpModels
             int changedFiles,
             List<String> turnIds,
             String state,
-            Optional<ReviewSummary> summary,
             Optional<ReviewCoverage> coverage,
             Optional<ReviewInvestigation> investigation,
             List<ReviewStep> steps,
@@ -285,7 +281,6 @@ final class ReviewHttpModels
     record MessageResponse(
             String id,
             Optional<String> findingId,
-            Optional<String> cardId,
             String runId,
             String author,
             String body,
@@ -366,17 +361,8 @@ final class ReviewHttpModels
 
     record StopRuntimeRequest(String generation) {}
 
-    record RefreshExplanationRequest(String runId, Integer expectedRevision)
-    {
-        RefreshExplanationRequest
-        {
-            checkText(runId, "runId");
-            checkArgument(expectedRevision != null, "expectedRevision is required");
-        }
-    }
-
-    /** A private question on the summary or one finding, with the revision the user was looking at. */
-    record AskRequest(Optional<String> findingId, Optional<String> cardId, Integer targetRevision, String message)
+    /** A private question on the whole review or one finding, with the revision the user was looking at. */
+    record AskRequest(Optional<String> findingId, Integer targetRevision, String message)
     {
         AskRequest
         {

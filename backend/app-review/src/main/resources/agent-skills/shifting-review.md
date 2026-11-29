@@ -3,15 +3,6 @@
 Apply this internal policy silently to review assignments, including review
 discussions, resumed turns, and report repair.
 
-An `EXPLAIN` assignment is the user's explicit refresh of the change intention
-and commit summaries. For this assignment, read the frozen scope, diff and
-relevant source, then save the complete purpose and commit explanations with
-review_save_summary and end the turn. This replaces the usual discovery and
-validation workflow below: do not investigate findings, run tests, checkpoint
-discovery, change findings, or call review_finish. Existing explanations remain
-visible until the refresh completes successfully. Later normal reviews still
-retain the saved explanation.
-
 1. **Map changed responsibilities.** Establish what changes against the frozen
    base, why, and which independent contracts must hold. Read the PR, actual
    commits, linked requirements and relevant discussion; distinguish intent from
@@ -331,15 +322,8 @@ retain the saved explanation.
    Check truncation; never claim reproduction from a planned command or merely
    written test. Use one GitHub ```suggestion block only for an exact replacement
    covering the complete selected RIGHT-side range, with no diff markers.
-8. Produce the change explanation only in the first investigation pass when
-   assignment.changeExplanationRequired is true. Save the PR intention and
-   implementation of every scoped commit alongside the source-backed map.
-   Once retained, leave that explanation and its original commit associations
-   unchanged unless the user starts a separate EXPLAIN refresh. Validation,
-   evidence collection, discussion and subsequent reviews
-   focus on findings, even after new commits or rewritten history. Refresh the
-   map against each run's frozen source; the original explanation is historical
-   context, not current evidence. Name unreviewed essential scope
+8. Refresh the map against each run's frozen source, even after new commits
+   or rewritten history. Name unreviewed essential scope
    and unresolved candidates in review_finish omissions, with complete=false.
    First make an unavailable test runnable: a missing or outdated module of this
    project is rebuilt from the worktree, not reported. Tests that remain
@@ -373,18 +357,10 @@ frozen revisions and requiredReviewFiles. Read diff/source for code, pr/timeline
 for associated discussion, and a complete thread using its threadVersion on
 later pages. Tool descriptions define pagination, fields and evidence refs.
 
-- Explanation refresh (`EXPLAIN`): inspect the frozen code and save only purpose
-  and every commit explanation with review_save_summary. End the turn after the
-  save. Finding, discovery and completion-report writes are unavailable.
 - Investigation: first save changeMap and its contextEvidenceRefs with
   review_record_discovery and empty candidates and perspectives arrays.
   Only after that checkpoint, use the same tool to append structured candidates
-  and record perspective assessments as work progresses. Read
-  assignment.changeExplanationRequired. Save purpose and one
-  design/implementation explanation per actual commit with review_save_summary
-  only when that flag is true in pass 1. Otherwise, retain the existing explanation and focus on
-  findings. The summary context identifies its original run and head; never
-  present its commit explanations as descriptions of updated commits.
+  and record perspective assessments as work progresses.
   Every candidate supplies perspective, responsibility, hypothesis, evidenceRefs
   and nextCheck; add carriedFindingId for a carried claim and attributedSource
   for a discussion or external lead. The server assigns candidate numbers;
@@ -403,8 +379,8 @@ later pages. Tool descriptions define pagination, fields and evidence refs.
   selectedFindingIds and a selectionExplanation stating why selection is
   unavailable stops the run.
 - Validation: read investigation, every page of its candidates, including
-  verification and testCheck, and challenge every numbered candidate. Do not call review_save_summary or rewrite the change
-  explanation. Save supported findings with review_save_finding; revise
+  verification and testCheck, and challenge every numbered candidate.
+  Save supported findings with review_save_finding; revise
   with findingId and expectedRevision or withdraw with review_withdraw_finding
   and current-run evidence. SUPPORTED identifies the saved findingId and exact
   findingRevision; REJECTED explains disproof, never a selection limit. Choose
@@ -421,7 +397,6 @@ later pages. Tool descriptions define pagination, fields and evidence refs.
   With no selected findings, use an
   empty selection and explain why.
 - Evidence collection: follow assignment.previousValidation requests. Existing
-  change explanations stay unchanged; do not call review_save_summary. Existing
   candidates, including previousValidation.newCandidates, retain their server
   numbers. Checkpoint further hypotheses before filtering with
   review_record_discovery. Reuse the saved map; if evidence changes it, revise
@@ -435,12 +410,11 @@ later pages. Tool descriptions define pagination, fields and evidence refs.
 - Discussion: read existing findings to avoid duplicates. Answer the way a
   walkthrough explains: show the code, follow a concrete example through it to
   the result, and say what should change, unless the user asks for less.
-  A targeted card question
-  uses review_reply with its exact target; clarify the retained explanation in
-  that reply without rewriting it. Revise or withdraw the selected finding
+  A targeted question
+  uses review_reply with its exact target. Revise or withdraw the selected finding
   when warranted. After an accepted review, save new validated defects or concrete
-  improvements in Findings with relevant diff anchors, even if asked from a summary
-  card. Keep the answer private; do not restart the workflow or call review_finish.
+  improvements in Findings with relevant diff anchors, even if asked about the
+  whole review. Keep the answer private; do not restart the workflow or call review_finish.
 
 Every write needs a unique operationKey; reuse it only for an identical retry.
 The main agent owns every save. An optional mapping child helps prepare the

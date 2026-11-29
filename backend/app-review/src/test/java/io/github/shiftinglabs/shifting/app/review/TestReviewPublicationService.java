@@ -395,7 +395,7 @@ class TestReviewPublicationService
                 Optional.empty(),
                 original.severity(), original.anchor(), original.evidence(), original.revision(), original.state(), original.stateReason(), original.validatedHeadSha(),
                 original.outdated(), original.version(), original.createdAt(), original.updatedAt(), original.memories(), ReviewFinding.Origin.DISCUSSION, Optional.empty()));
-        reviews.setRun(run(ReviewRun.State.ACCEPTED).withStep(ReviewStep.explanation(), NOW));
+        reviews.setRun(run(ReviewRun.State.ACCEPTED).withStep(new ReviewStep(1, ReviewStep.Kind.EXPLAIN, false, Optional.empty(), Optional.empty()), NOW));
 
         assertThatThrownBy(() -> service.addFinding(ROUTE, 0, REVIEW_ID, FINDING_ID))
                 .isInstanceOf(ReviewConflictException.class).hasMessageContaining("accepted review of its source commit");
@@ -454,7 +454,7 @@ class TestReviewPublicationService
                 false, original.version(), original.createdAt(), original.updatedAt(), original.memories(), original.origin(), Optional.empty());
         reviews.put(carried);
         ReviewRun failed = new ReviewRun("failed-run", REVIEW_ID, 1, ReviewRun.Scope.FULL, "main", CURRENT_HEAD, CURRENT_HEAD, REVIEWED_HEAD, Optional.empty(),
-                Optional.empty(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ReviewRun.State.FAILED, Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ReviewRun.State.FAILED, Optional.empty(), Optional.empty(),
                 ImmutableList.of(), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.of(NOW));
         reviews.setRun(acceptedReport(carried, true, false));
         reviews.runs.addFirst(failed);
@@ -1541,7 +1541,7 @@ class TestReviewPublicationService
     private static ReviewRun run(ReviewRun.State state)
     {
         return new ReviewRun(RUN_ID, REVIEW_ID, 1, ReviewRun.Scope.FULL, "main", CURRENT_HEAD, CURRENT_HEAD, REVIEWED_HEAD, Optional.empty(),
-                Optional.empty(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), state, Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), state, Optional.empty(), Optional.empty(),
                 ImmutableList.of(), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW,
                 state.terminal() ? Optional.of(NOW) : Optional.empty());
     }

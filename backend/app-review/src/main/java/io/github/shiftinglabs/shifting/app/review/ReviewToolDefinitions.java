@@ -60,7 +60,7 @@ final class ReviewToolDefinitions
                         + "investigation (its candidates and their validations come " + CANDIDATE_PAGE + " to a page; read every nextPage), findings "
                         + "(omit target for the list; target=findingId for its body and historical evidence), "
                         + "assignment (current pass guidance), origin (paged development request or replay description), "
-                        + "summary, discussion (target; a DEVELOPER message is the development agent's own unverified claim), or evidence (ref). "
+                        + "discussion (target; a DEVELOPER message is the development agent's own unverified claim), or evidence (ref). "
                         + "Only current-review diff lines carry anchor ids; related patch pages and other source reads return evidence refs. "
                         + "For related diffs, read the file index first, then send its diffVersion on every path or later page. "
                         + "refresh=true is only for a related initial index without diffVersion. Patch fragments may split lines. "
@@ -70,7 +70,7 @@ final class ReviewToolDefinitions
                 object(ImmutableMap.<String, Object>builder()
                         .put("kind", ImmutableMap.of("type", "string", "enum", ImmutableList.of("scope", "pr", "timeline", "thread", "own_threads", "checks", "issue",
                                 "commit_prs",
-                                "diff", "history", "source", "command_output", "investigation", "assignment", "origin", "findings", "summary", "discussion", "evidence")))
+                                "diff", "history", "source", "command_output", "investigation", "assignment", "origin", "findings", "discussion", "evidence")))
                         .put("path", ImmutableMap.of("type", "string", "maxLength", 1000))
                         .put("commandId", ImmutableMap.of("type", "string", "pattern", "^[1-9][0-9]{0,18}$"))
                         .put("revision", ImmutableMap.of("type", "string", "enum", ImmutableList.of("head", "base", "previous")))
@@ -90,23 +90,6 @@ final class ReviewToolDefinitions
                         .buildOrThrow(), "kind"),
                 // The only review tool that reads, so the only one an exploration child may call.
                 handler).forSubagents();
-    }
-
-    static Tool saveSummary(Function<String, String> handler)
-    {
-        return ReviewTool.of("review_save_summary",
-                "Save only the pull request's intention and one design/implementation explanation per commit in scope. "
-                        + "Available during the first investigation pass when no earlier run has a complete explanation, or an explicit EXPLAIN refresh. "
-                        + "Other passes, subsequent reviews and discussions retain the explanation. Save the complete purpose and commit set together. "
-                        + "An explicit refresh replaces the displayed explanation only after its turn completes successfully.",
-                object(ImmutableMap.<String, Object>builder()
-                        .put("operationKey", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", MAX_KEY))
-                        .put("purpose", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 2000))
-                        .put("commits", ImmutableMap.of("type", "array", "maxItems", 200, "items", ImmutableMap.of("type", "object", "properties", ImmutableMap.of(
-                                "sha", ImmutableMap.of("type", "string"),
-                                "explanation", ImmutableMap.of("type", "string", "maxLength", 1000)), "required", ImmutableList.of("sha", "explanation"))))
-                        .buildOrThrow(), "operationKey", "purpose", "commits"),
-                handler);
     }
 
     static Tool recordDiscovery(Function<String, String> handler)
@@ -219,8 +202,8 @@ final class ReviewToolDefinitions
     static Tool reply(Function<String, String> handler)
     {
         return ReviewTool.of("review_reply",
-                "Append your private answer to a discussion: target is \"summary\", a run-scoped cardId, or a findingId. "
-                        + "Summary/card replies require a question sent from that card; general follow-ups belong in the task conversation, "
+                "Append your private answer to a discussion: target is \"summary\" for a question about the whole review, or a findingId. "
+                        + "A summary reply requires such a question; general follow-ups belong in the task conversation, "
                         + "and code findings use review_save_finding.",
                 object(ImmutableMap.of(
                         "operationKey", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", MAX_KEY),

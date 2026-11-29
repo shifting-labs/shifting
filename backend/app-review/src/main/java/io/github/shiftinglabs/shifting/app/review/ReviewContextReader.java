@@ -56,7 +56,6 @@ import io.github.shiftinglabs.shifting.core.review.ReviewInvestigation;
 import io.github.shiftinglabs.shifting.core.review.ReviewPerspectiveAssessment;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
-import io.github.shiftinglabs.shifting.core.review.ReviewSummary;
 import io.github.shiftinglabs.shifting.core.review.ReviewValidation;
 import io.github.shiftinglabs.shifting.core.store.PullRequestTaskStore;
 import org.slf4j.Logger;
@@ -93,7 +92,6 @@ import static io.github.shiftinglabs.shifting.app.review.ReviewToolDefinitions.M
 import static io.github.shiftinglabs.shifting.app.review.ReviewToolDefinitions.MAX_TITLE;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.abbreviate;
 import static io.github.shiftinglabs.shifting.core.review.ReviewStep.Kind.COLLECT_EVIDENCE;
-import static io.github.shiftinglabs.shifting.core.review.ReviewStep.Kind.EXPLAIN;
 import static io.github.shiftinglabs.shifting.core.review.ReviewStep.Kind.INVESTIGATE;
 import static io.github.shiftinglabs.shifting.core.review.ReviewStep.Kind.VALIDATE;
 import static java.util.Objects.requireNonNull;
@@ -315,7 +313,6 @@ final class ReviewContextReader
             case "assignment" -> voicedAssignment(call);
             case "origin" -> origin(call);
             case "findings" -> findings(call);
-            case "summary" -> summary(call);
             case "discussion" -> discussion(call, text(arguments, "target", 200));
             case "evidence" -> evidence(call, text(arguments, "ref", MAX_EVIDENCE_REF));
             default -> throw new ReviewInvalidRequestException("kind: unknown context kind " + kind);
@@ -432,22 +429,16 @@ final class ReviewContextReader
     private ObjectNode assignment(ReviewToolCall call)
     {
         ObjectNode node = objectMapper.createObjectNode();
-        node.set("requiredPerspectives", objectMapper.valueToTree(call.run().explanationOnly()
-                ? ImmutableList.of() : Arrays.asList(ReviewPerspectiveAssessment.Perspective.values())));
-        node.put("changeExplanationRequired", call.run().explanationOnly() || !ReviewCards.hasExplanation(store, call.run()));
-        if (!call.run().explanationOnly()) {
-            node.put("testCheckRequired", testCheckRequired(call));
-            node.putObject("mavenRepository").put("local", ReviewMavenRepository.local(call.review().id(), call.run().sourceRevision()).toString())
-                    .put("sharedTail", ReviewMavenRepository.shared().toString());
-        }
-        ReviewCards.explanationRun(store.listRuns(call.review().id()).stream().filter(run -> run.ordinal() <= call.run().ordinal()).collect(toImmutableList()))
-                .ifPresent(run -> node.put("changeExplanationRunId", run.id()).put("changeExplanationHeadSha", run.headSha()));
+        node.set("requiredPerspectives", objectMapper.valueToTree(Arrays.asList(ReviewPerspectiveAssessment.Perspective.values())));
+        node.put("testCheckRequired", testCheckRequired(call));
+        node.putObject("mavenRepository").put("local", ReviewMavenRepository.local(call.review().id(), call.run().sourceRevision()).toString())
+                .put("sharedTail", ReviewMavenRepository.shared().toString());
         call.step().ifPresentOrElse(step -> {
             node.put("step", step.number()).put("kind", step.kind().name()).put("sealed", step.sealed());
             node.put("guidance", ReviewPrompts.stepGuidance(call.run()));
             call.run().latestSealedInvestigation()
                     .ifPresent(value -> node.put("investigationStep", value.number()));
-            node.put("evidenceRoundsRemaining", call.run().explanationOnly() ? 0 : 2 - call.run().steps().stream().filter(value -> value.kind() == COLLECT_EVIDENCE).count());
+            node.put("evidenceRoundsRemaining", 2 - call.run().steps().stream().filter(value -> value.kind() == COLLECT_EVIDENCE).count());
             lastValidation(call.run()).ifPresent(validation -> node.set("previousValidation", objectMapper.valueToTree(validation)));
         }, () -> node.put("kind", "DISCUSSION"));
         call.review().replay().ifPresent(replay -> node.put("replayCutoff", replay.cutoff().toString())
@@ -1048,37 +1039,12 @@ final class ReviewContextReader
                 .collect(toImmutableList()));
     }
 
-    private JsonNode summary(ReviewToolCall call)
-    {
-        Optional<String> card = optionalText(call.arguments(), "target", 200).filter(value -> !value.equalsIgnoreCase("summary"));
-        if (card.isPresent()) {
-            String target = card.orElseThrow();
-            ReviewRun run = ReviewCards.requireRun(store, call.review().id(), target);
-            return objectMapper.createObjectNode().put("cardId", target).put("runId", run.id()).put("headSha", run.headSha())
-                    .put("revision", run.summary().map(ReviewSummary::revision).orElse(1)).put("body", ReviewCards.content(run, target));
-        }
-        return call.step().filter(step -> step.kind() == EXPLAIN).flatMap(step -> call.run().summary().map(ignored -> call.run()))
-                .or(() -> ReviewCards.explanationRun(store.listRuns(call.review().id()).stream()
-                        .filter(run -> run.ordinal() <= call.run().ordinal()).collect(toImmutableList())))
-                .<JsonNode>map(run -> {
-                    ObjectNode node = objectMapper.valueToTree(run.summary().orElseThrow());
-                    return node.put("runId", run.id()).put("headSha", run.headSha()).put("retained", !run.id().equals(call.run().id()))
-                            .put("draft", run.explanationOnly() && run.state() != ReviewRun.State.ACCEPTED);
-                })
-                .orElseGet(() -> objectMapper.createObjectNode().put("summary", "no initial change explanation saved yet"));
-    }
-
     private JsonNode discussion(ReviewToolCall call, String target)
     {
-        Optional<String> cardId = target.contains(":") ? Optional.of(target) : Optional.empty();
-        cardId.ifPresent(id -> ReviewCards.requireRun(store, call.review().id(), id));
-        Optional<String> findingId = target.equalsIgnoreCase("summary") || cardId.isPresent() ? Optional.empty() : Optional.of(target);
-        Optional<String> purposeRun = cardId.filter(id -> id.endsWith(":purpose")).map(id -> id.substring(0, id.indexOf(':')));
+        // "summary" is the one thread about the whole review, across its rounds.
+        Optional<String> findingId = target.equalsIgnoreCase("summary") ? Optional.empty() : Optional.of(target);
         return objectMapper.createObjectNode().putPOJO("messages", store.listMessages(call.review().id()).stream()
                 .filter(message -> message.findingId().equals(findingId))
-                .filter(message -> message.cardId().equals(cardId)
-                        || (message.cardId().isEmpty() && purposeRun.filter(message.runId()::equals).isPresent()))
-                .filter(message -> findingId.isPresent() || cardId.isPresent() || message.runId().equals(call.run().id()))
                 .map(message -> ImmutableMap.of("author", message.developerTaskId().isPresent() ? "DEVELOPER" : message.author().name(), "at", message.createdAt().toString(),
                         "targetRevision", message.targetRevision(), "body", message.body()))
                 .collect(toImmutableList()));

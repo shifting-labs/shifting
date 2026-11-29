@@ -24,7 +24,6 @@ import io.github.shiftinglabs.shifting.core.review.ReviewInvestigation;
 import io.github.shiftinglabs.shifting.core.review.ReviewOperation;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
-import io.github.shiftinglabs.shifting.core.review.ReviewSummary;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -100,9 +99,6 @@ public class AgentReviewRunEntity
     @Enumerated(EnumType.STRING)
     private ReviewRun.State state;
 
-    @Column(name = "summary_json", columnDefinition = "TEXT")
-    private String summaryJson;
-
     @Column(name = "coverage_json", columnDefinition = "TEXT")
     private String coverageJson;
 
@@ -165,7 +161,6 @@ public class AgentReviewRunEntity
         diffJson = REVIEW.write(run.diff(), "review diff");
         turnIdsJson = REVIEW.write(run.turnIds(), "review turn ids");
         state = run.state();
-        summaryJson = run.summary().map(value -> REVIEW.write(value, "review summary")).orElse(null);
         coverageJson = run.coverage().map(value -> REVIEW.write(value, "review coverage")).orElse(null);
         investigationJson = run.investigation().map(value -> REVIEW.write(value, "review investigation")).orElse(null);
         stepsJson = REVIEW.write(run.steps(), "review steps");
@@ -195,7 +190,6 @@ public class AgentReviewRunEntity
                 REVIEW.read(diffJson, DIFF, "review diff"),
                 REVIEW.read(turnIdsJson, STRINGS, "review turn ids"),
                 state,
-                Optional.ofNullable(summaryJson).map(json -> REVIEW.read(json, ReviewSummary.class, "review summary")),
                 Optional.ofNullable(coverageJson).map(json -> REVIEW.read(json, ReviewCoverage.class, "review coverage")),
                 Optional.ofNullable(investigationJson).map(json -> REVIEW.read(json, ReviewInvestigation.class, "review investigation")),
                 Optional.ofNullable(stepsJson).map(json -> REVIEW.read(json, STEPS, "review steps")).orElseGet(ImmutableList::of),

@@ -63,47 +63,26 @@ flowchart TD
     E -->|Unresolved or omitted scope| H[Retain partial work and report incomplete]
 ```
 
-The durable step kinds are `INVESTIGATE`, `VALIDATE`, `COLLECT_EVIDENCE`, and
-the user-requested `EXPLAIN` refresh. Preparation, complementary discovery, and coverage reconciliation
+The durable step kinds are `INVESTIGATE`, `VALIDATE` and `COLLECT_EVIDENCE`.
+Preparation, complementary discovery, and coverage reconciliation
 happen inside `INVESTIGATE`; they are not additional mandatory provider turns.
 There is no dedicated nit-check step or zero-supported-findings transition.
 A complete zero-finding validation finishes immediately.
 
-The change explanation is first produced alongside mapping in the initial
-investigation pass. It records the PR intention and each scoped commit's
-implementation. The earliest run with a complete explanation owns it, even if
-that run's findings later fail to complete. Its original head, commit links and
-discussion targets remain attached to that run. If an attempt never saves a
-complete explanation, a later initial investigation can supply it.
+The review does not explain the change: the pull request's brief does. A stored
+run whose first step is `EXPLAIN` only explained the change. It stays readable,
+every reader of the latest findings skips it, and one left running is ended as
+incomplete without pausing the review. A question saved against such a run is
+answered against the latest findings run.
 
-`review_save_summary` admits writes only in unsealed investigation pass 1 when
-no earlier run owns a complete explanation, or in an explicit `EXPLAIN` assignment. Validation, evidence collection,
-subsequent reviews and discussions cannot rewrite it. Exact retries may return
-an existing receipt without changing the saved explanation. Discussions clarify
-the original through replies. `assignment.changeExplanationRequired` tells the
-agent whether initial writing is needed; summary context identifies its owner.
-
-The refresh icon beside Change intention starts a separate `EXPLAIN` assignment.
-Its request binds the displayed explanation's run and revision, rejects stale
-or busy requests, and freezes the latest committed source using the same working
-copy guards as review updates. Replays keep their existing frozen head. The
-assignment reads code and saves intention plus every commit explanation together;
-it cannot write discovery, findings, validation, or coverage. Existing task turns,
-stop, runtime cleanup and bounded repair handle execution. A refresh is accepted
-only after its complete summary is saved and its provider finishes successfully.
-The newest accepted refresh owns the visible explanation; an active, failed or
-incomplete refresh keeps the previous explanation visible. Every explanation
-retains its own head, commit links and discussion targets. No finding, accepted
-review baseline or publication eligibility is changed by refreshing explanations.
-
-Every later findings review starts with fresh investigation and evidence, including after
+Every findings review starts with fresh investigation and evidence, including after
 new commits or rewritten history, unless the new head carries the same change as
-described below. It updates the source-backed map and findings
-without another explanation. Completion requires a complete initial explanation
-somewhere at or before that run, plus the current run's own coverage and validated
-report. Incremental scope follows the latest accepted coverage, independently of
-which run owns the explanation. The UI retains the saved explanation while
-showing the latest review's status, findings, warnings and review details.
+described below. It updates the source-backed map and findings. Completion
+requires the current run's own coverage and validated report. Incremental scope
+follows the latest accepted coverage.
+
+A question is about one finding or about the whole review. The whole review has
+one thread across its rounds: `review_reply` target `summary`.
 
 ## Second reader
 
