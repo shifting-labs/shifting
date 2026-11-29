@@ -26,7 +26,7 @@ const finding = { id: 'finding', label: 'F-1', severity: 'high', title: 'Backoff
   suggestion: 'delay = min(delay, 19)', revision: 1, version: 3, resolved: false, postable: true, messages: [{ mine: true, text: 'Everywhere?', at: 1 }], replying: true };
 const card = { id: `decision:${taskID}`, kind: 'approval', subject, links: [ticket], taskID, deadline: 300001, since: 1, verdict: 'Claude wants to run the catalog tests.',
   command: './mvnw test -pl :catalog', facts: [{ icon: 'globe', text: 'network access', tone: 'warn', mono: false }], options: [option], dismiss, context: [],
-  asked: 'Claude · your task', draft: null, reviewID: null, findings: [], thread: null };
+  asked: 'Claude · your task', draft: null, reviewID: null, findings: [], thread: null, pull: { commits: null, files: 6, additions: 420, deletions: 30 } };
 const pick = { id: 'pick:pr:owner/repo#44', reason: 'asked', upNext: false, subject, links: [], size: 'M', since: 1, title: 'Retry storage reads', why: 'riley pushed fixes',
   primary: { ...option, id: 'review', label: 'Re-review', done: 'Re-review started' }, less: true, thread: taskID };
 const home = { version: 2, generatedAt: 2, day: '2026-01-02', cards: [card, { ...card, id: 'result:review', kind: 'review', reviewID: 'review', findings: [finding] }],
@@ -50,13 +50,15 @@ it('routes Home through one fixed read and strips what an option does and future
   expect(readRequests([{ request: signed, query: { kind: 'assistantHome', url: '/execute' } }])).toEqual([{ request: signed, query: { kind: 'assistantHome' } }]);
   expect(readRoute({ kind: 'assistantHome' })).toBe('/assistant/home');
   const encoded = readProjection({ kind: 'assistantHome' }, { ...home, providerSession: 'private',
-    cards: [{ ...card, approvalToken: 'private', options: [{ ...option, reason: 'dropped', act: { approvalId: 'private' } }], answer: { id: 'answer' } }] });
+    cards: [{ ...card, approvalToken: 'private', options: [{ ...option, reason: 'dropped', act: { approvalId: 'private' } }], answer: { id: 'answer' },
+      pull: { ...card.pull, body: 'private' } }] });
   expect(JSON.parse(Buffer.from(encoded, 'base64').toString())).toEqual({ ...home, cards: [card] });
   expect(JSON.parse(Buffer.from(readProjection({ kind: 'assistantHome' }, home), 'base64').toString())).toEqual(home);
 });
 
-it('passes every Decide kind through, and an ask with no known time', () => {
-  for (const passed of [{ ...home, cards: [{ ...card, kind: 'outdated' }] }, { ...home, cards: [{ ...card, kind: 'fyi', since: null }] }]) {
+it('passes every Decide kind through, an ask with no known time, and a card with a full pull request size or none', () => {
+  for (const passed of [{ ...home, cards: [{ ...card, kind: 'outdated' }] }, { ...home, cards: [{ ...card, kind: 'fyi', since: null }] },
+    { ...home, cards: [{ ...card, pull: { ...card.pull, commits: 3, files: null } }, { ...card, pull: null }] }]) {
     expect(JSON.parse(Buffer.from(readProjection({ kind: 'assistantHome' }, passed), 'base64').toString())).toEqual(passed);
   }
 });
@@ -68,7 +70,8 @@ it('rejects excessive cards, unknown kinds and tones, unsafe option ids and over
     { cards: [{ ...card, verdict: 'x'.repeat(401) }] }, { cards: [{ ...card, subject: { ...subject, state: 'stale' } }] },
     { cards: [{ ...card, subject: { ...subject, title: 'x'.repeat(401) } }] }, { cards: [{ ...card, subject: { ...subject, title: undefined } }] },
     { cards: [{ ...card, taskID: 'not-a-task' }] }, { cards: [{ ...card, kind: 'rereview' }] }, { cards: [{ ...card, links: Array(7).fill(subject) }] },
-    { cards: [{ ...card, findings: Array(11).fill(finding) }] }, { picks: [{ ...pick, reason: 'guess' }] }, { picks: [{ ...pick, size: 'XXL' }] }, { picks: [{ ...pick, less: 'yes' }] },
+    { cards: [{ ...card, findings: Array(11).fill(finding) }] }, { cards: [{ ...card, pull: undefined }] }, { cards: [{ ...card, pull: { ...card.pull, additions: -1 } }] },
+    { cards: [{ ...card, pull: { ...card.pull, files: undefined } }] }, { picks: [{ ...pick, reason: 'guess' }] }, { picks: [{ ...pick, size: 'XXL' }] }, { picks: [{ ...pick, less: 'yes' }] },
     { decisions: [{ ...home.decisions[0], where: 'cloud' }] }, { decisions: Array(41).fill(home.decisions[0]) },
     { day: 'yesterday' }, { version: 1 }]) {
     expect(() => readProjection({ kind: 'assistantHome' }, { ...home, ...patch })).toThrow();

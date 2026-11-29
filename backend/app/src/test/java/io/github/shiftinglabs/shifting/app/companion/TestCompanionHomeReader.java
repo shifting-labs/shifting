@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.companion;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -50,6 +51,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Mark;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Option;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Pick;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Pull;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.PullFacts;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Rate;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.ReplyInThread;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.RequestReview;
@@ -72,6 +74,7 @@ import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
+import io.github.shiftinglabs.shifting.core.domain.CachedPrMetadata;
 import io.github.shiftinglabs.shifting.core.domain.DelegatedPick;
 import io.github.shiftinglabs.shifting.core.domain.EventRead;
 import io.github.shiftinglabs.shifting.core.domain.Gain;
@@ -80,6 +83,7 @@ import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.IssueTask;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueTask;
+import io.github.shiftinglabs.shifting.core.domain.PrRawDetail;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
@@ -313,6 +317,38 @@ class TestCompanionHomeReader
         assertThat(checks.options()).extracting(Option::id).containsExactly("fixChecks", "rerunChecks");
         assertThat(((Words) checks.options().getFirst().act().orElseThrow()).text().orElseThrow()).contains("ManifestReaderIT (https://ci.example.com/1)");
         assertThat(checks.options().get(1).act()).contains(new Pull("rerun", "workspace", "owner/repo", 52, Optional.empty()));
+    }
+
+    @Test
+    void aPullRequestCardCarriesItsStoredSizeAndOtherCardsCarryNone()
+            throws Exception
+    {
+        AppNotice failed = notice("failed:" + TURN, AppNotice.Kind.FAILURE, Optional.empty());
+        AppNotice finished = new AppNotice("finished:" + TURN, AppNotice.Kind.TURN_FINISHED, "66666666-6666-4666-8666-666666666666", "workspace", Optional.of(TURN),
+                Optional.empty(), "Reader", Optional.of("owner/repo#52"), Optional.empty(), Optional.empty(), Optional.empty(), "PR #52 · checks failing", "owner/repo", "codex",
+                Optional.empty(), NOW, Optional.empty()).delivered(AssistantReport.Delivery.ANNOUNCE, "The turn delivered its work.");
+        when(digests.digest(any())).thenAnswer(call -> new ResultDigest("notice", "GitHub", Optional.of(pull(52, false, ImmutableList.of(
+                new ResultDigest.Check("ManifestReaderIT", "failing", Optional.empty())))), Optional.empty(), Optional.empty(), ImmutableList.of()));
+        when(notices.taskAlerts()).thenReturn(ImmutableList.of(failed, finished));
+        when(pullRequests.findIdByRepoAndNumber("owner/repo", 52)).thenReturn(Optional.of(52L));
+        when(details.findMetadata(52)).thenReturn(Optional.of(metadata(420, 30, 6)));
+
+        Home home = reader.home();
+        assertThat(home.cards()).extracting(card -> card.subject().kind()).containsExactly("task", "pullRequest");
+        assertThat(home.cards().getFirst().pull()).isEmpty();
+        assertThat(home.cards().get(1).pull()).contains(new PullFacts(Optional.empty(), Optional.of(6), 420, 30));
+        // The key is always sent, as the relay's schema requires of every field it names.
+        JsonNode sent = MAPPER.valueToTree(home).get("cards");
+        assertThat(sent.get(0).get("pull")).isEqualTo(MAPPER.readTree("null"));
+        assertThat(sent.get(1).get("pull")).isEqualTo(MAPPER.readTree("{\"commits\":null,\"files\":6,\"additions\":420,\"deletions\":30}"));
+
+        // A count the host did not give exactly is left out; without line counts, or with nothing stored, there is no size to show.
+        when(details.findMetadata(52)).thenReturn(Optional.of(metadata(420, 30, PrRawDetail.UNKNOWN_COUNT)));
+        assertThat(reader.home().cards().get(1).pull()).contains(new PullFacts(Optional.empty(), Optional.empty(), 420, 30));
+        when(details.findMetadata(52)).thenReturn(Optional.of(metadata(PrRawDetail.UNKNOWN_COUNT, PrRawDetail.UNKNOWN_COUNT, 6)));
+        assertThat(reader.home().cards().get(1).pull()).isEmpty();
+        when(details.findMetadata(52)).thenReturn(Optional.empty());
+        assertThat(reader.home().cards().get(1).pull()).isEmpty();
     }
 
     @Test
@@ -850,6 +886,13 @@ class TestCompanionHomeReader
     {
         return new ResultDigest.Pull(number, "Reader", "https://github.com/owner/repo/pull/" + number, "open", draft, true, "sample-user", Optional.of("a".repeat(40)),
                 Optional.of("main"), 420, 30, 6, checks, ImmutableList.of(), false, false, Optional.of(true), true);
+    }
+
+    private static CachedPrMetadata metadata(int additions, int deletions, int changedFiles)
+    {
+        return new CachedPrMetadata(new PrRawDetail("Reader", "https://github.com/owner/repo/pull/52", "open", "alex", null, NOW.minusSeconds(86400), NOW, null, "",
+                ImmutableList.of(), ImmutableMap.of(), ImmutableList.of(), null, false, true, "clean", additions, deletions, changedFiles, 0, ImmutableList.of(), "a".repeat(40),
+                "plugin/storage", "main"), Optional.empty(), Optional.empty(), ImmutableList.of());
     }
 
     private static PullRequest stored(int number, boolean draft, String mergeableState)

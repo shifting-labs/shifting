@@ -57,6 +57,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Messa
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Option;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Pick;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Pull;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.PullFacts;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Rate;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.ReplyInThread;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.RequestReview;
@@ -87,6 +88,7 @@ import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
+import io.github.shiftinglabs.shifting.core.domain.CachedPrMetadata;
 import io.github.shiftinglabs.shifting.core.domain.DelegatedPick;
 import io.github.shiftinglabs.shifting.core.domain.EventRead;
 import io.github.shiftinglabs.shifting.core.domain.HomeDecision;
@@ -388,7 +390,7 @@ public class CompanionHomeReader
             String key = keys.get(card.id());
             offered.put(card.id(), Stream.concat(offered(card).stream(), Stream.concat(Stream.of(ask(card, key)), findingOptions(card).stream())).collect(toImmutableList()));
             logged.put(card.id(), new Logged(card.verdict(), card.subject().ref(), card.options().stream().map(Option::label).collect(toImmutableList())));
-            threaded.add(withThread(card, threads.find(about(card, key).orElse(key))));
+            threaded.add(shown(card, threads.find(about(card, key).orElse(key))));
         }
 
         List<Row> rows = rows(working, stuckShown);
@@ -1436,13 +1438,13 @@ public class CompanionHomeReader
                 text(verdict, 400), command.map(value -> text(value, 4096)), facts.stream().limit(FACTS).collect(toImmutableList()),
                 options.stream().limit(OPTIONS).collect(toImmutableList()), dismiss,
                 context.stream().filter(line -> !line.isBlank()).limit(CONTEXT).map(line -> text(line, 1000)).collect(toImmutableList()), Optional.empty(),
-                draft.map(value -> text(value, 4000)), Optional.empty(), ImmutableList.of(), Optional.empty(), answer);
+                draft.map(value -> text(value, 4000)), Optional.empty(), ImmutableList.of(), Optional.empty(), Optional.empty(), answer);
     }
 
     private static Card linked(Card card, List<Subject> links)
     {
         return new Card(card.id(), card.kind(), card.subject(), links, card.taskId(), card.deadline(), card.since(), card.verdict(), card.command(), card.facts(),
-                card.options(), card.dismiss(), card.context(), card.asked(), card.draft(), card.review(), card.findings(), card.thread(), card.answer());
+                card.options(), card.dismiss(), card.context(), card.asked(), card.draft(), card.review(), card.findings(), card.thread(), card.pull(), card.answer());
     }
 
     /** The card's Asked by row: the agent, and the user's own task it asks from. */
@@ -1450,19 +1452,32 @@ public class CompanionHomeReader
     {
         return new Card(card.id(), card.kind(), card.subject(), card.links(), card.taskId(), card.deadline(), card.since(), card.verdict(), card.command(), card.facts(),
                 card.options(), card.dismiss(), card.context(), Optional.of(text(agent + " · " + task, 200)), card.draft(), card.review(), card.findings(), card.thread(),
-                card.answer());
+                card.pull(), card.answer());
     }
 
     private static Card reviewing(Card card, String reviewId, List<Finding> findings)
     {
         return new Card(card.id(), card.kind(), card.subject(), card.links(), card.taskId(), card.deadline(), card.since(), card.verdict(), card.command(), card.facts(),
-                card.options(), card.dismiss(), card.context(), card.asked(), card.draft(), Optional.of(reviewId), findings, card.thread(), card.answer());
+                card.options(), card.dismiss(), card.context(), card.asked(), card.draft(), Optional.of(reviewId), findings, card.thread(), card.pull(), card.answer());
     }
 
-    private static Card withThread(Card card, Optional<String> thread)
+    /** The card as Home sends it: with its Assistant conversation, and the size of the pull request it is about. */
+    private Card shown(Card card, Optional<String> thread)
     {
         return new Card(card.id(), card.kind(), card.subject(), card.links(), card.taskId(), card.deadline(), card.since(), card.verdict(), card.command(), card.facts(),
-                card.options(), card.dismiss(), card.context(), card.asked(), card.draft(), card.review(), card.findings(), thread, card.answer());
+                card.options(), card.dismiss(), card.context(), card.asked(), card.draft(), card.review(), card.findings(), thread, pullSize(card.subject()), card.answer());
+    }
+
+    /** A pull request's size from its stored metadata, with no remote read; a host that gave no line counts leaves none to show. */
+    private Optional<PullFacts> pullSize(Subject subject)
+    {
+        if (!subject.kind().equals("pullRequest")) {
+            return Optional.empty();
+        }
+        // ponytail: the stored detail keeps no commit count, so commits is always empty; fill it here once the detail stores the host's count.
+        return numbered(subject.ref()).flatMap(ref -> pullRequests.findIdByRepoAndNumber(ref.repo(), ref.number())).flatMap(details::findMetadata).map(CachedPrMetadata::raw)
+                .filter(raw -> raw.additions() >= 0 && raw.deletions() >= 0)
+                .map(raw -> new PullFacts(Optional.empty(), Optional.of(raw.changedFiles()).filter(files -> files >= 0), raw.additions(), raw.deletions()));
     }
 
     private static Pick withThread(Pick pick, Optional<String> thread)

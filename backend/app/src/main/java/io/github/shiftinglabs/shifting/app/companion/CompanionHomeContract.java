@@ -69,12 +69,13 @@ public final class CompanionHomeContract
      * @param draft a drafted reply that its option posts
      * @param review the agent review a review card's findings come from
      * @param thread the Assistant conversation the card's asks go to, once it has one
+     * @param pull the size of the pull request the card is about, when the Mac has stored it
      * @param answer a question card's answer in the phone user's own words, which the phone offers as a text field; never sent
      */
     public record Card(String id, String kind, Subject subject, List<Subject> links, @JsonProperty("taskID") Optional<String> taskId, Optional<Long> deadline,
             Optional<Long> since, String verdict, Optional<String> command, List<Fact> facts, List<Option> options, Option dismiss, List<String> context,
             Optional<String> asked, Optional<String> draft, @JsonProperty("reviewID") Optional<String> review, List<Finding> findings, Optional<String> thread,
-            @JsonIgnore Optional<Option> answer)
+            Optional<PullFacts> pull, @JsonIgnore Optional<Option> answer)
     {
         public Card
         {
@@ -100,6 +101,14 @@ public final class CompanionHomeContract
             Optional<Integer> number, @JsonProperty("taskID") Optional<String> taskId, @JsonProperty("workItemID") Optional<String> workItemId, Optional<Ticket> ticket) {}
 
     public record Ticket(@JsonProperty("cloudID") String cloudId, @JsonProperty("issueID") String issueId) {}
+
+    /**
+     * A pull request's size, as the detail the Mac has stored gives it.
+     *
+     * @param commits how many commits it has; empty when the stored detail has no count
+     * @param files how many files it changes; empty when its host gave no exact count
+     */
+    public record PullFacts(Optional<Integer> commits, Optional<Integer> files, int additions, int deletions) {}
 
     /**
      * @param icon a Lucide icon name
