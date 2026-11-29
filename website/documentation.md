@@ -1365,7 +1365,8 @@ data**.
 ### Pair each Mac
 
 1. On the Mac, open **Settings → Personal → iPhone access**. Give it a
-   recognizable **Mac name**, then turn on **Allow iPhone access**.
+   recognizable **Mac name**, then turn on **Allow iPhone access**. You can
+   rename it later; paired iPhones show the new name after their next refresh.
 2. Choose **Create code** to display a six-digit code.
 3. On iPhone, open **Settings → Pair a Mac** and type the six digits on the
    keypad. If several Macs show codes, pick the one you are pairing.

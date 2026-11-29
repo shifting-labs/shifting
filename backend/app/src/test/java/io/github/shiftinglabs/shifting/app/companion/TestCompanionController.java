@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.shiftinglabs.shifting.app.agent.runtime.AgentProperties;
 import io.github.shiftinglabs.shifting.app.agent.runtime.AgentServingGate;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Approval;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Rename;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.State;
 import io.github.shiftinglabs.shifting.app.web.agent.AgentRequestFilter;
 import org.junit.jupiter.api.Test;
@@ -69,6 +70,18 @@ class TestCompanionController
                         .content("{\"invitationID\":\"AAAAAAAA-0000-0000-0000-000000000001\",\"claimID\":\"AAAAAAAA-0000-0000-0000-000000000002\"}"))
                 .andExpect(status().isOk());
         verify(pairing).approve(approval);
+    }
+
+    @Test
+    void renamesThisMacWithAnExplicitPost()
+            throws Exception
+    {
+        CompanionPairingService pairing = mock(CompanionPairingService.class);
+        when(pairing.rename(new Rename("Studio Mac"))).thenReturn(State.empty());
+        mvc(pairing, readyAgentServingGate()).perform(post("/agent/companion/rename").header("X-Shifting-Session", "session")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"macName\":\"Studio Mac\"}"))
+                .andExpect(status().isOk());
+        verify(pairing).rename(new Rename("Studio Mac"));
     }
 
     private static MockMvc mvc(CompanionPairingService pairing, AgentServingGate gate)

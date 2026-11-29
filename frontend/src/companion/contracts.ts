@@ -36,6 +36,8 @@ export interface CompanionBridge {
   readCompanion(): Promise<CompanionView>;
   checkCompanion(): Promise<CompanionView>;
   enableCompanion(macName: string): Promise<CompanionView>;
+  /** While access is on; paired phones show the new name after their next refresh. */
+  renameCompanion(macName: string): Promise<CompanionView>;
   disableCompanion(): Promise<CompanionView>;
   createCompanionInvitation(): Promise<CompanionView>;
   approveCompanion(invitationID: string, claimID: string): Promise<CompanionView>;
@@ -50,8 +52,9 @@ export function companionID(value: unknown): string {
   if (typeof value !== 'string' || !UUID.test(value)) throw new Error('Invalid companion identifier.');
   return value.toLowerCase();
 }
+/** Cf too, such as an emoji's zero-width joiner: the helper and phone check Swift's control set, which holds it. */
 export function companionName(value: unknown): string {
-  if (typeof value !== 'string' || !value.trim() || value !== value.trim() || new TextEncoder().encode(value).length > 120 || /\p{Cc}/u.test(value)) {
+  if (typeof value !== 'string' || !value.trim() || value !== value.trim() || new TextEncoder().encode(value).length > 120 || /[\p{Cc}\p{Cf}]/u.test(value)) {
     throw new Error('Choose a Mac name between 1 and 120 bytes without control characters.');
   }
   return value;

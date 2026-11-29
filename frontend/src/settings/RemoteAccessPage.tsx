@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { Cloud, Smartphone, TriangleAlert, Wifi } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CompanionView } from '../companion/contracts';
 import { errorMessage } from '../errorMessage';
 import { SettingsCard, SettingsRow, Toggle } from './primitives';
@@ -37,13 +37,17 @@ function PhoneRoute({ phone, now }: { phone: CompanionView['phones'][number]; no
   </div>;
 }
 
+type CompanionAction = 'enable' | 'disable' | 'rename' | 'check' | 'invite' | 'approve' | 'revoke';
+
 export function RemoteAccessContents({ value, busy, name, setName, copied, now, act, copy, openLocalNetwork }: {
   value: CompanionView; busy: boolean; name: string; setName(name: string): void; copied: boolean; now: number;
-  act(action: 'enable' | 'disable' | 'check' | 'invite' | 'approve' | 'revoke', id?: string): void; copy(): void; openLocalNetwork(): void;
+  act(action: CompanionAction, id?: string): void; copy(): void; openLocalNetwork(): void;
 }) {
   const invitation = value.invitation !== null && value.invitation.expiresAt > now ? value.invitation : null;
   const phone = value.pendingPhone !== null && value.pendingPhone.expiresAt > now ? value.pendingPhone : null;
   const unavailable = value.availability === 'unavailable';
+  // With access off, the name waits for the switch; with it on, a changed name saves.
+  const rename = () => { if (value.enabled && name.trim() !== value.macName) act('rename'); };
   return <div className="setw-page">
     <h1>iPhone access</h1>
     {value.message !== null && <div className={value.availability === 'error' ? 'setw-error' : 'setw-row-empty'} role={value.availability === 'error' ? 'alert' : 'status'}>{value.message}</div>}
@@ -53,8 +57,8 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
           onChange={enabled => act(enabled ? 'enable' : 'disable')} />
       </SettingsRow>
       <SettingsRow title="Mac name">
-        <input aria-label="Mac name" className="setw-input" value={value.enabled ? value.macName ?? name : name} disabled={busy || value.enabled}
-          maxLength={120} onChange={event => setName(event.target.value)} />
+        <input aria-label="Mac name" className="setw-input" value={name} disabled={busy} maxLength={120} onChange={event => setName(event.target.value)}
+          onBlur={rename} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) rename(); }} />
       </SettingsRow>
       <SettingsRow title="iCloud connection" subtitle={value.lastSyncedAt === null ? 'No successful sync yet.'
         : <span className="setw-link-note"><span className="setw-dot is-ok" />Connected · last sync {new Date(value.lastSyncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>}>
@@ -111,20 +115,27 @@ export default function RemoteAccessPage() {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [now, setNow] = useState(Date.now());
+  // Every sync publishes the view; only a saved name that changed replaces what is in the field, so typing is never overwritten.
+  const savedName = useRef<string | null>(null);
   useEffect(() => {
     let active = true;
-    const receive = (next: CompanionView) => { if (active) { setValue(next); if (next.macName !== null) setName(next.macName); } };
+    const receive = (next: CompanionView) => {
+      if (!active) return;
+      setValue(next);
+      if (next.macName !== null && next.macName !== savedName.current) { savedName.current = next.macName; setName(next.macName); }
+    };
     const unsubscribe = window.bridge.onCompanionChanged(receive);
     void window.bridge.readCompanion().then(receive).catch(failure => { if (active) setError(errorMessage(failure)); });
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => { active = false; unsubscribe(); clearInterval(timer); };
   }, []);
-  const act = (action: 'enable' | 'disable' | 'check' | 'invite' | 'approve' | 'revoke', id?: string) => {
+  const act = (action: CompanionAction, id?: string) => {
     if (busy && action !== 'disable' || value === null) return;
     const pending = value.pendingPhone;
     if (action === 'approve' && pending === null || action === 'revoke' && id === undefined) return;
     setBusy(true); setError(null); setCopied(false);
     const request = action === 'enable' ? window.bridge.enableCompanion(name.trim())
+      : action === 'rename' ? window.bridge.renameCompanion(name.trim())
       : action === 'disable' ? window.bridge.disableCompanion()
         : action === 'check' ? window.bridge.checkCompanion()
           : action === 'invite' ? window.bridge.createCompanionInvitation()

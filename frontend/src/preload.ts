@@ -58,6 +58,7 @@ const bridge: Bridge = {
   readCompanion: invoke('companion:read'),
   checkCompanion: invoke('companion:check'),
   enableCompanion: invoke('companion:enable'),
+  renameCompanion: invoke('companion:rename'),
   disableCompanion: invoke('companion:disable'),
   createCompanionInvitation: invoke('companion:pairing-create'),
   approveCompanion: invoke('companion:pairing-approve'),

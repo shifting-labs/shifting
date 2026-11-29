@@ -648,8 +648,10 @@ actor CompanionTransport {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     let data = try encoder.encode(projection)
-    // Status changes wake the phone, so publish only real changes, renewing weekly before the 30-day expiry.
-    guard sleeping || publishedAsleep || source != snapshotSource || data != lastProjection || Date.now.timeIntervalSince(lastSnapshotAt) >= 7 * 86400 else { return }
+    // Status changes wake the phone, so publish only real changes, renewing weekly before the 30-day expiry. A renamed Mac is one:
+    // phones name it from this snapshot.
+    guard sleeping || publishedAsleep || source != snapshotSource || data != lastProjection || name != lastPublished?.name
+      || Date.now.timeIntervalSince(lastSnapshotAt) >= 7 * 86400 else { return }
     let defaults = UserDefaults.standard
     let key = "publishedAt.\(scope).\(identity.id.uuidString)"
     let previous = defaults.object(forKey: key) as? Int64 ?? 0

@@ -207,6 +207,21 @@ it('settles old cleanup before enabling a freshly checked identity', async () =>
   expect(helper.request.mock.calls.map(([operation]) => operation)).toEqual(['synchronize', 'identity', 'synchronize']);
 });
 
+it('renames with access on by saving the backend state, then syncing it to the helper', async () => {
+  const { host, backend, helper, view } = fixture();
+  let saved = { ...state };
+  backend.mockImplementation(async (path, body) => {
+    if (path === '/rename') saved = { ...saved, macName: (body as { macName: string }).macName, revision: 2 };
+    return saved;
+  });
+  await host.rename('Studio Mac');
+  expect(backend).toHaveBeenCalledWith('/rename', { macName: 'Studio Mac' });
+  expect(view()?.macName).toBe('Studio Mac');
+  expect(helper.stop).not.toHaveBeenCalled();
+  expect(helper.request).toHaveBeenLastCalledWith('synchronize', { state: { ...state, macName: 'Studio Mac', revision: 2 } });
+  for (const name of [' Studio Mac', '', 'Studio\u200dMac']) expect(() => host.rename(name)).toThrow('Choose a Mac name');
+});
+
 it('does not enable local authority when native identity verification fails', async () => {
   const { host, helper, calls } = fixture();
   helper.request.mockRejectedValueOnce(new HelperFailure('Sign in to iCloud.', 'unavailable'));

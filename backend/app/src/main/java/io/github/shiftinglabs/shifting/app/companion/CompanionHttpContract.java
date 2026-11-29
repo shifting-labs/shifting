@@ -131,6 +131,12 @@ public final class CompanionHttpContract
                     issued, expires, revision, status);
         }
 
+        Grant rename(String name, long nextRevision)
+        {
+            return new Grant(version, grantId, claimId, macId, accountScope, name, macPublicKey, phoneId, phoneName, phonePublicKey,
+                    issuedAt, expiresAt, nextRevision, status);
+        }
+
         Grant revoke(long now, long nextRevision)
         {
             return new Grant(version, grantId, claimId, macId, accountScope, macName, macPublicKey, phoneId, phoneName, phonePublicKey,
@@ -179,6 +185,14 @@ public final class CompanionHttpContract
         {
             invitationId = uuid(invitationId);
             claimId = uuid(claimId);
+        }
+    }
+
+    public record Rename(String macName)
+    {
+        public Rename
+        {
+            name(macName);
         }
     }
 
@@ -236,8 +250,9 @@ public final class CompanionHttpContract
     private static void name(String value)
     {
         checkText(value, "Device name", 120);
+        // Format characters too, such as an emoji's zero-width joiner: Swift's control set, which the helper and phone check, holds them.
         checkArgument(value.equals(value.strip()) && StandardCharsets.UTF_8.newEncoder().canEncode(value) && value.getBytes(StandardCharsets.UTF_8).length <= 120
-                && value.codePoints().noneMatch(Character::isISOControl), "Invalid device name");
+                && value.codePoints().noneMatch(point -> Character.isISOControl(point) || Character.getType(point) == Character.FORMAT), "Invalid device name");
     }
 
     static byte[] base64(String value, int maximumBytes)

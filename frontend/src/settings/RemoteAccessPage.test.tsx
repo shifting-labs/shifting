@@ -23,6 +23,15 @@ function render(value: Partial<CompanionView>, now = 100) {
     act={() => {}} copy={() => {}} openLocalNetwork={() => {}} />);
 }
 
+it('keeps the Mac name editable with access on and off', () => {
+  const field = (html: string) => /<input aria-label="Mac name"[^>]*>/.exec(html)?.[0] ?? '';
+  for (const enabled of [true, false]) {
+    const input = field(render({ enabled, macName: 'Office Mac' }));
+    expect(input).toContain('value="Office Mac"');
+    expect(input).not.toContain('disabled');
+  }
+});
+
 it('keeps unavailable and unpaired builds honest', () => {
   const html = render({ availability: 'unavailable' });
   expect(html).toContain('This build cannot connect to iCloud');

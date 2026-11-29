@@ -19,6 +19,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Ident
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Invitation;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Phone;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Reached;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Rename;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Revocation;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Snapshot;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.State;
@@ -54,6 +55,12 @@ public class CompanionController
     public State enable(@RequestBody Identity identity)
     {
         return pairing.enable(identity);
+    }
+
+    @PostMapping("/rename")
+    public State rename(@RequestBody Rename rename)
+    {
+        return pairing.rename(rename);
     }
 
     @PostMapping("/disable")

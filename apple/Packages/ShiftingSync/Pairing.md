@@ -102,9 +102,12 @@ the requirement to verify exact bytes for incoming signed records.
 `PairingGrant` carries both identities and keys, account scope, claim ID,
 grant ID equal to invitation ID, revision, status, and a receipt lease of at
 most 30 days. Active receipts can refresh their lease without changing their
-authority revision. Local authority lasts until revocation; expiry of a cloud
-receipt does not silently revoke the Mac's local grant. A revoked receipt is
-still verifiable so the phone can clear the associated views.
+authority revision. Renaming the Mac re-issues its active receipts under the
+new name at a higher revision, so paired phones show it without pairing again;
+Mac snapshots carry the current name. Local authority lasts until revocation;
+expiry of a cloud receipt does not silently revoke the Mac's local grant. A
+revoked receipt is still verifiable so the phone can clear the associated
+views.
 
 `RemoteRequestAuthorization` binds `{version, grantID, request}`; request is
 base64 of the canonical `RemoteRequest` bytes. Its signature uses the remote

@@ -376,6 +376,11 @@ export class CompanionHost {
     }, true);
   }
 
+  /** Saved with re-issued grants, then synced, so the helper signs and publishes them and a snapshot under the new name. */
+  rename(name: unknown): Promise<CompanionView> {
+    return this.saveState('/rename', { macName: companionName(name) });
+  }
+
   disable(): Promise<CompanionView> {
     // Invalidate a pending cloud reply before waiting for the durable local revocation.
     this.generation += 1;

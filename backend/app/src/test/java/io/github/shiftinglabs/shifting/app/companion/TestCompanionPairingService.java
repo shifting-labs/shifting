@@ -23,6 +23,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Ident
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Invitation;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Phone;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Reached;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Rename;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Revocation;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Snapshot;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.State;
@@ -288,6 +289,40 @@ class TestCompanionPairingService
         assertThat(enabled.grants()).allMatch(grant -> grant.status() == Grant.Status.REVOKED);
         assertThatThrownBy(() -> test.service.approve(new Approval(second.grantId(), second.claimId()))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(test.service::snapshot).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void renameReissuesActiveGrantsUnderTheNewNameAtTheNextRevision()
+            throws Exception
+    {
+        Harness test = new Harness();
+        assertThatThrownBy(() -> test.service.rename(new Rename("Studio Mac"))).hasFieldOrPropertyWithValue("statusCode", HttpStatus.CONFLICT);
+        test.enable();
+        Grant removed = test.pair(UUID.randomUUID().toString(), PHONE);
+        test.service.revoke(new Revocation(removed.grantId()));
+        Grant active = test.pair(PHONE_ID, PHONE);
+        Invitation invitation = test.invite();
+        State before = test.service.state();
+        State renamed = test.service.rename(new Rename("Studio Mac"));
+        assertThat(renamed.macName()).contains("Studio Mac");
+        assertThat(renamed.revision()).isEqualTo(before.revision() + 1);
+        assertThat(renamed.invitation()).contains(invitation);
+        Grant reissued = renamed.grants().getLast();
+        assertThat(reissued.macName()).isEqualTo("Studio Mac");
+        assertThat(reissued.revision()).isEqualTo(renamed.revision());
+        assertThat(reissued.rename(active.macName(), active.revision())).isEqualTo(active);
+        assertThat(renamed.grants().getFirst()).isEqualTo(before.grants().getFirst());
+        // Requests check the stored grant; responses carry it with today's receipt lease.
+        Grant authorized = test.service.authorized(active.grantId(), grant -> grant);
+        assertThat(authorized.lease(reissued.issuedAt(), reissued.expiresAt())).isEqualTo(reissued);
+        int writes = test.writes.get();
+        assertThat(test.service.rename(new Rename("Studio Mac"))).isEqualTo(renamed);
+        assertThat(test.writes.get()).isEqualTo(writes);
+        for (String invalid : ImmutableList.of("", " Studio Mac", "Studio\nMac", "Studio\u200DMac", "\uD83E\uDDED".repeat(31))) {
+            assertThatThrownBy(() -> new Rename(invalid)).isInstanceOf(IllegalArgumentException.class);
+        }
+        test.service.disable();
+        assertThatThrownBy(() -> test.service.rename(new Rename("Desk Mac"))).hasFieldOrPropertyWithValue("statusCode", HttpStatus.CONFLICT);
     }
 
     @Test

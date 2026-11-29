@@ -16,7 +16,7 @@ import type { CompanionHost } from './CompanionHost';
 
 export function registerCompanionIpc(ipc: Pick<IpcMain, 'handle'>, window: () => BrowserWindow | null, host: CompanionHost): void {
   const operations: Record<string, (...args: unknown[]) => unknown> = {
-    read: () => host.read(), check: () => host.check(), enable: name => host.enable(name), disable: () => host.disable(),
+    read: () => host.read(), check: () => host.check(), enable: name => host.enable(name), rename: name => host.rename(name), disable: () => host.disable(),
     'pairing-create': () => host.invite(), 'pairing-approve': (invitation, claim) => host.approve(invitation, claim), 'pairing-revoke': grant => host.revoke(grant),
   };
   for (const [operation, run] of Object.entries(operations)) {

@@ -777,6 +777,24 @@ struct CompanionSyncServiceTests {
     #expect(service.message == nil && store.tasks.isEmpty)
   }
 
+  /// A renamed Mac re-issues its grant at a higher revision and publishes its status under the new name; no new pairing.
+  @Test func renamedMacShowsItsNewNameAfterTheNextRefresh() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    #expect(service.paired.first?.grant.macName == "Test Mac" && store.macName(fixture.mac.id) == "Test Mac")
+    try await fixture.grant(claim: claim, revision: 2, macName: "Studio Mac")
+    try await fixture.snapshot(publishedAt: fixture.now + 1, title: "Sample task", macName: "Studio Mac")
+    await service.refresh(store: store)
+    #expect(service.paired.first?.grant.macName == "Studio Mac" && service.paired.first?.grant.status == .active)
+    #expect(store.macName(fixture.mac.id) == "Studio Mac" && store.tasks.first?.title == "Sample task")
+    #expect(service.message == nil)
+  }
+
   @Test func missingSnapshotRevocationAndReplayNeverKeepFalseLiveStatus() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
@@ -1306,9 +1324,9 @@ private struct SyncFixture {
     }
   }
 
-  func grant(claim: PairingClaimPayload, status: PairingGrantStatus = .active, revision: Int64 = 1) async throws {
+  func grant(claim: PairingClaimPayload, status: PairingGrantStatus = .active, revision: Int64 = 1, macName: String = "Test Mac") async throws {
     let value = try PairingGrant(grantID: claim.invitationID, claimID: claim.claimID, macID: mac.id, accountScope: scope,
-                                 macName: "Test Mac", macPublicKey: mac.publicIdentity.publicKey, phoneID: claim.phoneID, phoneName: "Test iPhone",
+                                 macName: macName, macPublicKey: mac.publicIdentity.publicKey, phoneID: claim.phoneID, phoneName: "Test iPhone",
                                  phonePublicKey: claim.phonePublicKey, issuedAt: now, expiresAt: now + 86_400_000, revision: revision, status: status)
     let signed = try mac.sign(payload: value.encoded(), purpose: .pairingGrant)
     let document = try CloudDocument(key: CloudDocument.key(.pairingGrant, id: value.grantID), kind: .pairingGrant, macID: mac.id,
@@ -1356,11 +1374,11 @@ private struct SyncFixture {
   /// The Mac's signed snapshot, put in iCloud unless `publish` is false, as when the link carries it.
   @discardableResult
   func snapshot(publishedAt: Int64, title: String, attention: [SnapshotProjection.Attention] = [], lifetime: Int64 = 86_400_000,
-                publish: Bool = true) async throws -> SignedPayload
+                publish: Bool = true, macName: String = "Test Mac") async throws -> SignedPayload
   {
     let task = try SnapshotProjection.Task(id: "task-1", workspaceID: "workspace-1", title: title, repository: "sample/app",
                                            kind: .task, targetID: "target-1", status: .running, startedAt: now - 1000, agent: "Codex")
-    let value = try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac.id, accountScope: scope, macName: "Test Mac", publishedAt: publishedAt,
+    let value = try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac.id, accountScope: scope, macName: macName, publishedAt: publishedAt,
                                 expiresAt: publishedAt + lifetime, snapshot: SnapshotProjection(tasks: [task], truncated: false, attention: attention))
     let signed = try mac.sign(payload: value.encoded(), purpose: .macSnapshot)
     if publish {

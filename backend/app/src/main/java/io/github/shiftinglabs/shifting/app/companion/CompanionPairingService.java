@@ -28,6 +28,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Ident
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Invitation;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Phone;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Reached;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Rename;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Revocation;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Snapshot;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.State;
@@ -132,6 +133,24 @@ public class CompanionPairingService
         }
         return save(new State(1, true, Optional.of(identity.macId()), Optional.of(identity.accountScope()), Optional.of(identity.macName()),
                 Optional.of(identity.macPublicKey()), next(old), Optional.empty(), Optional.empty(), same ? retained(old) : ImmutableList.of()));
+    }
+
+    /**
+     * Renames this Mac while access is on. Each active grant carries the name, so it is re-issued under the new one at the next
+     * revision: paired phones take the newer receipt on their next refresh, with no new pairing.
+     */
+    public synchronized State rename(Rename rename)
+    {
+        requireNonNull(rename, "rename is null");
+        State old = enabled();
+        if (old.macName().filter(rename.macName()::equals).isPresent()) {
+            return leased(old);
+        }
+        long revision = next(old);
+        List<Grant> grants = retained(old).stream().map(grant -> grant.status() == Grant.Status.ACTIVE ? grant.rename(rename.macName(), revision) : grant)
+                .collect(toImmutableList());
+        return save(new State(1, true, old.macId(), old.accountScope(), Optional.of(rename.macName()), old.macPublicKey(), revision, old.invitation(),
+                old.pendingClaim(), grants));
     }
 
     public synchronized State disable()

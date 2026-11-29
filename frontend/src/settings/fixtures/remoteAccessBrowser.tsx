@@ -14,7 +14,7 @@
 import { flushSync } from 'react-dom';
 import type { CompanionBridge, CompanionView } from '../../companion/contracts';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
-import { assert, until } from '../../fixtures/harness';
+import { assert, changeInput, element, settle, until } from '../../fixtures/harness';
 import type { Bridge } from '../../types';
 import RemoteAccessPage from '../RemoteAccessPage';
 import '../../index.css';
@@ -25,12 +25,14 @@ export async function run(): Promise<{ name: string }[]> {
     phones: [], localNetworkDenied: false, lastSyncedAt: null, contentBytes: null, message: null };
   let receive: ((next: CompanionView) => void) | undefined;
   let approvals = 0;
+  const renames: string[] = [];
   let finishCheck: ((next: CompanionView) => void) | undefined;
   const publish = (change: Partial<CompanionView>) => { value = { ...value, ...change }; receive?.(value); return value; };
   const bridge: CompanionBridge = {
     readCompanion: async () => value,
     checkCompanion: () => new Promise(resolve => { finishCheck = resolve; }),
     enableCompanion: async name => publish({ enabled: true, macName: name, availability: 'ready' }),
+    renameCompanion: async name => { renames.push(name); return publish({ macName: name }); },
     disableCompanion: async () => publish({ enabled: false, phones: [], invitation: null, pendingPhone: null }),
     createCompanionInvitation: async () => publish({ invitation: { invitationID: 'invitation', issuedAt: Date.now(), expiresAt: Date.now() + 300_000, code: '123456' } }),
     approveCompanion: async (invitationID, claimID) => {
@@ -66,13 +68,32 @@ export async function run(): Promise<{ name: string }[]> {
     assert(Number(approvals) === 1, 'Only the approval click grants access');
     assert(document.documentElement.scrollWidth <= window.innerWidth, 'Settings has no horizontal overflow');
 
+    const field = element<HTMLInputElement>('input[aria-label="Mac name"]');
+    const shown = () => field.value;
+    assert(!field.disabled && shown() === 'My Mac', 'The Mac name stays editable with access on');
+    changeInput(field, '  Studio Mac ');
+    publish({ lastSyncedAt: Date.now() });
+    await settle();
+    assert(shown() === '  Studio Mac ', 'A sync while typing keeps the typed name');
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await settle();
+    await until(() => value.macName === 'Studio Mac' && shown() === 'Studio Mac' && !field.disabled, 'Enter saves the trimmed name');
+    // The hidden Electron window dispatches no native focus events.
+    field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await settle();
+    assert(renames.join() === 'Studio Mac', 'Leaving an unchanged name saves nothing');
+    changeInput(field, 'Desk Mac');
+    field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await settle();
+    await until(() => value.macName === 'Desk Mac' && renames.length === 2 && !field.disabled, 'Leaving the field saves a changed name');
+
     button('Check connection')?.click();
     await until(() => finishCheck !== undefined, 'Connection check is in flight');
     assert(toggle()?.disabled === false, 'An enabled Mac can still be disabled while checking');
     toggle()?.click();
     await until(() => !value.enabled && value.phones.length === 0, 'Disable removes local authority');
     finishCheck?.(value);
-    return [{ name: 'Explicit pairing approval' }, { name: 'Disable during a pending check' }];
+    return [{ name: 'Explicit pairing approval' }, { name: 'Rename with access on' }, { name: 'Disable during a pending check' }];
   }
   finally { dispose(); }
 }

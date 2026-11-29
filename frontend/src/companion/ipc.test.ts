@@ -22,7 +22,7 @@ it('admits only the owned main frame and exposes no arbitrary native operation',
   const mainFrame = {};
   const sender = { mainFrame };
   const owner = { webContents: sender, isDestroyed: () => false } as unknown as BrowserWindow;
-  const host = { enable: vi.fn() } as unknown as CompanionHost;
+  const host = { enable: vi.fn(), rename: vi.fn() } as unknown as CompanionHost;
   registerCompanionIpc(ipc, () => owner, host);
   const handle = handlers.get('companion:enable');
   if (handle === undefined) throw new Error('Missing enable handler');
@@ -31,5 +31,7 @@ it('admits only the owned main frame and exposes no arbitrary native operation',
   handle({ sender, senderFrame: mainFrame } as IpcMainInvokeEvent, 'Office Mac');
   expect(host.enable).toHaveBeenCalledOnce();
   expect(host.enable).toHaveBeenCalledWith('Office Mac');
+  handlers.get('companion:rename')?.({ sender, senderFrame: mainFrame } as IpcMainInvokeEvent, 'Studio Mac');
+  expect(host.rename).toHaveBeenCalledWith('Studio Mac');
   expect([...handlers.keys()]).not.toContain('companion:request');
 });

@@ -21,7 +21,7 @@ it('normalizes UUIDs without accepting arbitrary route or path strings', () => {
 
 it('bounds UTF-8 device names and rejects invisible control characters', () => {
   expect(companionName('工作 Mac')).toBe('工作 Mac');
-  for (const name of ['', ' Mac ', 'a\nMac', 'a\u007fMac', '工作'.repeat(21)]) expect(() => companionName(name)).toThrow();
+  for (const name of ['', ' Mac ', 'a\nMac', 'a\u007fMac', 'a\u200dMac', '工作'.repeat(21)]) expect(() => companionName(name)).toThrow();
 });
 
 it('forwards only the identity fields and limits invitations to five minutes', () => {
