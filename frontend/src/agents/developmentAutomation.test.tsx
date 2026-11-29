@@ -173,6 +173,13 @@ describe('waiting for the user', () => {
     expect(developmentQuestion({ ...state, turn: refined, latestTurnId: refined.id,
       turns: { [turn.id]: { ...turn, developmentResult: { readyForDelivery: true, message: null } }, [commitQuestion.id]: commitQuestion } })).toBe('Which files should be committed?');
   });
+  it('drops an answered question once automation stops on the unreported answer', () => {
+    const answer: AgentTurnDto = { ...turn, id: 'answer-turn', createdAt: '2099-01-01T00:00:00Z', developmentResult: null };
+    const answered = { ...state, turn: answer, latestTurnId: answer.id, turns: { [turn.id]: turn, [answer.id]: answer },
+      developmentProgress: { sequence: 9, message: 'Automation stopped. Check development result: The root agent did not report a valid development result. Send another message to retry.' } };
+    expect(developmentQuestion(answered)).toBeNull();
+    expect(renderTaskBody(answered)).not.toContain('Waiting for your response');
+  });
   it('waits for the answer in the composer without claiming publication', () => {
     const html = renderTaskBody(state);
     // The question itself stays in the transcript; the composer only says whose turn it is.

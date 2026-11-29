@@ -119,9 +119,12 @@ const STOPPED_AT: readonly [string, AutomationLevel][] = [
 export function developmentQuestion(state: AgentTaskState): string | null {
   if (state.task?.state !== 'OPEN' || state.task.developmentContinuationUnfinished || state.task.mutationClaim !== null || state.turn?.state !== 'COMPLETED'
     || (state.latestTurnId !== null && state.latestTurnId !== state.turn.id)) return null;
-  const report = (state.turn.developmentOrigin?.kind === 'REFINE_SUMMARY' ? null : state.turn.developmentResult) ?? Object.values(state.turns)
+  // An unreported turn that changed nothing, such as a card discussion, leaves an earlier question open. One that changed
+  // code stops automation instead, and the earlier question no longer waits on the user.
+  const stopped = state.developmentProgress?.message.startsWith('Automation stopped.') === true;
+  const report = (state.turn.developmentOrigin?.kind === 'REFINE_SUMMARY' ? null : state.turn.developmentResult) ?? (stopped ? null : Object.values(state.turns)
     .filter(turn => turn.developmentOrigin?.kind !== 'REFINE_SUMMARY' && turn.developmentResult != null)
-    .sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0]?.developmentResult;
+    .sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0]?.developmentResult);
   // A report that holds delivery without asking anything, such as one with nothing to deliver, waits on no one.
   return report != null && !report.readyForDelivery && report.asks === true
     ? report.message ?? 'The agent is waiting for your answer.' : null;
