@@ -347,7 +347,9 @@ struct TaskPage {
     // The oldest page asked for says whether more come before it.
     hasEarlier = (earlier.isEmpty ? pages.first?.earlier : pages.last?.earlier) ?? false || waiting
     loadingEarlier = waiting
-    pieces = pages.isEmpty ? detail.map(TalkPiece.fallback) ?? [] : TalkPiece.of(turns, result: detail?.latestResult)
+    // Without turns, or with none that has anything to show yet, the task's details tell what they know.
+    let told = TalkPiece.of(turns, result: detail?.latestResult)
+    pieces = told.isEmpty ? detail.map(TalkPiece.fallback) ?? [] : told
     decision = feed.decisions.first { $0.task?.id == task.id && $0.mac.id == task.macID }
     let home = feed.home(memory: memory)
     card = home.cards.first { $0.mac.id == task.macID && ($0.card.taskID ?? $0.card.subject.taskID) == task.id }
@@ -427,7 +429,7 @@ struct TaskPage {
 
   func row(_ step: ReadTaskStepRow, turnID: String) -> StepRowModel {
     let details = task.workspaceID.flatMap { workspace in
-      turns.contains { $0.turnID == turnID } ? ReadAddress(macID: task.macID, query: .taskStep(workspaceID: workspace, taskID: task.id, turnID: turnID, step: step.id)) : nil
+      turns.contains { $0.turnID == turnID && $0.steps.contains { $0.id == step.id } } ? ReadAddress(macID: task.macID, query: .taskStep(workspaceID: workspace, taskID: task.id, turnID: turnID, step: step.id)) : nil
     }
     let live = turns.last { $0.state == .running }?.steps.last { $0.state == .running }
     return StepRowModel(id: "\(turnID)/\(step.id)", kind: step.kind, tool: step.tool, target: step.target, state: step.state, still: offline != nil,
