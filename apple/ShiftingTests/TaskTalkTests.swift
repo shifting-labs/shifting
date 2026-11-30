@@ -45,6 +45,51 @@ struct TaskTalkTests {
     ])
   }
 
+  /// A running turn's newest steps say what it does now, and a failed one's where it failed, also from a Mac that sends more.
+  @Test(arguments: ["running", "failed"])
+  func aRunningOrFailedTurnShowsItsNewestSteps(state: String) throws {
+    let turns = try decode([turn(first, state: state, steps: (1 ... 20).map { step($0, "read") }, answer: nil, seconds: 64, stepCount: 34)])
+    guard case let .steps(_, steps) = TalkPiece.of(turns.turns, result: nil)[1] else { Issue.record("Expected steps"); return }
+    #expect(steps.map(\.id) == [16, 17, 18, 19, 20] && steps.count == TalkPiece.newestSteps)
+  }
+
+  /// Before any turn arrives, the task's own details, which list its newest steps first, show as many.
+  @Test func theTasksOwnStepsAreAsFew() {
+    let activity = (1 ... 8).map { ReadTaskActivityStep(kind: .read, target: "src/Step\($0).java", state: .done, at: Int64(9 - $0)) }
+    let turn = ReadTaskCurrentTurn(turnID: first, state: "RUNNING", createdAt: 1, startedAt: 1, elapsedMilliseconds: 1, cancellationRequested: false, request: nil,
+                                   plan: nil, planTruncated: false, subagents: nil, subagentsTruncated: false, activity: activity, activityCount: 8)
+    let detail = ReadTaskDetail(version: 1, generatedAt: 1, workspaceID: "workspace", taskID: taskID, title: "Task", repository: "owner/repo", agent: "Codex",
+                                state: "OPEN", taskVersion: 1, interactive: true, followUpAvailability: .running, updatedAt: 1, originalRequest: nil,
+                                currentTurn: turn, latestResult: nil, queuedInputs: [], queueTruncated: false, subagents: [], subagentsTruncated: false,
+                                decisions: [], decisionsUnavailable: false, truncated: false)
+    guard case let .steps(_, steps) = TalkPiece.fallback(detail).last else { Issue.record("Expected steps"); return }
+    #expect(steps.map(\.target) == (1 ... 5).reversed().map { "src/Step\($0).java" })
+  }
+
+  /// The Mac sends a finished or stopped turn no step rows: its line and its time come from the counts, with zeros left out.
+  @Test func aTurnWithoutStepRowsKeepsItsSummary() throws {
+    let files = [["path": "src/CatalogCache.java", "added": 7, "removed": 3]]
+    let turns = try decode([turn(first, state: "completed", steps: [], answer: nil, seconds: 252, stepCount: 34),
+                            turn(second, state: "stopped", steps: [], answer: nil, seconds: 30, files: files, stepCount: 2)])
+    #expect(TalkPiece.of(turns.turns, result: nil) == [
+      .bubble(text: "Parallelize manifest reads.", generated: nil),
+      .summary(turnID: first, text: "Completed · 34 steps", tone: .done),
+      .meta(turnID: first, text: "4 min 12 s · 34 steps"),
+      .bubble(text: "Parallelize manifest reads.", generated: nil),
+      .summary(turnID: second, text: "Stopped · 2 steps · 1 file changed", tone: .stopped),
+      .quiet(icon: "circle-stop", text: "Stopped by you · \(Feed.clock(Date(milliseconds: 1_030_000)))"),
+    ])
+    let changed = try decode([turn(first, state: "completed", steps: [], files: files, stepCount: 0), turn(second, state: "completed", steps: [], stepCount: 0)])
+    let summaries = TalkPiece.of(changed.turns, result: nil).filter {
+      if case .summary = $0 {
+        true
+      } else {
+        false
+      }
+    }
+    #expect(summaries == [.summary(turnID: first, text: "Completed · 1 file changed", tone: .done)])
+  }
+
   @Test func aRunningTurnShowsItsRowsAndNothingItHasNotFinished() throws {
     let turns = try decode([turn(first, state: "running", steps: [step(1, "read"), step(2, "run", state: "running")], answer: nil,
                                  files: [["path": "src/CatalogCache.java", "added": 7, "removed": 3]])])

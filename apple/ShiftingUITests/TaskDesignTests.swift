@@ -64,6 +64,29 @@ final class TaskDesignTests: XCTestCase {
     }
   }
 
+  /// A running or failed turn shows its five newest steps as text: none is a button, and a tap opens nothing.
+  @MainActor
+  func testStepsAreTextThatOpensNothing() {
+    for (state, newest) in [("runSteps", "Run, ./mvnw test -pl :catalog, 0:"), ("failedSteps", "Run, ./mvnw -pl :catalog verify, Failed")] {
+      for dark in [false, true] {
+        let app = launch(["--ui-task", state], dark: dark)
+        let last = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", newest)).firstMatch
+        XCTAssertTrue(last.waitForExistence(timeout: 10), state)
+        let steps = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "(Read|Search|Create|Edit|Run), .*"))
+        XCTAssertEqual(steps.allElementsBoundByIndex.map { $0.label.components(separatedBy: ",")[0] }, ["Create", "Edit", "Edit", "Run", "Run"], state)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label MATCHES %@", "(Read|Search|Create|Edit|Run), .*")).firstMatch.exists, state)
+        let first = steps.firstMatch
+        let (top, bottom) = (first.frame, last.frame)
+        first.tap()
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "Anything that opens has opened")], timeout: 1)
+        XCTAssertEqual(first.frame, top, state)
+        XCTAssertEqual(last.frame, bottom, state)
+        capture(app, "\(state)-\(dark ? "dark" : "light")")
+        app.terminate()
+      }
+    }
+  }
+
   /// A finished or stopped turn is its summary and its time as text, with nothing to open; a stopped one also says who stopped it.
   @MainActor
   func testAFinishedTurnIsItsSummary() {

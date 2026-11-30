@@ -18,6 +18,7 @@
 
   /// `--ui-task <state>` opens the task page in one of the Task Conversation design's states, drawn from the design's sample text:
   /// runPlan, planOpen, runNoPlan, waitApproval, waitQuestion, donePR, doneQuiet, review, failed, stuck, stopped, offline, long, stress.
+  /// With more steps than it shows: runSteps, failedSteps.
   /// With nothing read yet: readLoading, readFailed, readOffline, readGone, and for a chat chatLoading and chatFailed.
   enum TalkFixture {
     typealias JSON = [String: Any]
@@ -143,6 +144,9 @@
       let second = { (state: String, steps: [String]) in Turn(request: benchmark, state: state, steps: steps) }
       switch state {
       case "runPlan", "planOpen", "offline", "queuedICloud": return [first, second("running", ["read1", "create1", "pom", "runLive"])]
+      case "runSteps": return [first, second("running", ["readme", "read1", "search1", "create1", "edit1", "pom", "run1", "runLive"])]
+      case "failedSteps": return [first, Turn(request: benchmark, state: "failed", steps: ["readme", "read1", "search1", "create1", "edit1", "pom", "run1", "runFail"],
+                                              answer: "The build stops in checkstyle before any test runs.", seconds: 311)]
       case "waitApproval": return [first, second("running", ["read1", "create1", "pom", "runWait"])]
       case "waitQuestion": return [first, second("running", ["read1", "create1", "pom", "run1"])]
       case "runNoPlan":
@@ -191,7 +195,9 @@
         let request: Any = turn.request.map { ["text": $0, "label": NSNull()] as JSON }
           ?? turn.label.map { ["text": "\($0.0) \($0.1)", "label": ["action": $0.0, "topic": $0.1]] as JSON } ?? NSNull()
         var row: JSON = ["turnID": id, "state": turn.state, "startedAt": SampleData.ms(start), "endedAt": ended.map(SampleData.ms) ?? NSNull() as Any, "request": request]
-        row["steps"] = turn.steps.map { Steps.row($0, now: now) }
+        // As the Mac sends them, but for runSteps and failedSteps, which an older Mac sends whole.
+        let sent = state?.hasSuffix("Steps") == true ? turn.steps : ["running", "failed"].contains(turn.state) ? turn.steps.suffix(TalkPiece.newestSteps) : []
+        row["steps"] = sent.map { Steps.row($0, now: now) }
         row["stepCount"] = turn.stepCount ?? turn.steps.count
         row["answer"] = turn.answer ?? NSNull() as Any
         row["files"] = turn.files.map { ["path": $0.0, "added": $0.1, "removed": $0.2] as JSON }
@@ -215,7 +221,7 @@
       switch state {
       case "waitApproval", "waitQuestion": .waiting
       case "donePR", "doneQuiet", "review", "long": .completed
-      case "failed": .failed
+      case "failed", "failedSteps": .failed
       case "stopped": .stopped
       default: .running
       }

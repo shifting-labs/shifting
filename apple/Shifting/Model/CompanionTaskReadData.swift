@@ -497,7 +497,8 @@ struct ReadTaskTurns: Decodable, Equatable, Sendable {
   }
 }
 
-/// One turn: what was asked, its step rows, the final message as Markdown, and the files it changed.
+/// One turn: what was asked, its newest steps while it runs or after it failed, the final message as Markdown, and the files it
+/// changed.
 struct ReadTaskTurn: Decodable, Equatable, Sendable, Identifiable {
   enum State: String, Decodable, Sendable {
     case running, completed, failed, stopped
@@ -519,7 +520,7 @@ struct ReadTaskTurn: Decodable, Equatable, Sendable, Identifiable {
   let startedAt: Int64
   let endedAt: Int64?
   let request: Request?
-  /// Its newest steps, oldest first; `stepCount` counts them all.
+  /// Oldest first; `stepCount` counts every step, also those not here.
   let steps: [ReadTaskStepRow]
   let stepCount: Int
   let answer: String?

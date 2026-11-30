@@ -30,6 +30,9 @@ enum TalkPiece: Equatable {
     case done, stopped, failed
   }
 
+  /// How many of its newest steps a running or failed turn shows.
+  static let newestSteps = 5
+
   /// The pieces of these turns, oldest first. `result` is the task's latest result, whose turn carries the pull request it opened.
   static func of(_ turns: [ReadTaskTurn], result: ReadTaskLatestResult?) -> [TalkPiece] {
     turns.flatMap { turn -> [TalkPiece] in
@@ -38,12 +41,17 @@ enum TalkPiece: Equatable {
         pieces.append(request.label.map { .bubble(text: "\($0.action) · \($0.topic)", generated: generatedIcon($0.action)) }
           ?? .bubble(text: request.text, generated: nil))
       }
-      if !turn.steps.isEmpty {
-        switch turn.state {
-        // A running turn's rows show what it does now; a failed one's say where it failed.
-        case .running, .failed: pieces.append(.steps(turnID: turn.turnID, turn.steps))
-        case .completed: pieces.append(.summary(turnID: turn.turnID, text: summary(String(localized: "Completed"), turn), tone: .done))
-        case .stopped: pieces.append(.summary(turnID: turn.turnID, text: summary(String(localized: "Stopped"), turn), tone: .stopped))
+      switch turn.state {
+      // A running turn's newest steps show what it does now; a failed one's say where it failed. An older Mac sends more.
+      case .running, .failed:
+        if !turn.steps.isEmpty {
+          pieces.append(.steps(turnID: turn.turnID, turn.steps.suffix(newestSteps)))
+        }
+      // From the counts, since the Mac sends these turns without step rows.
+      case .completed, .stopped:
+        let stopped = turn.state == .stopped
+        if let text = summary(stopped ? String(localized: "Stopped") : String(localized: "Completed"), turn) {
+          pieces.append(.summary(turnID: turn.turnID, text: text, tone: stopped ? .stopped : .done))
         }
       }
       if let answer = turn.answer, !answer.isEmpty {
@@ -76,9 +84,13 @@ enum TalkPiece: Equatable {
     }
   }
 
-  /// "Completed · 5 steps · 2 files changed", zeros left out.
-  static func summary(_ state: String, _ turn: ReadTaskTurn) -> String {
-    var parts = [state, steps(turn.stepCount)]
+  /// "Completed · 5 steps · 2 files changed", zeros left out; nil for a turn with neither.
+  static func summary(_ state: String, _ turn: ReadTaskTurn) -> String? {
+    guard turn.stepCount > 0 || turn.fileCount > 0 else { return nil }
+    var parts = [state]
+    if turn.stepCount > 0 {
+      parts.append(steps(turn.stepCount))
+    }
     if turn.fileCount > 0 {
       parts.append(turn.fileCount == 1 ? String(localized: "1 file changed") : String(localized: "\(turn.fileCount) files changed"))
     }
@@ -109,7 +121,7 @@ enum TalkPiece: Equatable {
         ?? .bubble(text: original.text, generated: nil))
     }
     if let turn = detail.currentTurn, let activity = turn.activity, !activity.isEmpty {
-      pieces.append(.steps(turnID: turn.turnID, activity.reversed().enumerated().map { index, step in
+      pieces.append(.steps(turnID: turn.turnID, activity.prefix(newestSteps).reversed().enumerated().map { index, step in
         ReadTaskStepRow(id: Int64(index + 1), kind: step.rowKind, tool: nil, target: step.target, state: step.state.rowState, at: step.at, durationMs: nil,
                         added: nil, removed: nil)
       }))
