@@ -14,12 +14,58 @@
 import AVFoundation
 import Foundation
 import Observation
+import os
 import Speech
 import UIKit
 
 enum VoiceRecognitionEvent: Sendable {
   case transcript(String, isFinal: Bool)
   case failed
+}
+
+/// Where a hold's time goes, and why it ended early, for checks on a real iPhone. A line holds only one of these steps and the
+/// milliseconds since the finger went down: never words, audio, the language, the account or the device.
+enum VoiceTiming: String {
+  case fingerDown = "finger down"
+  case lifted = "lifted before the hold"
+  case moved = "moved before the hold"
+  case held = "hold began"
+  case recognizerReady = "recognizer ready"
+  case audioReady = "audio set up"
+  case microphoneOn = "engine running"
+  case firstAudio = "first audio"
+  case firstWords = "first words"
+  case letGo = "let go"
+  case finalText = "final text"
+  case letGoEarly = "ended: let go before the microphone was on"
+  case slidAway = "ended: slid away"
+  case fieldGone = "ended: the field went away"
+  case asked = "ended: iOS asked for permission"
+  case refused = "ended: permission refused"
+  case unsupported = "ended: no on-device recognizer"
+  case notStarted = "ended: could not start"
+  case interrupted = "ended: interrupted"
+  case deviceChanged = "ended: audio device changed"
+  case engineStopped = "engine stopped itself"
+  case recognizerFailed = "ended: recognition failed"
+  case tooLong = "ended: too many words"
+  case noWords = "ended: no words"
+  case timeLimit = "60-second limit"
+  case notFinished = "ended: no final text in 5 seconds"
+  case leftApp = "ended: left the app"
+
+  private static let log = Logger(subsystem: "io.github.shifting-labs.shifting.companion", category: "VoiceTiming")
+  private static let down = OSAllocatedUnfairLock(initialState: ContinuousClock.now)
+
+  func mark() {
+    let elapsed = Self.down.withLock { down in
+      if self == .fingerDown {
+        down = .now
+      }
+      return Int((ContinuousClock.now - down) / .milliseconds(1))
+    }
+    Self.log.notice("\(rawValue, privacy: .public) \(elapsed, privacy: .public) ms")
+  }
 }
 
 /// The microphone and the recognizer. Opening, starting and closing them can block for as long as the audio hardware takes, so
@@ -84,11 +130,11 @@ final class VoiceInputService {
         MainActor.assumeIsolated { self?.leave() }
       },
       VoiceNotificationObservers(center: notifications, names: [AVAudioSession.interruptionNotification], when: Self.interrupts) { [weak self] in
-        Task { @MainActor in self?.loseMicrophone(during: [.starting, .listening]) }
+        Task { @MainActor in self?.loseMicrophone(during: [.starting, .listening], .interrupted) }
       },
       // Opening and closing the audio session can change the route too, so only a change while listening counts.
       VoiceNotificationObservers(center: notifications, names: [AVAudioSession.routeChangeNotification], when: Self.changesDevice) { [weak self] in
-        Task { @MainActor in self?.loseMicrophone(during: [.listening]) }
+        Task { @MainActor in self?.loseMicrophone(during: [.listening], .deviceChanged) }
       },
     ]
   }
@@ -131,7 +177,7 @@ final class VoiceInputService {
     guard phase == .listening else { return }
     phase = .finishing
     ask { $0.finish() }
-    limit(.seconds(5)) { $0.fail(String(localized: "Dictation could not finish on this iPhone. Please try again.")) }
+    limit(.seconds(5)) { $0.fail(String(localized: "Dictation could not finish on this iPhone. Please try again."), .notFinished) }
   }
 
   func cancel() {
@@ -155,7 +201,7 @@ final class VoiceInputService {
     let supported = try? await prepared.value
     guard canContinue(session) else { return }
     guard supported == true else {
-      fail(String(localized: "On-device dictation is unavailable for this language on this iPhone. You can type instead."), unavailable: true)
+      fail(String(localized: "On-device dictation is unavailable for this language on this iPhone. You can type instead."), .unsupported, unavailable: true)
       return
     }
     let asks = await driver.asksPermission()
@@ -166,36 +212,42 @@ final class VoiceInputService {
     let speechAllowed = await driver.speechPermission()
     guard canContinue(session) else { return }
     guard speechAllowed else {
-      fail(String(localized: "Allow Speech Recognition for Shifting in Settings to use dictation."), unavailable: true)
+      fail(String(localized: "Allow Speech Recognition for Shifting in Settings to use dictation."), .refused, unavailable: true)
       return
     }
     let microphoneAllowed = await driver.microphonePermission()
     guard canContinue(session) else { return }
     guard microphoneAllowed else {
-      fail(String(localized: "Allow Microphone access for Shifting in Settings to use dictation."), unavailable: true)
+      fail(String(localized: "Allow Microphone access for Shifting in Settings to use dictation."), .refused, unavailable: true)
       return
     }
     // iOS's prompt took the finger off the field, so the person holds again to record.
     guard !asks else {
+      VoiceTiming.asked.mark()
       end(.nothing)
       return
     }
     let opening = ask { driver in
       try Task.checkCancellation()
       try driver.open { [weak self] event in self?.receive(event, session: session) }
+      VoiceTiming.audioReady.mark()
       // Opening takes longest, and the person may have let go meanwhile.
       try Task.checkCancellation()
       try driver.start()
+      VoiceTiming.microphoneOn.mark()
     }
     self.opening = opening
     let result = await opening.result
     guard canContinue(session) else { return }
     guard case .success = result else {
-      fail(String(localized: "On-device dictation could not start. Check your microphone and try again."))
+      fail(String(localized: "On-device dictation could not start. Check your microphone and try again."), .notStarted)
       return
     }
     phase = .listening
-    limit(.seconds(60)) { $0.finish() }
+    limit(.seconds(60)) { service in
+      VoiceTiming.timeLimit.mark()
+      service.finish()
+    }
   }
 
   /// Asks the driver for `work` once it has done all it was asked before, however long that takes: a stop lands after the start
@@ -226,16 +278,20 @@ final class VoiceInputService {
     switch event {
     case let .transcript(text, isFinal):
       guard text.utf8.count <= 16384 else {
-        fail(String(localized: "This dictation is too long. Try a shorter message."))
+        fail(String(localized: "This dictation is too long. Try a shorter message."), .tooLong)
         return
+      }
+      if interimText.isEmpty, !text.isEmpty {
+        VoiceTiming.firstWords.mark()
       }
       interimText = text
       if isFinal {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        (words.isEmpty ? VoiceTiming.noWords : .finalText).mark()
         end(words.isEmpty ? .nothing : .words(words))
       }
     case .failed:
-      fail(String(localized: "On-device dictation stopped. Please try again or type your message."))
+      fail(String(localized: "On-device dictation stopped. Please try again or type your message."), .recognizerFailed)
     }
   }
 
@@ -253,7 +309,8 @@ final class VoiceInputService {
     onEnd?(ending)
   }
 
-  private func fail(_ message: String, unavailable: Bool = false) {
+  private func fail(_ message: String, _ reason: VoiceTiming, unavailable: Bool = false) {
+    reason.mark()
     let onEnd = onEnd
     cancel()
     phase = unavailable ? .unavailable : .failed
@@ -261,13 +318,14 @@ final class VoiceInputService {
     onEnd?(.failed(message))
   }
 
-  private func loseMicrophone(during phases: [Phase]) {
+  private func loseMicrophone(during phases: [Phase], _ reason: VoiceTiming) {
     guard phases.contains(phase) else { return }
-    fail(String(localized: "On-device dictation stopped. Please try again or type your message."))
+    fail(String(localized: "On-device dictation stopped. Please try again or type your message."), reason)
   }
 
   private func leave() {
     if isActive {
+      VoiceTiming.leftApp.mark()
       end(.left)
     }
     // This recording, or one that just ended, may still be closing off the main thread, and iOS could suspend the app first.
@@ -332,6 +390,7 @@ private actor OnDeviceVoiceDriver: VoiceInputDriver {
           let recognizer = SFSpeechRecognizer(locale: locale), recognizer.supportsOnDeviceRecognition else { return false }
     self.recognizer = recognizer
     preparedLocale = locale
+    VoiceTiming.recognizerReady.mark()
     return true
   }
 
@@ -383,6 +442,7 @@ private actor OnDeviceVoiceDriver: VoiceInputDriver {
 
   private func checkEngine(_ receive: @MainActor @Sendable (VoiceRecognitionEvent) -> Void) async {
     guard tapped, let engine, !engine.isRunning else { return }
+    VoiceTiming.engineStopped.mark()
     await receive(.failed)
   }
 
@@ -406,7 +466,14 @@ private actor OnDeviceVoiceDriver: VoiceInputDriver {
 
   /// These legacy callbacks run on audio/recognition queues, not the actor that owns the driver.
   private static func audioTap(_ request: SFSpeechAudioBufferRecognitionRequest) -> AVAudioNodeTapBlock {
-    { buffer, _ in request.append(buffer) }
+    var heard = false
+    return { buffer, _ in
+      request.append(buffer)
+      if !heard {
+        heard = true
+        VoiceTiming.firstAudio.mark()
+      }
+    }
   }
 
   private static func resultHandler(_ receive: @escaping @MainActor @Sendable (VoiceRecognitionEvent) -> Void) -> (SFSpeechRecognitionResult?, (any Error)?) -> Void {

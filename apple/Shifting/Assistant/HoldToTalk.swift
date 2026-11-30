@@ -73,6 +73,7 @@ final class Talk {
     if phase != nil {
       end()
     }
+    VoiceTiming.held.mark()
     self.target = target
     phase = .recording(cancel: false)
     session = Session(overlays: overlays, send: send, edit: edit)
@@ -91,9 +92,11 @@ final class Talk {
     guard !cancel else { return discard() }
     switch voice.phase {
     case .listening:
+      VoiceTiming.letGo.mark()
       phase = .transcribing
       voice.finish()
     case .finishing:
+      VoiceTiming.letGo.mark()
       // The time limit turned the microphone off first; its words are on their way.
       phase = .transcribing
     case .requestingPermission:
@@ -101,13 +104,15 @@ final class Talk {
       break
     case .idle, .starting, .unavailable, .failed:
       // Let go before the microphone was on.
+      VoiceTiming.letGoEarly.mark()
       end(toast: String(localized: "Hold to talk"))
     }
   }
 
   /// Slid away, or the field went away with nothing left to stop the microphone or show its words.
-  func discard() {
+  func discard(_ reason: VoiceTiming = .slidAway) {
     guard isHeld else { return }
+    reason.mark()
     end(toast: String(localized: "Recording discarded"))
   }
 
@@ -217,6 +222,8 @@ struct HoldToTalkButton: View {
       if mine {
         talk.release()
       } else {
+        // VoiceOver's double-tap stands in for the finger.
+        VoiceTiming.fingerDown.mark()
         talk.begin(target, overlays: overlays, send: send, edit: edit)
       }
     }
@@ -239,6 +246,7 @@ final class TalkPress {
 
   func down(for delay: Duration, voice: VoiceInputService, begin: @escaping @MainActor () -> Void) {
     release()
+    VoiceTiming.fingerDown.mark()
     held = false
     self.voice = voice
     voice.prepare()
@@ -253,8 +261,9 @@ final class TalkPress {
   }
 
   /// The finger lifted, or moved before the hold began: a swipe or a scroll. A hold that began goes on.
-  func release() {
+  func release(_ reason: VoiceTiming = .lifted) {
     guard let hold else { return }
+    reason.mark()
     hold.cancel()
     self.hold = nil
     voice?.drop()
@@ -298,7 +307,7 @@ struct TalkHold: ViewModifier {
               talk.arm(point.x < -50 || point.x > size.width + 50 || point.y < -70 || point.y > size.height + 50)
             } else if hypot(value.translation.width, value.translation.height) >= 10 {
               // A finger that moves before the hold begins is a swipe or a scroll, not a press and hold.
-              press.release()
+              press.release(.moved)
             }
           }
           // A gesture a scroll view cancels never ends here.
@@ -323,7 +332,7 @@ struct TalkHold: ViewModifier {
       .onDisappear {
         press.release()
         if talk.target == target {
-          talk.discard()
+          talk.discard(.fieldGone)
         }
       }
   }
