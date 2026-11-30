@@ -46,7 +46,7 @@ struct FinishedTab: View {
     }
   }
 
-  private struct Row: Identifiable {
+  struct Row: Identifiable {
     let id: String
     let icon: String
     let hue: Hue
@@ -105,8 +105,9 @@ struct FinishedTab: View {
     }
   }
 
-  private func row(_ item: HomeModel.Item<HomeHandled>) -> Row {
+  func row(_ item: HomeModel.Item<HomeHandled>) -> Row {
     let handled = item.value
+    let links = [handled.subject].filter { Feed(store: actions.store, sync: actions.sync).canOpen($0, on: item.mac.id) }
     let look: (String, Hue) = switch handled.kind {
     case .done: handled.outcome.hasPrefix("Merged") ? ("git-merge", .purple) : ("check", .green)
     case .tomorrow: ("sunrise", .grey)
@@ -115,8 +116,8 @@ struct FinishedTab: View {
     let when = handled.at.map { Feed.clock(Date(milliseconds: $0)) } ?? String(localized: "earlier today")
     let place = handled.where == "phone" ? String(localized: " by you from this iPhone") : handled.where == "mac" ? String(localized: " by you on \(item.mac.name)") : ""
     return Row(id: item.id, icon: look.0, hue: look.1, outcome: handled.outcome, title: handled.subject.chipTitle ?? handled.title, sub: handled.subject.ref, when: when,
-               detail: HoldDetail.Model(question: handled.title, options: [handled.outcome], chosen: 0, recommended: nil, by: "\(handled.outcome)\(place) · \(when)", links: [],
-                                        mac: item.mac.id, tone: look.1))
+               detail: HoldDetail.Model(question: handled.title, options: [handled.outcome], chosen: 0, recommended: nil, by: "\(handled.outcome)\(place) · \(when)",
+                                        links: links, mac: item.mac.id, tone: look.1))
   }
 
   private func row(_ item: HomeModel.Item<HomeDecided>) -> Row {
@@ -143,6 +144,25 @@ struct FinishedTab: View {
                                         chosen: decided.chosen ?? (decided.options.isEmpty ? 0 : nil), recommended: decided.options.count > 1 ? 0 : nil,
                                         by: String(localized: "\(decided.outcome) by you \(place) · \(Feed.clock(at))") + (decided.failed.map { " · \($0)" } ?? ""),
                                         links: [], mac: item.mac.id, tone: look.hue))
+  }
+}
+
+extension Feed {
+  /// Whether `HomeActions.open` reaches a subject on this Mac: it has the ids its page or sheet reads, and this iPhone knows the
+  /// repository of a pull request or of an issue named by number. A chip for any other would do nothing, or bring up a sheet that
+  /// never stops loading.
+  func canOpen(_ subject: HomeSubject, on macID: UUID) -> Bool {
+    switch subject.kind {
+    case .task: return subject.taskID != nil
+    case .jira: return subject.ticket != nil
+    case .note: return subject.workspaceID != nil && subject.workItemID != nil
+    case .issue:
+      guard let workspace = subject.workspaceID else { return false }
+      return subject.workItemID != nil || subject.number != nil && store.repositoryName(macID: macID, workspaceID: workspace) != nil
+    case .pullRequest:
+      guard let workspace = subject.workspaceID, let number = subject.number else { return false }
+      return sync.pullRequest(macID: macID, workspaceID: workspace, number: number, store: store) != nil
+    }
   }
 }
 

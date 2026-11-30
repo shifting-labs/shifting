@@ -53,7 +53,7 @@ struct SampleDataTests {
   }
 
   /// A Today row or a link opens its pull request even when no list on this iPhone has it; only an unknown repository has nowhere
-  /// to go.
+  /// to go. A finished row's link goes by the same.
   @Test func aPullRequestOpensFromItsRepositoryAndNumber() throws {
     let store = try AppStore(defaults: #require(UserDefaults(suiteName: "sample-\(UUID())")), recentFile: nil, attentionFile: nil)
     let sync = CompanionSyncService(isEnabled: false)
@@ -63,6 +63,8 @@ struct SampleDataTests {
     let unlisted = try #require(sync.pullRequest(macID: SampleData.studio, workspaceID: "app", number: 9999, title: "Unlisted change", account: 7, store: store))
     #expect(unlisted.repository == "sample/app" && unlisted.number == 9999 && unlisted.title == "Unlisted change" && unlisted.hostingAccountID == "7")
     #expect(sync.pullRequest(macID: SampleData.studio, workspaceID: "nowhere", number: 1, store: store) == nil)
+    try FinishedRowChecks().aSubjectOpensOnlyWithWhatItsPageReads()
+    try FinishedRowChecks().aRowLinksItsItemOnItsOwnMac()
   }
 }
 
