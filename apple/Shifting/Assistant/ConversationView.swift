@@ -39,8 +39,14 @@ struct ConversationView: View {
     let labels = replyLabels
     ScrollViewReader { scroller in
       ScrollView {
-        ConversationColumn(items: items(read, pending: pending, labels: labels, feed: feed, mac: mac), bottom: ConversationColumn.end(chrome: chrome))
-          .padding(.horizontal, 16).padding(.top, 8)
+        VStack(alignment: .leading, spacing: 16) {
+          // A new chat shows the message that starts it instead.
+          if read == nil, pending.isEmpty, let gap = feed.pageGap([address], mac: mac) {
+            PageGapView(gap: gap, mac: mac, addresses: [address])
+          }
+          ConversationColumn(items: items(read, pending: pending, labels: labels, feed: feed, mac: mac), bottom: ConversationColumn.end(chrome: chrome))
+        }
+        .padding(.horizontal, 16).padding(.top, 8)
       }
       .modifier(OpensAtTheEnd())
       .scrollDismissesKeyboard(.interactively)
@@ -69,14 +75,14 @@ struct ConversationView: View {
     }
     .background(SH.page)
     .toolbar(.hidden, for: .navigationBar)
-    .modifier(ReadPolling(addresses: [ReadAddress(macID: route.macID, query: .messages(conversationID: route.conversationID, limit: 50))], interval: .seconds(20)))
+    .modifier(ReadPolling(addresses: [address], interval: .seconds(20)))
     // While a reply is on its way, a Mac on the link is asked every two seconds, for up to three minutes: its words were often
     // ready many seconds before the next 20-second look. Through iCloud the 20 seconds stay, as iCloud slows a phone that asks often.
     .task(id: shown && (awaitingReply || runningReply(read) != nil) && sync.link.linkedMacs.contains(route.macID)) {
       guard shown, awaitingReply || runningReply(messages) != nil, sync.link.linkedMacs.contains(route.macID) else { return }
       for _ in 0 ..< 90 {
         do { try await Task.sleep(for: .seconds(2)) } catch { return }
-        await sync.load(.messages(conversationID: route.conversationID, limit: 50), macID: route.macID, store: store, forceRefresh: true)
+        await sync.load(address.query, macID: address.macID, store: store, forceRefresh: true)
       }
     }
     .onAppear {
@@ -191,8 +197,12 @@ struct ConversationView: View {
     return String(localized: "New chat")
   }
 
+  private var address: ReadAddress {
+    ReadAddress(macID: route.macID, query: .messages(conversationID: route.conversationID, limit: 50))
+  }
+
   private var messages: ReadMessages? {
-    guard case let .messages(value) = sync.reads.state(.messages(conversationID: route.conversationID, limit: 50), macID: route.macID).data else { return nil }
+    guard case let .messages(value) = sync.reads.state(address.query, macID: address.macID).data else { return nil }
     return value
   }
 

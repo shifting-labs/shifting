@@ -18,7 +18,7 @@
 
   /// `--ui-task <state>` opens the task page in one of the Task Conversation design's states, drawn from the design's sample text:
   /// runPlan, planOpen, runNoPlan, waitApproval, waitQuestion, donePR, doneQuiet, review, failed, stuck, stopped, offline, long, stress.
-  /// With nothing read yet: readLoading, readFailed, readOffline, readGone.
+  /// With nothing read yet: readLoading, readFailed, readOffline, readGone, and for a chat chatLoading and chatFailed.
   enum TalkFixture {
     typealias JSON = [String: Any]
 
@@ -437,8 +437,8 @@
     /// The read behind each state with nothing read yet.
     private static var unread: ReadViewState? {
       switch state {
-      case "readLoading", "readOffline": ReadViewState(isWaiting: true)
-      case "readFailed": ReadViewState(message: CompanionReadService.notRefreshed)
+      case "readLoading", "readOffline", "chatLoading": ReadViewState(isWaiting: true)
+      case "readFailed", "chatFailed": ReadViewState(message: CompanionReadService.notRefreshed)
       case "readGone": ReadViewState(isUnavailable: true)
       default: nil
       }
@@ -606,11 +606,13 @@
     @MainActor static func apply(store: AppStore, sync: CompanionSyncService, shell: Shell) {
       guard let state, state != "steps", state != "changes" else { return }
       if let unread {
-        for query in [ReadQuery.task(workspaceID: workspace, taskID: taskID), .taskTurns(workspaceID: workspace, taskID: taskID, before: nil)] {
+        for query in [ReadQuery.task(workspaceID: workspace, taskID: taskID), .taskTurns(workspaceID: workspace, taskID: taskID, before: nil),
+                      .messages(conversationID: conversationID, limit: 50)]
+        {
           sync.reads.adopt(unread, query: query, macID: mac)
         }
       }
-      if state == "chat" {
+      if state.hasPrefix("chat") {
         shell.show(ChatRoute(macID: mac, conversationID: conversationID))
         return
       }

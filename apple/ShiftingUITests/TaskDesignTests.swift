@@ -43,7 +43,8 @@ final class TaskDesignTests: XCTestCase {
     let failed = NSPredicate(format: "label BEGINSWITH %@", "This view could not be refreshed")
     for dark in [false, true] {
       for (state, shown) in [("readLoading", "Loading"), ("readFailed", nil), ("readOffline", "Studio Mac"),
-                             ("readGone", "This task is no longer on Studio Mac."), ("runPlan", "Parallelize manifest reads in plugin/storage. Keep the reader API unchanged.")]
+                             ("readGone", "This task is no longer on Studio Mac."), ("runPlan", "Parallelize manifest reads in plugin/storage. Keep the reader API unchanged."),
+                             ("chatLoading", "Loading"), ("chatFailed", nil), ("chat", "Is the storage reader ready to ship?")]
       {
         let app = launch(["--ui-task", state], dark: dark)
         let notice = app.staticTexts.matching(failed).firstMatch
