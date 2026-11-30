@@ -120,8 +120,12 @@ enum SampleHome {
   private static func finding(_ id: String, _ severity: String, _ place: String, _ title: String, _ body: String, suggestion: String? = nil,
                               messages: [(Bool, String)] = []) -> JSON
   {
-    ["id": "finding-\(id)", "label": id, "severity": severity, "title": title, "body": body, "place": place, "suggestion": suggestion ?? NSNull(), "revision": 1,
-     "version": 3, "resolved": false, "postable": true, "messages": messages.map { ["mine": $0.0, "text": $0.1, "at": 1_800_000_000_000] }, "replying": false]
+    // The sample pull request changes another commit.py too, so only the whole path says which one a finding is in.
+    let at = place.split(separator: ":")
+    let anchor: JSON = ["path": "plugin/storage/\(at[0])", "side": "RIGHT", "line": Int(at.last ?? "") ?? 1, "head": SampleData.reviewedHead]
+    return ["id": "finding-\(id)", "label": id, "severity": severity, "title": title, "body": body, "place": place, "anchor": anchor,
+            "suggestion": suggestion ?? NSNull(), "revision": 1, "version": 3, "resolved": false, "postable": true,
+            "messages": messages.map { ["mine": $0.0, "text": $0.1, "at": 1_800_000_000_000] }, "replying": false]
   }
 
   static let reviewFindings: [(String, String, String, String, String, String?)] = [

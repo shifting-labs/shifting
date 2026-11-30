@@ -58,6 +58,16 @@ struct PullRequestDetailContextTests {
     }
     #expect(try !fixture.detail(["id": 99]).matches(fixture.request()))
     #expect(try !fixture.detail(["id": NSNull()]).matches(fixture.request()))
+    // A page opened before its account was known shows its pull request, and only that one; acting on it still needs the account.
+    let unknown = fixture.request(account: "")
+    #expect(try fixture.detail().shows(fixture.request()) && fixture.detail().shows(unknown) && !fixture.detail().matches(unknown))
+    #expect(try !fixture.detail().shows(fixture.request(account: "3")))
+    for changes: [String: Any] in [["id": 99], ["serverHost": "git.example.com"], ["provider": "GITLAB"]] {
+      #expect(try !fixture.detail(changes).shows(unknown))
+    }
+    #expect(throws: (any Error).self) {
+      try PullRequestActionContext(read: fixture.read(), request: unknown, grant: grant, requiresWrite: false, now: fixture.now)
+    }
   }
 
   @Test func staleOrOtherOriginCannotEstablishActionAuthority() throws {
@@ -187,9 +197,9 @@ struct PRDetailFixture {
     return value
   }
 
-  func request(macID: UUID? = nil) -> PullRequestSummary {
+  func request(macID: UUID? = nil, account: String = "2") -> PullRequestSummary {
     // The phone keys a pull request by its number within the Mac's workspace.
-    PullRequestSummary(id: "12", macID: macID ?? mac.id, workspaceID: "workspace", repository: "example/project", hostingAccountID: "2", provider: "GITHUB", serverHost: "github.com",
+    PullRequestSummary(id: "12", macID: macID ?? mac.id, workspaceID: "workspace", repository: "example/project", hostingAccountID: account, provider: "GITHUB", serverHost: "github.com",
                        number: 12, title: "Improve keyboard navigation", author: "author", reviewRequester: nil, requestedReviewers: ["reviewer"], reviewRequested: true,
                        isMine: false, isWatched: true, state: .open, summary: "", checksSummary: "", headSHA: head, updatedAt: now)
   }

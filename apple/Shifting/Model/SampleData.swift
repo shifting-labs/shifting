@@ -434,7 +434,8 @@ extension SampleData {
   }
 
   private static func repository(_ id: String, _ mac: UUID, gitLab: Bool = false) -> WatchedRepository {
-    WatchedRepository(id: id, macID: mac, name: "sample/\(id)", provider: gitLab ? "GITLAB" : "GITHUB", accountLabel: gitLab ? "gitlab.com · alex" : "github.com · alex", isVisible: true)
+    WatchedRepository(id: id, macID: mac, name: "sample/\(id)", provider: gitLab ? "GITLAB" : "GITHUB", accountLabel: gitLab ? "gitlab.com · alex" : "github.com · alex", isVisible: true,
+                      serverHost: gitLab ? "gitlab.com" : "github.com")
   }
 
   private static func circle(_ id: String, _ mac: UUID, _ name: String, _ people: [String], _ repositories: Set<String>, gitLab: Bool = false) -> CircleSummary {
@@ -685,7 +686,7 @@ extension SampleData {
       (618, "Cache snapshot listings across readers", "riley", "", "snapshot-cache", 47, (18420, 9311), CheckCounts(passed: 21, failed: 0, pending: 3)),
     ]
     return [studio, travel].flatMap { mac in
-      pulls.map { pull in
+      reviewedPullRequestReads(mac: mac, generated: generated) + pulls.map { pull in
         let detail = ReadPullRequestDetail(
           version: 1, generatedAt: generated, workspaceID: "app", hostingAccountID: 1, hostingRepositoryID: 1, provider: "GITHUB", serverHost: "github.com",
           id: Int64(pull.number), number: pull.number, title: pull.title, author: pull.author, state: "open", draft: false, body: pull.body, expectedHead: nil,
@@ -697,6 +698,49 @@ extension SampleData {
         return (ReadAddress(macID: mac, query: .pullRequest(workspaceID: "app", number: pull.number)), .pullRequest(detail))
       }
     }
+  }
+
+  /// The version of the review card's pull request its findings were checked against.
+  static let reviewedHead = fullHead("c7d41e6")
+
+  /// The review card's pull request with its changed files, so a finding's View in Changes opens its line: two files share a name.
+  private static func reviewedPullRequestReads(mac: UUID, generated: Int64) -> [(ReadAddress, ReadData)] {
+    let number = 612
+    let head = reviewedHead
+    // A hunk around `line`, whose last added line is `code` at that line.
+    let hunk = { (line: Int, before: [String], code: String, after: String) in
+      (["@@ -\(line - before.count),2 +\(line - before.count),\(before.count + 2) @@", " \(before[0])"] + before.dropFirst().map { "+\($0)" } + ["+\(code)", " \(after)"])
+        .joined(separator: "\n")
+    }
+    // Long enough that line 212 is screens below the top.
+    let delays = ["import time", "", "DEFAULT_DELAYS = {"] + (1 ... 60).map { "    \($0): \(Double($0) / 4)," }
+    let changed = [
+      ("plugin/catalog/commit.py", 24, 6, hunk(212, ["def release(lock):", "    if lock.expired():"], "        return", "    lock.release()")),
+      ("plugin/storage/commit.py", 126, 11, hunk(100, delays, "}", "") + "\n"
+        + hunk(212, ["for attempt in range(MAX_RETRIES):"], "    delay = base * 2 ** attempt", "    time.sleep(delay)")),
+      ("plugin/storage/config.py", 9, 1, hunk(48, ["class RetryConfig:"], "    max_retries = 8", "    base_delay = 0.25")),
+      ("plugin/storage/test_commit.py", 53, 0, hunk(90, ["def test_waits_for_the_lock(catalog):"], "    time.sleep(5)", "    assert catalog.committed()")),
+    ]
+    let detail = ReadPullRequestDetail(
+      version: 1, generatedAt: generated, workspaceID: "app", hostingAccountID: 1, hostingRepositoryID: 1, provider: "GITHUB", serverHost: "github.com",
+      id: Int64(number), number: number, title: "Retry catalog commits on lock contention", author: "riley", state: "open", draft: false,
+      body: "Retries a commit while another writer holds the catalog lock.", expectedHead: head, requestedReviewers: [], requestedReviewersComplete: true,
+      viewerCanWrite: true, validatedAt: generated, permissionsValidatedAt: generated, checksValidatedAt: generated,
+      checks: sampleChecks(CheckCounts(passed: 12, failed: 0, pending: 0), generated: generated), checksComplete: true, stale: false, truncated: false,
+      headRef: "retry-commits", baseRef: "main", linkedTask: nil, privateReview: nil, linksComplete: true, cardExpiresAt: nil,
+      facts: HostingPullRequestFacts(commits: 2, additions: 212, deletions: 18)
+    )
+    let files = ReadPRFiles(version: 1, generatedAt: generated, workspaceID: "app", hostingAccountID: 1, hostingRepositoryID: 1, number: number, expectedHead: head,
+                            validatedAt: generated, stale: false, page: 1, pageSize: 30,
+                            files: changed.map { ReadPRFile(path: $0.0, status: "modified", additions: $0.1, deletions: $0.2, patchAvailable: true) },
+                            hasNext: false, truncated: false)
+    return [(ReadAddress(macID: mac, query: .pullRequest(workspaceID: "app", number: number)), .pullRequest(detail)),
+            (ReadAddress(macID: mac, query: .pullRequestFiles(workspaceID: "app", number: number, expectedHead: head, page: 1, pageSize: 30)), .pullRequestFiles(files))]
+      + changed.map { path, _, _, text in
+        let patch = ReadPRPatch(version: 1, generatedAt: generated, workspaceID: "app", hostingAccountID: 1, hostingRepositoryID: 1, number: number, expectedHead: head,
+                                validatedAt: generated, stale: false, path: path, patch: text, unavailableReason: nil, truncated: false)
+        return (ReadAddress(macID: mac, query: .pullRequestPatch(workspaceID: "app", number: number, expectedHead: head, path: path)), .pullRequestPatch(patch))
+      }
   }
 
   static func pullRequestReads(now: Date) -> [(ReadAddress, ReadData)] {

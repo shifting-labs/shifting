@@ -424,6 +424,33 @@ struct HomeActions {
     shell.show(TaskRoute(macID: mac.id, taskID: id))
   }
 
+  /// A finding's View in Changes: its pull request's Files, where the page opens the finding's file at its line once it reads that
+  /// version. A review of a task with no pull request opens the task, as its card does.
+  func viewInChanges(_ finding: HomeFinding, of subject: HomeSubject, mac: MacBadge) {
+    guard subject.kind == .pullRequest else {
+      open(subject, mac: mac)
+      return
+    }
+    guard !memory.swipeMoved, let pull = pullRequest(subject, mac: mac) else { return }
+    shell.show(PullRequestTabRoute(pullRequest: pull, tab: .files, finding: finding.anchor))
+  }
+
+  /// The subject's pull request; nil, saying why, when its Mac's repository list doesn't place it.
+  private func pullRequest(_ subject: HomeSubject, mac: MacBadge) -> PullRequestSummary? {
+    if let workspace = subject.workspaceID, let number = subject.number,
+       let pull = sync.pullRequest(macID: mac.id, workspaceID: workspace, number: number, store: store)
+    {
+      return pull
+    }
+    unlisted()
+    return nil
+  }
+
+  /// Says what a pull request's page says without its Mac's repository list, which this iPhone needs to open anything in it.
+  private func unlisted() {
+    overlays.show(toast: String(localized: "Waiting for this Mac's repository list."))
+  }
+
   /// The subject's own page on this iPhone: its pull request, issue or task; a Jira ticket or local note opens the item sheet.
   func open(_ subject: HomeSubject, mac: MacBadge) {
     guard !memory.swipeMoved else { return }
@@ -433,17 +460,18 @@ struct HomeActions {
         openTask(id, mac: mac)
       }
     case .pullRequest:
-      if let workspace = subject.workspaceID, let number = subject.number,
-         let pull = sync.pullRequest(macID: mac.id, workspaceID: workspace, number: number, store: store)
-      {
+      if let pull = pullRequest(subject, mac: mac) {
         shell.open(pullRequest: pull)
       }
     case .issue:
-      guard let workspace = subject.workspaceID else { return }
-      if let id = subject.workItemID {
+      if let workspace = subject.workspaceID, let id = subject.workItemID {
         shell.show(IssueRoute(macID: mac.id, workspaceID: workspace, id: id))
-      } else if let number = subject.number, let repository = store.repositoryName(macID: mac.id, workspaceID: workspace) {
+      } else if let workspace = subject.workspaceID, let number = subject.number,
+                let repository = store.repositoryName(macID: mac.id, workspaceID: workspace)
+      {
         shell.show(HostIssueRoute(macID: mac.id, workspaceID: workspace, repository: repository, number: number))
+      } else {
+        unlisted()
       }
     case .jira, .note:
       memory.sheet = HomeMemory.Sheet(mac: mac.id, subject: subject)

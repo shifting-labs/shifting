@@ -40,6 +40,7 @@ import io.github.shiftinglabs.shifting.app.agenda.AgendaService;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaView;
 import io.github.shiftinglabs.shifting.app.agent.RunningTask;
 import io.github.shiftinglabs.shifting.app.agent.RunningTaskReader;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Anchor;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Card;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Decide;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Fact;
@@ -449,6 +450,8 @@ class TestCompanionHomeReader
         assertThat(delivered.findings()).extracting(Finding::label).containsExactly("F-2", "F-1");
         Finding first = delivered.findings().getFirst();
         assertThat(first.place()).contains("commit.py:212");
+        assertThat(first.anchor()).contains(new Anchor("plugin/storage/commit.py", "RIGHT", 212, "a".repeat(40)));
+        assertThat(delivered.findings().getLast().anchor()).isEmpty();
         assertThat(first.suggestion()).contains("delay = min(delay, 19)");
         assertThat(first.body()).isEqualTo("Cap it.");
         assertThat(first.postable()).isTrue();
@@ -459,6 +462,17 @@ class TestCompanionHomeReader
         assertThat(reader.offered(delivered.id()).orElseThrow()).extracting(Option::id).contains("finding.ask:F-2", "finding.resolve:F-2", "finding.reopen:F-1");
         assertThat(delivered.options().get(1).label()).isEqualTo("Fix the 3 findings");
         assertThat(delivered.options().getFirst().act()).contains(new CompanionHomeContract.Findings("review", ImmutableList.of("F-1", "F-2", "F-3"), false));
+
+        // Two files share a name, so each finding sends its whole path; one too long to send whole is left out, never cut.
+        ReviewFinding catalog = finding("finding-4", 4, "high", "Skips the lock", "Take it first.",
+                Optional.of(new ReviewAnchor("plugin/catalog/commit.py", "LEFT", 212, 212, ImmutableList.of(), ImmutableList.of())), ReviewFinding.State.OPEN);
+        ReviewFinding deep = finding("finding-5", 5, "high", "Never closes", "Close it.",
+                Optional.of(new ReviewAnchor("d/".repeat(1100) + "commit.py", "RIGHT", 212, 212, ImmutableList.of(), ImmutableList.of())), ReviewFinding.State.OPEN);
+        when(reviewStore.listFindings("review")).thenReturn(ImmutableList.of(high, catalog, deep));
+        List<Finding> shared = reader.home().cards().getFirst().findings();
+        assertThat(shared).extracting(Finding::place).containsOnly(Optional.of("commit.py:212"));
+        assertThat(shared).extracting(Finding::anchor).containsExactly(Optional.of(new Anchor("plugin/storage/commit.py", "RIGHT", 212, "a".repeat(40))),
+                Optional.of(new Anchor("plugin/catalog/commit.py", "LEFT", 212, "a".repeat(40))), Optional.empty());
 
         when(digests.digest(any())).thenReturn(reviewDigest(theirs, findings, "a".repeat(40), Optional.of(NOW)));
         Card submitted = reader.home().cards().getFirst();

@@ -184,6 +184,36 @@ final class HomeDesignTests: XCTestCase {
     XCTAssertFalse(today.exists)
   }
 
+  /// A review card's View in Changes opens its finding's own file at its line, screens below that file's top, though another changed
+  /// file has the same name. Back shows the pull request's Files, then Home.
+  @MainActor
+  func testViewInChangesOpensTheFindingsFileAtItsLine() {
+    for dark in [false, true] {
+      let mode = dark ? "dark" : "light"
+      let app = launch(["--ui-home", "review", "--ui-frozen"], dark: dark)
+      let view = app.buttons["View in Changes"].firstMatch
+      XCTAssertTrue(view.waitForExistence(timeout: 10))
+      tapAboveBar(view, in: app, shot: "changes-\(mode)-1-card")
+      let line = element(app, "delay = base * 2 ** attempt")
+      XCTAssertTrue(line.waitForExistence(timeout: 10), mode)
+      XCTAssertTrue(app.frame.insetBy(dx: 0, dy: 60).contains(line.frame), "\(line.frame)")
+      // Neither the other commit.py's line 212 nor the top of this one.
+      XCTAssertFalse(element(app, "lock.expired()").exists)
+      XCTAssertFalse(element(app, "DEFAULT_DELAYS").exists)
+      shot("changes-\(mode)-2-line")
+      app.buttons["Back"].firstMatch.tap()
+      let files = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'plugin/'"))
+      XCTAssertTrue(files.firstMatch.waitForExistence(timeout: 5), mode)
+      XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Files'")).firstMatch.isSelected, mode)
+      // Files stays: the finding opens once, not again on the way back.
+      XCTAssertFalse(line.waitForExistence(timeout: 2))
+      shot("changes-\(mode)-3-files")
+      app.buttons["Back"].firstMatch.tap()
+      XCTAssertTrue(view.waitForExistence(timeout: 5), mode)
+      app.terminate()
+    }
+  }
+
   /// A swipe, of a card or between the tabs, can be cut short under the finger: the card goes, as one answered on its Mac, or another
   /// area or a page shows. The app stays open, the lift taps nothing, and Home takes taps again, so the card's pull request opens.
   @MainActor
@@ -216,6 +246,19 @@ final class HomeDesignTests: XCTestCase {
         app.terminate()
       }
     }
+  }
+
+  /// Taps a button once it is clear of the composer floating over the page's end, which would take the tap.
+  private func tapAboveBar(_ button: XCUIElement, in app: XCUIApplication, shot name: String? = nil) {
+    let bar = app.buttons["areas"]
+    for _ in 0 ..< 6 where button.frame.maxY > bar.frame.minY - 14 {
+      let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+      start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)), withVelocity: .slow, thenHoldForDuration: 0.3)
+    }
+    if let name {
+      shot(name)
+    }
+    button.tap()
   }
 
   /// A horizontal drag across the screen at one height, between shares of its width.

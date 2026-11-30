@@ -136,20 +136,30 @@ public final class CompanionHomeContract
      *
      * @param label the finding's short name, such as "F-1"
      * @param place where it is, such as "commit.py:212"; empty for the whole change
+     * @param anchor where exactly, which View in Changes opens; empty for the whole change
      * @param suggestion the code the finding suggests, when its text carries one
      * @param resolved resolved on the Mac
      * @param postable on a line and not yet posted, so it starts in the user's review
      * @param messages the user's questions about it and the reviewer's answers, oldest first
      * @param replying the reviewer is answering
      */
-    public record Finding(String id, String label, Optional<String> severity, String title, String body, Optional<String> place, Optional<String> suggestion,
-            int revision, long version, boolean resolved, boolean postable, List<Message> messages, boolean replying)
+    public record Finding(String id, String label, Optional<String> severity, String title, String body, Optional<String> place, Optional<Anchor> anchor,
+            Optional<String> suggestion, int revision, long version, boolean resolved, boolean postable, List<Message> messages, boolean replying)
     {
         public Finding
         {
             messages = ImmutableList.copyOf(messages);
         }
     }
+
+    /**
+     * A finding's first line of code.
+     *
+     * @param path the whole path, never cut, since another file may share its name
+     * @param side LEFT when the line counts in the old file, RIGHT in the new one
+     * @param head the version the finding was last checked against; in another, its lines may have moved
+     */
+    public record Anchor(String path, String side, int line, String head) {}
 
     /**
      * @param mine the user's own words; else the answer

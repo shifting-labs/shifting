@@ -31,7 +31,8 @@ struct PatchLinesTests {
     #expect(lines[1].text == "keep" && lines[3].text == "new")
   }
 
-  /// A thread sits on its side's line: the new file's for RIGHT, a removed line for LEFT; one whose line is gone sits apart.
+  /// A thread sits on its side's line: the new file's for RIGHT, a removed line for LEFT; one whose line is gone sits apart. A
+  /// finding opens on its own side too, as both can have its number; a line the diff doesn't show opens nowhere else.
   @Test func reviewThreadsSitOnTheirLine() {
     let lines = PatchView.lines("@@ -12,2 +12,2 @@\n keep\n-old\n+new")
     func thread(_ line: Int?, _ side: String?) -> ReadPRThread {
@@ -40,6 +41,12 @@ struct PatchLinesTests {
     let placed = PatchView.place([thread(13, "RIGHT"), thread(13, "LEFT"), thread(12, nil), thread(nil, "RIGHT"), thread(99, "RIGHT")], in: lines)
     #expect(placed.byLine[3]?.count == 1 && placed.byLine[2]?.count == 1 && placed.byLine[1]?.count == 1)
     #expect(placed.elsewhere.count == 2)
+    #expect(PatchView.index(of: 13, side: "LEFT", in: lines, threads: [3]) == 2)
+    #expect(PatchView.index(of: 13, side: "RIGHT", in: lines, threads: [2]) == 3)
+    #expect(PatchView.index(of: 12, side: "LEFT", in: lines, threads: []) == nil)
+    // A review comment's line opens where its thread is, else in the new file.
+    #expect(PatchView.index(of: 13, side: nil, in: lines, threads: [2]) == 2)
+    #expect(PatchView.index(of: 13, side: nil, in: lines, threads: []) == 3)
   }
 
   /// Above a review comment, GitHub shows the last 4 lines of its hunk, numbered as in the file.
@@ -48,12 +55,26 @@ struct PatchLinesTests {
     #expect(lines.map(\.text) == ["two", "three", "four", "five"] && lines.map(\.number) == [13, 13, 14, 15])
   }
 
-  /// A comment's place is its file name and line; a folder goes in front only when another file has the same name.
+  /// A comment's place is its file name and line; a folder goes in front only when another file has the same name. A finding opens
+  /// by its whole path, and only in the version it was checked against: in one pushed since, its lines may have moved, so Files stays.
   @Test @MainActor func aCommentsPlaceIsItsFileNameAndLine() {
     let paths = ["plugin/storage/src/StorageClient.java", "plugin/cache/src/Cache.java", "plugin/cache/test/StorageClient.java"]
     #expect(PullRequestScreen.place("plugin/cache/src/Cache.java", line: 143, among: paths) == "Cache.java:143")
     #expect(PullRequestScreen.place("plugin/storage/src/StorageClient.java", line: 1078, among: paths) == "src/StorageClient.java:1078")
     #expect(PullRequestScreen.place("README.md", line: nil, among: paths) == "README.md")
+    let pull = PRDetailFixture().request()
+    let (reviewed, pushed) = (String(repeating: "a", count: 40), String(repeating: "b", count: 40))
+    let files = [("plugin/catalog/commit.py", 24), ("plugin/storage/commit.py", 126)].map {
+      ReadPRFile(path: $0.0, status: "modified", additions: $0.1, deletions: 1, patchAvailable: true)
+    }
+    for (file, side) in zip(files, ["LEFT", "RIGHT"]) {
+      let finding = HomeFinding.Anchor(path: file.path, side: side, line: 212, head: reviewed)
+      #expect(PatchRoute(finding, in: pull, at: reviewed, files: files)
+        == PatchRoute(pullRequest: pull, head: reviewed, path: file.path, additions: file.additions, deletions: 1, line: 212, side: side))
+      #expect(PatchRoute(finding, in: pull, at: pushed, files: files) == nil)
+      // The files may not be read yet; the place doesn't need them.
+      #expect(PatchRoute(finding, in: pull, at: reviewed, files: [])?.path == file.path)
+    }
   }
 }
 

@@ -59,6 +59,7 @@ struct HomeReadContractTests {
   }
 
   /// A card this build can't read, such as a kind or a fact tone a newer Mac added, is left out; the rest of the Home still shows.
+  /// A finding's exact place is optional, as an older Mac sends none; one this iPhone couldn't open is refused.
   @Test func aCardOfAKindItDoesntKnowIsLeftOut() throws {
     let home = try Self.decode(Self.relayHome.replacingOccurrences(of: #""kind":"approval""#, with: #""kind":"someNewKind""#))
     #expect(home.cards.map(\.kind) == [.review] && home.picks.count == 1 && home.rows.count == 1)
@@ -68,6 +69,24 @@ struct HomeReadContractTests {
     // A size that can't be one.
     let size = try Self.decode(Self.relayHome.replacingOccurrences(of: #""additions":420"#, with: #""additions":-1"#))
     #expect(size.cards.map(\.kind) == [.review])
+    func anchor(_ fields: String) throws -> HomeFinding.Anchor? {
+      let home = try Self.decode(Self.relayHome.replacingOccurrences(of: #""place":"commit.py:212""#, with: fields))
+      return try #require(home.cards.last?.findings.first).anchor
+    }
+    let head = String(repeating: "a", count: 40)
+    let place: [String: Any] = ["path": "plugin/storage/commit.py", "side": "RIGHT", "line": 212, "head": head]
+    func sent(_ changes: [String: Any]) throws -> HomeFinding.Anchor? {
+      let json = try String(decoding: JSONSerialization.data(withJSONObject: place.merging(changes) { _, new in new }), as: UTF8.self)
+      return try anchor(#""anchor":\#(json),"place":"commit.py:212""#)
+    }
+    #expect(try sent([:]) == HomeFinding.Anchor(path: "plugin/storage/commit.py", side: "RIGHT", line: 212, head: head))
+    #expect(try anchor(#""place":"commit.py:212""#) == nil)
+    #expect(try anchor(#""anchor":null,"place":null"#) == nil)
+    for bad: [String: Any] in [["path": ""], ["path": "plugin/\ncommit.py"], ["path": String(repeating: "d/", count: 1100)], ["side": "BOTH"], ["line": 0],
+                               ["head": "main"]]
+    {
+      #expect(throws: (any Error).self, "\(bad)") { try sent(bad) }
+    }
   }
 
   /// A card whose moment the Mac doesn't know comes with no time: it still reads, and goes after the cards of its group that

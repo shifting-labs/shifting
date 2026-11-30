@@ -42,6 +42,11 @@ final class CompanionReadBounds
                 && value.getBytes(StandardCharsets.UTF_8).length <= 256 && value.codePoints().noneMatch(Character::isISOControl);
     }
 
+    static boolean path(String path)
+    {
+        return path != null && !path.isBlank() && complete(path, 2048) && path.codePoints().noneMatch(Character::isISOControl);
+    }
+
     static boolean complete(String value, int maximumBytes)
     {
         return value.equals(text(value, maximumBytes));

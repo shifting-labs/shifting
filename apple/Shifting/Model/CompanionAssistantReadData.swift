@@ -190,6 +190,16 @@ struct HomeFinding: Decodable, Hashable, Sendable {
     let at: Int64
   }
 
+  /// Its first line of code, in the version it was last checked against; in another, its lines may have moved.
+  struct Anchor: Decodable, Hashable, Sendable {
+    /// The whole path, since another file may share its name.
+    let path: String
+    /// LEFT when the line counts in the old file, RIGHT in the new one.
+    let side: String
+    let line: Int
+    let head: String
+  }
+
   let id: String
   let label: String
   let severity: String?
@@ -197,6 +207,8 @@ struct HomeFinding: Decodable, Hashable, Sendable {
   let body: String
   /// Where it is, such as "commit.py:212".
   let place: String?
+  /// Where exactly, for View in Changes; nil for the whole change, and from an older Mac.
+  let anchor: Anchor?
   let suggestion: String?
   let revision: Int
   let version: Int64
@@ -213,6 +225,11 @@ struct HomeFinding: Decodable, Hashable, Sendable {
     try ReadBounds.text(title, 600)
     try ReadBounds.text(body, 4000)
     try ReadBounds.text(place ?? "", 300)
+    if let anchor {
+      try validatePath(anchor.path)
+      try ReadBounds.head(anchor.head)
+      guard ["LEFT", "RIGHT"].contains(anchor.side), anchor.line > 0 else { throw PairingError.invalidData }
+    }
     try ReadBounds.text(suggestion ?? "", 4000)
     try ReadBounds.count(messages, 6)
     try messages.forEach {

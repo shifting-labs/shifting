@@ -23,7 +23,7 @@ const ticket = { ...subject, kind: 'jira', ref: 'STOR-88', title: 'Manifest stat
 const option = { id: 'allowOnce', label: 'Allow once', done: 'Allowed once', confirm: null, opens: false };
 const dismiss = { id: 'dismiss', label: 'Dismiss', done: 'Dismissed', confirm: null, opens: false };
 const finding = { id: 'finding', label: 'F-1', severity: 'high', title: 'Backoff passes the lock timeout', body: 'Cap it.', place: 'commit.py:212',
-  suggestion: 'delay = min(delay, 19)', revision: 1, version: 3, resolved: false, postable: true, messages: [{ mine: true, text: 'Everywhere?', at: 1 }], replying: true };
+  anchor: { path: 'plugin/storage/commit.py', side: 'RIGHT', line: 212, head: 'a'.repeat(40) }, suggestion: 'delay = min(delay, 19)', revision: 1, version: 3, resolved: false, postable: true, messages: [{ mine: true, text: 'Everywhere?', at: 1 }], replying: true };
 const card = { id: `decision:${taskID}`, kind: 'approval', subject, links: [ticket], taskID, deadline: 300001, since: 1, verdict: 'Claude wants to run the catalog tests.',
   command: './mvnw test -pl :catalog', facts: [{ icon: 'globe', text: 'network access', tone: 'warn', mono: false }], options: [option], dismiss, context: [],
   asked: 'Claude · your task', draft: null, reviewID: null, findings: [], thread: null, pull: { commits: null, files: 6, additions: 420, deletions: 30 } };
@@ -51,14 +51,15 @@ it('routes Home through one fixed read and strips what an option does and future
   expect(readRoute({ kind: 'assistantHome' })).toBe('/assistant/home');
   const encoded = readProjection({ kind: 'assistantHome' }, { ...home, providerSession: 'private',
     cards: [{ ...card, approvalToken: 'private', options: [{ ...option, reason: 'dropped', act: { approvalId: 'private' } }], answer: { id: 'answer' },
-      pull: { ...card.pull, body: 'private' } }] });
-  expect(JSON.parse(Buffer.from(encoded, 'base64').toString())).toEqual({ ...home, cards: [card] });
+      findings: [{ ...finding, anchor: { ...finding.anchor, excerpt: ['private'] } }], pull: { ...card.pull, body: 'private' } }] });
+  expect(JSON.parse(Buffer.from(encoded, 'base64').toString())).toEqual({ ...home, cards: [{ ...card, findings: [finding] }] });
   expect(JSON.parse(Buffer.from(readProjection({ kind: 'assistantHome' }, home), 'base64').toString())).toEqual(home);
 });
 
-it('passes every Decide kind through, an ask with no known time, and a card with a full pull request size or none', () => {
+it('passes every Decide kind through, an ask with no known time, and a card with a full pull request size or none, and a finding on no line', () => {
   for (const passed of [{ ...home, cards: [{ ...card, kind: 'outdated' }] }, { ...home, cards: [{ ...card, kind: 'fyi', since: null }] },
-    { ...home, cards: [{ ...card, pull: { ...card.pull, commits: 3, files: null } }, { ...card, pull: null }] }]) {
+    { ...home, cards: [{ ...card, pull: { ...card.pull, commits: 3, files: null } }, { ...card, pull: null }] },
+    { ...home, cards: [{ ...card, findings: [{ ...finding, place: null, anchor: null }, { ...finding, anchor: { ...finding.anchor, side: 'LEFT' } }] }] }]) {
     expect(JSON.parse(Buffer.from(readProjection({ kind: 'assistantHome' }, passed), 'base64').toString())).toEqual(passed);
   }
 });
@@ -70,6 +71,8 @@ it('rejects excessive cards, unknown kinds and tones, unsafe option ids and over
     { cards: [{ ...card, verdict: 'x'.repeat(401) }] }, { cards: [{ ...card, subject: { ...subject, state: 'stale' } }] },
     { cards: [{ ...card, subject: { ...subject, title: 'x'.repeat(401) } }] }, { cards: [{ ...card, subject: { ...subject, title: undefined } }] },
     { cards: [{ ...card, taskID: 'not-a-task' }] }, { cards: [{ ...card, kind: 'rereview' }] }, { cards: [{ ...card, links: Array(7).fill(subject) }] },
+    ...[{ path: '' }, { path: `${'d/'.repeat(1100)}commit.py` }, { path: 'plugin/\ncommit.py' }, { side: 'BOTH' }, { line: 0 }, { head: 'main' }]
+      .map(bad => ({ cards: [{ ...card, findings: [{ ...finding, anchor: { ...finding.anchor, ...bad } }] }] })),
     { cards: [{ ...card, findings: Array(11).fill(finding) }] }, { cards: [{ ...card, pull: undefined }] }, { cards: [{ ...card, pull: { ...card.pull, additions: -1 } }] },
     { cards: [{ ...card, pull: { ...card.pull, files: undefined } }] }, { picks: [{ ...pick, reason: 'guess' }] }, { picks: [{ ...pick, size: 'XXL' }] }, { picks: [{ ...pick, less: 'yes' }] },
     { decisions: [{ ...home.decisions[0], where: 'cloud' }] }, { decisions: Array(41).fill(home.decisions[0]) },

@@ -54,9 +54,9 @@ import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
-import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.complete;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.fits;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.identity;
+import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.path;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.text;
 import static io.github.shiftinglabs.shifting.core.hosting.HostingPullRequestSnapshot.CONNECTED_ACCOUNT;
 import static java.util.Objects.requireNonNull;
@@ -215,11 +215,6 @@ public class CompanionPullRequestReviewReader
     private static void page(int page, int size)
     {
         checkArgument(page > 0 && page <= 10000 && size > 0 && size <= 50, "Invalid pull request page");
-    }
-
-    private static boolean path(String path)
-    {
-        return path != null && !path.isBlank() && complete(path, 2048) && path.codePoints().noneMatch(Character::isISOControl);
     }
 
     private static CompanionReadUnavailable unavailable()

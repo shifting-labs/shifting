@@ -14,13 +14,15 @@
 import ShiftingSync
 import SwiftUI
 
-/// One file's diff, opened from Files.
 /// A pull request opened on one of its tabs, as a task's View changes opens Files.
 struct PullRequestTabRoute: Hashable {
   let pullRequest: PullRequestSummary
   let tab: PullRequestScreen.Tab
+  /// Where a review finding is, as a Home card's View in Changes opens it over Files.
+  var finding: HomeFinding.Anchor?
 }
 
+/// One file's diff, opened from Files.
 struct PatchRoute: Hashable {
   let pullRequest: PullRequestSummary
   let head: String
@@ -29,6 +31,19 @@ struct PatchRoute: Hashable {
   let deletions: Int
   /// A review comment's line to open at, with its thread showing.
   var line: Int?
+  /// The side a finding's line counts on: LEFT for the old file, RIGHT for the new one; nil when only its number is known.
+  var side: String?
+}
+
+extension PatchRoute {
+  /// A finding's file at its line, in the pull request as just read. Nil in any version but the one the finding was checked
+  /// against: its lines may have moved, so there is no exact place to open.
+  init?(_ finding: HomeFinding.Anchor, in request: PullRequestSummary, at head: String, files: [ReadPRFile]) {
+    guard finding.head == head else { return nil }
+    let file = files.first { $0.path == finding.path }
+    self.init(pullRequest: request, head: head, path: finding.path, additions: file?.additions ?? 0, deletions: file?.deletions ?? 0,
+              line: finding.line, side: finding.side)
+  }
 }
 
 /// A pull request: title, state and branches, then Conversation, Checks and Files, with Review, Approve and more in a floating bar.
@@ -63,6 +78,8 @@ struct PullRequestScreen: View {
   @State private var composing: PullRequestCompose?
   @State private var draft = ""
   @State private var posting = false
+  /// The finding to show once this pull request is read, until the user goes anywhere else.
+  @State private var finding: HomeFinding.Anchor?
   /// Files whose diff shows in place, and the Viewed marks tapped since the files were read.
   @State private var filesOpen: Set<String> = []
   /// The finding whose Ask field is being typed in; the bar steps aside for the keyboard.
@@ -75,9 +92,10 @@ struct PullRequestScreen: View {
   // ponytail: 10 pages of the host's timeline; a longer one shows its first 10.
   private let timelinePages = 10
 
-  init(request: PullRequestSummary, tab: Tab = Self.firstTab) {
+  init(request: PullRequestSummary, tab: Tab = Self.firstTab, finding: HomeFinding.Anchor? = nil) {
     self.request = request
     _tab = State(initialValue: tab)
+    _finding = State(initialValue: finding)
   }
 
   var body: some View {
@@ -145,6 +163,14 @@ struct PullRequestScreen: View {
         openedHead = head
       }
     }
+    .onChange(of: state.isStale ? nil : detail?.expectedHead, initial: true) { _, head in
+      if let head {
+        showFinding(at: head)
+      }
+    }
+    .onChange(of: tab) { finding = nil }
+    .onChange(of: filesOpen) { finding = nil }
+    .onDisappear { finding = nil }
     .task(id: phase == .active) {
       guard phase == .active else { return }
       do { try await Task.sleep(for: .seconds(2)) } catch { return }
@@ -190,7 +216,7 @@ struct PullRequestScreen: View {
   }
 
   private var detail: ReadPullRequestDetail? {
-    if case let .pullRequest(value) = state.data, value.matches(request) {
+    if case let .pullRequest(value) = state.data, value.shows(request) {
       return value
     }
     return nil
@@ -587,6 +613,15 @@ struct PullRequestScreen: View {
   private func openPatch(_ head: String, path: String, line: Int?) {
     let file = changedFiles(head)?.first { $0.path == path }
     shell.show(PatchRoute(pullRequest: request, head: head, path: path, additions: file?.additions ?? 0, deletions: file?.deletions ?? 0, line: line))
+  }
+
+  /// The finding's file at its line over Files, once the pull request is read; without an exact place in this version, Files stays.
+  private func showFinding(at head: String) {
+    guard let place = finding else { return }
+    finding = nil
+    if let patch = PatchRoute(place, in: request, at: head, files: changedFiles(head) ?? []) {
+      shell.show(patch)
+    }
   }
 
   /// The author, reviewers and the timeline's people, to mention; never the viewer.

@@ -97,7 +97,18 @@ const subject = fields({ kind: oneOf('pullRequest', 'issue', 'task', 'jira', 'no
   author: nullable(text(200)), workspaceID: nullable(id), number: nullable(integer(1, 2147483647)), taskID: nullable(taskID), workItemID: nullable(id),
   ticket: nullable(fields({ cloudID: id, issueID: id })) });
 const links = list(subject, 6);
-const finding = fields({ id, label: text(40), severity: nullable(text(40)), title: text(600), body: text(4000), place: nullable(text(300)), suggestion: nullable(text(4000)),
+const path: Parse = value => {
+  const result = text(2048)(value) as string;
+  if (!result || /\p{Cc}/u.test(result)) throw new Error('Invalid Assistant file path.');
+  return result;
+};
+const head: Parse = value => {
+  const result = text(64)(value) as string;
+  if (!/^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(result)) throw new Error('Invalid Assistant revision.');
+  return result;
+};
+const finding = fields({ id, label: text(40), severity: nullable(text(40)), title: text(600), body: text(4000), place: nullable(text(300)),
+  anchor: nullable(fields({ path, side: oneOf('LEFT', 'RIGHT'), line: integer(1), head })), suggestion: nullable(text(4000)),
   revision: integer(), version: integer(), resolved: flag, postable: flag, messages: list(fields({ mine: flag, text: text(4000), at: time }), 6), replying: flag });
 const card = fields({ id, kind: oneOf('question', 'approval', 'mention', 'reply', 'failed', 'stuck', 'review', 'outdated', 'draft', 'delivered', 'fyi'), subject, links,
   taskID: nullable(taskID), deadline: nullable(time), since: nullable(time), verdict: text(400), command: nullable(text(4096)),

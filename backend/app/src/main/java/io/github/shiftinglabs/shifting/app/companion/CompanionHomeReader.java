@@ -36,6 +36,7 @@ import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.agent.RunningTask;
 import io.github.shiftinglabs.shifting.app.agent.RunningTaskReader;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Act;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Anchor;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Ask;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.AskFinding;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Card;
@@ -131,6 +132,7 @@ import java.util.stream.Stream;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.fits;
+import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.path;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.text;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionTaskReader.firstSentence;
 import static java.util.Objects.requireNonNull;
@@ -983,7 +985,7 @@ public class CompanionHomeReader
                     boolean replying = !thread.isEmpty() && thread.getLast().author() == ReviewMessage.Author.USER && thread.getLast().createdAt().isAfter(answered);
                     return new Finding(finding.id(), finding.label(), finding.severity().map(value -> value.toLowerCase(Locale.ROOT)), text(finding.title(), 600),
                             text(body, 4000), finding.anchor().map(anchor -> text(anchor.path().substring(anchor.path().lastIndexOf('/') + 1) + ":" + anchor.startLine(), 300)),
-                            suggestion, finding.revision(), finding.version(), finding.state() == ReviewFinding.State.RESOLVED,
+                            anchor(finding), suggestion, finding.revision(), finding.version(), finding.state() == ReviewFinding.State.RESOLVED,
                             finding.state() == ReviewFinding.State.OPEN && finding.anchor().isPresent(),
                             thread.stream().skip(Math.max(0, thread.size() - MESSAGES))
                                     .map(message -> new Message(message.author() == ReviewMessage.Author.USER, text(message.body(), 4000), message.createdAt().toEpochMilli()))
@@ -991,6 +993,12 @@ public class CompanionHomeReader
                             replying);
                 })
                 .collect(toImmutableList());
+    }
+
+    private static Optional<Anchor> anchor(ReviewFinding finding)
+    {
+        return finding.anchor().filter(anchor -> path(anchor.path()) && finding.validatedHeadSha().matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"))
+                .map(anchor -> new Anchor(anchor.path(), anchor.side(), anchor.startLine(), finding.validatedHeadSha()));
     }
 
     private static int rank(Optional<String> severity)

@@ -97,7 +97,7 @@ struct FindingsList: View {
             action(String(localized: "Ask the reviewer"), icon: "sparkles", tint: SH.brandText) {
               memory.asking = HomeMemory.Asking(key: key, finding: finding.id)
             }
-            action(String(localized: "View in Changes"), icon: "file-diff", tint: SH.fg2) { actions.open(card.subject, mac: mac) }
+            action(String(localized: "View in Changes"), icon: "file-diff", tint: SH.fg2) { actions.viewInChanges(finding, of: card.subject, mac: mac) }
           }
           GridRow {
             action(resolved ? String(localized: "Reopen") : String(localized: "Resolve"), icon: "circle-check-big", tint: SH.fg2) {

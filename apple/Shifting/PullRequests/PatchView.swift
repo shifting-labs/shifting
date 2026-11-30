@@ -144,10 +144,10 @@ struct PatchView: View {
     return (value.threads ?? []).filter { $0.path == file.path }
   }
 
-  /// Opened from a review comment: its line's threads show and the diff scrolls to them, once.
+  /// Opened from a review comment or a finding: its line's threads show and the diff scrolls to them, once.
   private func reveal(lines: [Line], placed: Placed, scroller: ScrollViewProxy) {
     guard !placedLine, let line = file.line,
-          let index = placed.byLine.keys.sorted().first(where: { lines[$0].number == line }) ?? lines.firstIndex(where: { $0.kind != .removed && $0.number == line })
+          let index = Self.index(of: line, side: file.side, in: lines, threads: placed.byLine.keys.sorted())
     else { return }
     placedLine = true
     if placed.byLine[index] != nil {
@@ -165,12 +165,25 @@ struct PatchView: View {
     var elsewhere: [ReadPRThread] = []
   }
 
+  /// Where a line to open at is in the diff: on its side when that's known, since both sides can have its number, else its thread's
+  /// line, else the new file's. Nil when the diff doesn't show it.
+  nonisolated static func index(of line: Int, side: String?, in lines: [Line], threads: [Int]) -> Int? {
+    if let side {
+      return index(of: line, old: side == "LEFT", in: lines)
+    }
+    return threads.first { lines[$0].number == line } ?? index(of: line, old: false, in: lines)
+  }
+
+  private nonisolated static func index(of line: Int, old: Bool, in lines: [Line]) -> Int? {
+    lines.firstIndex { $0.number == line && (old ? $0.kind == .removed : $0.kind == .added || $0.kind == .context) }
+  }
+
   /// A thread sits on the new file's line, or on a removed line when it is on the old side.
   nonisolated static func place(_ threads: [ReadPRThread], in lines: [Line]) -> Placed {
     var placed = Placed()
     for thread in threads {
       let old = thread.side == "LEFT"
-      if let line = thread.line, let index = lines.firstIndex(where: { $0.number == line && (old ? $0.kind == .removed : $0.kind == .added || $0.kind == .context) }) {
+      if let line = thread.line, let index = index(of: line, old: old, in: lines) {
         placed.byLine[index, default: []].append(thread)
       } else {
         placed.elsewhere.append(thread)

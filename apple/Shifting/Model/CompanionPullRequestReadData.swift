@@ -38,7 +38,7 @@ private extension ReadPRSection {
   }
 }
 
-private func validatePath(_ value: String) throws {
+func validatePath(_ value: String) throws {
   try ReadBounds.text(value, 2048)
   guard !value.isEmpty, !value.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { throw PairingError.invalidData }
 }

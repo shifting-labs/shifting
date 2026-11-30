@@ -60,7 +60,14 @@ struct ReadPullRequestReviewLink: Decodable, Hashable, Sendable {
 
 extension ReadPullRequestDetail {
   func matches(_ request: PullRequestSummary) -> Bool {
-    id.map(String.init) == request.id && workspaceID == request.workspaceID && number == request.number && String(hostingAccountID) == request.hostingAccountID
+    shows(request) && String(hostingAccountID) == request.hostingAccountID
+  }
+
+  /// Whether the request's page shows it. One opened while its Mac's repository list is read again, as after something is deleted
+  /// there, has no account yet, which only this read can give; acting on it still needs `matches`.
+  func shows(_ request: PullRequestSummary) -> Bool {
+    id.map(String.init) == request.id && workspaceID == request.workspaceID && number == request.number
+      && ["", String(hostingAccountID)].contains(request.hostingAccountID)
       && provider == request.provider && serverHost.caseInsensitiveCompare(request.serverHost) == .orderedSame
   }
 }
