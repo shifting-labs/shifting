@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import Foundation
+import os
 @testable import Shifting
 import ShiftingSync
 import SwiftUI
@@ -351,21 +352,7 @@ struct CompanionSyncServiceTests {
       try await fixture.join(first, service: service, store: store)
     }
     #expect(Set(store.tasks.map(\.macID)) == [first.mac.id, second.mac.id])
-    let previous = try #require(service.paired.first(where: { $0.id == first.mac.id })?.sources)
-    let source = try SourceRevision(epoch: previous.source.epoch, revision: 1)
-    let now = Int64(Date.now.timeIntervalSince1970 * 1000) + 1
-    let marker = try SourceDeletion(macID: first.mac.id, accountScope: first.scope, deletionID: UUID(), source: source, kind: .workspace,
-                                    sourceID: "workspace-1", workspaceID: "workspace-1", deletedAt: now, issuedAt: now, expiresAt: now + SourceDeletion.retention)
-    let checkpoint = try SourceCheckpoint(macID: first.mac.id, accountScope: first.scope, source: source,
-                                          recent: [SourceCheckpoint.Reference(deletionID: marker.deletionID, revision: 1)], publishedAt: now, expiresAt: now + SourceDeletion.retention)
-    for (kind, id, payload, purpose): (CloudDocument.Kind, UUID, Data, SignaturePurpose) in try [
-      (.sourceDeletion, marker.deletionID, marker.encoded(), .sourceDeletion),
-      (.sourceCheckpoint, first.mac.id, checkpoint.encoded(), .sourceCheckpoint),
-    ] {
-      try await first.cloud.set(CloudDocument(key: CloudDocument.key(kind, id: id), kind: kind, macID: first.mac.id,
-                                              expiresAt: Date(timeIntervalSince1970: Double(now + SourceDeletion.retention) / 1000),
-                                              payload: first.mac.sign(payload: payload, purpose: purpose).encoded()))
-    }
+    try await first.delete(workspace: "workspace-1")
     await service.refresh(store: store)
     #expect(store.tasks.map(\.macID) == [second.mac.id])
     let cache = CompanionSnapshotCache(directory: first.cache)
@@ -1370,6 +1357,200 @@ struct CompanionSyncServiceTests {
     #expect(await first.cloud.batches.suffix(2) == [keys(second.mac.id, secondClaim.invitationID), keys(first.mac.id, firstClaim.invitationID)])
   }
 
+  /// Once a Mac and its catalog are both here, its repositories and Circles show, whichever came first, with nothing read for it.
+  /// Here the Mac's source starts over while its status in iCloud is still the old one, so the Mac leaves until that catches up.
+  @Test(arguments: [true, false]) func aMacsListsShowOnceItAndItsCatalogAreHere(catalogFirst: Bool) async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let clock = TestClock(.now)
+    let service = f.service(clock: clock)
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    await service.refresh(store: store)
+    let channel = try f.linked(service)
+    channel.workspaces = ["app"]
+    let source = try SourceRevision(epoch: UUID(), revision: 0)
+    channel.source = source
+    try await f.checkpoint(source, publishedAt: f.now + 1)
+    clock.now += 61
+    if catalogFirst {
+      // The refresh finds it first, and a page still open reads the catalog while the Mac is gone.
+      #expect(await service.refresh(store: store) == .failed)
+      #expect(store.macs.isEmpty)
+      await service.load(.catalog, macID: f.mac.id, store: store)
+    } else {
+      // The catalog's own read finds it first, so its lists show until the refresh.
+      await service.load(.catalog, macID: f.mac.id, store: store)
+      #expect(store.repositories.map(\.id) == ["app"])
+      #expect(await service.refresh(store: store) == .failed)
+    }
+    #expect(store.macs.isEmpty && store.repositories.isEmpty && store.circles.isEmpty)
+    #expect(service.reads.state(.catalog, macID: f.mac.id).data != nil)
+    let (answered, writes) = await (channel.answered, f.cloud.writeCount)
+    try await f.snapshot(publishedAt: f.now + 1, title: "Sample task", source: source)
+    await service.refresh(store: store)
+    #expect(store.macs.map(\.id) == [f.mac.id] && store.repositories.map(\.id) == ["app"] && store.circles.map(\.id) == ["team"])
+    #expect(service.pullRequest(macID: f.mac.id, workspaceID: "app", number: 41, store: store)?.repository == "owner/app")
+    #expect(channel.answered == answered)
+    #expect(await f.cloud.writeCount == writes)
+    service.link.stop()
+  }
+
+  /// A catalog whose load ended before it reached the lists, as pairing another Mac ends it, still shows while the check before each
+  /// new read fails: at the next refresh, even a failed one, or when a page asks for what is saved.
+  @Test(arguments: [true, false]) func aCatalogWhoseLoadEndedEarlyShowsOnAFailingConnection(byRefresh: Bool) async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let clock = TestClock(.now)
+    let service = f.service(clock: clock)
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    await service.refresh(store: store)
+    let channel = try f.linked(service)
+    channel.workspaces = ["app"]
+    channel.delay = .milliseconds(300)
+    let load = Task { await service.load(.catalog, macID: f.mac.id, store: store) }
+    while !service.reads.state(.catalog, macID: f.mac.id).isWaiting {
+      await Task.yield()
+    }
+    service.cancelRefresh()
+    await load.value
+    #expect(service.reads.state(.catalog, macID: f.mac.id).data != nil && store.repositories.isEmpty)
+    service.link.stop()
+    await f.cloud.failReads(true)
+    clock.now += 61
+    if byRefresh {
+      #expect(await service.refresh(store: store) == .failed)
+    } else {
+      await service.load(.catalog, macID: f.mac.id, store: store)
+      service.showSavedRead(.catalog, macID: f.mac.id, store: store)
+    }
+    #expect(store.repositories.map(\.id) == ["app"] && store.circles.map(\.id) == ["team"])
+    #expect(channel.answered == 1)
+  }
+
+  enum Gone: CaseIterable {
+    case account, pairing, workspace, source
+  }
+
+  /// What an account change, a revoked pairing, a deleted workspace or a source that started over clears stays gone, in memory and
+  /// on disk, however often the saved catalog is asked for; another Mac's lists stay as they are.
+  @Test(arguments: Gone.allCases) func listsThatWereClearedStayCleared(_ gone: Gone) async throws {
+    let first = try SyncFixture()
+    let second = try SyncFixture()
+    defer { first.clean(); second.clean() }
+    let clock = TestClock(.now)
+    let service = first.service(clock: clock)
+    let store = first.store()
+    let claim = try await first.join(first, service: service, store: store)
+    try await second.join(first, service: service, store: store)
+    try first.linked(service).workspaces = ["app", "library"]
+    let channel = try second.linked(service, phone: first.phone)
+    channel.workspaces = ["app"]
+    for fixture in [first, second] {
+      await service.load(.catalog, macID: fixture.mac.id, store: store)
+    }
+    func listed(_ fixture: SyncFixture, _ store: AppStore) -> [String] {
+      store.repositories.filter { $0.macID == fixture.mac.id }.map(\.id)
+    }
+    #expect(listed(first, store) == ["app", "library"] && listed(second, store) == ["app"])
+    service.link.stop()
+    var left: [String] = [], others = ["app"]
+    let source = try SourceRevision(epoch: UUID(), revision: 0)
+    switch gone {
+    case .account:
+      await first.cloud.setScope(String(repeating: "b", count: 64))
+      others = []
+    case .pairing: try await first.grant(claim: claim, status: .revoked, revision: 2)
+    case .workspace:
+      try await first.delete(workspace: "library")
+      left = ["app"]
+    case .source: try await first.checkpoint(source, publishedAt: Int64(Date.now.timeIntervalSince1970 * 1000) + 1)
+    }
+    for round in 0 ..< 3 {
+      if round == 1, gone == .source {
+        // The Mac is back, under its new source and with no catalog from it yet.
+        try await first.snapshot(publishedAt: first.now + 1, title: "Sample task", source: source)
+      }
+      clock.now += 61
+      await service.refresh(store: store)
+      for fixture in [first, second] {
+        service.showSavedRead(.catalog, macID: fixture.mac.id, store: store)
+      }
+      #expect(listed(first, store) == left && listed(second, store) == others, "round \(round)")
+    }
+    #expect(gone != .source || store.macs.contains { $0.id == first.mac.id })
+    let relaunched = first.service()
+    let shown = first.store()
+    try relaunched.showSaved(store: shown, phone: first.phone.publicIdentity)
+    for fixture in [first, second] {
+      relaunched.showSavedRead(.catalog, macID: fixture.mac.id, store: shown)
+    }
+    #expect(listed(first, shown).isEmpty && listed(second, shown) == others)
+  }
+
+  /// A catalog or issue list held here shows only for the pairing that read it, from a Mac this iPhone can read, for a day, and never
+  /// over a newer one; one already shown redraws nothing.
+  @Test func aHeldListShowsOnlyForItsPairingAndNeverOverANewerOne() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let service = f.service()
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    await service.refresh(store: store)
+    let grant = try #require(service.paired.first).grant
+    let other = try PairingGrant(grantID: UUID(), claimID: grant.claimID, macID: grant.macID, accountScope: grant.accountScope, macName: grant.macName,
+                                 macPublicKey: grant.macPublicKey, phoneID: grant.phoneID, phoneName: grant.phoneName, phonePublicKey: grant.phonePublicKey,
+                                 issuedAt: grant.issuedAt, expiresAt: grant.expiresAt, revision: grant.revision, status: .active)
+    func hold(_ id: String, at: Int64, by grant: PairingGrant, since: Date = .now) {
+      let workspace = ReadWorkspace(id: id, name: id, repository: "owner/\(id)", watched: true, hostingAccountID: nil, hostingRepositoryID: nil, provider: "GITHUB",
+                                    serverHost: "github.com", lastMetadataSyncAt: nil)
+      let catalog = ReadCatalog(version: 1, generatedAt: at, workspaces: [workspace], circles: [], truncated: false, mac: ReadMacFacts(model: nil, version: "1.0.0"))
+      service.reads.adopt(ReadViewState(sourceGrant: grant, data: .catalog(catalog), generatedAt: since), query: .catalog, macID: f.mac.id)
+      service.showSavedRead(.catalog, macID: f.mac.id, store: store)
+    }
+    hold("other", at: f.now, by: other)
+    hold("expired", at: f.now, by: grant, since: .now.addingTimeInterval(-86401))
+    #expect(store.repositories.isEmpty)
+    hold("app", at: f.now + 1, by: grant)
+    #expect(store.repositories.map(\.id) == ["app"])
+    hold("older", at: f.now, by: grant)
+    #expect(store.repositories.map(\.id) == ["app"])
+    hold("newer", at: f.now + 2, by: grant)
+    #expect(store.repositories.map(\.id) == ["newer"])
+    let redrawn = OSAllocatedUnfairLock(initialState: false)
+    withObservationTracking {
+      _ = (store.repositories, store.circles, store.macFacts, store.workItems)
+    } onChange: {
+      redrawn.withLock { $0 = true }
+    }
+    hold("newer", at: f.now + 2, by: grant)
+    await service.refresh(store: store)
+    #expect(!redrawn.withLock { $0 })
+
+    func issues(_ title: String) -> ReadViewState {
+      let item = ReadWorkItem(id: "item", title: title, kind: "issue", state: "open", priority: "none", revision: 1, updatedAt: f.now, taskIDs: [], truncated: false,
+                              source: .github, ref: "#41", author: nil, labels: [], comments: nil)
+      return ReadViewState(sourceGrant: grant, data: .workItems(ReadWorkItems(version: 1, generatedAt: f.now, workspaceID: "newer", workItems: [item], truncated: false)),
+                           generatedAt: .now)
+    }
+    let query = ReadQuery.workItems(workspaceID: "newer")
+    for title in ["Held", "Held later"] {
+      service.reads.adopt(issues(title), query: query, macID: f.mac.id)
+      service.showSavedRead(query, macID: f.mac.id, store: store)
+      #expect(store.workItems.map(\.title) == ["Held"])
+    }
+
+    await f.cloud.setPresence(MacPresence(seenAt: .now, protocolVersion: CompanionProtocol.version + 1))
+    await service.refresh(store: store)
+    #expect(service.versionNotes[f.mac.id] != nil)
+    hold("unreadable", at: f.now + 3, by: grant)
+    #expect(store.repositories.map(\.id) == ["newer"])
+  }
+
   @Test func anArrivedAlertsTaskReadIsAnsweredAndShowsFromTheSavedCopyAfterARelaunch() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
@@ -1434,6 +1615,9 @@ private final class AnsweringMac: LinkChannel {
   weak var link: CompanionLink?
   /// How long the Mac takes to answer a read, as one that reads GitHub first.
   var delay: Duration = .zero
+  /// The repositories its catalog lists, by workspace ID, with a Circle of them all.
+  var workspaces: [String] = []
+  var source: SourceRevision?
   private(set) var answered = 0
   private var sent: [LinkMessage] = []
   private var frames = LinkFrames(limit: LinkProtocol.maximumFrameBytes)
@@ -1451,9 +1635,14 @@ private final class AnsweringMac: LinkChannel {
       Task { @MainActor in
         try await Task.sleep(for: delay)
         let now = Int64(Date.now.timeIntervalSince1970 * 1000)
-        let data = try JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": now, "truncated": false, "workspaces": [],
-                                                               "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": []])
-        let source = try SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0)
+        let listed: [[String: Any]] = workspaces.map {
+          ["id": $0, "name": $0, "repository": "owner/\($0)", "watched": true, "provider": "GITHUB", "serverHost": "github.com"]
+        }
+        let circles: [[String: Any]] = workspaces.isEmpty ? [] : [["id": "team", "hostingAccountID": 1, "provider": "GITHUB", "serverHost": "github.com", "name": "Team",
+                                                                   "repositories": workspaces.map { "owner/\($0)" }, "memberLogins": ["alex"]]]
+        let data = try JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": now, "truncated": false, "workspaces": listed,
+                                                               "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": circles])
+        let source = try self.source ?? SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0)
         let projection = try ReadProjection(source: source, interest: interest, generatedAt: now, status: .ok, data: data)
         answered += 1
         try link?.received(LinkFrames.encode(.projection(mac.sign(payload: projection.encoded(), purpose: .readProjection))), on: self, from: mac.id)
@@ -1534,7 +1723,8 @@ private struct SyncFixture {
   }
 
   /// Pairs this Mac with `service` in `first`'s iCloud, beside its own, and refreshes.
-  func join(_ first: SyncFixture, service: CompanionSyncService, store: AppStore) async throws {
+  @discardableResult
+  func join(_ first: SyncFixture, service: CompanionSyncService, store: AppStore) async throws -> PairingClaimPayload {
     let claim = try await pair(service, store: store, via: first.cloud)
     try await publish(claim: claim)
     for key in [CloudDocument.key(.pairingGrant, id: claim.invitationID), CloudDocument.key(.sourceCheckpoint, id: mac.id),
@@ -1544,17 +1734,18 @@ private struct SyncFixture {
       await first.cloud.set(document)
     }
     await service.refresh(store: store)
+    return claim
   }
 
   func store() -> AppStore {
     AppStore(defaults: defaults, attentionFile: nil)
   }
 
-  /// The paired Mac on the Wi-Fi link, answering every read at once.
-  func linked(_ service: CompanionSyncService) throws -> AnsweringMac {
-    let grant = try #require(service.paired.first).grant
+  /// This paired Mac on the Wi-Fi link, beside any other, answering every read at once. `phone`: the service's, when another fixture's.
+  func linked(_ service: CompanionSyncService, phone: DeviceIdentity? = nil) throws -> AnsweringMac {
+    let grant = try #require(service.paired.first { $0.id == mac.id }).grant
     let channel = AnsweringMac(mac: mac, link: service.link)
-    service.link.start(grants: [grant], phone: phone, browse: false)
+    service.link.start(grants: service.paired.map(\.grant), phone: phone ?? self.phone, browse: false)
     service.link.attach(channel, to: mac.id)
     service.link.opened(channel, to: mac.id, certificate: channel.certificate)
     try channel.handshake(grant: grant)
@@ -1578,14 +1769,30 @@ private struct SyncFixture {
 
   func publish(claim: PairingClaimPayload, snapshot published: Bool = true) async throws {
     try await grant(claim: claim)
-    let source = try SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0)
-    let checkpoint = try SourceCheckpoint(macID: mac.id, accountScope: scope, source: source, recent: [], publishedAt: now, expiresAt: now + SourceDeletion.retention)
-    let signed = try mac.sign(payload: checkpoint.encoded(), purpose: .sourceCheckpoint)
-    try await cloud.set(CloudDocument(key: CloudDocument.key(.sourceCheckpoint, id: mac.id), kind: .sourceCheckpoint, macID: mac.id,
-                                      expiresAt: Date(timeIntervalSince1970: Double(checkpoint.expiresAt) / 1000), payload: signed.encoded()))
+    try await checkpoint(SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), publishedAt: now)
     if published {
       try await snapshot(publishedAt: now, title: "Sample task")
     }
+  }
+
+  func checkpoint(_ source: SourceRevision, recent: [SourceCheckpoint.Reference] = [], publishedAt: Int64) async throws {
+    let checkpoint = try SourceCheckpoint(macID: mac.id, accountScope: scope, source: source, recent: recent, publishedAt: publishedAt,
+                                          expiresAt: publishedAt + SourceDeletion.retention)
+    let signed = try mac.sign(payload: checkpoint.encoded(), purpose: .sourceCheckpoint)
+    try await cloud.set(CloudDocument(key: CloudDocument.key(.sourceCheckpoint, id: mac.id), kind: .sourceCheckpoint, macID: mac.id,
+                                      expiresAt: Date(timeIntervalSince1970: Double(checkpoint.expiresAt) / 1000), payload: signed.encoded()))
+  }
+
+  /// The Mac deletes a workspace, as its first change since pairing.
+  func delete(workspace: String) async throws {
+    let now = Int64(Date.now.timeIntervalSince1970 * 1000) + 1
+    let source = try SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 1)
+    let marker = try SourceDeletion(macID: mac.id, accountScope: scope, deletionID: UUID(), source: source, kind: .workspace,
+                                    sourceID: workspace, workspaceID: workspace, deletedAt: now, issuedAt: now, expiresAt: now + SourceDeletion.retention)
+    try await cloud.set(CloudDocument(key: CloudDocument.key(.sourceDeletion, id: marker.deletionID), kind: .sourceDeletion, macID: mac.id,
+                                      expiresAt: Date(timeIntervalSince1970: Double(now + SourceDeletion.retention) / 1000),
+                                      payload: mac.sign(payload: marker.encoded(), purpose: .sourceDeletion).encoded()))
+    try await checkpoint(source, recent: [SourceCheckpoint.Reference(deletionID: marker.deletionID, revision: 1)], publishedAt: now)
   }
 
   func grant(claim: PairingClaimPayload, status: PairingGrantStatus = .active, revision: Int64 = 1, macName: String = "Test Mac") async throws {
@@ -1638,11 +1845,11 @@ private struct SyncFixture {
   /// The Mac's signed snapshot, put in iCloud unless `publish` is false, as when the link carries it.
   @discardableResult
   func snapshot(publishedAt: Int64, title: String, attention: [SnapshotProjection.Attention] = [], lifetime: Int64 = 86_400_000,
-                publish: Bool = true, macName: String = "Test Mac") async throws -> SignedPayload
+                publish: Bool = true, macName: String = "Test Mac", source: SourceRevision? = nil) async throws -> SignedPayload
   {
     let task = try SnapshotProjection.Task(id: "task-1", workspaceID: "workspace-1", title: title, repository: "sample/app",
                                            kind: .task, targetID: "target-1", status: .running, startedAt: now - 1000, agent: "Codex")
-    let value = try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac.id, accountScope: scope, macName: macName, publishedAt: publishedAt,
+    let value = try MacSnapshot(source: source ?? SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac.id, accountScope: scope, macName: macName, publishedAt: publishedAt,
                                 expiresAt: publishedAt + lifetime, snapshot: SnapshotProjection(tasks: [task], truncated: false, attention: attention))
     let signed = try mac.sign(payload: value.encoded(), purpose: .macSnapshot)
     if publish {

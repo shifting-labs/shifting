@@ -190,7 +190,7 @@ final class CompanionSyncService {
   @ObservationIgnored private let makeCloud: @Sendable () -> any CompanionCloud
   @ObservationIgnored private let identity: @Sendable () async throws -> DeviceIdentity
   @ObservationIgnored private let publicIdentity: @Sendable () async throws -> DevicePublicIdentity?
-  /// When this iPhone synced and looked for its Macs; tests move it by hand.
+  /// When this iPhone synced, looked for its Macs and checked their sources; tests move it by hand.
   @ObservationIgnored private let clock: @MainActor () -> Date
   @ObservationIgnored private let cache: CompanionSnapshotCache
   @ObservationIgnored private let failures: SyncFailures
@@ -400,7 +400,7 @@ final class CompanionSyncService {
           if grant.status == .revoked {
             removeSnapshot(mac.id)
             store.attention.remove(macID: mac.id)
-            store.replaceConnectedSnapshots(Array(snapshots.values))
+            showMacs(store: store)
             message = Self.safeMessage(PairingError.revoked)
           }
           persist()
@@ -464,7 +464,7 @@ final class CompanionSyncService {
           }
         }
         // Per Mac, so a revoked Mac leaves before another Mac's read finishes; the store assigns only what changed.
-        store.replaceConnectedSnapshots(Array(snapshots.values))
+        showMacs(store: store)
         if known, let check = await presence {
           try checkGeneration(current)
           checks[entry.id] = adopt(check, from: entry)
@@ -496,7 +496,7 @@ final class CompanionSyncService {
         store.presence = store.presence.filter { active.contains($0.key) }.merging(checks) { $1 }
       }
       expireSnapshots()
-      store.replaceConnectedSnapshots(Array(snapshots.values))
+      showMacs(store: store)
       store.activateRecent(scope: scope)
       persist()
       guard complete, receiptsComplete else {
@@ -513,7 +513,7 @@ final class CompanionSyncService {
       if Task.isCancelled || generation != current {
         if generation == current {
           expireSnapshots()
-          store.replaceConnectedSnapshots(Array(snapshots.values))
+          showMacs(store: store)
         }
         return .deferred
       }
@@ -526,7 +526,7 @@ final class CompanionSyncService {
           return .failed
         }
         expireSnapshots()
-        store.replaceConnectedSnapshots(Array(snapshots.values))
+        showMacs(store: store)
         if let savedScope, accountVerified {
           store.activateRecent(scope: savedScope)
         }
@@ -631,7 +631,7 @@ final class CompanionSyncService {
     paired.removeAll { $0.id == macID }
     store.removeSavedData(macID: macID)
     removeSnapshot(macID)
-    store.replaceConnectedSnapshots(Array(snapshots.values))
+    showMacs(store: store)
     persist()
   }
 
@@ -1257,7 +1257,7 @@ final class CompanionSyncService {
     guard isEnabled, !store.isPreview, accountVerified, let scope = savedScope, let grant = activeGrant(macID), versionNotes[macID] == nil,
           let mac = try? DevicePublicIdentity(id: macID, publicKey: grant.macPublicKey),
           (try? adoptSnapshot(signed, from: macID, mac: mac, scope: scope)) != nil else { return }
-    store.replaceConnectedSnapshots(Array(snapshots.values))
+    showMacs(store: store)
   }
 
   /// `reusingRecent` lets a read, or a request a linked Mac takes, rely on a checkpoint fetched in the last minute: each refresh and
@@ -1266,7 +1266,7 @@ final class CompanionSyncService {
                                   prefetched: [String: CloudDocument]? = nil) async throws
   {
     guard let entry = paired.first(where: { $0.id == grant.macID }), entry.grant.grantID == grant.grantID else { throw PairingError.revoked }
-    if reusingRecent, let checked = sourcesCheckedAt[grant.grantID], Date.now.timeIntervalSince(checked) < 60, entry.sources?.needsRebuild(at: Self.now) == false {
+    if reusingRecent, let checked = sourcesCheckedAt[grant.grantID], clock().timeIntervalSince(checked) < 60, entry.sources?.needsRebuild(at: Self.now) == false {
       return
     }
     if entry.sources?.needsRebuild(at: Self.now) != false {
@@ -1308,7 +1308,7 @@ final class CompanionSyncService {
       paired[index].sources = update.progress
       persist()
     }
-    sourcesCheckedAt[grant.grantID] = .now
+    sourcesCheckedAt[grant.grantID] = clock()
   }
 
   private func verifiedGrant(_ document: CloudDocument, mac: DevicePublicIdentity, phone: DevicePublicIdentity,
@@ -1396,11 +1396,21 @@ final class CompanionSyncService {
     reads.activate(accountScope: savedScope)
     savedPhoneID = phone.id
     restoreCache(scope: savedScope, phone: phone)
-    store.replaceConnectedSnapshots(Array(snapshots.values))
+    showMacs(store: store)
   }
 
-  /// A read's saved answer, shown when a screen first asks for it instead of after iCloud and the Mac answer: cached, so it
-  /// authorizes nothing; the Mac's own grant must still be active, and a new source generation still clears it.
+  /// Shows the Macs' latest status, then each one's repositories and Circles from the catalog already here: it may have come before
+  /// its Mac, its lists left with the Mac, or its load ended before it reached them. Nothing is read for it.
+  private func showMacs(store: AppStore) {
+    store.replaceConnectedSnapshots(Array(snapshots.values))
+    for mac in store.macs {
+      showSavedRead(.catalog, macID: mac.id, store: store)
+    }
+  }
+
+  /// A read's saved answer, or the one already in memory, shown when a screen first asks for it instead of after iCloud and the Mac
+  /// answer: it authorizes nothing and never replaces a newer one; the Mac's own grant must still be active, and a new source
+  /// generation still clears it.
   func showSavedRead(_ query: ReadQuery, macID: UUID, store: AppStore) {
     guard isEnabled, !store.isPreview, let savedPhoneID, versionNotes[macID] == nil,
           let grant = paired.first(where: { $0.id == macID })?.grant, grant.status == .active, grant.accountScope == savedScope,
@@ -1408,10 +1418,21 @@ final class CompanionSyncService {
     if let workspaceID = HostedPullRequests.workspaceID(query) {
       // Of the host's reads only a repository's first page is saved, under the sign-in that read it.
       guard case let .ready(_, _, account) = hostedBinding(workspaceID, macID: macID), reads.showSavedList(query, grant: grant, account: account.id) else { return }
-    } else {
-      guard reads.showSaved(query, grant: grant, phoneID: savedPhoneID) else { return }
+      store.apply(reads.state(query, macID: macID), query: query, macID: macID)
+      return
     }
-    store.apply(reads.state(query, macID: macID), query: query, macID: macID)
+    let state = reads.showSaved(query, grant: grant, phoneID: savedPhoneID) ? reads.state(query, macID: macID) : heldRead(query, grant: grant)
+    if let state {
+      store.fill(state, query: query, macID: macID)
+    }
+  }
+
+  /// A Mac's answer already in memory, only under the pairing that read it; its source is the Mac's latest, or it would be cleared.
+  private func heldRead(_ query: ReadQuery, grant: PairingGrant) -> ReadViewState? {
+    let state = reads.state(query, macID: grant.macID)
+    guard state.data != nil, let source = state.sourceGrant, source.grantID == grant.grantID, source.phoneID == grant.phoneID,
+          source.macPublicKey == grant.macPublicKey, source.phonePublicKey == grant.phonePublicKey else { return nil }
+    return state
   }
 
   /// Signing out of a host also ends the pull request pages saved under that sign-in.

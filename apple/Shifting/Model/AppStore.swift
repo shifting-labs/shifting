@@ -59,6 +59,8 @@ final class AppStore {
 
   /// Each Mac's model and Shifting version from its latest catalog.
   private(set) var macFacts: [UUID: ReadMacFacts] = [:]
+  /// When each Mac made the catalog its lists here come from; nil once they are cleared.
+  @ObservationIgnored private var catalogTimes: [UUID: Int64] = [:]
   private(set) var repositories: [WatchedRepository] = [] {
     didSet {
       let names = Set(repositories.filter { $0.provider != "GITHUB" || !$0.serverHost.isEmpty && $0.serverHost.lowercased() != "github.com" }.map { $0.name.lowercased() })
@@ -302,6 +304,7 @@ final class AppStore {
     tasks = []
     attentionNow = [:]
     macFacts = [:]
+    catalogTimes = [:]
     workItems = []
     pullRequests = []
     circles = []
@@ -324,6 +327,7 @@ final class AppStore {
       defaults.removeObject(forKey: "recentVisits")
     }
     guard !isPreview else { return }
+    catalogTimes = [:]
     presence = [:]
     macs = []
     tasks = []
@@ -389,6 +393,7 @@ final class AppStore {
     prune(\.repositories) { !macIDs.contains($0.macID) }
     prune(\.circles) { !macIDs.contains($0.macID) }
     assign(\.macFacts, macFacts.filter { macIDs.contains($0.key) })
+    catalogTimes = catalogTimes.filter { macIDs.contains($0.key) }
     prune(\.pullRequests) { !macIDs.contains($0.macID) }
     prune(\.workItems) { !macIDs.contains($0.macID) }
     if let selectedMacID, !macs.contains(where: { $0.id == selectedMacID }) {
@@ -408,11 +413,29 @@ final class AppStore {
     }
   }
 
+  /// Shows a read this iPhone already holds, unless what shows comes from it or a newer one: a catalog by when its Mac made it, and
+  /// issues only where none show.
+  func fill(_ state: ReadViewState, query: ReadQuery, macID: UUID) {
+    switch state.data {
+    case let .catalog(value):
+      if let shown = catalogTimes[macID], shown >= value.generatedAt {
+        return
+      }
+    case let .workItems(value):
+      if value.workItems.isEmpty || workItems.contains(where: { $0.macID == macID && $0.workspaceID == value.workspaceID }) {
+        return
+      }
+    default: break
+    }
+    apply(state, query: query, macID: macID)
+  }
+
   func apply(_ state: ReadViewState, query: ReadQuery, macID: UUID) {
     guard !isPreview, macs.contains(where: { $0.id == macID }) else { return }
     if state.isUnavailable {
       switch query {
       case .catalog:
+        catalogTimes[macID] = nil
         macFacts[macID] = nil
         repositories.removeAll { $0.macID == macID }
         circles.removeAll { $0.macID == macID }
@@ -432,6 +455,7 @@ final class AppStore {
     }
     switch state.data {
     case let .catalog(value):
+      catalogTimes[macID] = value.generatedAt
       macFacts[macID] = value.mac
       repositories.removeAll { $0.macID == macID }
       repositories += value.workspaces.map { WatchedRepository(id: $0.id, macID: macID, name: $0.repository, provider: $0.provider,
@@ -531,6 +555,7 @@ final class AppStore {
 
   func rebuildDisplayCache(macID: UUID) {
     guard !isPreview else { return }
+    catalogTimes[macID] = nil
     attention.remove(macID: macID)
     recent.remove(macID: macID)
     recentCards.removeAll { $0.macID == macID }
