@@ -567,7 +567,7 @@ struct ReadTaskStepRow: Decodable, Equatable, Sendable, Identifiable {
     case running, done, failed, rejected, waiting
   }
 
-  /// The sequence of its first event in the task's log, which a details read names.
+  /// The sequence of its first event in the task's log.
   let id: Int64
   let kind: Kind
   /// A tool step's own name.
@@ -588,16 +588,15 @@ struct ReadTaskStepRow: Decodable, Equatable, Sendable, Identifiable {
   }
 }
 
-/// One step's details, bounded as the phone shows them before its cut: a command's output tail, an edit's first diff lines, the
-/// lines read, or the first matches.
-struct ReadTaskStep: Decodable, Equatable, Sendable {
+/// One file's diff over a turn, as View changes shows it: its first diff lines, numbered in the file.
+struct ReadTaskTurnFile: Decodable, Equatable, Sendable {
   struct Line: Decodable, Equatable, Sendable {
     enum Kind: String, Decodable, Sendable {
-      case out, err, add, del, ctx, hunk
+      case add, del, ctx, hunk
     }
 
     let kind: Kind
-    /// Its line in the file, for lines read and diff lines.
+    /// Its line in the file.
     let number: Int?
     let text: String
   }
@@ -607,63 +606,10 @@ struct ReadTaskStep: Decodable, Equatable, Sendable {
   let workspaceID: String
   let taskID: String
   let turnID: String
-  let step: Int64
-  let kind: ReadTaskStepRow.Kind
-  let state: ReadTaskStepRow.State
-  /// The command, path, query or address.
-  let head: String
-  let lines: [Line]
-  let numbered: Bool
-  /// Lines before the first shown, and after the last.
-  let earlier: Int
-  let later: Int
-  let exitCode: Int?
-  let durationMs: Int64?
-  let added: Int?
-  let removed: Int?
-  /// When the user refused it.
-  let deniedAt: Int64?
-  /// A subagent's own steps, its newest; `rowCount` counts them all.
-  let rows: [ReadTaskStepRow]
-  let rowCount: Int
-  /// A retry's attempt, of `attempts` when the Mac knows how many, and when the next starts.
-  let attempt: Int?
-  let attempts: Int?
-  let nextAt: Int64?
-
-  func validate() throws {
-    try ReadBounds.envelope(version, generatedAt)
-    try ReadBounds.id(workspaceID)
-    try taskUUID(taskID)
-    try taskUUID(turnID)
-    try ReadBounds.text(head, 4096)
-    try ReadBounds.count(lines, 40)
-    for line in lines {
-      try ReadBounds.text(line.text, 800)
-      guard (line.number ?? 0) >= 0 else { throw PairingError.invalidData }
-    }
-    guard step > 0, earlier >= 0, later >= 0, (added ?? 0) >= 0, (removed ?? 0) >= 0 else { throw PairingError.invalidData }
-    try ReadBounds.optionalTime(durationMs)
-    try ReadBounds.optionalTime(deniedAt)
-    try ReadBounds.count(rows, 20)
-    try ReadBounds.unique(rows.map(\.id))
-    try rows.forEach { try $0.validate() }
-    guard rowCount >= rows.count, (attempt ?? 1) > 0, (attempts ?? 1) > 0 else { throw PairingError.invalidData }
-    try ReadBounds.optionalTime(nextAt)
-  }
-}
-
-/// One file's diff over a turn, as View changes shows it: its first diff lines, numbered in the file.
-struct ReadTaskTurnFile: Decodable, Equatable, Sendable {
-  let version: Int
-  let generatedAt: Int64
-  let workspaceID: String
-  let taskID: String
-  let turnID: String
   let path: String
   let added: Int
   let removed: Int
-  let lines: [ReadTaskStep.Line]
+  let lines: [Line]
   /// Diff lines after the last shown.
   let later: Int
 

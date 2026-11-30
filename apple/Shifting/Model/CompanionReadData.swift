@@ -27,7 +27,6 @@ enum ReadData: Equatable, Sendable {
   case taskResults(ReadTaskResults)
   case task(ReadTaskDetail)
   case taskTurns(ReadTaskTurns)
-  case taskStep(ReadTaskStep)
   case taskTurnFile(ReadTaskTurnFile)
   case pullRequestDiscussion(ReadPRDiscussion)
   case pullRequestFiles(ReadPRFiles)
@@ -78,11 +77,9 @@ enum ReadData: Equatable, Sendable {
       try value.validate()
       guard value.workspaceID == workspaceID, value.taskID == taskID else { throw PairingError.invalidData }
       return .taskTurns(value)
-    case let .taskStep(workspaceID, taskID, turnID, step):
-      let value = try decoder.decode(ReadTaskStep.self, from: data)
-      try value.validate()
-      guard value.workspaceID == workspaceID, value.taskID == taskID, value.turnID == turnID, value.step == step else { throw PairingError.invalidData }
-      return .taskStep(value)
+    case .taskStep:
+      // Only builds whose steps open ask for these; this one draws none.
+      throw PairingError.invalidData
     case let .taskTurnFile(workspaceID, taskID, turnID, path):
       let value = try decoder.decode(ReadTaskTurnFile.self, from: data)
       try value.validate()

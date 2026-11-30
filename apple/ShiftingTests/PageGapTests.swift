@@ -85,8 +85,7 @@ struct PageGapTests {
     #expect(try page(sync, workspace: nil).gap == nil)
   }
 
-  /// A turn the Mac has nothing to show for yet reads as the task's details tell it: its first request and its newest steps,
-  /// which open no details, since they aren't the turn's own rows.
+  /// A turn the Mac has nothing to show for yet reads as the task's details tell it: its first request and its newest steps.
   @Test func aTurnWithNothingToShowYetReadsFromTheTask() throws {
     let sync = CompanionSyncService(isEnabled: false)
     for turns in try [turns([]), turns([turn(request: nil)])] {
@@ -96,7 +95,6 @@ struct PageGapTests {
       #expect(page.pieces.first == .bubble(text: "Parallelize manifest reads.", generated: nil))
       guard case let .steps(turn, steps) = page.pieces.last else { Issue.record("Expected the newest steps"); return }
       #expect(turn == turnID && steps.map(\.target) == ["src/Reader.java"])
-      #expect(page.row(steps[0], turnID: turn).detail == nil)
     }
     // Both answered with nothing at all: no spinner.
     try adopt(sync, detail: ReadViewState(data: detail(asked: false), generatedAt: .now), turns: ReadViewState(data: turns([]), generatedAt: .now))

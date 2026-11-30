@@ -14,12 +14,12 @@
 import Foundation
 
 /// A task's conversation as the design lays it out, worked out from the Mac's reads before any view draws it: each turn's request,
-/// its steps (rows while it runs or after it failed, one fold once it finished), the final message, the meta line, and the one
+/// its steps (rows while it runs or after it failed, one summary line once it finished), the final message, the meta line, and the one
 /// thing it delivered.
 enum TalkPiece: Equatable {
   case bubble(text: String, generated: String?)
   case steps(turnID: String, [ReadTaskStepRow])
-  case fold(turnID: String, text: String, tone: Tone, [ReadTaskStepRow])
+  case summary(turnID: String, text: String, tone: Tone)
   case reply(turnID: String, markdown: String)
   case meta(turnID: String, text: String)
   case files(turnID: String, [ReadTaskTurn.File], count: Int)
@@ -42,8 +42,8 @@ enum TalkPiece: Equatable {
         switch turn.state {
         // A running turn's rows show what it does now; a failed one's say where it failed.
         case .running, .failed: pieces.append(.steps(turnID: turn.turnID, turn.steps))
-        case .completed: pieces.append(.fold(turnID: turn.turnID, text: foldText(String(localized: "Completed"), turn), tone: .done, turn.steps))
-        case .stopped: pieces.append(.fold(turnID: turn.turnID, text: foldText(String(localized: "Stopped"), turn), tone: .stopped, turn.steps))
+        case .completed: pieces.append(.summary(turnID: turn.turnID, text: summary(String(localized: "Completed"), turn), tone: .done))
+        case .stopped: pieces.append(.summary(turnID: turn.turnID, text: summary(String(localized: "Stopped"), turn), tone: .stopped))
         }
       }
       if let answer = turn.answer, !answer.isEmpty {
@@ -77,7 +77,7 @@ enum TalkPiece: Equatable {
   }
 
   /// "Completed · 5 steps · 2 files changed", zeros left out.
-  static func foldText(_ state: String, _ turn: ReadTaskTurn) -> String {
+  static func summary(_ state: String, _ turn: ReadTaskTurn) -> String {
     var parts = [state, steps(turn.stepCount)]
     if turn.fileCount > 0 {
       parts.append(turn.fileCount == 1 ? String(localized: "1 file changed") : String(localized: "\(turn.fileCount) files changed"))

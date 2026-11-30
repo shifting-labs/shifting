@@ -40,6 +40,34 @@ struct CompanionReadServiceTests {
     #expect(service.state(.catalog, macID: f.mac.id).data != nil)
   }
 
+  /// Step details that another build saved leave the disk a day after they were read, as every saved read does, although this
+  /// build reads none.
+  @Test func savedStepDetailsLeaveTheDiskADayAfterTheyWereRead() throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let cache = CompanionSnapshotCache(directory: f.directory.appending(path: "views"))
+    func save(step: Int64, readAt: Date) throws -> UUID {
+      let timestamp = Int64(readAt.timeIntervalSince1970 * 1000)
+      let query = ReadQuery.taskStep(workspaceID: "workspace", taskID: UUID().uuidString, turnID: UUID().uuidString, step: step)
+      let interest = try ReadInterest(grantID: f.grant.grantID, phoneID: f.phone.id, destinationMacID: f.mac.id, accountScope: f.scope, createdAt: timestamp,
+                                      expiresAt: timestamp + 300_000, query: query)
+      let projection = try ReadProjection(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0),
+                                          interest: interest, generatedAt: timestamp, status: .ok, data: Data("{}".utf8))
+      let signed = try f.mac.sign(payload: projection.encoded(), purpose: .readProjection)
+      let stored = try JSONSerialization.data(withJSONObject: ["interest": JSONSerialization.jsonObject(with: interest.encoded()),
+                                                               "projection": JSONSerialization.jsonObject(with: signed.encoded())])
+      let id = try interest.cacheID
+      cache.save(stored, documentID: id, scope: f.scope)
+      return id
+    }
+    let old = try save(step: 1, readAt: f.now.addingTimeInterval(-86400))
+    let recent = try save(step: 2, readAt: f.now.addingTimeInterval(-3600))
+    let now = f.now
+    let service = f.service(clock: { now })
+    defer { service.suspend() }
+    #expect(cache.load(documentID: old, scope: f.scope) == nil && cache.load(documentID: recent, scope: f.scope) != nil)
+  }
+
   @Test func activationRemovesCacheWithOverflowingRetentionDeadline() throws {
     let f = try ReadServiceFixture()
     defer { f.clean() }

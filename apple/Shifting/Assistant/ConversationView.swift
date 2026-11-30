@@ -167,7 +167,7 @@ struct ConversationView: View {
       {
         let took = asked.map { Talk.duration(Double(message.at - $0) / 1000) } ?? ""
         let reading = playback.reply == reply
-        items.append(.meta(id: "\(message.id)-meta", text: took, copy: message.text, fold: nil, more: [
+        items.append(.meta(id: "\(message.id)-meta", text: took, copy: message.text, more: [
           .init(title: reading ? String(localized: "Stop reading") : String(localized: "Read aloud"), icon: reading ? "square" : "volume-2") {
             reading ? playback.stop() : playback.play(reply)
           },

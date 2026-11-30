@@ -19,9 +19,10 @@ enum TalkItem: Identifiable {
   case bubble(id: String, text: String, generated: String?)
   case queued(id: String, text: String, status: String, icon: String = "clock", sendNow: (() -> Void)?, undo: () -> Void)
   case step(StepRowModel)
-  case fold(id: String, text: String, tone: TalkPiece.Tone, steps: [StepRowModel])
+  case summary(id: String, text: String, tone: TalkPiece.Tone)
   case reply(id: String, markdown: String)
-  case meta(id: String, text: String, copy: String, fold: String?, more: [Overlays.Action] = [])
+  /// A task turn's line is `plain`; a chat's keeps its chevron.
+  case meta(id: String, text: String, copy: String, plain: Bool = false, more: [Overlays.Action] = [])
   case files(id: String, files: [ReadTaskTurn.File], count: Int)
   case pullRequest(id: String, ref: String, title: String, draft: Bool, checks: (passed: Int, total: Int)?, open: () -> Void)
   case quiet(id: String, icon: String, text: String)
@@ -32,13 +33,13 @@ enum TalkItem: Identifiable {
   var id: String {
     switch self {
     case .earlier: "earlier"
-    case let .bubble(id, _, _), let .queued(id, _, _, _, _, _), let .fold(id, _, _, _), let .reply(id, _), let .meta(id, _, _, _, _), let .files(id, _, _),
+    case let .bubble(id, _, _), let .queued(id, _, _, _, _, _), let .summary(id, _, _), let .reply(id, _), let .meta(id, _, _, _, _), let .files(id, _, _),
          let .pullRequest(id, _, _, _, _, _), let .quiet(id, _, _), let .card(id, _), let .caption(id, _): id
     case let .step(step): step.id
     }
   }
 
-  /// The design's gap above each kind of item; a step right after a step or a fold has none, the rows give the rhythm.
+  /// The design's gap above each kind of item; a step right after a step or a summary has none, the rows give the rhythm.
   func gap(after previous: Self?) -> CGFloat {
     guard let previous else { return 0 }
     switch self {
@@ -51,10 +52,10 @@ enum TalkItem: Identifiable {
     case .queued: return 12
     case .step:
       switch previous {
-      case .step, .fold: return 0
+      case .step, .summary: return 0
       default: return 8
       }
-    case .fold, .files, .pullRequest: return 8
+    case .summary, .files, .pullRequest: return 8
     case .reply: return 10
     case .meta, .quiet: return 2
     case .card: return 16
@@ -63,27 +64,15 @@ enum TalkItem: Identifiable {
   }
 }
 
-/// A conversation's page: its items with the design's gaps, steps and folds that open in place, and everything but a waiting
-/// message greyed while its Mac is offline.
+/// A conversation's page: its items with the design's gaps, and everything but a waiting message greyed while its Mac is offline.
 struct ConversationColumn: View {
   let items: [TalkItem]
   var dimmed = false
-  /// Opens a turn's changes, for View changes.
-  /// Opens a turn's changes: the item's id (a files card's or a step's) and, from a step, its file's path.
-  var viewChanges: ((_ item: String, _ path: String?) -> Void)?
+  /// Opens a turn's changes, from its files card's id.
+  var viewChanges: ((_ item: String) -> Void)?
   /// The space after the last item, for what floats over the page's end.
   var bottom: CGFloat = 0
-  @State private var open: Set<String>
   @Environment(Overlays.self) private var overlays
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-  init(items: [TalkItem], dimmed: Bool = false, viewChanges: ((_ item: String, _ path: String?) -> Void)? = nil, bottom: CGFloat = 0, initiallyOpen: Set<String> = []) {
-    self.items = items
-    self.dimmed = dimmed
-    self.viewChanges = viewChanges
-    self.bottom = bottom
-    _open = State(initialValue: initiallyOpen)
-  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -121,41 +110,20 @@ struct ConversationColumn: View {
     case let .earlier(loading, load): EarlierTurns(loading: loading, action: load)
     case let .bubble(_, text, generated): RequestBubble(text: text, generated: generated)
     case let .queued(_, text, status, icon, sendNow, undo): QueuedBubble(text: text, status: status, icon: icon, sendNow: sendNow, undo: undo)
-    case let .step(step): row(step)
-    case let .fold(id, text, tone, steps):
-      VStack(alignment: .leading, spacing: 0) {
-        TurnFold(text: text, tone: tone, open: binding(id))
-        if open.contains(id) {
-          ForEach(steps) { row($0) }
-        }
-      }
+    case let .step(step): StepRow(step: step)
+    case let .summary(_, text, tone): TurnSummary(text: text, tone: tone)
     case let .reply(_, markdown): ReplyText(markdown: markdown)
-    case let .meta(_, text, copy, fold, more):
-      MetaLine(text: text, open: fold.map { id in { withAnimation(reduceMotion ? nil : .snappy(duration: 0.16)) { _ = open.insert(id) } } }, copy: {
+    case let .meta(_, text, copy, plain, more):
+      MetaLine(text: text, plain: plain, copy: {
         UIPasteboard.general.string = copy
         overlays.show(toast: String(localized: "Copied"))
       }, more: more)
-    case let .files(id, files, count): FilesCard(files: files, count: count, viewChanges: viewChanges.map { open in { open(id, nil) } })
+    case let .files(id, files, count): FilesCard(files: files, count: count, viewChanges: viewChanges.map { open in { open(id) } })
     case let .pullRequest(_, ref, title, draft, checks, open): DeliveredPullRequest(ref: ref, title: title, draft: draft, checks: checks, open: open)
     case let .quiet(_, icon, text): QuietLine(icon: icon, text: text)
     case let .card(_, card): card
     case let .caption(_, text): Text(text).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(Hue.accent.color).padding(.horizontal, 2)
     }
-  }
-
-  private func row(_ step: StepRowModel) -> some View {
-    StepRow(step: step, open: binding(step.id), details: step.detail == nil ? nil
-      : AnyView(StepDetails(step: step, viewChanges: [.edit, .create, .delete, .rename].contains(step.kind) ? viewChanges.map { open in { open(step.id, $0) } } : nil)))
-  }
-
-  private func binding(_ id: String) -> Binding<Bool> {
-    Binding(get: { open.contains(id) }, set: { now in
-      if now {
-        open.insert(id)
-      } else {
-        open.remove(id)
-      }
-    })
   }
 }
 

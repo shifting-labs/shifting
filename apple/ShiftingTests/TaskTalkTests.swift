@@ -23,8 +23,7 @@ struct TaskTalkTests {
   /// A Shifting tool's step reads as the line its result gave, as on the Mac, not the tool's name; one without a line keeps it.
   @Test func aToolThatSaidWhatItDidReadsAsThatLine() {
     func row(_ target: String) -> StepRowModel {
-      StepRowModel(id: "1", kind: .tool, tool: "review_get_context", target: target, state: .done, startedAt: .now, duration: nil, added: nil, removed: nil,
-                   detail: nil)
+      StepRowModel(id: "1", kind: .tool, tool: "review_get_context", target: target, state: .done, startedAt: .now, duration: nil, added: nil, removed: nil)
     }
     let described = row("Read src/CatalogCache.java · lines 1–40")
     #expect(described.verb == "Read" && described.shownTarget == "src/CatalogCache.java · lines 1–40")
@@ -33,13 +32,13 @@ struct TaskTalkTests {
     #expect(ReadTaskActivityStep(kind: .tool, target: "Saved finding · Cache leak", state: .done, at: 0).title == "Saved finding · Cache leak")
   }
 
-  @Test func aFinishedTurnFoldsItsStepsThenShowsItsMessageMetaAndFiles() throws {
+  @Test func aFinishedTurnShowsItsSummaryThenItsMessageMetaAndFiles() throws {
     let turns = try decode([turn(first, state: "completed", steps: [step(1, "read"), step(2, "edit", added: 7, removed: 3), step(3, "run")], seconds: 252,
                                  files: [["path": "src/CatalogCache.java", "added": 7, "removed": 3], ["path": "src/ManifestReader.java", "added": 12, "removed": 0]])])
     let pieces = TalkPiece.of(turns.turns, result: nil)
     #expect(pieces == [
       .bubble(text: "Parallelize manifest reads.", generated: nil),
-      .fold(turnID: first, text: "Completed · 3 steps · 2 files changed", tone: .done, turns.turns[0].steps),
+      .summary(turnID: first, text: "Completed · 3 steps · 2 files changed", tone: .done),
       .reply(turnID: first, markdown: "Reads now run in parallel."),
       .meta(turnID: first, text: "4 min 12 s · 3 steps"),
       .files(turnID: first, turns.turns[0].files, count: 2),
@@ -64,7 +63,7 @@ struct TaskTalkTests {
       .reply(turnID: first, markdown: "Reads now run in parallel."),
       .meta(turnID: first, text: "1 min 04 s · 1 step"),
       .bubble(text: "Parallelize manifest reads.", generated: nil),
-      .fold(turnID: second, text: "Stopped · 2 steps · 1 file changed", tone: .stopped, turns.turns[1].steps),
+      .summary(turnID: second, text: "Stopped · 2 steps · 1 file changed", tone: .stopped),
       .quiet(icon: "circle-stop", text: "Stopped by you · \(Feed.clock(Date(milliseconds: 1_030_000)))"),
     ])
   }

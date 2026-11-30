@@ -90,8 +90,6 @@ struct StepRowModel: Identifiable, Equatable {
   let duration: TimeInterval?
   let added: Int?
   let removed: Int?
-  /// Where its details come from, when its Mac can send them.
-  let detail: ReadAddress?
 
   var verb: String {
     switch kind {
@@ -136,7 +134,7 @@ struct StepRowModel: Identifiable, Equatable {
     }
   }
 
-  /// A file is named by its file, not its path; the detail shows the path.
+  /// A file is named by its file, not its path.
   var shownTarget: String {
     if let line {
       return line.rest
@@ -152,57 +150,40 @@ struct StepRowModel: Identifiable, Equatable {
   }
 }
 
-/// One step: icon, verb, monospace target, the lines it changed, then its state; a tap opens its details in place.
+/// One step: icon, verb, monospace target, the lines it changed, then its state.
 struct StepRow: View {
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let step: StepRowModel
-  @Binding var open: Bool
-  /// Details read when the row opens; nil where there are none.
-  var details: AnyView?
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Button {
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.16)) { open.toggle() }
-      } label: {
-        HStack(spacing: 8) {
-          Group {
-            if step.state == .running, !step.stuck, !step.still {
-              Pulse(size: 16, color: iconColor)
-            } else {
-              DesignIcon(step.icon, size: 16)
-            }
-          }
-          .foregroundStyle(iconColor).frame(width: 18)
-          Text(step.verb).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(step.kind == .retry ? SH.fg2 : SH.fg).fixedSize()
-          Text(verbatim: step.shownTarget)
-            .shFont(step.kind == .retry ? 14 : 13.5, 18, mono: step.kind != .retry, relativeTo: .footnote).foregroundStyle(SH.fg2)
-            .lineLimit(1).truncationMode(.tail).layoutPriority(-1)
-          if let added = step.added {
-            HStack(spacing: 4) {
-              Text(verbatim: "+\(added)").foregroundStyle(Hue.green.color)
-              Text(verbatim: "−\(step.removed ?? 0)").foregroundStyle(Hue.red.color)
-            }
-            .shFont(13, 18, mono: true, relativeTo: .footnote).fixedSize()
-          }
-          Spacer(minLength: 0)
-          StepTrailing(step: step)
-          DesignIcon("chevron-down", size: 14).foregroundStyle(TalkInk.faint).rotationEffect(.degrees(open ? 180 : 0))
+    HStack(spacing: 8) {
+      Group {
+        if step.state == .running, !step.stuck, !step.still {
+          Pulse(size: 16, color: iconColor)
+        } else {
+          DesignIcon(step.icon, size: 16)
         }
-        .padding(.horizontal, 8).padding(.vertical, 4).frame(minHeight: 44)
-        .background(step.live ? HomeInk.working : .clear, in: RoundedRectangle(cornerRadius: 10))
-        .contentShape(RoundedRectangle(cornerRadius: 10))
       }
-      .buttonStyle(.plain)
-      .padding(.horizontal, -8)
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(label)
-      .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
-      .accessibilityAddTraits(.isButton)
-      if open, let details {
-        details.padding(.top, 2).padding(.bottom, 8)
+      .foregroundStyle(iconColor).frame(width: 18)
+      Text(step.verb).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(step.kind == .retry ? SH.fg2 : SH.fg).fixedSize()
+      Text(verbatim: step.shownTarget)
+        .shFont(step.kind == .retry ? 14 : 13.5, 18, mono: step.kind != .retry, relativeTo: .footnote).foregroundStyle(SH.fg2)
+        .lineLimit(1).truncationMode(.tail).layoutPriority(-1)
+      if let added = step.added {
+        HStack(spacing: 4) {
+          Text(verbatim: "+\(added)").foregroundStyle(Hue.green.color)
+          Text(verbatim: "−\(step.removed ?? 0)").foregroundStyle(Hue.red.color)
+        }
+        .shFont(13, 18, mono: true, relativeTo: .footnote).fixedSize()
       }
+      Spacer(minLength: 0)
+      StepTrailing(step: step)
     }
+    .padding(.horizontal, 8).padding(.vertical, 4).frame(minHeight: 44)
+    .background(step.live ? HomeInk.working : .clear, in: RoundedRectangle(cornerRadius: 10))
+    .padding(.horizontal, -8)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(label)
+    .accessibilityAddTraits(.isStaticText)
   }
 
   private var iconColor: Color {
@@ -264,29 +245,18 @@ private struct StepTrailing: View {
   }
 }
 
-/// A finished turn's steps as one line, such as "Completed · 5 steps · 2 files changed"; it opens to its rows in place.
-struct TurnFold: View {
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+/// A finished turn's steps as one line, such as "Completed · 5 steps · 2 files changed".
+struct TurnSummary: View {
   let text: String
   let tone: TalkPiece.Tone
-  @Binding var open: Bool
 
   var body: some View {
-    Button {
-      withAnimation(reduceMotion ? nil : .snappy(duration: 0.16)) { open.toggle() }
-    } label: {
-      HStack(spacing: 7) {
-        DesignIcon(tone == .done ? "circle-check" : tone == .stopped ? "circle-stop" : "circle-x", size: 15)
-          .foregroundStyle(tone == .failed ? Hue.red.color : Hue.grey.color)
-        Text(text).multilineTextAlignment(.leading)
-        DesignIcon("chevron-down", size: 14).rotationEffect(.degrees(open ? 180 : 0))
-      }
-      .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
-      .padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+    HStack(spacing: 7) {
+      DesignIcon(tone == .done ? "circle-check" : "circle-stop", size: 15).foregroundStyle(Hue.grey.color)
+      Text(text).multilineTextAlignment(.leading)
     }
-    .buttonStyle(.plain)
-    .padding(.horizontal, -8)
-    .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
+    .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+    .frame(minHeight: 44)
   }
 }
 
@@ -302,21 +272,26 @@ struct ReplyText: View {
 /// Under a finished reply: how long it took and its steps, then copy and more, all muted and borderless.
 struct MetaLine: View {
   let text: String
-  var open: (() -> Void)?
+  let plain: Bool
   let copy: () -> Void
   let more: [Overlays.Action]
   @Environment(Overlays.self) private var overlays
 
   var body: some View {
     HStack(spacing: 0) {
-      Button { open?() } label: {
-        HStack(spacing: 2) {
-          Text(text).monospacedDigit()
-          DesignIcon("chevron-right", size: 13)
+      if plain {
+        Text(text).monospacedDigit().shFont(13, 17, relativeTo: .footnote).padding(.horizontal, 8).frame(minHeight: 44)
+      } else {
+        // A chat's opens nothing.
+        Button {} label: {
+          HStack(spacing: 2) {
+            Text(text).monospacedDigit()
+            DesignIcon("chevron-right", size: 13)
+          }
+          .shFont(13, 17, relativeTo: .footnote).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
         }
-        .shFont(13, 17, relativeTo: .footnote).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+        .buttonStyle(.plain)
       }
-      .buttonStyle(.plain)
       Button(action: copy) { DesignIcon("copy", size: 15).frame(width: 40, height: 44).contentShape(Rectangle()) }
         .buttonStyle(.plain).accessibilityLabel("Copy reply")
       if !more.isEmpty {

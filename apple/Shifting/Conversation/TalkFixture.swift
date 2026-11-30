@@ -64,16 +64,11 @@
       state == "planOpen"
     }
 
-    /// Rows the stress test draws open.
-    static var openRows: Set<String> {
-      state == "stress" ? Set(["longCmd", "longPath", "hugeOut"].map { "\(turnIDs[0])/\(Steps.index[$0]!)" }) : []
-    }
-
     static let turnIDs = (0 ..< 8).map { SampleData.id(510 + $0) }
 
     // MARK: Steps
 
-    /// The design's step rows (`SD`) and their details (`D`), by key.
+    /// The design's step rows (`SD`), by key.
     enum Steps {
       static let keys = ["read1", "readme", "ci", "gh61", "search1", "searchCI", "fetch1", "sub1", "subLive", "edit1", "edit2", "edit3", "create1", "pom", "run1", "runLive",
                          "runWait", "runFail", "runStuck", "runIT", "push", "rej1", "retry1", "longCmd", "longPath", "hugeOut"]
@@ -112,131 +107,12 @@
         "hugeOut": ("run", "cat build/reports/manifest-scan.log", "done", 2, nil, nil),
       ]
 
-      /// head, lines (kind, number, text), earlier, later, exit code, numbered.
-      static let details: [String: (String, [(String, Int?, String)], Int, Int, Int?, Bool)] = {
-        let o = { (text: String) in ("out", Int?.none, text) }
-        let e = { (text: String) in ("err", Int?.none, text) }
-        let c = { (number: Int, text: String) in ("ctx", Int?.some(number), text) }
-        let a = { (number: Int, text: String) in ("add", Int?.some(number), text) }
-        let d = { (number: Int, text: String) in ("del", Int?.some(number), text) }
-        return [
-          "run1": ("./mvnw test -pl :catalog", [o("[INFO] Running io.example.catalog.ManifestReaderTest"),
-                                                o("[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.41 s"), o("[INFO] Running io.example.catalog.SnapshotListingTest"),
-                                                o("[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.87 s"), o("[INFO] Running io.example.catalog.LargeTableIT"),
-                                                o("[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.40 s"), o("[INFO] Results:"),
-                                                o("[INFO] Tests run: 26, Failures: 0, Errors: 0, Skipped: 0"), o("[INFO] BUILD SUCCESS"), o("[INFO] Total time:  41.2 s")], 142, 0, 0, false),
-          "runLive": ("./mvnw test -pl :catalog", [o("[INFO] Running io.example.catalog.ManifestReaderTest"),
-                                                   o("[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.41 s"),
-                                                   o("[INFO] Running io.example.catalog.LargeTableBench")], 96, 0, nil, false),
-          "runWait": ("./mvnw test -pl :catalog -Dtest=LargeTableBench", [], 0, 0, nil, false),
-          "runFail": ("./mvnw -pl :catalog verify", [o("[INFO] --- checkstyle:3.3.1:check (validate) @ catalog ---"),
-                                                     e("[ERROR] CatalogCache.java:[47,3] (javadoc) MissingJavadocMethod: Missing a Javadoc comment."),
-                                                     e("[ERROR] CatalogCache.java:[52,3] (javadoc) MissingJavadocMethod: Missing a Javadoc comment."), o("[INFO] BUILD FAILURE"),
-                                                     o("[INFO] Total time:  01:04 min")], 211, 0, 1, false),
-          "runStuck": ("./gradlew :plugin:storage:integrationTest", [o("> Task :plugin:storage:compileTestJava"), o("> Task :plugin:storage:integrationTest"),
-                                                                     o("<=========----> 71% EXECUTING [18m 4s]")], 58, 0, nil, false),
-          "rej1": ("rm -rf ~/.m2/repository/io/example", [], 0, 0, nil, false),
-          "retry1": ("./gradlew :plugin:storage:test", [o("> Task :plugin:storage:compileJava"), e("Could not resolve io.example:catalog-client:2.4.1."),
-                                                        e("> Received status code 429 from server: Too Many Requests")], 0, 0, nil, false),
-          "push": ("git push origin plugin/storage", [o("To example.dev:owner/repo.git"), o("   4f2a91c..b7e03d1  plugin/storage -> plugin/storage")], 0, 0, 0, false),
-          "runIT": ("./mvnw test -pl :catalog -Dtest=LargeTableIT", [o("[INFO] Running io.example.catalog.LargeTableIT"),
-                                                                     o("[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.40 s"), o("[INFO] BUILD SUCCESS")],
-                    64, 0, 0, false),
-          "edit1": (storage + "CatalogCache.java", [("hunk", nil, "@@ -41,9 +41,13 @@ final class CatalogCache {"),
-                                                    c(41, "  private final Map<SnapshotId, List<Manifest>> listings;"), c(42, ""),
-                                                    d(43, "  List<Manifest> get(SnapshotId id) {"), d(44, "    return listings.get(id);"), d(45, "  }"),
-                                                    a(43, "  List<Manifest> get(SnapshotId id) {"), a(44, "    return listings.computeIfAbsent(id, this::load);"), a(45, "  }"),
-                                                    a(46, ""), a(47, "  private List<Manifest> load(SnapshotId id) {"), a(48, "    return reader.readAll(id).join();"), a(49, "  }"),
-                                                    c(50, "}")], 0, 0, nil, true),
-          "edit2": (storage + "ManifestReader.java", [("hunk", nil, "@@ -38,6 +38,18 @@ public final class ManifestReader {"),
-                                                      c(38, "  public List<Manifest> readAll(Snapshot snap) {"), a(39, "    var pool = Executors.newFixedThreadPool(PARALLELISM);"),
-                                                      a(40, "    try {"), a(41, "      var futures = snap.manifestPaths().stream()"), a(42, "          .map(p -> supplyAsync(() -> read(p), pool))"),
-                                                      a(43, "          .toList();"), a(44, "      return futures.stream().map(CompletableFuture::join).toList();")], 0, 4, nil, true),
-          "create1": ("plugin/catalog/src/bench/java/io/example/catalog/LargeTableBench.java", [a(1, "package io.example.catalog;"), a(2, ""), a(3, "@State(Scope.Benchmark)"),
-                                                                                                a(4, "public class LargeTableBench {"), a(5, "  private Snapshot snap;"), a(6, ""),
-                                                                                                a(7, "  @Setup public void setup() { snap = Fixtures.largeSnapshot(40_000); }"), a(8, ""),
-                                                                                                a(9, "  @Benchmark public List<Manifest> readAll() { return reader.readAll(snap); }")], 0, 39, nil, true),
-          "pom": ("plugin/catalog/pom.xml", [c(88, "    <profile>"), a(89, "      <id>bench</id>"), a(90, "      <properties>"),
-                                             a(91, "        <bench.include>LargeTableBench</bench.include>"), a(92, "      </properties>"), a(93, "    </profile>"), a(94, "")],
-                  0, 0, nil, true),
-          "read1": (storage + "ManifestReader.java", [c(36, "  /** Reads every manifest of a snapshot, in order. */"), c(37, "  @Override"),
-                                                      c(38, "  public List<Manifest> readAll(Snapshot snap) {"), c(39, "    var out = new ArrayList<Manifest>();"),
-                                                      c(40, "    for (Path p : snap.manifestPaths()) {"), c(41, "      out.add(read(p));"), c(42, "    }"), c(43, "    return out;"), c(44, "  }")],
-                    0, 266, nil, true),
-          "readme": ("plugin/storage/README.md", [c(1, "# plugin/storage"), c(2, ""), c(3, "Reads table manifests from object storage for the catalog service."), c(4, ""),
-                                                  c(5, "## Reading manifests"), c(6, "`ManifestReader.readAll` lists a snapshot’s manifests and reads them in order.")], 0, 80, nil, true),
-          "ci": (".github/workflows/ci.yml", [c(17, "  integration:"), c(18, "    runs-on: ubuntu-latest"), c(19, "    steps:"),
-                                              c(20, "      - run: ./mvnw -pl :catalog verify -Dit.test=LargeTableIT"), c(21, "        env: { MAVEN_OPTS: \"-Xmx512m\" }"),
-                                              c(22, "        timeout-minutes: 10")], 0, 39, nil, true),
-          "search1": ("\"readAll(\" in plugin/storage", [o("ManifestReader.java:38   public List<Manifest> readAll(Snapshot snap) {"),
-                                                         o("CatalogCache.java:48       return reader.readAll(id).join();"), o("SnapshotScan.java:117      for (Manifest m : reader.readAll(snap)) {"),
-                                                         o("ManifestReaderTest.java:31  assertThat(reader.readAll(snap)).hasSize(3);"), o("LargeTableIT.java:58       reader.readAll(bigSnap);")],
-                      0, 7, nil, false),
-          "searchCI": ("\"LargeTableIT\" in .github/", [o("ci.yml:20  - run: ./mvnw -pl :catalog verify -Dit.test=LargeTableIT"), o("ci.yml:22    timeout-minutes: 10")],
-                       0, 0, nil, false),
-          "fetch1": ("docs.example.dev/storage/concurrency", [o("Concurrency limits"),
-                                                              o("Clients may send up to 64 concurrent GET requests per prefix. Requests above the limit get 503 Slow Down and should retry with exponential backoff."),
-                                                              o("Limits apply per bucket prefix, not per client.")], 0, 45, nil, false),
-          "gh61": ("owner/repo#61", [o("LargeTableIT times out after 60 s on CI for snapshots with more than 40,000 manifests."), o("Locally it passes in about 9 s.")], 0, 20, nil, false),
-          "sub1": ("Map callers of readAll", [], 0, 0, nil, false),
-          "subLive": ("Compare CI and local JVM flags", [], 0, 0, nil, false),
-          "longCmd": ("./gradlew :plugin:storage:integrationTest --tests 'io.example.storage.manifest.*ReaderIT' -Pcatalog.url=https://catalog.staging.example.internal:8443 "
-            + "-Dorg.gradle.jvmargs='-Xmx6g -XX:+HeapDumpOnOutOfMemoryError' --info --stacktrace",
-            [o("io.example.storage.manifest.ParallelSnapshotListingReaderIT > readsEveryManifestOfAPartitionedSnapshotWithFortyThousandEntries() FAILED"),
-             e("    java.util.concurrent.TimeoutException: ManifestReader.readAll did not complete within PT60S (read 31,204 of 40,000 manifests from s3://example-catalog-staging/wa…"),
-             e("        at io.example.storage.manifest.ManifestReader.readAll(ManifestReader.java:52)"), o("42 tests completed, 1 failed"), o("BUILD FAILED in 1h 42m 3s")],
-            4812, 0, 1, false),
-          "longPath": ("plugin/storage/src/integrationTest/java/io/example/storage/manifest/reader/snapshot/listing/ParallelSnapshotListingReaderIntegrationTest.java",
-                       [a(1, "package io.example.storage.manifest.reader.snapshot.listing;"), a(2, ""),
-                        a(3, "class ParallelSnapshotListingReaderIntegrationTest extends AbstractCatalogStorageIntegrationTestWithLocalObjectStore {"),
-                        a(4, "  @Test void readsEveryManifestOfAPartitionedSnapshotWithFortyThousandEntries() throws Exception {")], 0, 210, nil, true),
-          "hugeOut": ("cat build/reports/manifest-scan.log", [o("2026-11-23T09:12:41.118Z DEBUG scan  manifest=snap-4512/m-39997.avro bytes=18,442 took=4ms"),
-                                                              o("2026-11-23T09:12:41.121Z DEBUG scan  manifest=snap-4512/m-39998.avro bytes=18,107 took=3ms"),
-                                                              o("2026-11-23T09:12:41.125Z DEBUG scan  manifest=snap-4512/m-39999.avro bytes=19,020 took=4ms"),
-                                                              o("2026-11-23T09:12:41.126Z INFO  scan  done manifests=40000 bytes=731,882,114 took=3.4s")], 48203, 0, 0, false),
-        ]
-      }()
-
-      /// A subagent's own steps, as its details list them.
-      static let subRows: [String: [(String, String, String)]] = [
-        "sub1": [("search", "\"readAll(\" in plugin/storage", "done"), ("read", "SnapshotScan.java", "done"), ("read", "LargeTableIT.java", "done")],
-        "subLive": [("read", ".mvn/jvm.config", "done"), ("read", ".github/workflows/ci.yml", "done"), ("run", "java -XX:+PrintFlagsFinal -version", "running")],
-      ]
-
-      private static func subRows(_ key: String, now: Date) -> [JSON] {
-        var rows: [JSON] = []
-        for (offset, row) in (subRows[key] ?? []).enumerated() {
-          let id: Int64 = index[key]! * 100 + Int64(offset)
-          rows.append(["id": id, "kind": row.0, "tool": NSNull(), "target": row.1, "state": row.2, "at": SampleData.ms(now.addingTimeInterval(-60)),
-                       "durationMs": NSNull(), "added": NSNull(), "removed": NSNull()])
-        }
-        return rows
-      }
-
       static func row(_ key: String, now: Date) -> JSON {
         let (kind, target, state, seconds, added, removed) = rows[key]!
         let live = state == "running"
         return ["id": index[key]!, "kind": kind, "tool": NSNull(), "target": target, "state": state,
                 "at": SampleData.ms(now.addingTimeInterval(live ? -seconds : -600)),
                 "durationMs": live || seconds == 0 ? NSNull() : Int64(seconds * 1000) as Any, "added": added ?? NSNull() as Any, "removed": removed ?? NSNull() as Any]
-      }
-
-      static func detail(_ key: String, turn: String, now: Date) -> JSON {
-        let (kind, _, state, seconds, added, removed) = rows[key]!
-        // The design draws ManifestReaderTest.java's edit with ManifestReader.java's lines.
-        var (head, lines, earlier, later, exit, numbered) = details[key == "edit3" ? "edit2" : key]!
-        if key == "edit3" {
-          head = rows[key]!.1
-        }
-        return ["version": 1, "generatedAt": SampleData.ms(now), "workspaceID": workspace, "taskID": taskID, "turnID": turn, "step": index[key]!, "kind": kind,
-                "state": state, "head": head, "lines": lines.map { ["kind": $0.0, "number": $0.1 ?? NSNull() as Any, "text": $0.2] }, "numbered": numbered,
-                "earlier": earlier, "later": later, "exitCode": exit ?? NSNull() as Any,
-                "durationMs": state == "running" || seconds == 0 ? NSNull() : Int64(seconds * 1000) as Any,
-                "added": added ?? NSNull() as Any, "removed": removed ?? NSNull() as Any,
-                "deniedAt": state == "rejected" ? SampleData.ms(SampleData.at(9, 32, now: now)) : NSNull() as Any,
-                "rows": subRows(key, now: now), "rowCount": subRows[key]?.count ?? 0,
-                "attempt": key == "retry1" ? 2 : NSNull() as Any, "attempts": key == "retry1" ? 5 : NSNull() as Any,
-                "nextAt": key == "retry1" ? SampleData.ms(now.addingTimeInterval(20)) : NSNull() as Any]
       }
     }
 
@@ -444,6 +320,15 @@
       }
     }
 
+    /// The diff View changes shows for each file.
+    private static var changedLines: [JSON] {
+      let line = { (kind: String, number: Int?, text: String) -> JSON in ["kind": kind, "number": number ?? NSNull() as Any, "text": text] }
+      return [line("hunk", nil, "@@ -38,6 +38,18 @@ public final class ManifestReader {"), line("ctx", 38, "  public List<Manifest> readAll(Snapshot snap) {"),
+              line("add", 39, "    var pool = Executors.newFixedThreadPool(PARALLELISM);"), line("add", 40, "    try {"),
+              line("add", 41, "      var futures = snap.manifestPaths().stream()"), line("add", 42, "          .map(p -> supplyAsync(() -> read(p), pool))"),
+              line("add", 43, "          .toList();"), line("add", 44, "      return futures.stream().map(CompletableFuture::join).toList();")]
+    }
+
     static func reads(now: Date) -> [(ReadAddress, [String: Any])] {
       if unread != nil {
         return macs.map { id, _ in (ReadAddress(macID: id, query: .assistantHome), home(now: now, here: id == mac)) }
@@ -454,18 +339,13 @@
       }
       if state == "changes" {
         return changes.files.map { file in
-          let lines = Steps.details["edit2"]!.1
-          return (ReadAddress(macID: mac, query: .taskTurnFile(workspaceID: workspace, taskID: taskID, turnID: turnIDs[0], path: file.path)),
-                  ["version": 1, "generatedAt": millis, "workspaceID": workspace, "taskID": taskID, "turnID": turnIDs[0], "path": file.path,
-                   "added": file.added, "removed": file.removed, "lines": lines.map { ["kind": $0.0, "number": $0.1 ?? NSNull() as Any, "text": $0.2] as JSON },
-                   "later": 3])
+          (ReadAddress(macID: mac, query: .taskTurnFile(workspaceID: workspace, taskID: taskID, turnID: turnIDs[0], path: file.path)),
+           ["version": 1, "generatedAt": millis, "workspaceID": workspace, "taskID": taskID, "turnID": turnIDs[0], "path": file.path,
+            "added": file.added, "removed": file.removed, "lines": changedLines, "later": 3])
         }
       }
       if state == "steps" {
-        return TalkCatalog.keys.map { _, key in
-          (ReadAddress(macID: mac, query: .taskStep(workspaceID: workspace, taskID: taskID, turnID: turnIDs[0], step: Steps.index[key]!)),
-           Steps.detail(key, turn: turnIDs[0], now: now))
-        }
+        return []
       }
       let running = status == .running || status == .waiting
       let plan: Any = state == "stress"
@@ -495,12 +375,6 @@
                                           (ReadAddress(macID: mac, query: .taskTurns(workspaceID: workspace, taskID: taskID, before: nil)), turnsRead(now: now, before: nil))]
       if state == "long" {
         reads.append((ReadAddress(macID: mac, query: .taskTurns(workspaceID: workspace, taskID: taskID, before: turnIDs[1])), turnsRead(now: now, before: turnIDs[1])))
-      }
-      for (index, turn) in turns.enumerated() {
-        for key in turn.steps {
-          reads.append((ReadAddress(macID: mac, query: .taskStep(workspaceID: workspace, taskID: taskID, turnID: turnIDs[index], step: Steps.index[key]!)),
-                        Steps.detail(key, turn: turnIDs[index], now: now)))
-        }
       }
       reads += macs.map { id, _ in (ReadAddress(macID: id, query: .assistantHome), home(now: now, here: id == mac)) }
       return reads
@@ -624,7 +498,7 @@
     }
   }
 
-  /// The design's step catalog: every step kind folded and opened, then a fold, a message with its meta line, both delivered cards,
+  /// The design's step catalog: every step kind, then a summary, a message with its meta line, both delivered cards,
   /// both requests, a queued message and a quiet line.
   struct TalkCatalog: View {
     static let keys = [("Run", "run1"), ("Edit", "edit1"), ("Read", "read1"), ("Search", "search1"), ("Web fetch", "fetch1"), ("Subagent", "sub1"),
@@ -633,32 +507,28 @@
     var body: some View {
       let now = Date.now
       ScrollView {
-        ConversationColumn(items: items(now: now), bottom: 24, initiallyOpen: Set(Self.keys.map { "\($0.1)-open" } + ["fold-open"]))
+        ConversationColumn(items: items(now: now), bottom: 24)
           .padding(.horizontal, 16).padding(.top, 20)
       }
       .background(SH.page)
     }
 
-    private func row(_ key: String, open: Bool, now: Date) -> StepRowModel {
+    private func row(_ key: String, now: Date) -> StepRowModel {
       let (kind, target, state, seconds, added, removed) = TalkFixture.Steps.rows[key]!
-      return StepRowModel(id: "\(key)-\(open ? "open" : "closed")", kind: ReadTaskStepRow.Kind(rawValue: kind)!, tool: nil, target: target,
+      return StepRowModel(id: key, kind: ReadTaskStepRow.Kind(rawValue: kind)!, tool: nil, target: target,
                           state: ReadTaskStepRow.State(rawValue: state)!, startedAt: now.addingTimeInterval(-seconds), duration: state == "running" ? nil : seconds,
-                          added: added, removed: removed,
-                          detail: ReadAddress(macID: TalkFixture.mac, query: .taskStep(workspaceID: TalkFixture.workspace, taskID: TalkFixture.taskID,
-                                                                                       turnID: TalkFixture.turnIDs[0], step: TalkFixture.Steps.index[key]!)))
+                          added: added, removed: removed)
     }
 
     private func items(now: Date) -> [TalkItem] {
       var items: [TalkItem] = []
       for (label, key) in Self.keys {
-        items += [.caption(id: "cap-\(key)", text: label), .step(row(key, open: false, now: now)), .step(row(key, open: true, now: now))]
+        items += [.caption(id: "cap-\(key)", text: label), .step(row(key, now: now))]
       }
-      let folded = ["read1", "edit1", "edit2", "run1", "push"].map { row($0, open: false, now: now) }
       items += [
-        .caption(id: "cap-fold", text: "Fold · closed"), .fold(id: "fold-closed", text: "Completed · 5 steps · 2 files changed", tone: .done, steps: folded),
-        .caption(id: "cap-fold-open", text: "Fold · opened"), .fold(id: "fold-open", text: "Completed · 5 steps · 2 files changed", tone: .done, steps: folded),
+        .caption(id: "cap-summary", text: "Summary"), .summary(id: "summary", text: "Completed · 5 steps · 2 files changed", tone: .done),
         .caption(id: "cap-msg", text: "Final message + meta line"), .reply(id: "msg", markdown: "Reads now run in parallel. `readAll` keeps its signature."),
-        .meta(id: "meta", text: "1 min 23 s · 5 steps", copy: "", fold: nil),
+        .meta(id: "meta", text: "1 min 23 s · 5 steps", copy: "", plain: true),
         .caption(id: "cap-files", text: "Delivered · files"),
         .files(id: "files", files: [ReadTaskTurn.File(path: "CatalogCache.java", added: 7, removed: 3), ReadTaskTurn.File(path: "ManifestReader.java", added: 15, removed: 0)],
                count: 2),

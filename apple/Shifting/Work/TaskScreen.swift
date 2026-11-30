@@ -46,8 +46,7 @@ struct TaskScreen: View {
             if let gap = page.gap {
               PageGapView(gap: gap, mac: mac, addresses: page.addresses, gone: Self.gone(mac))
             }
-            ConversationColumn(items: items, dimmed: page.offline != nil, viewChanges: { item, path in viewChanges(item: item, path: path, page: page, task: task) }, bottom: bottom,
-                               initiallyOpen: Self.fixtureOpen(store))
+            ConversationColumn(items: items, dimmed: page.offline != nil, viewChanges: { viewChanges(item: $0, page: page, task: task) }, bottom: bottom)
           }
           .padding(.horizontal, 16).padding(.top, 8)
         }
@@ -123,11 +122,11 @@ struct TaskScreen: View {
       switch piece {
       case let .bubble(text, generated): items.append(.bubble(id: "bubble-\(index)", text: text, generated: generated))
       case let .steps(turnID, steps): items += steps.map { .step(page.row($0, turnID: turnID)) }
-      case let .fold(turnID, text, tone, steps): items.append(.fold(id: "fold-\(turnID)", text: text, tone: tone, steps: steps.map { page.row($0, turnID: turnID) }))
+      case let .summary(turnID, text, tone): items.append(.summary(id: "summary-\(turnID)", text: text, tone: tone))
       case let .reply(turnID, markdown): items.append(.reply(id: "reply-\(turnID)", markdown: markdown))
       case let .meta(turnID, text):
         let answer = page.turns.first { $0.turnID == turnID }?.answer ?? ""
-        items.append(.meta(id: "meta-\(turnID)", text: text, copy: answer, fold: "fold-\(turnID)"))
+        items.append(.meta(id: "meta-\(turnID)", text: text, copy: answer, plain: true))
       case let .files(turnID, files, count): items.append(.files(id: "files-\(turnID)", files: files, count: count))
       case let .pullRequest(turnID, pull):
         let summary = page.pull
@@ -229,14 +228,14 @@ struct TaskScreen: View {
   }
 
   /// With a pull request, its Files tab; without one, the turn's file diff from the Mac's snapshots of the turn.
-  private func viewChanges(item: String, path: String?, page: TaskPage, task: TaskSummary) {
+  private func viewChanges(item: String, page: TaskPage, task: TaskSummary) {
     if let pull = page.pull {
       shell.show(PullRequestTabRoute(pullRequest: pull, tab: .files))
       return
     }
-    // A files card's id is "files-<turn>", a step's "<turn>/<step>".
-    let turnID = item.hasPrefix("files-") ? String(item.dropFirst("files-".count)) : String(item.split(separator: "/").first ?? "")
-    guard let workspace = task.workspaceID, let turn = page.turns.first(where: { $0.turnID == turnID }), let open = path ?? turn.files.first?.path else { return }
+    // A files card's id is "files-<turn>".
+    let turnID = String(item.dropFirst("files-".count))
+    guard let workspace = task.workspaceID, let turn = page.turns.first(where: { $0.turnID == turnID }), let open = turn.files.first?.path else { return }
     shell.show(TurnFileRoute(macID: task.macID, workspaceID: workspace, taskID: task.id, turnID: turnID, files: turn.files, path: open))
   }
 
@@ -284,14 +283,6 @@ struct TaskScreen: View {
       store.isPreview && TalkFixture.dockOpen
     #else
       false
-    #endif
-  }
-
-  private static func fixtureOpen(_ store: AppStore) -> Set<String> {
-    #if DEBUG
-      store.isPreview ? TalkFixture.openRows : []
-    #else
-      []
     #endif
   }
 
@@ -428,13 +419,10 @@ struct TaskPage {
   }
 
   func row(_ step: ReadTaskStepRow, turnID: String) -> StepRowModel {
-    let details = task.workspaceID.flatMap { workspace in
-      turns.contains { $0.turnID == turnID && $0.steps.contains { $0.id == step.id } } ? ReadAddress(macID: task.macID, query: .taskStep(workspaceID: workspace, taskID: task.id, turnID: turnID, step: step.id)) : nil
-    }
     let live = turns.last { $0.state == .running }?.steps.last { $0.state == .running }
     return StepRowModel(id: "\(turnID)/\(step.id)", kind: step.kind, tool: step.tool, target: step.target, state: step.state, still: offline != nil,
                         stuck: stuck != nil && live?.id == step.id && step.state == .running, startedAt: Date(milliseconds: step.at),
-                        duration: step.durationMs.map { Double($0) / 1000 }, added: step.added, removed: step.removed, detail: details)
+                        duration: step.durationMs.map { Double($0) / 1000 }, added: step.added, removed: step.removed)
   }
 
   /// The header's state: its icon and colour, and words such as "Running 4 min" or "Done · 12 min".

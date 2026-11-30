@@ -26,7 +26,7 @@ final class TaskDesignTests: XCTestCase {
         let app = launch(["--ui-task", state], dark: dark)
         switch state {
         case "chat": XCTAssertTrue(app.staticTexts["Is the storage reader ready to ship?"].waitForExistence(timeout: 10), state)
-        case "steps": XCTAssertTrue(app.staticTexts["Fold · opened"].waitForExistence(timeout: 10) || app.staticTexts["Run"].exists, state)
+        case "steps": XCTAssertTrue(app.staticTexts["Summary"].waitForExistence(timeout: 10) || app.staticTexts["Run"].exists, state)
         case "changes": XCTAssertTrue(app.buttons["Next file"].waitForExistence(timeout: 10), state)
         default: XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: 10), state)
         }
@@ -64,37 +64,20 @@ final class TaskDesignTests: XCTestCase {
     }
   }
 
-  /// A step's row opens its details in place, which its Mac sends when asked; a fold opens to its rows.
+  /// A finished or stopped turn is its summary and its time as text, with nothing to open; a stopped one also says who stopped it.
   @MainActor
-  func testAStepOpensItsDetailsAndAFoldItsRows() {
-    let app = launch(["--ui-task", "donePR"], dark: false)
-    let fold = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Completed · 4 steps")).firstMatch
-    XCTAssertTrue(fold.waitForExistence(timeout: 10))
-    fold.tap()
-    let run = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Run, ./mvnw test -pl :catalog")).firstMatch
-    XCTAssertTrue(run.waitForExistence(timeout: 5))
-    run.tap()
-    XCTAssertTrue(app.staticTexts["[INFO] BUILD SUCCESS"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.staticTexts["Exit 0 · 41 s"].exists)
-    shot("donePR-step-open")
-  }
-
-  /// A subagent's row opens to the steps it took, a retry's to its attempt and next try, and a turn someone stopped says who and when.
-  @MainActor
-  func testASubagentListsItsStepsARetryItsAttemptAndAStopWhoStoppedIt() {
-    let app = launch(["--ui-task", "runNoPlan"], dark: false)
-    let subagent = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Subagent, Compare CI and local JVM flags")).firstMatch
-    XCTAssertTrue(subagent.waitForExistence(timeout: 10))
-    subagent.tap()
-    XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", ".mvn/jvm.config")).firstMatch.waitForExistence(timeout: 5))
-    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Running · ")).firstMatch.exists)
-    let retry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Retrying, 2/5")).firstMatch
-    retry.tap()
-    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Attempt 2 of 5 · next in")).firstMatch.waitForExistence(timeout: 5))
-    shot("runNoPlan-sub-retry-open")
-    app.terminate()
+  func testAFinishedTurnIsItsSummary() {
+    let done = launch(["--ui-task", "donePR"], dark: false)
+    XCTAssertTrue(done.staticTexts["Completed · 4 steps · 2 files changed"].waitForExistence(timeout: 10))
+    XCTAssertTrue(done.staticTexts["2 min 05 s · 4 steps"].exists)
+    for text in ["Completed · 4 steps · 2 files changed", "2 min 05 s · 4 steps"] {
+      XCTAssertFalse(done.buttons[text].exists, text)
+    }
+    XCTAssertFalse(done.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Run, ")).firstMatch.exists)
+    done.terminate()
     let stopped = launch(["--ui-task", "stopped"], dark: false)
     XCTAssertTrue(stopped.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Stopped by you · ")).firstMatch.waitForExistence(timeout: 10))
+    XCTAssertTrue(stopped.staticTexts["Stopped · 3 steps · 2 files changed"].exists)
   }
 
   /// A queued message waits after the turn with Send now and Undo; a turn's file diff pages through the turn's files.
@@ -125,20 +108,18 @@ final class TaskDesignTests: XCTestCase {
     XCTAssertTrue(first.waitForExistence(timeout: 5))
   }
 
-  /// Long commands and paths wrap in their details, a huge output shows its tail under its count, and only code scrolls sideways.
+  /// A long command or path keeps its step to one line inside the page.
   @MainActor
-  func testLongTextWrapsAndHugeOutputShowsItsTail() {
+  func testALongStepKeepsToOneLine() {
     let app = launch(["--ui-task", "stress"], dark: false)
-    let cut = app.staticTexts["··· 4,812 earlier lines"]
+    let command = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Run, ./gradlew :plugin:storage:integrationTest")).firstMatch
     XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: 10))
-    for _ in 0 ..< 10 where !cut.isHittable {
+    for _ in 0 ..< 10 where !command.isHittable {
       app.swipeDown()
     }
-    XCTAssertTrue(cut.exists)
-    XCTAssertTrue(app.staticTexts["··· 48,203 earlier lines"].exists || app.staticTexts["210 more lines"].exists)
-    for text in app.staticTexts.allElementsBoundByIndex where text.frame.width > 0 && text.label.hasPrefix("$ ./gradlew") {
-      XCTAssertLessThanOrEqual(text.frame.maxX, app.frame.width + 1)
-    }
+    XCTAssertLessThanOrEqual(command.frame.height, 44)
+    XCTAssertGreaterThanOrEqual(command.frame.minX, 0)
+    XCTAssertLessThanOrEqual(command.frame.maxX, app.frame.width)
     shot("stress-rows")
   }
 
