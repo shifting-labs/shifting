@@ -184,11 +184,45 @@ final class HomeDesignTests: XCTestCase {
     XCTAssertFalse(today.exists)
   }
 
+  /// A swipe, of a card or between the tabs, can be cut short under the finger: the card goes, as one answered on its Mac, or another
+  /// area or a page shows. The app stays open, the lift taps nothing, and Home takes taps again, so the card's pull request opens.
+  @MainActor
+  func testASwipeCutShortLeavesHomeTakingTaps() {
+    for frame in ["swGone", "swArea", "swPage"] {
+      for onCard in [true, false] {
+        let name = "\(frame) \(onCard ? "card" : "tabs")"
+        let app = launch(["--ui-home", frame, "--ui-frozen"], dark: false)
+        let review = element(app, "3 findings. Suggestion: cap the backoff below the lock timeout.")
+        XCTAssertTrue(review.waitForExistence(timeout: 10), name)
+        let decide = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Decide'")).firstMatch
+        drag(app, from: 0.6, to: 0.45, y: onCard ? review.frame.midY : decide.frame.midY, velocity: .slow, holding: 3)
+        switch frame {
+        case "swArea":
+          XCTAssertTrue(decide.waitForNonExistence(timeout: 5), name)
+          app.buttons["areas"].tap()
+          app.buttons["tab-assistant"].tap()
+        case "swPage":
+          XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 5), name)
+          app.buttons["Back"].firstMatch.tap()
+        default:
+          XCTAssertTrue(element(app, "Decisions · last 24 hours").waitForExistence(timeout: 5), name)
+        }
+        XCTAssertTrue(decide.waitForExistence(timeout: 5), name)
+        decide.tap()
+        let key = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Open pull request owner/repo#612'")).firstMatch
+        XCTAssertTrue(key.waitForExistence(timeout: 5), name)
+        key.tap()
+        XCTAssertTrue(element(app, "#612").waitForExistence(timeout: 10) && app.buttons["Back"].waitForExistence(timeout: 5), name)
+        app.terminate()
+      }
+    }
+  }
+
   /// A horizontal drag across the screen at one height, between shares of its width.
-  private func drag(_ app: XCUIApplication, from: CGFloat, to: CGFloat, y: CGFloat) {
+  private func drag(_ app: XCUIApplication, from: CGFloat, to: CGFloat, y: CGFloat, velocity: XCUIGestureVelocity = .default, holding: TimeInterval = 0) {
     let origin = app.coordinate(withNormalizedOffset: .zero)
     let start = origin.withOffset(CGVector(dx: app.frame.width * from, dy: y))
-    start.press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.width * to, dy: y)), withVelocity: .default, thenHoldForDuration: 0)
+    start.press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.width * to, dy: y)), withVelocity: velocity, thenHoldForDuration: holding)
   }
 
   /// Any element whose label holds the text: buttons merge their texts into one label.

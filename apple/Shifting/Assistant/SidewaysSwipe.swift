@@ -26,18 +26,35 @@ struct SidewaysSwipe: ViewModifier {
   let ended: (CGFloat, CGFloat) -> Void
   /// Before iOS 18: whether this drag is the view's, decided on its first move.
   @State var taken: Bool?
+  /// Before iOS 18: a drag is on, however it ends.
+  @GestureState private var dragging = false
 
   func body(content: Content) -> some View {
     if #available(iOS 18.0, *) {
       content.gesture(SidewaysPan(enabled: enabled, began: began, changed: changed, ended: ended))
     } else {
       content.simultaneousGesture(fallback, including: enabled ? .all : .subviews)
+        .onChange(of: dragging) { _, dragging in
+          if !dragging {
+            cancel()
+          }
+        }
+        .onDisappear(perform: cancel)
     }
+  }
+
+  /// A drag that is cancelled, or whose view goes, never reaches `onEnded`; everything springs back. After `onEnded`, nothing is left.
+  private func cancel() {
+    if taken == true {
+      ended(0, 0)
+    }
+    taken = nil
   }
 
   /// Before iOS 18 a SwiftUI drag beside the scroll, deciding its direction on the first move.
   private var fallback: some Gesture {
     DragGesture(minimumDistance: 10)
+      .updating($dragging) { _, dragging, _ in dragging = true }
       .onChanged { value in
         if taken == nil {
           taken = abs(value.translation.width) > abs(value.translation.height) && began(value.startLocation)
@@ -119,7 +136,9 @@ private struct SidewaysPan: UIGestureRecognizerRepresentable {
   }
 
   func handleUIGestureRecognizerAction(_ recognizer: Recognizer, context: Context) {
-    let moved = context.converter.localTranslation ?? .zero
+    // A card can go while a finger is on it, such as one answered on its Mac. The drag still ends, but reading the converter, which
+    // needs the card, crashes; so only the start, when the card is there, reads it.
+    let moved = recognizer.translation(in: recognizer.view)
     switch recognizer.state {
     case .began:
       let location = context.converter.localLocation ?? .zero
@@ -133,7 +152,7 @@ private struct SidewaysPan: UIGestureRecognizerRepresentable {
       }
     case .ended:
       if recognizer.taken {
-        context.coordinator.ended(moved.x, context.converter.localVelocity?.x ?? 0)
+        context.coordinator.ended(moved.x, recognizer.velocity(in: recognizer.view).x)
       }
       recognizer.taken = false
     case .cancelled, .failed:

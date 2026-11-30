@@ -35,7 +35,7 @@
       case "clear", "caught": .clear
       case "quiet": .quiet
       case "first": .first
-      case "ask3": .review
+      case "ask3", "swGone", "swArea", "swPage": .review
       case "ask1", "ask4", "sw4": .question
       case "ask5", "ask6": .answered
       case "sw1", "sw2", "sw3", "sw6", "sw7", "sw8": .swipe
@@ -80,7 +80,7 @@
 
     static let studio = SampleData.studio.uuidString.lowercased()
 
-    @MainActor static func apply(memory: HomeMemory, store _: AppStore, shell _: Shell) {
+    @MainActor static func apply(memory: HomeMemory, store _: AppStore, shell: Shell) {
       memory.frozen = ProcessInfo.processInfo.arguments.contains("--ui-frozen")
       guard let frame else { return }
       let now = Date.now
@@ -114,6 +114,19 @@
         memory.tab = .finished
       case "sw5", "sw7":
         memory.tab = .today
+      case "swGone", "swArea", "swPage":
+        // A second into a swipe, the card under the finger goes, as one answered on its Mac does; or another area or a page shows.
+        Task { @MainActor in
+          while !memory.swipeMoved {
+            try? await Task.sleep(for: .milliseconds(50))
+          }
+          try? await Task.sleep(for: .seconds(1))
+          switch frame {
+          case "swArea": shell.select(.work)
+          case "swPage": shell.show(TaskRoute(macID: SampleData.studio, taskID: SampleData.id(1)))
+          default: memory.tab = .finished
+          }
+        }
       case "sw3":
         // Let go past the threshold: the Mention's row counts down with 4 s left, and the next card is the head.
         if let mention = SampleHome.card("mn1", now: now) {
