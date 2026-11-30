@@ -76,6 +76,29 @@ private struct Readable<Value: Decodable>: Decodable {
   }
 }
 
+/// A line a Mac's agent wrote in Markdown, kept as plain text, so it reads the same on a card, in its folded row and in Finished.
+@propertyWrapper
+struct PlainLine: Decodable, Hashable, Sendable {
+  let wrappedValue: String
+
+  init(wrappedValue: String) {
+    self.wrappedValue = wrappedValue.plainLine
+  }
+
+  init(from decoder: any Decoder) throws {
+    try self.init(wrappedValue: decoder.singleValueContainer().decode(String.self))
+  }
+}
+
+extension String {
+  /// Markdown as plain text for one line, as on the Mac: code keeps its characters, and bold marks and a link's address go, even
+  /// where a cut left half of a pair.
+  var plainLine: String {
+    replacingOccurrences(of: #"(`[^`\n]+`)|\[([^\]\n]+)\]\([^)\s]+\)"#, with: "$1$2", options: .regularExpression)
+      .replacingOccurrences(of: #"`([^`\n]+)`|\*\*"#, with: "$1", options: .regularExpression)
+  }
+}
+
 struct HomeSubject: Decodable, Hashable, Sendable {
   enum Kind: String, Decodable, Sendable { case pullRequest, issue, task, jira, note }
   enum State: String, Decodable, Sendable { case open, draft, merged, closed, running, waiting, failed, done, planned, working, dropped }
@@ -239,7 +262,7 @@ struct HomeCard: Decodable, Hashable, Sendable {
   let deadline: Int64?
   /// When it became the user's; nil when the Mac doesn't know, and the card then shows no wait.
   let since: Int64?
-  let verdict: String
+  @PlainLine var verdict: String
   let command: String?
   let facts: [HomeFact]
   let options: [HomeOption]
@@ -306,7 +329,7 @@ struct HomePick: Decodable, Hashable, Sendable {
   let size: String?
   let since: Int64?
   let title: String
-  let why: String
+  @PlainLine var why: String
   let primary: HomeOption
   /// Less like this is offered; not on a pick someone waits on.
   let less: Bool
@@ -415,7 +438,7 @@ struct HomeDecided: Decodable, Hashable, Sendable {
   let outcome: String
   let option: String?
   let tone: Tone
-  let verdict: String
+  @PlainLine var verdict: String
   let key: String
   let options: [String]
   let chosen: Int?

@@ -163,12 +163,7 @@ struct CardThreadView: View {
 
   private func foldLine(_ messages: [ThreadMessage]) -> String {
     let count = messages.count == 1 ? String(localized: "1 message") : String(localized: "\(messages.count) messages")
-    return messages.last { !$0.mine }.map { "\(count) · " + String(localized: "Assistant: \(Self.plain($0.text))") } ?? count
-  }
-
-  /// A Markdown reply's words without its marks, such as a link's text without its address, for one line.
-  static func plain(_ markdown: String) -> String {
-    (try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))).map { String($0.characters) } ?? markdown
+    return messages.last { !$0.mine }.map { "\(count) · " + String(localized: "Assistant: \($0.text.plainLine)") } ?? count
   }
 }
 

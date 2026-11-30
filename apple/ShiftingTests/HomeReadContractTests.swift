@@ -31,6 +31,23 @@ struct HomeReadContractTests {
     #expect(PullCounts.spoken(HomePull(commits: nil, files: 6, additions: 420, deletions: 30), commits: 1) == "1 commit, 6 files, 420 lines added, 30 removed")
   }
 
+  /// A card's, a pick's and a decision's line reads as plain text, as on the Mac: code keeps its characters, and bold marks and link
+  /// addresses go, even where a cut left half of a pair.
+  @Test func aLineWrittenInMarkdownReadsAsPlainText() throws {
+    let lines = [("Squashed into `abc1234` with an updated message, but **left…", "Squashed into abc1234 with an updated message, but left…"),
+                 ("**Pushed** the fix; see [#41](pr:owner/repo#41) and [`abc1234`](https://example.com/abc1234).", "Pushed the fix; see #41 and abc1234."),
+                 ("Match `**/*.java` and `[a](b)` in __init__.py, not 2*3*4 or List<String>", "Match **/*.java and [a](b) in __init__.py, not 2*3*4 or List<String>"),
+                 ("[core] Keep first_non_null_value", "[core] Keep first_non_null_value")]
+    for (markdown, plain) in lines {
+      let json = Self.relayHome.replacingOccurrences(of: "Claude wants to run the catalog tests.", with: markdown)
+        .replacingOccurrences(of: "riley pushed fixes", with: markdown).replacingOccurrences(of: "Run the migration?", with: markdown)
+      let home = try Self.decode(json)
+      #expect(home.cards[0].verdict == plain)
+      #expect(home.picks[0].why == plain)
+      #expect(home.decisions[0].verdict == plain)
+    }
+  }
+
   /// The first option is recommended, unless Keep for tomorrow is all the card offers.
   @Test func aCardRecommendsItsFirstOptionButNeverSettingItAside() throws {
     var json = try #require(SampleHome.cards(now: .now).first { $0.key == "mn1" }).card

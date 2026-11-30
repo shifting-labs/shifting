@@ -143,7 +143,7 @@ enum SampleHome {
                     : [pull("owner/repo#41", t41, author: "riley"), stats],
                   task: 31, deadline: 13 * minute,
                   verdict: long ? "Backfill all 18 partitioned tables now, or only the 4 written this month and leave the rest for tonight?"
-                    : "Backfill all 18 tables, or only the 4 written this month?",
+                    : "Backfill **all 18 tables**, or only the `4` written this month?",
                   facts: long ? [("clock", "about 20 min for all 18", "neutral", false), ("database", "writes to staging only", "neutral", false), ("undo-2", "reversible", "neutral", false)] : [],
                   options: (long ? ["Only the 4 tables written this month", "All 18 tables now, about 20 minutes", "The 4 now and the other 14 tonight"]
                     : ["Only the 4 recent tables", "All 18 tables, about 20 minutes"]).enumerated().map { option("choice.\($0.offset)", $0.element, "Sent: \($0.element)") },
@@ -189,7 +189,7 @@ enum SampleHome {
     let rv1 = card("result:rv1", "review", subject: pull(long ? Self.long + "#12350" : "owner/repo#612", long
                      ? "Retry catalog commits on lock contention and move the per-call retry loop into the shared storage client" : "Retry catalog commits on lock contention", author: "riley"),
     links: [jira("STOR-140", "Commits fail under concurrent writers")], wait: long ? 4 * day : 2 * hour,
-    verdict: "3 findings. Suggestion: cap the backoff below the lock timeout.",
+    verdict: "**3 findings.** Suggestion: cap the `backoff` below the **lock timeout.",
     facts: long ? [("circle-x", "1 of 24 checks failing", "risk", false), ("git-pull-request-closed", "changes requested", "warn", false),
                    ("file-diff", "+4,210 −3,980 · 41 files", "neutral", true)] : [("file-diff", "+212 −18", "neutral", true), ("circle-check", "12/12", "ok", false)],
     options: [option("postFindings", "Post as review comments", "Posted")], findings: found, now: now)
