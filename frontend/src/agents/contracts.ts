@@ -424,21 +424,10 @@ function parseAgentTurnSettings(value: unknown, path: string): AgentTurnSettings
 
 export function parseDevelopmentResult(value: unknown, path = 'developmentResult'): DevelopmentResultDto {
   const source = object(value, path);
-  const summary = source.learningSummary == null ? null : object(source.learningSummary, `${path}.learningSummary`);
   return {
     readyForDelivery: flag(source.readyForDelivery, `${path}.readyForDelivery`),
     message: optionalText(source.message, `${path}.message`),
     ...(source.asks === undefined ? {} : { asks: flag(source.asks, `${path}.asks`) }),
-    ...(source.learningSummary === undefined ? {} : { learningSummary: summary === null ? null : {
-      purpose: text(summary.purpose, `${path}.learningSummary.purpose`),
-      commits: list(summary.commits, `${path}.learningSummary.commits`).map((value, index) => {
-        const commit = object(value, `${path}.learningSummary.commits[${index}]`);
-        return { sha: text(commit.sha, 'commit.sha'), title: text(commit.title, 'commit.title'), summary: text(commit.summary, 'commit.summary') };
-      }),
-      combinedResult: optionalText(summary.combinedResult, `${path}.learningSummary.combinedResult`),
-      evidence: text(summary.evidence, `${path}.learningSummary.evidence`),
-      limitations: textList(summary.limitations, `${path}.learningSummary.limitations`),
-    } }),
   };
 }
 

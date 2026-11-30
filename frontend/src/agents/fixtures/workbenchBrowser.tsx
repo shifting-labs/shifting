@@ -25,9 +25,7 @@ import ReviewTaskScreen from '../ReviewTaskScreen';
 import { TaskCard } from '../TaskCard';
 import CherryPickTaskScreen from '../../commits/CherryPickTaskScreen';
 import { ZoomActions } from '../../Zoom';
-import DevelopmentLearningPanel from '../DevelopmentLearningPanel';
-import type { TaskReviewOptions } from '../../pulls/agent-review/TaskReviewSummary';
-import { useLocalReviewThreads } from '../../pulls/local-review/useLocalReviewThreads';
+import type { BriefSubject } from '../../artifacts/contracts';
 import { PullDetailHeader } from '../../pulls/PullsScreen';
 import { reviewDraftFixture, reviewFixture } from '../../pulls/agent-review/fixtures/review';
 import { pr } from '../../pulls/fixtures/pullRequest';
@@ -40,6 +38,9 @@ import type { AgentTaskDto, Bridge, RelatedPullRequestDto } from '../../types';
 import type { CodeHostRef, WorktreeChangesDto, WorktreeChangesRequest } from '../../pulls/code-tests/contracts';
 import { assert, button, changeInput, settle, element, until } from '../../fixtures/harness';
 import '../../css/base.css';
+// The Summary's frame is styled by the review's sheets, which the app loads after the pull request's.
+import '../../css/agent-review.css';
+import '../../css/review-summary.css';
 
 export async function run(keepMounted = false, showChanges = false, zoomChanges = false): Promise<string> {
   const desktop = installDesktopFixture();
@@ -50,12 +51,12 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
     draft: true, ciStatus: null, mergeable: null, mergeableState: null,
   });
   const publishedFiles = [{ filename: 'published.txt', status: 'added', additions: 1, deletions: 0, patch: '@@ -0,0 +1 @@\n+Published implementation' }];
-  const selectedCommits: string[] = [];
-  const refreshed: string[] = [];
+  const briefs: BriefSubject[] = [];
   let linkPullRequest = () => {};
   const bridge = {
     findTaskAgentReview: async () => null,
-    refreshDevelopmentSummary: async (taskId: string) => { refreshed.push(taskId); },
+    getBrief: async (_workspaceId, subject) => { briefs.push(subject); return { artifactId: null, writingSince: null, failure: null, pages: [] }; },
+    getBriefRules: async () => ({ everywhere: '', repository: '' }),
     listLocalReviewComments: async () => [],
     getAgentTask: async () => task,
     readWorktreeChanges: async (host, request) => {
@@ -77,29 +78,19 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
       pullRequest: { number: 48210, title: 'Cover dynamic filter pruning when the probe side is empty in connector tests', state: 'open', draft: false, checks: null, body: null },
       task: null }],
     fetchPullRequestDetailByRef: async () => { throw new Error('Details unavailable'); },
-  } satisfies Pick<Bridge, 'findTaskAgentReview' | 'refreshDevelopmentSummary' | 'listLocalReviewComments' | 'getAgentTask' | 'readWorktreeChanges'
+  } satisfies Pick<Bridge, 'findTaskAgentReview' | 'getBrief' | 'getBriefRules' | 'listLocalReviewComments' | 'getAgentTask' | 'readWorktreeChanges'
     | 'listCodeFiles' | 'readCodeFile' | 'listCodeRuns' | 'getRelatedPullRequests' | 'fetchPullRequestDetailByRef'>;
   const originalBridge = window.bridge;
   Object.assign(window, { bridge });
   const { host, root, dispose } = createFixtureRoot();
   host.style.cssText = 'width:1400px;height:850px';
-  // The Summary's own reviewer arrives with the options the side panel passes for an interactive task.
-  const Summary = ({ review }: { review: TaskReviewOptions }) => {
-    const localReview = useLocalReviewThreads(null);
-    return <DevelopmentLearningPanel task={task} repository="owner/repo" refreshKey={0} refining={false} disabledReason={null}
-      localReview={localReview} bridge={window.bridge} review={review} />;
-  };
   const Harness = () => {
     const [tab, setTab] = useState<'pr' | 'files' | 'changes' | 'review' | 'code' | 'agents' | 'discussions'>('pr');
     const [linked, setLinked] = useState(false);
     linkPullRequest = () => setLinked(true);
     return <AgentTaskBody {...TASK_BODY_NOOPS} models={[]} state={{ ...initialAgentTaskState(), task, connection: 'open' }}
       panelOpen panelTab={tab} onSelectPanelTab={setTab} repository="owner/repo" pullRequests={linked ? [publishedPr] : []}
-      pullRequestChanges={{ files: publishedFiles, commits: [], loading: false, error: null,
-        selectCommit: sha => selectedCommits.push(sha) }}
-      learning={(onSelectCommit, review) => <><textarea aria-label="Summary draft" defaultValue="Keep this explanation" />
-        <button type="button" onClick={() => onSelectCommit('published-sha')}>View published commit</button>
-        {review !== undefined && <Summary review={review} />}</>} />;
+      pullRequestChanges={{ files: publishedFiles, commits: [], loading: false, error: null, selectCommit: () => {} }} />;
   };
   const click = (label: string): void => {
     const button = [...host.querySelectorAll<HTMLButtonElement>('button')].find(item => (item.textContent?.trim() === label || item.getAttribute('aria-label') === label) && !item.closest('[hidden]'));
@@ -115,10 +106,14 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
     assert(host.querySelector('[role="tab"][aria-label="Changes"]')?.getAttribute('aria-selected') === 'true', 'Changes is a direct view switch');
     click('Summary'); await settle();
     assert(host.textContent?.includes('Review changes') === true, 'Local tasks must offer a separate reviewer before creating a PR');
-    assert(host.textContent?.includes('No summary yet.') === true && refreshed.length === 0, 'A summary is never written until asked for');
-    click('Refresh change intention and commit summaries'); await settle();
-    assert(refreshed.join() === task.id, 'Refresh asks once for this task\'s summary');
-    const summary = host.querySelector('.agr-development-learning');
+    await until(() => briefs.length > 0, 'The Summary reads the brief of the task\'s work');
+    assert(briefs.every(subject => subject.taskId === task.id && subject.pull === undefined) && button('Write brief', host) !== null && host.querySelector('.sm-brief') === null,
+      'A task without a pull request is briefed as itself, and nothing is written until asked for');
+    const summary = host.querySelector('.agt-panel .pull-detail__review');
+    const frame = summary?.getBoundingClientRect();
+    const panel = host.querySelector('.agt-panel')?.getBoundingClientRect();
+    assert(summary !== null && frame !== undefined && panel !== undefined && frame.height > 400 && frame.width >= panel.width - 2
+      && getComputedStyle(summary).overflowY === 'hidden', 'The Summary fills the panel and does not scroll, so the brief\'s page can sit in it');
     click('Changes'); await settle();
     const picker = element<HTMLSelectElement>('[aria-label="Change scope or commit"]', host, 'Local Changes must load without PR details');
     assert(host.querySelector('[aria-label="Changes source"]') === null && picker.closest('.tb-subrow') !== null,
@@ -151,7 +146,8 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
     assert(host.querySelector('.ct-ide-surface') === editor && desktop.opens === 1, 'Switching destinations must retain the editor and unsaved draft');
     assert(desktop.opens === 1, 'Switching destinations must not reopen the native editor');
     click('Summary'); await settle();
-    assert(host.querySelector('.agr-development-learning') === summary && summary !== null && getComputedStyle(summary).display !== 'none', 'Summary must remain mounted and become visible again');
+    assert(host.querySelector('.agt-panel .pull-detail__review') === summary && summary !== null && getComputedStyle(summary).display !== 'none',
+      'Summary must remain mounted and become visible again');
     assert(host.querySelector('.ct-ide-surface')?.closest('[hidden]') !== null, 'Returning to Summary must hide the retained editor');
     click('Changes'); await settle();
     assert(host.querySelector<HTMLSelectElement>('[aria-label="Change scope or commit"]')?.value === 'commit:commit123', 'Returning to Changes must retain the selected commit');
@@ -177,9 +173,8 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
       'A PR arriving while local Changes is open must immediately show only the published diff');
       assert(host.querySelector('[aria-label="Changes source"]') === null, 'Published Changes must not offer a source selector');
       click('Summary'); await settle();
-      click('View published commit'); await settle();
-      assert(selectedCommits.join() === 'published-sha' && host.querySelector('.agt-panel .pull-diff-file')?.textContent?.includes('Published implementation'),
-        'Summary commit links must select the published commit without reopening local Changes');
+      await until(() => briefs.at(-1)?.pull?.number === 7, 'A task with a pull request asks for that pull request\'s brief');
+      assert(briefs.at(-1)?.taskId === task.id && briefs.at(-1)?.pull?.repo === 'owner/repo', 'The brief is still named by the task, so one written before the pull request is found');
       click('Tears of time'); await settle();
       assert(host.querySelector('.ct-ide-surface') === editor && desktop.opens === 1,
         'Linking a PR and navigating its changes must preserve the task working-copy draft');
@@ -194,7 +189,7 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
             onReviewSubmitted={() => {}} pendingComments={[]}
             zoom={{ full: true, toggle: () => {}, close: () => {} }} />
           <div className="pull-detail__body pull-detail__changes"><WorktreeChanges host={{ kind: 'task', taskId: task.id, workspaceId: task.workspaceId }}
-            toolbarTarget={toolbar} defaultTreeOpen selection={{ commitSha: 'commit123', token: 1 }} /></div>
+            toolbarTarget={toolbar} defaultTreeOpen /></div>
         </section>;
       };
       flushSync(() => root.render(<ZoomPreview />)); await settle();

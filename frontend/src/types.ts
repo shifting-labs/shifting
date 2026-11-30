@@ -27,7 +27,7 @@ import type { JiraBridge, JiraSourceRequest, JiraTaskSource } from './jira/contr
 import type { TeamActivityQuery, TeamActivitySnapshot, TeamCircleInput, TeamCreateInput, TeamDirectory, TeamMemberInput } from './teams/types';
 import { AgentEventEnvelope } from './agents/events';
 import type { AskCommentDiscussionRequest, AskDiscussionRequest, DiscussionQuery, DraftDiscussionReplyRequest, OpenDiscussionRequest, ResolveDiscussionRequest, RetryDiscussionRequest, TaskDiscussionDto } from './agents/discussions/contracts';
-import type { CreateDevelopmentLearningCommentRequest, CreateLocalReviewRequest, LocalReviewQuery, ReplyLocalReviewRequest, ResolveLocalReviewRequest, RetryLocalReviewRequest } from './pulls/local-review/contracts';
+import type { CreateLocalReviewRequest, LocalReviewQuery, ReplyLocalReviewRequest, ResolveLocalReviewRequest, RetryLocalReviewRequest } from './pulls/local-review/contracts';
 import type { LocalReviewThreadDto } from './pulls/local-review/types';
 import type {
   ContextBuildViewDto,
@@ -935,18 +935,9 @@ export type AgentTurnSettingsDto = AgentTaskDefaultsDto & {
   attachments: AgentAttachmentReferenceDto[];
 };
 
-export type DevelopmentLearningSummaryDto = {
-  purpose: string;
-  commits: { sha: string; title: string; summary: string }[];
-  combinedResult: string | null;
-  evidence: string;
-  limitations: string[];
-};
-
 export type DevelopmentResultDto = {
   readyForDelivery: boolean;
   message: string | null;
-  learningSummary?: DevelopmentLearningSummaryDto | null;
   /** Whether the turn waits on the user's answer; holding delivery alone asks nothing. */
   asks?: boolean;
 };
@@ -2735,10 +2726,6 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   askTaskDiscussionComment: (request: AskCommentDiscussionRequest) => Promise<TaskDiscussionDto>;
   draftTaskDiscussionReply: (request: DraftDiscussionReplyRequest) => Promise<string>;
   listLocalReviewComments: (query: LocalReviewQuery) => Promise<LocalReviewThreadDto[]>;
-  getDevelopmentLearning: (taskId: string, workspaceId: string) => Promise<AgentTurnDto | null>;
-  /** Starts the agent turn that rewrites the task's summary; it resolves once the turn has started. */
-  refreshDevelopmentSummary: (taskId: string, workspaceId: string) => Promise<void>;
-  createDevelopmentLearningComment: (request: CreateDevelopmentLearningCommentRequest) => Promise<LocalReviewThreadDto>;
   createLocalReviewComment: (request: CreateLocalReviewRequest) => Promise<LocalReviewThreadDto>;
   replyLocalReviewComment: (request: ReplyLocalReviewRequest) => Promise<LocalReviewThreadDto>;
   resolveLocalReviewComment: (request: ResolveLocalReviewRequest) => Promise<LocalReviewThreadDto>;

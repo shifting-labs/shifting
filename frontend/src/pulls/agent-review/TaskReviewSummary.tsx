@@ -20,7 +20,9 @@ import type { AgentTaskDto, PullRequestViewer } from '../../types';
 import { workspaceReviewTaskRoute } from '../../workspaces/model';
 import { errorMessage } from '../../errorMessage';
 import type { WorktreeChangesDto } from '../code-tests/contracts';
-import AgentReviewTab, { ReviewStartFrame, type ReviewNavigationTarget, type SummaryBrief } from './AgentReviewTab';
+import type { LocalReviewThreads } from '../local-review/types';
+import PullBrief from '../PullBrief';
+import AgentReviewTab, { LocalComments, ReviewStartFrame, type ReviewNavigationTarget, type SummaryBrief } from './AgentReviewTab';
 import { Tile } from './parts';
 import type { AgentReviewDto } from './contracts';
 import { mergeReviewFindings } from './model';
@@ -95,51 +97,42 @@ export function useTaskReview(task: AgentTaskDto, options: TaskReviewOptions | u
   };
 }
 
-/** The task's reviewer on its Summary: the offer to start one, then the same review panel the reviewer's own page shows. */
-export function TaskReviewSection({ options, state }: { options: TaskReviewOptions; state: TaskReview }) {
-  const { review, source, loading, error, starting, unavailable } = state;
-  const openWorkspace = () => { if (review !== null) window.location.hash = workspaceReviewTaskRoute(options.workspaceId, review.id); };
-  return <section className="agr-task-review" aria-label="Review of development changes">
-    {error !== null && <div className="agr-error" role="alert">{error}
-      <button type="button" className="agr-action" onClick={state.retry}>Retry</button>
-    </div>}
-    {loading && review === null && <p className="agr-card__empty" role="status">Loading reviewer…</p>}
-    {!loading && review === null && <div className="sm-rows"><div className="sm-row">
-      <Tile tone="neutral"><Search size={12} strokeWidth={1.5} aria-hidden="true" /></Tile>
-      <span>Review</span>
-      {unavailable !== null ? <span className="sm-muted sm-small sm-ell">{unavailable}</span>
-        : source !== null && <span className="sm-muted sm-small sm-ell" title="Includes committed, staged, unstaged, and new files in this working copy.">
-          {source.baseLabel} → {shortSha(source.headSha)}
-        </span>}
-      <span className="sm-gap" />
-      <button type="button" className="sm-btn" disabled={starting || unavailable !== null || error !== null}
-        title={unavailable ?? 'A reviewer inspects all changes in this task’s working copy'} onClick={() => { void state.start(); }}>
-        {starting ? 'Starting reviewer…' : 'Review changes'}
-      </button>
-    </div></div>}
-    {review !== null && <AgentReviewTab timeline workspaceId={options.workspaceId} viewer={null} review={review} onReviewChange={state.changeReview}
-      ownStream={options.active ?? true} focusFindingId={options.focusFindingId ?? null} focusReviewCard={options.focusReviewCard} headSha={source?.headSha}
-      onNavigateToChanges={options.onNavigateToChanges} onOpenWorkspace={openWorkspace} />}
-  </section>;
-}
-
 /**
- * The task's reviewer as its pull request's Summary: the offer to start one, then the review column beside the brief.
- * The developer's own account of the change stays on the task.
+ * A development task's Summary: the brief of its work, and beside it the task's own reviewer. The brief is the task's until the task
+ * opens a pull request, and that pull request's from then on.
  */
-export function TaskReviewColumn({ task, options, viewer, brief, pending }: {
-  task: AgentTaskDto; options: TaskReviewOptions; viewer: PullRequestViewer | null;
-  brief: SummaryBrief | undefined; pending?: { count: number; cards: ReactNode };
+export function TaskSummary({ task, options, repo, pull, pending, localReview }: {
+  task: AgentTaskDto; options: TaskReviewOptions; repo: string;
+  /** The task's pull request and its head, once it has one. */
+  pull: { number: number; headSha: string | null } | null;
+  pending?: { count: number; cards: ReactNode }; localReview?: LocalReviewThreads;
 }) {
   const state = useTaskReview(task, options);
+  return <PullBrief workspaceId={options.workspaceId} repo={repo} number={pull?.number} taskId={task.id} headSha={pull?.headSha ?? state.source?.headSha ?? null}
+    active={options.active ?? true}>
+    {brief => <TaskReviewColumn task={task} options={options} state={state} viewer={null} brief={brief} pending={pending} localReview={localReview} />}
+  </PullBrief>;
+}
+
+/** The task's reviewer in a Summary, the task's or its pull request's: the offer to start one, then the review column beside the brief. */
+export function TaskReviewColumn({ task, options, viewer, brief, pending, state: shared, localReview }: {
+  task: AgentTaskDto; options: TaskReviewOptions; viewer: PullRequestViewer | null;
+  brief: SummaryBrief | undefined; pending?: { count: number; cards: ReactNode };
+  /** The reviewer as the host already reads it; without one the column reads it itself. */
+  state?: TaskReview;
+  /** The task's private comments, listed under the review. */
+  localReview?: LocalReviewThreads;
+}) {
+  const own = useTaskReview(task, shared === undefined ? options : undefined);
+  const state = shared ?? own;
   const { review, source, loading, error, starting, unavailable } = state;
   if (review !== null) {
     return <AgentReviewTab workspaceId={options.workspaceId} viewer={viewer} review={review} onReviewChange={state.changeReview} brief={brief} pending={pending}
       ownStream={options.active ?? true} focusFindingId={options.focusFindingId ?? null} focusReviewCard={options.focusReviewCard} headSha={source?.headSha}
-      onNavigateToChanges={options.onNavigateToChanges}
+      localReview={localReview} onNavigateToChanges={options.onNavigateToChanges}
       onOpenWorkspace={() => { window.location.hash = workspaceReviewTaskRoute(options.workspaceId, review.id); }} />;
   }
-  return <ReviewStartFrame brief={brief}>
+  return <ReviewStartFrame brief={brief} after={<LocalComments localReview={localReview} />}>
     <div className="sm-row is-start">
       <Tile tone="neutral" size="lg"><Search size={15} strokeWidth={1.5} aria-hidden="true" /></Tile>
       <div className="sm-start__txt">

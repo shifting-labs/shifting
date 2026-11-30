@@ -1257,7 +1257,7 @@ function PullsContent({
                 {brief => {
                   const pending = { count: pendingManualComments(draft?.items ?? []).length, cards: <PendingReviewCards items={draft?.items ?? []} repository={detail.repo}
                     number={detailTab === 'review' ? detail.number : undefined} viewer={viewer} onChange={setPendingReviewComments} /> };
-                  // A pull request an agent developed is reviewed by that task's own reviewer; the developer's account of the change stays on the task.
+                  // A pull request an agent developed is reviewed by that task's own reviewer.
                   return codeTask !== null && (review === null || review.sourceTaskId === codeTask.id)
                     ? <TaskReviewColumn task={codeTask} viewer={viewer} brief={brief} pending={pending}
                       options={{ workspaceId: codeTask.workspaceId, active: detailTab === 'review', onReviewChange: updateReview,

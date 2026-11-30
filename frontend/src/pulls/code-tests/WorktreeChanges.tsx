@@ -21,12 +21,11 @@ import { findingInResults } from '../agent-review/model';
 import { codeHostKey, type CodeHostRef, type WorktreeChangesDto, type WorktreeChangesRequest } from './contracts';
 import '../../css/workbench-changes.css';
 
-export default function WorktreeChanges({ host, active = true, selection, reviewNavigation, review, onReviewChange, onOpenInReview, toolbarTarget, defaultTreeOpen = false }: {
+export default function WorktreeChanges({ host, active = true, reviewNavigation, review, onReviewChange, onOpenInReview, toolbarTarget, defaultTreeOpen = false }: {
   host: CodeHostRef;
   active?: boolean;
   toolbarTarget?: HTMLElement | null;
   defaultTreeOpen?: boolean;
-  selection?: { commitSha: string; token: number } | null;
   reviewNavigation?: ReviewNavigationTarget | null;
   review?: AgentReviewDto | null;
   onReviewChange?: (review: AgentReviewDto) => void;
@@ -41,8 +40,6 @@ export default function WorktreeChanges({ host, active = true, selection, review
   currentHost.current = host;
   const currentRequest = useRef(request);
   currentRequest.current = request;
-  const selectedSha = selection?.commitSha;
-  const selectionToken = selection?.token;
   const finding = review?.findings.find(item => item.id === reviewNavigation?.findingId && findingInResults(review, item));
   const findingRun = finding === undefined ? undefined : review?.runs.filter(run => run.headSha === finding.validatedHeadSha
     && (run.id === finding.runId || run.steps.some(step => step.validation?.candidates.some(candidate => candidate.outcome === 'SUPPORTED'
@@ -51,9 +48,6 @@ export default function WorktreeChanges({ host, active = true, selection, review
   const reviewedHead = findingRun?.headSha;
   const reviewedBase = findingRun?.mergeBaseSha;
   const navigationToken = reviewNavigation?.token;
-  useEffect(() => {
-    if (selectedSha) setRequest({ scope: 'COMMIT', commit: selectedSha });
-  }, [selectedSha, selectionToken]);
   useEffect(() => {
     if (reviewedHead && reviewedBase) setRequest({ scope: 'COMMITTED', head: reviewedHead, base: reviewedBase });
   }, [reviewedHead, reviewedBase, navigationToken]);

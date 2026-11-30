@@ -73,7 +73,7 @@ import {
   parseUsageAccounts,
 } from './agents/contracts';
 import { parseDiscussionReplyDraft, parseTaskDiscussion, parseTaskDiscussions, type AskCommentDiscussionRequest, type AskDiscussionRequest, type DiscussionQuery, type DraftDiscussionReplyRequest, type OpenDiscussionRequest, type ResolveDiscussionRequest, type RetryDiscussionRequest } from './agents/discussions/contracts';
-import { parseLocalReviewThread, parseLocalReviewThreads, type CreateDevelopmentLearningCommentRequest, type CreateLocalReviewRequest, type LocalReviewQuery, type ReplyLocalReviewRequest, type ResolveLocalReviewRequest, type RetryLocalReviewRequest } from './pulls/local-review/contracts';
+import { parseLocalReviewThread, parseLocalReviewThreads, type CreateLocalReviewRequest, type LocalReviewQuery, type ReplyLocalReviewRequest, type ResolveLocalReviewRequest, type RetryLocalReviewRequest } from './pulls/local-review/contracts';
 import { parseAgentEventSequence, parseAgentHistoryPage, parseAgentPendingApprovals } from './agents/events';
 import {
   parseContextBuildView,
@@ -916,20 +916,6 @@ function registerIpc(): void {
   });
   const localReviewUrl = (taskId: string, workspaceId: string, suffix = ''): string =>
     taskUrl(taskId, `/local-review-comments${suffix}`, { workspaceId });
-  const learningUrl = (taskId: string, workspaceId: string, suffix = ''): string =>
-    taskUrl(taskId, `/learning${suffix}`, { workspaceId });
-  ipcMain.handle('agent:learning:get', async (_event, taskId: string, workspaceId: string) => {
-    const turn = await backendJson(learningUrl(taskId, workspaceId));
-    return turn === null ? null : parseAgentTurn(turn);
-  });
-  ipcMain.handle('agent:learning:refresh', async (_event, taskId: string, workspaceId: string) => {
-    await backendJson(learningUrl(taskId, workspaceId, '/refresh'), { method: 'POST' });
-  });
-  ipcMain.handle('agent:learning:comment', async (_event, request: CreateDevelopmentLearningCommentRequest) => {
-    const { taskId, workspaceId, idempotencyKey, ...body } = request;
-    return parseLocalReviewThread(await backendJson(learningUrl(taskId, workspaceId, '/comments'),
-      jsonInit('POST', body, { 'Idempotency-Key': idempotencyKey })));
-  });
   const discussionUrl = (taskId: string, workspaceId: string, suffix = ''): string =>
     taskUrl(taskId, `/discussions${suffix}`, { workspaceId });
   ipcMain.handle('agent:discussions:list', async (_event, query: DiscussionQuery) =>

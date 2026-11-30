@@ -84,7 +84,7 @@ type PendingAction = 'resume' | 'update' | 'refresh' | 'other';
 // The More menu offers the newest commits to review alone; an older one is reached from Changes.
 const MENU_COMMITS = 8;
 
-/** The pull request's brief, as the review column needs it. */
+/** The work's brief, as the review column needs it. */
 export type SummaryBrief = {
   /** The row that offers to write the brief until there is a pane for it; `start` asks for the taller row the two starts share. */
   row: (start: boolean) => ReactNode;
@@ -104,7 +104,6 @@ export default function AgentReviewTab({
   onNavigateToChanges,
   focusFindingId, focusReviewCard, onOpenReview,
   mode = 'cards',
-  timeline = false,
   ownStream = true,
   onOpenWorkspace,
   onRepositoryWatched,
@@ -131,9 +130,7 @@ export default function AgentReviewTab({
   conversationPanel?: ReviewConversationPanel;
   composerContext?: ReactNode;
   mode?: 'cards' | 'conversation';
-  /** Cards on a development task's Summary, below the developer's own What changed: the page scrolls, not the review. */
-  timeline?: boolean;
-  /** The pull request's brief, where the Summary has one. */
+  /** The work's brief, where the Summary has one. */
   brief?: SummaryBrief;
   /** The user's own comments waiting in their draft review on GitHub, folded to one row above the findings. */
   pending?: { count: number; cards: ReactNode };
@@ -194,10 +191,10 @@ export default function AgentReviewTab({
   const [commitsWanted, setCommitsWanted] = useState(false);
   const [askText, setAskText] = useState('');
   useEffect(() => {
-    if (mode === 'cards' && !timeline && focusReviewCard?.target.kind === 'card') setReportRunId(focusReviewCard.target.runId);
+    if (mode === 'cards' && focusReviewCard?.target.kind === 'card') setReportRunId(focusReviewCard.target.runId);
     if (focusReviewCard?.target.kind === 'card') setPanel(focusReviewCard.target.cardId.endsWith(':details') ? 'activity' : 'ask');
     if (focusReviewCard?.target.kind === 'finding') { setRound('all'); setSeverity(null); }
-  }, [focusReviewCard, mode, timeline]);
+  }, [focusReviewCard, mode]);
   useReviewCardFocus(cardsRef, focusReviewCard, mode === 'cards' && review !== null
     && (focusReviewCard?.target.kind !== 'finding' || round === 'all'));
   const running = review !== null && reviewRunning(review);
@@ -229,7 +226,7 @@ export default function AgentReviewTab({
 
   const now = useNow(running);
   // History is read only while Activity is open; a development task's Summary says whether it is shown.
-  const activity = useReviewActivity(review, run, mode === 'cards' && panel === 'activity', running && (!timeline || ownStream));
+  const activity = useReviewActivity(review, run, mode === 'cards' && panel === 'activity', running);
 
   // The catalog names the model each turn ran with; the transcript shows a name, never a raw slug.
   const laneId = review?.task.laneId ?? null;
@@ -940,9 +937,9 @@ export default function AgentReviewTab({
         <StateTile state={headState} />
         <SeverityCounts counts={counts} selected={severity} onSelect={next => { setSeverity(next); brief.onUnfold(); }} />
       </aside>}
-      <div className={`agr-pane sm-review sm-col${brief?.beside === true ? ' is-beside' : ''}${timeline ? ' is-timeline' : ''}`} hidden={brief?.folded === true}>
+      <div className={`agr-pane sm-review sm-col${brief?.beside === true ? ' is-beside' : ''}`} hidden={brief?.folded === true}>
         {head}
-        <ReviewCommentIndex className="agr-summary sm-cards" ref={cardsRef} enabled={!timeline}>
+        <ReviewCommentIndex className="agr-summary sm-cards" ref={cardsRef}>
           <div className="sm-inner" onClickCapture={followLink}>
             {run !== null && reportRunId !== null && run.id !== currentRun?.id && notice('neutral', Clock, `Earlier review · head ${shortSha(run.headSha)}`,
               <button type="button" className="sm-btn" onClick={() => setReportRunId(null)}>Show latest review</button>)}
@@ -1087,7 +1084,7 @@ function scrollToFinding(findingId: string) {
   element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
-function LocalComments({ localReview }: { localReview: LocalReviewThreads | undefined }) {
+export function LocalComments({ localReview }: { localReview: LocalReviewThreads | undefined }) {
   if (localReview === undefined || localReview.threads.length === 0) return null;
   return <section className="agr-local-comments" aria-label="Local review comments">
     <div className="sm-group"><span className="sm-label">Local review comments</span><span className="sm-dim sm-small">{localReview.threads.length} private</span></div>

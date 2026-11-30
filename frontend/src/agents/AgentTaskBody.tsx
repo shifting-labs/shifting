@@ -22,7 +22,6 @@ import { useNoticeSource } from '../notices/useNoticeSource';
 import type { CommitRange, DiffAgentComment } from '../pulls/PullChanges';
 import { PullRequestChip } from '../pulls/PullRequestChip';
 import { PendingReviewComments } from '../pulls/ReviewDrafts';
-import type { TaskReviewOptions } from '../pulls/agent-review/TaskReviewSummary';
 import type { LocalReviewThreads } from '../pulls/local-review/types';
 import { isDeepSeekKeyLane, providerAvailable } from '../settings/model';
 import type { AgentPendingApprovalDto, AgentProviderStatus, DevelopmentAutomationDto, InlineReviewCommentDto, ModelOptionDto, PullRequestDto } from '../types';
@@ -208,7 +207,7 @@ export function AgentTaskBody({
   headerAction,
   attentionStatus,
   submissionBlocked = false,
-  onAskAgent, onAskAgentDisabled, onFixComment, localReview, learning, reviewFocus, onOpenReview,
+  onAskAgent, onAskAgentDisabled, onFixComment, localReview, reviewFocus, onOpenReview,
 }: {
   state: AgentTaskState;
   /** The task's accepted automation, null while it loads; absent for a task without automation. */
@@ -227,8 +226,6 @@ export function AgentTaskBody({
   discussionFocus?: { id: string } | null;
   onJumpToPassage?: (target: { turnId: string; discussionId?: string }) => void;
   onHoverDiscussion?: (discussionId: string | null) => void;
-  /** Renders the Summary; a development task's reviewer comes with it, so it can sit in the Summary's own strip and timeline. */
-  learning?: React.ReactNode | ((onSelectCommit: (sha: string) => void, review?: TaskReviewOptions) => React.ReactNode);
   reviewFocus?: ReviewCardFocus | null;
   onOpenReview?: (target: ReviewRequestTarget) => void;
   models: ModelOptionDto[];
@@ -694,7 +691,6 @@ export function AgentTaskBody({
             pullRequestCommitRange={pullRequestCommitRange}
             pullRequestPendingComments={pullRequestPendingComments}
             localReview={localReview}
-            learning={learning}
             reviewFocus={reviewFocus}
             onAskAgent={state.task?.state === 'OPEN' ? onAskAgent : undefined}
             onAskAgentDisabled={onAskAgentDisabled}

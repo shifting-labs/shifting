@@ -18,12 +18,12 @@ import { recordAttentionAction } from '../../home/useAttentionVisit';
 import type { Bridge } from '../../types';
 import type { DiffAgentComment } from '../PullChanges';
 import { useViewer } from '../PullOverview';
-import type { CreateDevelopmentLearningCommentRequest, LocalReviewQuery } from './contracts';
+import type { LocalReviewQuery } from './contracts';
 import type { LocalReviewThreadDto, LocalReviewThreads } from './types';
 
 export type LocalReviewBridgePort = Pick<Bridge,
   'listLocalReviewComments' | 'createLocalReviewComment' | 'replyLocalReviewComment'
-  | 'resolveLocalReviewComment' | 'retryLocalReviewComment'> & Partial<Pick<Bridge, 'createDevelopmentLearningComment'>>;
+  | 'resolveLocalReviewComment' | 'retryLocalReviewComment'>;
 
 /** The diff, PR timeline and task transcript all read the same durable discussions. */
 export function useLocalReviewThreads(query: LocalReviewQuery | null, options: {
@@ -31,7 +31,6 @@ export function useLocalReviewThreads(query: LocalReviewQuery | null, options: {
 } = {}): LocalReviewThreads & {
   refresh: () => Promise<void>;
   create: (comment: DiffAgentComment, target: { taskId: string; workspaceId: string; repo: string; number: number; expectedTaskVersion: number }) => Promise<void>;
-  createLearning: (request: Omit<CreateDevelopmentLearningCommentRequest, 'id' | 'messageId' | 'idempotencyKey'>) => Promise<void>;
 } {
   const optionsRef = useRef(options);
   optionsRef.current = options;
@@ -88,17 +87,6 @@ export function useLocalReviewThreads(query: LocalReviewQuery | null, options: {
     operations.current.delete(signature);
     void dispatched();
   }, [accept, dispatched, find, latest, live, operation, refresh]);
-  const createLearning = useCallback(async (input: Omit<CreateDevelopmentLearningCommentRequest, 'id' | 'messageId' | 'idempotencyKey'>) => {
-    const createComment = live().createDevelopmentLearningComment;
-    if (createComment === undefined) throw new Error('Learning discussions are unavailable.');
-    const scope = latest.current.key;
-    const { expectedTaskVersion, ...identity } = input;
-    const signature = JSON.stringify(['learning', identity]);
-    const request = operation(signature);
-    accept(await createComment({ ...input, expectedTaskVersion, id: request.threadId, messageId: request.messageId, idempotencyKey: request.key }), scope);
-    operations.current.delete(signature);
-    void dispatched();
-  }, [accept, dispatched, latest, live, operation]);
   const onResolve = useCallback(async (threadId: string, resolved: boolean) => {
     const thread = find(threadId);
     const scope = latest.current.key;
@@ -125,5 +113,5 @@ export function useLocalReviewThreads(query: LocalReviewQuery | null, options: {
     void dispatched();
   }, [accept, dispatched, find, latest, live, refresh]);
   return { threads: items, viewer, onReply, onResolve, onRetry,
-    disabledReason: options.disabledReason, learningDisabledReason: options.learningDisabledReason, refresh, create, createLearning };
+    disabledReason: options.disabledReason, learningDisabledReason: options.learningDisabledReason, refresh, create };
 }

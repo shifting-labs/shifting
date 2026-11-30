@@ -15,24 +15,22 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import { privateThreadSource } from '../pulls/PrivateThread';
-import { PendingReviewCards, pullReviewThreads, type CommitRange, type DiffAgentComment } from '../pulls/PullChanges';
+import PullBrief from '../pulls/PullBrief';
+import { PendingReviewCards, pendingManualComments, pullReviewThreads, type CommitRange, type DiffAgentComment } from '../pulls/PullChanges';
 import { SubmitReviewButton } from '../pulls/PullsScreen';
 import type { PendingReviewCommentChange } from '../pulls/ReviewDrafts';
 import { ChevronLeft, GitPullRequest, Maximize2, RefreshCw } from 'lucide-react';
 import { zoomReference } from '../githubReference';
 import { TaskPanelBar, VIEW_ICONS, type PanelExtra, type PanelView, type Reviewer } from './TaskTopBar';
 import { RelatedPrList, RelatedPrSwitcher, RelatedPrView, sameRelated, useRelatedPullRequests, type RelatedKey } from './RelatedPullRequests';
-import ReviewCommentIndex from '../pulls/ReviewCommentIndex';
-import AgentReviewTab, { type ReviewNavigationTarget } from '../pulls/agent-review/AgentReviewTab';
-import { FindingsHead, shownRound } from '../pulls/agent-review/SummaryTimeline';
-import type { TaskReviewOptions } from '../pulls/agent-review/TaskReviewSummary';
+import AgentReviewTab, { LocalComments, ReviewStartFrame, type ReviewNavigationTarget } from '../pulls/agent-review/AgentReviewTab';
+import { TaskSummary, type TaskReviewOptions } from '../pulls/agent-review/TaskReviewSummary';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
 import { mergeReviewFindings, openFindings, reviewStatus, reviewWithDraft } from '../pulls/agent-review/model';
 import { useReviewDraft } from '../pulls/usePendingReviewComments';
 import CodeTestsTab from '../pulls/code-tests/CodeTestsTab';
 import WorktreeChanges from '../pulls/code-tests/WorktreeChanges';
 import type { CodeHostRef } from '../pulls/code-tests/contracts';
-import LocalReviewThreadCard from '../pulls/local-review/LocalReviewThreadCard';
 import type { LocalReviewThreadDto, LocalReviewThreads } from '../pulls/local-review/types';
 import { useLocalReviewThreads } from '../pulls/local-review/useLocalReviewThreads';
 import { canSubmitReview } from '../pulls/model';
@@ -52,21 +50,6 @@ import { agentDisplayName, type AgentNode, type TranscriptTurn } from './transcr
 export type PanelTab = 'pr' | 'files' | 'changes' | 'review' | 'code' | 'agents' | 'discussions';
 /** Panel tabs that exist only once the conversation opens them, and close on their own ×. */
 export type UtilityTab = Extract<PanelTab, 'agents' | 'discussions'>;
-
-/** The task's private review comments as the Summary's Findings, one round per pull request head they were written against. */
-function LocalFindings({ local }: { local: LocalReviewThreads }): React.JSX.Element {
-  const [round, setRound] = useState('last');
-  const rounds = [...new Set(local.threads.map(thread => thread.headSha).filter((sha): sha is string => sha !== null))].map(headSha => ({ id: headSha, headSha }));
-  const shown = shownRound(rounds, round);
-  const inRound = (thread: LocalReviewThreadDto) => shown === null || thread.headSha === shown.id;
-  const open = local.threads.filter(thread => !thread.resolved).length;
-  return <section className="agr-local-comments" aria-label="Findings">
-    <FindingsHead title="Findings" rounds={rounds} round={round} onRound={setRound} overall={`${open} open · ${local.threads.length - open} resolved`}
-      count={item => local.threads.filter(thread => item === null || thread.headSha === item.id).length} />
-    {shown !== null && !local.threads.some(inRound) && <p className="agr-card__empty">No findings in this round.</p>}
-    {local.threads.map(thread => <div key={thread.id} hidden={!inRound(thread)}><LocalReviewThreadCard thread={thread} {...local} /></div>)}
-  </section>;
-}
 
 /**
  * The design keeps the panel tabs pinned while only the selected panel body scrolls.
@@ -119,7 +102,7 @@ export default function TaskSidePanel({
   pullRequestDetail, pullRequestChanges, pullRequestCommitRange, pullRequestPendingComments,
   onPullRequestCommitRangeChange, onPullRequestPendingCommentsChange, workspaceId, branch, repository,
   activityChoice, onOpenAgent, onCloseAgent, onToggleActivity, onDecide, onSelectTab, onOpenPullRequest,
-  onAskAgent, onAskAgentDisabled, onFixComment, localReview, learning, reviewFocus, onCodeUnsavedChange,
+  onAskAgent, onAskAgentDisabled, onFixComment, localReview, reviewFocus, onCodeUnsavedChange,
   width, showAgents, utilityTabs, onCloseUtility, onHidePanel, logChoice = null, onToggleLog = () => {}, historyUnloaded = false, onLoadEarlier = () => {}, historyLoading = false,
 }: {
   agents: AgentNode[];
@@ -169,8 +152,6 @@ export default function TaskSidePanel({
   discussionTurns?: { turnId: string; ordinal: number; synopsis: string }[];
   /** The discussion a transcript footer asked to see, which opens its card. */
   discussionFocus?: { id: string } | null;
-  /** Renders the Summary; a development task's reviewer comes with it, so it can sit in the Summary's own strip and timeline. */
-  learning?: React.ReactNode | ((onSelectCommit: (sha: string) => void, review?: TaskReviewOptions) => React.ReactNode);
   reviewFocus?: ReviewCardFocus | null;
   /** Unsaved Tears of time files and text drafts, so the screen can identify what would be dropped. */
   onCodeUnsavedChange?: (changes: IdeUnsavedChanges) => void;
@@ -206,20 +187,7 @@ export default function TaskSidePanel({
   const [reviewNavigation, setReviewNavigation] = useState<ReviewNavigationTarget | null>(null);
   const [focusFindingId, setFocusFindingId] = useState<string | null>(null);
   const [changesToolbar, setChangesToolbar] = useState<HTMLElement | null>(null);
-  const [commitSelection, setCommitSelection] = useState<{ commitSha: string; token: number } | null>(null);
-  const selectCommit = (commitSha: string): void => {
-    setReviewNavigation(null);
-    if (pullRequest !== null) {
-      setCommitSelection(null);
-      pullRequestChanges.selectCommit(commitSha);
-      onSelectTab('files');
-      return;
-    }
-    setCommitSelection(current => ({ commitSha, token: (current?.token ?? 0) + 1 }));
-    onSelectTab('changes');
-  };
   const navigateToChanges = (target: ReviewNavigationTarget): void => {
-    setCommitSelection(null);
     setReviewNavigation(target);
     setFocusFindingId(null);
     if (pullRequest !== null) onPullRequestCommitRangeChange(null);
@@ -253,6 +221,15 @@ export default function TaskSidePanel({
     onReply: (id, body) => (localSources.get(id)?.actions ?? prLocalReview).onReply(id, body),
     onResolve: (id, resolved) => (localSources.get(id)?.actions ?? prLocalReview).onResolve(id, resolved),
     onRetry: (id, messageId) => (localSources.get(id)?.actions ?? prLocalReview).onRetry(id, messageId),
+  };
+  // Questions once asked on the agent's own summary cards belong to the task alone; they stay listed with its private comments.
+  const cardQuestions = localReview?.threads.filter(thread => thread.learningAnchor != null) ?? [];
+  const actionsOf = (id: string): LocalReviewThreads => localReview !== undefined && cardQuestions.some(thread => thread.id === id) ? localReview : localThreads;
+  const summaryThreads: LocalReviewThreads = cardQuestions.length === 0 ? localThreads : {
+    ...localThreads, threads: [...cardQuestions, ...localThreads.threads],
+    onReply: (id, body) => actionsOf(id).onReply(id, body),
+    onResolve: (id, resolved) => actionsOf(id).onResolve(id, resolved),
+    onRetry: (id, messageId) => actionsOf(id).onRetry(id, messageId),
   };
   const reviewIdentity = `${workspaceId ?? ''}:${task?.id ?? `${prRepo ?? ''}#${prNumber ?? ''}`}`;
   const loadedReviewIdentity = useRef(reviewIdentity);
@@ -397,23 +374,32 @@ export default function TaskSidePanel({
     workspaceId, active: tab === 'review', onReviewChange: setReview,
     focusFindingId, focusReviewCard: reviewFocus, onNavigateToChanges: navigateToChanges,
   } : undefined;
-  const summaryBody = summaryVisited ? <ReviewCommentIndex className="agr-development-learning" ref={reviewContainer} hidden={tab !== 'review'}>
-    {pullRequest !== null && <PendingReviewCards items={draft?.items ?? []} repository={pullRequest.repo}
-      number={tab === 'review' ? pullRequest.number : undefined} route={workspaceId} onChange={onPullRequestPendingCommentsChange} />}
-    {(typeof learning === 'function' ? learning(selectCommit, taskReview) : learning) ?? <p className="agr-card__empty">No summary yet.</p>}
-    {localThreads.threads.length > 0 && <LocalFindings local={localThreads} />}
-    {taskReview !== undefined ? null
-      : pullRequest !== null && reviewLoading ? <div className="agt-panel__empty" role="status">Loading review cards…</div>
-      : reviewError !== null ? <div className="agt-panel__empty" role="alert">{reviewError}
-        <button type="button" className="agt-action" onClick={() => setReviewReload(value => value + 1)}>Retry</button>
-      </div>
-      : review !== null && <AgentReviewTab detail={detail ?? undefined} workspaceId={workspaceId} viewer={null}
-        review={review} onReviewChange={updateReview} focusFindingId={focusFindingId} ownStream={tab === 'review'}
-        onOpenWorkspace={() => { window.location.hash = workspaceReviewTaskRoute(review.workspaceId, review.id); }}
-        onNavigateToChanges={navigateToChanges} />}
-  </ReviewCommentIndex> : null;
+  const pendingReview = pullRequest === null ? undefined : { count: pendingManualComments(draft?.items ?? []).length, cards: <PendingReviewCards items={draft?.items ?? []}
+    repository={pullRequest.repo} number={tab === 'review' ? pullRequest.number : undefined} route={workspaceId} onChange={onPullRequestPendingCommentsChange} /> };
+  const summaryRepo = pullRequest?.repo ?? repository ?? '';
+  // A development task's work has a brief, which is its pull request's too once it has one; any other task has none.
+  const briefWorkspace = task?.interactive === true ? workspaceId : undefined;
+  // The frame does not scroll: the brief's page is a native view, which cannot sit inside a scroller.
+  const summaryBody = summaryVisited ? <div className="pull-detail__body pull-detail__review" ref={reviewContainer} hidden={tab !== 'review'}>
+    {task !== null && taskReview !== undefined
+      ? <TaskSummary key={task.id} task={task} options={taskReview} repo={summaryRepo}
+        pull={pullRequest === null ? null : { number: pullRequest.number, headSha: detail?.headSha ?? null }} pending={pendingReview} localReview={summaryThreads} />
+      : <PullBrief workspaceId={briefWorkspace} repo={summaryRepo} number={pullRequest?.number} taskId={briefWorkspace === undefined ? undefined : task?.id}
+        headSha={detail?.headSha ?? null} active={tab === 'review'}>
+        {brief => review !== null
+          ? <AgentReviewTab detail={detail ?? undefined} workspaceId={workspaceId} viewer={null} review={review} onReviewChange={updateReview} brief={brief}
+            pending={pendingReview} localReview={summaryThreads} focusFindingId={focusFindingId} ownStream={tab === 'review'}
+            onOpenWorkspace={() => { window.location.hash = workspaceReviewTaskRoute(review.workspaceId, review.id); }} onNavigateToChanges={navigateToChanges} />
+          : <ReviewStartFrame brief={brief} after={<LocalComments localReview={summaryThreads} />}>
+            {pullRequest !== null && reviewLoading ? <div className="sm-row" role="status"><span className="sm-muted">Loading review cards…</span></div>
+              : reviewError !== null ? <div className="sm-row" role="alert"><span className="sm-ell">{reviewError}</span><span className="sm-gap" />
+                <button type="button" className="sm-btn" onClick={() => setReviewReload(value => value + 1)}>Retry</button></div>
+              : <div className="sm-row"><span className="sm-muted">No review yet.</span></div>}
+          </ReviewStartFrame>}
+      </PullBrief>}
+  </div> : null;
   const changesBody = pullRequest === null && changesVisited ? <div className="pull-detail__changes" hidden={tab !== 'changes'}>
-    {changesHost !== null ? <WorktreeChanges key={changesHost.kind === 'review' ? changesHost.reviewId : changesHost.taskId} selection={commitSelection}
+    {changesHost !== null ? <WorktreeChanges key={changesHost.kind === 'review' ? changesHost.reviewId : changesHost.taskId}
         reviewNavigation={reviewNavigation} review={review} onReviewChange={updateReview}
         onOpenInReview={findingId => { setFocusFindingId(findingId); onSelectTab('review'); }}
         host={changesHost} active={tab === 'changes'} toolbarTarget={changesToolbar} />

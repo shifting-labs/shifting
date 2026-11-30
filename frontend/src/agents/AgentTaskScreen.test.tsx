@@ -537,20 +537,25 @@ describe('agent task side panel', () => {
     expect(render({ interactive: false })).toContain('Tears of time');
   });
 
-  it('lists private review comments as Summary findings, one round per pull request head they were written against', () => {
+  it('lists the task’s private comments under the review on its Summary, with a question once asked on a summary card', () => {
     const pull = pullRequest(482, 'Fix preview output limit');
     const thread = (id: string, headSha: string): LocalReviewThreadDto => ({ id, taskId: 't-1', taskVersion: 1, laneId: 'codex', workspaceId: 'w', repo: pull.repo, number: pull.number,
       path: 'src/Main.java', side: 'RIGHT' as const, startLine: null, line: 3, baseSha: null, headSha, code: 'x', resolved: false, version: 1,
       createdAt: `2026-10-0${id}T00:00:00Z`, updatedAt: '2026-10-09T00:00:00Z', messages: [] });
-    const localReview = { threads: [thread('1', '1'.repeat(40)), thread('2', '1'.repeat(40)), thread('3', '2'.repeat(40))],
+    // A released version let the user ask about a card of the agent's own summary; such a question belongs to no pull request.
+    const asked: LocalReviewThreadDto = { ...thread('4', '2'.repeat(40)), repo: '', number: 0, path: '', line: 0, code: '',
+      learningAnchor: { turnId: 'turn-1', cardId: 'purpose', title: 'Change intention', body: 'Keep the preview within its limit.' } };
+    const localReview = { threads: [thread('1', '1'.repeat(40)), thread('2', '1'.repeat(40)), thread('3', '2'.repeat(40)), asked],
       onReply: async () => {}, onResolve: async () => {}, onRetry: async () => {} };
     const markup = renderBody({ ...state, task: { ...state.task, interactive: true } }, {
       panelOpen: true, panelTab: 'review',
       pullRequests: [pull], localReview,
     });
-    expect(markup).toMatch(/<h2>Findings<\/h2>.*Last round<span>1<\/span>.*All rounds<span>3<\/span>.*Round 1<span>2<\/span>/);
-    expect(markup).toContain('Round 2 · head 2222222 · 1 new');
-    expect(markup.match(/<div hidden="">/g)).toHaveLength(2);
+    expect(markup).toContain('<span class="sm-label">Local review comments</span><span class="sm-dim sm-small">4 private</span>');
+    expect(markup.match(/data-local-review-thread="/g)).toHaveLength(4);
+    expect(markup).toContain('Keep the preview within its limit.');
+    expect(markup).not.toContain('<h2>Findings</h2>');
+    expect(markup).not.toContain('aria-label="What changed"');
   });
 
   it('keeps an opened Discussions tab beside PR and WorkBench, with or without a pull request', () => {

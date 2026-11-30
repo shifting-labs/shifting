@@ -13,11 +13,14 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { parseAgentTask } from '../../agents/contracts';
+import taskFixture from '../../agents/fixtures/agent-contracts-v1.json';
 import type { WorktreeChangesDto } from '../code-tests/contracts';
 import type { AgentReviewDto } from './contracts';
 import { reviewFixture, runningReviewFixture } from './fixtures/review';
-import { TaskReviewSection, type TaskReview } from './TaskReviewSummary';
+import { TaskReviewColumn, type TaskReview } from './TaskReviewSummary';
 
+const task = parseAgentTask(taskFixture.task);
 const source: WorktreeChangesDto = { branch: 'feature', baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40), baseLabel: 'main', scope: 'COMMITTED',
   selectedCommit: null, sourceFingerprint: null, truncated: false, staged: [], unstaged: [], untracked: [],
   commits: [{ sha: 'b'.repeat(40), parentSha: 'a'.repeat(40), message: 'Fix configuration', author: null, authoredAt: null }], files: [] };
@@ -27,7 +30,8 @@ function state(review: AgentReviewDto | null, overrides: Partial<TaskReview> = {
     start: async () => {}, ...overrides };
 }
 
-const section = (value: TaskReview) => renderToStaticMarkup(<TaskReviewSection state={value} options={{ workspaceId: 'workspace-1', onNavigateToChanges: () => {} }} />);
+const section = (value: TaskReview) => renderToStaticMarkup(<TaskReviewColumn task={task} state={value} viewer={null} brief={undefined}
+  options={{ workspaceId: 'workspace-1', onNavigateToChanges: () => {} }} />);
 
 describe('the agent review on a development task Summary', () => {
   it('offers Review changes beside the committed range before any review exists', () => {
@@ -53,15 +57,15 @@ describe('the agent review on a development task Summary', () => {
     expect(html).not.toContain('aria-label="Review activity"');
   });
 
-  it('shows a finished review under the same head the reviewer page shows, flowing in the task’s page', () => {
+  it('shows a finished review under the same head the reviewer page shows', () => {
     const review = reviewFixture({ observedHeadSha: source.headSha, runs: [{ ...reviewFixture().runs[0], headSha: source.headSha }] });
     const html = section(state(review));
-    expect(html).toContain('class="agr-pane sm-review sm-col is-timeline"');
+    expect(html).toContain('class="agr-pane sm-review sm-col"');
     expect(html).toContain('<span class="sm-local__more"> · never posted</span>');
     expect(html).toContain('<span class="sm-ell">Reviewed</span>');
     expect(html).toContain('Review again</button>');
     for (const severity of ['Critical', 'Medium', 'Low']) expect(html).toContain(`title="1 ${severity} · open. Click to show only these."`);
-    // The developer's What changed above already explains the change, and one round needs no picker.
+    // The brief explains the change, not the review, and one round needs no picker.
     expect(html).not.toContain('aria-label="What changed"');
     expect(html).not.toContain('rh__round');
     expect(html).not.toContain('data-review-card=');

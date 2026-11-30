@@ -100,8 +100,7 @@ export type AgentBridgePort = Pick<Bridge,
   | 'cancelProviderSignIn'
   | 'writeReviewTerminal'
   | 'resizeReviewTerminal'
-  | 'onReviewTerminalEvent'> & Partial<Pick<Bridge, 'getDevelopmentLearning' | 'refreshDevelopmentSummary' | 'createDevelopmentLearningComment'
-  | 'listAgentReviews' | 'listAgentReviewsIfChanged' | 'listCherryPickExecutions' | 'listCiAutofixRuns'>>;
+  | 'onReviewTerminalEvent'> & Partial<Pick<Bridge, 'listAgentReviews' | 'listAgentReviewsIfChanged' | 'listCherryPickExecutions' | 'listCiAutofixRuns'>>;
 
 export interface AgentTaskState {
   task: AgentTaskDto | null;

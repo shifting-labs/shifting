@@ -16,7 +16,7 @@ import { testBrowserScenarios } from '../fixtures/browserScenarios';
 testBrowserScenarios([
   {
     name: 'writes a pull request brief on a click and lays its page beside the review in Chromium',
-    expected: 5, timeout: 30_000,
+    expected: 6, timeout: 30_000,
     fixture: { prefix: 'shifting-pull-brief-', entry: 'src/pulls/fixtures/pullBriefBrowser.tsx', global: 'PullBriefTests', styles: true, charset: true, width: 1100, height: 700 },
   },
 ]);

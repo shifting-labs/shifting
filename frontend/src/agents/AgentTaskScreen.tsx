@@ -45,7 +45,6 @@ import type {
 import { useNow } from '../useNow';
 import type { AttachmentPreview } from './AgentConversation';
 import { AgentTaskBody } from './AgentTaskBody';
-import DevelopmentLearningPanel from './DevelopmentLearningPanel';
 import type { ReviewCardFocus } from './InstructionCard';
 import ProviderSignInDialog from './ProviderSignInDialog';
 import { taskPullRequest } from './TaskPullRequestPanel';
@@ -1336,10 +1335,6 @@ export default function AgentTaskScreen({
       discussionFocus={discussionFocus}
       onOpenDiscussion={id => { openUtility('discussions'); setDiscussionFocus({ id }); }}
       onJumpToPassage={revealPassage}
-      learning={(onSelectCommit, review) => state.task === null ? null : <DevelopmentLearningPanel key={taskId} task={state.task} onSelectCommit={onSelectCommit} review={review} repository={repository ?? ''}
-        refreshKey={state.lifecycleEpoch} refining={state.task?.developmentContinuationUnfinished === true && state.turn?.developmentOrigin?.kind === 'REFINE_SUMMARY'}
-        disabledReason={taskCommentDisabled}
-        localReview={localReview} bridge={live()} />}
       automation={automationEligible ? automationSelection : undefined}
       historyLoading={historyLoading}
       durableTurnsLoading={unloaded !== '' && unloaded !== failedTurns}

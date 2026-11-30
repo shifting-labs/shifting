@@ -128,53 +128,9 @@
 /* Wide windows keep the 864px content column of .pull-request-overview; padding, not max-width, so the scrollbar stays at the edge. */
 .agr-summary { min-height: 0; flex: 1; overflow-y: auto; padding: 18px max(34px, calc((100% - 864px) / 2)) 40px; }
 .agr-local-comments { display: flex; flex-direction: column; gap: 16px; }
-.agr-development-learning { flex: 1; min-height: 0; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 24px; }
-.agr-learning-history > summary { padding: 12px 0; cursor: pointer; color: var(--fg-subtle); }
-.agr-learning-history .lrc { margin: 0 0 12px; }
 .agr-learning-cards__scope { color: var(--fg-subtle); font-size: 12px; overflow-wrap: anywhere; }
 /* Private cards on the Summary sit in its own column, not under a GitHub timeline's avatar. */
-:is(.agr-summary-card, .agr-local-comments) .lrc { margin-left: 0; }
-
-/* A development task's Summary page: what changed, then the task's reviewer. */
-.pull-detail__review > .agr-summary-page { flex: 1; min-height: 0; overflow-y: auto; padding: 18px max(34px, calc((100% - 864px) / 2)) 48px; }
-.agr-summary-page > .agr-card__empty, .agr-summary-page > .agt-note,
-.agr-summary-page > .review-comment-scroll > .review-comment-content > :is(.agr-card__empty, .agt-note) { margin: 0 0 16px; padding: 0; }
-.agr-pane.is-timeline { display: block; overflow: visible; }
-.agr-pane.is-timeline > .agr-summary { overflow: visible; padding: 0; }
-
-.agr-changed { border-bottom: 1px solid var(--line-subtle); padding-bottom: 14px; }
-.agr-changed__head { display: flex; min-width: 0; align-items: center; gap: 8px; list-style: none; cursor: pointer; }
-.agr-changed__head::-webkit-details-marker { display: none; }
-.agr-changed__toggle { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--text-1); font-weight: 600; }
-.agr-changed__toggle > .chev { color: var(--fg-muted); }
-.agr-changed[open] > summary .chev { transform: rotate(90deg); }
-.agr-changed__meta { min-width: 0; overflow: hidden; color: var(--fg-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.agr-changed__meta > span + span::before { margin: 0 6px; color: var(--fg-dim); content: '·'; }
-.agr-changed__meta code { font-family: var(--font-mono); }
-.agr-changed__refining { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; }
-.agr-changed__head > .agr-explanation__refresh { margin-left: auto; }
-.agr-changed__body { display: flex; min-width: 0; flex-direction: column; gap: 10px; margin-top: 10px; }
-.agr-changed__items { display: flex; gap: 4px; overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
-.agr-changed__items > button { flex: none; max-width: 200px; overflow: hidden; border: 1px solid transparent; border-radius: 6px; background: var(--surface-canvas); color: var(--fg-muted); padding: 4px 9px; font: inherit; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.agr-changed__items > button > span { margin-right: 6px; color: var(--fg-dim); }
-.agr-changed__items > button:hover { color: var(--text-1); }
-.agr-changed__items > button[aria-current="true"] { border-color: var(--line-default); background: light-dark(#eef1f4, var(--dark-subtle)); color: var(--text-1); }
-.agr-changed .agr-summary-card { display: flex; min-width: 0; flex-direction: column; gap: 10px; }
-.agr-changed__item { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
-.agr-changed__title { display: flex; min-width: 0; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
-.agr-changed__title > strong { font-weight: 600; overflow-wrap: anywhere; }
-.agr-changed__title > code { color: var(--fg-muted); font-family: var(--font-mono); font-size: 12px; }
-.agr-changed__title > .agr-link { font-size: 12px; }
-.agr-changed__text { line-height: 1.55; overflow-wrap: anywhere; }
-.agr-changed__text .markdown-body { padding: 0; }
-.agr-changed__text.is-clamped { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-.agr-changed__foot { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; color: var(--fg-muted); font-size: 12px; }
-.agr-changed__foot .agr-pill { padding: 0 7px; font-size: 11px; }
-.agr-changed .agr-learning-history .lrc, .agr-changed .agr-summary-card > .lrc { margin: 0; }
-.agr-explanation__refresh { display: inline-flex; min-width: 26px; min-height: 26px; flex: none; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: var(--fg-subtle); padding: 3px 5px; }
-.agr-explanation__refresh:hover:not(:disabled) { background: light-dark(#f0f1f3, var(--dark-subtle)); }
-.agr-explanation__refresh-status { margin: 0; color: var(--fg-subtle); font-size: 12px; }
-.agr-explanation__refresh-status.lrc__error { color: var(--fg-danger); }
+.agr-local-comments .lrc { margin-left: 0; }
 
 .agr-review__caption { margin: 0; color: var(--fg-muted); font-size: 12px; }
 
@@ -287,7 +243,7 @@
 }
 
 /* The app rings focus per component rather than globally; these are this pane's controls. */
-:is(.agr-pane, .agr-empty, .agr-composer, .agr-summary-page) :is(a, button, summary, textarea):focus-visible {
+:is(.agr-pane, .agr-empty, .agr-composer) :is(a, button, summary, textarea):focus-visible {
   outline: 2px solid var(--control-strong);
   outline-offset: 2px;
 }

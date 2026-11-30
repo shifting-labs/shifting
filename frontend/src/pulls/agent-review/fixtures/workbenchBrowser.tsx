@@ -19,8 +19,7 @@ import type { AgentTaskDto, Bridge } from '../../../types';
 import { parseAgentTask } from '../../../agents/contracts';
 import taskFixture from '../../../agents/fixtures/agent-contracts-v1.json';
 import { textButton, element as fixtureElement, assert, changeInput, settle } from '../../../fixtures/harness';
-import DevelopmentLearningPanel from '../../../agents/DevelopmentLearningPanel';
-import { useLocalReviewThreads } from '../../local-review/useLocalReviewThreads';
+import { TaskSummary } from '../TaskReviewSummary';
 import ReviewFindingCard from '../ReviewFindingCard';
 import { useFindingActions } from '../useFindingActions';
 import { findingReviewText } from '../model';
@@ -73,29 +72,24 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       install({ findTaskAgentReview: async () => null, readWorktreeChanges: async (_host, selection) => {
         scopes.push(selection?.scope ?? 'ALL'); return { ...changes, commits: [] }; },
         startTaskAgentReview: async (workspaceId, taskId) => { starts.push(`${workspaceId}/${taskId}`); return review; },
-        subscribeAgentReview: async () => () => {}, getAgentReview: async () => review });
-      function Summary() {
-        const localReview = useLocalReviewThreads(null);
-        return <DevelopmentLearningPanel task={task} repository="" refreshKey={0} refining={false} disabledReason={null} localReview={localReview}
-          bridge={window.bridge} review={{ workspaceId: task.workspaceId, onNavigateToChanges: () => {} }} />;
-      }
-      flushSync(() => root.render(<Summary />));
+        subscribeAgentReview: async () => () => {}, getAgentReview: async () => review,
+        getBrief: async () => ({ artifactId: null, writingSince: null, failure: null, pages: [] }), getBriefRules: async () => ({ everywhere: '', repository: '' }) });
+      flushSync(() => root.render(<div className="pull-detail__body pull-detail__review" style={{ flex: 1 }}>
+        <TaskSummary task={task} options={{ workspaceId: task.workspaceId, onNavigateToChanges: () => {} }} repo="owner/repo" pull={null} /></div>));
       await settle();
-      const scope = host.querySelector('.agr-task-review .sm-row > .sm-muted');
+      const scope = host.querySelector('.sm-row.is-start .sm-start__name .sm-muted');
       assert(starts.length === 0 && scope?.textContent === `main → ${head.slice(0, 7)}`
         && scope.getAttribute('title') === 'Includes committed, staged, unstaged, and new files in this working copy.' && scopes[0] === 'ALL',
         'Opening Summary must include local edits without starting a review until the user clicks');
-      const changed = fixtureElement('[aria-label="What changed"]', host);
       const start = button('Review changes');
-      assert(start.closest('.agr-task-review .sm-row') !== null && !changed.contains(start)
-        && (changed.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0, 'Review changes must sit in the Review row below What changed');
+      assert(start.closest('.sm-center .sm-rows')?.contains(button('Write brief')) === true && host.querySelector('[aria-label="What changed"]') === null,
+        'The review and the brief of the task\'s work are offered together, and they are the whole Summary');
       start.click(); await settle();
       assert(Number(starts.length) === 1 && starts[0] === `${task.workspaceId}/${task.id}`, 'Review must target the source developer task');
-      assert(host.querySelector('.agr-task-review .rh .sm-local') !== null && host.querySelectorAll('.fc').length === review.findings.length
+      assert(host.querySelector('.rh .sm-local') !== null && host.querySelectorAll('.fc').length === review.findings.length
         && [...host.querySelectorAll('.fc__id')].every(id => id.getAttribute('title') === 'Local · never posted'),
         'The review must show its findings as local cards');
-      assert(host.querySelectorAll('.agr-changed').length === 1 && host.querySelector('[data-review-card$=":purpose"]') === null,
-        'The developer\'s What changed must stay the only one once a reviewer exists');
+      assert(button('Write brief') !== null, 'The brief stays on offer beside a started review');
       const card = fixtureElement('.fc', host);
       const post = await menuItem('Post now', card);
       assert(!offers('Add to review') && post.disabled && post.title === 'Private local review' && (await menuItem('Edit text before posting', card)).disabled,

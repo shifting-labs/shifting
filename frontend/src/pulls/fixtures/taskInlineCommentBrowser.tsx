@@ -87,11 +87,6 @@ async function scenario(mode: 'idle' | 'queued' | 'unsent' | 'published'): Promi
   };
   bridge.getAgentTask = async () => task;
   bridge.getAgentTurn = async id => ({ ...turn, id });
-  bridge.getDevelopmentLearning = async () => mode === 'idle' ? { ...turn, id: 'current-summary', developmentResult: {
-    readyForDelivery: true, message: null, learningSummary: { purpose: 'Simplify optional value handling.',
-      commits: [{ sha: '2222222', title: 'Simplify the implementation', summary: 'Validate the optional before returning its value.' }],
-      combinedResult: 'Simpler validation.', evidence: 'The offline build was unavailable.', limitations: [] },
-  } } : null;
   bridge.readAgentHistory = async () => ({ events: [...history], firstSequence: history[0]?.sequence ?? null, lastSequence: history.at(-1)?.sequence ?? null, beforeCursor: null, afterCursor: null, latestSequence: history.at(-1)?.sequence ?? 0 });
   bridge.readAgentPendingApprovals = async () => [];
   bridge.listAgentQueue = async () => [...queue];
@@ -224,8 +219,7 @@ async function scenario(mode: 'idle' | 'queued' | 'unsent' | 'published'): Promi
       button(host, 'Summary').click(); await settle();
     }
     const readsBeforeChanges = localReads;
-    if (mode === 'idle') button(host, 'View changes').click();
-    else button(host, 'Changes').click();
+    button(host, 'Changes').click();
     await settle();
     assert(host.querySelector('[aria-label="Changes source"]') === null && localReads === readsBeforeChanges
       && !host.querySelector('.agt-panel .pull-diff-file')?.textContent?.includes('Unpublished development edit'),
@@ -254,16 +248,10 @@ async function scenario(mode: 'idle' | 'queued' | 'unsent' | 'published'): Promi
       'Posting a review comment must close its composer while preserving the task draft and avoiding agent dispatch');
       return;
     }
-    if (mode === 'idle') {
-      assert(host.querySelector('[aria-label="Deselect 2222222: Second"]') !== null,
-        'A development summary commit must navigate directly to that published commit');
-    }
-    else {
-      const choice = fixtureElement<HTMLInputElement>('[aria-label="Select 2222222: Second"]', host, 'Task must show its real commit picker');
-      fixtureElement<HTMLElement>('.pull-commit-picker > summary', host).click(); await settle();
-      choice.click(); await settle();
-      button(fixtureElement('.pull-commit-picker__actions', host), 'Save').click(); await settle();
-    }
+    const choice = fixtureElement<HTMLInputElement>('[aria-label="Select 2222222: Second"]', host, 'Task must show its real commit picker');
+    fixtureElement<HTMLElement>('.pull-commit-picker > summary', host).click(); await settle();
+    choice.click(); await settle();
+    button(fixtureElement('.pull-commit-picker__actions', host), 'Save').click(); await settle();
     if (mode === 'queued') {
       turn = { ...turn, state: 'RUNNING', endedAt: null };
       task = { ...task, version: task.version + 1, mutationClaim: { kind: 'TURN', ownerId: turn.id, acquiredAt: '2026-01-01T00:00:00Z' } };
@@ -348,31 +336,26 @@ async function scenario(mode: 'idle' | 'queued' | 'unsent' | 'published'): Promi
       assert(learningCard?.textContent?.includes('The implementation is simpler now.') === true && learningCard.textContent?.includes('Resolved') === true,
         'Summary must show the same private discussion before the first agent review');
       assert(![...host.querySelectorAll('button')].some(element => element.textContent === 'Start review')
-        && host.querySelector('[data-learning-card="purpose"]')?.textContent?.includes('Simplify optional value handling.') === true && !host.querySelector('.agr-strip__tabs'),
-        'The development PR must show the current intention without manual startup or Activity subtabs');
+        && host.querySelector('.agt-panel [data-learning-card]') === null && host.querySelector('.agt-panel [aria-label="What changed"]') === null,
+        'The development PR must show no summary cards of the agent\'s own, and start no review unasked');
       const earlierRequest = [...host.querySelectorAll<HTMLButtonElement>('.agt-instruction__open')]
         .find(candidate => candidate.textContent?.includes('Earlier limitations'));
-      assert(earlierRequest !== undefined, 'Earlier learning discussions must retain their transcript navigation');
+      assert(earlierRequest !== undefined, 'Questions once asked on a summary card must retain their transcript navigation');
       host.querySelector<HTMLButtonElement>('[aria-label="Hide side panel"]')?.click(); await settle();
       assert(host.querySelector('.agt-panel') === null, 'Fixture must exercise navigation from a hidden panel');
       earlierRequest.click(); await settle();
-      const earlierCard = host.querySelector<HTMLDetailsElement>('.agt-panel .agr-learning-history [data-local-review-thread="earlier-learning-thread"]');
-      assert(earlierCard?.open === true && earlierCard.closest<HTMLDetailsElement>('.agr-learning-history')?.open === true,
-        'A question about an earlier summary must open its old report section and resolved discussion');
-      assert(earlierCard.contains(document.activeElement), 'Earlier-summary navigation must focus the exact discussion inside the side panel');
+      const earlierCard = host.querySelector<HTMLDetailsElement>('.agt-panel .agr-local-comments [data-local-review-thread="earlier-learning-thread"]');
+      assert(earlierCard?.open === true && earlierCard.textContent?.includes('Why was the offline build unavailable?') === true,
+        'A question once asked on a summary card must open with the task\'s private comments, with its saved card and discussion');
+      assert(earlierCard.contains(document.activeElement), 'Its navigation must focus the exact discussion inside the side panel');
       const removedRequest = [...host.querySelectorAll<HTMLButtonElement>('.agt-instruction__open')]
         .find(candidate => candidate.textContent?.includes('Supporting evidence & tests'));
-      const removedCard = host.querySelector<HTMLDetailsElement>('.agt-panel .agr-learning-history [data-local-review-thread="removed-learning-thread"]');
-      assert(removedRequest !== undefined && removedCard !== null && removedCard.textContent?.includes('Why was the offline build unavailable?') === true,
-        'A saved discussion on a removed card from the current summary must remain under Earlier summary discussions');
-      assert(host.querySelector('.agt-panel [data-learning-card="evidence"]') === null,
-        'Preserving its discussion must not restore the removed evidence report card');
-      const removedHistory = removedCard.closest<HTMLDetailsElement>('.agr-learning-history');
-      assert(removedHistory !== null, 'Removed cards must remain inside their saved history');
-      removedHistory.open = false;
+      const removedCard = host.querySelector<HTMLDetailsElement>('.agt-panel .agr-local-comments [data-local-review-thread="removed-learning-thread"]');
+      assert(removedRequest !== undefined && removedCard !== null && removedCard.textContent?.includes('The offline build was unavailable.') === true,
+        'Every such question stays listed, with the card text it was asked about');
+      removedCard.open = false;
       removedRequest.click(); await settle();
-      assert(removedCard.open && removedHistory.open && removedCard.contains(document.activeElement),
-        'The green request header must open and focus the exact saved discussion on the removed current-summary card');
+      assert(removedCard.open && removedCard.contains(document.activeElement), 'The green request header must open and focus the exact saved discussion');
       assert(composer.value === 'Keep my unrelated draft' && host.querySelector('[aria-label="Remove image draft.png"]') !== null,
         'Review navigation must preserve the user’s draft and image attachment');
     }

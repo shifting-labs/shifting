@@ -16,11 +16,7 @@ import { useThreadSnapshot } from '../../../useThreadSnapshot';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { createFixtureRoot } from '../../../fixtures/reactFixture';
-import DevelopmentLearningPanel from '../../../agents/DevelopmentLearningPanel';
-import { parseAgentTurn } from '../../../agents/contracts';
-import agentContracts from '../../../agents/fixtures/agent-contracts-v1.json';
-import { previewTask } from '../../../agents/fixtures/previewBridge';
-import type { AgentTurnDto, Bridge, DevelopmentLearningSummaryDto } from '../../../types';
+import type { Bridge } from '../../../types';
 import { DiffViewer, PendingReviewCard } from '../../PullChanges';
 import { ReviewThreadCard, ReviewThreadMessage } from '../../ReviewThreadCard';
 import MarkdownBody from '../../MarkdownBody';
@@ -38,7 +34,7 @@ import LocalReviewThreadCard from '../LocalReviewThreadCard';
 import { findingConversation, localReviewConversation } from '../conversation';
 import type { LocalReviewThreadDto, LocalReviewThreads } from '../types';
 import { useLocalReviewThreads, type LocalReviewBridgePort } from '../useLocalReviewThreads';
-import { runScenarios, textButton, element as fixtureElement, assert, changeInput, settle, until } from '../../../fixtures/harness';
+import { runScenarios, textButton, element as fixtureElement, assert, changeInput, settle } from '../../../fixtures/harness';
 
 function initialThread(): LocalReviewThreadDto {
   return { id: 'local-1', taskId: 'task-1', taskVersion: 1, laneId: 'codex', workspaceId: 'workspace-1', repo: 'owner/repo', number: 17,
@@ -429,156 +425,6 @@ async function reviewOwnedLocalDiscussion(): Promise<void> {
   finally { dispose(); }
 }
 
-async function developmentLearningRefresh(): Promise<void> {
-  const host = document.createElement('div');
-  document.body.append(host);
-  let root = createRoot(host);
-  const task = { ...previewTask('workspace-learning', 'task-learning'), version: 3 };
-  const summary: DevelopmentLearningSummaryDto = {
-    purpose: 'Preserve statistics when a transaction rolls back.',
-    commits: [
-      { sha: '1'.repeat(40), title: 'Keep the previous statistics', summary: 'Capture a snapshot before the first write.' },
-      { sha: '2'.repeat(40), title: 'Restore the saved snapshot', summary: 'Restore the snapshot using one overwrite.' },
-    ],
-    combinedResult: 'A partial write can be undone without losing prior statistics.',
-    evidence: 'Ran the rollback unit tests. Both snapshot and partial-write cases passed.',
-    limitations: ['A live metastore was unavailable.'],
-  };
-  const firstTurn: AgentTurnDto = { ...parseAgentTurn(agentContracts.turn), id: 'refinement-1', taskId: task.id, state: 'COMPLETED',
-    developmentOrigin: { kind: 'REFINE_SUMMARY', parentUserTurnId: 'implementation-1' },
-    developmentResult: { readyForDelivery: true, message: null, learningSummary: summary } };
-  let savedTurn: AgentTurnDto | null = null;
-  let savedThreads: LocalReviewThreadDto[] = [];
-  let refreshKey = 0;
-  let learningDisabled: string | null = null;
-  let reads = 0;
-  let questions = 0;
-  const commitId = `commit:${summary.commits[0].sha}`;
-  const bridge: LocalReviewBridgePort & Pick<Bridge, 'getAgentTask' | 'getDevelopmentLearning'> = {
-    getAgentTask: async (taskId, workspaceId) => {
-      assert(taskId === task.id && workspaceId === task.workspaceId, 'A question must refresh its owning development task');
-      return { ...task, version: 12 };
-    },
-    getDevelopmentLearning: async (taskId, workspaceId) => {
-      assert(taskId === task.id && workspaceId === task.workspaceId, 'Learning must load the report for this development task');
-      reads++;
-      return savedTurn;
-    },
-    listLocalReviewComments: async query => {
-      assert('taskId' in query && query.taskId === task.id && query.workspaceId === task.workspaceId, 'Learning discussions must remain task-scoped');
-      return savedThreads;
-    },
-    createDevelopmentLearningComment: async request => {
-      assert(request.taskId === task.id && request.workspaceId === task.workspaceId && request.summaryTurnId === firstTurn.id
-        && request.cardId === commitId && request.expectedTaskVersion === 12,
-      'A learning question must retain its exact source turn and commit while using the latest task version');
-      questions++;
-      const old = initialThread();
-      const thread: LocalReviewThreadDto = { ...old, id: request.id, taskId: task.id, workspaceId: task.workspaceId,
-        repo: 'owner/repo', number: 0, path: '', line: 0, startLine: 0, code: '', headSha: null, baseSha: null,
-        learningAnchor: { turnId: firstTurn.id, cardId: commitId, title: `${summary.commits[0].sha.slice(0, 7)} · ${summary.commits[0].title}`,
-          body: summary.commits[0].summary },
-        messages: [{ ...old.messages[0], id: request.messageId, body: request.body },
-          { ...old.messages[1], body: 'The snapshot is captured before mutation so rollback restores the original values.' }] };
-      savedThreads = [thread];
-      return thread;
-    },
-    createLocalReviewComment: async () => { throw new Error('Learning questions must not create diff comments'); },
-    replyLocalReviewComment: async () => { throw new Error('No follow-up reply requested'); },
-    resolveLocalReviewComment: async () => { throw new Error('No resolution requested'); },
-    retryLocalReviewComment: async () => { throw new Error('No retry requested'); },
-  };
-  function LearningHarness() {
-    const localReview = useLocalReviewThreads({ taskId: task.id, workspaceId: task.workspaceId }, { bridge });
-    return <DevelopmentLearningPanel task={task} repository="owner/repo" refreshKey={refreshKey} refining={savedTurn === null}
-      disabledReason={learningDisabled} localReview={localReview} bridge={bridge} />;
-  }
-  const render = () => flushSync(() => root.render(<LearningHarness />));
-  const card = (id: string) => {
-    const found = host.querySelector<HTMLElement>(`[data-learning-card="${id}"]`);
-    assert(found !== null, `Missing development learning card ${id}`);
-    return found;
-  };
-  const cardText = (id: string) => host.querySelector(`[data-learning-card="${id}"]`)?.textContent ?? '';
-  render();
-  try {
-    await settle();
-    assert(host.textContent?.includes('Refining summary') === true && !host.textContent?.includes('Start review'),
-      'Development learning must refine automatically without starting a separate review');
-    savedTurn = firstTurn;
-    refreshKey++;
-    render();
-    await until(() => cardText('purpose').includes(summary.purpose), 'The saved report must load');
-    assert(card(commitId).textContent?.includes(summary.commits[0].summary) === true
-      && card(`commit:${summary.commits[1].sha}`).textContent?.includes(summary.commits[1].summary) === true,
-    'The saved report must refresh into an intention card and separate commit implementation cards');
-    assert(host.querySelectorAll('[data-learning-card]').length === 3 && !host.textContent?.includes('Start review')
-      && host.querySelector('[data-learning-card="evidence"], [data-learning-card="combined-result"], [data-learning-card="limitations"]') === null,
-      'The report must contain only its intention and two implementation cards, without a separate review launcher');
-    const visible = () => [...host.querySelectorAll<HTMLElement>('[data-learning-card]')].filter(item => item.closest('[hidden]') === null)
-      .map(item => item.dataset.learningCard).join();
-    const outline = [...host.querySelectorAll<HTMLButtonElement>('.agr-changed__items button')];
-    assert(outline.map(item => item.title).join() === ['Intention', ...summary.commits.map(commit => commit.title)].join()
-      && visible() === 'purpose' && host.querySelector('.agr-event') === null,
-    'The outline must list the intention and each commit, open on the intention, and draw no timeline rows above the cards');
-    outline[1].click();
-    await settle();
-    assert(visible() === commitId && outline[1].getAttribute('aria-current') === 'true',
-      'Picking a commit in the outline must show only that commit and its card');
-    textButton('Ask agent', card(commitId)).click();
-    await settle();
-    const blockedInput = fixtureElement<HTMLTextAreaElement>('textarea', card(commitId), 'Each implementation card must open a question editor');
-    learningDisabled = 'The agent is reconnecting.';
-    render();
-    await settle();
-    const blockedAsk = textButton('Ask agent', card(commitId));
-    assert(!blockedInput.disabled && !textButton('Cancel', card(commitId)).disabled && blockedAsk.disabled && blockedAsk.title === learningDisabled
-      && card(commitId).querySelector('[role="status"]')?.textContent === learningDisabled,
-    'A blocked question must keep editing and Cancel available and carry its reason as a title and a visible status');
-    blockedInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    await settle();
-    assert(card(commitId).querySelector('textarea') === null, 'Escape must still close a blocked question');
-    learningDisabled = null;
-    render();
-    await settle();
-    textButton('Ask agent', card(commitId)).click();
-    await settle();
-    const input = fixtureElement<HTMLTextAreaElement>('textarea', card(commitId), 'Each implementation card must allow a scoped question');
-    changeInput(input, 'Why capture the snapshot before writing?');
-    await settle();
-    textButton('Ask agent', card(commitId)).click();
-    await settle();
-    const discussion = host.querySelector<HTMLElement>('[data-local-review-thread]');
-    assert(questions === 1 && discussion?.querySelectorAll('.lrc-message').length === 3
-      && discussion.textContent?.includes(summary.commits[0].summary) === true
-      && discussion.textContent?.includes('rollback restores the original values') === true,
-    'The accepted question must display its saved summary, user message and agent reply in the shared private card');
-    assert(card('purpose').textContent?.includes('Why capture the snapshot') === false
-      && card(`commit:${summary.commits[1].sha}`).textContent?.includes('rollback restores the original values') === false,
-    'Commit questions and answers must remain separate from the intention and other commit cards');
-    savedTurn = { ...firstTurn, id: 'refinement-2', developmentResult: { readyForDelivery: true, message: null,
-      learningSummary: { ...summary, purpose: 'Preserve statistics and reject conflicting updates.',
-        commits: [{ ...summary.commits[0], summary: 'Capture the snapshot and check the update version.' }, summary.commits[1]] } } };
-    refreshKey++;
-    render();
-    await until(() => cardText('purpose').includes('reject conflicting updates'), 'The later refinement must load');
-    assert(card(commitId).textContent?.includes('check the update version') === true
-      && card(commitId).textContent?.includes('Why capture the snapshot') === false,
-    'A later refinement must show its new report without inheriting an older card discussion');
-    const earlier = host.querySelector<HTMLDetailsElement>('.agr-learning-history');
-    assert(earlier !== null && earlier.querySelectorAll('[data-local-review-thread]').length === 1
-      && earlier.textContent?.includes(summary.commits[0].summary) === true,
-    'Questions on an older report must remain available with the original summary under earlier discussions');
-    flushSync(() => root.unmount());
-    root = createRoot(host);
-    render();
-    await until(() => reads >= 4 && cardText('purpose').includes('reject conflicting updates')
-      && host.querySelector('.agr-learning-history')?.textContent?.includes('rollback restores the original values') === true,
-    'Reload must restore the kept report and earlier discussions without loading conversation history');
-  }
-  finally { flushSync(() => root.unmount()); host.remove(); }
-}
-
 async function sharedReviewEditor(): Promise<void> {
   for (const width of [760, 640, 580, 320, 240]) {
     const { host, root, dispose } = createFixtureRoot();
@@ -591,7 +437,7 @@ async function sharedReviewEditor(): Promise<void> {
         <div className="reference-editor"><DiffViewer
           files={[{ filename: 'Example.java', status: 'modified', additions: 1, deletions: 1, patch: '@@ -1 +1 @@\n-old value\n+new value' }]}
           onAskAgent={async () => { throw new Error('Reference editor must not submit'); }} /></div>
-        <div className="agr-summary-card"><ReviewComposer repository="owner/repo" value={value} onChange={setValue} busy={busy}
+        <div><ReviewComposer repository="owner/repo" value={value} onChange={setValue} busy={busy}
           placeholder="Ask about this implementation…" ariaLabel="Review question" primaryLabel={outgoing ? 'Post now' : 'Ask agent'}
           outgoing={outgoing ? 'Posts to GitHub on Example.java R12–R13' : null}
           suggestion={{ startLine: 12, lines: ['old first', 'old second'] }}
@@ -1119,7 +965,6 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['Private diff anchors preserve revision and code', anchoredDiff],
     ['Whole-review and finding discussions stay separate and survive reload', separateReviewDiscussions],
     ['Review-owned private replies use the fresh task version', reviewOwnedLocalDiscussion],
-    ['Development learning refreshes and retains source-bound discussions', developmentLearningRefresh],
     ['Review editor reuses diff presentation and preserves private and outgoing behavior', sharedReviewEditor],
     ['Slow reviewer questions clear the editor immediately and restore failed drafts', pendingReviewerQuestion],
     ['Reviewer responses guard the finding in Summary and the real Changes diff', pendingFindingResponse],

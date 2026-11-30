@@ -46,8 +46,11 @@ const APPROVAL: AgentPendingApprovalDto = {
 type Mounted = { stored: BriefDto; rules: BriefRulesDto; writes: number; subjects: BriefSubject[]; saved: BriefRulesDto[]; shown: Parameters<Bridge['showArtifact']>[];
   asked: string[]; index: number; read: (section: string, index: boolean) => void; close: () => void };
 
-/** Draws one state of a pull request's Summary over a bridge that answers from the sample; `close` puts the real bridge back. */
-export function preview(host: HTMLElement, state: SummaryState, render: (node: React.JSX.Element) => void): Mounted {
+/**
+ * Draws one state of a Summary over a bridge that answers from the sample; `close` puts the real bridge back. With `taskId` it is the
+ * Summary of a task that has no pull request yet.
+ */
+export function preview(host: HTMLElement, state: SummaryState, render: (node: React.JSX.Element) => void, taskId?: string): Mounted {
   const sample = summarySample(state);
   const previous = window.bridge;
   let reading: ((value: { section: string; index: boolean }) => void) | null = null;
@@ -87,7 +90,8 @@ export function preview(host: HTMLElement, state: SummaryState, render: (node: R
     const [value, setValue] = useState(review);
     const workspaceId = sample.watched ? 'workspace-1' : undefined;
     return <div className="pull-detail__body pull-detail__review" style={{ width: '100%', height: '100%' }}>
-      <PullBrief workspaceId={workspaceId} repo="owner/repo" number={482} headSha={state === 'behind' ? 'c3d4e5f0a1b2c3d4e5f60718293a4b5c6d7e8f94' : SAMPLE_HEAD} active>
+      <PullBrief workspaceId={workspaceId} repo="owner/repo" number={taskId === undefined ? 482 : undefined} taskId={taskId}
+        headSha={state === 'behind' ? 'c3d4e5f0a1b2c3d4e5f60718293a4b5c6d7e8f94' : SAMPLE_HEAD} active>
         {brief => <AgentReviewTab detail={detail} workspaceId={workspaceId} viewer={{ login: 'riley', avatarUrl: null }} review={value}
           onReviewChange={next => { review = next; setValue(next); }} brief={brief} ownStream={false} focusFindingId={null}
           pending={state === 'main' || state === 'behind' ? { count: 3, cards: <p className="sm-muted sm-small">Three comments wait in your draft review.</p> } : undefined}
@@ -112,10 +116,10 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     return 1_000_001;
   }) as typeof window.setInterval;
   let mounted: Mounted | null = null;
-  const mount = async (state: SummaryState) => {
+  const mount = async (state: SummaryState, taskId?: string) => {
     mounted?.close();
     flushSync(() => root.render(null));
-    const next = preview(host, state, node => flushSync(() => root.render(node)));
+    const next = preview(host, state, node => flushSync(() => root.render(node)), taskId);
     mounted = next;
     await settle();
     return next;
@@ -194,6 +198,20 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         await mount('reviewFail');
         await until(() => host.querySelector('.sm-failed') !== null, 'A first failed write keeps the pane with its reason');
         assert(element('.sm-failed', host).textContent?.includes('without writing a page') === true && button('Try again', element('.sm-failed', host)) !== null, 'It offers to try again');
+      }],
+      ['A task’s work has the same brief, under the review in a narrow panel', async () => {
+        host.style.width = '960px';
+        try {
+          const page = await mount('behind', 'task-1');
+          await until(() => host.querySelector('.sm-rect .artifacts-page__view') !== null, 'Show the page');
+          assert(page.subjects.length > 0 && page.subjects.every(subject => subject.taskId === 'task-1' && subject.pull === undefined), 'The brief is asked for by its task alone');
+          assert(host.querySelector('.sm-area.is-stacked') !== null
+            && element('.sm-brief', host).getBoundingClientRect().top >= element('.sm-review', host).getBoundingClientRect().bottom - 1, 'Under 1000 px the brief sits below the review');
+          assert(element('.sm-behind', host).title === 'Written from a1b2c3d. The task is now at c3d4e5f.', 'A task’s brief says what it is behind');
+          button('Update', host).click(); await settle();
+          assert(page.writes === 1, 'Update writes the next version of the task’s brief');
+        }
+        finally { host.style.width = '1100px'; }
       }],
       ['A pull request outside a watched repository has no brief', async () => {
         const page = await mount('unwatched');

@@ -372,12 +372,6 @@ describe('the review body', () => {
     expect(html.indexOf('My draft review')).toBeLessThan(html.indexOf('data-finding-id='));
     expect(tab(reviewFixture(), 'workspace-1', { pending: { count: 0, cards: <p>pending cards</p> } })).not.toContain('My draft review');
   });
-
-  it('flows in the page of a development task’s Summary instead of scrolling by itself', () => {
-    const html = tab(reviewFixture(), 'workspace-1', { timeline: true });
-    expect(html).toContain('class="agr-pane sm-review sm-col is-timeline"');
-    expect(html).not.toContain('review-comment-scroll');
-  });
 });
 
 describe('a finding about the whole pull request', () => {

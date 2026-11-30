@@ -305,7 +305,7 @@
 .agr-summary.sm-cards { padding: 0; }
 .agr-summary.sm-cards > .review-comment-scroll > .review-comment-content { padding: 0; }
 .agr-summary.sm-cards:has(> .review-comment-index) .sm-inner { padding-left: 34px; }
-/* Inside a page that scrolls and pads itself, such as a task's Summary, the review brings neither. */
-:is(.agr-pane.is-timeline, .review-comment-content .agr-pane) .sm-inner { max-width: none; padding: 12px 0 0; }
-:is(.agr-pane.is-timeline, .review-comment-content .agr-pane) .rh__row { padding-right: 0; padding-left: 0; }
+/* Inside a page that scrolls and pads itself, the review brings neither. */
+.review-comment-content .agr-pane .sm-inner { max-width: none; padding: 12px 0 0; }
+.review-comment-content .agr-pane .rh__row { padding-right: 0; padding-left: 0; }
 .sm-inner > .agr-local-comments { gap: 10px; }

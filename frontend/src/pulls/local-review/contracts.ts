@@ -17,10 +17,6 @@ import type { LocalReviewMessageDto, LocalReviewThreadDto } from './types';
 
 export type LocalReviewQuery = { taskId: string; workspaceId: string } | { repo: string; number: number; workspaceId?: string };
 export type LocalReviewTarget = { taskId: string; workspaceId: string; threadId: string };
-export type CreateDevelopmentLearningCommentRequest = {
-  taskId: string; workspaceId: string; idempotencyKey: string;
-  summaryTurnId: string; cardId: string; id: string; messageId: string; body: string; expectedTaskVersion: number;
-};
 export type CreateLocalReviewRequest = {
   taskId: string;
   workspaceId: string;
