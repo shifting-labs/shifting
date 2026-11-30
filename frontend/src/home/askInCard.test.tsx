@@ -13,7 +13,7 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { ActionBar } from '../assistant/Cards';
+import { ActionBar, CardRow } from '../assistant/Cards';
 import type { AgentEventEnvelope } from '../agents/events';
 import type { AssistantItemDto } from '../types';
 import { HoldContext, type HoldScope } from './hold';
@@ -159,6 +159,44 @@ describe('A card’s footer', () => {
     const html = footer({ hold: () => {}, ask: { active: false, pill: <AskPill id="c" placeholder="Ask about this…" />, thread: null, composer: null } });
     expect(html).toContain('upfront-ask');
     expect(asks(html)).toBe(0);
+  });
+
+  it('puts the Ask box first in Up front, then the answer, Hold and Dismiss, and what to open last', () => {
+    const scope: HoldScope = { hold: () => {}, holdButton: <button type="button">Hold</button>,
+      ask: { active: false, pill: <AskPill id="c" placeholder="Ask about this…" />, thread: null, composer: null } };
+    const html = renderToStaticMarkup(<HoldContext.Provider value={scope}>
+      <ActionBar primary={{ id: 'approve', label: 'Approve', run: async () => {} }} secondary={[{ id: 'open-review', label: 'Open review', run: async () => {} }]} onClear={() => {}} />
+    </HoldContext.Provider>);
+    expect(html).toContain('class="assistant-actions is-sheet"');
+    const at = (text: string) => html.indexOf(text);
+    expect([at('upfront-ask'), at('>Approve<'), at('>Hold<'), at('Dismiss</button>'), at('assistant-spacer'), at('>Open review<')]).toEqual(
+      [at('upfront-ask'), at('>Approve<'), at('>Hold<'), at('Dismiss</button>'), at('assistant-spacer'), at('>Open review<')].toSorted((left, right) => left - right));
+    expect(at('upfront-ask')).toBeGreaterThan(-1);
+  });
+});
+
+describe('A card as a sheet in Up front', () => {
+  const row = (scope: HoldScope | null) => renderToStaticMarkup(<HoldContext.Provider value={scope}>
+    <CardRow verdict="Submit your review. 1 finding." source="PR #42 Add rate limits per API key · owner/repo" evidence={<span>6/6 files</span>} />
+  </HoldContext.Provider>);
+
+  it('leads with the pull request’s title, then what it does, why it waits on the user, and the verdict as what is suggested', () => {
+    const html = row({ hold: () => {}, brief: { title: 'Add rate limits per API key', about: 'Limits each key to 60 requests a minute.', why: 'A teammate asked for your review.' } });
+    expect(html).toContain('class="assistant-card is-sheet"');
+    expect(html).toContain('<h3 class="sheet__title">Add rate limits per API key</h3>');
+    // The line above the title names the pull request by its number alone; its full text stays on hover.
+    expect(html).toContain('<span class="assistant-card__source" title="PR #42 Add rate limits per API key · owner/repo">PR #42 · owner/repo</span>');
+    expect(html).toContain('<dt class="sheet__label">What it does</dt><dd class="sheet__text">Limits each key to 60 requests a minute.</dd>');
+    expect(html).toContain('<dt class="sheet__label">Why you</dt><dd class="sheet__text">A teammate asked for your review.</dd>');
+    expect(html).toContain('<dt class="sheet__label">Suggested</dt><dd class="sheet__text"><span class="assistant-card__verdict">Submit your review. 1 finding.</span><div class="assistant-evidence"><span>6/6 files</span></div></dd>');
+  });
+
+  it('takes the verdict as its title when the card names no pull request, and stays a plain card outside Up front', () => {
+    const html = row({ hold: () => {} });
+    expect(html).toContain('<h3 class="sheet__title assistant-card__verdict">Submit your review. 1 finding.</h3>');
+    expect(html).not.toContain('sheet__brief');
+    expect(row(null)).toContain('class="assistant-card__verdict"');
+    expect(row(null)).not.toContain('sheet__');
   });
 });
 

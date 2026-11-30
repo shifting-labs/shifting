@@ -784,6 +784,9 @@ const FULL_REVIEW = reviewFixture({
     ].join('\n') : null })),
 });
 
+/** Home's review card as the results scenario drew it, kept for its screenshot. */
+let homeReview = '';
+
 async function drawsResultsWithTheirEvidence(): Promise<void> {
   const posted: unknown[][] = [];
   const sentWords: unknown[][] = [];
@@ -912,8 +915,9 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
     assert(failed.dataset.strip === 'failed' && failed.querySelector('.assistant-card__verdict')?.textContent === 'The last turn failed. The task is still open.'
       && failed.querySelector('.assistant-line-e')?.textContent === '2 checks failing' && buttonIn(failed, 'Retry') !== undefined, `A failure says what failed in its own words: ${failed.textContent}`);
     renderHome();
-    await until(() => buttonIn(home.host, 'Submit review (1)') !== undefined && home.host.querySelector('.fc') !== null && buttonIn(home.host, 'Open in Summary') !== undefined,
-      'Home opens the waiting review with its finding cards and the way to their Summary');
+    await until(() => buttonIn(home.host, 'Submit review (1)') !== undefined && home.host.querySelector('.fc') !== null && buttonIn(home.host, 'Post comment') !== undefined,
+      'Home opens the waiting review with its comment cards, each one able to post');
+    homeReview = home.host.innerHTML;
     assert(draft.items.map(item => item.id).join() === 'item-f4' && buttonIn(home.host, 'Submit review (1)') !== undefined,
       'Home starts with the existing saved agent draft in the count');
     // A finding on Home is added from its Summary; the Assistant's card adds to the same draft.
@@ -2022,8 +2026,8 @@ async function putsPeopleFirstInDecide(): Promise<void> {
     assert(next.textContent?.includes('Add metadata cache') === true, `riley's review request comes next, before the user's own change: ${next.textContent}`);
     const count = element<HTMLElement>('.upfront__tab.is-decide .upfront__tab-count', view.host, 'Decide counts what waits').textContent;
     assert(count === '3', `Decide counts the review request, the question and the user's change: ${count}`);
-    const header = element<HTMLElement>('.upfront-group', view.host, 'The queue has a header').textContent;
-    assert(header?.includes('1 of 3') === true && header.includes('1 to read'), `The queue counts what Decide counts and names the FYI apart: ${header}`);
+    const position = element<HTMLElement>('.upfront__position', view.host, 'The bar says where the open card stands');
+    assert(position.textContent === '1 of 3' && position.title.includes('1 to read'), `The bar counts what Decide counts and names the FYI apart on hover: ${position.textContent} · ${position.title}`);
   }
   finally { view.dispose(); }
 
@@ -2034,7 +2038,7 @@ async function putsPeopleFirstInDecide(): Promise<void> {
     const card = element<HTMLElement>('.upfront-pick[aria-label="Add metadata cache"]', fresh.host, 'A fresh look shows the person first');
     assert(card.textContent?.includes('Review') === true && card.textContent.includes('riley asked for your review'), `The card says what riley waits for: ${card.textContent}`);
     assert(buttonIn(card, 'Got it') !== undefined, 'An ask can be cleared with Got it');
-    assert(card.querySelector('button[aria-label="Not interested"]') !== null, 'Every queue card can be marked Not interested');
+    assert(buttonIn(card, 'Dismiss')?.title.startsWith('Not interested') === true, 'Every queue card can be dismissed as not interesting');
     buttonIn(card, 'Hold')?.click();
     await settle();
     const options = [...document.querySelectorAll<HTMLButtonElement>('.atn-menu__item')].map(each => each.querySelector('.atn-menu__text')?.textContent);
@@ -2183,6 +2187,18 @@ async function preparesTheStepOfEachQueueItem(): Promise<void> {
     const about = card.querySelector('.upfront-pick__about')?.textContent;
     assert(about === MENTION_READ.happening, `A read with no intent says what is happening under the title: ${about}`);
     assert(buttonIn(card, 'Send reply')?.disabled === false, 'The drafted reply can be sent');
+    // Folded, the block keeps the reply on one line and can still be sent, and the fold holds for the next card.
+    const draft = element<HTMLDetailsElement>('.sheet__draft', card, 'The drafted reply is a block that folds');
+    const fold = element<HTMLElement>('.sheet__draft-label', draft, 'The block folds by its label');
+    fold.click();
+    await settle();
+    const peek = draft.querySelector<HTMLElement>('.sheet__draft-peek');
+    const stored = () => window.localStorage.getItem('shifting.upfront.draftFolded');
+    assert(!draft.open && peek !== null && getComputedStyle(peek).display !== 'none' && peek.textContent === box.value && stored() === 'true'
+      && buttonIn(card, 'Send reply')?.disabled === false, `Folded, the block shows the reply on one line: ${stored()} ${draft.outerHTML}`);
+    fold.click();
+    await settle();
+    assert(draft.open && peek !== null && getComputedStyle(peek).display === 'none' && stored() === 'false', `Opened again, the reply shows in full: ${stored()} ${draft.outerHTML}`);
     changeInput(box, '  ');
     await settle();
     assert(buttonIn(card, 'Send reply')?.disabled === true, 'An empty reply cannot be sent');
@@ -2437,7 +2453,7 @@ async function holdsAnUpFrontActionInItsCard(): Promise<void> {
     const card = element<HTMLElement>(`.upfront .assistant-card[data-card="${view.asked.id}"]`, view.host, 'Decide shows the question');
     assert(buttonIn(card, 'Send choice') === undefined && buttonIn(card, 'Dismiss') !== undefined, 'A question on Home sends the answer clicked, so it has no Send choice');
     const ask = element<HTMLElement>('.upfront-ask', card, 'The question can be asked about');
-    assert(getComputedStyle(ask).flexBasis === '280px', `A decision card gives its Ask box 280px to grow from: ${getComputedStyle(ask).flexBasis}`);
+    assert(getComputedStyle(ask).flexBasis === '100%', `A decision card gives its Ask box a row of its own: ${getComputedStyle(ask).flexBasis}`);
     const choices = () => [...card.querySelectorAll<HTMLButtonElement>('.assistant-choice')];
     choices()[1].click();
     await settle();
@@ -3196,8 +3212,18 @@ const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
 };
 
 export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week' | 'growth' | 'medal' | 'upfront'
-  | 'upfront-today' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished'): Promise<void> {
+  | 'upfront-today' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'upfront-review'): Promise<void> {
   preview?.dispose();
+  if (name === 'upfront-review') {
+    // Decide with a review at its head: the pull request it read, what is suggested, and its comments, the first open.
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--bg)';
+    const view = createFixtureRoot('main');
+    view.host.className = 'home-main';
+    view.host.innerHTML = homeReview;
+    preview = view;
+    return;
+  }
   if (name === 'upfront-finished') {
     // Finished with what the Assistant did on its own, Decide for me's answer opened to why and Wrong.
     document.body.style.margin = '0';

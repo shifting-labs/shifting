@@ -259,6 +259,10 @@ async function fixFindings(reviewId: string, findings: DigestFinding[]): Promise
 
 const FIX_WORDS = 'Fix this finding.';
 
+/** What a review card's one click would do, said before its verdict where the card names it as what is suggested. */
+const SUGGESTS: Partial<Record<ActionId, string>> = { approve: 'Approve it.', merge: 'Merge it.', 'post-findings': 'Submit your review.', 'fix-findings': 'Have its task fix them.',
+  'open-review': 'Read the review.', 're-review': 'Review it again.' };
+
 /**
  * A private review's result: the verdict, what the reviewer read and ran, and the most severe finding with its walkthrough folded away;
  * then the one click the state allows, such as Approve, Merge, Post the comments, or Fix them on the user's own pull request.
@@ -350,7 +354,8 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
     .filter(action => action.id !== primary?.id);
   const was = severityCounts(review.findings).map(({ severity, count }) => `${count} ${severity}`).join(' ');
   return (
-    <CardRow strip={STRIPS[lane]} verdict={reviewVerdict(review, own || pull?.mine === true, recommended === 'merge')}
+    <CardRow strip={STRIPS[lane]}
+      verdict={[liveFindings && recommended !== null ? SUGGESTS[recommended] : undefined, reviewVerdict(review, own || pull?.mine === true, recommended === 'merge')].filter(Boolean).join(' ')}
       source={reviewSource(notice, pull, review)} agent={notice.laneId} subject={<NoticeSubject notice={notice} />}
       state={moved ? <StatePill text="Out of date" /> : <ResultPill lane={lane} recommended={recommended} />} side={<Age at={notice.occurredAt} />}
       evidence={moved ? <>

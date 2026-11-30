@@ -12,12 +12,13 @@
  * limitations under the License.
  */
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Bot, CircleDot, GitPullRequest, Maximize2, NotebookPen, type LucideIcon } from 'lucide-react';
+import { ArrowUpRight, Bot, ChevronRight, CircleDot, GitPullRequest, Maximize2, NotebookPen, type LucideIcon } from 'lucide-react';
 import Avatar from '../Avatar';
 import { SourceIcon } from '../cards/Card';
 import { zoomReference } from '../githubReference';
 import type { AppNotice } from '../notices/contracts';
 import MarkdownBody from '../pulls/MarkdownBody';
+import { CardHeader } from '../pulls/PullOverview';
 import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
 import { AccountPullRequestScope, WorkspacePullRequestScope } from '../pulls/PullRequestWorkspace';
 import ReferenceCard, { previewMarkdown, stateChip, useHoverCard } from '../ReferenceCard';
@@ -186,6 +187,33 @@ function StoredPullSize({ repo, number, workspaceId, accountId }: { repo: string
   // ponytail: the card's compact chip reads the same brief for its hover; one more local read per shown card.
   const brief = useStoredBrief(repo, number, workspaceId, accountId, pull?.updatedAt);
   return <PullSize pull={pull} brief={brief} className="upfront-pick__size" />;
+}
+
+/**
+ * A pull request's description as its last detail read stored it, folded under what the change does and, once open, drawn as the card
+ * its own page draws; nothing for any other item, or while no read has stored one.
+ */
+export function PullDescription({ target }: { target: AgendaTargetDto }) {
+  const { repo, number } = target;
+  if (target.kind !== 'PULL' || repo === null || number === null) return null;
+  return <StoredDescription repo={repo} number={number} workspaceId={target.workspaceId ?? undefined} accountId={target.accountId ?? undefined} />;
+}
+
+function StoredDescription({ repo, number, workspaceId, accountId }: { repo: string; number: number; workspaceId?: string; accountId?: number }) {
+  const pull = useStoredPullRequest(repo, number, workspaceId, accountId);
+  const brief = useStoredBrief(repo, number, workspaceId, accountId, pull?.updatedAt);
+  if (brief == null || brief.body.trim() === '') return null;
+  const body = <MarkdownBody body={brief.body} repository={repo} />;
+  return (
+    <details className="sheet__more">
+      <summary><ChevronRight size={12} aria-hidden="true" />PR description</summary>
+      <article className="pr-card pr-description sheet__described">
+        <CardHeader actor={pull?.author ?? 'Unknown author'} avatarUrl={pull?.authorAvatarUrl} timestamp={pull?.createdAt ?? null} />
+        {workspaceId !== undefined ? <WorkspacePullRequestScope workspaceId={workspaceId}>{body}</WorkspacePullRequestScope>
+          : <AccountPullRequestScope accountId={accountId}>{body}</AccountPullRequestScope>}
+      </article>
+    </details>
+  );
 }
 
 /** The change's size: files, lines added and removed, and commits, each once known. A row not yet filled from its detail counts no lines. */

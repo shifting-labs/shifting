@@ -125,6 +125,11 @@ export type Holding = { label: string; left: number; onUndo: () => void };
  */
 export type HoldScope = {
   hold: (words: HoldWords, run: () => Promise<void>, subject?: Partial<HoldSubject>) => void;
+  /**
+   * The pull request the card is about, as its sheet reads from the top: its title, what the change does, and why it waits on the user.
+   * With a title, the card's own verdict follows as what is suggested.
+   */
+  brief?: { title?: string; about?: ReactNode; why?: string };
   /** The card's linked items, drawn under its verdict. */
   refs?: ReactNode;
   /** An FYI card uses Mark read instead of Dismiss. */

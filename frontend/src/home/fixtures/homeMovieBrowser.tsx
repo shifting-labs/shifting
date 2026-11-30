@@ -204,22 +204,27 @@ async function* home(): AsyncGenerator<number> {
   notices = [QUESTION];
   render();
   await until(() => upNext() === QUESTION.message, 'The agent’s question waits behind the person');
-  await until(() => host.querySelector('.upfront-pick__title + .upfront-pick__size')?.textContent === '4 files+84−123 commits',
+  await until(() => host.querySelector('.sheet__title + .upfront-pick__size')?.textContent === '4 files+84−123 commits',
     'The card shows its pull request’s files, lines and commits under the title');
   assert(host.querySelector('.upfront-pick__key > .repo-avatar') !== null && host.querySelector('.upfront-pick .upfront-ref .repo-avatar, .upfront-pick .upfront-ref__size') === null,
     'The repository’s avatar leads the card’s key, and the chip leaves the avatar and size to the card');
   await wait(400);
   yield 2800;
 
-  // Hovering the chip shows the pull request's description, as the last detail read stored it.
-  const chip = host.querySelector<HTMLElement>('.upfront-pick .upfront-ref__hover');
-  assert(chip !== null, 'The card links its pull request');
-  chip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }));
-  await until(() => document.querySelector('.ref-card')?.textContent?.includes('caches them') === true, 'Its hover card shows the description');
+  // The fold under what the change does opens to the pull request's description, as the last detail read stored it.
+  await until(() => host.querySelector('.upfront-pick .sheet__more') !== null, 'The card folds its pull request’s description under what the change does');
+  const fold = host.querySelector<HTMLDetailsElement>('.upfront-pick .sheet__more');
+  assert(fold !== null, 'The card folds its pull request’s description');
+  fold.open = true;
+  const described = fold.querySelector<HTMLElement>('.sheet__described');
+  assert(described?.textContent?.includes('caches them') === true, 'The opened fold shows the description');
   await wait(300);
+  const [card, sheet] = [described.getBoundingClientRect(), fold.closest('.sheet__brief')?.getBoundingClientRect()];
+  assert(described.matches('article.pr-card.pr-description') && described.querySelector('.pr-card__header') !== null && sheet !== undefined
+    && Math.abs(card.left - sheet.left) < 1 && Math.abs(card.width - sheet.width) < 1,
+    `The description is the card its own page draws, across the sheet's width: ${card.left} ${card.width} in ${sheet?.left} ${sheet?.width}`);
   yield 2600;
-  chip.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }));
-  await until(() => document.querySelector('.ref-card') === null, 'The hover card closes once the pointer leaves');
+  fold.open = false;
 
   yield* act('Send reply', () => upNext() === MERGE.item.title, 'The agent’s question comes next, the user’s own change after it');
   assert(sent[0] === MENTION_READ.actions[0].text, `The drafted reply is what was sent: ${sent[0]}`);

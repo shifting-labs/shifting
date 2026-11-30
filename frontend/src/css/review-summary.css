@@ -232,7 +232,6 @@
 .fc__body { display: flex; min-width: 0; flex-direction: column; gap: 10px; padding: 4px 14px 12px 40px; }
 .fc__comment { color: var(--text-1); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .fc__comment .markdown-body { padding: 0; font-size: inherit; line-height: inherit; }
-.fc__comment.is-clamped { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .fc__reason { display: flex; align-items: baseline; gap: 8px; color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
 .fc__sub { display: flex; min-width: 0; flex-direction: column; gap: 10px; border-top: 1px solid var(--line-subtle); padding: 10px 14px 12px 40px; }
 .fc__sub > .sm-msgs { gap: 12px; }

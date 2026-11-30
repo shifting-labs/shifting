@@ -23,7 +23,7 @@ import { finishedHistory, minutesText } from '../assistant/AssistantRows';
 import { ruleRunHistory } from '../assistant/ResultCards';
 import { pickHistory } from './PickParts';
 import { areaFolder } from './today';
-import { INITIAL_WINDOW, decideGroup, decideQueue, holdChoices, isFyi, nextWindow, pinnedHead, queueHistory, shownTab, todayHead, upFrontQueue,
+import { INITIAL_WINDOW, decideGroup, decideQueue, holdChoices, isFyi, nextWindow, passedAfter, pinnedHead, queueHistory, shownTab, steppedQueue, todayHead, upFrontQueue,
   type WindowState } from './UpFront';
 
 const notice = (id: string, fields: Partial<AppNotice> = {}): AppNotice => ({
@@ -95,6 +95,20 @@ describe('The whole queue', () => {
     expect(keys(pinnedHead(after, before[0].key))).toEqual(['question', 'wait:pr:owner/repo#34']);
     // Once the shown card leaves, the queue's own order leads again.
     expect(keys(pinnedHead(after, 'gone'))).toEqual(keys(after));
+  });
+
+  it('moves a card the user stepped past behind the rest, and starts over once every card was passed', () => {
+    const queue = upFrontQueue([decision('first', 1), decision('second', 2), decision('third', 3)], [], () => false);
+    expect(keys(steppedQueue(queue, []))).toEqual(['first', 'second', 'third']);
+    expect(keys(steppedQueue(queue, ['first']))).toEqual(['second', 'third', 'first']);
+    expect(keys(steppedQueue(queue, ['first', 'second']))).toEqual(['third', 'first', 'second']);
+    // A passed card that left the queue changes nothing; passing them all is the queue's own order again.
+    expect(keys(steppedQueue(queue, ['gone', 'second']))).toEqual(['first', 'third', 'second']);
+    expect(keys(steppedQueue(queue, ['first', 'second', 'third']))).toEqual(['first', 'second', 'third']);
+    // Stepping keeps count of what was passed, and past the last card it forgets them all so the next round steps too.
+    expect(passedAfter(queue, [], 'first')).toEqual(['first']);
+    expect(passedAfter(queue, ['first', 'gone'], 'second')).toEqual(['first', 'gone', 'second']);
+    expect(passedAfter(queue, ['first', 'second'], 'third')).toEqual([]);
   });
 });
 

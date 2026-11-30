@@ -139,17 +139,50 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
   const ask = scope?.ask;
   const holding = scope?.holding;
   const footer = actions ?? (scope?.holdButton === undefined ? undefined : <ActionRow />);
+  // A sheet that leads with the pull request's title names it in this line by its number alone.
+  const from = scope?.brief?.title === undefined ? source : source.replace(` ${scope.brief.title}`, '');
+  const line = (
+    <div className="assistant-card__line">
+      {state}{subject}<span className="assistant-card__source" title={source}>{from}</span>
+      {agent !== undefined && providerBrand(agent) !== null
+        && <span className="assistant-card__agent" role="img" aria-label={laneLabel(agent)} title={laneLabel(agent)}><ProviderIcon id={agent} size={13} /></span>}
+      {rule !== undefined && <RuleSource history={rule} />}
+      {(side !== undefined || expiresAt !== undefined) && <span className="assistant-card__side">{side}{expiresAt !== undefined && <DeadlineTimer expiresAt={expiresAt} />}</span>}
+    </div>
+  );
+  // In the window the card is one sheet read from the top: what it is, its title, then each thing to know beside its label.
+  if (scope !== null) {
+    const brief = scope.brief;
+    const title = brief?.title;
+    const why = brief?.why ?? '';
+    return (
+      <div className={`assistant-card is-sheet${urgent ? ' is-urgent' : ''}${ask?.active === true ? ' is-asking' : ''}`}
+        data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
+        <div className="assistant-card__main">
+          {line}
+          {title === undefined ? <h3 className="sheet__title assistant-card__verdict" title={tip}>{plainLine(verdict)}</h3> : <h3 className="sheet__title">{title}</h3>}
+          {(brief?.about != null || why !== '' || title !== undefined) && <dl className="sheet__brief">
+            {brief?.about != null && <Brief label="What it does">{brief.about}</Brief>}
+            {why !== '' && <Brief label="Why you">{why}</Brief>}
+            {title !== undefined && <Brief label="Suggested">
+              <span className="assistant-card__verdict" title={tip}>{plainLine(verdict)}</span>
+              {evidence !== undefined && <div className="assistant-evidence">{evidence}</div>}
+            </Brief>}
+          </dl>}
+          {title === undefined && refs}
+          {title === undefined && evidence !== undefined && <div className="assistant-evidence">{evidence}</div>}
+          {children}
+          {ask?.thread}
+        </div>
+        {ask?.active === true ? ask.composer : holding !== undefined ? <HoldStatus {...holding} /> : footer}
+      </div>
+    );
+  }
   return (
     <div className={`assistant-card${urgent ? ' is-urgent' : ''}${ask?.active === true ? ' is-asking' : ''}`}
       data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
       <div className="assistant-card__main">
-        <div className="assistant-card__line">
-          {state}{subject}<span className="assistant-card__source" title={source}>{source}</span>
-          {agent !== undefined && providerBrand(agent) !== null
-            && <span className="assistant-card__agent" role="img" aria-label={laneLabel(agent)} title={laneLabel(agent)}><ProviderIcon id={agent} size={13} /></span>}
-          {rule !== undefined && <RuleSource history={rule} />}
-          {(side !== undefined || expiresAt !== undefined) && <span className="assistant-card__side">{side}{expiresAt !== undefined && <DeadlineTimer expiresAt={expiresAt} />}</span>}
-        </div>
+        {line}
         <div className="assistant-card__verdict" title={tip}>{plainLine(verdict)}</div>
         {refs}
         {evidence !== undefined && <div className="assistant-evidence">{evidence}</div>}
@@ -159,6 +192,14 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
       {ask?.active === true ? ask.composer : holding !== undefined ? <HoldStatus {...holding} /> : footer}
     </div>
   );
+}
+
+/**
+ * One thing to know on a sheet, beside its label: what a change does, why it waits on the user, what is suggested. A row whose text
+ * turns out empty, such as a change no read has described yet, is not shown (upfront.css).
+ */
+export function Brief({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="sheet__row"><dt className="sheet__label">{label}</dt><dd className="sheet__text">{children}</dd></div>;
 }
 
 /**
@@ -324,29 +365,37 @@ export function ActionBar({ primary: given, secondary = [], onAsk, asking = fals
       {extra}
       {onAsk !== undefined && scope?.ask === undefined && <button type="button" className="assistant-text-button" aria-expanded={asking} onClick={onAsk}><MessageCircleQuestion size={12} aria-hidden="true" />Ask</button>}
     </>}
-    end={<>
-      {dismiss !== undefined && <button type="button" className="assistant-text-button is-dismiss" title="Hide it without acting" onClick={dismiss}>
-        <EyeOff size={14} aria-hidden="true" />Dismiss
-      </button>}
-      {primary != null && button(primary, true)}
-    </>} />;
+    dismiss={dismiss !== undefined && <button type="button" className="assistant-text-button is-dismiss" title="Hide it without acting" onClick={dismiss}>
+      <EyeOff size={14} aria-hidden="true" />Dismiss
+    </button>}
+    end={primary != null && button(primary, true)} />;
 }
 
 /**
- * A card's footer: what to look at on the left, the answer on the right; a failure says why on a line of its own. In Home's Up front
- * window it starts with the card's Ask pill.
+ * A card's footer: what to look at on the left, Dismiss and the answer on the right; a failure says why on a line of its own. In Home's
+ * Up front window the card's Ask box takes a row of its own, then the answer leads, Hold and Dismiss follow it, and what to look at ends
+ * the row.
  */
-export function ActionRow({ start, end, error = null }: { start?: ReactNode; end?: ReactNode; error?: string | null }) {
+export function ActionRow({ start, end, dismiss, error = null }: { start?: ReactNode; end?: ReactNode; dismiss?: ReactNode; error?: string | null }) {
   const scope = useHoldScope();
-  const pill = scope?.ask?.pill;
+  const fail = error !== null && <div className="assistant-card__fail" role="alert">{error}</div>;
+  if (scope !== null) {
+    return <div className="assistant-actions is-sheet">
+      {scope.ask?.pill}
+      {end}
+      {scope.holdButton}
+      {dismiss}
+      <span className="assistant-spacer" />
+      {start}
+      {fail}
+    </div>;
+  }
   return <div className="assistant-actions">
-    {pill}
     {start}
-    {/* The Ask pill grows into the free space itself. */}
-    {pill === undefined && <span className="assistant-spacer" />}
-    {scope?.holdButton}
+    <span className="assistant-spacer" />
+    {dismiss}
     {end}
-    {error !== null && <div className="assistant-card__fail" role="alert">{error}</div>}
+    {fail}
   </div>;
 }
 
@@ -881,12 +930,11 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
     return (
       <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={verdict} source={decisionSource(notice)} agent={notice.laneId}
         subject={<NoticeSubject notice={notice} />} state={<StatePill text="Question" />} expiresAt={notice.expiresAt}
-        actions={<ActionRow error={answering.error} start={<ViewConversation onOpen={onOpen} />} end={<>
-          <button type="button" className="assistant-text-button is-dismiss" title="Hide it without acting"
-            onClick={scope === null ? onClear : () => void act(DISMISS_WORDS, async () => onClear())}><EyeOff size={14} aria-hidden="true" />Dismiss</button>
-          {scope === null && picked >= 0 && <button type="button" className="assistant-button is-primary" disabled={answering.busy}
-            onClick={() => send(picked)}><Send size={13} aria-hidden="true" />Send choice</button>}
-        </>} />}>
+        actions={<ActionRow error={answering.error} start={<ViewConversation onOpen={onOpen} />}
+          dismiss={<button type="button" className="assistant-text-button is-dismiss" title="Hide it without acting"
+            onClick={scope === null ? onClear : () => void act(DISMISS_WORDS, async () => onClear())}><EyeOff size={14} aria-hidden="true" />Dismiss</button>}
+          end={scope === null && picked >= 0 && <button type="button" className="assistant-button is-primary" disabled={answering.busy}
+            onClick={() => send(picked)}><Send size={13} aria-hidden="true" />Send choice</button>} />}>
         {details.trim() !== verdict.trim() && <ContextDrawer text={details} headline={verdict} repository={notice.repository} />}
         <Choices options={options.map(label => ({ label }))} label={verdict} value={picked} recommended={Math.max(suggested, 0)} disabled={answering.busy}
           onChange={setChoice} onSend={scope === null ? undefined : send} />

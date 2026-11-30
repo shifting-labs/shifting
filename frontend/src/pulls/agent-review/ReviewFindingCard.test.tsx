@@ -265,17 +265,23 @@ describe('the finding card', () => {
     }
   });
 
-  it('draws a finding on Home as one row until opened, with Home’s own Ask and the way to its Summary', () => {
+  it('draws a finding on Home as one row until opened: whether it is in the review as a tick, its code and comment, Home’s Ask box, and posting it', () => {
     const home = (open: boolean) => renderToStaticMarkup(<ReviewFindingCard review={reviewFixture({ findings: [finding] })} finding={finding} place="home" defaultOpen={open}
-      viewerLogin="reviewer" viewerAvatarUrl={null} actions={{ ...actions, onOpenSummary: () => {} }} ask={{ active: false, pill: <button type="button">Ask pill</button>, composer: null }} />);
+      viewerLogin="reviewer" viewerAvatarUrl={null} actions={actions} ask={{ active: false, pill: <button type="button">Ask pill</button>, composer: null }} />);
     expect(home(false)).not.toContain('<details open');
     expect(home(false)).toContain('<span class="fc__line1 is-folded">Guard the empty value.</span>');
     const html = home(true);
     expect(html).toContain('class="fc is-narrow can-fold"');
-    expect(html).toContain('class="fc__comment is-clamped"');
-    expect(html).not.toContain('is-excerpt');
-    expect(html).toContain('Ask pill</button><button type="button" class="fc-act is-main">Open in Summary</button>');
-    expect(html).toContain('aria-label="View in Changes"');
+    // The tick leads the card and says the comment is left out until the user adds it.
+    expect(html).toContain('<summary class="fc__head"><button type="button" class="fc__pick" aria-pressed="false"');
+    expect(html).toContain('Left out</button>');
+    expect(html).toContain('is-excerpt');
+    expect(html).toContain('>Edit</button>');
+    // The Ask box closes the private thread and is there before anything was asked.
+    expect(html).toContain('only you see it</span></span><button type="button">Ask pill</button></div>');
+    expect(html).toContain('<button type="button" class="fc-act">Resolve</button>');
+    expect(html).toContain('>View in Changes<');
+    expect(html).toContain('class="fc__post" title="Posts this comment on GitHub as reviewer">Post comment</button>');
     expect(html).not.toContain('>Add to review<');
   });
 });

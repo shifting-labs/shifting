@@ -28,15 +28,17 @@ describe('A review card’s findings on Home', () => {
       <ReviewFindings cardKey="card" review={current} findings={lined} onReview={() => {}} />
     </AskContext.Provider>);
 
-  it('draws private findings as their own cards, the first open, with Home’s Ask and the way to each one’s Summary', () => {
+  it('draws private findings as their own cards under their count, the first open, each with its tick and Home’s Ask box', () => {
     const html = render();
     expect(html.match(/<article class="fc is-narrow can-fold"/g)).toHaveLength(lined.length);
     expect(html.match(/<details[^>]* open=""/g)).toHaveLength(1);
-    expect(html.match(/>Open in Summary</g)).toHaveLength(lined.length);
-    // Adding to the review is done where the whole finding shows.
+    expect(html).toContain(`<span class="upfront-findings__label">Your comments</span><span title="How many of these comments go out with your review">0 of ${lined.length} in your review</span>`);
+    expect(html).toContain('>Open all</button>');
+    expect(html).toContain('>Fold all</button>');
+    expect(html.match(/aria-pressed="false"[^>]*>(?:<span[^>]*><\/span>)Left out<\/button>/g)).toHaveLength(lined.length);
+    expect(html.match(/>Post comment<\/button>/g)).toHaveLength(lined.length);
     expect(html).not.toContain('>Add to review<');
-    expect(html).not.toContain('In my review</span>');
-    expect(html.match(/<span>Ask the reviewer about this finding…<\/span>/g)).toHaveLength(lined.length);
+    expect(html.match(/<span>Ask the reviewer about this comment…<\/span>/g)).toHaveLength(lined.length);
     expect(html).not.toContain('>Ask</button>');
   });
 
@@ -48,7 +50,9 @@ describe('A review card’s findings on Home', () => {
       commitId: finding.validatedHeadSha, path: lines.path, side: lines.side, line: lines.endLine, startLine: lines.startLine,
       body: 'Edited in another view', included: true, published: false, publication: null }] });
     const html = render({ ...review, draft }, `card:${lined[1].id}`);
-    expect(html.match(/In my review<\/span>/g)).toHaveLength(1);
+    expect(html.match(/aria-pressed="true"[^>]*>.*?In my review<\/button>/g)).toHaveLength(1);
+    expect(html).toContain(`1 of ${lined.length} in your review`);
+    expect(html).toContain('>Remove</button>');
     expect(html).toContain('Edited in another view');
     expect(html).toContain('class="upfront-finding is-asking"');
     expect(html).toContain('Reviewer');

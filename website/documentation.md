@@ -116,22 +116,31 @@ tasks, PRs, work items, commits, and memory.
 
 - **Decide** shows what waits on you, one card at a time: people first, then
   the agents' cards, then your own pull requests, then **FYI** lines that ask
-  nothing and send no alert. Each card says what the pull request does and why,
-  then why it needs you; on a review request, **Review** or **Re-review** starts
+  nothing and send no alert. The bar says where the open card stands, such as
+  **1 of 3**, and **Next** along the bottom steps to the card after it. Each
+  card reads from the top: its title, **What it does**, **Why you**, and what is
+  **Suggested**; on a review request, **Review** or **Re-review** starts
   Shifting's review. A pull request's card puts its repository's avatar beside
-  its number and the files, lines and commits it changes under its title; its
-  chip shows the author, and the description when you hover it. An agent's card
-  shows the agent's logo.
+  its number and the files, lines and commits it changes under its title;
+  **PR description** opens what its author wrote. An agent's card shows the
+  agent's logo.
+  A review's card lists its comments, the first one open. Tick a comment to put
+  it **In my review**; one left unticked says **Left out** and stays behind.
+  **Post comment** posts that one comment by itself, **Resolve** closes it
+  privately, and the box under **Private thread** asks the reviewer about it.
+  The box at the bottom of every card asks about the whole card. The answer
+  comes first in the row under it.
   Every step waits five seconds with **Undo** before it runs. **Hold** brings
   an item back tomorrow, after the next push, once checks pass, or after your
   current calendar event; **Got it** clears an ask until someone writes again;
-  **Not interested** (the minus sign) keeps a pull request out for a year. A
-  pull request nobody has touched for 60 days doesn't come up at all.
+  **Dismiss** on a pull request keeps it out for a year. A pull request nobody
+  has touched for 60 days doesn't come up at all.
 - On your own pull request, Decide offers its next step, such as **Rerun
   checks**, **Fix**, which hands the work to the pull request's task, **Merge**,
   or **Mark ready**. A step that brings you no gain carries a **Chore** mark;
   hover it to see how it can leave your hands. A person's question can come
-  with a drafted reply to edit, then **Send reply**.
+  with a drafted reply to edit, then **Send reply**. Click **Your reply** to
+  fold the draft to one line; it stays folded on later cards until you open it.
 - **Today** suggests what to work on; see
   [Plan the day with Today](#plan-the-day-with-today). **Finished** lists what
   you handled today and decided in the last 24 hours.

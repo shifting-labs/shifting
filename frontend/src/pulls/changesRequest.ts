@@ -31,17 +31,3 @@ export function takePullChanges(repo: string, number: number): ReviewNavigationT
   return target;
 }
 
-let summary: { key: string; findingId: string } | null = null;
-
-/** Has the next PR drawn for this pull request open its Summary at a finding, as Home's finding card's Open in Summary asks. */
-export function requestPullSummary(repo: string, number: number, findingId: string): void {
-  summary = { key: pullKey(repo, number), findingId };
-}
-
-/** The finding this pull request's Summary was asked to show, once; null when none waits. */
-export function takePullSummary(repo: string, number: number): string | null {
-  if (summary === null || summary.key !== pullKey(repo, number)) return null;
-  const { findingId } = summary;
-  summary = null;
-  return findingId;
-}

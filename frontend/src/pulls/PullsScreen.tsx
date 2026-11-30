@@ -44,7 +44,7 @@ import { useZoom, ZoomActions, ZoomScrim, type ZoomControls } from '../Zoom';
 import AgentReviewTab, { type ReviewNavigationTarget } from './agent-review/AgentReviewTab';
 import { TaskReviewColumn } from './agent-review/TaskReviewSummary';
 import PullBrief from './PullBrief';
-import { takePullChanges, takePullSummary } from './changesRequest';
+import { takePullChanges } from './changesRequest';
 import type { AgentReviewDto, ReviewDraftDto, ReviewEvent } from './agent-review/contracts';
 import { draftCommentCommit, latestReviewDraft, mergeReviewFindings, openFindings, pendingDraftCount, reviewStatus, reviewWithDraft } from './agent-review/model';
 import { PanelViewButtons, TaskTitleMenu, VIEW_ICONS, type PanelView } from '../agents/TaskTopBar';
@@ -844,11 +844,7 @@ function PullsContent({
   useEffect(() => {
     if (review === null || selectedPrRepo === undefined || selectedPrNumber === undefined) return;
     const target = takePullChanges(selectedPrRepo, selectedPrNumber);
-    if (target === null) {
-      const findingId = takePullSummary(selectedPrRepo, selectedPrNumber);
-      if (findingId !== null) openFindingInReview(findingId);
-      return;
-    }
+    if (target === null) return;
     changes.changeCommitRange(null);
     setReviewNavigation(target);
     setFocusFindingId(null);

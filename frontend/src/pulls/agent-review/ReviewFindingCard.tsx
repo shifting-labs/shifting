@@ -42,8 +42,6 @@ export type FindingActions = {
   onRemoveFromReview: (finding: ReviewFindingDto) => Promise<void>;
   /** Opens the finding at its diff location, or returns to its card from Changes; absent when there is nowhere to go. */
   onNavigate?: (finding: ReviewFindingDto) => void;
-  /** Opens the finding's own card in its pull request's Summary, from a surface that shows it elsewhere. */
-  onOpenSummary?: (finding: ReviewFindingDto) => void;
 };
 
 /** Where the card is drawn: Summary, under its line in Changes, below a file in Changes, or inside a pull request's card on Home. */
@@ -86,8 +84,8 @@ export default function ReviewFindingCard({
   /** Resolved and withdrawn findings start as one row unless told otherwise. */
   defaultOpen?: boolean;
   /**
-   * Home's composer in place of the card's own Ask: its pill leads the footer, and while the composer is in the finding it takes the
-   * footer's place.
+   * Home's composer in place of the card's own Ask: its box closes the card's private thread, and the composer takes the box's place
+   * while it is in the finding.
    */
   ask?: { pill: ReactNode; composer: ReactNode | null; active: boolean };
 }) {
@@ -197,6 +195,10 @@ export default function ReviewFindingCard({
   const reason = resolved ? finding.stateReason || (finding.resolvedByTaskId != null ? 'Resolved by the developer.' : 'Resolved by you.')
     : withdrawn ? finding.stateReason || 'The reviewer withdrew it.' : null;
   const comment = outgoingBody ?? finding.body;
+  // On Home the card leads with whether its comment goes out with the user's review, as a box to tick.
+  const pickable = home && closed === null && !posted && !awaitingConfirmation && (mine || publication.kind === 'publishable' || provisional);
+  const shownStanding = home && mine ? null : standing;
+  const references = finding.evidence.length === 0 ? '' : `${finding.evidence.length} ${finding.evidence.length === 1 ? 'reference' : 'references'}`;
 
   const disabledReason = waitingReason ?? undefined;
   const editReason = waitingReason ?? (awaitingConfirmation ? 'Wait for delivery confirmation' : posted ? 'Already posted'
@@ -253,6 +255,12 @@ export default function ReviewFindingCard({
       id={`agent-review-finding-${finding.id}`} data-finding-id={finding.id} data-review-closed={withdrawn || resolved || undefined}>
       <details open={defaultOpen ?? !(resolved || withdrawn)}>
         <summary className="fc__head">
+          {pickable && <button type="button" className="fc__pick" aria-pressed={mine} disabled={actionsDisabled || provisional}
+            title={disabledReason ?? (provisional ? 'Wait for the review to finish. Provisional findings can change.'
+              : mine ? 'Goes out with your review. Click to leave it out.' : 'Left out of your review. Click to add it.')}
+            onClick={event => { event.preventDefault(); if (mine) remove(); else add(); }}>
+            <span className="fc__box" aria-hidden="true">{mine && <Check size={11} strokeWidth={3} />}</span>{mine ? 'In my review' : 'Left out'}
+          </button>}
           <SeverityTile severity={severity} quiet={resolved || withdrawn} />
           {place === 'summary' || home
             ? lines === null ? <span className="fc__where is-whole is-open"><Layers size={13} strokeWidth={1.5} aria-hidden="true" />Whole change</span>
@@ -262,13 +270,20 @@ export default function ReviewFindingCard({
             : <span className="fc__where is-open"><span className="fc__range">{lines === null ? 'Whole change' : `${lines.startLine === lines.endLine ? 'Line' : 'Lines'} ${span}`}</span></span>}
           <span className="fc__short is-folded">{lines === null ? 'Whole change' : <>{file}<span className="sm-dim">:{lines.startLine}</span></>}</span>
           <span className="fc__line1 is-folded">{reason ?? firstLine(comment)}</span>
-          {standing !== null && chipOf(standing, closed === null ? '' : ' is-open')}
+          {shownStanding !== null && chipOf(shownStanding, closed === null ? '' : ' is-open')}
           {closed !== null && chipOf(closed, ' is-folded')}
           <span className="fc__id" title={posted ? 'Posted on GitHub' : 'Local · never posted'}>
             {!posted && <Lock className="is-open" size={11} strokeWidth={1.5} aria-hidden="true" />}{finding.label} · rev {finding.revision}
           </span>
-          {navigable && !fromChanges && <button type="button" className="sm-ib is-open" aria-label="View in Changes" title="View in Changes"
+          {navigable && !fromChanges && !home && <button type="button" className="sm-ib is-open" aria-label="View in Changes" title="View in Changes"
             onClick={() => actions.onNavigate?.(finding)}><Code size={14} strokeWidth={1.5} aria-hidden="true" /></button>}
+          {home && closed === null && !posted && <>
+            <button type="button" className="fc-act is-open" disabled={!canEdit} title={editReason ?? 'Edit the text before it posts'}
+              onClick={event => { event.preventDefault(); edit(); }}>Edit</button>
+            {mine && <button type="button" className="fc-act is-open" disabled={actionsDisabled || awaitingConfirmation}
+              title={disabledReason ?? (reviewText !== null ? 'Remove this finding’s text from your review summary' : 'Remove from your draft review')}
+              onClick={event => { event.preventDefault(); remove(); }}>Remove</button>}
+          </>}
           <span className="fc__chev" aria-hidden="true"><ChevronDown size={14} strokeWidth={1.5} /></span>
         </summary>
         <div className="fc__body">
@@ -280,11 +295,11 @@ export default function ReviewFindingCard({
             <span>GitHub did not confirm this comment. Check the <a href={review.pullRequest?.htmlUrl}>pull request in your browser</a>, then open Submit review and choose
               Confirmed posted if it is there, or Confirmed not posted to prepare it again. It is saved here and is not sent again by itself.</span>
           </div>}
-          <div className={`fc__comment${home ? ' is-clamped' : ''}`}
+          <div className="fc__comment"
             {...commentIndexTarget('agent', `Agent review · ${finding.label} · ${finding.state.toLowerCase()} · ${finding.outdated ? 'Outdated · ' : ''}${finding.title}`, finding.body)}>
             <MarkdownBody body={comment} repository={review.repo} suggestion={suggestion} />
           </div>
-          {(place === 'summary' || place === 'file') && lines !== null && rows.length > 0 && <div className={`cx${folds ? ' is-folded' : ''}`}>
+          {(place === 'summary' || place === 'file' || home) && lines !== null && rows.length > 0 && <div className={`cx${folds ? ' is-folded' : ''}`}>
             <CodeExcerpt path={lines.path} lines={allLines ? rows : rows.slice(0, EXCERPT_LINES)} />
             {folds && <button type="button" className={`cx__more${rows.length > EXCERPT_LINES ? '' : ' is-narrow-only'}`} onClick={() => setAllLines(true)}>
               <ChevronDown size={12} strokeWidth={1.5} aria-hidden="true" />
@@ -292,6 +307,12 @@ export default function ReviewFindingCard({
               <span className="is-narrow-only">{rows.length - NARROW_EXCERPT_LINES} more lines</span>
             </button>}
           </div>}
+          {home && (finding.walkthrough != null || references !== '') && <button type="button" className="fc__more" aria-expanded={walkthroughOpen || evidenceOpen}
+            title="How the reviewer got here, step by step, and what it read. Never posted."
+            onClick={() => { const next = !(walkthroughOpen || evidenceOpen); setWalkthroughOpen(next); setEvidenceOpen(next); }}>
+            <ChevronDown size={12} strokeWidth={1.5} aria-hidden="true" />Evidence
+            <span className="sm-dim">{[finding.walkthrough != null ? 'walkthrough' : '', references].filter(Boolean).join(' · ')}</span>
+          </button>}
         </div>
         {walkthroughOpen && finding.walkthrough != null && <div className="fc__sub">
           <div className="fc__sub-head"><span className="sm-label">Walkthrough</span><span className="sm-dim sm-small">never posted</span></div>
@@ -312,11 +333,18 @@ export default function ReviewFindingCard({
             <Database size={13} strokeWidth={1.5} aria-hidden="true" /><span title={memory.id}>{memory.line}</span>
           </div>)}
         </div>}
-        {messages.length > 0 && <div className="fc__sub">
+        {home && closed === null && ask !== undefined ? <div className="fc__sub fc__private">
+          {messages.length > 0 ? <details open={messages.length <= 4}>
+            <summary title="Only you see this. Nothing here is posted."><Lock size={11} strokeWidth={1.5} aria-hidden="true" />Private thread
+              <span className="sm-dim">{messages.length}</span></summary>
+            <ReviewThread review={review} messages={messages} viewerLogin={viewerLogin} viewerAvatarUrl={viewerAvatarUrl} />
+          </details> : <span className="fc__private-label" title="Only you see this. Nothing here is posted.">
+            <Lock size={11} strokeWidth={1.5} aria-hidden="true" />Private thread<span className="sm-dim">only you see it</span></span>}
+          {ask.active ? ask.composer : ask.pill}
+        </div> : messages.length > 0 && <div className="fc__sub">
           <ReviewThread review={review} messages={messages} viewerLogin={viewerLogin} viewerAvatarUrl={viewerAvatarUrl} />
         </div>}
-        {ask?.active === true ? <div className="fc__sub">{ask.composer}</div>
-          : composer !== null ? <div className={`fc__sub fc__compose${composer === 'post' ? ' is-post' : composer === 'draft' ? '' : ' is-private'}`}>
+        {composer !== null ? <div className={`fc__sub fc__compose${composer === 'post' ? ' is-post' : composer === 'draft' ? '' : ' is-private'}`}>
           {composer === 'resolve' && <span className="sm-label">Why it’s resolved</span>}
           {(composer === 'post' || composer === 'draft') && lines !== null && <div className="fc__posts">
             <span className="sm-avatar"><Avatar login={viewerLogin || 'You'} avatarUrl={viewerAvatarUrl} size={16} allowGitHubFallback={false} /></span>
@@ -334,10 +362,21 @@ export default function ReviewFindingCard({
           {responding && <span className="fc__note" role="status"><span className="agr-spinner" aria-hidden="true" /> Agent responding</span>}
           {fixSent && <span className="fc__note" role="status">Sent to developer</span>}
           {copied && <span className="fc__note" role="status">Copied</span>}
-          {ask === undefined && <span className="sm-gap" />}
-          {ask !== undefined ? ask.pill : <button type="button" className="fc-act" disabled={actionsDisabled || review.state === 'CLOSED'} title={disabledReason}
-            onClick={() => openComposer('ask', '')}>{withdrawn ? 'Ask why' : 'Ask'}</button>}
-          {home ? actions.onOpenSummary !== undefined && <button type="button" className="fc-act is-main" onClick={() => actions.onOpenSummary?.(finding)}>Open in Summary</button> : <>
+          {home ? <>
+            {finding.state === 'OPEN' && <button type="button" className="fc-act" disabled={actionsDisabled} title={disabledReason}
+              onClick={() => openComposer('resolve', '')}>Resolve</button>}
+            {actions.onRequestFix !== undefined && finding.state === 'OPEN' && <button type="button" className="fc-act" disabled={actionsDisabled}
+              title={disabledReason ?? 'Asks the developing agent to fix this'}
+              onClick={() => openComposer('fix', 'Please investigate and address this finding.')}>Request fix</button>}
+            {navigable && <button type="button" className="fc-act" onClick={() => actions.onNavigate?.(finding)}>View in Changes
+              <ArrowUpRight size={12} strokeWidth={1.5} aria-hidden="true" /></button>}
+            <span className="sm-gap" />
+            {closed === null && !posted && <button type="button" className="fc__post" disabled={!canPost}
+              title={postReason ?? `Posts this comment on GitHub as ${viewerLogin || 'you'}`} onClick={postNow}>Post comment</button>}
+          </> : <>
+            <span className="sm-gap" />
+            <button type="button" className="fc-act" disabled={actionsDisabled || review.state === 'CLOSED'} title={disabledReason}
+              onClick={() => openComposer('ask', '')}>{withdrawn ? 'Ask why' : 'Ask'}</button>
             {resolved && <button type="button" className="fc-act is-main" disabled={actionsDisabled} title={disabledReason}
               onClick={() => { void actions.onReopen(finding); }}>Reopen</button>}
             {finding.state === 'OPEN' && <button type="button" className="fc-act is-wide-only" disabled={actionsDisabled} title={disabledReason}
