@@ -35,6 +35,21 @@ struct ReadPolling: ViewModifier {
     return min(interval, .seconds(3 << max(0, quick - 2)))
   }
 
+  /// The wait before the next look, shorter when there is something to read sooner. A linked Mac pushes its snapshot when something
+  /// changes there, so these views read again then, over the link, rather than an interval later; and again as soon as one of
+  /// their Macs links, as at launch, where iCloud is slow. With none `waiting`, a read asked again meanwhile, as by Refresh, is
+  /// looked for as soon as any new one is.
+  static func pause(_ wait: Duration, before requested: [ReadAddress], waiting: Bool, linked: Set<UUID>, sync: CompanionSyncService) async throws {
+    let macs = Set(requested.map(\.macID))
+    let seen = requested.map { sync.snapshots[$0.macID]?.publishedAt }
+    let deadline = ContinuousClock.now + wait
+    repeat {
+      try await Task.sleep(for: min(.seconds(1), wait))
+    } while ContinuousClock.now < deadline && requested.map({ sync.snapshots[$0.macID]?.publishedAt }) == seen
+      && sync.link.linkedMacs.intersection(macs).isSubset(of: linked)
+      && (waiting || !requested.contains(where: sync.reads.isInICloud))
+  }
+
   func body(content: Content) -> some View {
     content
       // Saved answers show at once, before the account check and the Mac's new answer.
@@ -63,15 +78,8 @@ struct ReadPolling: ViewModifier {
           let waiting = requested.contains { sync.reads.state($0.query, macID: $0.macID).isWaiting }
           quick = waiting ? quick + 1 : 0
           let wait = Self.wait(afterQuickCheck: quick, interval: interval)
-          // A linked Mac pushes its snapshot when something changes there, so these views read again then, over the link,
-          // rather than an interval later; and again as soon as one of their Macs links, as at launch, where iCloud is slow.
-          let seen = requested.map { sync.snapshots[$0.macID]?.publishedAt }
-          let deadline = ContinuousClock.now + wait
           do {
-            repeat {
-              try await Task.sleep(for: min(.seconds(1), wait))
-            } while ContinuousClock.now < deadline && requested.map({ sync.snapshots[$0.macID]?.publishedAt }) == seen
-              && sync.link.linkedMacs.intersection(macs).isSubset(of: linked)
+            try await Self.pause(wait, before: requested, waiting: waiting, linked: linked, sync: sync)
           } catch { break }
         }
         for address in requested {

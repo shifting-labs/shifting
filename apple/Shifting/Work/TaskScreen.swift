@@ -85,7 +85,7 @@ struct TaskScreen: View {
       }
       .background(SH.page)
       .toolbar(.hidden, for: .navigationBar)
-      .modifier(ReadPolling(addresses: store.isPreview ? [] : page.addresses, interval: .seconds(page.running || page.waiting ? 20 : 60)))
+      .modifier(ReadPolling(addresses: store.isPreview ? [] : page.addresses, interval: page.interval))
       // Home's card for the task closes the page; Home reads it often enough, so here it is a background read.
       .modifier(ReadPolling(addresses: store.isPreview ? [] : [ReadAddress(macID: task.macID, query: .assistantHome)], interval: .seconds(60), background: true))
     } else {
@@ -408,8 +408,10 @@ struct TaskPage {
     task.status == .running && detail?.currentTurn != nil && decision == nil
   }
 
-  var waiting: Bool {
-    decision != nil
+  /// How often the page reads again. Polling keeps the pace it starts with, so this comes from the Mac's status, which is known
+  /// before the task's details arrive.
+  var interval: Duration {
+    .seconds(task.status == .running || task.status == .needsInput ? 20 : 60)
   }
 
   /// The running turn's newest step, which the dock times.

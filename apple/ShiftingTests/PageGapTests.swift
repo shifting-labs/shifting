@@ -59,10 +59,11 @@ struct PageGapTests {
   }
 
   /// The task page: its gap shows only until some of its conversation has loaded or was saved, and it goes with neither a
-  /// refresh nor one that failed.
+  /// refresh nor one that failed. A running task is read every 20 seconds from the start, not only once its details arrive.
   @Test func aTaskPageHasAGapOnlyWithoutItsConversation() throws {
     let sync = CompanionSyncService(isEnabled: false)
     #expect(try page(sync).gap == .loading)
+    #expect(try page(sync).interval == .seconds(20))
     adopt(sync, detail: failed, turns: failed)
     #expect(try page(sync).gap == .failed("Not refreshed"))
     // One read on its way may still fill it.

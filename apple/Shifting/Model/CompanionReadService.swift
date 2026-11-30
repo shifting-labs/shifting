@@ -121,6 +121,11 @@ final class CompanionReadService {
     touched[address] = clock()
   }
 
+  /// This read was asked in iCloud and waits there for its Mac's answer.
+  func isInICloud(_ address: ReadAddress) -> Bool {
+    states[address]?.isWaiting == true && pending[address]?.submitted == true
+  }
+
   /// A new source generation invalidates old authority and every raw signed read for this Mac.
   func adoptSource(_ source: SourceRevision, macID: UUID) {
     guard sources[macID] != source else { return }

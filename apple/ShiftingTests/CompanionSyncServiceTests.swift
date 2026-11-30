@@ -719,6 +719,29 @@ struct CompanionSyncServiceTests {
     #expect(gap() == .loading && relaunched.reads.state(task.query, macID: mac).isWaiting)
   }
 
+  /// A view whose last look failed pauses for its whole interval. When Refresh asks again meanwhile, the pause ends at once.
+  @Test func aReadAskedAgainDuringAPauseIsLookedForInSeconds() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let (_, query) = try await fixture.publishDecision(service, store: store)
+    let read = ReadAddress(macID: fixture.mac.id, query: query)
+    let answer = try CloudDocument.key(.readProjection, id: query.cacheID(accountScope: fixture.scope, macID: read.macID, phoneID: fixture.phone.id))
+    await service.load(query, macID: read.macID, store: store)
+    #expect(service.reads.isInICloud(read))
+    await fixture.cloud.failRead(answer)
+    await service.load(query, macID: read.macID, store: store)
+    #expect(service.reads.state(query, macID: read.macID).message != nil && !service.reads.isInICloud(read))
+    await fixture.cloud.failRead(nil)
+    let start = ContinuousClock.now
+    async let paused: Void = ReadPolling.pause(.seconds(20), before: [read], waiting: false, linked: [], sync: service)
+    await service.reload([read], store: store)
+    #expect(service.reads.isInICloud(read))
+    try await paused
+    #expect(ContinuousClock.now - start < .seconds(10))
+  }
+
   @Test func discoveryAndSameCodePairOnlyTheSelectedMac() async throws {
     let first = try SyncFixture()
     let second = try SyncFixture()
