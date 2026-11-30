@@ -179,8 +179,8 @@ struct QueueCard: View {
       if let card, card.options.count > 1, memory.asking?.key != key {
         options(card)
       }
-      CardThreadView(key: key, mac: mac, thread: card?.thread ?? pick?.thread, subject: askSubject, placeholder: askPlaceholder, quick: pick != nil,
-                     draftTo: card?.draft == nil ? nil : subject, actions: actions)
+      CardThreadView(key: key, mac: mac, workspaceID: subject.workspaceID, thread: card?.thread ?? pick?.thread, subject: askSubject,
+                     placeholder: askPlaceholder, quick: pick != nil, draftTo: card?.draft == nil ? nil : subject, actions: actions)
       if memory.asking?.key != key {
         footer
       }

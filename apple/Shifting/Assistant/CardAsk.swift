@@ -66,6 +66,7 @@ struct CardThreadView: View {
   @Environment(HomeMemory.self) private var memory
   let key: String
   let mac: MacBadge
+  let workspaceID: String?
   /// The card's conversation as its Mac's Home read names it.
   let thread: String?
   let subject: String
@@ -115,7 +116,7 @@ struct CardThreadView: View {
     VStack(alignment: .leading, spacing: 8) {
       if asking || open {
         if !messages.isEmpty || replying {
-          ThreadList(messages: messages, answerer: String(localized: "Assistant"), replying: replying && asking)
+          ThreadList(messages: messages, answerer: String(localized: "Assistant"), replying: replying && asking, macID: mac.id, workspaceID: workspaceID)
         }
       } else if !messages.isEmpty {
         Button { withAnimation(.easeOut(duration: 0.16)) { open = true } } label: {
@@ -191,7 +192,7 @@ struct FindingThread: View {
     let replying = finding.replying || messages.last?.mine == true
     VStack(alignment: .leading, spacing: 8) {
       if !messages.isEmpty {
-        ThreadList(messages: messages, answerer: String(localized: "Reviewer"), replying: replying)
+        ThreadList(messages: messages, answerer: String(localized: "Reviewer"), replying: replying, macID: mac.id, workspaceID: card.subject.workspaceID)
       }
       if asking {
         InCardComposer(key: pendingKey, answerer: String(localized: "Reviewer"), subject: [finding.label, finding.place].compactMap(\.self).joined(separator: " · "),
@@ -210,13 +211,19 @@ struct ThreadList: View {
   let messages: [ThreadMessage]
   let answerer: String
   let replying: Bool
+  /// Where the thread is, which says whose face the user's own messages show.
+  let macID: UUID
+  let workspaceID: String?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       ForEach(messages) { message in
         HStack(alignment: .top, spacing: 8) {
-          Text(message.mine ? "Y" : "✦").font(.system(size: 11, weight: .semibold)).foregroundStyle(message.mine ? Hue.blue.color : tone.color)
-            .frame(width: 22, height: 22).background((message.mine ? Hue.blue : tone).tint(0.22), in: Circle())
+          if message.mine {
+            ViewerFace(macID: macID, workspaceID: workspaceID)
+          } else {
+            ThreadMark(text: "✦", hue: tone)
+          }
           VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
               Text(message.mine ? String(localized: "You") : answerer).fontWeight(.medium).foregroundStyle(SH.fg)
@@ -242,6 +249,33 @@ struct ThreadList: View {
 
   private var tone: Hue {
     answerer == String(localized: "Reviewer") ? .green : .accent
+  }
+}
+
+/// The user's avatar beside their own messages, as on the Mac, or "Y" while no login is known. A view of its own, so a new catalog
+/// redraws this and not the messages.
+private struct ViewerFace: View {
+  @Environment(AppStore.self) private var store
+  let macID: UUID
+  let workspaceID: String?
+
+  var body: some View {
+    if let viewer = store.viewer(macID: macID, workspaceID: workspaceID) {
+      // As wide as the answerer's mark at every text size, so the words line up.
+      Avatar(repository: viewer.repository, login: viewer.login, size: 22).dynamicTypeSize(.large)
+    } else {
+      ThreadMark(text: "Y", hue: .blue)
+    }
+  }
+}
+
+private struct ThreadMark: View {
+  let text: String
+  let hue: Hue
+
+  var body: some View {
+    Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(hue.color)
+      .frame(width: 22, height: 22).background(hue.tint(0.22), in: Circle())
   }
 }
 

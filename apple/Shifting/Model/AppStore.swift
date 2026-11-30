@@ -63,7 +63,7 @@ final class AppStore {
   @ObservationIgnored private var catalogTimes: [UUID: Int64] = [:]
   private(set) var repositories: [WatchedRepository] = [] {
     didSet {
-      let names = Set(repositories.filter { $0.provider != "GITHUB" || !$0.serverHost.isEmpty && $0.serverHost.lowercased() != "github.com" }.map { $0.name.lowercased() })
+      let names = Set(repositories.filter { !$0.isOnGitHubCom }.map { $0.name.lowercased() })
       // Every avatar reads this; an unchanged set must not redraw them.
       if names != offGitHub {
         offGitHub = names
@@ -77,6 +77,22 @@ final class AppStore {
   /// Whether a repository's owner and people have GitHub.com avatars; one this iPhone doesn't watch is taken to be on GitHub.com.
   func isOnGitHubCom(_ repository: String) -> Bool {
     !offGitHub.contains(repository.lowercased())
+  }
+
+  /// The user's login for a card, and a repository of that account, which tells an `Avatar` its host. A card takes its own
+  /// repository's account on its own Mac; one in no watched repository takes that Mac's GitHub.com account, whose face the Mac shows,
+  /// else its only account. Nil when none is known, or when it would be a guess between several.
+  func viewer(macID: UUID, workspaceID: String?) -> (login: String, repository: String)? {
+    guard !isPreview else { return ("alex", "") }
+    let watched = repositories.filter { $0.macID == macID }
+    var match = watched.first { $0.id == workspaceID }
+    if match == nil {
+      let accounts = Dictionary(watched.compactMap { repository in repository.accountID.map { ($0, repository) } }) { first, _ in first }.values
+      let gitHubCom = accounts.filter(\.isOnGitHubCom)
+      let choices = gitHubCom.isEmpty ? Array(accounts) : gitHubCom
+      match = choices.count == 1 ? choices.first : nil
+    }
+    return match.flatMap { repository in repository.hostingLogin.map { ($0, repository.name) } }
   }
 
   /// This iPhone's GitHub and GitLab sign-ins, by `HostingAccount.id`. Pull requests are read only for repositories one of them

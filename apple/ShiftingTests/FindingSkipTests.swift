@@ -64,12 +64,13 @@ struct FindingSkipTests {
     }) { first, _ in first }
     let mac = MacBadge(id: request.macID, name: "Studio", icon: "laptop", colorIndex: 0, online: true, needsUpdate: false, lastContact: .now)
     let page = Page()
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "findings-\(UUID())")), recentFile: nil, attentionFile: nil)
     await OnScreen.take()
     defer { OnScreen.free() }
     let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let window = UIWindow(windowScene: scene)
     window.rootViewController = UIHostingController(rootView: ReviewOnPage(request: request, read: review, mac: mac, patch: patch)
-      .environment(page).environment(CompanionSyncService(isEnabled: false)).environment(Talk()).environment(Overlays()).environment(Shell())
+      .environment(page).environment(store).environment(CompanionSyncService(isEnabled: false)).environment(Talk()).environment(Overlays()).environment(Shell())
       .environment(HomeMemory()))
     window.isHidden = false
     defer {

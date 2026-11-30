@@ -185,6 +185,11 @@ struct WatchedRepository: Identifiable, Hashable, Sendable {
     "\(macID.uuidString)/\(id)"
   }
 
+  /// One that names no server, such as sample data's, is taken to be on GitHub.com.
+  var isOnGitHubCom: Bool {
+    provider == "GITHUB" && (serverHost.isEmpty || serverHost.lowercased() == "github.com")
+  }
+
   /// The phone sign-in that reads it, in `HostingAccount.id`'s form.
   var accountID: String? {
     hostingLogin.map { "\(provider)|\(serverHost.lowercased())|\($0.lowercased())" }

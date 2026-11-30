@@ -34,6 +34,51 @@ struct AppStoreTests {
     #expect(store.canRead(github) && !store.canRead(gitlab) && !store.canRead(unlinked))
   }
 
+  /// A card shows the account its own repository uses on its own Mac. In no watched repository, it takes that Mac's GitHub.com
+  /// account, else its only one, and never guesses between several.
+  @Test func aCardShowsItsOwnAccountAndNeverGuessesOne() throws {
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "viewer-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let now = Date.now
+    let at = SampleData.ms(now)
+    func add(_ workspaces: [(id: String, login: String?, host: String)]) throws -> UUID {
+      let mac = UUID()
+      macs.append(mac)
+      try store.replaceConnectedSnapshots(macs.map {
+        try MacSnapshot(source: SourceRevision(epoch: UUID(), revision: 0), macID: $0, accountScope: String(repeating: "a", count: 64), macName: "Test Mac",
+                        publishedAt: at, expiresAt: at + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
+      }, now: now)
+      let catalog = ReadCatalog(version: 1, generatedAt: at, workspaces: workspaces.map {
+        ReadWorkspace(id: $0.id, name: $0.id, repository: "owner/\($0.id)", watched: true, hostingAccountID: 1, hostingRepositoryID: 1,
+                      provider: $0.host == "gitlab.com" ? "GITLAB" : "GITHUB", serverHost: $0.host, lastMetadataSyncAt: nil, hostingLogin: $0.login)
+      }, circles: [], truncated: false, mac: ReadMacFacts(model: nil, version: "1.0.0"))
+      store.apply(ReadViewState(data: .catalog(catalog)), query: .catalog, macID: mac)
+      return mac
+    }
+    func viewer(_ mac: UUID, _ workspaceID: String?) -> [String]? {
+      store.viewer(macID: mac, workspaceID: workspaceID).map { [$0.login, $0.repository] }
+    }
+    var macs: [UUID] = []
+    let several = try add([("app", "alex", "github.com"), ("library", "alex-work", "github.com"), ("mobile", "alex-lab", "gitlab.com"), ("docs", nil, "github.com")])
+    // The same workspace id on another Mac; one account under two spellings, beside another host's.
+    let one = try add([("app", "riley", "github.com"), ("library", "Riley", "GitHub.com"), ("mobile", "riley-lab", "gitlab.com")])
+    let elsewhere = try add([("mobile", "jules", "gitlab.com")])
+    let enterprise = try add([("app", "sam", "github.example.com"), ("mobile", "sam-lab", "gitlab.com")])
+
+    #expect(viewer(several, "app") == ["alex", "owner/app"] && viewer(several, "library") == ["alex-work", "owner/library"])
+    #expect(viewer(one, "app") == ["riley", "owner/app"])
+    #expect(viewer(several, "mobile") == ["alex-lab", "owner/mobile"])
+    #expect(viewer(several, "docs") == nil)
+    #expect(viewer(several, nil) == nil && viewer(several, "unwatched") == nil)
+    #expect(viewer(one, nil)?.first?.lowercased() == "riley" && viewer(one, "unwatched")?.first?.lowercased() == "riley")
+    #expect(viewer(elsewhere, nil) == ["jules", "owner/mobile"])
+    #expect(viewer(enterprise, nil) == nil && viewer(enterprise, "app") == ["sam", "owner/app"])
+    #expect(viewer(UUID(), "app") == nil)
+    // Only GitHub.com has faces to load.
+    #expect(store.isOnGitHubCom("owner/library") && !store.isOnGitHubCom("owner/mobile"))
+    store.enterPreview()
+    #expect(viewer(several, nil)?.first == "alex")
+  }
+
   /// A failed answer cleared from Home stays cleared after the app starts again.
   @Test func aClearedAnswerStaysClearedAcrossLaunches() throws {
     let suite = "ShiftingCleared.\(UUID())"

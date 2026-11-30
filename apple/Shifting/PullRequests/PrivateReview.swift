@@ -116,7 +116,8 @@ struct PrivateReviewCard: View {
           let scope = "\(head) \(summary.id) \(act != nil)"
           VStack(spacing: 12) {
             ForEach(findings.prefix(drawn), id: \.id) { finding in
-              FindingSection(finding: finding, place: finding.path.map { PullRequestScreen.place($0, line: finding.startLine, among: named) },
+              FindingSection(macID: request.macID, workspaceID: request.workspaceID, finding: finding,
+                             place: finding.path.map { PullRequestScreen.place($0, line: finding.startLine, among: named) },
                              hunk: Self.hunk(finding, lines: finding.path.flatMap(patch).map(Self.lines)), state: states[finding.id] ?? FindingState(),
                              scope: scope, open: open, act: act.map { act in { action, text in act(finding, action, text) } })
               { typing in
@@ -194,6 +195,8 @@ struct PrivateReviewCard: View {
 /// full path once opened; your questions and the answers; Add to review and Post now; then the Ask field and ✕, which dismisses it.
 struct FindingSection: View, Equatable {
   @Environment(Talk.self) private var talk
+  let macID: UUID
+  let workspaceID: String
   let finding: ReadPRFinding
   let place: String?
   let hunk: [PatchView.Line]
@@ -214,7 +217,8 @@ struct FindingSection: View, Equatable {
   /// A finding is drawn again only when what it shows changes, or its own state does. Each piece of the page arriving drew every
   /// finding again, with its text field, about 450 ms with 16 findings on the phone.
   nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-    lhs.finding == rhs.finding && lhs.place == rhs.place && lhs.hunk == rhs.hunk && lhs.state == rhs.state && lhs.scope == rhs.scope
+    lhs.macID == rhs.macID && lhs.workspaceID == rhs.workspaceID && lhs.finding == rhs.finding && lhs.place == rhs.place && lhs.hunk == rhs.hunk
+      && lhs.state == rhs.state && lhs.scope == rhs.scope
   }
 
   /// A finding's words with their inline Markdown, such as `code`, set as GitHub sets it; each read once.
@@ -307,7 +311,7 @@ struct FindingSection: View, Equatable {
       + state.asked.enumerated().map { ThreadMessage(id: "\(finding.id)-asked-\($0.offset)", mine: true, text: $0.element, at: .now) }
     let replying = finding.replying == true || !state.asked.isEmpty
     if !messages.isEmpty || replying {
-      ThreadList(messages: messages, answerer: String(localized: "Reviewer"), replying: replying)
+      ThreadList(messages: messages, answerer: String(localized: "Reviewer"), replying: replying, macID: macID, workspaceID: workspaceID)
     }
     if let failure = state.failure {
       Label { Text(failure) } icon: { DesignIcon("circle-alert", size: 14) }
