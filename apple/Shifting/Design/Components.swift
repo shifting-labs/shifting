@@ -255,7 +255,8 @@ struct SHButtonStyle: ButtonStyle {
       }
       .opacity(configuration.isPressed ? 0.7 : 1)
       .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
-      .contentShape(Capsule())
+      // A shorter button looks it but still takes taps 44 points tall.
+      .padding(.vertical, max(0, (44 - height) / 2)).contentShape(Capsule()).padding(.vertical, -max(0, (44 - height) / 2))
   }
 
   private var foreground: Color {

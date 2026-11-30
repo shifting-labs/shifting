@@ -51,6 +51,9 @@ final class TaskDesignTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["Loading"].exists, state.hasSuffix("Loading"), state)
         XCTAssertEqual(notice.exists, state.hasSuffix("Failed"), state)
         XCTAssertEqual(app.buttons["Refresh"].exists, state.hasSuffix("Failed"), state)
+        if state.hasSuffix("Failed") {
+          XCTAssertGreaterThanOrEqual(app.buttons["Refresh"].frame.height, 44)
+        }
         for text in app.staticTexts.allElementsBoundByIndex where text.frame.width > 0 {
           XCTAssertLessThanOrEqual(text.frame.maxX, app.frame.width + 1, "\(state): \(text.label)")
         }
