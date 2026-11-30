@@ -205,10 +205,14 @@ wakes the phone. While remote access has an active pairing, the Mac also
 refreshes a small presence mark about once a minute. It has its own record type,
 outside the push subscription, so it wakes no device; the phone reads it to show
 last contact. The Mac writes the mark under two names in one request: one every
-phone reads, and a second that tells the phone the Mac marks every minute, so a
-quiet Mac reads offline after three minutes. A phone that finds only the first
-allows eight, for a Mac that marks every five. Presence is unsigned freshness
-evidence, never authority.
+phone reads, and a second that tells the phone the Mac marks every minute, so it
+counts as quiet after three minutes. A phone that finds only the first allows
+eight, for a Mac that marks every five. A Mac reads offline only while the phone
+looked for its mark within the last five minutes and it was already quiet when
+the phone asked. No mark in iCloud is an answer; a failed read, or a refresh
+that doesn't look, such as a push's, changes nothing, for that Mac or another.
+One that said it was going to sleep needs no look, and one on the Wi-Fi link is
+online. Presence is unsigned freshness evidence, never authority.
 When a decision appears, a result arrives, or a task stops, the Mac also saves
 a small alert record of another record type, named for the Mac and the event.
 A decision's alert expires at its deadline, the others after a day. The record

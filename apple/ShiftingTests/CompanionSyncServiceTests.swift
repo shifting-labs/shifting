@@ -101,20 +101,219 @@ struct CompanionSyncServiceTests {
   @Test func aMacMarkingEveryMinuteReadsOfflineSooner() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
-    let service = fixture.service()
+    let seen = fixture.hourLater
+    let clock = TestClock(seen)
+    let service = fixture.service(clock: clock)
     let store = fixture.store()
     let claim = try await fixture.pair(service, store: store)
     try await fixture.publish(claim: claim)
-    let seen = Date.now
-    await fixture.cloud.setPresence(MacPresence(seenAt: seen, protocolVersion: CompanionProtocol.version, everyMinute: true))
+    // A Mac that marks only every five minutes has a longer wait.
+    for (everyMinute, after, online) in [(true, 150.0, true), (true, 240, false), (false, 240, true), (false, 540, false)] {
+      await fixture.mark(at: seen, everyMinute: everyMinute)
+      clock.now = seen + after
+      await service.refresh(store: store)
+      #expect(Feed(store: store, sync: service, now: clock.now).macs.map(\.online) == [online], "\(after) s")
+    }
+  }
+
+  /// A Mac's state as Home, its pages and chats tell it. Its dot, the pickers and Settings must never say otherwise.
+  private func state(_ macID: UUID, _ store: AppStore, _ service: CompanionSyncService, at now: Date) -> MacState {
+    let feed = Feed(store: store, sync: service, now: now)
+    let mac = feed.mac(macID)
+    let state = feed.macState(mac)
+    var offline = false, unreachable = false
+    if case .offline = state {
+      offline = true
+    }
+    if case .offline = MacReach.of(mac, store: store, facts: LinkFacts(store: store, sync: service)) {
+      unreachable = true
+    }
+    #expect(mac.online == !offline && unreachable == offline, "\(state), online \(mac.online), Settings offline \(unreachable)")
+    return state
+  }
+
+  /// A push's, an unlock's and an account check's refresh reads no presence, so it can't turn an old mark into an offline Mac.
+  @Test func aRefreshWithoutPresenceNeverMakesAnAwakeMacOffline() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let clock = TestClock(f.hourLater)
+    let service = f.service(clock: clock)
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    await f.mark(at: clock.now)
     await service.refresh(store: store)
-    #expect(Feed(store: store, sync: service, now: seen.addingTimeInterval(150)).macs.map(\.online) == [true])
-    #expect(Feed(store: store, sync: service, now: seen.addingTimeInterval(240)).macs.map(\.online) == [false])
-    // A Mac that marks only every five minutes still has its longer wait.
-    await fixture.cloud.setPresence(MacPresence(seenAt: seen, protocolVersion: CompanionProtocol.version))
+    #expect(state(f.mac.id, store, service, at: clock.now) == .normal)
+    // Half an hour in the background, where only a push refreshed; then the app opens.
+    clock.now += 1800
+    await service.refreshAfterCurrent(store: store)
+    #expect(service.lastSyncedAt == clock.now)
+    #expect(state(f.mac.id, store, service, at: clock.now + 5) == .normal)
+    await f.mark(at: clock.now)
     await service.refresh(store: store)
-    #expect(Feed(store: store, sync: service, now: seen.addingTimeInterval(240)).macs.map(\.online) == [true])
-    #expect(Feed(store: store, sync: service, now: seen.addingTimeInterval(540)).macs.map(\.online) == [false])
+    #expect(state(f.mac.id, store, service, at: clock.now) == .normal)
+    // A push can also launch the app, which saves no mark, long after the Mac last published its status.
+    let launched = f.service(clock: clock)
+    let shown = f.store()
+    try launched.showSaved(store: shown, phone: f.phone.publicIdentity)
+    #expect(state(f.mac.id, shown, launched, at: clock.now) == .normal)
+    await launched.refreshAfterCurrent(store: shown)
+    #expect(launched.lastSyncedAt == clock.now)
+    #expect(state(f.mac.id, shown, launched, at: clock.now) == .normal)
+  }
+
+  /// iCloud's account notice on the way back ends the opening refresh, and its own account check reads no presence.
+  @Test func theAccountNoticeOnReopeningNeverMakesAnAwakeMacOffline() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let clock = TestClock(f.hourLater)
+    let service = f.service(clock: clock)
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    await f.mark(at: clock.now)
+    await service.refresh(store: store)
+    clock.now += 1800
+    await f.mark(at: clock.now)
+    await f.cloud.pauseRead(CloudDocument.key(.macSnapshot, id: f.mac.id))
+    let opening = Task { await service.refresh(store: store) }
+    await f.cloud.waitForRead()
+    service.accountChanged(store: store)
+    await service.refreshAfterCurrent(store: store)
+    #expect(service.lastSyncedAt == clock.now)
+    #expect(state(f.mac.id, store, service, at: clock.now) == .normal)
+    await f.cloud.resumeRead()
+    #expect(await opening.value == .deferred)
+    #expect(state(f.mac.id, store, service, at: clock.now) == .normal)
+  }
+
+  /// A failed read says nothing of the Mac, so its last mark stands; that iCloud has no mark is an answer.
+  @Test func aFailedPresenceReadIsNotAQuietMac() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let clock = TestClock(f.hourLater)
+    let service = f.service(clock: clock)
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    let seen = clock.now
+    await f.mark(at: seen)
+    await service.refresh(store: store)
+    clock.now += 60
+    await f.cloud.failPresence([f.mac.id])
+    await service.refresh(store: store)
+    #expect(service.lastSyncedAt == clock.now)
+    #expect(state(f.mac.id, store, service, at: clock.now) == .normal && store.macs.map(\.lastContact) == [seen])
+    // Still failing once the mark is old.
+    clock.now += 240
+    await service.refresh(store: store)
+    #expect(state(f.mac.id, store, service, at: clock.now) == .normal)
+    // A launch whose first read fails knows nothing either.
+    let launched = f.service(clock: clock)
+    let shown = f.store()
+    await launched.refresh(store: shown)
+    #expect(launched.lastSyncedAt == clock.now)
+    #expect(state(f.mac.id, shown, launched, at: clock.now) == .normal)
+    await f.cloud.failPresence([])
+    await f.cloud.setPresence(nil)
+    await service.refresh(store: store)
+    #expect(state(f.mac.id, store, service, at: clock.now) == .offline(since: Date(milliseconds: f.now)))
+  }
+
+  /// Back after four minutes, or while a read waited out a stay in the background, the last mark is old only because nothing looked.
+  @Test func timeAwayNeverMakesAnAwakeMacOffline() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let clock = TestClock(f.hourLater)
+    let service = f.service(clock: clock)
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    await f.mark(at: clock.now)
+    await service.refresh(store: store)
+    let synced = clock.now
+    clock.now += 240
+    #expect(state(f.mac.id, store, service, at: clock.now) == .normal)
+    // Past five minutes this iPhone says how old its own news is.
+    #expect(state(f.mac.id, store, service, at: synced + 300) == .stale(since: synced))
+    await f.mark(at: clock.now)
+    await f.cloud.pausePresence()
+    let asked = Task { await service.refresh(store: store, asked: true) }
+    await f.cloud.waitForRead()
+    clock.now += 600
+    await f.cloud.resumeRead()
+    _ = await asked.value
+    #expect(service.lastSyncedAt == clock.now)
+    #expect(state(f.mac.id, store, service, at: clock.now) == .normal)
+  }
+
+  @Test func aQuietMacIsOfflineOnceALookFindsItSo() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let clock = TestClock(f.hourLater)
+    let service = f.service(clock: clock)
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    let seen = clock.now
+    await f.mark(at: seen)
+    for (after, expected) in [(60.0, MacState.normal), (120, .normal), (180, .offline(since: seen))] {
+      clock.now = seen + after
+      await service.refresh(store: store)
+      #expect(state(f.mac.id, store, service, at: clock.now) == expected, "\(after) s")
+    }
+    // It stays offline while that look is recent, even through a refresh without one; later, nothing is known.
+    let looked = clock.now
+    clock.now += 240
+    await service.refreshAfterCurrent(store: store)
+    #expect(state(f.mac.id, store, service, at: clock.now) == .offline(since: seen))
+    #expect(state(f.mac.id, store, service, at: looked + 300) == .normal)
+    // Reopened hours later, the first look says so again, and the next mark brings it back.
+    clock.now += 7200
+    #expect(state(f.mac.id, store, service, at: clock.now) == .stale(since: looked + 240))
+    await service.refresh(store: store)
+    #expect(state(f.mac.id, store, service, at: clock.now) == .offline(since: seen))
+    await f.mark(at: clock.now)
+    await service.refresh(store: store)
+    #expect(state(f.mac.id, store, service, at: clock.now) == .normal)
+  }
+
+  /// One Mac's failed read neither makes it offline nor hides that the other went quiet.
+  @Test func oneMacsFailedReadLeavesTheOtherAlone() async throws {
+    let first = try SyncFixture()
+    let second = try SyncFixture()
+    defer { first.clean(); second.clean() }
+    let clock = TestClock(first.hourLater)
+    let service = first.service(clock: clock)
+    let store = first.store()
+    let seen = clock.now
+    await first.mark(at: seen)
+    for fixture in [first, second] {
+      try await fixture.join(first, service: service, store: store)
+    }
+    #expect(store.macs.count == 2)
+    await first.cloud.failPresence([first.mac.id])
+    clock.now += 60
+    await first.mark(at: clock.now)
+    let marked = clock.now
+    await service.refresh(store: store)
+    #expect(state(first.mac.id, store, service, at: clock.now) == .normal && state(second.mac.id, store, service, at: clock.now) == .normal)
+    clock.now += 200
+    await service.refresh(store: store)
+    #expect(state(first.mac.id, store, service, at: clock.now) == .normal)
+    #expect(state(second.mac.id, store, service, at: clock.now) == .offline(since: marked))
+    // Nor does one whose status can't be read, which keeps a refresh from completing, at a launch or later.
+    await first.cloud.failPresence([])
+    let launched = first.service(clock: clock)
+    let shown = first.store()
+    try launched.showSaved(store: shown, phone: first.phone.publicIdentity)
+    for (sync, store) in [(service, store), (launched, shown)] {
+      await first.cloud.setPresence(nil)
+      await first.cloud.failRead(CloudDocument.key(.macSnapshot, id: first.mac.id))
+      clock.now += 400
+      #expect(await sync.refresh(store: store) == .failed)
+      #expect(state(second.mac.id, store, sync, at: clock.now) == .offline(since: Date(milliseconds: second.now)))
+    }
   }
 
   @Test func aMacOnAnotherProtocolAsksForAnUpdateAndHoldsRequests() async throws {
@@ -149,15 +348,7 @@ struct CompanionSyncServiceTests {
     let service = first.service()
     let store = first.store()
     for fixture in [first, second] {
-      let claim = try await fixture.pair(service, store: store, via: first.cloud)
-      try await fixture.publish(claim: claim)
-      for key in [CloudDocument.key(.pairingGrant, id: claim.invitationID), CloudDocument.key(.sourceCheckpoint, id: fixture.mac.id),
-                  CloudDocument.key(.macSnapshot, id: fixture.mac.id)]
-      {
-        let document = try #require(try await fixture.cloud.document(for: key, accountScope: first.scope))
-        await first.cloud.set(document)
-      }
-      await service.refresh(store: store)
+      try await fixture.join(first, service: service, store: store)
     }
     #expect(Set(store.tasks.map(\.macID)) == [first.mac.id, second.mac.id])
     let previous = try #require(service.paired.first(where: { $0.id == first.mac.id })?.sources)
@@ -277,12 +468,12 @@ struct CompanionSyncServiceTests {
   @Test func aMacOnTheLinkIsOnlineWhateverItsLastCheckIn() async throws {
     let f = try SyncFixture()
     defer { f.clean() }
-    let service = f.service()
+    let hourLater = f.hourLater
+    let service = f.service(clock: TestClock(hourLater))
     let store = f.store()
     let claim = try await f.pair(service, store: store)
     try await f.publish(claim: claim)
     await service.refresh(store: store)
-    let hourLater = Date.now.addingTimeInterval(3600)
     #expect(Feed(store: store, sync: service, now: hourLater).macs.map(\.online) == [false])
     let grant = try #require(service.paired.first).grant
     let channel = AnsweringMac(mac: f.mac, link: service.link)
@@ -1284,6 +1475,16 @@ private final class AnsweringMac: LinkChannel {
   }
 }
 
+/// The sync service's clock, moved by hand.
+@MainActor
+private final class TestClock {
+  var now: Date
+
+  init(_ now: Date) {
+    self.now = now
+  }
+}
+
 @MainActor
 private struct SyncFixture {
   let mac = DeviceIdentity()
@@ -1315,11 +1516,34 @@ private struct SyncFixture {
     invitation = try PairingInvitation.create(mac: mac.publicIdentity, name: "Test Mac", accountScope: scope, now: now)
   }
 
-  func service() -> CompanionSyncService {
+  /// An hour after the Mac published its status, so only its mark says it is awake.
+  var hourLater: Date {
+    Date(milliseconds: now + 3_600_000)
+  }
+
+  func service(clock: TestClock? = nil) -> CompanionSyncService {
     let cloud = cloud
     let phone = phone
     return CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: cache, viewsDirectory: views, outboxFile: outboxFile, failureLog: failureLog,
-                                makeCloud: { cloud }, identity: { phone }, publicIdentity: { try phone.publicIdentity })
+                                makeCloud: { cloud }, identity: { phone }, publicIdentity: { try phone.publicIdentity }, clock: { clock?.now ?? .now })
+  }
+
+  /// The Macs' presence mark, as one that marks every minute leaves it.
+  func mark(at seen: Date, everyMinute: Bool = true) async {
+    await cloud.setPresence(MacPresence(seenAt: seen, protocolVersion: CompanionProtocol.version, everyMinute: everyMinute))
+  }
+
+  /// Pairs this Mac with `service` in `first`'s iCloud, beside its own, and refreshes.
+  func join(_ first: SyncFixture, service: CompanionSyncService, store: AppStore) async throws {
+    let claim = try await pair(service, store: store, via: first.cloud)
+    try await publish(claim: claim)
+    for key in [CloudDocument.key(.pairingGrant, id: claim.invitationID), CloudDocument.key(.sourceCheckpoint, id: mac.id),
+                CloudDocument.key(.macSnapshot, id: mac.id)]
+    {
+      let document = try #require(try await cloud.document(for: key, accountScope: first.scope))
+      await first.cloud.set(document)
+    }
+    await service.refresh(store: store)
   }
 
   func store() -> AppStore {
@@ -1433,6 +1657,8 @@ private struct SyncFixture {
 private actor TestCompanionCloud: CompanionCloud {
   var scope: String
   private var presenceMark: MacPresence?
+  private var failingPresence: Set<UUID> = []
+  private var presencePaused = false
   private var documents: [String: CloudDocument] = [:]
   private var pairingHosts: [UUID: PairingCodeHost] = [:]
   private var failing = false
@@ -1461,8 +1687,25 @@ private actor TestCompanionCloud: CompanionCloud {
     presenceMark = value
   }
 
-  func presence(macID _: UUID, accountScope _: String) -> MacPresence? {
-    presenceMark
+  func failPresence(_ macIDs: Set<UUID>) {
+    failingPresence = macIDs
+  }
+
+  /// Holds the next presence answer, which keeps the mark it found, until `resumeRead`.
+  func pausePresence() {
+    presencePaused = true
+  }
+
+  func presence(macID: UUID, accountScope _: String) async throws -> MacPresence? {
+    let mark = presenceMark
+    if presencePaused {
+      presencePaused = false
+      await withCheckedContinuation { blocked = $0; waiter?.resume(); waiter = nil }
+    }
+    if failingPresence.contains(macID) {
+      throw CloudKitConnectionError.connectionFailed
+    }
+    return mark
   }
 
   func accountScope() throws -> String {

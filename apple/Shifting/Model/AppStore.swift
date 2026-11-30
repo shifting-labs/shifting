@@ -337,8 +337,9 @@ final class AppStore {
     selectedMacID = nil
   }
 
-  /// Each Mac's latest presence mark. Status is republished only when it changes, so this shows a quiet Mac is running.
-  var presence: [UUID: MacPresence] = [:]
+  /// This iPhone's last answered look for each Mac's presence mark. Status is republished only when it changes, so this shows a
+  /// quiet Mac is running.
+  var presence: [UUID: PresenceCheck] = [:]
   /// Macs whose latest status said they were going to sleep, and since when.
   private(set) var sleeping: [UUID: Date] = [:]
   /// Sample data's Mac states, since its Macs never sleep or go away on their own.
@@ -364,7 +365,7 @@ final class AppStore {
     assign(\.sleeping, Dictionary(current.compactMap { snapshot in snapshot.sleepingSince.map { (snapshot.macID, Date(timeIntervalSince1970: TimeInterval($0) / 1000)) } }) { first, _ in first })
     assign(\.macs, current.map {
       CompanionMac(id: $0.macID, name: $0.macName, accountLabel: "iCloud",
-                   lastContact: max(Date(milliseconds: $0.publishedAt), presence[$0.macID]?.seenAt ?? .distantPast))
+                   lastContact: max(Date(milliseconds: $0.publishedAt), presence[$0.macID]?.mark?.seenAt ?? .distantPast))
     }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
     let kinds: [SnapshotProjection.Task.Kind: TaskKind] = [.task: .task, .review: .review, .cherryPick: .cherryPick, .ciFix: .ciFix]
     assign(\.tasks, current.flatMap { snapshot in

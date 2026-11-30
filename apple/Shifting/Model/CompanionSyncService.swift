@@ -190,6 +190,8 @@ final class CompanionSyncService {
   @ObservationIgnored private let makeCloud: @Sendable () -> any CompanionCloud
   @ObservationIgnored private let identity: @Sendable () async throws -> DeviceIdentity
   @ObservationIgnored private let publicIdentity: @Sendable () async throws -> DevicePublicIdentity?
+  /// When this iPhone synced and looked for its Macs; tests move it by hand.
+  @ObservationIgnored private let clock: @MainActor () -> Date
   @ObservationIgnored private let cache: CompanionSnapshotCache
   @ObservationIgnored private let failures: SyncFailures
   @ObservationIgnored private var cacheRestored = false
@@ -205,9 +207,11 @@ final class CompanionSyncService {
        makeCloud: @escaping @Sendable () -> any CompanionCloud = { CloudKitConnection(retryDefaults: .standard) },
        identity: @escaping @Sendable () async throws -> DeviceIdentity = { try DeviceIdentityStore(role: .phone).loadOrCreate() },
        publicIdentity: @escaping @Sendable () async throws -> DevicePublicIdentity? = { try DeviceIdentityStore(role: .phone).loadPublicIdentity() },
-       hosting: HostingAccounts? = nil, askForSignIn: (@MainActor @Sendable (UUID, HostingAccount.Provider) async -> Bool)? = nil)
+       hosting: HostingAccounts? = nil, askForSignIn: (@MainActor @Sendable (UUID, HostingAccount.Provider) async -> Bool)? = nil,
+       clock: @escaping @MainActor () -> Date = { .now })
   {
     self.isEnabled = isEnabled
+    self.clock = clock
     self.hosting = hosting ?? HostingAccounts(defaults: defaults)
     self.askForSignIn = askForSignIn
     reads = CompanionReadService(cacheDirectory: cacheDirectory == nil ? nil : viewsDirectory)
@@ -406,7 +410,7 @@ final class CompanionSyncService {
           message = Self.safeMessage(error)
         }
       }
-      var seen: [UUID: MacPresence] = [:]
+      var checks: [UUID: PresenceCheck] = [:]
       // The Mac a tapped or arriving alert names goes first.
       let urgent = urgentMacID
       urgentMacID = nil
@@ -415,14 +419,19 @@ final class CompanionSyncService {
         // Mac, the mark comes first, since an older iPhone can't decode a newer Mac's documents; after that the documents are
         // read as they arrive and the mark follows.
         let keys = Self.documentKeys(entry)
-        async let presence: MacPresence? = receiveOnly ? nil : try? await cloud.presence(macID: entry.id, accountScope: scope)
+        let askedAt = clock()
+        // Nil when it isn't read or the read fails, which says nothing of the Mac; that iCloud has no mark is an answer.
+        async let presence: PresenceCheck? = {
+          guard !receiveOnly else { return nil }
+          do { return try await PresenceCheck(at: askedAt, mark: cloud.presence(macID: entry.id, accountScope: scope)) } catch { return nil }
+        }()
         async let documents: Result<[String: CloudDocument], any Error> = {
           do { return try await .success(cloud.documents(for: keys, accountScope: scope)) } catch { return .failure(error) }
         }()
         let known = macProtocols[entry.id] != nil && versionNotes[entry.id] == nil
-        if !known, let mark = await presence {
+        if !known, let check = await presence {
           try checkGeneration(current)
-          seen[entry.id] = adopt(mark, from: entry)
+          checks[entry.id] = adopt(check, from: entry)
         }
         if let note = versionNotes[entry.id] {
           message = note
@@ -456,9 +465,9 @@ final class CompanionSyncService {
         }
         // Per Mac, so a revoked Mac leaves before another Mac's read finishes; the store assigns only what changed.
         store.replaceConnectedSnapshots(Array(snapshots.values))
-        if known, let mark = await presence {
+        if known, let check = await presence {
           try checkGeneration(current)
-          seen[entry.id] = adopt(mark, from: entry)
+          checks[entry.id] = adopt(check, from: entry)
         }
       }
       if !receiveOnly {
@@ -482,7 +491,9 @@ final class CompanionSyncService {
       try checkGeneration(current)
       contentBytes = measuredBytes
       if !receiveOnly {
-        store.presence = seen
+        // A Mac whose read failed keeps its last check.
+        let active = Set(paired.filter { $0.grant.status == .active }.map(\.id))
+        store.presence = store.presence.filter { active.contains($0.key) }.merging(checks) { $1 }
       }
       expireSnapshots()
       store.replaceConnectedSnapshots(Array(snapshots.values))
@@ -493,7 +504,7 @@ final class CompanionSyncService {
         return .failed
       }
       failedInARow = 0
-      lastSyncedAt = .now
+      lastSyncedAt = clock()
       if oldSnapshots != snapshots || oldGrants != paired.map(\.grant) || oldReceipts != outbox.visibleEntries.compactMap(\.signedReceipt) {
         return .newData
       }
@@ -1176,11 +1187,13 @@ final class CompanionSyncService {
     }
   }
 
-  /// Notes a Mac's presence mark, its protocol and whether this iPhone can read it; returns when the Mac was last seen.
-  private func adopt(_ mark: MacPresence, from entry: PairedMac) -> MacPresence {
-    versionNotes[entry.id] = Self.versionNote(mark.protocolVersion, macName: entry.grant.macName)
-    macProtocols[entry.id] = mark.protocolVersion
-    return mark
+  /// Notes the protocol a Mac's presence mark names and whether this iPhone can read it; no mark changes neither.
+  private func adopt(_ check: PresenceCheck, from entry: PairedMac) -> PresenceCheck {
+    if let mark = check.mark {
+      versionNotes[entry.id] = Self.versionNote(mark.protocolVersion, macName: entry.grant.macName)
+      macProtocols[entry.id] = mark.protocolVersion
+    }
+    return check
   }
 
   /// What a refresh reads from a Mac: its grant to this iPhone, its source checkpoint and its snapshot.

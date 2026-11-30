@@ -15,20 +15,29 @@ import Foundation
 import ShiftingSync
 import SwiftUI
 
+/// An answered look for a Mac's presence mark.
+struct PresenceCheck: Equatable {
+  /// When this iPhone asked, not when the answer came: that can wait out a stay in the background.
+  let at: Date
+  /// Nil when iCloud has none.
+  let mark: MacPresence?
+}
+
 /// A paired Mac as cards, menus and Settings draw it.
 struct MacBadge: Identifiable, Hashable {
   let id: UUID
   let name: String
   let icon: String
   let colorIndex: Int
+  /// Not known to be away; see `Feed.isOnline`.
   let online: Bool
   let needsUpdate: Bool
   let lastContact: Date
 
   static let palette = [SH.color(0x1B7C83, 0x76C9C2), SH.color(0xBC4C00, 0xF3B17B), SH.color(0x8250DF, 0xC3A1F7)]
-  /// How long a Mac can go unheard and still be awake. Its marks come about a minute apart, as an idle Mac syncs once a minute, and
-  /// this iPhone reads one a minute, so the newest it has can be two minutes old. A Mac that marks every five minutes does so at its
-  /// first sync after them, so its marks can be six minutes apart, seven with the read.
+  /// How long a Mac can have gone unheard, when this iPhone looks, and still be awake. Its marks come about a minute apart, as an
+  /// idle Mac syncs once a minute. One that marks every five minutes does so at its first sync after them, so its marks can be six
+  /// minutes apart. Both leave room for a late mark.
   static func awakeWindow(everyMinute: Bool) -> TimeInterval {
     everyMinute ? 3 * 60 : 8 * 60
   }
@@ -111,11 +120,27 @@ final class Feed {
   // MARK: Macs
 
   lazy var macs: [MacBadge] = store.macs.enumerated().map { index, mac in
-    let window = MacBadge.awakeWindow(everyMinute: store.presence[mac.id]?.everyMinute == true)
-    return MacBadge(id: mac.id, name: mac.name, icon: MacBadge.icon(model: store.macFacts[mac.id]?.model), colorIndex: index,
-                    // A Mac on the link is plainly there; while it is, this iPhone reads iCloud only every five minutes.
-                    online: store.isPreview || sync.link.linkedMacs.contains(mac.id) || now.timeIntervalSince(mac.lastContact) < window,
-                    needsUpdate: sync.macNeedsUpdate(mac.id), lastContact: mac.lastContact)
+    MacBadge(id: mac.id, name: mac.name, icon: MacBadge.icon(model: store.macFacts[mac.id]?.model), colorIndex: index,
+             online: isOnline(mac), needsUpdate: sync.macNeedsUpdate(mac.id), lastContact: mac.lastContact)
+  }
+
+  /// False only once a recent look for this Mac's mark found it had already been quiet for too long. Until one does, an old mark
+  /// says only that the app was away, or its reads failed. The one rule every screen's offline comes from.
+  private func isOnline(_ mac: CompanionMac) -> Bool {
+    // A Mac on the link is plainly there; while it is, this iPhone reads iCloud only every five minutes.
+    if store.isPreview || sync.link.linkedMacs.contains(mac.id) {
+      return true
+    }
+    let check = store.presence[mac.id]
+    // A Mac that said it was going to sleep needs no look.
+    let quietUntil = store.sleeping[mac.id] != nil ? now : check.flatMap { Self.isRecent($0.at, now: now) ? $0.at : nil }
+    guard let quietUntil else { return true }
+    return quietUntil.timeIntervalSince(mac.lastContact) < MacBadge.awakeWindow(everyMinute: check?.mark?.everyMinute == true)
+  }
+
+  /// What this iPhone learned five minutes ago or more says nothing of a Mac now.
+  nonisolated static func isRecent(_ date: Date, now: Date) -> Bool {
+    now.timeIntervalSince(date) < 300
   }
 
   private lazy var macsByID = Dictionary(macs.map { ($0.id, $0) }) { first, _ in first }
@@ -125,8 +150,10 @@ final class Feed {
     !store.isPreview && store.macs.isEmpty && sync.paired.contains { $0.grant.status == .active }
   }
 
+  /// A Mac with no status here is away only while a recent sync found none.
   func mac(_ id: UUID) -> MacBadge {
-    macsByID[id] ?? MacBadge(id: id, name: String(localized: "Mac"), icon: "monitor", colorIndex: 0, online: false, needsUpdate: false, lastContact: .distantPast)
+    macsByID[id] ?? MacBadge(id: id, name: String(localized: "Mac"), icon: "monitor", colorIndex: 0,
+                             online: sync.lastSyncedAt.map { !Self.isRecent($0, now: now) } ?? true, needsUpdate: false, lastContact: .distantPast)
   }
 
   // MARK: Decisions

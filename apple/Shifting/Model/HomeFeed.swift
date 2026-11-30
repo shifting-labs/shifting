@@ -494,7 +494,7 @@ extension Feed {
     }
   }
 
-  /// Asleep when it said so before sleeping; offline when nothing came from it for a while; stale when this phone hasn't
+  /// Asleep when it said so before sleeping; offline when a recent look found it quiet (`isOnline`); stale when this phone hasn't
   /// heard from iCloud for five minutes.
   func macState(_ mac: MacBadge) -> MacState {
     if store.isPreview {
@@ -507,14 +507,12 @@ extension Feed {
     if asleep {
       return .asleep
     }
-    // Only a phone that has heard from iCloud since it opened can tell that its Mac went quiet; one that hasn't for five
-    // minutes says so first, as the Mac may well be fine.
-    guard let synced else { return .normal }
-    if now.timeIntervalSince(synced) >= 300 {
-      return .stale(since: synced)
-    }
+    // Before stale, as another Mac's failed read holds back `synced` but not the look that found this one quiet.
     if !mac.online {
       return .offline(since: mac.lastContact)
+    }
+    if let synced, !isRecent(synced, now: now) {
+      return .stale(since: synced)
     }
     return .normal
   }

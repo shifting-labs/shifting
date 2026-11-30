@@ -94,15 +94,20 @@ struct HomeFeedTests {
     #expect(Feed.unanswered(.cloudSubmitted, option: "choice.0", away: true, waited: 5) == .queued(option: "choice.0"))
   }
 
-  /// A phone that just opened doesn't call its Mac offline from an old mark; one that hasn't synced for five minutes says so
-  /// before blaming the Mac.
-  @Test func aMacIsOfflineOnlyOnceThePhoneHasHeardFromICloud() {
-    let quiet = MacBadge(id: UUID(), name: "Studio Mac", icon: "monitor", colorIndex: 0, online: false, needsUpdate: false,
-                         lastContact: now.addingTimeInterval(-16 * 60))
-    #expect(Feed.macState(asleep: false, mac: quiet, synced: nil, now: now) == .normal)
-    #expect(Feed.macState(asleep: false, mac: quiet, synced: now, now: now) == .offline(since: quiet.lastContact))
-    #expect(Feed.macState(asleep: false, mac: quiet, synced: now.addingTimeInterval(-300), now: now) == .stale(since: now.addingTimeInterval(-300)))
-    #expect(Feed.macState(asleep: true, mac: quiet, synced: nil, now: now) == .asleep)
+  /// A Mac not known to be quiet is normal, or stale once this phone hasn't synced for five minutes; one known to be is offline,
+  /// whether or not the whole sync worked. One that said it was going to sleep is asleep.
+  @Test func aMacKnownToBeQuietIsOfflineAndAnyOtherNormalOrStale() {
+    func mac(online: Bool) -> MacBadge {
+      MacBadge(id: UUID(), name: "Studio Mac", icon: "monitor", colorIndex: 0, online: online, needsUpdate: false, lastContact: now.addingTimeInterval(-16 * 60))
+    }
+    let old = now.addingTimeInterval(-300)
+    #expect(Feed.macState(asleep: false, mac: mac(online: true), synced: nil, now: now) == .normal)
+    #expect(Feed.macState(asleep: false, mac: mac(online: true), synced: now, now: now) == .normal)
+    #expect(Feed.macState(asleep: false, mac: mac(online: true), synced: old, now: now) == .stale(since: old))
+    for synced in [nil, now, old] {
+      #expect(Feed.macState(asleep: false, mac: mac(online: false), synced: synced, now: now) == .offline(since: now.addingTimeInterval(-16 * 60)))
+    }
+    #expect(Feed.macState(asleep: true, mac: mac(online: false), synced: nil, now: now) == .asleep)
   }
 
   @Test func elapsedReadsLikeTheDesign() {

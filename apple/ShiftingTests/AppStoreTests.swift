@@ -57,9 +57,20 @@ struct AppStoreTests {
     let snapshot = try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: mac,
                                    accountScope: String(repeating: "a", count: 64), macName: "Test Mac", publishedAt: published,
                                    expiresAt: published + 86_400_000, snapshot: SnapshotProjection(tasks: [task], truncated: false))
-    store.presence = [mac: MacPresence(seenAt: now.addingTimeInterval(-120), protocolVersion: CompanionProtocol.version)]
+    store.presence = [mac: PresenceCheck(at: now, mark: MacPresence(seenAt: now.addingTimeInterval(-120), protocolVersion: CompanionProtocol.version))]
     store.replaceConnectedSnapshots([snapshot], now: now)
     #expect(store.macs.first?.lastContact == now.addingTimeInterval(-120))
+    // A Mac that said it was going to sleep needs no look: it's gone once its last mark is old enough.
+    let asleep = try MacSnapshot(source: snapshot.source, macID: mac, accountScope: snapshot.accountScope, macName: "Test Mac", publishedAt: published,
+                                 expiresAt: snapshot.expiresAt, snapshot: snapshot.snapshot, sleepingSince: published)
+    let sync = CompanionSyncService(isEnabled: false, defaults: defaults, cacheDirectory: nil, outboxFile: nil, failureLog: nil)
+    for (snapshot, online) in [(snapshot, true), (asleep, false)] {
+      store.presence = [:]
+      store.replaceConnectedSnapshots([snapshot], now: now)
+      #expect(Feed(store: store, sync: sync, now: now).macs.map(\.online) == [online])
+    }
+    store.presence = [mac: PresenceCheck(at: now, mark: MacPresence(seenAt: now.addingTimeInterval(-120), protocolVersion: CompanionProtocol.version))]
+    store.replaceConnectedSnapshots([snapshot], now: now)
     #expect(store.tasks.first?.elapsedSeconds == 4200)
     #expect(store.tasks.first?.pullRequestNumber == 42)
   }
