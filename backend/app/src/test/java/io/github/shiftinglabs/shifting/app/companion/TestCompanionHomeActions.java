@@ -46,10 +46,12 @@ import io.github.shiftinglabs.shifting.app.assistant.AssistantFindings;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantService;
 import io.github.shiftinglabs.shifting.app.companion.CompanionCommandExecutor.Outcome;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Act;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Card;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Decide;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Fix;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.GotIt;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Hide;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Home;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Mark;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Option;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Pull;
@@ -216,6 +218,80 @@ class TestCompanionHomeActions
         run(pick, "dismiss", Optional.empty());
         verify(agenda).gotIt("issue:owner/repo#61");
         assertThatThrownBy(() -> run(pick, "tomorrow", Optional.empty())).hasMessage("This card has changed");
+    }
+
+    @Test
+    void aPickAlreadySetAsideByTheSameOptionIsDoneWithoutDoingItAgain()
+    {
+        String pick = "pick:pr:owner/repo#41";
+        quietHome();
+        when(home.logged(pick)).thenReturn(Optional.empty());
+        when(home.offered(pick)).thenReturn(Optional.empty());
+
+        when(agenda.setAside("pr:owner/repo#41", AgendaDay.Mark.TOMORROW)).thenReturn(true);
+        assertThat(run(pick, "tomorrow", Optional.empty())).isEqualTo(new Outcome("Tomorrow", new CompanionRequest.Result("homeAction", pick, Optional.empty()), false));
+        assertThat(authorized).hasValue(1);
+        // The opposite mark never counts, nor does any other step, nor words.
+        for (String option : ImmutableList.of("less", "review", "start", "rerun")) {
+            assertThatThrownBy(() -> run(pick, option, Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                    .hasMessage("That pick is no longer on today's list");
+        }
+        assertThatThrownBy(() -> run(pick, "tomorrow", Optional.of("words"))).hasMessage("That pick is no longer on today's list");
+
+        when(agenda.setAside("pr:owner/repo#41", AgendaDay.Mark.TOMORROW)).thenReturn(false);
+        when(agenda.setAside("pr:owner/repo#41", AgendaDay.Mark.LESS)).thenReturn(true);
+        assertThat(run(pick, "less", Optional.empty()).message()).isEqualTo("Fewer picks like this");
+        assertThatThrownBy(() -> run(pick, "tomorrow", Optional.empty())).hasMessage("That pick is no longer on today's list");
+        assertThat(authorized).hasValue(2);
+        verify(agenda, never()).mark(any(), any());
+        verify(agenda, never()).hold(any(), any(), any(), any());
+        verifyNoInteractions(log);
+    }
+
+    @Test
+    void aLostPairingRefusesEvenAPickAlreadySetAside()
+    {
+        String pick = "pick:pr:owner/repo#41";
+        quietHome();
+        when(home.offered(pick)).thenReturn(Optional.empty());
+        when(agenda.setAside("pr:owner/repo#41", AgendaDay.Mark.TOMORROW)).thenReturn(true);
+        Runnable unpaired = () -> {
+            throw new CompanionCommandExecutor.Refused("This phone is no longer paired");
+        };
+        assertThatThrownBy(() -> actions.run(new HomeAction(pick, "tomorrow", Optional.empty(), ImmutableList.of()), "companion:key", unpaired, words))
+                .isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage("This phone is no longer paired");
+        verifyNoInteractions(log);
+    }
+
+    @Test
+    void aPickThatBecameACardIsNeverSetAside()
+    {
+        // The user's own pull request, kept for tomorrow and behind its base since, asks for them in Decide.
+        String pick = "pick:pr:owner/repo#41";
+        when(home.offered(pick)).thenReturn(Optional.empty());
+        when(agenda.setAside("pr:owner/repo#41", AgendaDay.Mark.TOMORROW)).thenReturn(true);
+        Card outdated = mock(Card.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(outdated.id()).thenReturn("needs:Owner/Repo#41");
+        Home busy = mock(Home.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(busy.cards()).thenReturn(ImmutableList.of(outdated));
+        when(home.home()).thenReturn(busy);
+        assertThatThrownBy(() -> run(pick, "tomorrow", Optional.empty())).hasMessage("That pick is no longer on today's list");
+
+        // An ask's card has the pick's id but its own options, which are all it offers.
+        offers(pick, option("reply", new Pull("comment", "workspace", "owner/repo", 41, Optional.of("Yes, cap them at three."))));
+        assertThatThrownBy(() -> run(pick, "tomorrow", Optional.empty())).hasMessage("This card has changed");
+        when(home.offered(pick)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> run(pick, "reply", Optional.of("Yes, cap them at three."))).hasMessage("This card has changed");
+        assertThat(authorized).hasValue(0);
+        verify(agenda, never()).mark(any(), any());
+        verifyNoInteractions(log);
+    }
+
+    private void quietHome()
+    {
+        Home quiet = mock(Home.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(quiet.cards()).thenReturn(ImmutableList.of());
+        when(home.home()).thenReturn(quiet);
     }
 
     @Test
