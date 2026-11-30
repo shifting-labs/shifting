@@ -116,6 +116,13 @@
         memory.sheet = HomeMemory.Sheet(mac: SampleData.studio, subject: CatalogData.jira)
       case "sheetNote":
         memory.sheet = HomeMemory.Sheet(mac: SampleData.studio, subject: CatalogData.note)
+      case "refused", "refusedAgain", "unanswered":
+        // A saved Tomorrow that failed: refused after the sample's Home was made, refused before it, or never answered.
+        memory.tab = .today
+        let key = "\(studio)/pick:pr:p1"
+        memory.previewPhases[key] = .failed(option: "tomorrow", message: frame == "refused" ? "That pick is no longer on today's list"
+          : frame == "refusedAgain" ? "This card has changed" : nil)
+        memory.previewTravel[key] = AnswerTravel(iCloud: true, sentAt: now, deliveredAt: frame == "refused" ? now : now.addingTimeInterval(-60))
       case "todayBanner":
         memory.tab = .today
         // After Decide's first appear, which clears the banner.

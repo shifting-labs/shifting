@@ -1,0 +1,519 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import CryptoKit
+import Foundation
+@testable import Shifting
+import ShiftingSync
+import Testing
+
+@MainActor
+struct FailedAnswerTests {
+  private static let pick = "pick:pr:p1"
+  private static let review = "result:rv1"
+
+  /// Retry only when the Mac's newest Home read, begun after the refusal, still offers the option; the words never decide, nor does
+  /// this iPhone's clock. One that never arrived goes again as itself, and one that may have happened is never sent again.
+  @Test func theButtonFollowsWhatHappenedToTheRequest() throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    let refused = try f.entry(Self.pick, "tomorrow", .rejected, at: f.millis)
+    let offered = try f.home(at: f.millis + 1)
+    #expect(Remedy.of(refused, home: nil) == .dismiss)
+    // Begun before the refusal, or in its very millisecond, a read can't say what the Mac offers after it.
+    #expect(try Remedy.of(refused, home: f.home(at: f.millis - 1)) == .dismiss)
+    #expect(try Remedy.of(refused, home: f.home(at: f.millis)) == .dismiss)
+    #expect(Remedy.of(refused, home: offered) == .retry)
+    // Nothing on this iPhone's clock changes that: a day behind, or a day ahead, as long as the request still reads as refused.
+    #expect(Remedy.of(refused, home: offered, now: f.now.addingTimeInterval(-86400)) == .retry)
+    #expect(Remedy.of(refused, home: offered, now: f.now.addingTimeInterval(5 * 86400)) == .retry)
+    // After the Mac's clock is set back, its reads look older than the refusal.
+    #expect(try Remedy.of(refused, home: f.home(at: f.millis - 3_600_000)) == .dismiss)
+    // The pick is there without the option, or gone, or now a card.
+    #expect(try Remedy.of(f.entry(Self.pick, "rerun", .rejected, at: f.millis), home: offered) == .dismiss)
+    #expect(try Remedy.of(refused, home: f.home(at: f.millis + 1, without: Self.pick)) == .dismiss)
+    #expect(try Remedy.of(refused, home: f.home(at: f.millis + 1, carded: Self.pick)) == .dismiss)
+    #expect(try Remedy.of(f.entry("decision:q1", "choice.0", .rejected, at: f.millis), home: offered) == .retry)
+    #expect(try Remedy.of(f.entry("decision:q1", "choice.2", .rejected, at: f.millis), home: offered) == .dismiss)
+    #expect(try Remedy.of(f.entry("result:gone", "dismiss", .rejected, at: f.millis), home: offered) == .dismiss)
+
+    // The Mac never answered: the same request again while it can still be taken, a new one once it expired here unsent.
+    #expect(try Remedy.of(f.entry(Self.pick, "tomorrow", delivery: .localUnsent), home: offered) == .resend)
+    #expect(try Remedy.of(f.entry(Self.pick, "tomorrow", delivery: .unconfirmed), home: nil) == .resend)
+    #expect(try Remedy.of(f.entry(Self.pick, "tomorrow", delivery: .localUnsent), home: offered, now: f.now.addingTimeInterval(86401)) == .retry)
+    // The result is unknown.
+    #expect(try Remedy.of(f.entry(Self.pick, "tomorrow", delivery: .unconfirmed), home: offered, now: f.now.addingTimeInterval(86401)) == .dismiss)
+    #expect(try Remedy.of(f.entry(Self.pick, "tomorrow", .uncertain, at: f.millis), home: offered) == .dismiss)
+  }
+
+  /// What a Home read says about an option: a pick's own step, Tomorrow and Less; a card's options and ✕; and when it can't tell.
+  @Test func aHomeReadSaysWhetherItStillOffersAnOption() throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    let home = try f.home(at: f.millis)
+    for option in ["review", "tomorrow", "less"] {
+      #expect(home.offer(option, on: Self.pick) == .offered && home.offer(option, on: Self.pick, place: .pick) == .offered)
+    }
+    #expect(home.offer("rerun", on: Self.pick) == .changed)
+    #expect(try f.home(at: f.millis, less: false).offer("less", on: Self.pick) == .changed)
+    // A pick that needs the user is a card with the same id, which offers Keep for tomorrow itself: not what was tapped on the pick.
+    let carded = try f.home(at: f.millis, carded: Self.pick)
+    #expect(carded.offer("tomorrow", on: Self.pick, place: .pick) == .changed && carded.offer("tomorrow", on: Self.pick, place: .card) == .offered)
+    #expect(carded.offer("tomorrow", on: Self.pick) == .unknown && carded.offer("startTask", on: Self.pick) == .offered)
+    #expect(home.offer("tomorrow", on: Self.pick, place: .card) == .changed)
+    #expect(home.offer("choice.1", on: "decision:q1") == .offered && home.offer("choice.5", on: "decision:q1") == .changed)
+    #expect(home.offer("dismiss", on: Self.review) == .offered && home.offer("answer", on: "decision:q1") == .unknown)
+    // Post sends only the chosen findings, so one of those must still be open.
+    #expect(home.offer("postFindings", on: Self.review, findings: ["F-2"]) == .offered)
+    #expect(home.offer("postFindings", on: Self.review, findings: ["F-9"]) == .changed)
+
+    // Missing from a list that isn't full, it is gone; a decision can still wait on its Mac without its Home listing it.
+    let left = try f.home(at: f.millis, without: Self.pick)
+    #expect(left.offer("tomorrow", on: Self.pick) == .gone)
+    #expect(try f.home(at: f.millis, without: "decision:q1").offer("choice.0", on: "decision:q1") == .unknown)
+    // A full list may have been cut short, unless something that came after the pick is still there.
+    let full = try f.home(at: f.millis, without: Self.pick, extraPicks: 9)
+    let seen = try f.home(at: f.millis - 1, extraPicks: 8).listing
+    #expect(full.picks.count == ReadAssistantHome.pickLimit && full.offer("tomorrow", on: Self.pick) == .unknown)
+    #expect(full.offer("tomorrow", on: Self.pick, after: seen) == .gone)
+    #expect(full.offer("tomorrow", on: "pick:last", after: HomeListing(at: 1, cards: [], picks: full.listing.picks + ["pick:last"])) == .unknown)
+    // One too big to send loses Finished first, then picks, so with nothing there it can't tell either.
+    #expect(try f.home(at: f.millis, without: Self.pick, finished: false).offer("tomorrow", on: Self.pick) == .unknown)
+  }
+
+  /// A refused answer on a pick and on a card, held and then saved: Dismiss clears only that failure, for good, sends nothing, and
+  /// leaves the pick and card to use, even when an earlier tap on them worked. Retry sends the same words and findings once more.
+  @Test func dismissAndRetryWorkForPicksAndCardsHeldAndSavedAfterARestart() async throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    for saved in [false, true] {
+      for (item, option, findings) in [(Self.pick, "tomorrow", [String]()), (Self.review, "postFindings", ["F-2"])] {
+        var phone = try await f.launch()
+        let key = "\(f.mac.id.uuidString.lowercased())/\(item)"
+        // An earlier tap today worked, and an earlier one failed.
+        for status in [RequestReceipt.Status.completed, .rejected, .rejected] {
+          let id = try phone.sync.outbox.enqueue(.homeAction(card: item, option: option, text: nil, findings: findings), grant: f.grant, phone: f.phone, now: f.tick())
+          try phone.sync.outbox.adoptLinkReceipt(f.receipt(#require(phone.entry(id)), status, at: f.millis))
+        }
+        if saved {
+          phone = try await f.launch()
+        } else {
+          try phone.memory.holds = [f.hold(phone, item: item, option: option, findings: findings)]
+        }
+        try f.show(phone, home: f.home(at: f.millis - 1))
+        let line = try #require(phone.line(key))
+        #expect(line.action.option == option && line.action.findings ?? [] == findings)
+        #expect(phone.remedy(line) == .dismiss)
+
+        // A newer read offers it again, so it can be sent again: the same findings, after the hold, and nothing before it ends.
+        try f.show(phone, home: f.home(at: f.millis + 1))
+        let again = try #require(phone.line(key))
+        #expect(phone.remedy(again) == .retry)
+        let requests = phone.sync.outbox.visibleEntries.count
+        phone.memory.frozen = true
+        phone.actions.retry(again.action, .retry)
+        let held = try #require(phone.memory.hold(key))
+        #expect(held.phase == .holding && held.swiped && held.option == option && held.findings ?? [] == findings)
+        // Its line is the counting row, with Undo.
+        #expect(phone.line(key)?.action.phase == .holding)
+        // Undo leaves the failure as it was.
+        phone.actions.undo(key)
+        #expect(phone.sync.outbox.visibleEntries.count == requests && phone.line(key) != nil)
+
+        // Dismiss: the failure goes for good, the pick or card reads as unanswered, and nothing is sent or taken back.
+        let writes = await f.cloud.writes
+        await phone.actions.dismissFailure(key: key, mac: phone.mac(f), item: item)
+        for now in try await [phone, f.launch()] {
+          try f.show(now, home: f.home(at: f.millis + 1))
+          #expect(now.line(key) == nil && now.shown(key), "\(item) \(saved)")
+        }
+        #expect(await f.cloud.writes == writes)
+        #expect(await f.cloud.removals.isEmpty)
+        // With the pick or card gone, there was only the failure to clear.
+        try f.show(phone, home: f.home(at: f.millis + 2, without: item))
+        #expect(phone.line(key) == nil && !phone.shown(key))
+        try f.clearOutbox()
+      }
+    }
+  }
+
+  /// Cancel takes a waiting answer back, on a pick and on a card, held and then saved; and a Retry the Mac never answered sends the
+  /// same request again, so it can't be done twice.
+  @Test func cancelAndResendWorkForPicksAndCardsHeldAndSavedAfterARestart() async throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    for saved in [false, true] {
+      for (item, option) in [(Self.pick, "tomorrow"), (Self.review, "dismiss")] {
+        var phone = try await f.launch()
+        let key = "\(f.mac.id.uuidString.lowercased())/\(item)"
+        // Two minutes ago iCloud failed it, so whether it got there isn't known.
+        await f.cloud.failWrites(true)
+        let sentAt = f.now.addingTimeInterval(-120)
+        let id = try phone.sync.outbox.enqueue(.homeAction(card: item, option: option), grant: f.grant, phone: f.phone, now: sentAt)
+        await phone.sync.outbox.deliver(id, via: f.cloud, grant: f.grant, now: sentAt)
+        await f.cloud.failWrites(false)
+        if saved {
+          phone = try await f.launch()
+        } else {
+          try phone.memory.holds = [f.hold(phone, item: item, option: option, findings: [])]
+        }
+        try f.show(phone, home: f.home(at: f.millis + 1))
+        let line = try #require(phone.line(key))
+        #expect(phone.remedy(line) == .resend)
+        phone.actions.retry(line.action, .resend)
+        while phone.memory.saving[key] != nil {
+          try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(phone.sync.outbox.visibleEntries.map(\.id) == [id])
+        #expect(await f.cloud.requests == [id])
+        #expect(phone.entry(id)?.state() == .cloudSubmitted)
+
+        // Its Mac sleeps, so it waits; Cancel takes it back, and the pick or card reads as unanswered, now and after a restart.
+        try f.show(phone, home: f.home(at: f.millis + 1), asleep: true)
+        let waiting = try #require(phone.line(key))
+        await phone.actions.cancel(key: key, mac: phone.mac(f), item: waiting.action.item)
+        #expect(await f.cloud.requests.isEmpty)
+        for now in try await [phone, f.launch()] {
+          try f.show(now, home: f.home(at: f.millis + 1))
+          #expect(now.line(key) == nil && now.shown(key), "\(item) \(saved)")
+        }
+        try f.clearOutbox()
+        await f.cloud.reset()
+      }
+    }
+  }
+
+  /// A newer read that no longer offers an action counting down stops it before it leaves this iPhone, tapped or swiped, and says why;
+  /// an older read, the same one, or one that can't tell lets it go, for the Mac to decide.
+  @Test func aNewerReadStopsACountingActionItNoLongerOffers() async throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    let phone = try await f.launch()
+    phone.memory.frozen = true
+    let first = try f.home(at: f.millis)
+    func arrives(_ next: ReadAssistantHome, item: String, option: String, control: String) throws -> Bool {
+      try f.show(phone, home: first)
+      phone.overlays.toast.map { phone.overlays.hide(toast: $0.id) }
+      var hold = try f.hold(phone, item: item, option: option, findings: [], control: control)
+      hold.phase = .holding
+      phone.memory.holds = [hold]
+      let before = phone.actions.countingListings()
+      try f.show(phone, home: next)
+      phone.actions.recheck(before, phone.actions.countingListings())
+      return phone.memory.holds.isEmpty
+    }
+    for control in ["btomorrow", HomeHold.swipe] {
+      #expect(try arrives(f.home(at: f.millis + 1, without: Self.pick), item: Self.pick, option: "tomorrow", control: control))
+      #expect(phone.overlays.toast?.text == "That pick is no longer on today's list")
+      // Now a Decide card, which waits there.
+      #expect(try arrives(f.home(at: f.millis + 1, carded: Self.pick), item: Self.pick, option: "tomorrow", control: control))
+      #expect(phone.overlays.toast?.text == "This card has changed" && phone.shown("\(f.mac.id.uuidString.lowercased())/\(Self.pick)"))
+      #expect(try !arrives(f.home(at: f.millis + 1), item: Self.pick, option: "tomorrow", control: control))
+      #expect(try !arrives(f.home(at: f.millis, without: Self.pick), item: Self.pick, option: "tomorrow", control: control))
+      #expect(try !arrives(f.home(at: f.millis - 1, without: Self.pick), item: Self.pick, option: "tomorrow", control: control))
+      #expect(phone.overlays.toast == nil)
+    }
+    #expect(try arrives(f.home(at: f.millis + 1, without: Self.review), item: Self.review, option: "dismiss", control: HomeHold.swipe))
+    #expect(try !arrives(f.home(at: f.millis + 1, without: "decision:q1"), item: "decision:q1", option: "choice.0", control: "ochoice.0"))
+    #expect(await f.cloud.writes == 0)
+    #expect(phone.sync.outbox.visibleEntries.isEmpty)
+  }
+
+  /// A refused action whose pick its Mac then dropped says so until it is cleared, never that it worked, and counts as nothing done.
+  /// Once the pick is a Decide card instead, its line doesn't hide the card.
+  @Test func aFailedLineOutlastsItsPickAndNeverHidesItsCard() async throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    let phone = try await f.launch()
+    let key = "\(f.mac.id.uuidString.lowercased())/\(Self.pick)"
+    // Sent just now, so it isn't overdue yet.
+    let id = try phone.sync.outbox.enqueue(.homeAction(card: Self.pick, option: "review"), grant: f.grant, phone: f.phone)
+    try f.show(phone, home: f.home(at: f.millis))
+    phone.memory.holds = try [f.hold(phone, item: Self.pick, option: "review", findings: [])]
+    try f.show(phone, home: f.home(at: f.millis + 1, without: Self.pick))
+    #expect(phone.queues.failed.isEmpty && phone.queues.sentPick && phone.queues.done == phone.home.done + 1)
+
+    try phone.sync.outbox.adoptLinkReceipt(f.receipt(#require(phone.entry(id)), .rejected, at: f.millis))
+    #expect(phone.queues.failed == [key] && !phone.queues.sentPick && phone.queues.done == phone.home.done)
+    guard case let .held(_, phase)? = phone.line(key) else {
+      Issue.record("no line")
+      return
+    }
+    #expect(phase == .failed(option: "review", message: "This card has changed"))
+    let lingered = try #require(phone.memory.hold(key)).startedAt
+    phone.actions.keepFailed([], phone.queues.failed)
+    phone.actions.fade(key, at: lingered)
+    #expect(phone.memory.hold(key) != nil)
+
+    try f.show(phone, home: f.home(at: f.millis + 1, carded: Self.pick))
+    let queues = phone.queues
+    #expect(queues.pickLines.isEmpty && queues.failed.isEmpty && queues.cardLines.map(\.id) == [key])
+    await phone.actions.dismissFailure(key: key, mac: phone.mac(f), item: Self.pick)
+    #expect(phone.memory.holds.isEmpty && phone.queues.cards.contains { $0.id == key })
+  }
+}
+
+// MARK: Fixture
+
+/// This iPhone as one launch of the app has it.
+@MainActor
+private struct Phone {
+  let store: AppStore
+  let sync: CompanionSyncService
+  let memory = HomeMemory()
+  let overlays = Overlays()
+  let shell = Shell()
+
+  var actions: HomeActions {
+    HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory)
+  }
+
+  var home: HomeModel {
+    Feed(store: store, sync: sync).home(memory: memory)
+  }
+
+  var queues: HomeQueues {
+    HomeQueues(home: home, memory: memory, phase: actions.phase)
+  }
+
+  func line(_ key: String) -> FoldedLine? {
+    (queues.cardLines + queues.pickLines).first { $0.id == key }
+  }
+
+  /// Drawn as an open card or pick, to act on.
+  func shown(_ key: String) -> Bool {
+    queues.cards.contains { $0.id == key } || queues.picks.contains { $0.id == key }
+  }
+
+  func entry(_ id: UUID) -> OutboxEntry? {
+    sync.outbox.visibleEntries.first { $0.id == id }
+  }
+
+  func mac(_ f: FailedFixture) -> MacBadge {
+    Feed(store: store, sync: sync).mac(f.mac.id)
+  }
+
+  func remedy(_ line: FoldedLine) -> Remedy? {
+    let phase: CardPhase = switch line {
+    case let .held(_, phase): phase
+    case let .waiting(card): card.phase
+    case let .waitingPick(pick): pick.phase
+    }
+    guard case .failed = phase else { return nil }
+    return actions.remedy(phase, key: line.id, mac: Feed(store: store, sync: sync).mac(line.action.mac), item: line.action.item, place: line.place(memory))
+  }
+}
+
+/// A paired Mac and phone, whose saved requests, pairing and cleared answers outlive each launch.
+@MainActor
+private final class FailedFixture {
+  let mac = DeviceIdentity()
+  let phone = DeviceIdentity()
+  let scope = String(repeating: "a", count: 64)
+  let now = Date.now
+  let cloud = AnswerCloud(scope: String(repeating: "a", count: 64))
+  let grant: PairingGrant
+  private let suite = "failed-answers-\(UUID())"
+  private let folder = FileManager.default.temporaryDirectory.appending(path: "failed-answers-\(UUID())", directoryHint: .isDirectory)
+  private let source: SourceRevision
+  private var ticks = 0
+
+  var millis: Int64 {
+    Int64(now.timeIntervalSince1970 * 1000)
+  }
+
+  init() throws {
+    source = try SourceRevision(epoch: UUID(), revision: 0)
+    let issued = Int64(now.timeIntervalSince1970 * 1000) - 3_600_000
+    grant = try PairingGrant(grantID: UUID(), claimID: UUID(), macID: mac.id, accountScope: scope, macName: "Test Mac", macPublicKey: mac.publicIdentity.publicKey,
+                             phoneID: phone.id, phoneName: "Test iPhone", phonePublicKey: phone.publicIdentity.publicKey, issuedAt: issued,
+                             expiresAt: issued + 30 * 86_400_000, revision: 1, status: .active)
+    // As the app saves a pairing.
+    struct Saved: Encodable {
+      let scope: String
+      let pending: [PendingPairing]
+      let paired: [PairedMac]
+    }
+    try defaults.set(JSONEncoder().encode(Saved(scope: scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
+  }
+
+  private var defaults: UserDefaults {
+    get throws { try #require(UserDefaults(suiteName: suite)) }
+  }
+
+  private var outboxFile: URL {
+    folder.appending(path: "requests.json")
+  }
+
+  /// Opens the app again on what it saved: its pairing, requests and cleared answers.
+  func launch() async throws -> Phone {
+    try await cloud.publish(grant: grant, source: source, mac: mac, now: millis)
+    let cloud = cloud
+    let phone = phone
+    let store = try AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let sync = try CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: outboxFile, failureLog: nil, makeCloud: { cloud },
+                                        identity: { phone }, publicIdentity: { try phone.publicIdentity })
+    await sync.refresh(store: store)
+    _ = try #require(sync.activeGrant(mac.id))
+    return Phone(store: store, sync: sync)
+  }
+
+  func clearOutbox() throws {
+    try? FileManager.default.removeItem(at: outboxFile)
+  }
+
+  func clean() {
+    UserDefaults.standard.removePersistentDomain(forName: suite)
+    try? FileManager.default.removeItem(at: folder)
+  }
+
+  /// Each answer a moment after the one before, so the newest is never in doubt.
+  func tick() -> Date {
+    ticks += 1
+    return now.addingTimeInterval(-60 + TimeInterval(ticks) / 10)
+  }
+
+  func show(_ phone: Phone, home: ReadAssistantHome, asleep: Bool = false) throws {
+    let snapshot = try MacSnapshot(source: source, macID: mac.id, accountScope: scope, macName: "Test Mac", publishedAt: millis, expiresAt: millis + 86_400_000,
+                                   snapshot: SnapshotProjection(tasks: [], truncated: false, attention: []), sleepingSince: asleep ? millis : nil)
+    phone.store.replaceConnectedSnapshots([snapshot])
+    phone.sync.reads.adopt(ReadViewState(sourceGrant: grant, data: .assistantHome(home), generatedAt: now), query: .assistantHome, macID: mac.id)
+  }
+
+  /// The sample's Home, made at `at` by the Mac's clock.
+  func home(at: Int64, without: String? = nil, carded: String? = nil, less: Bool = true, extraPicks: Int = 0, finished: Bool = true) throws -> ReadAssistantHome {
+    var json = SampleHome.home(.busy, travel: false, now: now)
+    json["generatedAt"] = at
+    var cards = try #require(json["cards"] as? [[String: Any]])
+    var picks = try #require(json["picks"] as? [[String: Any]])
+    for index in picks.indices {
+      picks[index]["less"] = less
+    }
+    let spare = picks[0]
+    picks += (0 ..< extraPicks).map { number in spare.merging(["id": "pick:extra\(number)"]) { $1 } }
+    if let carded, let mention = cards.first(where: { $0["kind"] as? String == "mention" }) {
+      cards.append(mention.merging(["id": carded]) { $1 })
+    }
+    json["cards"] = cards.filter { $0["id"] as? String != without }
+    json["picks"] = Array(picks.filter { $0["id"] as? String != without && $0["id"] as? String != carded }.prefix(ReadAssistantHome.pickLimit))
+    // The sample already handled its first pick; here it is still open.
+    json["work"] = (json["work"] as? [[String: Any]])?.filter { $0["id"] as? String != picks[0]["id"] as? String }
+    if !finished {
+      json["work"] = [Any]()
+      json["decisions"] = [Any]()
+    }
+    guard case let .assistantHome(home) = try ReadData.decode(JSONSerialization.data(withJSONObject: json), query: .assistantHome) else { throw PairingError.invalidData }
+    return home
+  }
+
+  /// A request in the state a Mac's answer, or none, leaves it in.
+  func entry(_ item: String, _ option: String, _ status: RequestReceipt.Status? = nil, at: Int64 = 0, delivery: OutboxEntry.Delivery = .cloudSubmitted) throws -> OutboxEntry {
+    let request = try RemoteRequest(requestID: UUID(), phoneID: phone.id, destinationMacID: mac.id, accountScope: scope, createdAt: now.addingTimeInterval(-1),
+                                    expiresAt: now.addingTimeInterval(86399), operation: .homeAction(card: item, option: option))
+    let entry = try OutboxEntry(signedRequest: phone.sign(request: request, grantID: grant.grantID), macPublicKey: grant.macPublicKey,
+                                phonePublicKey: phone.publicIdentity.publicKey, delivery: delivery)
+    guard let status else { return entry }
+    return try OutboxEntry(signedRequest: entry.signedRequest, macPublicKey: grant.macPublicKey, phonePublicKey: phone.publicIdentity.publicKey, delivery: delivery,
+                           signedReceipt: receipt(entry, status, at: at))
+  }
+
+  /// The Mac's signed answer, as the link carries it.
+  func receipt(_ entry: OutboxEntry, _ status: RequestReceipt.Status, at: Int64) throws -> SignedPayload {
+    try mac.sign(payload: RequestReceipt(requestID: entry.id, grantID: grant.grantID, phoneID: phone.id, macID: mac.id, accountScope: scope,
+                                         wireHash: RequestReceipt.hash(of: entry.signedRequest),
+                                         requestExpiresAt: Int64((entry.request.expiresAt.timeIntervalSince1970 * 1000).rounded()), revision: 1, status: status,
+                                         protectedOutcome: !status.isTerminal, message: status == .rejected ? "This card has changed" : "Done", acceptedAt: at, updatedAt: at,
+                                         expiresAt: millis + 30 * 86_400_000).encoded(), purpose: .remoteReceipt)
+  }
+
+  /// A held action once its hold ended, on the card or pick as it was drawn.
+  func hold(_: Phone, item: String, option: String, findings: [String], control: String = "btomorrow") throws -> HomeHold {
+    let home = try home(at: millis)
+    let subject = try home.picks.first { $0.id == item }.map { HomeHold.Subject.pick($0) } ?? .card(#require(home.cards.first { $0.id == item }))
+    var hold = HomeHold(key: "\(mac.id.uuidString.lowercased())/\(item)", mac: mac.id, subject: subject, option: option, control: control, present: "Setting aside",
+                        past: "Tomorrow", icon: "sunrise", hue: .grey, text: nil, findings: findings.isEmpty ? nil : findings, startedAt: now)
+    hold.phase = .lingering(at: now)
+    return hold
+  }
+}
+
+/// iCloud, holding what each side saved and counting what this iPhone sent.
+private actor AnswerCloud: CompanionCloud {
+  private let scope: String
+  private var documents: [String: CloudDocument] = [:]
+  private var failing = false
+  /// Requests this iPhone put there, or tried to.
+  private(set) var writes = 0
+  private(set) var removals: [String] = []
+
+  init(scope: String) {
+    self.scope = scope
+  }
+
+  /// The requests now waiting for the Mac.
+  var requests: [UUID] {
+    documents.values.filter { $0.kind == .remoteRequest }
+      .compactMap { try? RemoteRequest.decode(RemoteRequestAuthorization.decode(SignedPayload.decode($0.payload).payload).request).requestID }
+  }
+
+  func reset() {
+    documents = documents.filter { $0.value.kind != .remoteRequest }
+    removals = []
+    writes = 0
+  }
+
+  func failWrites(_ value: Bool) {
+    failing = value
+  }
+
+  func publish(grant: PairingGrant, source: SourceRevision, mac: DeviceIdentity, now: Int64) throws {
+    let checkpoint = try SourceCheckpoint(macID: mac.id, accountScope: scope, source: source, recent: [], publishedAt: now, expiresAt: now + SourceDeletion.retention)
+    let key = CloudDocument.key(.pairingGrant, id: grant.grantID)
+    documents[key] = try CloudDocument(key: key, kind: .pairingGrant, macID: mac.id, expiresAt: Date(milliseconds: grant.expiresAt),
+                                       payload: mac.sign(payload: grant.encoded(), purpose: .pairingGrant).encoded())
+    let sources = CloudDocument.key(.sourceCheckpoint, id: mac.id)
+    documents[sources] = try CloudDocument(key: sources, kind: .sourceCheckpoint, macID: mac.id, expiresAt: Date(milliseconds: checkpoint.expiresAt),
+                                           payload: mac.sign(payload: checkpoint.encoded(), purpose: .sourceCheckpoint).encoded())
+  }
+
+  func accountScope() -> String {
+    scope
+  }
+
+  func ensureChangeSubscription(accountScope _: String) {}
+
+  func document(for key: String, accountScope _: String) -> CloudDocument? {
+    documents[key]
+  }
+
+  func putDocument(_ document: CloudDocument, accountScope _: String) throws {
+    if document.kind == .remoteRequest {
+      writes += 1
+      if failing {
+        throw CloudKitConnectionError.connectionFailed
+      }
+    }
+    documents[document.key] = document
+  }
+
+  func removeDocument(_ key: String, accountScope _: String, matchingPayload _: Data?) {
+    removals.append(key)
+    documents[key] = nil
+  }
+
+  func contentBytes(accountScope _: String) -> Int64? {
+    nil
+  }
+
+  func cleanExpiredDocuments(accountScope _: String) {}
+}

@@ -16,8 +16,8 @@ import SwiftUI
 
 /// The decision card: a kind badge with what it is about and how long it has waited, the subject's title, the verdict, the facts
 /// that could change the answer, two or three options as labels, and Context, the Mac and Dismiss. A tap takes it off the page at
-/// once and the toast follows the answer; it comes back as a row with Cancel while its Mac is away, or with Retry when sending
-/// fails. Home, conversations and the task page all draw these cards with this one view.
+/// once and the toast follows the answer; it comes back as a row with Cancel while its Mac is away, or with Retry or Dismiss when
+/// sending fails. Home, conversations and the task page all draw these cards with this one view.
 struct AssistantCard: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -222,13 +222,31 @@ struct AssistantCard: View {
                    : String(localized: "\(mac) is offline — will send when it’s back"),
                  sub: "\(done) · \(short)", action: String(localized: "Cancel")) { cancel() }
     default:
-      ReceiptRow(icon: "circle-alert", hue: .red, text: failedText(phase), sub: "\(done) · \(short)", action: String(localized: "Retry")) {
-        answer(phase.option ?? card.dismiss.id, text: item.answer.flatMap(\.homeText))
+      failed(phase, sub: "\(done) · \(short)")
+    }
+  }
+
+  private func failed(_ phase: CardPhase, sub: String) -> ReceiptRow {
+    let remedy = remedy(phase)
+    return ReceiptRow(icon: "circle-alert", hue: .red, text: failedText(phase), sub: sub, action: remedy == .dismiss ? String(localized: "Dismiss") : String(localized: "Retry")) {
+      switch remedy {
+      case .dismiss: Task { await actions.dismissFailure(key: item.id, mac: item.mac, item: card.id) }
+      case .resend: actions.resend(key: item.id, mac: item.mac, item: card.id, option: phase.option ?? card.dismiss.id)
+      case .retry: answer(phase.option ?? card.dismiss.id, text: item.answer.flatMap(\.homeText))
       }
     }
   }
 
+  private func remedy(_ phase: CardPhase) -> Remedy {
+    let remedy = actions.remedy(phase, key: item.id, mac: item.mac, item: card.id, place: memory.kept[item.id] == nil ? nil : .card)
+    // Sent from here, Post would send every finding, not only the ones chosen on Home.
+    return remedy == .retry && item.answer?.homeFindings.isEmpty == false ? .dismiss : remedy
+  }
+
   private func failedText(_ phase: CardPhase) -> String {
+    if let unconfirmed = actions.unconfirmed(mac: item.mac, item: card.id) {
+      return unconfirmed.title
+    }
     if case let .failed(_, message?) = phase {
       return String(localized: "Not done — \(message)")
     }

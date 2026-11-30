@@ -26,10 +26,18 @@ struct HomeQueues {
   let swiping: Int
   let done: Int
   let tomorrow: Int
+  /// Held actions that failed, by key: their lines stay until they are cleared or sent again.
+  let failed: Set<String>
+  /// A pick's action just went, so the pick that took its place is still new.
+  let sentPick: Bool
 
-  init(home: HomeModel, memory: HomeMemory) {
-    // A tapped action counts down on its card; a swiped one folds into its row at once.
-    let held = memory.holds.filter { $0.phase != .holding || $0.swiped }
+  /// `phase`: where a held action's answer stands once its Mac's newest read no longer lists its card or pick.
+  init(home: HomeModel, memory: HomeMemory, phase: (HomeHold) -> CardPhase = { _ in .idle }) {
+    // A tapped action counts down on its card; a swiped one folds into its row at once. A pick that has become a Decide card has that
+    // card's id, and its line must not hide the card, nor the other way round.
+    let held = memory.holds.filter { hold in
+      (hold.phase != .holding || hold.swiped) && !(hold.isPick ? home.cards.contains { $0.id == hold.key } : home.picks.contains { $0.id == hold.key })
+    }
     let lingering = Set(held.map(\.key))
     func waits(_ phase: CardPhase) -> Bool {
       switch phase {
@@ -47,13 +55,30 @@ struct HomeQueues {
     }
     self.cards = cards
     self.picks = picks
-    cardLines = held.filter { !$0.isPick }.map { hold in .held(hold, home.cards.first { $0.id == hold.key }?.phase ?? .idle) }
+    // A line whose card or pick is gone still says when its action failed or waits; one on its way or taken says what was done.
+    let lines = held.map { hold -> FoldedLine in
+      if let listed = hold.isPick ? home.picks.first(where: { $0.id == hold.key })?.phase : home.cards.first(where: { $0.id == hold.key })?.phase {
+        return .held(hold, listed)
+      }
+      let gone = phase(hold)
+      return .held(hold, waits(gone) ? gone : .idle)
+    }
+    cardLines = zip(held, lines).filter { !$0.0.isPick }.map(\.1)
       + home.cards.filter { waits($0.phase) && !lingering.contains($0.id) }.map { .waiting($0) }
-    pickLines = held.filter(\.isPick).map { hold in .held(hold, home.picks.first { $0.id == hold.key }?.phase ?? .idle) }
+    pickLines = zip(held, lines).filter(\.0.isPick).map(\.1)
       + home.picks.filter { waits($0.phase) && !lingering.contains($0.id) }.map { .waitingPick($0) }
+    let failed = Set(lines.compactMap { line -> String? in
+      if case let .held(hold, .failed) = line, hold.phase != .holding {
+        return hold.key
+      }
+      return nil
+    })
+    self.failed = failed
     swiping = held.filter { $0.phase == .holding && !$0.isPick }.count
     // A pick whose action just went counts at once, before its Mac's next read does.
-    let sent = held.filter { $0.isPick && $0.phase != .holding }.filter { hold in !home.work.contains { $0.id == hold.key } }
+    let sentPicks = held.filter { $0.isPick && $0.phase != .holding && !failed.contains($0.key) }
+    sentPick = !sentPicks.isEmpty
+    let sent = sentPicks.filter { hold in !home.work.contains { $0.id == hold.key } }
     done = home.done + sent.filter { !["tomorrow", "less", "dismiss"].contains($0.option) }.count
     tomorrow = home.tomorrow + sent.filter { ["tomorrow", "less"].contains($0.option) }.count
   }
@@ -103,7 +128,7 @@ struct UpFront: View {
   @State private var cardFrames: [String: CGRect] = [:]
 
   var body: some View {
-    let queues = HomeQueues(home: home, memory: memory)
+    let queues = HomeQueues(home: home, memory: memory, phase: actions.phase)
     let tab = shown(queues)
     let page = width + 16
     let beside = pan == 0 ? nil : HomeMemory.Tab.at(tab.index + (pan < 0 ? 1 : -1))
@@ -138,6 +163,8 @@ struct UpFront: View {
         memory.bannerSince = nil
       }
     }
+    .onChange(of: queues.failed, initial: true) { before, after in actions.keepFailed(before, after) }
+    .onChange(of: actions.countingListings()) { before, after in actions.recheck(before, after) }
     .onChange(of: isAskingPick) { _, asking in
       // The banner waits while the user asks about a pick, and starts its 10 s again when they leave it.
       guard memory.bannerSince != nil else { return }
@@ -370,7 +397,7 @@ struct UpFront: View {
                        queues.tomorrow > 0 ? String(localized: "\(queues.tomorrow) tomorrow") : nil].compactMap(\.self).joined(separator: " · "))
       ForEach(queues.pickLines) { FoldedRow(line: $0, actions: actions) }
       // The pick that took the head after the one before it finished, tinted until the next action.
-      let fresh = head.value.upNext && memory.holds.contains { $0.isPick && $0.phase != .holding }
+      let fresh = head.value.upNext && queues.sentPick
       swipesItself(QueueCard(source: .pick(head), fresh: fresh, showsMac: home.showsMacNames, actions: actions), id: head.id, main: main).id(head.id)
         .transition(reduceMotion ? .identity : .opacity.animation(.easeOut(duration: 0.4)))
       let peeks = Array(queues.picks.dropFirst().prefix(2))
