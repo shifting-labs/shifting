@@ -34,7 +34,6 @@ import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
-import io.github.shiftinglabs.shifting.agent.spi.DevelopmentLearningSummary;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultBridge;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderTurnRef;
@@ -198,16 +197,11 @@ class TestDevelopmentFollowupCoordinator
     }
 
     @Test
-    void localOnlyChangedWorkFinishesWithoutAReadinessReportOrASummary()
+    void localOnlyChangedWorkFinishesWithoutAReadinessReport()
     {
         prepare(local(BASE, false), local(HEAD, true), DevelopmentAutomation.LOCAL_ONLY, true);
-        AgentTurn noReport = AgentTurn.accepted(source.id(), taskId, source.idempotencyKey(), source.settings().orElseThrow(), NOW)
-                .markDeliveryStarted(NOW).running(new ProviderTurnRef("provider"), Optional.empty())
-                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW);
-        history.set(history.size() - 1, noReport);
-        outcome = new DevelopmentTurnCompletion(task, noReport, true, Optional.empty());
+        withoutReport();
         advance();
-        verify(turns, never()).startSummaryRefresh(any(), any(), anyString());
         verify(turns).finishDevelopmentContinuation(taskId, source.id());
         verify(turns, never()).failDevelopmentContinuation(any(), any(), anyString());
         verify(ci, never()).startDevelopment(any(), any(), any(), any());
@@ -216,34 +210,28 @@ class TestDevelopmentFollowupCoordinator
     }
 
     @Test
-    void summaryRefreshesOnRequestAndFinishesOnceVerified()
+    void aStoredSummaryTurnDoesNotAnswerTheQuestionBeforeIt()
     {
-        prepare(local(BASE, false), local(HEAD, true), DevelopmentAutomation.LOCAL_ONLY, true);
+        questionThenStoredSummary();
+        prepare(local(HEAD, true), local(HEAD, true), new DevelopmentAutomation(true, AutomationLevel.COMMIT, Optional.empty()), true);
+        when(git.inspectLocal(worktree, route)).thenReturn(local(HEAD, true), local(NEXT, false));
+        generated(AUTO_COMMIT, true);
         advance();
-        clearInvocations(turns);
-        refreshing(() -> {});
-        coordinator.refreshSummary(task);
-        pending.remove().run();
-        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
-        verify(turns).startSummaryRefresh(eq(taskId), eq(source.id()), prompt.capture());
-        assertThat(prompt.getValue()).contains("including any uncommitted changes", "purpose", "commits", "only these two fields", "design and implementation");
-        assertThat(prompt.getValue()).contains("short, complete sentences", "applicable writing skills");
-        assertThat(prompt.getValue()).doesNotContain("combinedResult", "and limitations", "brief evidence", "Problem / Approach / Result");
+        // The answer delivers the work the question held, though this turn changed nothing itself.
+        verify(turns).startGeneratedTurn(eq(taskId), eq(origin(AUTO_COMMIT)), contains("Auto commit"));
         verify(turns).finishDevelopmentContinuation(taskId, source.id());
-        verify(turns, never()).failSummaryRefresh(any(), any(), anyString());
-        noFollowup();
     }
 
     @Test
-    void summaryRefreshThatChangesCodeFailsWithoutMarkingDeliveryPending()
+    void aStoredSummaryTurnLeavesTheTaskWaitingOnItsQuestion()
     {
-        prepare(local(BASE, false), local(HEAD, false), DevelopmentAutomation.LOCAL_ONLY, true);
-        refreshing(() -> when(git.inspectLocal(worktree, route)).thenReturn(local(NEXT, false)));
-        coordinator.refreshSummary(task);
-        pending.remove().run();
-        verify(turns).failSummaryRefresh(eq(taskId), eq(source.id()), contains("Summary refinement changed"));
-        verify(turns, never()).failDevelopmentContinuation(any(), any(), anyString());
-        verify(turns, never()).finishDevelopmentContinuation(any(), any());
+        questionThenStoredSummary();
+        prepare(local(HEAD, true), local(HEAD, true), DevelopmentAutomation.LOCAL_ONLY, true);
+        withoutReport();
+        advance();
+        // The newest report besides the summary's still asks, so queued input stays behind the answer.
+        verify(turns, never()).handoffDevelopmentContinuationToQueue(any(), any());
+        verify(turns).finishDevelopmentContinuation(taskId, source.id());
     }
 
     @Test
@@ -1092,17 +1080,11 @@ class TestDevelopmentFollowupCoordinator
     void conciseFollowupsKeepTheirScopeAndDistinctAuthorizationRules()
     {
         var baseline = new DevelopmentBaseline(worktree, route, local(BASE, false));
-        String summary = DevelopmentFollowupCoordinator.summaryPrompt(baseline, local(HEAD, true));
         String commit = DevelopmentFollowupCoordinator.commitPrompt(baseline, local(HEAD, true));
         String publication = DevelopmentFollowupCoordinator.publicationPrompt(baseline, local(HEAD, false), Optional.empty(), true);
-        for (String prompt : ImmutableList.of(summary, commit, publication)) {
+        for (String prompt : ImmutableList.of(commit, publication)) {
             assertThat(prompt).contains(worktree.canonicalWorktree().toString(), route.headBranch(), HEAD, "report_development_result");
         }
-        assertThat(summary).contains(BASE, "Read the current diff", "Reporting only", "do not edit files, create or rewrite commits",
-                "push, publish, run repairs, or start a review", "Keep all text private", "never write a summary file",
-                "Preserve the existing question and pending user decision", "do not release held work", "only purpose and",
-                "one per actual commit, with full sha, title and summary", "does not authorize delivery of held work",
-                "frozen comparison base..HEAD, excluding the base and earlier history", "commits list when that range is empty");
         assertThat(commit).contains("accepted Auto commit setting", "only the completed task changes", "Verify ownership, branch and HEAD",
                 "stop and report any mismatch", "Preserve existing commits", "never amend, rebase, reset, or change branches",
                 "Do not discard changes", "Exclude ignored build output and credentials", "local validation limitations", "Do not push or create a pull request",
@@ -1114,7 +1096,6 @@ class TestDevelopmentFollowupCoordinator
                 "Keep local execution details private", "commands run, test classes, counts, pass/fail results", "build or validation outcomes",
                 "logs, tooling, sandbox and environment limitations", "Never put these in the PR", "Testing, Validation or Test plan",
                 "readyForDelivery=false with a question");
-        assertThat(summary.length()).isLessThan(1600);
         assertThat(commit.length()).isLessThan(1250);
         assertThat(publication.length()).isLessThan(3050);
     }
@@ -1542,7 +1523,6 @@ class TestDevelopmentFollowupCoordinator
         DevelopmentBaseline baseline = new DevelopmentBaseline(worktree, route, local(BASE, false));
 
         assertThat(DevelopmentFollowupCoordinator.commitPrompt(baseline, local(HEAD, false))).contains("Branch: '" + worktree.generatedBranch() + "'");
-        assertThat(DevelopmentFollowupCoordinator.summaryPrompt(baseline, local(HEAD, false))).contains("Branch: '" + worktree.generatedBranch() + "'");
         assertThat(DevelopmentFollowupCoordinator.publicationPrompt(baseline, local(HEAD, false), Optional.of(pr(BASE, false)), true))
                 .contains("Branch: '" + worktree.generatedBranch() + "'", "Push repository/branch: owner/repo / 'existing-pr'", "creates no second one");
     }
@@ -1728,6 +1708,16 @@ class TestDevelopmentFollowupCoordinator
         clearInvocations(git);
     }
 
+    /** Ends the prepared turn without the agent's report. */
+    private void withoutReport()
+    {
+        AgentTurn noReport = AgentTurn.accepted(source.id(), taskId, source.idempotencyKey(), source.settings().orElseThrow(), NOW)
+                .markDeliveryStarted(NOW).running(new ProviderTurnRef("provider"), Optional.empty())
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW);
+        history.set(history.size() - 1, noReport);
+        outcome = new DevelopmentTurnCompletion(task, noReport, true, Optional.empty());
+    }
+
     private void generated(DevelopmentTurnOrigin.Kind kind, boolean ready)
     {
         generated(kind, ready, () -> {});
@@ -1751,21 +1741,15 @@ class TestDevelopmentFollowupCoordinator
         }).when(turns).startGeneratedTurn(eq(taskId), eq(origin(kind)), anyString());
     }
 
-    /** The summary refresh the user starts, with {@code duringTurn} standing in for the agent's work. */
-    private void refreshing(Runnable duringTurn)
+    /** A question the user has not answered, then a summary turn a released version stored after it, reporting readiness for its summary alone. */
+    private void questionThenStoredSummary()
     {
-        doAnswer(ignored -> {
-            AgentTurn active = AgentTurn.accepted(TurnId.random(), taskId, "refresh", source.settings().orElseThrow(), NOW)
-                    .withDevelopmentOrigin(origin(REFINE_SUMMARY))
-                    .markDeliveryStarted(NOW).running(new ProviderTurnRef("refresh"), Optional.empty());
-            history.add(active);
-            duringTurn.run();
-            AgentTurn refreshed = active.withDevelopmentResult(new DevelopmentResultReport(true, Optional.empty(), Optional.of(new DevelopmentLearningSummary(
-                            "Current task changes", ImmutableList.of(), Optional.empty(), "Focused tests passed", ImmutableList.of()))))
-                    .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW);
-            history.set(history.size() - 1, refreshed);
-            return CompletableFuture.completedFuture(new DevelopmentTurnCompletion(task, refreshed, true, Optional.empty()));
-        }).when(turns).startSummaryRefresh(eq(taskId), eq(source.id()), anyString());
+        AgentTurn question = running(FULL).withDevelopmentResult(report(false)).finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW);
+        history.add(question);
+        history.add(AgentTurn.accepted(TurnId.random(), taskId, "summary", question.settings().orElseThrow(), NOW)
+                .withDevelopmentOrigin(new DevelopmentTurnOrigin(REFINE_SUMMARY, question.id()))
+                .markDeliveryStarted(NOW).running(new ProviderTurnRef("summary"), Optional.empty())
+                .withDevelopmentResult(report(true)).finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW));
     }
 
     private void advance()

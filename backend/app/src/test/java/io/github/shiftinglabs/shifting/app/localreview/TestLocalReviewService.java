@@ -27,7 +27,6 @@ import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
 import io.github.shiftinglabs.shifting.agent.core.BlobRef;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
-import io.github.shiftinglabs.shifting.agent.core.DevelopmentTurnOrigin;
 import io.github.shiftinglabs.shifting.agent.core.EventId;
 import io.github.shiftinglabs.shifting.agent.core.QueueAgentInputCommand;
 import io.github.shiftinglabs.shifting.agent.core.QueuedAgentInput;
@@ -43,17 +42,12 @@ import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.core.store.QueuedInputStore;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
-import io.github.shiftinglabs.shifting.agent.spi.DevelopmentLearningCommit;
-import io.github.shiftinglabs.shifting.agent.spi.DevelopmentLearningSummary;
-import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderTurnRef;
-import io.github.shiftinglabs.shifting.app.agent.DevelopmentFollowupCoordinator;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.review.IdeRuntimeService;
 import io.github.shiftinglabs.shifting.app.review.ReviewFindingService;
 import io.github.shiftinglabs.shifting.app.web.GlobalExceptionHandler;
 import io.github.shiftinglabs.shifting.app.web.agent.LocalReviewController;
-import io.github.shiftinglabs.shifting.app.web.agent.TaskLearningController;
 import io.github.shiftinglabs.shifting.app.workspace.ManagedWorktreeService;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspacePaths;
@@ -62,6 +56,7 @@ import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
 import io.github.shiftinglabs.shifting.core.localreview.LocalReviewLearningAnchor;
+import io.github.shiftinglabs.shifting.core.localreview.LocalReviewMessage;
 import io.github.shiftinglabs.shifting.core.localreview.LocalReviewMessage.Author;
 import io.github.shiftinglabs.shifting.core.localreview.LocalReviewStore;
 import io.github.shiftinglabs.shifting.core.localreview.LocalReviewThread;
@@ -602,141 +597,49 @@ class TestLocalReviewService
     }
 
     @Test
-    void latestLearningPreservesThePreviousVerifiedSummaryDuringRefinement()
+    void aSavedLearningThreadStillListsRetriesAnswersAndResolves()
+            throws Exception
     {
-        AgentTurn previous = learningTurn(0);
-        AgentTurn candidate = learningTurn(10);
-        when(turnStore.list(taskId)).thenReturn(ImmutableList.of(previous, candidate));
-        when(tasks.getInteractive("workspace", taskId)).thenReturn(task.withDevelopmentContinuation(true, Instant.EPOCH));
-        assertThat(service.latestLearning(taskId.toString(), "workspace")).contains(previous);
-        when(turnStore.list(taskId)).thenReturn(ImmutableList.of(candidate));
-        assertThat(service.latestLearning(taskId.toString(), "workspace")).isEmpty();
-
-        when(tasks.getInteractive("workspace", taskId)).thenReturn(task);
-        assertThat(service.latestLearning(taskId.toString(), "workspace")).contains(candidate);
-        AgentTurn noSummary = turn.finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), Instant.EPOCH.plusSeconds(20));
-        AgentTurn failed = learningTurn(30, TurnState.FAILED);
-        AgentTurn stopped = AgentTurn.accepted(TurnId.random(), taskId, "stopped-summary", turn.settings().orElseThrow(), Instant.EPOCH)
-                .withDevelopmentOrigin(new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, turn.id()))
-                .markDeliveryStarted(Instant.EPOCH).running(new ProviderTurnRef("stopped"), Optional.empty())
-                .withDevelopmentResult(candidate.developmentResult().orElseThrow()).requestCancellation(Instant.EPOCH)
-                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), Instant.EPOCH.plusSeconds(40));
-        when(turnStore.list(taskId)).thenReturn(ImmutableList.of(previous, noSummary, failed, stopped));
-        assertThat(service.latestLearning(taskId.toString(), "workspace")).contains(previous);
-        when(tasks.getInteractive("another-workspace", taskId)).thenThrow(new AgentTaskNotFoundException(taskId));
-        assertThatThrownBy(() -> service.latestLearning(taskId.toString(), "another-workspace")).isInstanceOf(AgentTaskNotFoundException.class);
-    }
-
-    @Test
-    void learningDiscussionDerivesItsSnapshotAndReusesPrivateReplies()
-    {
-        AgentTurn summary = learningTurn(0);
-        when(turnStore.list(taskId)).thenReturn(ImmutableList.of(summary));
+        LocalReviewLearningAnchor anchor = new LocalReviewLearningAnchor(TurnId.random().toString(), "purpose", "What this change does", "Make partition values reusable");
+        LocalReviewMessage question = new LocalReviewMessage("question", Author.USER, "Why allow null?", Instant.EPOCH, Optional.of("local-review:saved"),
+                Optional.empty(), Optional.empty());
+        // No request creates such a thread, so it enters as the store holds it.
+        stored.put("learning-thread", new LocalReviewThread("learning-thread", taskId.toString(), "workspace", "owner/repo", 0, "", "RIGHT", 0, 0,
+                Optional.empty(), Optional.empty(), "", false, 0, Instant.EPOCH, Instant.EPOCH, ImmutableList.of(question), ImmutableMap.of(), Optional.of(anchor), false));
+        accepted.put("local-review:saved", turn.finish(TurnState.INTERRUPTED, AgentMetrics.empty(), Optional.of("Backend restarted"), Instant.EPOCH));
+        // The thread names no pull request, so none has to track the task's branch.
         when(pullRequests.findByHostingHeadRef(anyLong(), anyString())).thenReturn(ImmutableList.of());
         doAnswer(call -> {
             StartAgentTurnCommand command = call.getArgument(0);
-            assertThat(stored).containsKey("learning-thread");
             assertThat(command.developmentAutomation()).contains(DevelopmentAutomation.LOCAL_ONLY);
-            assertThat(command.message()).contains("list_local_review_comments with commentId=\"learning-thread\"", "reply_local_review_comment", "Do not edit code",
-                    "Never commit, push, or publish", "reference evidence", "User comment:")
-                    .doesNotContain("Keep null values", "Preserve nullable values");
+            assertThat(command.message()).contains("Private learning discussion learning-thread", "list_local_review_comments with commentId=\"learning-thread\"",
+                    "reply_local_review_comment", "Do not edit code", "Never commit, push, or publish", "reference evidence", "User comment:")
+                    .doesNotContain("Make partition values reusable");
             accepted.put(command.idempotencyKey(), turn);
             return turn;
         }).when(turns).start(any());
-        LocalReviewService.LearningCreate request = new LocalReviewService.LearningCreate(summary.id().toString(), "commit:" + "a".repeat(40),
-                "learning-thread", "question", "Why allow null?", 0);
-        LocalReviewView saved = service.createLearning(taskId.toString(), "workspace", request, "create-learning");
-        LocalReviewLearningAnchor anchor = saved.learningAnchor().orElseThrow();
-        assertThat(anchor).isEqualTo(new LocalReviewLearningAnchor(summary.id().toString(), "commit:" + "a".repeat(40), "aaaaaaa · Preserve nullable values", "Keep null values"));
-        assertThat(saved.repo()).isEqualTo("owner/repo");
-        assertThat(saved.number()).isZero();
-        assertThat(saved.path()).isEmpty();
-        assertThat(saved.code()).isEmpty();
-        assertThat(saved.line()).isZero();
-        assertThat(service.createLearning(taskId.toString(), "workspace", request, "create-learning").messages()).hasSize(1);
-        LocalReviewView sameCard = service.createLearning(taskId.toString(), "workspace", new LocalReviewService.LearningCreate(summary.id().toString(), request.cardId(),
-                "another-browser-id", "second-question", "Is the map mutable?", 1), "second-learning");
-        assertThat(sameCard.id()).isEqualTo(saved.id());
-        assertThat(stored).hasSize(1);
-        assertThat(sameCard.messages()).hasSize(2);
-        assertThat(service.reply(taskId.toString(), "workspace", saved.id(), "third-question", "Explain more", 2, "reply").messages()).hasSize(3);
+
+        LocalReviewView listed = service.list(taskId.toString(), "workspace").getFirst();
+        assertThat(listed.learningAnchor()).contains(anchor);
+        assertThat(listed.number()).isZero();
+        assertThat(listed.messages().getFirst().deliveryState()).contains("INTERRUPTED");
+        MockMvc mvc = standaloneSetup(new LocalReviewController(service)).setControllerAdvice(new GlobalExceptionHandler()).build();
+        mvc.perform(get("/agent/tasks/" + taskId + "/local-review-comments").param("workspaceId", "workspace")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].learningAnchor.cardId").value("purpose"))
+                .andExpect(jsonPath("$[0].learningAnchor.body").value("Make partition values reusable"));
+
+        LocalReviewView retried = service.retry(taskId.toString(), "workspace", "learning-thread", "question", 0);
+        assertThat(retried.messages().getFirst().deliveryState()).contains("RUNNING");
+        assertThat(stored.get("learning-thread").messages().getFirst().inputKey().orElseThrow()).isNotEqualTo("local-review:saved");
+        assertThat(service.reply(taskId.toString(), "workspace", "learning-thread", "second-question", "Explain more", 1, "reply").messages()).hasSize(2);
+        verify(turns, times(2)).start(any());
+
         when(turnStore.findActive(taskId)).thenReturn(Optional.of(turn));
-        assertThat(service.replyFromAgent(taskId.toString(), saved.id(), "Null values represent missing partitions", "answer").messages()).hasSize(4);
-        assertThat(service.resolveFromAgent(taskId.toString(), saved.id(), true, "resolve").learningAnchor()).contains(anchor);
-        assertThat(service.list(taskId.toString(), "workspace").getFirst().resolved()).isTrue();
-        verify(turns, times(3)).start(any());
-    }
-
-    @Test
-    void learningCommentsRejectUnverifiedForeignAndMissingCards()
-    {
-        AgentTurn summary = learningTurn(0);
-        when(turnStore.list(taskId)).thenReturn(ImmutableList.of(summary));
-        LocalReviewService.LearningCreate request = new LocalReviewService.LearningCreate(summary.id().toString(), "purpose", "learning", "question", "Explain", 0);
-        when(tasks.getInteractive("workspace", taskId)).thenReturn(task.withDevelopmentContinuation(true, Instant.EPOCH));
-        assertThatThrownBy(() -> service.createLearning(taskId.toString(), "workspace", request, "create")).hasMessageContaining("Verified learning summary");
-        when(tasks.getInteractive("workspace", taskId)).thenReturn(task);
-        assertThatThrownBy(() -> service.createLearning(taskId.toString(), "workspace", new LocalReviewService.LearningCreate(TurnId.random().toString(),
-                "purpose", "learning", "question", "Explain", 0), "create")).hasMessageContaining("does not belong");
-        assertThatThrownBy(() -> service.createLearning(taskId.toString(), "workspace", new LocalReviewService.LearningCreate(summary.id().toString(),
-                "commit:missing", "learning", "question", "Explain", 0), "create")).hasMessageContaining("card does not exist");
-        assertThat(stored).isEmpty();
-        verify(turns, never()).start(any());
-    }
-
-    @Test
-    void learningHttpContractReturnsNullOrTheSavedTurnAndCreatesPrivateComments()
-            throws Exception
-    {
-        DevelopmentFollowupCoordinator development = mock(DevelopmentFollowupCoordinator.class);
-        MockMvc mvc = standaloneSetup(new TaskLearningController(service, tasks, development)).setControllerAdvice(new GlobalExceptionHandler()).build();
-        String route = "/agent/tasks/" + taskId + "/learning";
-        mvc.perform(post(route + "/refresh").param("workspaceId", "workspace")).andExpect(status().isAccepted());
-        verify(development).refreshSummary(task);
-        String empty = mvc.perform(get(route).param("workspaceId", "workspace")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(empty).isEqualTo("null");
-        AgentTurn summary = learningTurn(0);
-        when(turnStore.list(taskId)).thenReturn(ImmutableList.of(summary));
-        mvc.perform(get(route).param("workspaceId", "workspace")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(summary.id().toString()))
-                .andExpect(jsonPath("$.developmentResult.learningSummary.purpose").value("Make partition values reusable"))
-                .andExpect(jsonPath("$.developmentResult.learningSummary.evidence").value("Unit tests passed"))
-                .andExpect(jsonPath("$.developmentOrigin.kind").value("REFINE_SUMMARY"));
-        doThrow(new IllegalStateException("Provider unavailable")).when(turns).start(any());
-        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
-        String request = mapper.writeValueAsString(new LocalReviewService.LearningCreate(summary.id().toString(), "purpose", "learning", "question", "Why this design?", 0));
-        mvc.perform(post(route + "/comments").param("workspaceId", "workspace").header("Idempotency-Key", "create")
-                        .contentType(MediaType.APPLICATION_JSON).content(request))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.learningAnchor.turnId").value(summary.id().toString()))
-                .andExpect(jsonPath("$.learningAnchor.cardId").value("purpose"))
-                .andExpect(jsonPath("$.learningAnchor.body").value("Make partition values reusable"))
-                .andExpect(jsonPath("$.number").value(0)).andExpect(jsonPath("$.messages[0].deliveryState").value("UNSENT"));
-        mvc.perform(post(route + "/comments").param("workspaceId", "workspace").contentType(MediaType.APPLICATION_JSON).content(request))
-                .andExpect(status().isBadRequest());
-        for (String cardId : ImmutableList.of("combined-result", "evidence", "limitations")) {
-            String removed = mapper.writeValueAsString(new LocalReviewService.LearningCreate(summary.id().toString(), cardId, "removed", "question", "Explain", 0));
-            mvc.perform(post(route + "/comments").param("workspaceId", "workspace").header("Idempotency-Key", "removed")
-                            .contentType(MediaType.APPLICATION_JSON).content(removed))
-                    .andExpect(status().isBadRequest());
-        }
-    }
-
-    private AgentTurn learningTurn(long second)
-    {
-        return learningTurn(second, TurnState.COMPLETED);
-    }
-
-    private AgentTurn learningTurn(long second, TurnState state)
-    {
-        DevelopmentLearningSummary summary = new DevelopmentLearningSummary("Make partition values reusable",
-                ImmutableList.of(new DevelopmentLearningCommit("a".repeat(40), "Preserve nullable values", "Keep null values")),
-                Optional.of("Reuse one helper"), "Unit tests passed", ImmutableList.of());
-        Instant created = Instant.EPOCH.plusSeconds(second);
-        return AgentTurn.accepted(TurnId.random(), taskId, "summary-" + second, turn.settings().orElseThrow(), created)
-                .withDevelopmentOrigin(new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, turn.id()))
-                .markDeliveryStarted(created).running(new ProviderTurnRef("summary-provider"), Optional.empty())
-                .withDevelopmentResult(new DevelopmentResultReport(false, Optional.empty(), Optional.of(summary)))
-                .finish(state, AgentMetrics.empty(), state == TurnState.COMPLETED ? Optional.empty() : Optional.of("Verification failed"), created.plusSeconds(1));
+        assertThat(service.replyFromAgent(taskId.toString(), "learning-thread", "Null values represent missing partitions", "answer").messages()).hasSize(3);
+        assertThat(service.resolveFromAgent(taskId.toString(), "learning-thread", true, "resolve").learningAnchor()).contains(anchor);
+        LocalReviewView resolved = service.list(taskId.toString(), "workspace").getFirst();
+        assertThat(resolved.resolved()).isTrue();
+        assertThat(service.resolve(taskId.toString(), "workspace", "learning-thread", false, resolved.version(), "reopen").learningAnchor()).contains(anchor);
     }
 
     @Test

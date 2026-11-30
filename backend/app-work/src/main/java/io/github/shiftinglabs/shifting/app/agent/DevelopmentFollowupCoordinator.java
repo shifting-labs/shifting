@@ -14,7 +14,6 @@
 package io.github.shiftinglabs.shifting.app.agent;
 
 import com.google.common.collect.ImmutableList;
-import io.github.shiftinglabs.shifting.agent.core.AgentConflictException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
@@ -434,6 +433,7 @@ public class DevelopmentFollowupCoordinator
 
     private boolean priorQuestion(TaskId taskId, TurnId acceptedTurn)
     {
+        // A summary turn's report records its summary alone, so it answers no question asked before it.
         List<AgentTurn> history = turnStore.list(taskId).stream().filter(turn -> !turn.id().equals(acceptedTurn))
                 .filter(turn -> turn.developmentOrigin().filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.REFINE_SUMMARY).isEmpty())
                 .filter(turn -> turn.developmentResult().isPresent()).toList();
@@ -494,6 +494,7 @@ public class DevelopmentFollowupCoordinator
         if (!owns(completion)) {
             return;
         }
+        // A summary turn's report is skipped here too: the question before it still waits.
         boolean waitingForAnswer = awaitingUser || turnStore.list(completion.task().id()).reversed().stream()
                 .filter(turn -> turn.developmentOrigin().filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.REFINE_SUMMARY).isEmpty())
                 .filter(turn -> turn.developmentResult().isPresent())
@@ -504,70 +505,6 @@ public class DevelopmentFollowupCoordinator
         if (owns(completion)) {
             turns.finishDevelopmentContinuation(completion.task().id(), completion.turn().id());
         }
-    }
-
-    /**
-     * Rewrites the task's private summary from its current code and commits. It costs a whole agent turn, so it runs only
-     * when the user asks, never after each turn; the reply arrives once the refresh has started.
-     */
-    public void refreshSummary(AgentTask task)
-    {
-        TurnId source = turnStore.list(task.id()).reversed().stream().filter(turn -> turn.developmentOrigin().isEmpty()).findFirst()
-                .map(AgentTurn::id).orElseThrow(() -> new AgentConflictException("The task has no turn to summarize yet"));
-        DevelopmentBaseline baseline = git.capture(task);
-        DevelopmentLocalFacts local = inspectLocal(baseline);
-        turns.startSummaryRefresh(task.id(), source, summaryPrompt(baseline, local))
-                .whenCompleteAsync((refined, failure) -> settleRefresh(task.id(), source, baseline, local, refined, failure), executor);
-    }
-
-    private void settleRefresh(TaskId taskId, TurnId source, DevelopmentBaseline baseline, DevelopmentLocalFacts local,
-            DevelopmentTurnCompletion refined, Throwable failure)
-    {
-        try {
-            if (failure != null) {
-                throw failure instanceof RuntimeException runtime ? runtime : new IllegalStateException(failure);
-            }
-            DevelopmentResultReport report = requireResult(refined);
-            checkState(report.readyForDelivery() && report.learningSummary().isPresent(), "The agent did not record the refined learning summary");
-            checkState(!changed(local, inspectLocal(baseline)), "Summary refinement changed the task's code or commits");
-            turns.finishDevelopmentContinuation(taskId, source);
-        }
-        catch (RuntimeException problem) {
-            // A Stop has already settled the task; anything else leaves the continuation to release here.
-            if (turns.ownsDevelopmentContinuation(taskId, source)) {
-                try {
-                    turns.failSummaryRefresh(taskId, source, "Refine summary: " + message(problem) + ". Refresh to try again.");
-                }
-                catch (RuntimeException unsettled) {
-                    log.error("Could not settle the summary refresh for task {}", taskId, unsettled);
-                }
-            }
-        }
-    }
-
-    static String summaryPrompt(DevelopmentBaseline baseline, DevelopmentLocalFacts local)
-    {
-        return """
-                Shifting · Refining summary
-                Refresh this task's private Review & Learning cards from the final code and actual commits.
-                Worktree: %s. Branch: %s. Expected HEAD: %s. Frozen comparison base: %s.
-
-                List only commits in frozen comparison base..HEAD, excluding the base and earlier history; use an empty
-                commits list when that range is empty. Read the current diff, including any uncommitted changes. Explain the intention and
-                why each commit's design and implementation solve it. Explain uncommitted work in the intention; distinguish
-                stated intent from inferred rationale.
-                Ground explanations in code; never invent rationale or verification. Follow shared card writing targets and
-                applicable writing skills: short, complete sentences. Put bugs and code improvements in anchored Findings
-                when review tools are available. Replace stale prose rather than appending another recap.
-
-                Reporting only: do not edit files, create or rewrite commits, push, publish, run repairs, or start a review.
-                Keep all text private; never write a summary file. Preserve the existing question and pending user decision;
-                do not release held work.
-
-                Call report_development_result with readyForDelivery=true and learningSummary containing only purpose and
-                commits (one per actual commit, with full sha, title and summary); only these two fields.
-                Readiness here records the summary only; it does not authorize delivery of held work.
-                """.formatted(quote(baseline.worktree().canonicalWorktree().toString()), quote(baseline.worktree().generatedBranch()), local.headSha(), baseline.route().baseSha());
     }
 
     private boolean owns(DevelopmentTurnCompletion completion)

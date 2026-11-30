@@ -31,7 +31,6 @@ import io.github.shiftinglabs.shifting.agent.core.WorktreeMutationClaim;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.agent.spi.AgentTurnFailureKind;
-import io.github.shiftinglabs.shifting.agent.spi.DevelopmentLearningSummary;
 import io.github.shiftinglabs.shifting.app.agent.IssueSourceInput;
 import io.github.shiftinglabs.shifting.app.agent.JiraSourceInput;
 import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
@@ -136,7 +135,7 @@ final class InteractiveAgentHttpContract
                 turn.terminalReason(),
                 turn.failureKind(),
                 turn.metrics(),
-                turn.developmentResult().map(report -> new DevelopmentResultResponse(report.readyForDelivery(), report.message(), report.learningSummary(), report.asks())),
+                turn.developmentResult().map(report -> new DevelopmentResultResponse(report.readyForDelivery(), report.message(), report.asks())),
                 turn.developmentOrigin().map(origin -> new DevelopmentOrigin(origin.kind().name(), origin.parentUserTurnId().toString())),
                 workflowRequest(turn),
                 turn.plan(),
@@ -414,7 +413,7 @@ final class InteractiveAgentHttpContract
      *
      * @param asks whether the turn waits on the user's answer; holding delivery alone asks nothing
      */
-    record DevelopmentResultResponse(boolean readyForDelivery, Optional<String> message, Optional<DevelopmentLearningSummary> learningSummary, boolean asks) {}
+    record DevelopmentResultResponse(boolean readyForDelivery, Optional<String> message, boolean asks) {}
 
     record DevelopmentOrigin(String kind, String parentUserTurnId) {}
 

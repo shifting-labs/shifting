@@ -24,20 +24,16 @@ import io.github.shiftinglabs.shifting.agent.core.AgentTaskService;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
-import io.github.shiftinglabs.shifting.agent.core.DevelopmentTurnOrigin;
 import io.github.shiftinglabs.shifting.agent.core.QueuedAgentInput;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskState;
 import io.github.shiftinglabs.shifting.agent.core.TurnState;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.core.store.QueuedInputStore;
-import io.github.shiftinglabs.shifting.agent.spi.DevelopmentLearningSummary;
-import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
 import io.github.shiftinglabs.shifting.app.agent.runtime.TaskInput;
 import io.github.shiftinglabs.shifting.app.review.ReviewFindingService;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
-import io.github.shiftinglabs.shifting.core.localreview.LocalReviewLearningAnchor;
 import io.github.shiftinglabs.shifting.core.localreview.LocalReviewMessage;
 import io.github.shiftinglabs.shifting.core.localreview.LocalReviewMessage.Author;
 import io.github.shiftinglabs.shifting.core.localreview.LocalReviewStore;
@@ -62,7 +58,6 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.cut;
 import static io.github.shiftinglabs.shifting.app.utils.Locks.withLock;
-import static io.github.shiftinglabs.shifting.core.domain.Checks.abbreviate;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 
@@ -200,94 +195,24 @@ public class LocalReviewService
     public LocalReviewView create(String taskId, String workspaceId, Create request, String operationKey)
     {
         AgentTask task = task(taskId, workspaceId, true);
-        return create(task, workspaceId, request, operationKey, Optional.empty());
-    }
-
-    public Optional<AgentTurn> latestLearning(String taskId, String workspaceId)
-    {
-        return learningTurns(tasks.getInteractive(workspaceId, TaskId.valueOf(taskId))).stream().findFirst();
-    }
-
-    private List<AgentTurn> learningTurns(AgentTask task)
-    {
-        List<AgentTurn> candidates = turnStore.list(task.id());
-        // The coordinator verifies the final generated summary before releasing this marker.
-        Optional<AgentTurn> unverified = task.developmentContinuationUnfinished() && !candidates.isEmpty() ? Optional.of(candidates.getLast()) : Optional.empty();
-        return candidates.reversed().stream()
-                .filter(turn -> unverified.filter(value -> value.id().equals(turn.id())).isEmpty())
-                .filter(turn -> turn.taskId().equals(task.id()) && turn.state() == TurnState.COMPLETED && turn.cancellationRequestedAt().isEmpty())
-                .filter(turn -> turn.developmentOrigin().filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.REFINE_SUMMARY).isPresent())
-                .filter(turn -> turn.developmentResult().flatMap(DevelopmentResultReport::learningSummary).isPresent())
-                .collect(toImmutableList());
-    }
-
-    public LocalReviewView createLearning(String taskId, String workspaceId, LearningCreate request, String operationKey)
-    {
-        AgentTask task = tasks.getInteractive(workspaceId, TaskId.valueOf(taskId));
-        if (task.state() != TaskState.OPEN) {
-            throw new AgentConflictException("Learning replies require an open task");
-        }
-        AgentTurn summaryTurn = learningTurns(task).stream().filter(turn -> turn.id().toString().equals(request.summaryTurnId())).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Verified learning summary does not belong to this task"));
-        LocalReviewLearningAnchor anchor = learningAnchor(summaryTurn, request.cardId());
-        return create(task, workspaceId, new Create(request.id(), request.messageId(), task.repository().toString(), 0, "", "RIGHT", 0, 0,
-                Optional.empty(), Optional.empty(), "", request.body(), request.expectedTaskVersion()), operationKey, Optional.of(anchor));
-    }
-
-    private static LocalReviewLearningAnchor learningAnchor(AgentTurn turn, String cardId)
-    {
-        DevelopmentLearningSummary summary = turn.developmentResult().flatMap(DevelopmentResultReport::learningSummary).orElseThrow();
-        String title;
-        String body;
-        switch (cardId) {
-            case "purpose" -> {
-                title = "What this change does";
-                body = summary.purpose();
-            }
-            default -> {
-                var commit = summary.commits().stream().filter(value -> ("commit:" + value.sha()).equals(cardId)).findFirst()
-                        .orElseThrow(() -> new IllegalArgumentException("Learning card does not exist"));
-                title = abbreviate(commit.sha()) + " · " + commit.title();
-                body = commit.summary();
-            }
-        }
-        return new LocalReviewLearningAnchor(turn.id().toString(), cardId, title, body);
-    }
-
-    private LocalReviewView create(AgentTask task, String workspaceId, Create request, String operationKey, Optional<LocalReviewLearningAnchor> learningAnchor)
-    {
-        String taskId = task.id().toString();
-        LocalReviewThread thread = withLock(locks.get(taskId), () -> {
+        String owner = task.id().toString();
+        LocalReviewThread thread = withLock(locks.get(owner), () -> {
             Optional<LocalReviewThread> existing = store.find(request.id());
-            String signature = hash("create:" + request.identity() + learningAnchor.map(Object::toString).orElse(""));
+            String signature = hash("create:" + request.identity());
             if (existing.isPresent()) {
-                LocalReviewThread current = owned(existing.orElseThrow(), taskId);
+                LocalReviewThread current = owned(existing.orElseThrow(), owner);
                 if (!replayed(current, operationKey, signature)) {
                     throw new AgentConflictException("Local review id already exists");
                 }
                 return current;
             }
-            if (learningAnchor.isPresent()) {
-                Optional<LocalReviewThread> discussion = store.listByTask(taskId).stream().filter(value -> value.learningAnchor().equals(learningAnchor)).findFirst();
-                if (discussion.isPresent()) {
-                    LocalReviewThread current = discussion.orElseThrow();
-                    if (replayed(current, operationKey, signature)) {
-                        return current;
-                    }
-                    checkArgument(current.messages().stream().noneMatch(message -> message.id().equals(request.messageId())), "Message id already exists");
-                    return store.update(current.appended(userMessage(current.id(), request.messageId(), request.body(), Instant.now(clock)),
-                            operation(current.operations(), operationKey, signature), Instant.now(clock)));
-                }
-            }
-            else {
-                requirePullRequest(task, request.repo(), request.number());
-            }
-            checkArgument(store.listByTask(taskId).size() < 500, "This task has too many local review threads");
+            requirePullRequest(task, request.repo(), request.number());
+            checkArgument(store.listByTask(owner).size() < 500, "This task has too many local review threads");
             Instant now = Instant.now(clock);
             LocalReviewMessage message = userMessage(request.id(), request.messageId(), request.body(), now);
-            return store.insert(new LocalReviewThread(request.id(), taskId, workspaceId, request.repo().toLowerCase(Locale.ROOT), request.number(),
+            return store.insert(new LocalReviewThread(request.id(), owner, workspaceId, request.repo().toLowerCase(Locale.ROOT), request.number(),
                     request.path(), request.side(), request.startLine(), request.line(), request.baseSha(), request.headSha(), request.code(), false, 0, now, now,
-                    ImmutableList.of(message), operation(ImmutableMap.of(), operationKey, signature), learningAnchor, false));
+                    ImmutableList.of(message), operation(ImmutableMap.of(), operationKey, signature), Optional.empty(), false));
         });
         return dispatch(thread, request.messageId(), request.expectedTaskVersion());
     }
@@ -596,19 +521,6 @@ public class LocalReviewService
         private Create identity()
         {
             return new Create(id, messageId, repo, number, path, side, startLine, line, baseSha, headSha, code, body, 0);
-        }
-    }
-
-    public record LearningCreate(String summaryTurnId, String cardId, String id, String messageId, String body, long expectedTaskVersion)
-    {
-        public LearningCreate
-        {
-            requireNonNull(summaryTurnId, "summaryTurnId is null");
-            requireNonNull(cardId, "cardId is null");
-            requireNonNull(id, "id is null");
-            requireNonNull(messageId, "messageId is null");
-            normalizedBody(body);
-            checkArgument(expectedTaskVersion >= 0, "Invalid task version");
         }
     }
 }
