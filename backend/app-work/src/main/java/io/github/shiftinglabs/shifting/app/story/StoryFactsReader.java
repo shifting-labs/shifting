@@ -24,17 +24,15 @@ import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.ApprovalDecision;
 import io.github.shiftinglabs.shifting.agent.core.ApprovalId;
-import io.github.shiftinglabs.shifting.agent.core.LogMark;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentApprovalStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentAttentionStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
-import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
-import io.github.shiftinglabs.shifting.agent.core.store.TaskLogStore;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.agent.spi.QuestionToolInput;
 import io.github.shiftinglabs.shifting.app.activity.Growth;
 import io.github.shiftinglabs.shifting.app.agent.PullRequestTaskService;
+import io.github.shiftinglabs.shifting.app.agent.runtime.TaskRequests;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionMessage;
 import io.github.shiftinglabs.shifting.core.discussion.TaskDiscussion;
@@ -73,7 +71,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -108,8 +105,6 @@ public class StoryFactsReader
     private static final Duration KEPT = Duration.ofDays(90);
     private static final Duration AROUND = Duration.ofDays(1);
     private static final String MAKE_THE_PAGE = "Make the page.";
-    // Turns Shifting sends on its own, whose words are not the user's.
-    private static final List<String> MACHINE_TURNS = ImmutableList.of("review-fix:", "assistant-continuation:", "related-work:", "ci-restart:", "ci-autofix:");
     private static final Set<Activity.Verb> REVIEWS = ImmutableSet.of(Activity.Verb.APPROVED, Activity.Verb.CHANGES_REQUESTED, Activity.Verb.REVIEWED);
 
     private final PullRequestStore pullRequests;
@@ -120,8 +115,7 @@ public class StoryFactsReader
     private final WorkItemStore workItems;
     private final PullRequestTaskService pullRequestTasks;
     private final AgentTaskStore tasks;
-    private final AgentTurnStore turns;
-    private final TaskLogStore logs;
+    private final TaskRequests requests;
     private final AgentAttentionStore attention;
     private final AgentApprovalStore approvals;
     private final TaskDiscussionStore discussions;
@@ -133,9 +127,9 @@ public class StoryFactsReader
     private final Clock clock;
 
     public StoryFactsReader(PullRequestStore pullRequests, PrDetailStore details, GainStore gains, ActivityStore activities, WorkspaceStore workspaces,
-            WorkItemStore workItems, PullRequestTaskService pullRequestTasks, AgentTaskStore tasks, AgentTurnStore turns, TaskLogStore logs,
-            AgentAttentionStore attention, AgentApprovalStore approvals, TaskDiscussionStore discussions, AgentReviewStore reviews, MemoryStore memories,
-            AssistantStore assistant, ArtifactStore artifacts, CredentialService credentials, Clock clock)
+            WorkItemStore workItems, PullRequestTaskService pullRequestTasks, AgentTaskStore tasks, TaskRequests requests, AgentAttentionStore attention,
+            AgentApprovalStore approvals, TaskDiscussionStore discussions, AgentReviewStore reviews, MemoryStore memories, AssistantStore assistant, ArtifactStore artifacts,
+            CredentialService credentials, Clock clock)
     {
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.details = requireNonNull(details, "details is null");
@@ -145,8 +139,7 @@ public class StoryFactsReader
         this.workItems = requireNonNull(workItems, "workItems is null");
         this.pullRequestTasks = requireNonNull(pullRequestTasks, "pullRequestTasks is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
-        this.turns = requireNonNull(turns, "turns is null");
-        this.logs = requireNonNull(logs, "logs is null");
+        this.requests = requireNonNull(requests, "requests is null");
         this.attention = requireNonNull(attention, "attention is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
         this.discussions = requireNonNull(discussions, "discussions is null");
@@ -327,32 +320,11 @@ public class StoryFactsReader
     {
         List<StoryFacts.Moment> moments = new ArrayList<>();
         moments.add(moment(task.createdAt(), StoryFacts.Kind.STARTED, "You started the agent task \"" + task.title() + "\""));
-        Set<String> theirs = turns.list(task.id()).stream()
-                .filter(turn -> turn.developmentOrigin().isEmpty() && MACHINE_TURNS.stream().noneMatch(turn.idempotencyKey()::startsWith))
-                .map(turn -> turn.id().toString())
-                .collect(ImmutableSet.toImmutableSet());
-        Map<String, String> answers = new HashMap<>();
-        List<AgentEventEnvelope> said = new ArrayList<>();
-        // The log's index gives every turn's words and final answer, however long the task ran.
-        for (AgentEventEnvelope event : logs.readMarked(task.id(), EnumSet.of(LogMark.USER, LogMark.ANSWER))) {
-            Optional<String> turn = event.turnId().map(Object::toString);
-            if (turn.isEmpty() || !theirs.contains(turn.get())) {
-                continue;
-            }
-            if (event.payload() instanceof AgentEventPayload.UserMessage) {
-                said.add(event);
-            }
-            event.rootAnswer().ifPresent(answer -> answers.put(turn.get(), answer));
-        }
-        for (AgentEventEnvelope event : said) {
-            String words = ((AgentEventPayload.UserMessage) event.payload()).text().strip();
-            if (words.isEmpty()) {
-                continue;
-            }
-            Optional<String> answer = event.turnId().map(Object::toString).map(answers::get).map(text -> clip(text, DETAIL));
-            moments.add(words.endsWith("?")
-                    ? new StoryFacts.Moment(event.occurredAt(), StoryFacts.Kind.ASKED, clip("You asked the agent: " + words, TEXT), answer)
-                    : new StoryFacts.Moment(event.occurredAt(), StoryFacts.Kind.GUIDED, clip("You told the agent: " + words, TEXT), answer));
+        for (TaskRequests.Request request : requests.read(task.id())) {
+            Optional<String> answer = request.answer().map(text -> clip(text, DETAIL));
+            moments.add(request.words().endsWith("?")
+                    ? new StoryFacts.Moment(request.at(), StoryFacts.Kind.ASKED, clip("You asked the agent: " + request.words(), TEXT), answer)
+                    : new StoryFacts.Moment(request.at(), StoryFacts.Kind.GUIDED, clip("You told the agent: " + request.words(), TEXT), answer));
         }
         moments.addAll(decisions(task, homeWorkspace));
         for (TaskDiscussion discussion : discussions.listByTask(task.id().toString())) {

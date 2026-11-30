@@ -40,6 +40,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderAgentEventSource;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.app.agent.PullRequestTaskService;
+import io.github.shiftinglabs.shifting.app.agent.runtime.TaskRequests;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.core.discussion.TaskDiscussionStore;
 import io.github.shiftinglabs.shifting.core.domain.AssistantConversation;
@@ -108,8 +109,8 @@ class TestStoryFactsReader
     private final AssistantStore assistant = mock(AssistantStore.class);
     private final CredentialService credentials = mock(CredentialService.class);
     private final StoryFactsReader reader = new StoryFactsReader(pullRequests, details, gains, mock(ActivityStore.class), workspaces, mock(WorkItemStore.class),
-            pullRequestTasks, mock(AgentTaskStore.class), turns, logs, attention, approvals, mock(TaskDiscussionStore.class), mock(AgentReviewStore.class), memories,
-            assistant, mock(ArtifactStore.class), credentials, Clock.fixed(NOW, ZoneOffset.UTC));
+            pullRequestTasks, mock(AgentTaskStore.class), new TaskRequests(turns, logs), attention, approvals, mock(TaskDiscussionStore.class), mock(AgentReviewStore.class),
+            memories, assistant, mock(ArtifactStore.class), credentials, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void tellsAChangeFromItsTaskWhatTheUserAskedAndDecidedTheLessonAndTheMerge()
