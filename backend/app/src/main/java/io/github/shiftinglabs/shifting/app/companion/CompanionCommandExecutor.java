@@ -483,7 +483,8 @@ public class CompanionCommandExecutor
                 AgentTurn turn = checked(() -> turns.get(TurnId.valueOf(task.turnId())), "That turn is no longer available");
                 require(turn.taskId().toString().equals(task.taskId()), "That turn belongs to another task");
                 authorize(request, accepted);
-                turns.cancel(turn.id());
+                // It may have ended on the way here, and its task gone on to a turn the phone had not seen.
+                require(turns.cancelActive(turn.id()).isPresent(), "That turn is no longer running");
                 yield done("Stop requested for the observed turn", "turn", task.turnId(), Optional.empty());
             }
             case ReplyTarget reply -> {

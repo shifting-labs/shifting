@@ -216,7 +216,7 @@ class TestCompanionCommandExecutor
         when(turns.get(any())).thenReturn(turn);
         assertThatThrownBy(() -> executor(test).execute(request(new Stop(new TaskTarget(ID, MAC))), test.rows.get(ID)))
                 .isInstanceOf(CompanionCommandExecutor.Refused.class);
-        verify(turns, never()).cancel(any());
+        verify(turns, never()).cancelActive(any());
     }
 
     @Test
@@ -397,6 +397,26 @@ class TestCompanionCommandExecutor
     }
 
     @Test
+    void refusesToStopATurnThatHasEnded()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        Request request = request(new Stop(new TaskTarget(MAC, PHONE)));
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(turn.taskId()).thenReturn(TaskId.valueOf(MAC));
+        when(turn.id()).thenReturn(TurnId.valueOf(PHONE));
+        when(turns.get(any())).thenReturn(turn);
+        when(turns.cancelActive(turn.id())).thenReturn(Optional.empty(), Optional.of(turn));
+
+        assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                .hasMessage("That turn is no longer running");
+        assertThat(executor(test).execute(request, test.rows.get(ID)).message()).isEqualTo("Stop requested for the observed turn");
+        // Cancelling an ended turn would stop the turns that follow it.
+        verify(turns, never()).cancel(any());
+    }
+
+    @Test
     void rechecksRevocationAndDeadlineAfterTurnLookupBeforeStopping()
             throws Exception
     {
@@ -411,7 +431,7 @@ class TestCompanionCommandExecutor
             return turn;
         });
         assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
-        verify(turns, never()).cancel(any());
+        verify(turns, never()).cancelActive(any());
         CompanionRequestsFixture expired = new CompanionRequestsFixture();
         expired.service.accept(CompanionRequestsFixture.signed(request));
         Clock clock = mock(Clock.class);
@@ -421,7 +441,7 @@ class TestCompanionCommandExecutor
             return turn;
         }).when(turns).get(any());
         assertThatThrownBy(() -> executor(expired, clock).execute(request, expired.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
-        verify(turns, never()).cancel(any());
+        verify(turns, never()).cancelActive(any());
     }
 
     @Test

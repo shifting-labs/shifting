@@ -1758,6 +1758,17 @@ public final class DefaultAgentTurnService
     @Override
     public AgentTurn cancel(TurnId turnId)
     {
+        return cancel(turnId, false).orElseThrow();
+    }
+
+    @Override
+    public Optional<AgentTurn> cancelActive(TurnId turnId)
+    {
+        return cancel(turnId, true);
+    }
+
+    private Optional<AgentTurn> cancel(TurnId turnId, boolean activeOnly)
+    {
         requireNonNull(turnId, "turnId is null");
         AgentTurn initial = turnStore.require(turnId);
         retryCompletedTurn(initial);
@@ -1767,13 +1778,16 @@ public final class DefaultAgentTurnService
         synchronized (runtimeRegistry.taskLock(initial.taskId())) {
             AgentTurn turn = turnStore.require(turnId);
             if (turn.state().terminal()) {
+                if (activeOnly) {
+                    return Optional.empty();
+                }
                 TurnId sourceTurnId = turn.developmentOrigin().map(DevelopmentTurnOrigin::parentUserTurnId).orElse(turn.id());
                 Optional<TurnId> owner = runtimeRegistry.developmentOwner(turn.taskId());
                 boolean settlingLiveTurn = initial.state().active() && owner.isEmpty()
                         && taskStore.require(turn.taskId()).developmentContinuationUnfinished()
                         && runtimeRegistry.latestAcceptedTurn(turn.taskId()).filter(turn.id()::equals).isPresent();
                 if (!owner.filter(sourceTurnId::equals).isPresent() && !settlingLiveTurn) {
-                    return turn;
+                    return Optional.of(turn);
                 }
                 pending = runtimeRegistry.stopDevelopment(turn.taskId());
                 cancelledDevelopment = Optional.of(sourceTurnId);
@@ -1796,12 +1810,12 @@ public final class DefaultAgentTurnService
         }
         if (running == null && cancelledDevelopment.isEmpty()) {
             drainPending(outboxStore, eventService, initial.taskId());
-            return turnStore.require(turnId);
+            return Optional.of(turnStore.require(turnId));
         }
         if (cancelledDevelopment.isPresent()) {
             pending.forEach(future -> future.completeExceptionally(new AgentConflictException("Development automation cancelled")));
             failDevelopmentContinuation(initial.taskId(), cancelledDevelopment.orElseThrow(), "The current request was cancelled. Send another message to continue.", false);
-            return turnStore.require(turnId);
+            return Optional.of(turnStore.require(turnId));
         }
         // Approval and provider cancellation may complete callbacks that
         // re-enter this service, so both run after releasing the task lock.
@@ -1814,7 +1828,7 @@ public final class DefaultAgentTurnService
             throw failure;
         }
         requireNonNull(running, "running is null").cancel();
-        return turnStore.require(turnId);
+        return Optional.of(turnStore.require(turnId));
     }
 
     @Override
