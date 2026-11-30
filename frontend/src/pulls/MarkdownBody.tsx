@@ -273,8 +273,14 @@ function detailsEnd(text: string, start: number) {
   return text.length;
 }
 
+// What follows "<" in an HTML tag as CommonMark reads one: a name, then attributes. Any other text between angle brackets, such as
+// "<, <=, >" or "a < b and c > d", is prose and stays.
+const TAG = /(?:\/[a-z][a-z0-9-]*\s*|[a-z][a-z0-9-]*(?:\s+[a-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?|![a-z][^>]*)>/.source;
+const ANY_TAG = new RegExp(`<${TAG}`, 'gi');
+const UNRENDERED_TAG = new RegExp(`<(?!\\/?(?:details|summary|strong|sub)[\\s>])${TAG}`, 'gi');
+
 function stripHtml(value: string) {
-  return decodeEntities(value.replace(/<[^>]+>/g, '')).trim();
+  return decodeEntities(value.replace(ANY_TAG, '')).trim();
 }
 
 function htmlToMarkdown(value: string) {
@@ -320,7 +326,7 @@ function htmlProseToMarkdown(value: string) {
       return part;
     })
     .replace(/<(\/?)(strong|sub)(?:\s[^>]*)?>/gi, (_tag, closing: string, name: string) => `<${closing}${name.toLowerCase()}>`)
-    .replace(/<(?!\/?(?:details|summary|strong|sub)[\s>])[^>]+>/g, ''));
+    .replace(UNRENDERED_TAG, ''));
 }
 
 function decodeEntities(value: string) {

@@ -242,6 +242,19 @@ describe('MarkdownBody', () => {
     expect(html).not.toContain('x2713');
   });
 
+  it('keeps angle brackets that are not HTML tags, and still drops the tags it does not draw', () => {
+    const html = renderToStaticMarkup(<MarkdownBody body={'A range predicate (<, <=, >, >=, NOT IN) was converted.\n\n'
+      + 'NULL < x is unknown and y > 3, and Map<String, Integer> is no tag.\n\n'
+      + '<div align="center">Centered</div> with <kbd>K</kbd>, <DIV\nclass=\'a > b\'>wrapped</DIV> and a [link](https://example.com).\n\n'
+      + '<a href="https://example.com/sign">when a < b</a>'} />);
+
+    expect(html).toContain('<p>A range predicate (&lt;, &lt;=, &gt;, &gt;=, NOT IN) was converted.</p>');
+    expect(html).toContain('<p>NULL &lt; x is unknown and y &gt; 3, and Map&lt;String, Integer&gt; is no tag.</p>');
+    // A closing div ends its line, as before.
+    expect(html).toContain('<p>Centered<br/>with K, wrapped<br/>and a <a href="https://example.com">link</a>.</p>');
+    expect(html).toMatch(/<a [^>]*href="https:\/\/example\.com\/sign"[^>]*>when a &lt; b<\/a>/);
+  });
+
   it('keeps tasks read-only unless a task handler is supplied', () => {
     const body = '- [ ] First\n\n<details><summary>More</summary>\n- [x] Nested\n</details>';
     const readOnly = renderToStaticMarkup(<MarkdownBody body={body} />);
