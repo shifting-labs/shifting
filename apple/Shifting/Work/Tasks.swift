@@ -385,6 +385,7 @@ struct TaskComposer: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
+  @Environment(HomeMemory.self) private var memory: HomeMemory?
   let task: TaskSummary
   let mac: MacBadge
   let run: Feed.Run
@@ -402,6 +403,13 @@ struct TaskComposer: View {
     Composer(id: "task:\(task.scopedID)", prompt: guiding && !away ? prompts.running : prompts.idle, draft: $draft,
              stop: guiding && !away && run.detail?.currentTurn != nil ? (label: "Stop", action: { stop(task, run: run, mac: mac) }) : nil,
              backdrop: backdrop) { send(task, guiding: guiding) }
+      .onAppear {
+        // Words typed in the task's card on Home come here once that card is gone.
+        let id = HomeModel.Row.id(mac: task.macID, taskID: task.id)
+        if draft.isEmpty, memory?.openTasks[id] == nil, let words = memory?.drafts.removeValue(forKey: id) {
+          draft = words
+        }
+      }
   }
 
   private func send(_ task: TaskSummary, guiding: Bool) {

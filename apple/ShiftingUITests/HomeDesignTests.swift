@@ -405,6 +405,83 @@ final class HomeDesignTests: XCTestCase {
     app.terminate()
   }
 
+  /// A task that finishes with its card open takes the card and one from Tasks' count, and is a closed row when it runs again. One
+  /// that fails keeps its card, uncounted and with Retry instead of Stop, until it's closed. Words typed meanwhile are kept.
+  @MainActor
+  func testAnOpenTasksCardLeavesWhenItFinishesAndStaysWhenItFails() {
+    for dark in [false, true] {
+      let name = dark ? "dark" : "light"
+      let app = launch(["--ui-cards", "taskEnds", "--ui-frozen"], dark: dark)
+      let title = "Fix deprecation warnings"
+      let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(title), Rewriting call sites")).firstMatch
+      XCTAssertTrue(row.waitForExistence(timeout: 20))
+      XCTAssertTrue(app.staticTexts["Tasks, 3"].exists)
+      row.tap()
+      let field = app.textFields["Message the agent…"]
+      XCTAssertTrue(field.waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons["Stop"].isEnabled)
+      shot("task-running-\(name)")
+      field.tap()
+      field.typeText("Keep the old column too")
+      app.buttons["Finish"].tap()
+      // First, as it shows for 2 s.
+      XCTAssertTrue(element(app, "This task changed. Open it to send a message.").waitForExistence(timeout: 3))
+      shot("task-finished-words-\(name)")
+      XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["Tasks, 2"].exists)
+      XCTAssertFalse(app.buttons["Stop"].exists || element(app, title).exists)
+      shot("task-finished-\(name)")
+      app.buttons["Run again"].tap()
+      XCTAssertTrue(row.waitForExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["Tasks, 3"].exists)
+      XCTAssertFalse(field.exists)
+      row.tap()
+      XCTAssertTrue(field.waitForExistence(timeout: 5))
+      XCTAssertEqual(field.value as? String, "Keep the old column too")
+      app.buttons["Fail"].tap()
+      let retry = app.buttons["Retry step 2"]
+      XCTAssertTrue(retry.waitForExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["Tasks, 2"].exists)
+      XCTAssertTrue(element(app, "The last turn failed: the catalog tests stopped.").exists)
+      XCTAssertFalse(field.exists || app.buttons["Stop"].exists)
+      shot("task-failed-\(name)")
+      app.buttons["Close"].firstMatch.tap()
+      XCTAssertTrue(retry.waitForNonExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["Tasks, 2"].exists)
+      app.terminate()
+    }
+  }
+
+  /// Stop asks again once another turn runs or the task's read is gone, so it never stops a turn it wasn't tapped for. A message
+  /// that can't be sent stays in the field, and the phone says why.
+  @MainActor
+  func testStopKeepsItsTurnAndAMessageThatCannotBeSentStays() {
+    let app = launch(["--ui-cards", "taskEnds", "--ui-frozen"], dark: false)
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Fix deprecation warnings, Rewriting call sites")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 20))
+    row.tap()
+    let stop = app.buttons["Stop"]
+    let question = element(app, "Stops the task after the current command.")
+    XCTAssertTrue(stop.waitForExistence(timeout: 5))
+    stop.tap()
+    XCTAssertTrue(question.waitForExistence(timeout: 3))
+    app.buttons["Next turn"].tap()
+    XCTAssertTrue(question.waitForNonExistence(timeout: 3))
+    XCTAssertTrue(stop.isEnabled)
+    stop.tap()
+    XCTAssertTrue(question.waitForExistence(timeout: 3))
+    app.buttons["No read"].tap()
+    XCTAssertTrue(question.waitForNonExistence(timeout: 3))
+    XCTAssertFalse(stop.isEnabled)
+    let field = app.textFields["Message the agent…"]
+    field.tap()
+    field.typeText("Keep the old column too")
+    app.buttons["Send to the agent"].tap()
+    XCTAssertTrue(app.staticTexts["Loading"].waitForExistence(timeout: 3))
+    XCTAssertEqual(field.value as? String, "Keep the old column too")
+    app.terminate()
+  }
+
   private func element(_ app: XCUIApplication, _ text: String) -> XCUIElement {
     app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
   }

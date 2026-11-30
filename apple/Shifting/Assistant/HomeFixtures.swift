@@ -16,8 +16,8 @@
   import SwiftUI
 
   /// `--ui-home <frame>` draws one of the Assistant Home design's phone frames on sample data; `--ui-cards <board>` draws one of its
-  /// catalog boards (decide, hold, today, finished, tasks, stress). Times read 09:41 like the design's; `--ui-frozen` holds every
-  /// clock and bar still for screenshots.
+  /// catalog boards (decide, hold, today, finished, tasks, taskEnds, stress). Times read 09:41 like the design's; `--ui-frozen`
+  /// holds every clock and bar still for screenshots.
   enum HomeFixture {
     static func argument(_ name: String) -> String? {
       let arguments = ProcessInfo.processInfo.arguments
@@ -147,7 +147,7 @@
       case "taskOpen":
         memory.tab = .today
         if let row = CatalogData.row(0, mac: CatalogData.mac(0)) {
-          memory.openTasks[row.row.taskID] = row
+          memory.openTasks[row.id] = row
         }
       default:
         break
@@ -231,6 +231,7 @@
               CatalogData.home(cards: [], picks: [], done: 1, tomorrow: 1, board: .busy, mac: CatalogData.mac(0))
             }
           case "tasks": tasks()
+          case "taskEnds": EndingTasks(actions: actions)
           case "stress": stress(actions)
           case "notice": notices()
           default: EmptyView()
@@ -415,7 +416,7 @@
       caption("Open running card")
       TaskCatalog(rows: [CatalogData.row(0, mac: CatalogData.mac(31))].compactMap(\.self), open: [0], failure: nil)
       caption("Stop · confirm first")
-      TaskCatalog(rows: [CatalogData.row(0, mac: CatalogData.mac(32))].compactMap(\.self), open: [0], failure: nil, confirmingStop: true)
+      TaskCatalog(rows: [CatalogData.row(0, mac: CatalogData.mac(32))].compactMap(\.self), open: [0], failure: nil, stopping: SampleData.id(61))
       caption("Failed while open · moves to Decide when closed")
       if let row = CatalogData.row(0, mac: CatalogData.mac(33)), let card = CatalogData.card("f1", mac: CatalogData.mac(33)) {
         TaskCatalog(rows: [row], open: [0], failure: card)
@@ -546,6 +547,65 @@
     }
   }
 
+  /// Home's own Tasks on the sample, whose first task changes at a tap, as its Mac's next Home or task read would say.
+  private struct EndingTasks: View {
+    @Environment(AppStore.self) private var store
+    @Environment(CompanionSyncService.self) private var sync
+    @Environment(HomeMemory.self) private var memory
+    let actions: HomeActions
+
+    var body: some View {
+      HStack {
+        Button("Finish") { end(failed: false) }
+        Button("Fail") { end(failed: true) }
+        Button("Run again") { read { _ in } }
+        Button("Next turn") { turn(SampleData.id(99)) }
+        Button("No read") { turn(nil) }
+      }
+      .font(.footnote).frame(minHeight: 44)
+      // The catalogs' own sample has no tasks.
+      .onAppear { read { _ in } }
+      TasksSection(home: Feed(store: store, sync: sync).home(memory: memory), actions: actions)
+    }
+
+    private func end(failed: Bool) {
+      let task = SampleData.id(41)
+      read { home in
+        home["rows"] = (home["rows"] as? [[String: Any]])?.filter { $0["taskID"] as? String != task }
+        if failed, var cards = home["cards"] as? [[String: Any]], var card = cards.first {
+          card.merge(["id": "notice:failed:\(task)", "kind": "failed", "taskID": task, "verdict": "The last turn failed: the catalog tests stopped.", "facts": [], "links": [],
+                      "command": NSNull(), "deadline": NSNull(), "since": SampleData.ms(.now),
+                      "options": [["id": "retry", "label": "Retry", "done": "Retried", "confirm": NSNull(), "opens": false]]] as [String: Any]) { $1 }
+          cards.append(card)
+          home["cards"] = cards
+        }
+      }
+    }
+
+    /// The task's own read, in this turn or missing, as while it loads.
+    private func turn(_ id: String?) {
+      let query = ReadQuery.task(workspaceID: "app", taskID: SampleData.id(41))
+      var state = ReadViewState()
+      if let id {
+        var task = SampleHome.taskRead(SampleHome.running[0], now: .now)
+        task["currentTurn"] = (task["currentTurn"] as? [String: Any])?.merging(["turnID": id]) { $1 }
+        state.data = (try? JSONSerialization.data(withJSONObject: task)).flatMap { try? ReadData.decode($0, query: query) }
+        state.generatedAt = .distantFuture
+      }
+      sync.reads.adopt(state, query: query, macID: SampleData.studio)
+    }
+
+    private func read(_ change: (inout [String: Any]) -> Void) {
+      var home = SampleHome.home(.busy, travel: false, now: .now)
+      change(&home)
+      guard let json = try? JSONSerialization.data(withJSONObject: home), let data = try? ReadData.decode(json, query: .assistantHome) else {
+        assertionFailure("The ending task's Home read does not decode")
+        return
+      }
+      sync.reads.adopt(ReadViewState(data: data, generatedAt: .distantFuture), query: .assistantHome, macID: SampleData.studio)
+    }
+  }
+
   /// The Tasks section's states: rows, an open running card, its Stop confirm, failed while open, and looking stuck.
   private struct TaskCatalog: View {
     @Environment(AppStore.self) private var store
@@ -555,7 +615,7 @@
     let rows: [HomeModel.Row]
     let open: Set<Int>
     let failure: HomeModel.Card?
-    var confirmingStop = false
+    var stopping: String?
     @State private var memory = HomeMemory()
 
     var body: some View {
@@ -563,7 +623,7 @@
       VStack(spacing: 10) {
         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
           if open.contains(index) {
-            RunningCard(row: row, failure: failure, actions: actions, confirmingStop: confirmingStop)
+            RunningCard(row: row, failed: failure != nil, failure: failure, actions: actions, stopping: stopping)
           } else {
             RunningRow(row: row) {}
           }
