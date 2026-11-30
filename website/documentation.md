@@ -700,35 +700,43 @@ review task. Both use a robot icon; an assigned Development task has a green
 background, and an assigned Review task has a blue background. Once a task
 exists, **Developer** or **Reviewer** in the PR's bar opens it over the page.
 
-A development task's **Summary** explains its change intention and each commit.
-It takes an agent turn to write, so it is written only when you click the
-refresh icon beside **What changed**.
+A development task's **Summary** shows the [brief](#pull-request-brief) of its
+work beside the task's reviewer.
 
 <a id="pull-request-brief"></a>
 
-## Get a brief of a pull request
+## Get a brief of a pull request or a task
 
 Watch the repository and pick a ready Development model first.
 
-1. Open the pull request's **Summary** and choose **Write brief**. Nothing is
-   written until you ask, and writing takes a minute or two.
-2. The page opens beside the review, or below it in a narrow window: what the
-   pull request changes, where it stands, and what to look at first. Drag the
-   divider to resize it. The expand icon gives the page the whole area, the
-   panel icon folds it away, and **Index** lists its sections.
-3. The refresh icon, **Update**, writes it again from the pull request as it
-   is. **Behind** marks a brief older than the newest commit, and the version
-   button, such as **v2**, lists the earlier ones.
-4. Choose **Rules** to say what makes a pull request not good, one rule a
-   line, for every repository or for this one alone. With rules, the brief
-   opens with **Good** or **Not good** and shows how each rule scored and why.
-   Rules count from the next write.
+1. Open the **Summary** of a pull request, or of a development task, and
+   choose **Write brief**. Nothing is written until you ask, and writing takes
+   a minute or two.
+2. The page opens beside the review, or below it in a narrow window or panel:
+   what the work changes, where it stands, and what to look at first. For an
+   agent's work it also says what you asked, and where the work goes beyond
+   that or falls short. Drag the divider to resize it. The expand icon gives
+   the page the whole area, the panel icon folds it away, and **Index** lists
+   its sections.
+3. The refresh icon, **Update**, writes it again from the work as it is.
+   **Behind** marks a brief older than the newest commit, and the version
+   button, such as **v2**, lists the earlier ones. On a task, edits that are
+   not committed do not mark it.
+4. Choose **Rules** to say what makes work not good, one rule a line, for
+   every repository or for this one alone. With rules, the brief opens with
+   **Good** or **Not good** and shows how each rule scored and why. Rules
+   count from the next write.
 5. The chat icon, **Ask about it**, opens the brief's conversation in
    Artifacts.
 
-A brief is written from the pull request as Shifting has it stored: its
-description, changes, commits, comments, reviews and checks, and your private
-agent review when one ran. It reads nothing else and stays on this Mac.
+A pull request's brief is written from the pull request as Shifting has it
+stored: its description, changes, commits, comments, reviews and checks, and
+your private agent review when one ran. A task's brief is written from what
+you asked its agent and what the agent answered, the task's working copy, what
+was run there, and its reviewer's findings. When the task opens a pull request,
+the same brief is that pull request's: its versions stay, and the next write
+adds the pull request's discussion and checks. A brief reads nothing else and
+stays on this Mac.
 
 <a id="private-review"></a>
 

@@ -918,21 +918,32 @@ Today, the recaps, the medals and a concluded Epic link each finished item to
 the newest story that tells it, worked out from the workspaces' stories and
 read again only after a conversation or workspace changes.
 
-A brief tells one pull request to someone who has not followed it: what it
-wants, where it stands, and whether it is good by the user's own rules. Only a
-click in the pull request's Summary writes one. Its facts are the pull request
-as stored: the description, the timeline with its comments, review threads and
-reviews, the checks, the stored patches within a bound, and the open findings
-of the user's private agent review; a pull request whose changes were never
-read fetches them once. One text-only model call on the workspace's Development
-model writes the page, with no repository access and no tools, and a page that
-breaks the page rules is asked for once more with the reason. The page is saved
-as the next version of one Artifacts conversation for that pull request, with
-the head it was written from, and shows beside the review in the same sandbox as
-any page. The rules are the user's words, one a line, in app settings: one list
-for every repository and one for each. With rules, the page states its verdict
-where the app can read it, and a rule the facts cannot settle does not fail.
-What is being written and why a write failed are held in memory only.
+A brief tells one piece of work to someone who has not followed it: what it
+wants, where it stands, and whether it is good by the user's own rules. The
+work is a pull request, or a development task's changes before they have one.
+Only a click in the Summary of the pull request or of the task writes one. A
+pull request's facts are the pull request as stored: the description, the
+timeline with its comments, review threads and reviews, the checks, the stored
+patches within a bound, and the open findings of the user's private agent
+review; a pull request whose changes were never read fetches them once. A
+task's facts are what the user told its agent and the agent's final answers
+from the task log's index, the working copy against the task's base with its
+commits and uncommitted paths, the runs recorded there, and the open findings
+of the task's reviewer. A pull request a task developed also tells what the
+user asked that task. An agent's answer is told as its own account, to be
+checked against the changes. One text-only model call on the workspace's
+Development model writes the page, with no repository access and no tools, and
+a page that breaks the page rules is asked for once more with the reason. The
+page is saved as the next version of one Artifacts conversation for that work,
+with the head it was written from, and shows beside the review in the same
+sandbox as any page. The conversation names the task, the pull request, or
+both: a save keeps what it already names, so the brief a task wrote stays the
+work's brief once the task opens a pull request, found from either. A task's
+page is saved with its working copy's head, so edits not yet committed do not
+show it as behind. The rules are the user's words, one a line, in app settings:
+one list for every repository and one for each. With rules, the page states its
+verdict where the app can read it, and a rule the facts cannot settle does not
+fail. What is being written and why a write failed are held in memory only.
 
 The Assistant reads this context through its context tool: areas, gains,
 growth, and the ledger's activity a page at a time.

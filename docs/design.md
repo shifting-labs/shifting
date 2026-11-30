@@ -32,7 +32,7 @@ and the resulting changes close enough to inspect together.
 | Development tasks | Give Codex or Claude a request, follow its progress, inspect changes, and continue the conversation. |
 | Pull-request review | Understand the purpose of a change, read patches and checks, discuss findings privately, and choose what to publish. |
 | Cherry-pick | Select commits, inspect their destination and order, then follow one task from local conflicts through build, CI fixes, rebases and the approved squash to the merge. |
-| Artifacts | Ask about a repository in a conversation, then keep what you learned as an interactive page beside it. A pull request's brief is such a page: what it wants, where it stands, and whether it is good by the user's own rules. |
+| Artifacts | Ask about a repository in a conversation, then keep what you learned as an interactive page beside it. The brief of a pull request, or of a task's work before it has one, is such a page: what it wants, where it stands, and whether it is good by the user's own rules. |
 | Epics | Group related work, break it into useful items, follow attempts, and review progress toward a shared result. |
 | Tears of time | Inspect and edit the task's working copy, run supported development tools, and examine their output. |
 | Work items | Read GitHub issues, Jira tickets, and private local work together; retain their context through development and optional publication. |
