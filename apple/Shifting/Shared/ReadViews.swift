@@ -125,12 +125,16 @@ extension Feed {
     if !store.isPreview, sync.readsStopped(macID: mac.id) {
       return .failed(CompanionReadService.notRefreshed)
     }
-    let away: MacReach? = switch macState(mac) {
+    return PageGap(addresses.map { sync.reads.state($0.query, macID: $0.macID) }, away: away(mac))
+  }
+
+  /// How an asleep or offline Mac reads, when nothing will answer.
+  func away(_ mac: MacBadge) -> MacReach? {
+    switch macState(mac) {
     case .asleep: .asleep(since: mac.lastContact)
     case let .offline(since): .offline(lastSeen: since)
     case .normal, .stale: nil
     }
-    return PageGap(addresses.map { sync.reads.state($0.query, macID: $0.macID) }, away: away)
   }
 }
 

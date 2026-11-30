@@ -29,22 +29,34 @@ struct ConversationView: View {
   @State private var awaitingReply = false
   /// How tall the composer floats over the chat's end.
   @State private var chrome: CGFloat = 98
+  /// The messages a tap on Retry is sending, which a second tap must not send twice.
+  @State private var retrying: Set<UUID> = []
+  /// Moves on when time alone changes what the chat says.
+  @State private var ticked = Date.now
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
     let mac = feed.mac(route.macID)
     let read = messages
     // Worked out once per render, not once per message.
-    let pending = pending(read)
+    let progress = progress(feed, mac: mac)
+    let waits = progress.unshown.contains {
+      if case .failed = $0.delivery {
+        false
+      } else {
+        true
+      }
+    }
+    let title = title(read, progress: progress)
     let labels = replyLabels
     ScrollViewReader { scroller in
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
           // A new chat shows the message that starts it instead.
-          if read == nil, pending.isEmpty, let gap = feed.pageGap([address], mac: mac) {
+          if read == nil, progress.unshown.isEmpty, let gap = feed.pageGap([address], mac: mac) {
             PageGapView(gap: gap, mac: mac, addresses: [address])
           }
-          ConversationColumn(items: items(read, pending: pending, labels: labels, feed: feed, mac: mac), bottom: ConversationColumn.end(chrome: chrome))
+          ConversationColumn(items: items(read, progress: progress, labels: labels, feed: feed, mac: mac), bottom: ConversationColumn.end(chrome: chrome))
         }
         .padding(.horizontal, 16).padding(.top, 8)
       }
@@ -55,7 +67,7 @@ struct ConversationView: View {
       .modifier(KeepsEditingFieldVisible(scroller: scroller))
       .showsTheEnd(scroller, loaded: read != nil, bottom: ConversationColumn.end(chrome: chrome))
       // A new message, yours or a reply, brings the chat to its end.
-      .onChange(of: (read?.messages.count ?? 0) + pending.count) { withAnimation { scroller.scrollTo(ConversationColumn.end, anchor: .bottom) } }
+      .onChange(of: (read?.messages.count ?? 0) + progress.unshown.count) { withAnimation { scroller.scrollTo(ConversationColumn.end, anchor: .bottom) } }
     }
     .safeAreaInset(edge: .top, spacing: 0) {
       ConversationHeader(back: String(localized: "Home"), title: title) {
@@ -97,10 +109,20 @@ struct ConversationView: View {
         shell.openChat = nil
       }
     }
-    .onChange(of: pending.isEmpty, initial: true) { _, empty in
-      if !empty {
+    .onChange(of: waits, initial: true) { _, waits in
+      if waits {
         awaitingReply = true
       }
+    }
+    .onChange(of: progress.spoken(mac: mac)) { _, words in
+      if let words {
+        AccessibilityNotification.Announcement(words).post()
+      }
+    }
+    .task(id: progress.changesAt) {
+      guard let changesAt = progress.changesAt else { return }
+      do { try await Task.sleep(for: .seconds(max(0, changesAt.timeIntervalSinceNow) + 0.1)) } catch { return }
+      ticked = .now
     }
     .onChange(of: latestReply(read)?.messageID) { old, _ in
       guard let reply = latestReply(read), old != nil || awaitingReply else { return }
@@ -122,7 +144,7 @@ struct ConversationView: View {
 
   /// The chat as the conversation parts draw it: your bubbles, the Assistant's words unboxed, a meta line after each answer, its
   /// receipts, and the task and pull request cards it posted.
-  private func items(_ read: ReadMessages?, pending: [OutboxEntry], labels: [String: (icon: String, text: String)], feed: Feed, mac: MacBadge) -> [TalkItem] {
+  private func items(_ read: ReadMessages?, progress: ChatProgress, labels: [String: (icon: String, text: String)], feed: Feed, mac: MacBadge) -> [TalkItem] {
     var items: [TalkItem] = []
     let messages = read?.messages ?? []
     var asked: Int64?
@@ -176,25 +198,83 @@ struct ConversationView: View {
       // What an answer delivered follows its meta line.
       items += cards
     }
-    for entry in pending {
-      if case let .assistantMessage(_, text, _) = entry.request.operation {
-        let away = Feed(store: store, sync: sync).macState(mac).isAway
-        items.append(away ? .queued(id: entry.id.uuidString, text: text, status: String(localized: "Queued · sends when \(mac.name) is back"), sendNow: nil) {
-          Task { await sync.withdraw(entry.id) }
-        } : .bubble(id: entry.id.uuidString, text: text, generated: nil))
+    for item in progress.unshown {
+      let message = item.message
+      let id = message.id.uuidString
+      switch item.delivery {
+      case .queued:
+        items.append(.queued(id: id, text: message.text, status: String(localized: "Queued · sends when \(mac.name) is back"), sendNow: nil) {
+          Task { await sync.withdraw(message.id) }
+        })
+      case .sent:
+        items.append(.bubble(id: id, text: message.text, generated: nil))
+      case let .failed(retry):
+        items.append(.bubble(id: id, text: message.text, generated: nil))
+        items.append(.failed(id: "failed-\(id)", text: ChatProgress.failure(message, mac: mac), retry: retry.map { retry in { send(message, as: retry) } }) {
+          clear(message, mac: mac)
+        })
       }
+    }
+    if let line = progress.line {
+      items.append(.progress(line, mac: mac, address: address))
     }
     return items
   }
 
-  private var title: String {
-    if let read = messages {
-      return read.conversation.title
+  private func title(_ read: ReadMessages?, progress: ChatProgress) -> String {
+    read?.conversation.title ?? progress.unshown.first.map { Feed.firstLine($0.message.text) } ?? String(localized: "New chat")
+  }
+
+  /// What follows the read's messages: this phone's messages it doesn't show yet, without the failures the user cleared, and the
+  /// line about the newest of them or the reply.
+  private func progress(_ feed: Feed, mac: MacBadge) -> ChatProgress {
+    let now = max(ticked, .now)
+    let linked = LinkFacts(store: store, sync: sync).route(route.macID) == .link
+    var sent: [SentMessage] = []
+    var stopped: Set<String> = []
+    for entry in sync.outbox.visibleEntries.reversed() where entry.request.destinationMacID == route.macID {
+      switch entry.request.operation {
+      case let .assistantMessage(id, _, _) where id == route.conversationID && !store.clearedAnswers.contains(entry.id):
+        if let message = SentMessage(entry, linked: linked, now: now) {
+          sent.append(message)
+        }
+      case let .stop(.assistantReply(id, reply)) where id == route.conversationID && [.accepted, .completed].contains(entry.state(now: now)):
+        stopped.insert(reply)
+      default: continue
+      }
     }
-    if case let .assistantMessage(_, text, _) = pending(messages).first?.request.operation {
-      return Feed.firstLine(text)
+    #if DEBUG
+      if store.isPreview {
+        sent = TalkFixture.sent(now: now)
+      }
+    #endif
+    return ChatProgress(sent, read: sync.reads.state(address.query, macID: address.macID), stopped: stopped, away: feed.away(mac), retrying: retrying, now: now)
+  }
+
+  /// Retry on a failed message. Its failure goes with a new request, so it can't be sent again from here.
+  private func send(_ message: SentMessage, as retry: ChatProgress.Retry) {
+    guard let entry = sync.outbox.visibleEntries.first(where: { $0.id == message.id }), retrying.insert(message.id).inserted else { return }
+    Task {
+      switch retry {
+      case .same:
+        await sync.retryRequest(entry.id, store: store)
+      case .again:
+        if await CardSender(store: store, sync: sync, overlays: overlays).send(entry.request.operation, to: route.macID) {
+          store.clearAnswer(entry.id)
+        }
+      }
+      retrying.remove(message.id)
     }
-    return String(localized: "New chat")
+  }
+
+  /// A failed message's ✕, as on a Home card: one its Mac answered is set aside, and one that never arrived is taken back.
+  private func clear(_ message: SentMessage, mac: MacBadge) {
+    guard message.receiptAt == nil else { return store.clearAnswer(message.id) }
+    Task {
+      if await !sync.withdraw(message.id) {
+        overlays.show(toast: String(localized: "Couldn’t take it back. \(mac.name) may already have it."))
+      }
+    }
   }
 
   private var address: ReadAddress {
@@ -204,15 +284,6 @@ struct ConversationView: View {
   private var messages: ReadMessages? {
     guard case let .messages(value) = sync.reads.state(address.query, macID: address.macID).data else { return nil }
     return value
-  }
-
-  /// Messages this phone sent that the Mac's read doesn't show yet.
-  private func pending(_ read: ReadMessages?) -> [OutboxEntry] {
-    let shown = Set(read?.messages.map(\.id) ?? [])
-    return sync.outbox.visibleEntries.filter { entry in
-      guard entry.request.destinationMacID == route.macID, case let .assistantMessage(id, _, _) = entry.request.operation, id == route.conversationID else { return false }
-      return entry.receipt?.result.map { !shown.contains($0.id) } ?? true
-    }
   }
 
   private func runningReply(_ read: ReadMessages?) -> String? {

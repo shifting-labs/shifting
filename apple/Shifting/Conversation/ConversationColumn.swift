@@ -26,6 +26,10 @@ enum TalkItem: Identifiable {
   case files(id: String, files: [ReadTaskTurn.File], count: Int)
   case pullRequest(id: String, ref: String, title: String, draft: Bool, checks: (passed: Int, total: Int)?, open: () -> Void)
   case quiet(id: String, icon: String, text: String)
+  /// A message that failed, under its bubble; Retry only where it can't run twice.
+  case failed(id: String, text: String, retry: (() -> Void)?, dismiss: () -> Void)
+  /// A chat's one line about the newest message or the reply on its way.
+  case progress(ChatProgress.Line, mac: MacBadge, address: ReadAddress)
   case card(id: String, AnyView)
   /// A board's label above a part, as the design's catalog names them.
   case caption(id: String, text: String)
@@ -33,6 +37,8 @@ enum TalkItem: Identifiable {
   var id: String {
     switch self {
     case .earlier: "earlier"
+    case .progress: "progress"
+    case let .failed(id, _, _, _): id
     case let .bubble(id, _, _), let .queued(id, _, _, _, _, _), let .summary(id, _, _), let .reply(id, _), let .meta(id, _, _, _, _), let .files(id, _, _),
          let .pullRequest(id, _, _, _, _, _), let .quiet(id, _, _), let .card(id, _), let .caption(id, _): id
     case let .step(step): step.id
@@ -50,6 +56,7 @@ enum TalkItem: Identifiable {
       }
       return 26
     case .queued: return 12
+    case .failed, .progress: return 8
     case .step:
       switch previous {
       case .step, .summary: return 0
@@ -121,6 +128,8 @@ struct ConversationColumn: View {
     case let .files(id, files, count): FilesCard(files: files, count: count, viewChanges: viewChanges.map { open in { open(id) } })
     case let .pullRequest(_, ref, title, draft, checks, open): DeliveredPullRequest(ref: ref, title: title, draft: draft, checks: checks, open: open)
     case let .quiet(_, icon, text): QuietLine(icon: icon, text: text)
+    case let .failed(_, text, retry, dismiss): SendBanner(text: text, lines: nil, retry: retry, dismiss: dismiss)
+    case let .progress(line, mac, address): ChatLineRow(line: line, mac: mac, address: address)
     case let .card(_, card): card
     case let .caption(_, text): Text(text).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(Hue.accent.color).padding(.horizontal, 2)
     }

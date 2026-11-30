@@ -204,7 +204,13 @@ final class AssistantUITests: XCTestCase {
     XCTAssertTrue(field.waitForExistence(timeout: 10))
     field.tap()
     field.typeText("Fixture reply check.\n")
-    XCTAssertTrue(app.staticTexts["This fixture reply belongs to your new conversation."].waitForExistence(timeout: 20))
+    // The chat says the Mac is replying, under the one message, until the reply's words are there.
+    let replying = app.staticTexts["Assistant is replying…"]
+    XCTAssertTrue(replying.waitForExistence(timeout: 15))
+    XCTAssertEqual(app.staticTexts.matching(identifier: "Fixture reply check.").count, 1)
+    capture("Replying in new conversation")
+    XCTAssertTrue(app.staticTexts["This fixture reply belongs to your new conversation."].waitForExistence(timeout: 45))
+    XCTAssertFalse(replying.exists)
     capture("Reply in new conversation")
   }
 

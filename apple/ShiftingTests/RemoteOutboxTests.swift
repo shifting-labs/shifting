@@ -368,6 +368,30 @@ struct RemoteOutboxTests {
     #expect(afterLoss.visibleEntries.first?.state(now: f.now) == .cloudSubmitted)
   }
 
+  /// What a chat says comes from its saved requests, so it is the same once the app reopens: on its way, taken by the Mac, or
+  /// refused with the Mac's reason.
+  @Test func aChatSaysTheSameAfterTheAppReopens() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    let id = try outbox.enqueue(.assistantMessage(conversationID: UUID().uuidString.lowercased(), text: "Is it ready?"), grant: f.grant, phone: f.phone, now: f.now)
+    func progress(_ outbox: RemoteOutbox) -> ChatProgress {
+      ChatProgress(outbox.visibleEntries.compactMap { SentMessage($0, linked: false, now: f.now) }, read: ReadViewState(), now: f.now.addingTimeInterval(1))
+    }
+    #expect(progress(outbox).line == .iCloud(slow: false) && progress(f.outbox()) == progress(outbox))
+    await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now)
+    #expect(progress(outbox).line == .iCloud(slow: false) && progress(f.outbox()) == progress(outbox))
+    let entry = try #require(outbox.visibleEntries.first)
+    try await f.publish(entry, status: .accepted)
+    await outbox.refresh(via: f.cloud, now: f.now)
+    #expect(progress(outbox).line == .replying && progress(f.outbox()) == progress(outbox))
+    try await f.publish(entry, status: .rejected, revision: 2, message: "Enable Assistant on the Mac")
+    await outbox.refresh(via: f.cloud, now: f.now)
+    #expect(progress(outbox).unshown.map(\.delivery) == [.failed(.again)] && progress(outbox).line == nil && progress(f.outbox()) == progress(outbox))
+    let mac = MacBadge(id: f.mac.id, name: "Studio Mac", icon: "laptop", colorIndex: 0, online: true, needsUpdate: false, lastContact: f.now)
+    #expect(progress(f.outbox()).spoken(mac: mac) == "Not sent · Enable Assistant on the Mac")
+  }
+
   @Test func receiptMustMatchOriginalRequestAndSurvivesRestartWithoutClaimingAgentCompletion() async throws {
     let f = try OutboxFixture()
     defer { f.clean() }

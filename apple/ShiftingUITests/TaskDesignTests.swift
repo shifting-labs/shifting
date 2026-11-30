@@ -103,6 +103,40 @@ final class TaskDesignTests: XCTestCase {
     XCTAssertTrue(stopped.staticTexts["Stopped · 3 steps · 2 files changed"].exists)
   }
 
+  /// A chat says one thing about the newest message or its reply. A failed message shows its whole reason, with Retry only where
+  /// it can't run twice.
+  @MainActor
+  func testAChatSaysWhereItsNewestMessageIs() {
+    let lines = ["Sending…", "Through iCloud · usually 5–15 s", "iCloud is slow right now · Studio Mac will get it", "Assistant is replying…",
+                 "Not sent · Enable Assistant on the Mac before sending a message", "Not confirmed · Studio Mac didn’t respond"]
+    for (state, line, retry) in [("chatSending", 0, false), ("chatICloud", 1, false), ("chatSlow", 2, false), ("chatReplying", 3, false),
+                                 ("chatNotSent", 4, true), ("chatUnknown", 5, false)]
+    {
+      for dark in [false, true] {
+        let app = launch(["--ui-task", state], dark: dark)
+        XCTAssertTrue(app.staticTexts[lines[line]].waitForExistence(timeout: 10), state)
+        XCTAssertEqual(lines.filter { app.staticTexts[$0].exists }, [lines[line]], state)
+        XCTAssertEqual(app.staticTexts.matching(identifier: "Does it also fix #61 for partitioned tables?").count, 1, state)
+        XCTAssertEqual(app.buttons["Retry"].exists, retry, state)
+        XCTAssertEqual(app.buttons["Dismiss"].exists, line >= 4, state)
+        for button in [app.buttons["Retry"], app.buttons["Dismiss"]] where button.exists {
+          XCTAssertGreaterThanOrEqual(min(button.frame.width, button.frame.height), 44, state)
+        }
+        // The row and the words inside it, drawn once.
+        let frames = app.staticTexts.matching(identifier: lines[line]).allElementsBoundByIndex.map(\.frame)
+        let row = frames.reduce(CGRect.null) { $0.union($1) }
+        XCTAssertTrue(frames.contains { $0.insetBy(dx: -1, dy: -1).contains(row) }, "\(state): \(frames)")
+        XCTAssertTrue(row.minX >= 0 && row.maxX <= app.frame.width, "\(state): \(row)")
+        capture(app, "\(state)-\(dark ? "dark" : "light")")
+        app.terminate()
+      }
+    }
+    // An answered chat says nothing.
+    let app = launch(["--ui-task", "chat"], dark: false)
+    XCTAssertTrue(app.staticTexts["Is the storage reader ready to ship?"].waitForExistence(timeout: 10))
+    XCTAssertFalse(lines.contains { app.staticTexts[$0].exists })
+  }
+
   /// A queued message waits after the turn with Send now and Undo; a turn's file diff pages through the turn's files.
   @MainActor
   func testAQueuedMessageWaitsAfterTheTurnAndChangesPageThroughFiles() {

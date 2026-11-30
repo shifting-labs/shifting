@@ -20,6 +20,7 @@
   /// runPlan, planOpen, runNoPlan, waitApproval, waitQuestion, donePR, doneQuiet, review, failed, stuck, stopped, offline, long, stress.
   /// With more steps than it shows: runSteps, failedSteps.
   /// With nothing read yet: readLoading, readFailed, readOffline, readGone, and for a chat chatLoading and chatFailed.
+  /// A chat after a message is sent: chatSending, chatICloud, chatSlow, chatReplying, chatNotSent, chatUnknown.
   enum TalkFixture {
     typealias JSON = [String: Any]
 
@@ -340,7 +341,7 @@
         return macs.map { id, _ in (ReadAddress(macID: id, query: .assistantHome), home(now: now, here: id == mac)) }
       }
       let millis = SampleData.ms(now)
-      if state == "chat" {
+      if state?.hasPrefix("chat") == true {
         return chatReads(now: now)
       }
       if state == "changes" {
@@ -458,10 +459,30 @@
 
     // MARK: Chat
 
+    private static let asked = "Does it also fix #61 for partitioned tables?"
+
+    /// A message just sent to the sample chat, at each state's point.
+    static func sent(now: Date) -> [SentMessage] {
+      let message = { (sent: OutboxEntry.State, ago: TimeInterval, iCloud: Bool, reason: String?) in
+        [SentMessage(id: UUID(uuidString: SampleData.id(560))!, text: asked, sentAt: now.addingTimeInterval(-ago), state: sent, iCloud: iCloud, reason: reason,
+                     receiptAt: reason.map { _ in now })]
+      }
+      return switch state {
+      case "chatSending": message(.deliveryUnconfirmed, 1, false, nil)
+      case "chatICloud": message(.cloudSubmitted, 4, true, nil)
+      case "chatSlow": message(.cloudSubmitted, 42, true, nil)
+      case "chatNotSent": message(.rejected, 9, true, "Enable Assistant on the Mac before sending a message")
+      case "chatUnknown": message(.outcomeUnknown, 90000, true, nil)
+      default: []
+      }
+    }
+
     private static func chatReads(now: Date) -> [(ReadAddress, JSON)] {
       let millis = SampleData.ms(now)
       let start = millis - 108_000
-      let conversation: JSON = ["id": conversationID, "title": "Is the storage reader ready?", "updatedAt": millis, "expiresAt": millis + 86_400_000, "runningReplyID": NSNull()]
+      let replying = state == "chatReplying"
+      let conversation: JSON = ["id": conversationID, "title": "Is the storage reader ready?", "updatedAt": millis, "expiresAt": millis + 86_400_000,
+                                "runningReplyID": replying ? SampleData.id(555) : NSNull() as Any]
       let message = { (id: Int, kind: String, text: String, at: Int64, references: [JSON]) -> JSON in
         ["id": SampleData.id(550 + id), "kind": kind, "text": text, "at": at, "truncated": false, "navigation": NSNull(), "references": references,
          "proposal": NSNull(), "result": NSNull(), "report": NSNull()]
@@ -476,7 +497,7 @@
                 start + 70000, []),
         message(3, "RECEIPT", "Pushed and marked ready", start + 90000, []),
         message(4, "REPLY", "Pushed and marked ready. riley owns plugin/storage, so I asked them to review.", start + 108_000, [pull]),
-      ]
+      ] + (replying ? [message(5, "USER", asked, millis - 4000, [])] : [])
       return [(ReadAddress(macID: mac, query: .conversations), ["version": 1, "generatedAt": millis, "truncated": false, "conversations": [conversation]]),
               (ReadAddress(macID: mac, query: .messages(conversationID: conversationID, limit: 50)),
                ["version": 1, "generatedAt": millis, "truncated": false, "conversation": conversation, "messages": messages]),

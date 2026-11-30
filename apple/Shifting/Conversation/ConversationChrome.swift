@@ -110,17 +110,21 @@ struct LiveDock: View {
   }
 }
 
-/// A send that failed: one small dismissible line above the dock, with Retry.
+/// A send that failed: one small dismissible line above the dock, or whole under a chat's message, with Retry where it is safe.
 struct SendBanner: View {
   let text: String
-  let retry: () -> Void
+  var lines: Int? = 1
+  let retry: (() -> Void)?
   let dismiss: () -> Void
 
   var body: some View {
     HStack(spacing: 8) {
       DesignIcon("circle-alert", size: 15).foregroundStyle(Hue.red.color)
-      Text(text).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-      Button("Retry", action: retry).fontWeight(.medium).padding(.horizontal, 6).frame(minHeight: 44).buttonStyle(.plain)
+      Text(text).lineLimit(lines).padding(.vertical, lines == nil ? 10 : 0).frame(maxWidth: .infinity, alignment: .leading)
+      if let retry {
+        Button(action: retry) { Text("Retry").fontWeight(.medium).padding(.horizontal, 6).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
+          .buttonStyle(.plain)
+      }
       Button(action: dismiss) { DesignIcon("x", size: 16).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle()) }
         .buttonStyle(.plain).accessibilityLabel("Dismiss")
     }

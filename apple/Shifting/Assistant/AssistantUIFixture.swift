@@ -118,6 +118,7 @@
     private var todayFails = false
     private var offline = false
     private var repliedConversations: Set<String> = []
+    private var replyReads = 0
 
     init(mac: DeviceIdentity, grant: PairingGrant, scenario: AssistantUIFixture.Scenario) throws {
       self.mac = mac
@@ -252,9 +253,14 @@
       case let .messages(id, _):
         if scenario == .reply {
           guard repliedConversations.contains(id.lowercased()) else { return nil }
-          return envelope(["conversation": ["id": id.lowercased(), "title": "Fixture conversation", "updatedAt": now, "expiresAt": now + 604_800_000],
-                           "messages": [["id": "fixture-reply", "kind": "REPLY", "text": "This fixture reply belongs to your new conversation.",
-                                         "at": now, "truncated": false, "references": []]]])
+          // As a Mac does, its first answer has the message, whose id names the reply that runs; the next has the reply.
+          replyReads += 1
+          let asked: [String: Any] = ["id": "fixture-asked", "kind": "USER", "text": "Fixture reply check.", "at": now, "truncated": false, "references": []]
+          let reply: [String: Any] = ["id": "fixture-reply", "kind": "REPLY", "text": "This fixture reply belongs to your new conversation.",
+                                      "at": now, "truncated": false, "references": []]
+          return envelope(["conversation": ["id": id.lowercased(), "title": "Fixture conversation", "updatedAt": now, "expiresAt": now + 604_800_000,
+                                            "runningReplyID": replyReads == 1 ? "fixture-asked" : NSNull()],
+                           "messages": replyReads == 1 ? [asked] : [asked, reply]])
         }
         let conversation: [String: Any] = ["id": id, "title": "Example conversation", "updatedAt": now, "expiresAt": now + 604_800_000]
         guard id.lowercased() == "10000000-0000-4000-8000-000000000001" else { return envelope(["conversation": conversation, "messages": []]) }
