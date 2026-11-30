@@ -112,6 +112,15 @@ final class CompanionReadService {
     return value
   }
 
+  /// The check before a read failed, so it wasn't asked. A view with nothing to show says so; what shows stays as it is.
+  func couldNotAsk(_ query: ReadQuery, macID: UUID) {
+    let address = ReadAddress(macID: macID, query: query)
+    guard states[address]?.data == nil else { return }
+    states[address, default: ReadViewState()].isWaiting = false
+    states[address]?.message = Self.notRefreshed
+    touched[address] = clock()
+  }
+
   /// A new source generation invalidates old authority and every raw signed read for this Mac.
   func adoptSource(_ source: SourceRevision, macID: UUID) {
     guard sources[macID] != source else { return }

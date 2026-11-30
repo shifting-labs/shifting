@@ -664,7 +664,12 @@ final class CompanionSyncService {
       try Task.checkCancellation()
       try checkGeneration(current)
       store.apply(reads.state(query, macID: macID), query: query, macID: macID)
-    } catch {}
+    } catch {
+      // Left, or another account: this read is no longer wanted.
+      guard !Task.isCancelled, generation == current else { return }
+      showSavedRead(query, macID: macID, store: store)
+      reads.couldNotAsk(query, macID: macID)
+    }
   }
 
   /// Asks for these reads again because someone tapped Refresh, after the account check nothing is read without.

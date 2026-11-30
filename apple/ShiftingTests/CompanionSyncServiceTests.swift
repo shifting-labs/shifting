@@ -677,6 +677,48 @@ struct CompanionSyncServiceTests {
     #expect(await cloud.writeCount == writes)
   }
 
+  /// Every read starts with a check of the Mac's deletions. When that fails, as with iCloud out of reach, the read was never
+  /// asked: a page with nothing to show says so, what shows already stays quiet, and the next read that gets through clears it.
+  /// Before the account is checked nothing is read, and only a check that failed says so.
+  @Test func aReadThatCouldNotBeAskedSaysSoOnlyWithNothingToShow() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let (_, shown) = try await fixture.publishDecision(service, store: store)
+    let mac = fixture.mac.id
+    await service.load(shown, macID: mac, store: store)
+    try await fixture.answer(shown)
+    await service.load(shown, macID: mac, store: store)
+    #expect(service.reads.state(shown, macID: mac).data != nil)
+    let task = ReadAddress(macID: mac, query: .task(workspaceID: "workspace-1", taskID: UUID().uuidString.lowercased()))
+    let checkpoint = CloudDocument.key(.sourceCheckpoint, id: mac)
+    await fixture.cloud.failRead(checkpoint)
+    let relaunched = fixture.service()
+    let reopened = fixture.store()
+    func gap() -> PageGap? {
+      let feed = Feed(store: reopened, sync: relaunched)
+      return feed.pageGap([task], mac: feed.mac(mac))
+    }
+    #expect(gap() == .loading, "The account check is about to run")
+    await fixture.cloud.failAccountScope()
+    await relaunched.refresh(store: reopened)
+    #expect(gap() == .failed(CompanionReadService.notRefreshed), "The account check failed")
+    await fixture.cloud.failAccountScope(with: nil)
+    await relaunched.refresh(store: reopened)
+    #expect(relaunched.accountVerified && gap() == .loading)
+    await relaunched.load(task.query, macID: mac, store: reopened)
+    #expect(gap() == .failed(CompanionReadService.notRefreshed))
+    #expect(!relaunched.reads.state(task.query, macID: mac).isWaiting)
+    // Its saved copy shows, and the check that failed leaves it as it is.
+    await relaunched.load(shown, macID: mac, store: reopened)
+    let saved = relaunched.reads.state(shown, macID: mac)
+    #expect(saved.data != nil && saved.message == nil)
+    await fixture.cloud.failRead(nil)
+    await relaunched.load(task.query, macID: mac, store: reopened)
+    #expect(gap() == .loading && relaunched.reads.state(task.query, macID: mac).isWaiting)
+  }
+
   @Test func discoveryAndSameCodePairOnlyTheSelectedMac() async throws {
     let first = try SyncFixture()
     let second = try SyncFixture()
