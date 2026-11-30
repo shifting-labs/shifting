@@ -26,7 +26,7 @@ import static java.util.Objects.requireNonNull;
  * @param session the agent conversation the next message continues
  * @param missed the agent's last question, when it timed out unanswered and the user has not written since
  * @param story the finished work this conversation's first page tells, when Shifting drafted it as a story
- * @param brief the pull request this conversation's page briefs, when Shifting wrote it from that pull request
+ * @param brief the work this conversation's page briefs, when Shifting wrote it from an agent task's work or a pull request
  */
 public record Artifact(String id, String workspaceId, String title, boolean working, Optional<ArtifactSession> session, Optional<MissedQuestion> missed,
         Optional<Story> story, Optional<ArtifactBrief> brief, Instant createdAt, Instant updatedAt)
@@ -102,7 +102,7 @@ public record Artifact(String id, String workspaceId, String title, boolean work
         return new Artifact(id, workspaceId, title, working, session, missed, Optional.of(story.orElseThrow().decided(keep)), brief, createdAt, now);
     }
 
-    /** A pull request's brief written as a conversation's first page; nobody has written in it yet. */
+    /** A brief written as a conversation's first page; nobody has written in it yet. */
     public static Artifact brief(String id, String workspaceId, String title, ArtifactBrief brief, Instant now)
     {
         return new Artifact(id, workspaceId, title, false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(brief), now, now);

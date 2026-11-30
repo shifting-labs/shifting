@@ -97,7 +97,7 @@ class TestBriefService
                 AgentCapabilities.none()));
         when(reviews.findOpenReview("ws1", "owner/repo", 128)).thenReturn(Optional.empty());
         when(reviews.findCompletedPullRequestReview(12)).thenReturn(Optional.empty());
-        when(artifacts.brief("ws1", "owner/repo", 128)).thenReturn(Optional.empty());
+        when(artifacts.brief("ws1", pullRequest(Optional.empty()))).thenReturn(Optional.empty());
     }
 
     @Test
@@ -111,7 +111,7 @@ class TestBriefService
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
         verify(textOnly).answer(any(AgentModelSetting.class), prompt.capture(), eq(BriefService.INSTRUCTIONS), anyString(), any(), eq(KEY));
         assertThat(prompt.getValue()).contains("Pull request owner/repo#128", "1. No copied code", "--- src/upload/Uploader.java");
-        verify(artifacts).saveBrief("ws1", "Uploads retry three times", PAGE, HEAD, new ArtifactBrief("owner/repo", 128, Optional.of(ArtifactBrief.Verdict.NOT_GOOD)));
+        verify(artifacts).saveBrief("ws1", "Uploads retry three times", PAGE, HEAD, pullRequest(Optional.of(ArtifactBrief.Verdict.NOT_GOOD)));
         assertThat(view.writingSince()).isEmpty();
         assertThat(view.failure()).isEmpty();
     }
@@ -134,10 +134,10 @@ class TestBriefService
     @Test
     void tellsEachVersionsVerdictReadingAnEarlierOneFromItsOwnPageOnce()
     {
-        Artifact brief = Artifact.brief("artifact-1", "ws1", "Uploads retry three times", new ArtifactBrief("owner/repo", 128, Optional.of(ArtifactBrief.Verdict.NOT_GOOD)), NOW);
+        Artifact brief = Artifact.brief("artifact-1", "ws1", "Uploads retry three times", pullRequest(Optional.of(ArtifactBrief.Verdict.NOT_GOOD)), NOW);
         ArtifactPage first = new ArtifactPage("v1", "artifact-1", "p1", 1, "Uploads retry", HEAD, NOW, Optional.empty());
         ArtifactPage second = new ArtifactPage("v2", "artifact-1", "p1", 2, "Uploads retry three times", HEAD, NOW, Optional.empty());
-        when(artifacts.brief("ws1", "owner/repo", 128)).thenReturn(Optional.of(brief));
+        when(artifacts.brief("ws1", pullRequest(Optional.empty()))).thenReturn(Optional.of(brief));
         when(artifacts.view("ws1", "artifact-1")).thenReturn(new ArtifactView(brief, ImmutableList.of(), ImmutableList.of(first, second), ImmutableList.of()));
         when(artifacts.pageHtml("ws1", "artifact-1", "v1")).thenReturn(Optional.of(PAGE.replace("not-good", "good")));
 
@@ -184,7 +184,7 @@ class TestBriefService
         briefs.write("ws1", "owner/repo", 128);
 
         // The page's own verdict counts for nothing when the user gave no rule to judge by.
-        verify(artifacts).saveBrief("ws1", "Uploads retry three times", PAGE, HEAD, new ArtifactBrief("owner/repo", 128, Optional.empty()));
+        verify(artifacts).saveBrief("ws1", "Uploads retry three times", PAGE, HEAD, pullRequest(Optional.empty()));
 
         when(pullRequests.findWorkspacePullRequestDetail("ws1", "owner/repo", 7)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> briefs.write("ws1", "owner/repo", 7)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Open this pull request first");
@@ -208,6 +208,11 @@ class TestBriefService
         assertThat(prompt.getValue())
                 .contains("Shifting's own agent review of this pull request", "Open findings:\n- [high] The retry loop repeats the sync client's (src/upload/Uploader.java:41)\n")
                 .doesNotContain("A typo in a log line");
+    }
+
+    private static ArtifactBrief pullRequest(Optional<ArtifactBrief.Verdict> verdict)
+    {
+        return new ArtifactBrief(Optional.empty(), Optional.of("owner/repo"), OptionalInt.of(128), verdict);
     }
 
     private static ReviewFinding finding(ReviewFinding.State state, String title)

@@ -269,17 +269,23 @@ public class ArtifactService
         return view(workspaceId, artifactId);
     }
 
-    /** The conversation that briefs this pull request, once its first page was written. */
-    public Optional<Artifact> brief(String workspaceId, String repository, int number)
+    /**
+     * The conversation that briefs this work, once its first page was written: the one of its pull request, else the one its task
+     * wrote before the pull request existed.
+     */
+    public Optional<Artifact> brief(String workspaceId, ArtifactBrief work)
     {
-        return store.list(workspaceId).stream().filter(artifact -> artifact.brief().filter(brief -> brief.of(repository, number)).isPresent()).findFirst();
+        List<Artifact> briefs = store.list(workspaceId).stream().filter(artifact -> artifact.brief().isPresent()).collect(toImmutableList());
+        return briefs.stream().filter(artifact -> artifact.brief().orElseThrow().samePullRequest(work)).findFirst()
+                .or(() -> briefs.stream().filter(artifact -> artifact.brief().orElseThrow().sameTask(work)).findFirst());
     }
 
     /**
-     * Saves a pull request's brief as the next version of its conversation's page, making the conversation on the first write, with no
-     * turn behind it. The page follows the same rules as one the agent saves; asking about it later goes to the workspace's agent as usual.
+     * Saves a brief as the next version of its conversation's page, making the conversation on the first write, with no turn behind it.
+     * The conversation keeps the task and the pull request it already names. The page follows the same rules as one the agent saves;
+     * asking about it later goes to the workspace's agent as usual.
      *
-     * @param commit the pull request's head the brief was written from, which the reader shows under the page
+     * @param commit the head the brief was written from, which the reader shows under the page
      */
     public synchronized ArtifactView saveBrief(String workspaceId, String title, String html, String commit, ArtifactBrief brief)
     {
@@ -287,7 +293,7 @@ public class ArtifactService
             throw new IllegalArgumentException("The brief page is not valid: " + problem);
         });
         Instant now = clock.instant();
-        Artifact artifact = brief(workspaceId, brief.repository(), brief.number()).map(found -> found.briefed(title, brief, now))
+        Artifact artifact = brief(workspaceId, brief).map(found -> found.briefed(title, brief.over(found.brief().orElseThrow()), now))
                 .orElseGet(() -> Artifact.brief(UUID.randomUUID().toString(), workspaceId, title, brief, now));
         int version = (int) store.pages(workspaceId, artifact.id()).stream().filter(page -> page.key().equals("p1")).count() + 1;
         store.save(artifact);
@@ -762,8 +768,9 @@ public class ArtifactService
         store.offers(artifact.workspaceId(), artifact.id())
                 .forEach(offer -> lines.add("[you offered a page] " + offer.title() + " (" + offer.state().name().toLowerCase(Locale.ROOT) + ")"));
         StringBuilder seed = new StringBuilder();
-        // The checkout holds the base, so the agent must not look for the pull request's own changes in it.
-        artifact.brief().ifPresent(brief -> seed.append("This conversation is about pull request ").append(brief.repository()).append('#').append(brief.number())
+        // The checkout holds the base, so the agent must not look for the work's own changes in it.
+        artifact.brief().ifPresent(brief -> seed.append("This conversation is about ")
+                .append(brief.repository().map(repository -> "pull request " + repository + "#" + brief.number().orElseThrow()).orElse("the work of an agent task"))
                 .append(". Your page briefs it; the checkout does not hold its changes.\n"));
         seed.append("Earlier in this conversation:\n");
         lines.subList(Math.max(0, lines.size() - SEED_ITEMS), lines.size()).forEach(line -> seed.append(line).append('\n'));

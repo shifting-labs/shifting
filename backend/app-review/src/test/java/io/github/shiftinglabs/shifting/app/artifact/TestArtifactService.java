@@ -67,6 +67,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Queue;
 import java.util.UUID;
@@ -511,11 +512,12 @@ class TestArtifactService
     }
 
     @Test
-    void savesABriefAsTheNextVersionOfItsPullRequestsPage()
+    void savesABriefAsTheNextVersionOfItsWorksPageFromTheTaskToItsPullRequest()
     {
         String html = "<!doctype html><html><head><link rel=\"stylesheet\" href=\"theme.css\"></head><body><main><h1>Uploads <em>retry</em> &amp; back off</h1></main></body></html>";
-        ArtifactBrief first = new ArtifactBrief("owner/repo", 128, Optional.empty());
-        assertThat(artifacts.brief(WORKSPACE, "owner/repo", 128)).isEmpty();
+        ArtifactBrief first = new ArtifactBrief(Optional.of("task-1"), Optional.empty(), OptionalInt.empty(), Optional.empty());
+        ArtifactBrief pullRequest = new ArtifactBrief(Optional.empty(), Optional.of("owner/repo"), OptionalInt.of(128), Optional.empty());
+        assertThat(artifacts.brief(WORKSPACE, first)).isEmpty();
         assertThat(ArtifactService.pageTitle(html)).contains("Uploads retry & back off");
         assertThat(ArtifactService.pageTitle("<p>no heading</p>")).isEmpty();
 
@@ -529,15 +531,26 @@ class TestArtifactService
             assertThat(page.turnId()).isEmpty();
         });
 
-        // Writing it again keeps one conversation: the page's next version, named and judged by the newest.
-        ArtifactBrief judged = new ArtifactBrief("Owner/Repo", 128, Optional.of(ArtifactBrief.Verdict.NOT_GOOD));
+        assertThat(artifacts.brief(WORKSPACE, pullRequest)).isEmpty();
+
+        // Once the task has a pull request, writing again keeps one conversation: the page's next version, named and judged by the newest.
+        ArtifactBrief judged = new ArtifactBrief(Optional.of("task-1"), Optional.of("Owner/Repo"), OptionalInt.of(128), Optional.of(ArtifactBrief.Verdict.NOT_GOOD));
         ArtifactView again = artifacts.saveBrief(WORKSPACE, "Uploads retry three times", html, "9ab01cd", judged);
 
         assertThat(again.artifact().id()).isEqualTo(saved.artifact().id());
         assertThat(again.artifact().title()).isEqualTo("Uploads retry three times");
         assertThat(again.pages()).extracting(ArtifactPage::version, ArtifactPage::commit).containsExactly(tuple(1, "3f2a91c"), tuple(2, "9ab01cd"));
-        assertThat(artifacts.brief(WORKSPACE, "owner/repo", 128)).hasValueSatisfying(found -> assertThat(found.brief()).contains(judged));
-        assertThat(artifacts.brief(WORKSPACE, "owner/repo", 129)).isEmpty();
+        assertThat(artifacts.brief(WORKSPACE, pullRequest)).hasValueSatisfying(found -> assertThat(found.brief()).contains(judged));
+        assertThat(artifacts.brief(WORKSPACE, first)).hasValueSatisfying(found -> assertThat(found.brief()).contains(judged));
+
+        // A write that names the pull request alone still lands there, and the conversation keeps its task.
+        ArtifactView third = artifacts.saveBrief(WORKSPACE, "Uploads retry three times", html, "9ab01cd", pullRequest);
+
+        assertThat(third.artifact().id()).isEqualTo(saved.artifact().id());
+        assertThat(third.artifact().brief()).contains(new ArtifactBrief(Optional.of("task-1"), Optional.of("owner/repo"), OptionalInt.of(128), Optional.empty()));
+        assertThat(third.pages()).extracting(ArtifactPage::version).containsExactly(1, 2, 3);
+        assertThat(artifacts.brief(WORKSPACE, new ArtifactBrief(Optional.empty(), Optional.of("owner/repo"), OptionalInt.of(129), Optional.empty()))).isEmpty();
+        assertThat(artifacts.brief(WORKSPACE, new ArtifactBrief(Optional.of("task-2"), Optional.empty(), OptionalInt.empty(), Optional.empty()))).isEmpty();
         assertThatThrownBy(() -> artifacts.saveBrief(WORKSPACE, "Uploads retry", "<p>no theme</p>", "3f2a91c", first)).isInstanceOf(IllegalArgumentException.class);
     }
 

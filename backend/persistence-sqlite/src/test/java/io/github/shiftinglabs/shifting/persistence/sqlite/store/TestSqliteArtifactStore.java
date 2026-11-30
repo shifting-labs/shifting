@@ -26,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -111,11 +112,15 @@ class TestSqliteArtifactStore
             assertThat(older.missed()).isEmpty();
             assertThat(older.brief()).isEmpty();
         });
-        // A pull request's brief is kept with its conversation.
-        Artifact brief = Artifact.brief("a4", "workspace", "Uploads retry", new ArtifactBrief("owner/repo", 128, Optional.of(ArtifactBrief.Verdict.NOT_GOOD)), AT);
-        store.save(brief);
+        // What a brief is of is kept with its conversation: a task's work, and its pull request once it has one.
+        Artifact ofTask = Artifact.brief("a4", "workspace", "Uploads retry", new ArtifactBrief(Optional.of("task-1"), Optional.empty(), OptionalInt.empty(), Optional.empty()), AT);
+        Artifact ofBoth = Artifact.brief("a5", "workspace", "Uploads retry",
+                new ArtifactBrief(Optional.of("task-2"), Optional.of("owner/repo"), OptionalInt.of(128), Optional.of(ArtifactBrief.Verdict.NOT_GOOD)), AT);
+        store.save(ofTask);
+        store.save(ofBoth);
         flush();
-        assertThat(store.find("workspace", "a4")).contains(brief);
+        assertThat(store.find("workspace", "a4")).contains(ofTask);
+        assertThat(store.find("workspace", "a5")).contains(ofBoth);
 
         store.save(missed.missing(Optional.empty(), AT.plusSeconds(1)));
         flush();

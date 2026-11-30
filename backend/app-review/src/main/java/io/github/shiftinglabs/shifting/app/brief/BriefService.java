@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.regex.Matcher;
@@ -132,7 +133,7 @@ public class BriefService
     public BriefView view(String workspaceId, String repository, int number)
     {
         String key = key(workspaceId, repository, number);
-        Optional<Artifact> artifact = artifacts.brief(workspaceId, repository, number);
+        Optional<Artifact> artifact = artifacts.brief(workspaceId, new ArtifactBrief(Optional.empty(), Optional.of(repository), OptionalInt.of(number), Optional.empty()));
         List<ArtifactPage> pages = artifact.map(found -> artifacts.view(workspaceId, found.id()).pages()).orElse(ImmutableList.of());
         Optional<ArtifactBrief.Verdict> newest = artifact.flatMap(Artifact::brief).flatMap(ArtifactBrief::verdict);
         return new BriefView(artifact.map(Artifact::id), Optional.ofNullable(writing.get(key)), Optional.ofNullable(failures.get(key)), pages.stream()
@@ -195,7 +196,7 @@ public class BriefService
             refused = ArtifactService.pageProblem(title, html).or(() -> lines.isEmpty() || verdict.isPresent() ? Optional.empty() : Optional.of(VERDICT_MISSING));
             if (refused.isEmpty()) {
                 artifacts.saveBrief(workspaceId, title, html, Optional.ofNullable(detail.headSha()).filter(sha -> !sha.isBlank()).orElse("unknown"),
-                        new ArtifactBrief(detail.repo(), detail.number(), verdict));
+                        new ArtifactBrief(Optional.empty(), Optional.of(detail.repo()), OptionalInt.of(detail.number()), verdict));
                 return;
             }
         }
