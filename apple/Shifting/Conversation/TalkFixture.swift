@@ -18,6 +18,7 @@
 
   /// `--ui-task <state>` opens the task page in one of the Task Conversation design's states, drawn from the design's sample text:
   /// runPlan, planOpen, runNoPlan, waitApproval, waitQuestion, donePR, doneQuiet, review, failed, stuck, stopped, offline, long, stress.
+  /// With nothing read yet: readLoading, readFailed, readOffline, readGone.
   enum TalkFixture {
     typealias JSON = [String: Any]
 
@@ -433,7 +434,20 @@
                                                .init(path: Steps.storage + "CatalogCache.java", added: 7, removed: 3)],
                                        path: Steps.storage + "ManifestReader.java")
 
+    /// The read behind each state with nothing read yet.
+    private static var unread: ReadViewState? {
+      switch state {
+      case "readLoading", "readOffline": ReadViewState(isWaiting: true)
+      case "readFailed": ReadViewState(message: CompanionReadService.notRefreshed)
+      case "readGone": ReadViewState(isUnavailable: true)
+      default: nil
+      }
+    }
+
     static func reads(now: Date) -> [(ReadAddress, [String: Any])] {
+      if unread != nil {
+        return macs.map { id, _ in (ReadAddress(macID: id, query: .assistantHome), home(now: now, here: id == mac)) }
+      }
       let millis = SampleData.ms(now)
       if state == "chat" {
         return chatReads(now: now)
@@ -589,13 +603,18 @@
               (ReadAddress(macID: mac, query: .assistantHome), home(now: now, here: true))]
     }
 
-    @MainActor static func apply(store: AppStore, shell: Shell) {
-      guard state != nil, state != "steps", state != "changes" else { return }
+    @MainActor static func apply(store: AppStore, sync: CompanionSyncService, shell: Shell) {
+      guard let state, state != "steps", state != "changes" else { return }
+      if let unread {
+        for query in [ReadQuery.task(workspaceID: workspace, taskID: taskID), .taskTurns(workspaceID: workspace, taskID: taskID, before: nil)] {
+          sync.reads.adopt(unread, query: query, macID: mac)
+        }
+      }
       if state == "chat" {
         shell.show(ChatRoute(macID: mac, conversationID: conversationID))
         return
       }
-      if state == "offline" {
+      if ["offline", "readOffline"].contains(state) {
         store.previewMacStates[SampleData.studio] = .offline(since: SampleData.at(8, 52, now: .now))
       }
       shell.area = fromWork ? .work : .assistant

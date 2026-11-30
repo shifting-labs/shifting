@@ -61,6 +61,9 @@ final class CompanionReadService {
       .appending(path: "CompanionViews", directoryHint: .isDirectory)
   }
 
+  /// What a read that failed says.
+  nonisolated static let notRefreshed = "This view could not be refreshed. Showing the last received data, if available."
+
   init(cacheDirectory: URL? = CompanionReadService.defaultDirectory, clock: @escaping @Sendable () -> Date = { .now }) {
     self.clock = clock
     cache = CompanionSnapshotCache(directory: cacheDirectory)
@@ -286,7 +289,7 @@ final class CompanionReadService {
       let projection = checked.projection
       if projection.status == .failed {
         // A failed refresh neither replaces the last signed success nor renews its action authority.
-        states[address, default: ReadViewState()].message = "This view could not be refreshed. Showing the last received data, if available."
+        states[address, default: ReadViewState()].message = Self.notRefreshed
         states[address]?.isWaiting = false
         let hasCachedData = states[address]?.data != nil
         states[address]?.isCached = hasCachedData
@@ -313,7 +316,7 @@ final class CompanionReadService {
       guard generation == current, active.contains(address) else { return }
       states[address]?.isWaiting = false
       guard !Task.isCancelled, !(error is CancellationError) else { return }
-      states[address, default: ReadViewState()].message = "This view could not be refreshed. Showing the last received data, if available."
+      states[address, default: ReadViewState()].message = Self.notRefreshed
       let hasCachedData = states[address]?.data != nil
       states[address]?.isCached = hasCachedData
     }

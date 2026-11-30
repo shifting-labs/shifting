@@ -106,7 +106,7 @@ struct RootView: View {
     .onAppear {
       UIScreenState.apply(to: shell, talk: talk)
       HomeFixture.apply(memory: memory, store: store, shell: shell)
-      TalkFixture.apply(store: store, shell: shell)
+      TalkFixture.apply(store: store, sync: sync, shell: shell)
       WiFiLinkFixture.apply(store: store)
     }
     #endif

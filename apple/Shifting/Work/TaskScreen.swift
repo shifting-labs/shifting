@@ -42,9 +42,14 @@ struct TaskScreen: View {
                                           banner: page.failed.contains { !closed.contains($0.id) } || Self.fixtureFailed(store))
       ScrollViewReader { scroller in
         ScrollView {
-          ConversationColumn(items: items, dimmed: page.offline != nil, viewChanges: { item, path in viewChanges(item: item, path: path, page: page, task: task) }, bottom: bottom,
-                             initiallyOpen: Self.fixtureOpen(store))
-            .padding(.horizontal, 16).padding(.top, 8)
+          VStack(alignment: .leading, spacing: 16) {
+            if let gap = page.gap {
+              PageGapView(gap: gap, mac: mac, addresses: page.addresses, gone: Self.gone(mac))
+            }
+            ConversationColumn(items: items, dimmed: page.offline != nil, viewChanges: { item, path in viewChanges(item: item, path: path, page: page, task: task) }, bottom: bottom,
+                               initiallyOpen: Self.fixtureOpen(store))
+          }
+          .padding(.horizontal, 16).padding(.top, 8)
         }
         .modifier(OpensAtTheEnd())
         .scrollDismissesKeyboard(.interactively)
@@ -86,11 +91,15 @@ struct TaskScreen: View {
     } else {
       VStack(spacing: 0) {
         NavHeader(title: "Task") { BackButton() } trailing: { EmptyView() }
-        Text("This task is no longer on \(mac.name).").shFont(17, 22).foregroundStyle(SH.fg2).padding(.top, 80)
+        Text(Self.gone(mac)).shFont(17, 22).foregroundStyle(SH.fg2).padding(.top, 80)
         Spacer()
       }
       .background(SH.page).toolbar(.hidden, for: .navigationBar)
     }
+  }
+
+  private static func gone(_ mac: MacBadge) -> String {
+    String(localized: "This task is no longer on \(mac.name).")
   }
 
   /// Where the back pill goes: the pull request it came from, else the area's home.
@@ -302,6 +311,8 @@ struct TaskPage {
   let hasEarlier: Bool
   let loadingEarlier: Bool
   let pieces: [TalkPiece]
+  /// What the page says instead while none of its conversation has loaded or was saved.
+  let gap: PageGap?
   let decision: Feed.Decision?
   let card: HomeModel.Card?
   /// A Going on row that says the task looks stuck.
@@ -389,6 +400,8 @@ struct TaskPage {
         + earlier.map { .init(macID: task.macID, query: .taskTurns(workspaceID: workspace, taskID: task.id, before: $0)) }
     }
     self.addresses = addresses
+    // The task's details or its newest turns can fill the page.
+    gap = pieces.isEmpty ? feed.pageGap(Array(addresses.prefix(2)), mac: mac) : nil
   }
 
   var running: Bool {

@@ -81,6 +81,85 @@ struct ReadPolling: ViewModifier {
   }
 }
 
+/// What a page says where its content will appear, while none of it has loaded or was saved.
+enum PageGap: Equatable {
+  /// A read that can fill the page is on its way, or about to be.
+  case loading
+  /// Why the reads failed.
+  case failed(String)
+  /// The Mac is asleep or offline, so nothing answers yet.
+  case away(MacReach)
+  /// The Mac doesn't have it any more.
+  case gone
+
+  /// From the reads that can fill the page; nil once they have answered. One still on its way may fill it, so another's failure
+  /// waits for it. An answer stays one while it is read again, but a saved "gone" may be out of date, so the Mac is asked first.
+  init?(_ reads: [ReadViewState], away: MacReach? = nil) {
+    let unanswered = reads.filter { $0.data == nil && ($0.isCached || !$0.isUnavailable) }
+    if unanswered.contains(where: { $0.message == nil }) {
+      self = away.map(Self.away) ?? .loading
+    } else if reads.contains(where: \.isUnavailable) {
+      self = .gone
+    } else if let message = unanswered.first?.message {
+      self = .failed(message)
+    } else {
+      return nil
+    }
+  }
+}
+
+extension Feed {
+  /// What a page of this Mac's says while it has nothing to show, from the reads that can fill it.
+  func pageGap(_ addresses: [ReadAddress], mac: MacBadge) -> PageGap? {
+    // The sample reads nothing, so only what it holds counts.
+    let addresses = store.isPreview ? addresses.filter { sync.reads.states[$0] != nil } : addresses
+    guard !addresses.isEmpty else { return nil }
+    if !store.isPreview, sync.readsStopped(macID: mac.id) {
+      return .failed(CompanionReadService.notRefreshed)
+    }
+    let away: MacReach? = switch macState(mac) {
+    case .asleep: .asleep(since: mac.lastContact)
+    case let .offline(since): .offline(lastSeen: since)
+    case .normal, .stale: nil
+    }
+    return PageGap(addresses.map { sync.reads.state($0.query, macID: $0.macID) }, away: away)
+  }
+}
+
+/// A page's gap, at the top of where its content will appear. Refresh asks for its reads again.
+struct PageGapView: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  let gap: PageGap
+  let mac: MacBadge
+  let addresses: [ReadAddress]
+  /// What says the Mac doesn't have it any more.
+  var gone: String?
+  @State private var refreshing = false
+
+  var body: some View {
+    switch gap {
+    case .loading:
+      LoadingLine()
+    case let .failed(message):
+      NoticeRow(icon: "circle-alert", text: message, tone: .warn, action: String(localized: "Refresh"), busy: refreshing) {
+        refreshing = true
+        Task {
+          await sync.reload(addresses, store: store)
+          refreshing = false
+        }
+      }
+    case let .away(reach):
+      let line = reach.line(denied: false)
+      NoticeRow(icon: line.icon ?? "wifi-off", text: mac.name, detail: line.text, tone: .neutral)
+    case .gone:
+      if let gone {
+        Text(gone).shFont(17, 22).foregroundStyle(SH.fg2).frame(maxWidth: .infinity).padding(.top, 80)
+      }
+    }
+  }
+}
+
 /// What went wrong, titled by its kind with the reason under it, the same on the Assistant, Work and iCloud pages, with Retry.
 /// When only signing in to iCloud again fixes it, it opens Settings instead. Its ✕ puts it away until something else goes wrong.
 struct ICloudNotice: View {

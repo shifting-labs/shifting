@@ -36,6 +36,30 @@ final class TaskDesignTests: XCTestCase {
     }
   }
 
+  /// A page none of whose conversation has loaded says so, and one that couldn't load says why, with Refresh; with its Mac away
+  /// it says that instead of a spinner. A page with its conversation shows none of these.
+  @MainActor
+  func testAPageWithNothingToShowSaysWhy() {
+    let failed = NSPredicate(format: "label BEGINSWITH %@", "This view could not be refreshed")
+    for dark in [false, true] {
+      for (state, shown) in [("readLoading", "Loading"), ("readFailed", nil), ("readOffline", "Studio Mac"),
+                             ("readGone", "This task is no longer on Studio Mac."), ("runPlan", "Parallelize manifest reads in plugin/storage. Keep the reader API unchanged.")]
+      {
+        let app = launch(["--ui-task", state], dark: dark)
+        let notice = app.staticTexts.matching(failed).firstMatch
+        XCTAssertTrue((shown.map { app.staticTexts[$0] } ?? notice).waitForExistence(timeout: 10), state)
+        XCTAssertEqual(app.staticTexts["Loading"].exists, state.hasSuffix("Loading"), state)
+        XCTAssertEqual(notice.exists, state.hasSuffix("Failed"), state)
+        XCTAssertEqual(app.buttons["Refresh"].exists, state.hasSuffix("Failed"), state)
+        for text in app.staticTexts.allElementsBoundByIndex where text.frame.width > 0 {
+          XCTAssertLessThanOrEqual(text.frame.maxX, app.frame.width + 1, "\(state): \(text.label)")
+        }
+        capture(app, "\(state)-\(dark ? "dark" : "light")")
+        app.terminate()
+      }
+    }
+  }
+
   /// A step's row opens its details in place, which its Mac sends when asked; a fold opens to its rows.
   @MainActor
   func testAStepOpensItsDetailsAndAFoldItsRows() {

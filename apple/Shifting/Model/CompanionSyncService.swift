@@ -667,6 +667,21 @@ final class CompanionSyncService {
     } catch {}
   }
 
+  /// Asks for these reads again because someone tapped Refresh, after the account check nothing is read without.
+  func reload(_ addresses: [ReadAddress], store: AppStore) async {
+    if !accountVerified {
+      _ = await refresh(store: store, asked: true)
+    }
+    for address in addresses {
+      await load(address.query, macID: address.macID, store: store, forceRefresh: true)
+    }
+  }
+
+  /// Nothing reads this Mac: the account check failed or the pairing ended, and no refresh that can change that is running or due.
+  func readsStopped(macID: UUID) -> Bool {
+    activeGrant(macID) == nil && !isRefreshing && (accountVerified || failedInARow > 0)
+  }
+
   /// The task reads behind alerts that arrived, asked for as reads someone waits on and checked every `every` until the Mac
   /// answers or `deadline` passes, so a tap shows the whole card at once. Run after the refresh that read the alerts' Macs.
   func loadAlertReads(_ alerts: [(macID: UUID, alertID: String)], store: AppStore, until deadline: ContinuousClock.Instant,
