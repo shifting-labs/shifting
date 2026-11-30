@@ -303,7 +303,7 @@ class TestAgendaReader
         PrCommitLine commit = new PrCommitLine("a".repeat(40), "Retry reads", Optional.of("marlo-t"), NOW.minus(Duration.ofDays(6)));
         when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
         when(pullRequests.listAttentionCandidates()).thenReturn(ImmutableList.of(requested, unknown, pushed, reRequested, mentioned));
-        when(pullRequests.findCachedCommitsSinceReview(any())).thenReturn(ImmutableMap.of(pushed.id(), ImmutableList.of(commit), reRequested.id(), ImmutableList.of(commit)));
+        when(pullRequests.findStoredCommitsSinceReview(any())).thenReturn(ImmutableMap.of(pushed.id(), ImmutableList.of(commit), reRequested.id(), ImmutableList.of(commit)));
         when(pullRequests.findMentioned(any())).thenReturn(ImmutableSet.of(mentioned.id()));
         when(pullRequests.findCachedLatestActivities(any())).thenReturn(ImmutableMap.of(mentioned.id(), new PrActivitySummary("commented", Optional.of("reviewer-1"),
                 NOW.minus(Duration.ofHours(5)), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), OptionalInt.empty())));
