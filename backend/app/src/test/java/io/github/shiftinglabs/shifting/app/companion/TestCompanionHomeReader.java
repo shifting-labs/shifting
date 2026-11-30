@@ -98,6 +98,7 @@ import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
 import io.github.shiftinglabs.shifting.core.hosting.HostingPullRequest;
 import io.github.shiftinglabs.shifting.core.hosting.HostingRepository;
 import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
+import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewAnchor;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
@@ -131,6 +132,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.TreeMap;
 import java.util.stream.IntStream;
 
@@ -704,6 +706,21 @@ class TestCompanionHomeReader
         when(notices.taskAlerts()).thenReturn(ImmutableList.of(notice("failure:" + TURN, AppNotice.Kind.FAILURE, Optional.empty())));
         assertThat(reader.home().cards()).flatExtracting(Card::links).filteredOn(link -> link.kind().equals("issue")).extracting(Subject::url)
                 .containsOnly(Optional.of("https://github.example.com/owner/repo/issues/61"));
+    }
+
+    /** A review opens its own task, as the Assistant's links to it do, and only from its own workspace. */
+    @Test
+    void aReviewPickOpensItsTask()
+    {
+        when(reviewStore.findReview("review")).thenReturn(Optional.of(new AgentReview("review", "workspace", "owner/repo", OptionalInt.of(41), OptionalLong.of(7), TASK,
+                Optional.empty(), AgentReview.State.OPEN, false, Optional.empty(), Optional.empty(), Optional.empty(), 1, NOW, NOW, Optional.empty(), Optional.empty())));
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(
+                item("review:review", "focus", "open", AgendaTarget.of(AgendaTarget.Kind.REVIEW, "workspace", "review"), "open", Optional.empty()),
+                item("review:elsewhere", "focus", "open", AgendaTarget.of(AgendaTarget.Kind.REVIEW, "elsewhere", "review"), "open", Optional.empty()),
+                item("review:gone", "focus", "open", AgendaTarget.of(AgendaTarget.Kind.REVIEW, "workspace", "gone"), "open", Optional.empty())), ImmutableMap.of()));
+
+        assertThat(reader.home().picks()).extracting(Pick::subject).extracting(Subject::kind).containsOnly("task");
+        assertThat(reader.home().picks()).extracting(Pick::subject).extracting(Subject::taskId).containsExactly(Optional.of(TASK), Optional.empty(), Optional.empty());
     }
 
     /** The page its pick's subject sends, as the phone reads it. */

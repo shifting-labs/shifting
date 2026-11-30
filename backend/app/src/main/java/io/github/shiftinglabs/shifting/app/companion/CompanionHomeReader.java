@@ -101,6 +101,7 @@ import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
 import io.github.shiftinglabs.shifting.core.hosting.HostingPullRequest;
 import io.github.shiftinglabs.shifting.core.hosting.HostingUrls;
+import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import io.github.shiftinglabs.shifting.core.review.ReviewMessage;
@@ -1337,7 +1338,9 @@ public class CompanionHomeReader
                     }))
                     .orElse(new Subject("task", "done", text(item.title(), 512), Optional.empty(), Optional.empty(), target.workspaceId(), Optional.empty(), Optional.empty(),
                             Optional.empty(), Optional.empty()));
-            case REVIEW -> new Subject("task", "waiting", text(item.title(), 512), Optional.empty(), Optional.empty(), target.workspaceId(), Optional.empty(), Optional.empty(),
+            case REVIEW -> new Subject("task", "waiting", text(item.title(), 512), Optional.empty(), Optional.empty(), target.workspaceId(), Optional.empty(),
+                    target.id().flatMap(reviewStore::findReview).filter(review -> target.workspaceId().filter(review.workspaceId()::equals).isPresent())
+                            .map(AgentReview::taskId),
                     Optional.empty(), Optional.empty());
         };
     }
