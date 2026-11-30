@@ -12,11 +12,14 @@
  * limitations under the License.
  */
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ActionBar } from '../assistant/Cards';
+import type { AgentEventEnvelope } from '../agents/events';
 import type { AssistantItemDto } from '../types';
 import { HoldContext, type HoldScope } from './hold';
-import { ASSISTANT, AskContext, AskPill, CardComposer, CardThread, DEV, PICK_QUESTIONS, askAfter, pickQuestions, threadMessages, type Ask, type ThreadMessage } from './askInCard';
+import {
+  ASSISTANT, AskContext, AskPill, CardComposer, CardThread, DEV, PICK_QUESTIONS, askAfter, pickQuestions, readAnswer, threadMessages, type Ask, type ThreadMessage,
+} from './askInCard';
 import { cardAgents } from './cardAgents';
 
 describe('Where the composer goes', () => {
@@ -64,15 +67,61 @@ describe('A card’s thread', () => {
     const receipt = { operation: 'START_TASK', outcome: 'DONE', detail: null, page: null, fix: null, words: '@dev Are the comments reasonable?', turnId: 'turn-1',
       target: { kind: 'TASK', workspaceId: 'ws', repo: null, number: null, id: 'task-1', connectionId: null, cloudId: null } } as const;
     const sent = [item('1', 'USER', '@dev Are the comments reasonable?'), { ...item('2', 'RECEIPT', 'Started the dev agent: “Share metadata”'), receipt }];
-    expect(threadMessages(sent, false, { 'turn-1': { ended: false, text: null, at: null } }).map(message => message.text))
+    // The note that the words were sent is not an answer: the thread shows who is at work, then what it said.
+    expect(threadMessages(sent).map(message => message.text)).toEqual(['@dev Are the comments reasonable?']);
+    expect(threadMessages(sent, false, { 2: { ended: false, text: null, at: null } }).map(message => message.text)).toEqual(['@dev Are the comments reasonable?']);
+    expect(threadMessages(sent, false, { 2: { ended: true, text: null, at: null } }).map(message => message.text))
       .toEqual(['@dev Are the comments reasonable?', 'Started the dev agent: “Share metadata”']);
-    const answered = threadMessages(sent, false, { 'turn-1': { ended: true, text: 'Both are **reasonable**.', at: '2026-11-24T08:05:00Z' } });
+    const answered = threadMessages(sent, false, { 2: { ended: true, text: 'Both are **reasonable**.', at: '2026-11-24T08:05:00Z' } });
     expect(answered.map(message => [message.mine, message.text, message.from?.name])).toEqual([[true, '@dev Are the comments reasonable?', undefined], [false, 'Both are **reasonable**.', 'Dev agent']]);
     const html = renderToStaticMarkup(<CardThread messages={answered} active waiting={DEV} answerer={ASSISTANT} />);
     expect(html).toContain('card-thread__tile is-dev');
     expect(html).toContain('<strong>reasonable</strong>');
     expect(html).toContain('Dev agent is working…');
     expect(html).not.toContain('Assistant is replying…');
+  });
+
+  it('shows the reviewer’s answer in place of the note that the words were sent', () => {
+    const target = { kind: 'REVIEW', workspaceId: 'ws', repo: null, number: null, id: 'review-1', connectionId: null, cloudId: null } as const;
+    const receipt = { operation: 'REPLY_TO_TASK', outcome: 'DONE', detail: null, page: null, fix: null, words: '@reviewer Is the lock needed?', turnId: null, target } as const;
+    const sent = [item('1', 'USER', '@reviewer Is the lock needed?'), { ...item('2', 'RECEIPT', 'Sent to the reviewer'), receipt }];
+    expect(threadMessages(sent).map(message => message.text)).toEqual(['@reviewer Is the lock needed?']);
+    expect(threadMessages(sent, false, { 2: { ended: true, text: 'No, the caller **holds** it.', at: '2026-11-24T08:05:00Z' } }).map(message => [message.text, message.from?.name]))
+      .toEqual([['@reviewer Is the lock needed?', undefined], ['No, the caller **holds** it.', 'Reviewer']]);
+    // Words that started the review are answered by the review, so their note stays.
+    const started = [sent[0], { ...item('2', 'RECEIPT', 'Started a review of owner/repo#7 with your words as its focus'), receipt: { ...receipt, operation: 'START_TASK' } as const }];
+    expect(threadMessages(started).map(message => message.text)).toEqual(['@reviewer Is the lock needed?', 'Started a review of owner/repo#7 with your words as its focus']);
+  });
+
+  it('finds the reviewer’s turn by the words sent, once the reviewer rests', async () => {
+    const event = (sequence: number, turnId: string, at: string, type: string, payload: unknown): AgentEventEnvelope => ({ schemaVersion: 2, eventId: `e${sequence}`, sequence,
+      taskId: 'review-task', turnId, occurredAt: at, type, payload,
+      source: { providerThreadId: null, parentProviderThreadId: null, logicalAgentPath: null, providerTurnId: null, providerItemId: `e${sequence}`, providerEventId: null } }) as AgentEventEnvelope;
+    const turn = (first: number, turnId: string, at: string, answer: string) => [
+      event(first, turnId, at, 'lifecycle', { phase: 'TURN_STARTED', message: 'Turn started' }),
+      event(first + 1, turnId, at, 'user_message', { text: 'Is the lock needed?', attachments: [], deliveryKind: 'TURN' }),
+      event(first + 2, turnId, at, 'assistant_message', { messageKind: 'ANSWER', phase: 'FINAL', text: answer }),
+      event(first + 3, turnId, at, 'lifecycle', { phase: 'TURN_COMPLETED', message: 'Turn completed' }),
+    ];
+    // The same words asked an hour before this send are another turn's.
+    let events = [...turn(1, 'before', '2026-11-24T07:00:00Z', 'It was then.'), ...turn(5, 'asked', '2026-11-24T08:00:01Z', 'No, the caller holds it.')];
+    const review = { task: { id: 'review-task' }, activeTurn: null as { id: string } | null, queuedInputIds: [] as string[] };
+    vi.stubGlobal('window', { bridge: { getAgentReview: async () => review,
+      readAgentHistory: async () => ({ events, firstSequence: 1, lastSequence: events.length, beforeCursor: null, afterCursor: null, latestSequence: events.length }) } });
+    try {
+      const sent = { receipt: '2', reviewId: 'review-1', words: 'Is the lock needed?', since: '2026-11-24T08:00:02Z' };
+      expect(await readAnswer(sent)).toEqual({ ended: true, text: 'No, the caller holds it.', at: '2026-11-24T08:00:01Z' });
+      review.activeTurn = { id: 'asked' };
+      expect(await readAnswer(sent)).toEqual({ ended: false, text: null, at: null });
+      // Behind a turn that has ended, the words still wait in the queue; with nothing queued, their turn is out of reach.
+      review.activeTurn = null;
+      events = events.slice(0, 4);
+      review.queuedInputIds = ['queued-1'];
+      expect((await readAnswer(sent)).ended).toBe(false);
+      review.queuedInputIds = [];
+      expect(await readAnswer(sent)).toEqual({ ended: true, text: null, at: null });
+    }
+    finally { vi.unstubAllGlobals(); }
   });
 
   it('folds to one line with the count and the last message once the composer leaves', () => {

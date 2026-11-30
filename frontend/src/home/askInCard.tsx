@@ -20,6 +20,7 @@ import { relativeTime } from '@shifting/ui/relativeTime';
 import Avatar from '../Avatar';
 import Composer from '../Composer';
 import { renderMarkdown } from '../agents/markdown';
+import { readRecentAgentHistory } from '../agents/model';
 import { projectTranscript } from '../agents/transcript';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { plainLine } from '../assistant/Cards';
@@ -69,9 +70,11 @@ export const ASSISTANT: Answerer = { name: 'Assistant', icon: Sparkles, tone: 'a
 export const REVIEWER: Answerer = { name: 'Reviewer', icon: Asterisk, tone: 'reviewer' };
 export const DEV: Answerer = { name: 'Dev agent', icon: Bot, tone: 'dev' };
 
+const MENTION = /^\s*@(dev|reviewer)\b/i;
+
 /** Who words sent from a card go to: the agent they name first, else the card's own answerer. */
 const addressee = (text: string, card: Answerer): Answerer => {
-  const named = /^\s*@(dev|reviewer)\b/i.exec(text)?.[1].toLowerCase();
+  const named = MENTION.exec(text)?.[1].toLowerCase();
   return named === 'dev' ? DEV : named === 'reviewer' ? REVIEWER : card;
 };
 
@@ -88,23 +91,32 @@ export type ThreadMessage = { id: string; mine: boolean; text: string; at: strin
 export const pickQuestions = (thread: { messages: ThreadMessage[]; running: boolean }): string[] =>
   thread.messages.length === 0 && !thread.running ? PICK_QUESTIONS : [];
 
-/** The dev agent's turn that words sent straight to it started. */
-type AgentTurn = { taskId: string; turnId: string };
+/**
+ * The turn that words sent straight to an agent began, under its receipt's id. The dev agent's receipt names the turn. The reviewer's
+ * names only the review, where its words may wait behind a turn at work, so that turn is found by the words.
+ */
+type AgentTurn = { receipt: string } & ({ taskId: string; turnId: string } | { reviewId: string; words: string; since: string });
 
-/** What the dev agent said in such a turn once it ended; no text when its answer is out of the history's reach. */
+const agentOf = (turn: AgentTurn): Answerer => 'turnId' in turn ? DEV : REVIEWER;
+
+/** What the agent said in such a turn once it ended; no text when its answer is out of the history's reach. */
 export type AgentAnswer = { ended: boolean; text: string | null; at: string | null };
 
 function agentTurn(item: AssistantItemDto): AgentTurn | null {
   const receipt = item.kind === 'RECEIPT' ? item.receipt : null;
   const target = receipt?.target;
-  return receipt?.turnId != null && target?.kind === 'TASK' && target.id !== null && addressee(receipt.words ?? '', ASSISTANT) === DEV
-    ? { taskId: target.id, turnId: receipt.turnId } : null;
+  if (receipt == null || target?.id == null) return null;
+  const who = addressee(receipt.words ?? '', ASSISTANT);
+  if (who === DEV && target.kind === 'TASK' && receipt.turnId != null) return { receipt: item.id, taskId: target.id, turnId: receipt.turnId };
+  // Words that started a review are its focus: the review itself answers them, as a card of its own.
+  return who === REVIEWER && target.kind === 'REVIEW' && receipt.operation === 'REPLY_TO_TASK'
+    ? { receipt: item.id, reviewId: target.id, words: (receipt.words ?? '').replace(MENTION, '').trim(), since: item.at } : null;
 }
 
 /**
- * The messages a card's thread shows: the user's words and the answers, in order. A receipt answers only words no reply answered, such
- * as those the app sent to an agent itself; while the Assistant is still answering, its reply may yet come. The dev agent's own answer
- * takes its receipt's place once its turn ends.
+ * The messages a card's thread shows: the user's words and the answers, in order. A receipt answers only words no reply answered, and
+ * while the Assistant is still answering, its reply may yet come. Words sent straight to an agent show that agent's own answer, not the
+ * receipt that they were sent: nothing until its turn ends, and the receipt only where the answer cannot be read.
  */
 export function threadMessages(items: AssistantItemDto[], running = false, answers: Record<string, AgentAnswer> = {}): ThreadMessage[] {
   const said = items.filter(item => item.kind === 'USER' || item.kind === 'REPLY' || item.kind === 'FAILURE' || item.kind === 'RECEIPT');
@@ -113,27 +125,47 @@ export function threadMessages(items: AssistantItemDto[], running = false, answe
     const next = said.slice(index + 1).find(each => each.kind !== 'RECEIPT');
     return next === undefined ? !running : next.kind === 'USER';
   })
-    .map(item => {
+    .flatMap(item => {
       const turn = agentTurn(item);
-      const answer = turn === null ? undefined : answers[turn.turnId];
-      return answer?.text != null ? { id: item.id, mine: false, text: answer.text, at: answer.at ?? item.at, failed: false, from: DEV }
-        : { id: item.id, mine: item.kind === 'USER', text: item.text, at: item.at, failed: item.kind === 'FAILURE' };
+      const answer = turn === null ? undefined : answers[turn.receipt];
+      if (turn !== null && answer?.text != null) return [{ id: item.id, mine: false, text: answer.text, at: answer.at ?? item.at, failed: false, from: agentOf(turn) }];
+      return turn !== null && answer?.ended !== true ? [] : [{ id: item.id, mine: item.kind === 'USER', text: item.text, at: item.at, failed: item.kind === 'FAILURE' }];
     });
 }
 
-/** Follows the dev agent's turns until each ends, then reads its answer from the task's own transcript. */
+/** The reviewer's turn starts just before its receipt is written. */
+const SENT_SLACK_MS = 60_000;
+
+/** Where an agent's turn stands, and what it said once it ended. */
+export async function readAnswer(turn: AgentTurn): Promise<AgentAnswer> {
+  if ('turnId' in turn) {
+    const { endedAt } = await window.bridge.getAgentTurn(turn.turnId);
+    const read = endedAt === null ? undefined : projectTranscript((await window.bridge.readAgentHistory(turn.taskId)).events).find(each => each.turnId === turn.turnId);
+    return { ended: endedAt !== null, text: read?.answer?.text ?? null, at: endedAt };
+  }
+  const review = await window.bridge.getAgentReview(turn.reviewId);
+  // At work, the reviewer is on these words or on what they wait behind; its history is read once it rests.
+  if (review.activeTurn !== null) return { ended: false, text: null, at: null };
+  const { page, earlier } = await readRecentAgentHistory(window.bridge, review.task.id);
+  const from = Date.parse(turn.since) - SENT_SLACK_MS;
+  const read = projectTranscript([...earlier, page].flatMap(each => each.events))
+    .find(each => each.startedAt !== null && Date.parse(each.startedAt) >= from && each.users.some(user => user.text.trim() === turn.words));
+  // Not found with nothing queued, the turn is older than the history read here.
+  if (read === undefined) return { ended: review.queuedInputIds.length === 0, text: null, at: null };
+  return { ended: read.endedAt !== null, text: read.answer?.text ?? null, at: read.endedAt };
+}
+
+/** Follows the agents' turns until each ends, then keeps its answer, read from the agent's own transcript. */
 function useAgentAnswers(turns: AgentTurn[]): Record<string, AgentAnswer> {
   const [answers, setAnswers] = useState<Record<string, AgentAnswer>>({});
-  const open = turns.filter(turn => answers[turn.turnId]?.ended !== true).map(turn => `${turn.taskId}/${turn.turnId}`).join(' ');
-  useEffect(() => open === '' ? undefined : pollVisible(async () => {
-    for (const each of open.split(' ')) {
-      const [taskId, turnId] = each.split('/');
+  const open = JSON.stringify(turns.filter(turn => answers[turn.receipt]?.ended !== true));
+  useEffect(() => open === '[]' ? undefined : pollVisible(async () => {
+    for (const turn of JSON.parse(open) as AgentTurn[]) {
       try {
-        const { endedAt } = await window.bridge.getAgentTurn(turnId);
-        const turn = endedAt === null ? undefined : projectTranscript((await window.bridge.readAgentHistory(taskId)).events).find(read => read.turnId === turnId);
-        setAnswers(current => ({ ...current, [turnId]: { ended: endedAt !== null, text: turn?.answer?.text ?? null, at: endedAt } }));
+        const answer = await readAnswer(turn);
+        setAnswers(current => ({ ...current, [turn.receipt]: answer }));
       }
-      catch { /* The receipt stays until a read answers. */ }
+      catch { /* The thread waits for a read that answers. */ }
     }
   }, 3000), [open]);
   return answers;
@@ -185,12 +217,12 @@ export function useCardThread(key: string, active: boolean) {
   const turns = (view?.items ?? []).flatMap(item => agentTurn(item) ?? []);
   const answers = useAgentAnswers(turns);
   const messages = view === null ? [] : threadMessages(view.items, running, answers);
-  const working = turns.some(turn => answers[turn.turnId]?.ended === false);
+  const working = turns.find(turn => answers[turn.receipt]?.ended === false);
   return {
     messages: sending === null ? messages : [...messages, { id: 'sending', mine: true, text: sending.text, at: sending.at, failed: false }],
     running: running || sending !== null,
-    /** Who the thread waits on: whom the words on their way name, the Assistant while it answers, or the dev agent at work. */
-    waiting: sending !== null ? addressee(sending.text, ASSISTANT) : running ? ASSISTANT : working ? DEV : null,
+    /** Who the thread waits on: whom the words on their way name, the Assistant while it answers, or the agent at work. */
+    waiting: sending !== null ? addressee(sending.text, ASSISTANT) : running ? ASSISTANT : working !== undefined ? agentOf(working) : null,
     error,
     send,
   };
