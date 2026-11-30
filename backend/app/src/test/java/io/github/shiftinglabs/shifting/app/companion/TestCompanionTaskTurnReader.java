@@ -47,6 +47,7 @@ import io.github.shiftinglabs.shifting.app.agent.TurnSnapshots;
 import io.github.shiftinglabs.shifting.app.companion.CompanionTaskContract.RequestLabel;
 import io.github.shiftinglabs.shifting.app.companion.CompanionTaskTurnContract.FileChange;
 import io.github.shiftinglabs.shifting.app.companion.CompanionTaskTurnContract.Line;
+import io.github.shiftinglabs.shifting.app.companion.CompanionTaskTurnContract.Step;
 import io.github.shiftinglabs.shifting.app.companion.CompanionTaskTurnContract.StepDetail;
 import io.github.shiftinglabs.shifting.app.companion.CompanionTaskTurnContract.Turn;
 import io.github.shiftinglabs.shifting.app.companion.CompanionTaskTurnContract.Turns;
@@ -118,6 +119,8 @@ class TestCompanionTaskTurnReader
         ended(done);
         user(running, "Add a benchmark for large tables.");
         started(running);
+        tool(running, "read-2", "Read", ActivityState.COMPLETED, "     1\t# plugin/storage", Optional.of("plugin/storage/README.md"));
+        file(running, "edit-2", "plugin/storage/CatalogCache.java", "@@ -41,3 +41,4 @@\n   a\n-  b\n+  c\n+  d\n");
         command(running, "run-2", ActivityState.STARTED, Optional.empty(), Optional.empty());
 
         Turns page = reader.turns("workspace", id.toString(), Optional.empty());
@@ -127,17 +130,17 @@ class TestCompanionTaskTurnReader
         Turn first = page.turns().getFirst();
         assertThat(first.state()).isEqualTo("completed");
         assertThat(first.request().orElseThrow().text()).isEqualTo("Parallelize manifest reads in plugin/storage.");
-        assertThat(first.steps()).extracting(step -> step.kind() + " " + step.target() + " " + step.state())
-                .containsExactly("read plugin/storage/README.md done", "edit plugin/storage/CatalogCache.java done", "run ./mvnw test -pl :catalog done");
-        assertThat(first.steps().get(1).added()).contains(2);
-        assertThat(first.steps().get(1).removed()).contains(1);
+        assertThat(first.steps()).isEmpty();
         assertThat(first.stepCount()).isEqualTo(3);
         assertThat(first.files()).containsExactly(new FileChange("plugin/storage/CatalogCache.java", 2, 1));
         assertThat(first.answer()).contains("Manifest reads now run in parallel. `readAll` keeps its signature.");
         Turn last = page.turns().getLast();
         assertThat(last.state()).isEqualTo("running");
         assertThat(last.endedAt()).isEmpty();
-        assertThat(last.steps()).extracting(step -> step.kind() + " " + step.state()).containsExactly("run running");
+        assertThat(last.steps()).extracting(step -> step.kind() + " " + step.target() + " " + step.state())
+                .containsExactly("read plugin/storage/README.md done", "edit plugin/storage/CatalogCache.java done", "run ./mvnw test -pl :catalog running");
+        assertThat(last.steps().get(1).added()).contains(2);
+        assertThat(last.steps().get(1).removed()).contains(1);
         assertThat(last.answer()).isEmpty();
     }
 
@@ -259,7 +262,7 @@ class TestCompanionTaskTurnReader
     @Test
     void aShiftingToolStepSaysWhatItsResultSaysItDid()
     {
-        AgentTurn done = finished(turn(0), TurnState.COMPLETED);
+        AgentTurn done = finished(turn(0), TurnState.FAILED);
         when(turns.list(id)).thenReturn(ImmutableList.of(done));
         when(turns.find(done.id())).thenReturn(Optional.of(done));
         started(done);
@@ -276,7 +279,7 @@ class TestCompanionTaskTurnReader
     @Test
     void aRefusedStepSaysSoAndWhen()
     {
-        AgentTurn done = finished(turn(0), TurnState.COMPLETED);
+        AgentTurn done = finished(turn(0), TurnState.FAILED);
         when(turns.list(id)).thenReturn(ImmutableList.of(done));
         when(turns.find(done.id())).thenReturn(Optional.of(done));
         started(done);
@@ -296,7 +299,7 @@ class TestCompanionTaskTurnReader
     @Test
     void aClaudeEditIsNamedByItsFileNeverItsPath()
     {
-        AgentTurn done = finished(turn(0), TurnState.COMPLETED);
+        AgentTurn done = finished(turn(0), TurnState.FAILED);
         when(turns.list(id)).thenReturn(ImmutableList.of(done));
         started(done);
         tool(done, "edit-1", "Edit", ActivityState.STARTED, "Edit", Optional.empty());
@@ -310,24 +313,93 @@ class TestCompanionTaskTurnReader
     }
 
     @Test
-    void aLongTurnShowsItsNewestStepsAndAFinishedOneRunsNothing()
+    void aFailedTurnSendsItsFiveNewestStepsNoneOfThemRunning()
     {
-        AgentTurn done = finished(turn(0), TurnState.COMPLETED);
-        when(turns.list(id)).thenReturn(ImmutableList.of(done));
-        started(done);
+        AgentTurn failed = finished(turn(0), TurnState.FAILED);
+        when(turns.list(id)).thenReturn(ImmutableList.of(failed));
+        started(failed);
         for (int index = 0; index < 3000; index++) {
-            command(done, "run-" + index, ActivityState.STARTED, Optional.empty(), Optional.empty());
-            command(done, "run-" + index, ActivityState.COMPLETED, Optional.of("ok"), Optional.of(0));
+            command(failed, "run-" + index, ActivityState.STARTED, Optional.empty(), Optional.empty());
+            command(failed, "run-" + index, ActivityState.COMPLETED, Optional.of("ok"), Optional.of(0));
         }
-        long unfinished = command(done, "unfinished", ActivityState.STARTED, Optional.empty(), Optional.empty());
-        ended(done);
+        long unfinished = command(failed, "unfinished", ActivityState.STARTED, Optional.empty(), Optional.empty());
+        ended(failed);
 
         Turn turn = reader.turns("workspace", id.toString(), Optional.empty()).turns().getFirst();
 
-        assertThat(turn.steps()).hasSize(20);
+        assertThat(turn.steps()).hasSize(5);
         assertThat(turn.steps().getLast().id()).isEqualTo(unfinished);
         assertThat(turn.steps()).allSatisfy(step -> assertThat(step.state()).isEqualTo("done"));
-        assertThat(reader.turns("workspace", id.toString(), Optional.empty()).turns().getFirst().stepCount()).isGreaterThan(2500);
+        assertThat(turn.stepCount()).isGreaterThan(2500);
+    }
+
+    @Test
+    void aFinishedOrStoppedTurnSendsItsStepCountWithoutItsSteps()
+    {
+        List<AgentTurn> all = List.of(finished(turn(0), TurnState.COMPLETED), finished(turn(1), TurnState.CANCELLED), finished(turn(2), TurnState.INTERRUPTED));
+        when(turns.list(id)).thenReturn(all);
+        all.forEach(turn -> {
+            started(turn);
+            IntStream.range(0, 30).forEach(index -> command(turn, turn.id() + "-run-" + index, ActivityState.COMPLETED, Optional.of("ok"), Optional.of(0)));
+            ended(turn);
+        });
+
+        assertThat(reader.turns("workspace", id.toString(), Optional.empty()).turns()).hasSize(3).allSatisfy(turn -> {
+            assertThat(turn.steps()).isEmpty();
+            assertThat(turn.stepCount()).isEqualTo(30);
+        });
+    }
+
+    @Test
+    void aRunningTurnSendsItsFiveNewestStepsAndTheOneStillRunning()
+    {
+        AgentTurn running = turn(0);
+        when(turns.list(id)).thenReturn(ImmutableList.of(running));
+        started(running);
+        command(running, "first", ActivityState.COMPLETED, Optional.of("ok"), Optional.of(0));
+        // The phone's dock times the newest step still running, which newer ones have passed.
+        long live = command(running, "live", ActivityState.STARTED, Optional.empty(), Optional.empty());
+        List<Long> newer = new ArrayList<>();
+        IntStream.range(0, 8).forEach(index -> newer.add(command(running, "run-" + index, ActivityState.COMPLETED, Optional.of("ok"), Optional.of(0))));
+
+        Turn passed = reader.turns("workspace", id.toString(), Optional.empty()).turns().getFirst();
+        assertThat(passed.steps()).extracting(Step::id).containsExactly(live, newer.get(4), newer.get(5), newer.get(6), newer.get(7));
+        assertThat(passed.stepCount()).isEqualTo(10);
+
+        long newest = command(running, "newest", ActivityState.STARTED, Optional.empty(), Optional.empty());
+        assertThat(reader.turns("workspace", id.toString(), Optional.empty()).turns().getFirst().steps()).extracting(Step::id)
+                .containsExactly(newer.get(4), newer.get(5), newer.get(6), newer.get(7), newest);
+
+        // One that never reported its end gives way after 20 newer steps.
+        command(running, "newest", ActivityState.COMPLETED, Optional.of("ok"), Optional.of(0));
+        IntStream.range(8, 30).forEach(index -> newer.add(command(running, "run-" + index, ActivityState.COMPLETED, Optional.of("ok"), Optional.of(0))));
+        assertThat(reader.turns("workspace", id.toString(), Optional.empty()).turns().getFirst().steps()).extracting(Step::id)
+                .containsExactlyElementsOf(newer.subList(newer.size() - 5, newer.size()));
+    }
+
+    @Test
+    void aFinishedTurnWithoutAnAnswerFitsTheDisplayBudget()
+            throws Exception
+    {
+        AgentTurn done = finished(turn(0), TurnState.COMPLETED);
+        when(turns.list(id)).thenReturn(ImmutableList.of(done));
+        // Each character escapes to six bytes, so its request and files are over the budget.
+        user(done, "\u0001".repeat(20_000));
+        started(done);
+        command(done, "run-1", ActivityState.COMPLETED, Optional.of("ok"), Optional.of(0));
+        ended(done);
+        List<TurnSnapshot.File> files = IntStream.range(0, 20).mapToObj(index -> new TurnSnapshot.File("src/" + "\u0001".repeat(1010) + index, 1, 0)).toList();
+        when(snapshots.find(done)).thenReturn(Optional.of(TurnSnapshot.started(done.id().toString(), id.toString(), "a".repeat(40)).ended("b".repeat(40), files)));
+
+        Turns page = reader.turns("workspace", id.toString(), Optional.empty());
+
+        assertThat(MAPPER.writeValueAsBytes(page)).hasSizeLessThanOrEqualTo(CompanionReadBounds.MAX_BYTES);
+        assertThat(page.truncated()).isTrue();
+        Turn turn = page.turns().getFirst();
+        assertThat(turn.request().orElseThrow().text()).hasSize(8 * 1024);
+        assertThat(turn.files()).isNotEmpty().hasSizeLessThan(20);
+        assertThat(turn.fileCount()).isEqualTo(20);
+        assertThat(turn.stepCount()).isEqualTo(1);
     }
 
     @Test
@@ -345,7 +417,7 @@ class TestCompanionTaskTurnReader
     @Test
     void claudesEditsTakeTheirFilesCountsAndDiffFromTheTurnsSnapshots()
     {
-        AgentTurn done = finished(turn(0), TurnState.COMPLETED);
+        AgentTurn done = finished(turn(0), TurnState.FAILED);
         when(turns.list(id)).thenReturn(ImmutableList.of(done));
         when(turns.find(done.id())).thenReturn(Optional.of(done));
         started(done);
@@ -380,7 +452,7 @@ class TestCompanionTaskTurnReader
     @Test
     void aSubagentStepListsTheStepsItTookInItsOwnThread()
     {
-        AgentTurn done = finished(turn(0), TurnState.COMPLETED);
+        AgentTurn done = finished(turn(0), TurnState.FAILED);
         when(turns.list(id)).thenReturn(ImmutableList.of(done));
         when(turns.find(done.id())).thenReturn(Optional.of(done));
         started(done);

@@ -77,7 +77,10 @@ import static java.util.Objects.requireNonNull;
 public class CompanionTaskTurnReader
 {
     static final int PAGE_TURNS = 5;
-    static final int TURN_STEPS = 20;
+    static final int TURN_STEPS = 5;
+    // How far back a running turn's step still running is looked for.
+    private static final int LIVE_STEPS = 20;
+    static final int SUBAGENT_STEPS = 20;
     static final int TURN_FILES = 20;
     static final int OUTPUT_LINES = 40;
     static final int DIFF_LINES = 24;
@@ -141,16 +144,35 @@ public class CompanionTaskTurnReader
                 earlier = true;
                 continue;
             }
-            Turn only = shown.getFirst();
-            checkArgument(only.answer().filter(answer -> !answer.isEmpty()).isPresent() || !only.steps().isEmpty(), "Task turn does not fit the companion display budget");
-            shown.set(0, only.answer().filter(answer -> !answer.isEmpty())
-                    .map(answer -> withAnswer(only, text(answer, answer.length() / 2)))
-                    .orElseGet(() -> new Turn(only.turnId(), only.state(), only.startedAt(), only.endedAt(), only.request(), only.steps().subList(1, only.steps().size()),
-                            only.stepCount(), only.answer(), only.files(), only.fileCount(), true, only.stoppedByYou())));
+            shown.set(0, shortened(shown.getFirst()));
         }
     }
 
-    /** One step's details: a command's output tail, an edit's first diff lines, the lines read, or the first matches. */
+    /** The turn with something left out: half its answer, else its oldest step, its last file or half its request. Its counts stay whole. */
+    private static Turn shortened(Turn turn)
+    {
+        Optional<String> answer = turn.answer().filter(words -> !words.isEmpty());
+        if (answer.isPresent()) {
+            return withAnswer(turn, text(answer.orElseThrow(), answer.orElseThrow().length() / 2));
+        }
+        Optional<Request> request = turn.request();
+        List<Step> steps = turn.steps();
+        List<FileChange> files = turn.files();
+        if (!steps.isEmpty()) {
+            steps = steps.subList(1, steps.size());
+        }
+        else if (!files.isEmpty()) {
+            files = files.subList(0, files.size() - 1);
+        }
+        else {
+            checkArgument(request.filter(asked -> !asked.text().isEmpty()).isPresent(), "Task turn does not fit the companion display budget");
+            request = request.map(asked -> new Request(text(asked.text(), asked.text().length() / 2), asked.label()));
+        }
+        return new Turn(turn.turnId(), turn.state(), turn.startedAt(), turn.endedAt(), request, steps, turn.stepCount(), turn.answer(), files, turn.fileCount(), true,
+                turn.stoppedByYou());
+    }
+
+    /** One step's details, for iPhone builds whose steps open: a command's output tail, an edit's first diff lines, the lines read, or the first matches. */
     public StepDetail step(String workspaceId, String taskId, String turnId, long step)
     {
         AgentTask task = tasks.task(workspaceId, taskId);
@@ -190,7 +212,7 @@ public class CompanionTaskTurnReader
             List<Step> all = CompanionTaskSteps.childThread(found, events).map(thread -> CompanionTaskSteps.of(events, id, Optional.of(thread))).orElse(ImmutableList.of())
                     .stream().map(Found::step).filter(child -> !child.kind().equals("subagent"))
                     .map(child -> owner.state().terminal() && child.state().equals("running") ? withState(child, "done") : child).toList();
-            rows = all.subList(Math.max(0, all.size() - TURN_STEPS), all.size());
+            rows = newest(all, SUBAGENT_STEPS);
             rowCount = all.size();
         }
         Optional<CompanionTaskSteps.Retry> retry = row.kind().equals("retry") ? found.events().reversed().stream()
@@ -296,10 +318,36 @@ public class CompanionTaskTurnReader
         List<Step> rows = steps.stream().map(Found::step).toList();
         return new Turn(turn.id().toString(), state(turn), turn.startedAt().orElse(turn.createdAt()).toEpochMilli(), turn.endedAt().map(Instant::toEpochMilli),
                 shownRequest.map(words -> new Request(words, evidence.label(taskId, turn.id().toString(), request.orElseThrow()))),
-                rows.subList(Math.max(0, rows.size() - TURN_STEPS), rows.size()), rows.size(), shownAnswer,
+                shown(turn, rows), rows.size(), shownAnswer,
                 snapshot.map(frozen -> frozen.files().stream().limit(TURN_FILES).map(file -> new FileChange(text(file.path(), 1024), file.added(), file.removed()))
                         .collect(toImmutableList())).orElseGet(() -> files.values().stream().limit(TURN_FILES).collect(toImmutableList())),
                 snapshot.map(TurnSnapshot::fileCount).orElse(files.size()), truncated, turn.state() == TurnState.CANCELLED);
+    }
+
+    /** A running or failed turn's newest steps, which its rows show; a finished or stopped one's line needs only their count. */
+    private static List<Step> shown(AgentTurn turn, List<Step> steps)
+    {
+        return switch (turn.state()) {
+            case COMPLETED, CANCELLED, INTERRUPTED -> ImmutableList.of();
+            case ACCEPTED, RUNNING, FAILED -> {
+                List<Step> newest = newest(steps, TURN_STEPS);
+                // The phone's dock times the newest step still running, so one that newer steps passed keeps a place.
+                yield newest.stream().anyMatch(CompanionTaskTurnReader::running) ? newest
+                        : newest(steps, LIVE_STEPS).stream().filter(CompanionTaskTurnReader::running).reduce((first, last) -> last)
+                                .<List<Step>>map(live -> ImmutableList.<Step>builder().add(live).addAll(newest.subList(1, newest.size())).build())
+                                .orElse(newest);
+            }
+        };
+    }
+
+    private static List<Step> newest(List<Step> steps, int limit)
+    {
+        return steps.subList(Math.max(0, steps.size() - limit), steps.size());
+    }
+
+    private static boolean running(Step step)
+    {
+        return step.state().equals("running");
     }
 
     /** Edits without a diff of their own take their file's counts over the turn, on the file's last edit. */

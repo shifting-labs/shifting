@@ -60,10 +60,12 @@ assets, dependencies, or project configuration.
   there is no account-wide byte counter. Preserve pending decisions and
   uncertain receipts during cleanup until their hard lifetime ends.
 - A task's turns sync bounded, as its conversation draws them: each turn's
-  request, step titles, final message and changed files, with earlier turns
-  paged in on request. A step's output, diff or lines read, and a turn's file
-  diffs, are read only when the user opens them, cut as drawn, never synced
-  ahead. Do not sync recordings or whole provider output.
+  request, final message, changed files and step count, and a running or failed
+  turn's newest step titles, with earlier turns paged in on request. This app
+  reads no step's output, diff or lines; the Mac still answers those reads for
+  builds whose steps open. A turn's file diffs are read only when the user opens
+  them, cut as drawn, never synced ahead. Do not sync recordings or whole
+  provider output.
   Keep the phone's Recent browsing history local unless the product explicitly
   changes that policy. Fixture content uses generic repositories and people.
 
