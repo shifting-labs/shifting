@@ -73,6 +73,35 @@ final class AssistantUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Hold to talk"].waitForExistence(timeout: 3))
   }
 
+  /// With a stand-in for the microphone, holding the message talks. Letting go before the microphone is on says to hold, a
+  /// failure under the finger leaves nothing for lifting it to tap, and a tap still types.
+  @MainActor
+  func testHoldingTheMessageTalksAndNeverTaps() {
+    for voice in ["ready", "slow", "fails"] {
+      // Review before sending, so the words wait however busy the machine is.
+      let app = launch(["--ui-sample", "--ui-voice", voice, "-talkDelay", "<integer>0</integer>"])
+      let field = homeField(app)
+      XCTAssertTrue(field.waitForExistence(timeout: 10))
+      field.press(forDuration: 1.5)
+      switch voice {
+      case "ready":
+        XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10))
+        app.buttons["Don’t send"].tap()
+      case "slow":
+        XCTAssertTrue(app.staticTexts["Hold to talk"].waitForExistence(timeout: 3))
+      default:
+        break
+      }
+      XCTAssertTrue(field.waitForExistence(timeout: 5), voice)
+      let typing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+      typing.isInverted = true
+      wait(for: [typing], timeout: 1)
+      field.tap()
+      wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)], timeout: 5)
+      app.terminate()
+    }
+  }
+
   /// "+" opens the shortcuts; /contribute fills the composer and lists the Mac's repositories, a pick puts in its tag, and the
   /// send button appears beside the text, for a keyboard without a send key.
   @MainActor

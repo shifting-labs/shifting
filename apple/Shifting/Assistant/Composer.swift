@@ -104,7 +104,7 @@ struct Composer: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())
       // As the design has it, holding the message talks; a tap types. While typing, touches are the field's.
-      .modifier(TalkHold(target: id, delay: .milliseconds(450), active: !focused && (!talking || talk.isRecording),
+      .modifier(TalkHold(target: id, delay: .milliseconds(450), active: !focused && (!talking || talk.isHeld),
                          tap: { focused = true }, send: { text in
                            draft = text
                            send()

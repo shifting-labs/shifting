@@ -22,183 +22,138 @@ struct VoiceInputServiceTests {
     let driver = VoiceDriverStub()
     let service = VoiceInputService(driver: driver)
     #expect(service.phase == .idle)
-    #expect(driver.speechRequests == 0)
-    #expect(driver.microphoneRequests == 0)
-    #expect(driver.starts == 0)
+    #expect(driver.calls.isEmpty)
   }
 
   @Test func unsupportedRecognitionNeverRequestsPermissionOrFallsBack() async {
-    let driver = VoiceDriverStub()
-    driver.supported = false
+    let driver = VoiceDriverStub { $0.supported = false }
     let service = VoiceInputService(driver: driver)
-    await service.start { _ in Issue.record("Unsupported recognition produced a draft") }
+    var endings: [VoiceInputService.Ending] = []
+    await service.start { endings.append($0) }.value
     #expect(service.phase == .unavailable)
-    #expect(driver.speechRequests == 0)
-    #expect(driver.microphoneRequests == 0)
-    #expect(driver.starts == 0)
+    #expect(endings == [.failed(service.message ?? "")])
+    #expect(driver.calls.first == .prepare && !driver.calls.contains { ![.prepare, .cancel].contains($0) })
   }
 
   @Test(arguments: [true, false])
   func deniedPermissionsNeverOpenTheMicrophone(speechDenied: Bool) async {
-    let driver = VoiceDriverStub()
-    driver.speechAllowed = !speechDenied
-    driver.microphoneAllowed = false
+    let driver = VoiceDriverStub { $0.speechAllowed = !speechDenied; $0.microphoneAllowed = false }
     let service = VoiceInputService(driver: driver)
-    await service.start { _ in Issue.record("Denied permission produced a draft") }
+    var endings: [VoiceInputService.Ending] = []
+    await service.start { endings.append($0) }.value
     #expect(service.phase == .unavailable)
-    #expect(driver.microphoneRequests == (speechDenied ? 0 : 1))
-    #expect(driver.starts == 0)
+    #expect(endings == [.failed(service.message ?? "")])
+    #expect(driver.count(.microphone) == (speechDenied ? 0 : 1))
+    #expect(driver.count(.open) == 0)
   }
 
   @Test func onlyFinalTextBecomesADraftAndItIsDeliveredOnce() async {
     let driver = VoiceDriverStub()
     let service = VoiceInputService(driver: driver)
-    var drafts: [String] = []
-    await service.start { drafts.append($0) }
+    var endings: [VoiceInputService.Ending] = []
+    await service.start { endings.append($0) }.value
     let receive = driver.receive
     receive?(.transcript("Check the", isFinal: false))
     #expect(service.phase == .listening)
     #expect(service.interimText == "Check the")
-    #expect(drafts.isEmpty)
+    #expect(endings.isEmpty)
     service.finish()
-    #expect(driver.finishes == 1)
     #expect(service.phase == .finishing)
+    await until { driver.count(.finish) == 1 }
     receive?(.transcript(" Check the build. ", isFinal: true))
-    #expect(drafts == ["Check the build."])
+    #expect(endings == [.words("Check the build.")])
     #expect(service.phase == .idle)
     #expect(service.interimText.isEmpty)
     receive?(.transcript("Repeated result", isFinal: true))
-    #expect(drafts == ["Check the build."])
+    #expect(endings == [.words("Check the build.")])
+    await until { driver.calls.last == .cancel }
   }
 
   @Test func cancellationDropsPartialsAndCannotAppendToANewDestination() async {
     let driver = VoiceDriverStub()
     let service = VoiceInputService(driver: driver)
-    var oldDrafts: [String] = []
-    var newDrafts: [String] = []
-    await service.start { oldDrafts.append($0) }
+    var oldEndings: [VoiceInputService.Ending] = []
+    var newEndings: [VoiceInputService.Ending] = []
+    await service.start { oldEndings.append($0) }.value
     let old = driver.receive
     old?(.transcript("Private partial", isFinal: false))
     service.cancel()
     #expect(service.interimText.isEmpty)
-    await service.start { newDrafts.append($0) }
+    await service.start { newEndings.append($0) }.value
     old?(.transcript("Stale final", isFinal: true))
-    #expect(oldDrafts.isEmpty)
-    #expect(newDrafts.isEmpty)
+    #expect(oldEndings.isEmpty)
+    #expect(newEndings.isEmpty)
     #expect(service.phase == .listening)
     driver.receive?(.transcript("Current destination", isFinal: true))
-    #expect(newDrafts == ["Current destination"])
+    #expect(newEndings == [.words("Current destination")])
   }
 
   @Test func backgroundingStopsCaptureAndDiscardsText() async {
     let driver = VoiceDriverStub()
     let notifications = NotificationCenter()
     let service = VoiceInputService(driver: driver, notifications: notifications)
-    var drafts: [String] = []
-    await service.start { drafts.append($0) }
+    var endings: [VoiceInputService.Ending] = []
+    await service.start { endings.append($0) }.value
     driver.receive?(.transcript("Incomplete speech", isFinal: false))
     notifications.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
-    for _ in 0 ..< 100 where service.isActive {
-      await Task.yield()
-    }
     #expect(service.phase == .idle)
     #expect(service.interimText.isEmpty)
-    #expect(drafts.isEmpty)
-    #expect(driver.cancels >= 2)
+    #expect(endings == [.left])
+    await until { !driver.isOn }
+    #expect(driver.calls.last == .cancel)
   }
 
   @Test(arguments: [true, false])
   func cancellationDuringSpeechPermissionDoesNotRequestMicrophonePermission(cancelService: Bool) async {
-    let driver = VoiceDriverStub()
-    driver.holdSpeechPermission = true
+    let driver = VoiceDriverStub { $0.asks = true; $0.holdsPrompts = true }
     let service = VoiceInputService(driver: driver)
-    let start = Task { await service.start { _ in Issue.record("Cancelled permission produced a draft") } }
-    for _ in 0 ..< 100 where driver.permission == nil {
-      await Task.yield()
-    }
+    let start = service.start { _ in Issue.record("Cancelled permission ended") }
+    await until { driver.isPrompting }
     if cancelService {
       service.cancel()
     } else {
       start.cancel()
     }
-    driver.permission?.resume(returning: true)
+    driver.answer(true)
     await start.value
-    #expect(driver.microphoneRequests == 0)
-    #expect(driver.starts == 0)
+    #expect(driver.count(.microphone) == 0)
+    #expect(driver.count(.open) == 0)
     #expect(service.phase == .idle)
   }
 
   @Test func failedAudioStartupReleasesCaptureAndKeepsTheErrorPrivate() async {
-    let driver = VoiceDriverStub()
-    driver.failStart = true
+    let driver = VoiceDriverStub { $0.fails = true }
     let service = VoiceInputService(driver: driver)
-    await service.start { _ in Issue.record("Failed startup produced a draft") }
+    var endings: [VoiceInputService.Ending] = []
+    await service.start { endings.append($0) }.value
     #expect(service.phase == .failed)
-    #expect(driver.cancels >= 2)
+    #expect(endings == [.failed(service.message ?? "")])
+    await until { driver.calls.last == .cancel }
+    #expect(driver.count(.start) == 0)
     #expect(service.message?.contains("private-audio-route") == false)
   }
 
   @Test func failedAndOversizedRecognitionNeverPublishesPartials() async {
     let driver = VoiceDriverStub()
     let service = VoiceInputService(driver: driver)
-    var drafts: [String] = []
-    await service.start { drafts.append($0) }
+    var endings: [VoiceInputService.Ending] = []
+    await service.start { endings.append($0) }.value
     driver.receive?(.transcript(String(repeating: "a", count: 16385), isFinal: true))
     #expect(service.phase == .failed)
     #expect(service.interimText.isEmpty)
-    await service.start { drafts.append($0) }
+    #expect(endings == [.failed(service.message ?? "")])
+    await service.start { endings.append($0) }.value
     driver.receive?(.transcript("Partial", isFinal: false))
     driver.receive?(.failed)
     #expect(service.phase == .failed)
     #expect(service.interimText.isEmpty)
-    #expect(drafts.isEmpty)
-  }
-}
-
-@MainActor
-private final class VoiceDriverStub: VoiceInputDriver {
-  var supported = true
-  var speechAllowed = true
-  var microphoneAllowed = true
-  var holdSpeechPermission = false
-  var failStart = false
-  var permission: CheckedContinuation<Bool, Never>?
-  var speechRequests = 0
-  var microphoneRequests = 0
-  var starts = 0
-  var finishes = 0
-  var cancels = 0
-  var receive: (@MainActor @Sendable (VoiceRecognitionEvent) -> Void)?
-
-  func supportsOnDevice(locale _: Locale) -> Bool {
-    supported
+    #expect(endings.count == 2 && endings.last == .failed(service.message ?? ""))
   }
 
-  func speechPermission() async -> Bool {
-    speechRequests += 1
-    if holdSpeechPermission {
-      return await withCheckedContinuation { permission = $0 }
+  private func until(_ condition: () -> Bool) async {
+    for _ in 0 ..< 200 where !condition() {
+      try? await Task.sleep(for: .milliseconds(30))
     }
-    return speechAllowed
-  }
-
-  func microphonePermission() async -> Bool {
-    microphoneRequests += 1; return microphoneAllowed
-  }
-
-  func start(locale _: Locale, receive: @escaping @MainActor @Sendable (VoiceRecognitionEvent) -> Void) throws {
-    starts += 1
-    if failStart {
-      throw NSError(domain: "private-audio-route", code: 1)
-    }
-    self.receive = receive
-  }
-
-  func finish() {
-    finishes += 1
-  }
-
-  func cancel() {
-    cancels += 1
+    #expect(condition())
   }
 }

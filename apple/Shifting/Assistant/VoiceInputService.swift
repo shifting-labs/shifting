@@ -22,52 +22,147 @@ enum VoiceRecognitionEvent: Sendable {
   case failed
 }
 
-@MainActor
-protocol VoiceInputDriver {
-  func supportsOnDevice(locale: Locale) -> Bool
+/// The microphone and the recognizer. Opening, starting and closing them can block for as long as the audio hardware takes, so
+/// an actor does it off the main thread, and `VoiceInputService` asks for one thing at a time.
+protocol VoiceInputDriver: Actor {
+  /// Whether iOS still has to ask the person for a permission.
+  func asksPermission() async -> Bool
   func speechPermission() async -> Bool
   func microphonePermission() async -> Bool
-  func start(locale: Locale, receive: @escaping @MainActor @Sendable (VoiceRecognitionEvent) -> Void) throws
+  /// Gets the language's on-device recognizer, unless it is ready already, without touching audio; false when there is none.
+  func prepare(locale: Locale) -> Bool
+  /// Opens the audio session and connects the microphone to the recognizer, still off.
+  func open(receive: @escaping @MainActor @Sendable (VoiceRecognitionEvent) -> Void) throws
+  /// Turns the microphone on.
+  func start() throws
+  /// Turns the microphone off and waits for the last words.
   func finish()
+  /// Turns the microphone off and drops everything.
   func cancel()
 }
 
 @MainActor
 @Observable
 final class VoiceInputService {
-  enum Phase: Equatable { case idle, requestingPermission, listening, finishing, unavailable, failed }
+  /// `starting` gets the microphone ready; it is on only while `listening`.
+  enum Phase: Equatable { case idle, starting, requestingPermission, listening, finishing, unavailable, failed }
+
+  /// How a recording ended that its owner didn't cancel.
+  enum Ending: Equatable {
+    case words(String)
+    /// Nothing was heard, or iOS asked for a permission it now has: hold again to talk.
+    case nothing
+    case failed(String)
+    /// The app left the screen.
+    case left
+  }
 
   private(set) var phase = Phase.idle
   private(set) var interimText = ""
   private(set) var message: String?
   @ObservationIgnored private let driver: any VoiceInputDriver
-  @ObservationIgnored private var observers: VoiceNotificationObservers?
+  @ObservationIgnored private let clock: any _Concurrency.Clock<Duration>
+  @ObservationIgnored private var observers: [VoiceNotificationObservers] = []
   @ObservationIgnored private var deadline: Task<Void, Never>?
-  @ObservationIgnored private var onDraft: (@MainActor (String) -> Void)?
+  /// Turns the microphone on; canceled, it stops before its next step.
+  @ObservationIgnored private var opening: Task<Void, any Error>?
+  /// Returns once the driver has done everything asked of it.
+  @ObservationIgnored private var settled: (@Sendable () async -> Void)?
+  @ObservationIgnored private var onEnd: (@MainActor (Ending) -> Void)?
   private var generation = UUID()
 
-  init(driver: (any VoiceInputDriver)? = nil, notifications: NotificationCenter = .default) {
-    self.driver = driver ?? OnDeviceVoiceDriver()
-    observers = VoiceNotificationObservers(center: notifications, names: [UIApplication.didEnterBackgroundNotification, AVAudioSession.interruptionNotification]) { [weak self] in
-      Task { @MainActor in self?.cancel() }
-    }
+  init(driver: (any VoiceInputDriver)? = nil, notifications: NotificationCenter = .default, clock: any _Concurrency.Clock<Duration> = ContinuousClock()) {
+    #if DEBUG
+      self.driver = driver ?? HomeFixture.argument("--ui-voice").map(FixtureVoiceDriver.init) ?? OnDeviceVoiceDriver()
+    #else
+      self.driver = driver ?? OnDeviceVoiceDriver()
+    #endif
+    self.clock = clock
+    observers = [
+      // Posted on the main thread, and handled before it returns: iOS may suspend the app soon after.
+      VoiceNotificationObservers(center: notifications, names: [UIApplication.didEnterBackgroundNotification]) { [weak self] in
+        MainActor.assumeIsolated { self?.leave() }
+      },
+      VoiceNotificationObservers(center: notifications, names: [AVAudioSession.interruptionNotification], when: Self.interrupts) { [weak self] in
+        Task { @MainActor in self?.loseMicrophone(during: [.starting, .listening]) }
+      },
+      // Opening and closing the audio session can change the route too, so only a change while listening counts.
+      VoiceNotificationObservers(center: notifications, names: [AVAudioSession.routeChangeNotification], when: Self.changesDevice) { [weak self] in
+        Task { @MainActor in self?.loseMicrophone(during: [.listening]) }
+      },
+    ]
   }
 
   var isActive: Bool {
-    [.requestingPermission, .listening, .finishing].contains(phase)
+    [.starting, .requestingPermission, .listening, .finishing].contains(phase)
   }
 
-  /// Call only from the microphone button; constructing the service never requests permission or opens audio input.
-  func start(locale: Locale = .current, onDraft: @escaping @MainActor (String) -> Void) async {
+  /// A finger went down on a field and may hold: gets the recognizer ready, which asks for nothing and touches no audio.
+  func prepare(locale: Locale = .current) {
     guard !isActive else { return }
-    cancel()
+    ask { _ = $0.prepare(locale: locale) }
+  }
+
+  /// That finger tapped or scrolled instead.
+  func drop() {
+    guard !isActive else { return }
+    ask { $0.cancel() }
+  }
+
+  /// Call only once the person holds to talk; constructing the service never requests permission or opens audio input.
+  /// `onEnd` hears how the recording ended, once, unless `cancel` or another `start` ends it.
+  @discardableResult
+  func start(locale: Locale = .current, onEnd: @escaping @MainActor (Ending) -> Void) -> Task<Void, Never> {
+    if isActive {
+      cancel()
+    } else {
+      // Keeps what `prepare` got ready.
+      reset()
+    }
+    self.onEnd = onEnd
+    // Set before the task runs, so letting go right away finds a recording to end.
+    phase = .starting
     let session = generation
-    guard driver.supportsOnDevice(locale: locale) else {
-      phase = .unavailable
-      message = String(localized: "On-device dictation is unavailable for this language on this iPhone. You can type instead.")
+    let prepared = ask { $0.prepare(locale: locale) }
+    return Task { await begin(prepared, session: session) }
+  }
+
+  func finish() {
+    guard phase == .listening else { return }
+    phase = .finishing
+    ask { $0.finish() }
+    limit(.seconds(5)) { $0.fail(String(localized: "Dictation could not finish on this iPhone. Please try again.")) }
+  }
+
+  func cancel() {
+    reset()
+    ask { $0.cancel() }
+  }
+
+  private func reset() {
+    generation = UUID()
+    deadline?.cancel()
+    deadline = nil
+    opening?.cancel()
+    opening = nil
+    onEnd = nil
+    interimText = ""
+    message = nil
+    phase = .idle
+  }
+
+  private func begin(_ prepared: Task<Bool, any Error>, session: UUID) async {
+    let supported = try? await prepared.value
+    guard canContinue(session) else { return }
+    guard supported == true else {
+      fail(String(localized: "On-device dictation is unavailable for this language on this iPhone. You can type instead."), unavailable: true)
       return
     }
-    phase = .requestingPermission
+    let asks = await driver.asksPermission()
+    guard canContinue(session) else { return }
+    if asks {
+      phase = .requestingPermission
+    }
     let speechAllowed = await driver.speechPermission()
     guard canContinue(session) else { return }
     guard speechAllowed else {
@@ -80,44 +175,50 @@ final class VoiceInputService {
       fail(String(localized: "Allow Microphone access for Shifting in Settings to use dictation."), unavailable: true)
       return
     }
-    self.onDraft = onDraft
-    do {
-      try driver.start(locale: locale) { [weak self] event in
-        self?.receive(event, session: session)
-      }
-      phase = .listening
-      deadline = Task { [weak self] in
-        do { try await Task.sleep(for: .seconds(60)) } catch { return }
-        guard let self, generation == session else { return }
-        finish()
-      }
-    } catch {
+    // iOS's prompt took the finger off the field, so the person holds again to record.
+    guard !asks else {
+      end(.nothing)
+      return
+    }
+    let opening = ask { driver in
+      try Task.checkCancellation()
+      try driver.open { [weak self] event in self?.receive(event, session: session) }
+      // Opening takes longest, and the person may have let go meanwhile.
+      try Task.checkCancellation()
+      try driver.start()
+    }
+    self.opening = opening
+    let result = await opening.result
+    guard canContinue(session) else { return }
+    guard case .success = result else {
       fail(String(localized: "On-device dictation could not start. Check your microphone and try again."))
+      return
     }
+    phase = .listening
+    limit(.seconds(60)) { $0.finish() }
   }
 
-  func finish() {
-    guard phase == .listening else { return }
-    phase = .finishing
-    deadline?.cancel()
-    driver.finish()
-    let session = generation
-    deadline = Task { [weak self] in
-      do { try await Task.sleep(for: .seconds(5)) } catch { return }
-      guard let self, generation == session else { return }
-      fail(String(localized: "Dictation could not finish on this iPhone. Please try again."))
+  /// Asks the driver for `work` once it has done all it was asked before, however long that takes: a stop lands after the start
+  /// it ends, and before the next recording's. Detached, so none of it waits for the main thread.
+  @discardableResult
+  private func ask<Value: Sendable>(_ work: @escaping @Sendable (isolated any VoiceInputDriver) throws -> Value) -> Task<Value, any Error> {
+    let earlier = settled
+    let task = Task.detached(priority: .userInitiated) { [driver] in
+      await earlier?()
+      return try await work(driver)
     }
+    settled = { _ = await task.result }
+    return task
   }
 
-  func cancel() {
-    generation = UUID()
+  /// Does `work` after `delay`, unless the recording ends or the next limit replaces this one first.
+  private func limit(_ delay: Duration, _ work: @escaping @MainActor (VoiceInputService) -> Void) {
     deadline?.cancel()
-    deadline = nil
-    driver.cancel()
-    onDraft = nil
-    interimText = ""
-    message = nil
-    phase = .idle
+    deadline = Task { [weak self, clock] in
+      do { try await clock.sleep(for: delay) } catch { return }
+      guard let self, !Task.isCancelled else { return }
+      work(self)
+    }
   }
 
   private func receive(_ event: VoiceRecognitionEvent, session: UUID) {
@@ -130,12 +231,8 @@ final class VoiceInputService {
       }
       interimText = text
       if isFinal {
-        let draft = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let complete = onDraft
-        cancel()
-        if !draft.isEmpty {
-          complete?(draft)
-        }
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        end(words.isEmpty ? .nothing : .words(words))
       }
     case .failed:
       fail(String(localized: "On-device dictation stopped. Please try again or type your message."))
@@ -150,27 +247,69 @@ final class VoiceInputService {
     return true
   }
 
+  private func end(_ ending: Ending) {
+    let onEnd = onEnd
+    cancel()
+    onEnd?(ending)
+  }
+
   private func fail(_ message: String, unavailable: Bool = false) {
+    let onEnd = onEnd
     cancel()
     phase = unavailable ? .unavailable : .failed
     self.message = message
+    onEnd?(.failed(message))
+  }
+
+  private func loseMicrophone(during phases: [Phase]) {
+    guard phases.contains(phase) else { return }
+    fail(String(localized: "On-device dictation stopped. Please try again or type your message."))
+  }
+
+  private func leave() {
+    if isActive {
+      end(.left)
+    }
+    // This recording, or one that just ended, may still be closing off the main thread, and iOS could suspend the app first.
+    guard let settled else { return }
+    let background = UIApplication.shared.beginBackgroundTask()
+    Task {
+      await settled()
+      UIApplication.shared.endBackgroundTask(background)
+    }
+  }
+
+  /// A call or another app takes the microphone; one that ends gives it back.
+  private nonisolated static func interrupts(_ notification: Notification) -> Bool {
+    notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue
+  }
+
+  /// A headset or microphone was connected or removed, or none is left.
+  private nonisolated static func changesDevice(_ notification: Notification) -> Bool {
+    let reason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+    return [AVAudioSession.RouteChangeReason.newDeviceAvailable, .oldDeviceUnavailable, .noSuitableRouteForCategory].contains { $0.rawValue == reason }
   }
 }
 
-@MainActor
-private final class OnDeviceVoiceDriver: VoiceInputDriver {
+private actor OnDeviceVoiceDriver: VoiceInputDriver {
+  /// A thread of its own for calls that block, rather than one of the few Swift's tasks share.
+  private nonisolated let queue = DispatchSerialQueue(label: "VoiceInput", qos: .userInitiated)
   private var engine: AVAudioEngine?
   private var request: SFSpeechAudioBufferRecognitionRequest?
   private var task: SFSpeechRecognitionTask?
   private var recognizer: SFSpeechRecognizer?
+  private var preparedLocale: Locale?
+  private var engineChanges: VoiceNotificationObservers?
   private var tapped = false
   private var sessionActive = false
   private var endedAudio = false
 
-  func supportsOnDevice(locale: Locale) -> Bool {
-    let identifier = Locale.identifier(.bcp47, from: locale.identifier)
-    return SFSpeechRecognizer.supportedLocales().contains { Locale.identifier(.bcp47, from: $0.identifier) == identifier }
-      && SFSpeechRecognizer(locale: locale)?.supportsOnDeviceRecognition == true
+  nonisolated var unownedExecutor: UnownedSerialExecutor {
+    queue.asUnownedSerialExecutor()
+  }
+
+  nonisolated func asksPermission() async -> Bool {
+    SFSpeechRecognizer.authorizationStatus() == .notDetermined || AVAudioApplication.shared.recordPermission == .undetermined
   }
 
   nonisolated func speechPermission() async -> Bool {
@@ -186,18 +325,28 @@ private final class OnDeviceVoiceDriver: VoiceInputDriver {
     await AVAudioApplication.requestRecordPermission()
   }
 
-  func start(locale: Locale, receive: @escaping @MainActor @Sendable (VoiceRecognitionEvent) -> Void) throws {
-    cancel()
-    guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.supportsOnDeviceRecognition, recognizer.isAvailable else {
-      throw VoiceDriverFailure.unavailable
-    }
+  func prepare(locale: Locale) -> Bool {
+    guard recognizer == nil || preparedLocale != locale else { return true }
+    let identifier = Locale.identifier(.bcp47, from: locale.identifier)
+    guard SFSpeechRecognizer.supportedLocales().contains(where: { Locale.identifier(.bcp47, from: $0.identifier) == identifier }),
+          let recognizer = SFSpeechRecognizer(locale: locale), recognizer.supportsOnDeviceRecognition else { return false }
     self.recognizer = recognizer
+    preparedLocale = locale
+    return true
+  }
+
+  func open(receive: @escaping @MainActor @Sendable (VoiceRecognitionEvent) -> Void) throws {
+    guard let recognizer, recognizer.isAvailable else { throw VoiceDriverFailure.unavailable }
     let audioSession = AVAudioSession.sharedInstance()
     try audioSession.setCategory(.record, mode: .measurement, options: .duckOthers)
     try audioSession.setActive(true)
     sessionActive = true
     let engine = AVAudioEngine()
     self.engine = engine
+    // The engine stops itself when the microphone's format changes, as with another device. It must not be released in here.
+    engineChanges = VoiceNotificationObservers(center: .default, names: [.AVAudioEngineConfigurationChange]) { [weak self] in
+      Task { await self?.checkEngine(receive) }
+    }
     let format = engine.inputNode.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else { throw VoiceDriverFailure.unavailable }
     let request = SFSpeechAudioBufferRecognitionRequest()
@@ -211,7 +360,10 @@ private final class OnDeviceVoiceDriver: VoiceInputDriver {
     tapped = true
     task = recognizer.recognitionTask(with: request, resultHandler: Self.resultHandler(receive))
     engine.prepare()
-    try engine.start()
+  }
+
+  func start() throws {
+    try engine?.start()
   }
 
   func finish() {
@@ -229,6 +381,11 @@ private final class OnDeviceVoiceDriver: VoiceInputDriver {
     engine = nil
   }
 
+  private func checkEngine(_ receive: @MainActor @Sendable (VoiceRecognitionEvent) -> Void) async {
+    guard tapped, let engine, !engine.isRunning else { return }
+    await receive(.failed)
+  }
+
   private func endAudio() {
     guard !endedAudio else { return }
     request?.endAudio()
@@ -236,6 +393,7 @@ private final class OnDeviceVoiceDriver: VoiceInputDriver {
   }
 
   private func stopInput() {
+    engineChanges = nil
     engine?.stop()
     if tapped {
       engine?.inputNode.removeTap(onBus: 0); tapped = false
@@ -246,12 +404,12 @@ private final class OnDeviceVoiceDriver: VoiceInputDriver {
     }
   }
 
-  /// These legacy callbacks run on audio/recognition queues, not the main actor where the driver is owned.
-  private nonisolated static func audioTap(_ request: SFSpeechAudioBufferRecognitionRequest) -> AVAudioNodeTapBlock {
+  /// These legacy callbacks run on audio/recognition queues, not the actor that owns the driver.
+  private static func audioTap(_ request: SFSpeechAudioBufferRecognitionRequest) -> AVAudioNodeTapBlock {
     { buffer, _ in request.append(buffer) }
   }
 
-  private nonisolated static func resultHandler(_ receive: @escaping @MainActor @Sendable (VoiceRecognitionEvent) -> Void) -> (SFSpeechRecognitionResult?, (any Error)?) -> Void {
+  private static func resultHandler(_ receive: @escaping @MainActor @Sendable (VoiceRecognitionEvent) -> Void) -> (SFSpeechRecognitionResult?, (any Error)?) -> Void {
     { result, error in
       let event: VoiceRecognitionEvent
       if let result, result.isFinal {
@@ -268,15 +426,70 @@ private final class OnDeviceVoiceDriver: VoiceInputDriver {
   }
 }
 
+#if DEBUG
+  /// `--ui-voice ready|slow|fails` in place of the microphone, for UI tests: it hears "What needs me", takes 4 seconds to open
+  /// first, or never opens.
+  private actor FixtureVoiceDriver: VoiceInputDriver {
+    private let state: String
+    private var receive: (@MainActor @Sendable (VoiceRecognitionEvent) -> Void)?
+
+    init(state: String) {
+      self.state = state
+    }
+
+    func asksPermission() -> Bool {
+      false
+    }
+
+    func speechPermission() -> Bool {
+      true
+    }
+
+    func microphonePermission() -> Bool {
+      true
+    }
+
+    func prepare(locale _: Locale) -> Bool {
+      true
+    }
+
+    func open(receive: @escaping @MainActor @Sendable (VoiceRecognitionEvent) -> Void) throws {
+      switch state {
+      case "fails": throw VoiceDriverFailure.unavailable
+      case "slow": Thread.sleep(forTimeInterval: 4)
+      default: break
+      }
+      self.receive = receive
+    }
+
+    func start() {}
+
+    func finish() {
+      let receive = receive
+      Task { @MainActor in receive?(.transcript("What needs me", isFinal: true)) }
+    }
+
+    func cancel() {
+      receive = nil
+    }
+  }
+#endif
+
 private enum VoiceDriverFailure: Error { case unavailable }
 
 final class VoiceNotificationObservers {
   private let center: NotificationCenter
   private var tokens: [NSObjectProtocol]
 
-  init(center: NotificationCenter, names: [Notification.Name], receive: @escaping @Sendable () -> Void) {
+  init(center: NotificationCenter, names: [Notification.Name], when matches: @escaping @Sendable (Notification) -> Bool = { _ in true }, receive: @escaping @Sendable () -> Void) {
     self.center = center
-    tokens = names.map { name in center.addObserver(forName: name, object: nil, queue: nil) { _ in receive() } }
+    tokens = names.map { name in
+      center.addObserver(forName: name, object: nil, queue: nil) { notification in
+        if matches(notification) {
+          receive()
+        }
+      }
+    }
   }
 
   deinit { tokens.forEach(center.removeObserver) }

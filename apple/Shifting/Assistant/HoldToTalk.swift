@@ -39,7 +39,6 @@ final class Talk {
   let voice: VoiceInputService
   @ObservationIgnored private var session: Session?
   @ObservationIgnored private var countdown: Task<Void, Never>?
-  @ObservationIgnored private var started = false
 
   private struct Session {
     let overlays: Overlays
@@ -56,7 +55,8 @@ final class Talk {
     voice.interimText.isEmpty ? text : voice.interimText
   }
 
-  var isRecording: Bool {
+  /// A hold records, or is about to; letting go or sliding away ends it.
+  var isHeld: Bool {
     if case .recording = phase {
       true
     } else {
@@ -64,14 +64,19 @@ final class Talk {
     }
   }
 
+  /// The microphone is on, so words said now are heard.
+  var isRecording: Bool {
+    isHeld && voice.phase == .listening
+  }
+
   func begin(_ target: String, overlays: Overlays, send: @escaping (String) -> Void, edit: @escaping (String) -> Void) {
-    end()
+    if phase != nil {
+      end()
+    }
     self.target = target
     phase = .recording(cancel: false)
     session = Session(overlays: overlays, send: send, edit: edit)
-    started = false
-    watch()
-    Task { await voice.start { [weak self] draft in self?.transcribed(draft) } }
+    voice.start { [weak self] ending in self?.ended(ending) }
   }
 
   /// Sliding away arms the cancel zone; sliding back disarms it.
@@ -83,16 +88,27 @@ final class Talk {
 
   func release() {
     guard case let .recording(cancel) = phase else { return }
-    if cancel {
-      let overlays = session?.overlays
-      end()
-      overlays?.show(toast: String(localized: "Recording discarded"))
-    } else if voice.phase == .listening {
+    guard !cancel else { return discard() }
+    switch voice.phase {
+    case .listening:
       phase = .transcribing
       voice.finish()
-    } else {
-      end()
+    case .finishing:
+      // The time limit turned the microphone off first; its words are on their way.
+      phase = .transcribing
+    case .requestingPermission:
+      // iOS's prompt takes the finger off the field. Its answer ends this hold.
+      break
+    case .idle, .starting, .unavailable, .failed:
+      // Let go before the microphone was on.
+      end(toast: String(localized: "Hold to talk"))
     }
+  }
+
+  /// Slid away, or the field went away with nothing left to stop the microphone or show its words.
+  func discard() {
+    guard isHeld else { return }
+    end(toast: String(localized: "Recording discarded"))
   }
 
   func sendNow() {
@@ -120,8 +136,25 @@ final class Talk {
     session = nil
   }
 
+  private func end(toast: String) {
+    let overlays = session?.overlays
+    end()
+    overlays?.show(toast: toast)
+  }
+
+  /// Every ending the person didn't choose says so.
+  private func ended(_ ending: VoiceInputService.Ending) {
+    switch ending {
+    case .left: end()
+    // Slid away already, so whatever the recording came to is discarded.
+    case _ where phase == .recording(cancel: true): discard()
+    case let .words(words): transcribed(words)
+    case .nothing: end(toast: String(localized: "Hold to talk"))
+    case let .failed(message): end(toast: message)
+    }
+  }
+
   private func transcribed(_ draft: String) {
-    guard phase == .transcribing || isRecording else { return }
     text = draft
     let delay = Self.delay
     phase = .pending(left: delay > 0 ? delay : nil)
@@ -150,37 +183,6 @@ final class Talk {
       }
     }
   #endif
-
-  /// Ends the recording when the recognizer stops without text: a failure, an interruption or silence.
-  private func watch() {
-    withObservationTracking { _ = voice.phase } onChange: { [weak self] in
-      Task { @MainActor in self?.voiceChanged() }
-    }
-  }
-
-  private func voiceChanged() {
-    guard phase == .transcribing || isRecording else { return }
-    switch voice.phase {
-    case .requestingPermission, .listening, .finishing:
-      started = true
-      watch()
-    case .unavailable, .failed:
-      let overlays = session?.overlays
-      let message = voice.message
-      end()
-      if let message {
-        overlays?.show(toast: message)
-      }
-    case .idle:
-      guard started else { return watch() }
-      let overlays = session?.overlays
-      let silent = phase == .transcribing
-      end()
-      if silent {
-        overlays?.show(toast: String(localized: "Hold to talk"))
-      }
-    }
-  }
 }
 
 /// The one "Hold to talk" bar every field uses. Holding for 220 ms records; release sends after the Voice delay; sliding
@@ -193,7 +195,7 @@ struct HoldToTalkButton: View {
   let edit: (String) -> Void
 
   var body: some View {
-    let mine = talk.target == target && talk.isRecording
+    let mine = talk.target == target && talk.isHeld
     let cancelling = mine && talk.phase == .recording(cancel: true)
     HStack(spacing: 8) {
       DesignIcon("audio-lines", size: 18)
@@ -221,6 +223,51 @@ struct HoldToTalkButton: View {
   }
 }
 
+/// One finger on a field that talks. Held still for a moment it holds; only a finger that never held can tap, however its
+/// recording ended.
+@MainActor
+final class TalkPress {
+  private let clock: any _Concurrency.Clock<Duration>
+  /// Waits for the hold to begin, with the recognizer getting ready meanwhile.
+  private var hold: Task<Void, Never>?
+  private var voice: VoiceInputService?
+  private var held = false
+
+  init(clock: any _Concurrency.Clock<Duration> = ContinuousClock()) {
+    self.clock = clock
+  }
+
+  func down(for delay: Duration, voice: VoiceInputService, begin: @escaping @MainActor () -> Void) {
+    release()
+    held = false
+    self.voice = voice
+    voice.prepare()
+    hold = Task { [clock] in
+      do { try await clock.sleep(for: delay) } catch { return }
+      // The wait can end just before the finger lifts and only run after it, when nothing would turn the microphone off.
+      guard !Task.isCancelled else { return }
+      hold = nil
+      held = true
+      begin()
+    }
+  }
+
+  /// The finger lifted, or moved before the hold began: a swipe or a scroll. A hold that began goes on.
+  func release() {
+    guard let hold else { return }
+    hold.cancel()
+    self.hold = nil
+    voice?.drop()
+  }
+
+  /// Whether the finger that just lifted, `distance` from where it went down, tapped.
+  func tapped(distance: CGFloat) -> Bool {
+    release()
+    defer { held = false }
+    return !held && distance < 10
+  }
+}
+
 /// Press and hold to talk into `target`, as on Hold to talk and, as the design has it, a composer's text: recording starts
 /// after `delay`; sliding 50 points past the sides or below, or 70 above, cancels; release sends after the Voice delay. A
 /// shorter press that lifts where it went down is `tap`; one a scroll view takes over is a scroll, never a tap. Inactive, it
@@ -234,7 +281,7 @@ struct TalkHold: ViewModifier {
   let tap: () -> Void
   let send: (String) -> Void
   let edit: (String) -> Void
-  @State private var hold: Task<Void, Never>?
+  @State private var press = TalkPress()
   @State private var size = CGSize.zero
   /// Resets when the finger lifts and when a scroll view takes the touch, so neither leaves the microphone on.
   @GestureState private var pressed = false
@@ -251,28 +298,32 @@ struct TalkHold: ViewModifier {
               talk.arm(point.x < -50 || point.x > size.width + 50 || point.y < -70 || point.y > size.height + 50)
             } else if hypot(value.translation.width, value.translation.height) >= 10 {
               // A finger that moves before the hold begins is a swipe or a scroll, not a press and hold.
-              hold?.cancel()
-              hold = nil
+              press.release()
             }
           }
           // A gesture a scroll view cancels never ends here.
           .onEnded { value in
-            if talk.target != target, hypot(value.translation.width, value.translation.height) < 10 {
+            if press.tapped(distance: hypot(value.translation.width, value.translation.height)), talk.target != target {
               tap()
             }
           },
         including: active ? .all : .subviews
       )
       .onChange(of: pressed) { _, down in
-        hold?.cancel()
-        hold = nil
         if down {
-          hold = Task {
-            do { try await Task.sleep(for: delay) } catch { return }
-            talk.begin(target, overlays: overlays, send: send, edit: edit)
+          press.down(for: delay, voice: talk.voice) { talk.begin(target, overlays: overlays, send: send, edit: edit) }
+        } else {
+          press.release()
+          if talk.target == target {
+            talk.release()
           }
-        } else if talk.target == target, talk.isRecording {
-          talk.release()
+        }
+      }
+      // Nothing sees the finger lift once the field is gone.
+      .onDisappear {
+        press.release()
+        if talk.target == target {
+          talk.discard()
         }
       }
   }
@@ -311,20 +362,25 @@ struct TalkPanel: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       switch talk.phase {
-      case let .recording(cancel):
+      case let .recording(cancel) where talk.voice.phase != .finishing:
         HStack(alignment: .top, spacing: 10) {
-          RecordingDot().padding(.top, 6)
-          Text(talk.heard.isEmpty ? String(localized: "Listening…") : talk.heard)
-            .shFont(17, 22).foregroundStyle(talk.heard.isEmpty ? SH.fg2 : SH.fg)
-            .frame(maxWidth: .infinity, alignment: .leading)
-          Waveform()
+          if talk.isRecording || !talk.heard.isEmpty {
+            RecordingDot().padding(.top, 6)
+            Text(talk.heard.isEmpty ? String(localized: "Listening…") : talk.heard)
+              .shFont(17, 22).foregroundStyle(talk.heard.isEmpty ? SH.fg2 : SH.fg)
+              .frame(maxWidth: .infinity, alignment: .leading)
+            Waveform()
+          } else {
+            // Words said before the microphone is on are lost, so nothing here says to talk yet.
+            Spinner(size: 16, color: SH.fg2).frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+          }
         }
         HStack(spacing: 6) {
           DesignIcon(cancel ? "x" : "arrow-up", size: 13)
           Text(cancel ? "Release to cancel" : "Release to send · slide away to cancel")
         }
         .shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(cancel ? SH.bad : SH.fg2)
-      case .transcribing:
+      case .transcribing, .recording:
         HStack(spacing: 8) {
           Spinner(size: 16, color: SH.fg2)
           Text("Transcribing")

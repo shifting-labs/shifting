@@ -11,21 +11,31 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import AVFoundation
 import Foundation
 @testable import Shifting
 import Testing
+import UIKit
 
 @MainActor
 @Suite(.serialized)
 struct TalkTests {
+  private let center = NotificationCenter()
+  private let clock = StillClock()
+  private let overlays = Overlays()
+  private let holdToTalk = "Hold to talk"
+  private let stopped = "On-device dictation stopped. Please try again or type your message."
+
   @Test func releaseTranscribesThenSendsAfterTheDelay() async throws {
     try await withDelay(1) {
-      let (talk, driver) = try await recording()
+      let driver = VoiceDriverStub()
+      let talk = talk(driver)
       var sent: [String] = []
-      talk.begin("home", overlays: Overlays(), send: { sent.append($0) }, edit: { _ in Issue.record("Edited") })
-      try await until { driver.receive != nil }
+      talk.begin("home", overlays: overlays, send: { sent.append($0) }, edit: { _ in Issue.record("Edited") })
+      try await until { talk.isRecording }
       talk.release()
-      #expect(talk.phase == .transcribing && driver.finishes == 1)
+      #expect(talk.phase == .transcribing)
+      try await until { driver.count(.finish) == 1 }
       driver.receive?(.transcript("What needs me", isFinal: true))
       #expect(talk.phase == .pending(left: 1) && talk.text == "What needs me")
       try await until { !sent.isEmpty }
@@ -33,22 +43,33 @@ struct TalkTests {
     }
   }
 
+  /// Even when the recording fails or ends by itself before the finger lifts.
   @Test func slidingAwayDiscardsTheRecording() async throws {
-    let (talk, driver) = try await recording()
-    talk.begin("home", overlays: Overlays(), send: { _ in Issue.record("Sent") }, edit: { _ in Issue.record("Edited") })
-    try await until { driver.receive != nil }
-    talk.arm(true)
-    #expect(talk.phase == .recording(cancel: true))
-    talk.release()
-    #expect(talk.phase == nil && driver.finishes == 0 && driver.cancels > 0)
+    for ending in [nil, VoiceRecognitionEvent.failed, .transcript("Discard me", isFinal: true)] {
+      let driver = VoiceDriverStub()
+      let talk = talk(driver)
+      begin(talk)
+      try await until { talk.isRecording }
+      talk.arm(true)
+      #expect(talk.phase == .recording(cancel: true))
+      if let ending {
+        driver.receive?(ending)
+      } else {
+        talk.release()
+      }
+      #expect(talk.phase == nil && overlays.toast?.text == "Recording discarded")
+      try await until { driver.calls.last == .cancel }
+      #expect(driver.count(.finish) == 0 && !driver.isOn)
+    }
   }
 
   @Test func reviewFirstWaitsAndEditHandsTheTextBack() async throws {
     try await withDelay(0) {
-      let (talk, driver) = try await recording()
+      let driver = VoiceDriverStub()
+      let talk = talk(driver)
       var edited: [String] = []
-      talk.begin("home", overlays: Overlays(), send: { _ in Issue.record("Sent") }, edit: { edited.append($0) })
-      try await until { driver.receive != nil }
+      talk.begin("home", overlays: overlays, send: { _ in Issue.record("Sent") }, edit: { edited.append($0) })
+      try await until { talk.isRecording }
       talk.release()
       driver.receive?(.transcript("Keep it short", isFinal: true))
       #expect(talk.phase == .pending(left: nil))
@@ -59,27 +80,284 @@ struct TalkTests {
     }
   }
 
-  @Test func silenceOrFailureEndsWithoutSending() async throws {
-    for event in [VoiceRecognitionEvent.transcript("", isFinal: true), .failed] {
-      let (talk, driver) = try await recording()
-      talk.begin("home", overlays: Overlays(), send: { _ in Issue.record("Sent") }, edit: { _ in Issue.record("Edited") })
-      try await until { driver.receive != nil }
-      talk.release()
-      driver.receive?(event)
-      try await until { talk.phase == nil }
+  @Test func silenceOrFailureSaysSoWithoutSending() async throws {
+    let endings: [(VoiceRecognitionEvent, String)] = [(.transcript(" ", isFinal: true), holdToTalk), (.failed, stopped)]
+    for (event, toast) in endings {
+      for released in [true, false] {
+        let driver = VoiceDriverStub()
+        let talk = talk(driver)
+        begin(talk)
+        try await until { talk.isRecording }
+        if released {
+          talk.release()
+        }
+        driver.receive?(event)
+        #expect(talk.phase == nil && takeToast() == toast, "released: \(released)")
+        try await until { driver.calls.last == .cancel && !driver.isOn }
+      }
     }
   }
 
-  private func recording() async throws -> (Talk, TalkDriverStub) {
-    let driver = TalkDriverStub()
-    return (Talk(voice: VoiceInputService(driver: driver)), driver)
+  /// Opening blocks its own thread, never the main one, and the panel doesn't listen until the microphone is on.
+  @Test func theMainActorIsFreeWhileTheMicrophoneOpens() async throws {
+    let driver = VoiceDriverStub { $0.blocks = true }
+    let talk = talk(driver)
+    begin(talk)
+    try await until { driver.count(.open) == 1 }
+    #expect(talk.isHeld && !talk.isRecording && driver.receive == nil)
+    driver.proceed()
+    try await until { talk.isRecording }
+    #expect(driver.isOn)
+    talk.end()
+    try await until { !driver.isOn }
+  }
+
+  /// Let go at once, or while the microphone opens: it says so, and the late start never turns the microphone on.
+  @Test(arguments: [true, false])
+  func lettingGoTooEarlyNeverTurnsTheMicrophoneOn(atOnce: Bool) async throws {
+    let driver = VoiceDriverStub { $0.blocks = true }
+    let talk = talk(driver)
+    begin(talk)
+    if !atOnce {
+      try await until { driver.count(.open) == 1 }
+    }
+    talk.release()
+    #expect(talk.phase == nil && takeToast() == holdToTalk)
+    driver.proceed()
+    try await until { driver.calls.last == .cancel }
+    try await settle()
+    #expect(driver.count(.start) == 0 && !driver.isOn && talk.phase == nil)
+  }
+
+  /// A new recording waits for the last one to close, and neither the last one's late start nor its late words reach it.
+  @Test func aNewRecordingStartsOnceTheLastOneHasClosed() async throws {
+    try await withDelay(0) {
+      let driver = VoiceDriverStub { $0.blocks = true }
+      let talk = talk(driver)
+      begin(talk)
+      try await until { driver.count(.open) == 1 }
+      begin(talk, "opened late")
+      driver.proceed()
+      driver.proceed()
+      try await until { talk.isRecording }
+      let late = driver.receive
+      begin(talk, "again")
+      driver.proceed()
+      try await until { driver.count(.open) == 3 && talk.isRecording }
+      let asked = driver.calls.filter { ![.speech, .microphone].contains($0) }
+      #expect(asked == [.prepare, .open, .cancel, .prepare, .open, .start, .cancel, .prepare, .open, .start])
+      late?(.failed)
+      late?(.transcript("Old words", isFinal: true))
+      #expect(talk.isRecording && talk.target == "again" && driver.isOn && overlays.toast == nil)
+      talk.release()
+      driver.receive?(.transcript("New words", isFinal: true))
+      #expect(talk.phase == .pending(left: nil) && talk.text == "New words")
+      talk.end()
+    }
+  }
+
+  /// iOS's prompt takes the finger off the field. Nothing records by itself after it, even under a finger that stayed; the
+  /// next hold does.
+  @Test(arguments: [true, false])
+  func permissionAsksForAnotherHold(lifted: Bool) async throws {
+    let driver = VoiceDriverStub { $0.asks = true; $0.holdsPrompts = true }
+    let talk = talk(driver)
+    begin(talk)
+    try await until { driver.isPrompting }
+    if lifted {
+      talk.release()
+    }
+    #expect(talk.isHeld && !talk.isRecording && overlays.toast == nil)
+    driver.answer(true)
+    try await until { driver.count(.microphone) == 1 && driver.isPrompting }
+    driver.answer(true)
+    try await until { talk.phase == nil }
+    #expect(takeToast() == holdToTalk)
+    try await settle()
+    #expect(driver.count(.open) == 0)
+
+    driver.set { $0.asks = false; $0.holdsPrompts = false }
+    begin(talk)
+    try await until { talk.isRecording }
+    talk.end()
+  }
+
+  @Test func refusedPermissionSaysSoUntilItIsAllowed() async throws {
+    let driver = VoiceDriverStub { $0.asks = true; $0.holdsPrompts = true }
+    let talk = talk(driver)
+    begin(talk)
+    try await until { driver.isPrompting }
+    talk.release()
+    driver.answer(false)
+    try await until { talk.phase == nil }
+    #expect(takeToast() == "Allow Speech Recognition for Shifting in Settings to use dictation.")
+
+    driver.set { $0 = .init(); $0.microphoneAllowed = false }
+    begin(talk)
+    try await until { talk.phase == nil }
+    #expect(takeToast() == "Allow Microphone access for Shifting in Settings to use dictation.")
+    #expect(driver.count(.open) == 0)
+
+    driver.set { $0.microphoneAllowed = true }
+    begin(talk)
+    try await until { talk.isRecording }
+    talk.end()
+  }
+
+  /// Only what takes the microphone stops a recording, and it says so.
+  @Test func onlyLosingTheMicrophoneStopsTheRecording() async throws {
+    let driver = VoiceDriverStub()
+    let talk = talk(driver)
+    for lost in [interruption(.began), route(.oldDeviceUnavailable), route(.newDeviceAvailable), route(.noSuitableRouteForCategory)] {
+      begin(talk)
+      try await until { talk.isRecording }
+      center.post(interruption(.ended))
+      center.post(route(.categoryChange))
+      center.post(route(.routeConfigurationChange))
+      try await settle()
+      #expect(talk.isRecording && driver.isOn)
+      center.post(lost)
+      try await until { talk.phase == nil && !driver.isOn }
+      #expect(takeToast() == stopped)
+    }
+    // Once the microphone is off, its words still come.
+    begin(talk)
+    try await until { talk.isRecording }
+    talk.release()
+    center.post(interruption(.began))
+    center.post(route(.oldDeviceUnavailable))
+    try await settle()
+    #expect(talk.phase == .transcribing && overlays.toast == nil)
+    talk.end()
+  }
+
+  /// At once, while the microphone opens, while it listens and while its words are on their way.
+  @Test func leavingTheAppTurnsTheMicrophoneOffWithoutAMessage() async throws {
+    for step in 0 ..< 4 {
+      let driver = VoiceDriverStub { $0.blocks = true }
+      let talk = talk(driver)
+      begin(talk)
+      if step > 0 {
+        try await until { driver.count(.open) == 1 }
+      }
+      if step > 1 {
+        driver.proceed()
+        try await until { talk.isRecording }
+      }
+      if step > 2 {
+        talk.release()
+      }
+      center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+      #expect(talk.phase == nil && overlays.toast == nil, "step \(step)")
+      driver.proceed()
+      try await until { driver.calls.last == .cancel }
+      try await settle()
+      #expect(driver.count(.start) == (step > 1 ? 1 : 0) && !driver.isOn, "step \(step)")
+    }
+  }
+
+  /// After 60 seconds the microphone is off but the words are kept; one that never gets its last words says so after 5.
+  @Test func theTimeLimitsKeepTheWordsOrSaySo() async throws {
+    try await withDelay(0) {
+      for finishes in [true, false] {
+        let driver = VoiceDriverStub()
+        let talk = talk(driver)
+        begin(talk)
+        try await until { talk.isRecording && clock.waits == 1 }
+        clock.advance(by: .seconds(60))
+        try await until { !driver.isOn && clock.waits == 1 }
+        #expect(talk.isHeld && !talk.isRecording)
+        talk.release()
+        #expect(talk.phase == .transcribing)
+        if finishes {
+          driver.receive?(.transcript("A long message", isFinal: true))
+          #expect(talk.phase == .pending(left: nil) && talk.text == "A long message")
+          talk.end()
+        } else {
+          clock.advance(by: .seconds(5))
+          try await until { talk.phase == nil }
+          #expect(takeToast() == "Dictation could not finish on this iPhone. Please try again.")
+        }
+      }
+    }
+  }
+
+  /// Until the hold begins, a finger gets only the recognizer ready; a tap or a scroll drops it.
+  @Test func onlyAHoldAsksOrRecords() async throws {
+    let driver = VoiceDriverStub { $0.asks = true }
+    let voice = VoiceInputService(driver: driver, notifications: center, clock: clock)
+    let press = TalkPress(clock: clock)
+    press.down(for: .milliseconds(450), voice: voice) { Issue.record("Held") }
+    try await until { driver.calls == [.prepare] && clock.waits == 1 }
+    clock.advance(by: .milliseconds(449))
+    #expect(press.tapped(distance: 2))
+    try await until { driver.calls == [.prepare, .cancel] }
+    // It moved, so it scrolls.
+    press.down(for: .milliseconds(450), voice: voice) { Issue.record("Held") }
+    try await until { clock.waits == 1 }
+    press.release()
+    clock.advance(by: .seconds(1))
+    #expect(!press.tapped(distance: 30))
+    // The wait ended, but the finger lifted before the hold could begin.
+    press.down(for: .milliseconds(450), voice: voice) { Issue.record("Held after the finger lifted") }
+    try await until { clock.waits == 1 }
+    clock.advance(by: .milliseconds(450))
+    #expect(press.tapped(distance: 0))
+    try await until { driver.calls == [.prepare, .cancel, .prepare, .cancel, .prepare, .cancel] }
+    try await settle()
+    #expect(!voice.isActive)
+  }
+
+  /// A recording that fails while the finger is down leaves nothing for lifting it to tap; the next press taps again.
+  @Test func liftingAfterAFailureIsNoTap() async throws {
+    let driver = VoiceDriverStub { $0.fails = true }
+    let talk = talk(driver)
+    let press = TalkPress(clock: clock)
+    press.down(for: .milliseconds(450), voice: talk.voice) { begin(talk) }
+    try await until { clock.waits == 1 }
+    clock.advance(by: .milliseconds(450))
+    try await until { talk.phase == nil && overlays.toast != nil }
+    #expect(takeToast() == "On-device dictation could not start. Check your microphone and try again.")
+    #expect(driver.calls.filter { $0 == .prepare }.count == 2 && talk.target == nil)
+    press.release()
+    #expect(!press.tapped(distance: 0))
+    press.down(for: .milliseconds(450), voice: talk.voice) { Issue.record("Held") }
+    #expect(press.tapped(distance: 0))
+    try await until { !driver.isOn }
+  }
+
+  private func talk(_ driver: VoiceDriverStub) -> Talk {
+    Talk(voice: VoiceInputService(driver: driver, notifications: center, clock: clock))
+  }
+
+  private func begin(_ talk: Talk, _ target: String = "home") {
+    talk.begin(target, overlays: overlays, send: { _ in Issue.record("Sent") }, edit: { _ in Issue.record("Edited") })
+  }
+
+  private func takeToast() -> String? {
+    guard let toast = overlays.toast else { return nil }
+    overlays.hide(toast: toast.id)
+    return toast.text
+  }
+
+  private func interruption(_ type: AVAudioSession.InterruptionType) -> Notification {
+    Notification(name: AVAudioSession.interruptionNotification, userInfo: [AVAudioSessionInterruptionTypeKey: type.rawValue])
+  }
+
+  private func route(_ reason: AVAudioSession.RouteChangeReason) -> Notification {
+    Notification(name: AVAudioSession.routeChangeNotification, userInfo: [AVAudioSessionRouteChangeReasonKey: reason.rawValue])
   }
 
   private func until(_ condition: () -> Bool) async throws {
-    for _ in 0 ..< 100 where !condition() {
+    for _ in 0 ..< 200 where !condition() {
       try await Task.sleep(for: .milliseconds(30))
     }
     #expect(condition())
+  }
+
+  /// Long enough for anything late to show.
+  private func settle() async throws {
+    try await Task.sleep(for: .milliseconds(50))
   }
 
   private func withDelay(_ seconds: Int, _ body: () async throws -> Void) async throws {
@@ -87,36 +365,5 @@ struct TalkTests {
     UserDefaults.standard.set(seconds, forKey: Talk.delayKey)
     defer { UserDefaults.standard.set(saved, forKey: Talk.delayKey) }
     try await body()
-  }
-}
-
-@MainActor
-private final class TalkDriverStub: VoiceInputDriver {
-  var finishes = 0
-  var cancels = 0
-  var receive: (@MainActor @Sendable (VoiceRecognitionEvent) -> Void)?
-
-  func supportsOnDevice(locale _: Locale) -> Bool {
-    true
-  }
-
-  func speechPermission() async -> Bool {
-    true
-  }
-
-  func microphonePermission() async -> Bool {
-    true
-  }
-
-  func start(locale _: Locale, receive: @escaping @MainActor @Sendable (VoiceRecognitionEvent) -> Void) throws {
-    self.receive = receive
-  }
-
-  func finish() {
-    finishes += 1
-  }
-
-  func cancel() {
-    cancels += 1
   }
 }
