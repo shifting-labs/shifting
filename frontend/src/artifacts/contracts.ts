@@ -41,13 +41,16 @@ export type ArtifactViewDto = { artifact: ArtifactDto; offers: ArtifactOfferDto[
 /** One version of a brief: its saved page, and what that page concluded against the user's rules; null when it was written with none. */
 export type BriefPageDto = ArtifactPageDto & { verdict: 'GOOD' | 'NOT_GOOD' | null };
 
+/** What a brief is of: an agent task's work, a pull request, or both once the task has opened one. */
+export type BriefSubject = { taskId?: string; pull?: { repo: string; number: number } };
+
 /**
- * A pull request's brief: every version written, oldest first. `artifactId` is null until the first page is written, `writingSince`
+ * A brief: every version written, oldest first. `artifactId` is null until the first page is written, `writingSince`
  * is when the page being written now was asked for, and `failure` says why the last write left none.
  */
-export type PullBriefDto = { artifactId: string | null; writingSince: string | null; failure: string | null; pages: BriefPageDto[] };
+export type BriefDto = { artifactId: string | null; writingSince: string | null; failure: string | null; pages: BriefPageDto[] };
 
-/** The user's rules for what makes a pull request not good, one a line: for every repository, and for this one alone. */
+/** The user's rules for what makes work not good, one a line: for every repository, and for this one alone. */
 export type BriefRulesDto = { everywhere: string; repository: string };
 
 /** Which page version to show. */
@@ -81,9 +84,10 @@ export type ArtifactBridge = {
   /** Opens or closes the index inside the page shown. */
   toggleArtifactIndex: () => Promise<void>;
   onArtifactReader: (listener: (state: ArtifactReaderState) => void) => () => void;
-  getPullBrief: (workspaceId: string, repo: string, number: number) => Promise<PullBriefDto>;
+  /** A subject that names both finds the pull request's brief, else the one its task wrote before the pull request existed. */
+  getBrief: (workspaceId: string, subject: BriefSubject) => Promise<BriefDto>;
   /** Starts writing the brief and answers at once; read again for the page. */
-  writePullBrief: (workspaceId: string, repo: string, number: number) => Promise<PullBriefDto>;
+  writeBrief: (workspaceId: string, subject: BriefSubject) => Promise<BriefDto>;
   getBriefRules: (workspaceId: string) => Promise<BriefRulesDto>;
   saveBriefRules: (workspaceId: string, rules: BriefRulesDto) => Promise<BriefRulesDto>;
 };
@@ -139,7 +143,7 @@ function parseSavedPage(entry: unknown): ArtifactPageDto {
     commit: text(page.commit, 'page commit'), writtenAt: text(page.writtenAt, 'page time'), turnId: optionalText(page.turnId, 'page turn') };
 }
 
-export function parsePullBrief(value: unknown): PullBriefDto {
+export function parseBrief(value: unknown): BriefDto {
   const brief = object(value, 'brief');
   return { artifactId: optionalText(brief.artifactId, 'brief artifact'), writingSince: optionalText(brief.writingSince, 'brief writing time'),
     failure: optionalText(brief.failure, 'brief failure'), pages: list(brief.versions, 'brief versions').map(entry => {

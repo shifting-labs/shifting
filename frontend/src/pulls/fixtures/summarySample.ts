@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import type { BriefRulesDto, PullBriefDto } from '../../artifacts/contracts';
+import type { BriefDto, BriefRulesDto } from '../../artifacts/contracts';
 import type { AgentReviewDto, ReviewDraftItemDto, ReviewFindingDto, ReviewMessageDto, ReviewRunDto } from '../agent-review/contracts';
 import { reviewDraftFixture, reviewFixture } from '../agent-review/fixtures/review';
 
@@ -25,8 +25,8 @@ export const SAMPLE_RULES: BriefRulesDto = {
   repository: 'Uploads never report success before the checksum matches.\nA change to the public upload API comes with a docs change.',
 };
 
-export const NO_BRIEF: PullBriefDto = { artifactId: null, writingSince: null, failure: null, pages: [] };
-export const SAMPLE_BRIEF: PullBriefDto = { artifactId: 'artifact-1', writingSince: null, failure: null, pages: [
+export const NO_BRIEF: BriefDto = { artifactId: null, writingSince: null, failure: null, pages: [] };
+export const SAMPLE_BRIEF: BriefDto = { artifactId: 'artifact-1', writingSince: null, failure: null, pages: [
   { id: 'v1', key: 'p1', version: 1, title: 'Uploads retry failed chunks', commit: '9f8e7d60a1b2c3d4e5f60718293a4b5c6d7e8f92', writtenAt: '2026-11-29T10:00:00Z', turnId: null,
     verdict: 'GOOD' },
   { id: 'v2', key: 'p1', version: 2, title: 'Uploads retry failed chunks up to three times, and resume interrupted multipart sessions', commit: BRIEF_HEAD,
@@ -135,7 +135,7 @@ export const SUMMARY_STATES: SummaryState[] = ['start', 'writing', 'brief', 'mai
   'askQueued', 'askAnswered'];
 
 /** What the Summary reads in one state: the review, the brief, the rules, and whether the repository is watched. */
-export function summarySample(state: SummaryState): { review: AgentReviewDto | null; brief: PullBriefDto; rules: BriefRulesDto; watched: boolean } {
+export function summarySample(state: SummaryState): { review: AgentReviewDto | null; brief: BriefDto; rules: BriefRulesDto; watched: boolean } {
   const base = reviewFixture({ repo: 'owner/repo', number: 482, messages: [], observedHeadSha: SAMPLE_HEAD, latestCompletedRunId: 'run-1',
     task: { ...reviewFixture().task, laneId: 'claude', laneLabel: 'Claude' } });
   const accepted = run(1, SAMPLE_HEAD);
@@ -169,14 +169,14 @@ export function summarySample(state: SummaryState): { review: AgentReviewDto | n
   const withThread: AgentReviewDto = { ...full, messages: [question('q2', 'finding-1', 'USER', 'Does this also happen when the server returns 503 before reading anything?'),
     question('a2', 'finding-1', 'AGENT', 'No. A 503 before the body is read leaves the stream untouched, so the retry is correct there. It only breaks when the failure comes after bytes were sent; see '
       + '`HttpTransport.java:212`, where the timeout fires mid-write.')] };
-  const briefs: Partial<Record<SummaryState, PullBriefDto>> = {
+  const briefs: Partial<Record<SummaryState, BriefDto>> = {
     start: NO_BRIEF, unwatched: NO_BRIEF, none: NO_BRIEF, writing: { ...NO_BRIEF, writingSince: new Date(Date.now() - 42_000).toISOString() },
     norules: { ...SAMPLE_BRIEF, pages: SAMPLE_BRIEF.pages.map(page => ({ ...page, verdict: null })) },
     behind: SAMPLE_BRIEF,
     briefFail: { ...SAMPLE_BRIEF, failure: 'the agent stopped after 2 min without a page.' },
     reviewFail: { ...NO_BRIEF, failure: 'The agent stopped after 2 min without writing a page.' },
   };
-  const current: PullBriefDto = { ...SAMPLE_BRIEF, pages: SAMPLE_BRIEF.pages.map(page => page.id === 'v2' ? { ...page, commit: SAMPLE_HEAD } : page) };
+  const current: BriefDto = { ...SAMPLE_BRIEF, pages: SAMPLE_BRIEF.pages.map(page => page.id === 'v2' ? { ...page, commit: SAMPLE_HEAD } : page) };
   return {
     review: state in reviews ? reviews[state] ?? null : withThread,
     brief: briefs[state] ?? current,

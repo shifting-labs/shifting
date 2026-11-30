@@ -14,7 +14,7 @@
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import { NO_AGENT_CAPABILITIES } from '../../agents/capabilities';
-import type { BriefRulesDto, PullBriefDto } from '../../artifacts/contracts';
+import type { BriefDto, BriefRulesDto, BriefSubject } from '../../artifacts/contracts';
 import { assert, button, changeInput, element, runScenarios, settle, until } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import type { AgentPendingApprovalDto, Bridge, ModelSettingsDto } from '../../types';
@@ -43,21 +43,21 @@ const APPROVAL: AgentPendingApprovalDto = {
   approvalKind: 'question', scope: [], sandboxed: true, availableDecisions: ['ALLOW', 'DENY'], actionable: true,
 };
 
-type Mounted = { stored: PullBriefDto; rules: BriefRulesDto; writes: number; saved: BriefRulesDto[]; shown: Parameters<Bridge['showArtifact']>[]; asked: string[]; index: number;
-  read: (section: string, index: boolean) => void; close: () => void };
+type Mounted = { stored: BriefDto; rules: BriefRulesDto; writes: number; subjects: BriefSubject[]; saved: BriefRulesDto[]; shown: Parameters<Bridge['showArtifact']>[];
+  asked: string[]; index: number; read: (section: string, index: boolean) => void; close: () => void };
 
 /** Draws one state of a pull request's Summary over a bridge that answers from the sample; `close` puts the real bridge back. */
 export function preview(host: HTMLElement, state: SummaryState, render: (node: React.JSX.Element) => void): Mounted {
   const sample = summarySample(state);
   const previous = window.bridge;
   let reading: ((value: { section: string; index: boolean }) => void) | null = null;
-  const mounted: Mounted = { stored: sample.brief, rules: sample.rules, writes: 0, saved: [], shown: [], asked: [], index: 0,
+  const mounted: Mounted = { stored: sample.brief, rules: sample.rules, writes: 0, subjects: [], saved: [], shown: [], asked: [], index: 0,
     read: (section, index) => reading?.({ section, index }),
     close: () => Object.defineProperty(window, 'bridge', { configurable: true, value: previous }) };
   let review = sample.review;
   const bridge = {
-    getPullBrief: async () => mounted.stored,
-    writePullBrief: async () => { mounted.writes += 1; mounted.stored = { ...mounted.stored, writingSince: new Date(Date.now() - 42_000).toISOString(), failure: null }; return mounted.stored; },
+    getBrief: async (_workspaceId, subject) => { mounted.subjects.push(subject); return mounted.stored; },
+    writeBrief: async () => { mounted.writes += 1; mounted.stored = { ...mounted.stored, writingSince: new Date(Date.now() - 42_000).toISOString(), failure: null }; return mounted.stored; },
     getBriefRules: async () => mounted.rules,
     saveBriefRules: async (_workspaceId, next) => { mounted.saved.push(next); mounted.rules = next; return next; },
     showArtifact: async (...args) => { mounted.shown.push(args); },
@@ -77,7 +77,7 @@ export function preview(host: HTMLElement, state: SummaryState, render: (node: R
     readAgentReviewApprovals: async () => state === 'waiting' ? [APPROVAL] : [],
     readAgentReviewHistory: async () => ({ events: [], firstSequence: null, lastSequence: null, beforeCursor: null, afterCursor: null, latestSequence: 0 }),
     readAgentReviewEvents: async () => [],
-  } satisfies Pick<Bridge, 'getPullBrief' | 'writePullBrief' | 'getBriefRules' | 'saveBriefRules' | 'showArtifact' | 'toggleArtifactIndex' | 'onArtifactReader' | 'onArtifactReading'
+  } satisfies Pick<Bridge, 'getBrief' | 'writeBrief' | 'getBriefRules' | 'saveBriefRules' | 'showArtifact' | 'toggleArtifactIndex' | 'onArtifactReader' | 'onArtifactReading'
     | 'getModelSettings' | 'refreshModelSettings' | 'fetchPrDiffCommits' | 'subscribeAgentReview' | 'getAgentReview' | 'askAgentReview' | 'readAgentReviewApprovals'
     | 'readAgentReviewHistory' | 'readAgentReviewEvents'>;
   Object.defineProperty(window, 'bridge', { configurable: true, value: bridge });
@@ -128,6 +128,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         assert(host.querySelector('.sm-center .sm-rows')?.querySelectorAll('.sm-row').length === 2 && host.querySelector('.sm-brief') === null, 'The two starts share one block and no pane is open');
         const written = () => page.writes;
         assert(written() === 0 && page.shown.every(([target]) => target === null), 'Nothing is written or shown unasked');
+        assert(page.subjects.length > 0 && page.subjects.every(subject => subject.pull?.repo === 'owner/repo' && subject.pull.number === 482 && subject.taskId === undefined),
+          'The brief is asked for by its pull request');
         button('Write brief', host).click(); await settle();
         assert(written() === 1, 'The click asks for this pull request’s brief');
         await until(() => host.querySelector('.sm-brief .sm-writing') !== null && host.querySelector('.sm-review .sm-row.is-start') !== null, 'Open the pane at once, with the review start beside it');

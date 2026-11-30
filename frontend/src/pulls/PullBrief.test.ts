@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { parseBriefRules, parsePullBrief } from '../artifacts/contracts';
+import { parseBriefRules, parseBrief } from '../artifacts/contracts';
 import { ruleCount } from './PullBrief';
 
 describe('a pull request brief', () => {
@@ -23,15 +23,15 @@ describe('a pull request brief', () => {
   });
 
   it('reads a brief before and after its first page', () => {
-    expect(parsePullBrief({ artifactId: null, writingSince: '2026-11-29T10:00:00Z', failure: null, versions: [] }))
+    expect(parseBrief({ artifactId: null, writingSince: '2026-11-29T10:00:00Z', failure: null, versions: [] }))
       .toEqual({ artifactId: null, writingSince: '2026-11-29T10:00:00Z', failure: null, pages: [] });
     const page = { id: 'v1', artifactId: 'a1', key: 'p1', version: 1, title: 'Uploads retry', commit: 'abc1234', writtenAt: '2026-11-29T10:00:00Z', turnId: null };
-    expect(parsePullBrief({ artifactId: 'a1', writingSince: null, failure: 'Stopped', versions: [{ page, verdict: 'NOT_GOOD' }, { page: { ...page, id: 'v2', version: 2 }, verdict: null }] })).toEqual({
+    expect(parseBrief({ artifactId: 'a1', writingSince: null, failure: 'Stopped', versions: [{ page, verdict: 'NOT_GOOD' }, { page: { ...page, id: 'v2', version: 2 }, verdict: null }] })).toEqual({
       artifactId: 'a1', writingSince: null, failure: 'Stopped',
       pages: [{ id: 'v1', key: 'p1', version: 1, title: 'Uploads retry', commit: 'abc1234', writtenAt: '2026-11-29T10:00:00Z', turnId: null, verdict: 'NOT_GOOD' },
         { id: 'v2', key: 'p1', version: 2, title: 'Uploads retry', commit: 'abc1234', writtenAt: '2026-11-29T10:00:00Z', turnId: null, verdict: null }],
     });
-    expect(() => parsePullBrief({ artifactId: 'a1', writingSince: null, failure: null, versions: [{ page, verdict: 'MAYBE' }] })).toThrow('Malformed brief verdict');
+    expect(() => parseBrief({ artifactId: 'a1', writingSince: null, failure: null, versions: [{ page, verdict: 'MAYBE' }] })).toThrow('Malformed brief verdict');
     expect(parseBriefRules({ everywhere: 'No copied code', repository: '' })).toEqual({ everywhere: 'No copied code', repository: '' });
   });
 });

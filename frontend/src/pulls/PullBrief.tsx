@@ -16,9 +16,9 @@ import {
   Check, ChevronDown, CircleAlert, CircleCheck, CircleX, FileText, GitCommitHorizontal, List, ListChecks, Maximize2, MessageSquare, Minimize2, PanelBottom, PanelRight, Plus,
   RefreshCw, Trash2, X,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArtifactFrame, openArtifact } from '../artifacts/ArtifactsPage';
-import type { ArtifactReaderState, BriefRulesDto, PullBriefDto } from '../artifacts/contracts';
+import type { ArtifactReaderState, BriefDto, BriefRulesDto, BriefSubject } from '../artifacts/contracts';
 import { errorMessage } from '../errorMessage';
 import { useNow } from '../useNow';
 import { useResizablePane } from '../useResizablePane';
@@ -43,20 +43,25 @@ export function ruleCount(rules: BriefRulesDto | null): number {
 }
 
 /**
- * A pull request's Summary area: its review, and beside it the brief that explains the change. Only a click writes a brief;
- * until then the review has the area and carries the offer. `children` draws the review and is told how the brief sits beside it.
+ * The Summary area of a pull request or of an agent task's work: its review, and beside it the brief that explains the change. Only a
+ * click writes a brief; until then the review has the area and carries the offer. `children` draws the review and is told how the
+ * brief sits beside it.
  */
-export default function PullBrief({ workspaceId, repo, number, headSha, active, children }: {
+export default function PullBrief({ workspaceId, repo, number, taskId, headSha, active, children }: {
   /** The watched repository's workspace, where the brief is kept; without one there is no brief. */
   workspaceId: string | undefined;
   repo: string;
-  number: number;
+  /** The pull request, once the work has one. */
+  number?: number;
+  /** The agent task that did the work, when one did; its brief stays the work's brief after it opens a pull request. */
+  taskId?: string;
+  /** The head of the pull request, else of the task's working copy. */
   headSha: string | null;
-  /** Whether the Summary is showing; a hidden one neither reads nor polls. */
+  /** Whether the Summary is showing and its subject is settled; otherwise it neither reads, polls nor writes. */
   active: boolean;
   children: (brief: SummaryBrief | undefined) => ReactNode;
 }) {
-  const [brief, setBrief] = useState<PullBriefDto | null>(null);
+  const [brief, setBrief] = useState<BriefDto | null>(null);
   const [rules, setRules] = useState<BriefRulesDto | null>(null);
   const [editing, setEditing] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -72,15 +77,16 @@ export default function PullBrief({ workspaceId, repo, number, headSha, active, 
     live.current = true;
     return () => { live.current = false; };
   }, []);
+  const subject = useMemo<BriefSubject>(() => ({ taskId, pull: number === undefined ? undefined : { repo, number } }), [taskId, repo, number]);
   // A read that fails stays quiet: the brief shows as it was, and the next read or a click says more.
   const read = useCallback(async () => {
     if (workspaceId === undefined) return;
     try {
-      const value = await window.bridge.getPullBrief(workspaceId, repo, number);
+      const value = await window.bridge.getBrief(workspaceId, subject);
       if (live.current) setBrief(value);
     }
     catch { /* shown as it was */ }
-  }, [workspaceId, repo, number]);
+  }, [workspaceId, subject]);
   useEffect(() => {
     if (!active || workspaceId === undefined) return;
     void read();
@@ -120,12 +126,12 @@ export default function PullBrief({ workspaceId, repo, number, headSha, active, 
     () => Math.max(BRIEF_WIDTH.minimum, Math.min(BRIEF_WIDTH.maximum, (area.current?.clientWidth ?? STACK_BELOW) - REVIEW_MINIMUM - 1)), 'start');
 
   const write = () => {
-    if (writing || workspaceId === undefined) return;
+    if (writing || workspaceId === undefined || !active) return;
     clicked.current = Date.now();
     setStarting(true);
     setError(null);
     setDismissed(null);
-    window.bridge.writePullBrief(workspaceId, repo, number).then(value => { if (live.current) setBrief(value); }, failure => { if (live.current) setError(errorMessage(failure)); })
+    window.bridge.writeBrief(workspaceId, subject).then(value => { if (live.current) setBrief(value); }, failure => { if (live.current) setError(errorMessage(failure)); })
       .finally(() => { if (live.current) setStarting(false); });
   };
   const pages = brief?.pages ?? [];
@@ -135,6 +141,9 @@ export default function PullBrief({ workspaceId, repo, number, headSha, active, 
   const count = ruleCount(rules);
   const scope = rules === null ? '' : `${rulesOf(rules.everywhere).length} for every repository, ${rulesOf(rules.repository).length} for ${repo}`;
   const behind = newest !== null && headSha !== null && newest.commit !== headSha;
+  // The work is a pull request once it has one; until then it is the task's.
+  const noun = number === undefined ? 'task' : 'pull request';
+  const work = number === undefined ? 'a task’s work' : 'a pull request';
   // The pane opens with the first click and stays: a page, a page being written, the reason one was not, or the rules being edited.
   const exists = workspaceId !== undefined && (newest !== null || writing || failure !== null || editing);
   const kind = editing ? 'rules' : page !== null ? 'page' : writing ? 'writing' : 'failed';
@@ -144,14 +153,14 @@ export default function PullBrief({ workspaceId, repo, number, headSha, active, 
   const rulesButton = count > 0
     ? <button type="button" className="sm-ibc" disabled={rules === null} title={`Your rules: ${scope}`} onClick={() => setEditing(true)}>
       <ListChecks size={14} strokeWidth={1.5} aria-hidden="true" />{count}</button>
-    : <button type="button" className="sm-tl" disabled={rules === null} title="Write what makes a pull request not good for you. Then the brief gives a verdict."
+    : <button type="button" className="sm-tl" disabled={rules === null} title={`Write what makes ${work} not good for you. Then the brief gives a verdict.`}
       onClick={() => setEditing(true)}><Plus size={12} strokeWidth={1.5} aria-hidden="true" />Rules</button>;
   const row = (start: boolean) => exists || workspaceId === undefined ? null : start ? <div className="sm-row" key="brief">
     <Tile tone="neutral" size="lg"><FileText size={15} strokeWidth={1.5} aria-hidden="true" /></Tile>
     <div className="sm-start__txt">
       <div className="sm-start__name"><span>Brief</span><span className="sm-muted sm-small">{WHAT}</span></div>
       <div className="sm-start__ctl">
-        <button type="button" className="sm-pick" disabled={rules === null} title={count === 0 ? 'Write what makes a pull request not good for you' : `${count} rules: ${scope}`}
+        <button type="button" className="sm-pick" disabled={rules === null} title={count === 0 ? `Write what makes ${work} not good for you` : `${count} rules: ${scope}`}
           onClick={() => setEditing(true)}>
           <ListChecks size={13} strokeWidth={1.5} aria-hidden="true" />{count === 0 ? 'Add rules' : `${count} ${count === 1 ? 'rule' : 'rules'}`}</button>
         <span className="sm-dim sm-small">· 1–2 min</span>
@@ -196,10 +205,10 @@ export default function PullBrief({ workspaceId, repo, number, headSha, active, 
             </button>
             {writing ? <span className="sm-ib" role="status" aria-label={`Writing version ${next}`} title={`Writing v${next} · ${elapsed}`}><span className="agr-spinner" aria-hidden="true" /></span>
               : behind && headSha !== null && newest !== null ? <>
-                <span className="sm-behind" title={`Written from ${shortSha(newest.commit)}. The pull request is now at ${shortSha(headSha)}.`}>
+                <span className="sm-behind" title={`Written from ${shortSha(newest.commit)}. The ${noun} is now at ${shortSha(headSha)}.`}>
                   <GitCommitHorizontal size={12} strokeWidth={1.5} aria-hidden="true" />Behind</span>
                 <button type="button" className="sm-btn" title={`Write v${next} from ${shortSha(headSha)}`} onClick={write}>Update</button>
-              </> : <button type="button" className="sm-ib" aria-label="Update" title={`Update · write v${next} from the pull request as it is`} onClick={write}>
+              </> : <button type="button" className="sm-ib" aria-label="Update" title={`Update · write v${next} from the ${noun} as it is`} onClick={write}>
                 <RefreshCw size={14} strokeWidth={1.5} aria-hidden="true" /></button>}
             {rulesButton}
           </>}
@@ -218,7 +227,7 @@ export default function PullBrief({ workspaceId, repo, number, headSha, active, 
         </>}
         {kind === 'rules' && <>
           <Tile tone="neutral"><ListChecks size={12} strokeWidth={1.5} aria-hidden="true" /></Tile><span>Rules</span>
-          <span className="sm-dim sm-small sm-ell">a pull request that breaks one is Not good</span><span className="sm-gap" />
+          <span className="sm-dim sm-small sm-ell">{work} that breaks one is Not good</span><span className="sm-gap" />
           <button type="button" className="sm-ib" aria-label="Close rules" onClick={() => setEditing(false)}><X size={14} strokeWidth={1.5} aria-hidden="true" /></button>
         </>}
         {kind !== 'rules' && <button type="button" className="sm-ib" aria-label={shown ? 'Collapse the brief' : 'Show the brief'} title={shown ? 'Collapse the brief' : 'Show the brief'}

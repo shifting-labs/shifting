@@ -29,7 +29,7 @@ import { IdeViews } from './ideViews';
 import { avatarCacheHeaders } from './githubAvatars';
 import { AppUpdater } from './updates/AppUpdater';
 import { ArtifactView } from './artifactView';
-import { parseArtifactPage, parseArtifactRows, parseArtifactView, parseBriefRules, parsePullBrief, type BriefRulesDto } from './artifacts/contracts';
+import { parseArtifactPage, parseArtifactRows, parseArtifactView, parseBrief, parseBriefRules, type BriefRulesDto, type BriefSubject } from './artifacts/contracts';
 import { repositoryAvatar } from './repositoryAvatars';
 import { ARTIFACT_NOTICE } from './notices/contracts';
 import { NoticeHost } from './notices/host';
@@ -2241,11 +2241,18 @@ function registerIpc(): void {
     backendJson(artifactUrl(workspaceId, artifactId, '/stop'), { method: 'POST' }).then((): void => undefined));
   ipcMain.handle('artifacts:story', (_event, workspaceId: string, artifactId: string, keep: boolean) =>
     backendJson(artifactUrl(workspaceId, artifactId, '/story'), jsonInit('PUT', { keep: keep === true })).then(parseArtifactView));
-  ipcMain.handle('briefs:get', (_event, workspaceId: string, repo: string, number: number) =>
-    backendJson(artifactsUrl(workspaceId, `/briefs?${new URLSearchParams({ repo, number: String(number) })}`)).then(parsePullBrief));
+  const briefSubject = (subject: BriefSubject) => ({
+    task: subject.taskId === undefined ? null : String(subject.taskId),
+    repo: subject.pull === undefined ? null : String(subject.pull.repo),
+    number: subject.pull === undefined ? null : Number(subject.pull.number),
+  });
+  ipcMain.handle('briefs:get', (_event, workspaceId: string, subject: BriefSubject) => {
+    const named = Object.entries(briefSubject(subject)).flatMap(([key, value]) => value === null ? [] : [[key, String(value)]]);
+    return backendJson(artifactsUrl(workspaceId, `/briefs?${new URLSearchParams(named)}`)).then(parseBrief);
+  });
   // Writing answers at once; the page arrives on a later read.
-  ipcMain.handle('briefs:write', (_event, workspaceId: string, repo: string, number: number) =>
-    backendJson(artifactsUrl(workspaceId, '/briefs'), jsonInit('POST', { repo, number })).then(parsePullBrief));
+  ipcMain.handle('briefs:write', (_event, workspaceId: string, subject: BriefSubject) =>
+    backendJson(artifactsUrl(workspaceId, '/briefs'), jsonInit('POST', briefSubject(subject))).then(parseBrief));
   ipcMain.handle('briefs:rules', (_event, workspaceId: string) => backendJson(artifactsUrl(workspaceId, '/briefs/rules')).then(parseBriefRules));
   ipcMain.handle('briefs:save-rules', (_event, workspaceId: string, rules: BriefRulesDto) =>
     backendJson(artifactsUrl(workspaceId, '/briefs/rules'), jsonInit('PUT', { everywhere: String(rules.everywhere), repository: String(rules.repository) })).then(parseBriefRules));
