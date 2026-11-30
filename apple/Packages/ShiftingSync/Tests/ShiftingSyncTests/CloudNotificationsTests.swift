@@ -80,18 +80,49 @@ import Testing
 @Test func pushHintsRequireTheExpectedContainerPrivateZoneAndClientSubscription() {
   let container = CloudKitConnection.containerIdentifier
   let subscription = CloudChangeClient.phone.subscriptionID
-  #expect(CloudKitConnection.matchesChangeNotification(container: container, subscription: subscription,
-                                                       zone: ProbeRecords.zoneID, database: .private, client: .phone))
-  #expect(!CloudKitConnection.matchesChangeNotification(container: "iCloud.com.example.other", subscription: subscription,
-                                                        zone: ProbeRecords.zoneID, database: .private, client: .phone))
-  #expect(!CloudKitConnection.matchesChangeNotification(container: container, subscription: subscription,
-                                                        zone: ProbeRecords.zoneID, database: .public, client: .phone))
-  #expect(!CloudKitConnection.matchesChangeNotification(container: container, subscription: subscription,
-                                                        zone: CKRecordZone.ID(zoneName: "OtherZone"), database: .private, client: .phone))
-  #expect(!CloudKitConnection.matchesChangeNotification(container: container, subscription: subscription,
-                                                        zone: ProbeRecords.zoneID, database: .private, client: .mac))
+  #expect(CloudKitConnection.changeRefusal(container: container, subscription: subscription,
+                                           zone: ProbeRecords.zoneID, database: .private, client: .phone) == nil)
+  #expect(CloudKitConnection.changeRefusal(container: "iCloud.com.example.other", subscription: subscription,
+                                           zone: ProbeRecords.zoneID, database: .private, client: .phone) == "container")
+  #expect(CloudKitConnection.changeRefusal(container: container, subscription: subscription,
+                                           zone: ProbeRecords.zoneID, database: .public, client: .phone) == "database")
+  #expect(CloudKitConnection.changeRefusal(container: container, subscription: subscription,
+                                           zone: CKRecordZone.ID(zoneName: "OtherZone"), database: .private, client: .phone) == "zone")
+  #expect(CloudKitConnection.changeRefusal(container: container, subscription: subscription,
+                                           zone: ProbeRecords.zoneID, database: .private, client: .mac) == "subscription: phone")
   #expect(!CloudKitConnection.acceptsChangeNotification([:], client: .phone))
   #expect(!CloudKitConnection.acceptsChangeNotification(["aps": ["content-available": 1]], client: .phone))
+}
+
+/// The push CloudKit sends for a zone subscription (`fet`) or a query subscription (`qry`), with `dbs` 1 for the private database.
+private func push(_ kind: String = "fet", container: String = CloudKitConnection.containerIdentifier, subscription: String?,
+                  zone: String = ProbeRecords.zoneID.zoneName, database: Int = 1) -> [AnyHashable: Any]
+{
+  var change: [String: Any] = ["dbs": database, "zid": zone, "zoid": CKCurrentUserDefaultName]
+  change["sid"] = subscription
+  if kind == "qry" {
+    change["fo"] = 1
+    change["rid"] = "private-record"
+  }
+  return ["aps": ["content-available": 1], "ck": ["ce": 2, "cid": container, "nid": UUID().uuidString, kind: change]]
+}
+
+/// The helper logs this, so it names only our own subscriptions and repeats nothing the push carries.
+@Test func aRefusedPushNamesEveryCheckItFailedInFixedWords() {
+  func refusal(_ userInfo: [AnyHashable: Any]) -> String? {
+    CloudKitConnection.changeNotificationRefusal(userInfo, client: .mac)
+  }
+  #expect(refusal(push(subscription: CloudChangeClient.mac.subscriptionID)) == nil)
+  #expect(CloudKitConnection.acceptsChangeNotification(push(subscription: CloudChangeClient.mac.subscriptionID), client: .mac))
+  #expect(refusal(push(subscription: CloudChangeClient.phone.subscriptionID)) == "subscription: phone")
+  #expect(!CloudKitConnection.acceptsChangeNotification(push(subscription: CloudChangeClient.phone.subscriptionID), client: .mac))
+  #expect(refusal(push(subscription: CloudChangeClient.phoneAlerts.subscriptionID)) == "subscription: phoneAlerts")
+  #expect(refusal(push("qry", subscription: CloudChangeClient.phoneAlerts.subscriptionID)) == "type: query")
+  #expect(refusal(push(subscription: nil)) == "subscription: none")
+  #expect(refusal(push(subscription: CloudChangeClient.mac.subscriptionID, database: 2)) == "database")
+  #expect(refusal(push(container: "iCloud.com.example.private", subscription: "private-subscription", zone: "private-zone"))
+    == "container, subscription: other, zone")
+  #expect(refusal([:]) == "not from iCloud")
 }
 
 @Test func subscriptionMarkersSurviveRestartAndResetOnlyTheRecreatedAccountZone() throws {

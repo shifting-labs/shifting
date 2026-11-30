@@ -115,19 +115,40 @@ public extension CloudKitConnection {
   }
 
   nonisolated static func acceptsChangeNotification(_ userInfo: [AnyHashable: Any], client: CloudChangeClient) -> Bool {
-    guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo) as? CKRecordZoneNotification else { return false }
-    return matchesChangeNotification(container: notification.containerIdentifier, subscription: notification.subscriptionID,
-                                     zone: notification.recordZoneID, database: notification.databaseScope, client: client)
+    changeNotificationRefusal(userInfo, client: client) == nil
+  }
+
+  /// Nil when the push is a change for `client`; otherwise every check it failed, for the log, in fixed words and never a value it carries.
+  nonisolated static func changeNotificationRefusal(_ userInfo: [AnyHashable: Any], client: CloudChangeClient) -> String? {
+    guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo) else { return "not from iCloud" }
+    guard let change = notification as? CKRecordZoneNotification else {
+      return "type: \(notification is CKQueryNotification ? "query" : "other")"
+    }
+    return changeRefusal(container: change.containerIdentifier, subscription: change.subscriptionID,
+                         zone: change.recordZoneID, database: change.databaseScope, client: client)
   }
 }
 
 extension CloudKitConnection {
-  nonisolated static func matchesChangeNotification(container: String?, subscription: String?, zone: CKRecordZone.ID?,
-                                                    database: CKDatabase.Scope, client: CloudChangeClient) -> Bool
+  nonisolated static func changeRefusal(container: String?, subscription: String?, zone: CKRecordZone.ID?,
+                                        database: CKDatabase.Scope, client: CloudChangeClient) -> String?
   {
     // Private-zone ownership is rechecked through the current account before fetching any data.
-    container == containerIdentifier && subscription == client.subscriptionID
-      && database == .private && zone?.zoneName == ProbeRecords.zoneID.zoneName
+    var failed: [String] = []
+    if container != containerIdentifier {
+      failed.append("container")
+    }
+    if subscription != client.subscriptionID {
+      let known = CloudChangeClient.allCases.first { $0.subscriptionID == subscription }?.rawValue
+      failed.append("subscription: \(known ?? (subscription == nil ? "none" : "other"))")
+    }
+    if database != .private {
+      failed.append("database")
+    }
+    if zone?.zoneName != ProbeRecords.zoneID.zoneName {
+      failed.append("zone")
+    }
+    return failed.isEmpty ? nil : failed.joined(separator: ", ")
   }
 }
 

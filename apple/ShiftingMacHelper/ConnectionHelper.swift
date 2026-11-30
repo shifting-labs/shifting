@@ -134,11 +134,11 @@ private final class HelperApplication: NSObject, NSApplicationDelegate {
   }
 
   func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
-    let accepted = CloudKitConnection.acceptsChangeNotification(userInfo, client: .mac)
-    // Times only: how often pushes reach this Mac, against its 20-second check.
+    let refusal = CloudKitConnection.changeNotificationRefusal(userInfo, client: .mac)
+    // How often pushes reach this Mac, against its 20-second check, and the checks a refused one failed, never what it carries.
     Logger(subsystem: "io.github.shifting-labs.shifting.companion", category: "Timing")
-      .notice("Push arrived, \(accepted ? "a change for this Mac" : "not for this Mac", privacy: .public)")
-    guard accepted else { return }
+      .notice("Push arrived, \(refusal.map { "not for this Mac (\($0))" } ?? "a change for this Mac", privacy: .public)")
+    guard refusal == nil else { return }
     Task {
       do { try await output.changeHint() }
       catch { application.terminate(nil) }
