@@ -248,6 +248,91 @@ final class HomeDesignTests: XCTestCase {
     }
   }
 
+  /// A pick in a repository its Mac doesn't watch opens its own page outside the app, from its Open, its key and its chip. The address
+  /// is shown instead of opened, so no real page loads.
+  @MainActor
+  func testAPickOutsideTheWatchedRepositoriesOpensItsOwnPage() {
+    for (index, link) in ["Open", "key", "chip"].enumerated() {
+      let app = launch(["--ui-home", "links", "--ui-frozen", "--ui-links"], dark: index == 1)
+      showPick(app, "Bound the retry queue")
+      let links = app.buttons.matching(NSPredicate(format: "label CONTAINS 'other/repo#77'"))
+      XCTAssertGreaterThanOrEqual(links.count, 2)
+      shot("links-\(index == 1 ? "dark" : "light")-outside")
+      tapAboveBar(link == "Open" ? app.buttons["Open"] : links.element(boundBy: link == "key" ? 0 : 1), in: app)
+      XCTAssertTrue(app.staticTexts["https://github.example.com/other/repo/pull/77"].waitForExistence(timeout: 5), link)
+      XCTAssertFalse(app.buttons["Back"].exists, link)
+      XCTAssertEqual(app.state, .runningForeground)
+      app.terminate()
+    }
+  }
+
+  /// A watched pull request opens in the app each time: from Today's Open, from Decide's key, after the tabs, after another area and
+  /// after a long scroll, while Home is read again every second.
+  @MainActor
+  func testWatchedPullRequestsOpenAgainAndAgain() {
+    let app = launch(["--ui-home", "links", "--ui-refresh", "--ui-links"], dark: false)
+    func openFromToday(_ name: String) {
+      showPick(app, "Retry catalog commits on lock contention")
+      tapAboveBar(app.buttons["Open"], in: app)
+      XCTAssertTrue(element(app, "#612").waitForExistence(timeout: 10), name)
+      XCTAssertTrue(app.buttons["Back"].firstMatch.waitForExistence(timeout: 5), name)
+      if name == "first" {
+        shot("links-light-watched")
+      }
+      app.buttons["Back"].firstMatch.tap()
+      XCTAssertTrue(app.buttons["areas"].waitForExistence(timeout: 5), name)
+    }
+    openFromToday("first")
+    openFromToday("again")
+    // Another one, from a decision's key.
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Decide'")).firstMatch.tap()
+    let other = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Open pull request owner/repo#41'")).firstMatch
+    XCTAssertTrue(other.waitForExistence(timeout: 5))
+    tapAboveBar(other, in: app)
+    XCTAssertTrue(app.buttons["Back"].firstMatch.waitForExistence(timeout: 5))
+    XCTAssertTrue(element(app, "#41").exists)
+    app.buttons["Back"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["areas"].waitForExistence(timeout: 5))
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Finished'")).firstMatch.tap()
+    openFromToday("after the tabs")
+    app.buttons["areas"].tap()
+    app.buttons["tab-work"].tap()
+    XCTAssertTrue(app.buttons["areas"].waitForExistence(timeout: 5))
+    app.buttons["areas"].tap()
+    app.buttons["tab-assistant"].tap()
+    openFromToday("after another area")
+    // With the areas unfolded, the tap folds them and still opens.
+    showPick(app, "Retry catalog commits on lock contention")
+    app.buttons["areas"].tap()
+    XCTAssertTrue(app.buttons["tab-work"].waitForExistence(timeout: 5))
+    shot("links-light-areas")
+    app.buttons["Open"].tap()
+    XCTAssertTrue(app.buttons["Back"].firstMatch.waitForExistence(timeout: 10), "areas unfolded")
+    XCTAssertTrue(element(app, "#612").exists, "areas unfolded")
+    app.buttons["Back"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["areas"].waitForExistence(timeout: 5))
+    for _ in 0 ..< 3 {
+      app.swipeUp()
+    }
+    for _ in 0 ..< 4 {
+      app.swipeDown()
+    }
+    openFromToday("after a long scroll")
+  }
+
+  /// Today, with the pick named at its head: its row moves it there when it isn't.
+  private func showPick(_ app: XCUIApplication, _ title: String) {
+    let today = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Today'")).firstMatch
+    XCTAssertTrue(today.waitForExistence(timeout: 10), title)
+    today.tap()
+    XCTAssertTrue(app.buttons["Open"].waitForExistence(timeout: 5), title)
+    let row = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@ AND label CONTAINS ': '", ": \(title)")).firstMatch
+    if row.exists {
+      row.tap()
+      XCTAssertTrue(row.waitForNonExistence(timeout: 5), title)
+    }
+  }
+
   /// Taps a button once it is clear of the composer floating over the page's end, which would take the tap.
   private func tapAboveBar(_ button: XCUIElement, in app: XCUIApplication, shot name: String? = nil) {
     let bar = app.buttons["areas"]

@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import SwiftUI
+import UIKit
 
 enum Area: String, CaseIterable, Hashable {
   case assistant, work, settings
@@ -92,6 +93,9 @@ final class Shell {
   var pullRequestOrigins: [String: String] = [:]
   /// The Assistant composer's "@" shortcuts panel, which its @ button opens; a pick, the button again or a tap elsewhere closes it.
   var shortcutsOpen = false
+  /// Opens an address outside the app, in its own app or the browser. Not `openURL`, which looks for a pull request's repository by
+  /// name on every Mac: Home only uses this for what its own Mac doesn't watch, and another Mac may read it with another account.
+  @ObservationIgnored var openOutside: @MainActor (URL) -> Void = { UIApplication.shared.open($0) }
   /// A Home card to scroll to and light up, such as `decision:‹id›`; Home clears it once there.
   var jump: String?
   /// A result just dismissed, which stays as "Dismissed · Undo" for five seconds.

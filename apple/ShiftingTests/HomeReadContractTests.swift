@@ -82,6 +82,12 @@ struct HomeReadContractTests {
     #expect(try sent([:]) == HomeFinding.Anchor(path: "plugin/storage/commit.py", side: "RIGHT", line: 212, head: head))
     #expect(try anchor(#""place":"commit.py:212""#) == nil)
     #expect(try anchor(#""anchor":null,"place":null"#) == nil)
+    // A subject's page is optional too, and any text: opening it checks it.
+    for page in ["https://github.com/owner/repo/pull/41", "not a page"] {
+      let sent = try Self.decode(Self.relayHome.replacingOccurrences(of: #""ref":"owner/repo#41""#, with: #""url":"\#(page)","ref":"owner/repo#41""#))
+      #expect(sent.picks.first?.subject.url == page && (sent.picks.first?.subject.page != nil) == page.hasPrefix("https"))
+    }
+    #expect(try Self.decode(Self.relayHome).picks.first?.subject.url == nil)
     for bad: [String: Any] in [["path": ""], ["path": "plugin/\ncommit.py"], ["path": String(repeating: "d/", count: 1100)], ["side": "BOTH"], ["line": 0],
                                ["head": "main"]]
     {

@@ -40,6 +40,8 @@ enum SampleHome {
     case calm
     /// The busy morning with 24 decisions waiting: every sample card, and each again later.
     case crowded
+    /// The busy morning with two picks to open: one in a repository its Mac watches, one in a repository it doesn't.
+    case links
   }
 
   static let studioName = "Studio Mac"
@@ -249,6 +251,18 @@ enum SampleHome {
     return [("p1", p1), ("p3", p3), ("p4", p4), ("p2", p2), ("p5", p5)]
   }
 
+  /// The second's Mac watches no repository with it, so it sends the page the pick, its key and its chip open.
+  private static func linkPicks(now: Date) -> [JSON] {
+    var outside = pull("other/repo#77", "Bound the retry queue", author: "yuki")
+    outside["workspaceID"] = NSNull()
+    outside["url"] = "https://github.example.com/other/repo/pull/77"
+    let open = option("open", "Open", "Opened", opens: true)
+    return [pick("pr:watched", "focus", subject: pull("owner/repo#612", "Retry catalog commits on lock contention", author: "riley"), size: "M", wait: day,
+                 title: "Retry catalog commits on lock contention", why: "your focus this week: storage reliability", primary: open, now: now),
+            pick("pr:outside", "explore", subject: outside, links: [outside], size: "S", wait: day, title: "Bound the retry queue",
+                 why: "yuki asked for a second look", primary: open, now: now)]
+  }
+
   // MARK: Tasks
 
   struct RunningSample: Sendable {
@@ -368,7 +382,7 @@ enum SampleHome {
     var work: [JSON] = []
     var decided: [JSON] = []
     switch board {
-    case .busy, .answered, .swipe, .question, .calm, .crowded:
+    case .busy, .answered, .swipe, .question, .calm, .crowded, .links:
       let shown = switch board {
       case .swipe: ["mn1", "f1", "rv1", "dr1", "fy1"]
       case .question, .answered: ["q1", "mn1", "rv1", "dr1", "fy1"]
@@ -392,7 +406,7 @@ enum SampleHome {
           return again
         }
       }
-      picks = travel ? [] : self.picks(now: now).filter { ["p1", "p3", "p4", "p2"].contains($0.key) }.map(\.pick)
+      picks = travel ? [] : board == .links ? linkPicks(now: now) : self.picks(now: now).filter { ["p1", "p3", "p4", "p2"].contains($0.key) }.map(\.pick)
       rows = travel || [.swipe, .question, .calm].contains(board) ? [] : running.map { row($0, now: now) }
       (done, tomorrow) = travel ? (0, 0) : (1, 1)
       work = travel ? [] : Array(self.work(now: now).prefix(5))

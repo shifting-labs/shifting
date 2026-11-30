@@ -90,27 +90,34 @@ import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
+import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.StoredPrDetail;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
+import io.github.shiftinglabs.shifting.core.hosting.HostingInstance;
 import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
 import io.github.shiftinglabs.shifting.core.hosting.HostingPullRequest;
+import io.github.shiftinglabs.shifting.core.hosting.HostingRepository;
+import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewAnchor;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import io.github.shiftinglabs.shifting.core.review.ReviewMessage;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
 import io.github.shiftinglabs.shifting.core.store.DelegatedPickStore;
+import io.github.shiftinglabs.shifting.core.store.HostingIdentityStore;
 import io.github.shiftinglabs.shifting.core.store.IssueDevelopmentStore;
 import io.github.shiftinglabs.shifting.core.store.JiraIssueTaskStore;
 import io.github.shiftinglabs.shifting.core.store.PrDetailStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
+import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -168,11 +175,13 @@ class TestCompanionHomeReader
     private final PullRequestService pullService = mock(PullRequestService.class);
     private final PullRequestStore pullRequests = mock(PullRequestStore.class);
     private final PrDetailStore details = mock(PrDetailStore.class);
+    private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
+    private final HostingIdentityStore identities = mock(HostingIdentityStore.class);
     private final CredentialService credentials = mock(CredentialService.class);
     private final Settings settings = new Settings();
     private final CompanionHomeReader reader = new CompanionHomeReader(agenda, recaps, log, threads, notices, digests, reviewFixes, approvals, delegated, tasks, turns, running,
-            issueTasks, jiraTasks, reviewStore, workItems, watchdog, taskReader, pullService, pullRequests, details, credentials, settings, MAPPER,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            issueTasks, jiraTasks, reviewStore, workItems, watchdog, taskReader, pullService, pullRequests, details, workspaces, identities, credentials,
+            settings, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
 
     @BeforeEach
@@ -644,6 +653,92 @@ class TestCompanionHomeReader
         when(workspace.id()).thenReturn("workspace");
         when(pullService.findWorkspace(conflicting.id())).thenReturn(Optional.of(workspace));
         assertThat(reader.home().cards()).extracting(Card::id).containsExactly("pick:" + yours.ref());
+    }
+
+    @Test
+    void aPullRequestOutsideTheWatchedRepositoriesSendsItsOwnHostsPage()
+    {
+        host(1, HostingProvider.GITHUB, "https://github.com");
+        host(2, HostingProvider.GITHUB, "https://github.example.com");
+        host(3, HostingProvider.GITLAB, "https://gitlab.example.com/git");
+        host(4, HostingProvider.GITLAB, "http://localhost:8080");
+        row(7, 70, 41, 1, "other/repo");
+        row(8, 80, 41, 2, "other/repo");
+        row(9, 90, 9, 3, "group/team/app");
+        // The same repository and number on two hosts: only its row says which.
+        assertThat(opens(AgendaTarget.pull(7, "other/repo", 41, Optional.empty()))).contains("https://github.com/other/repo/pull/41");
+        assertThat(opens(AgendaTarget.pull(8, "other/repo", 41, Optional.empty()))).contains("https://github.example.com/other/repo/pull/41");
+        assertThat(opens(AgendaTarget.pull(9, "group/team/app", 9, Optional.empty()))).contains("https://gitlab.example.com/git/group/team/app/-/merge_requests/9");
+
+        // Nothing that can't be shown to be that pull request's own https page: another number, a renamed repository, a plain http host, a
+        // path no address can hold, one too long, and a row with nothing stored about where it is.
+        assertThat(opens(AgendaTarget.pull(7, "other/repo", 42, Optional.empty()))).isEmpty();
+        assertThat(opens(AgendaTarget.pull(7, "other/renamed", 41, Optional.empty()))).isEmpty();
+        row(10, 100, 41, 4, "other/repo");
+        row(11, 110, 41, 1, "other/re po");
+        row(12, 120, 41, 1, "other/" + "r".repeat(1100));
+        assertThat(opens(AgendaTarget.pull(10, "other/repo", 41, Optional.empty()))).isEmpty();
+        assertThat(opens(AgendaTarget.pull(11, "other/re po", 41, Optional.empty()))).isEmpty();
+        assertThat(opens(AgendaTarget.pull(12, "other/" + "r".repeat(1100), 41, Optional.empty()))).isEmpty();
+        assertThat(opens(AgendaTarget.pull(13, "other/repo", 41, Optional.empty()))).isEmpty();
+    }
+
+    @Test
+    void onlyAWorkspaceThePhoneListsOpensInItsApp()
+    {
+        workspace("watched", true, "https://github.com", "owner/repo");
+        // Unwatched, its workspace stays here, but not on the phone.
+        workspace("unwatched", false, "https://github.example.com", "owner/repo");
+        host(1, HostingProvider.GITHUB, "https://github.com");
+        row(7, 70, 41, 1, "owner/repo");
+        assertThat(opens(AgendaTarget.pull(7, "owner/repo", 41, Optional.of("watched")))).isEmpty();
+        assertThat(opens(AgendaTarget.pull(7, "owner/repo", 41, Optional.of("unwatched")))).contains("https://github.example.com/owner/repo/pull/41");
+        assertThat(opens(AgendaTarget.pull(7, "owner/other", 41, Optional.of("unwatched")))).isEmpty();
+        assertThat(opens(AgendaTarget.pull(7, "owner/repo", 41, Optional.of("deleted")))).isEmpty();
+        assertThat(opens(AgendaTarget.issue("owner/repo", 61, "watched"))).isEmpty();
+        assertThat(opens(AgendaTarget.issue("owner/repo", 61, "unwatched"))).contains("https://github.example.com/owner/repo/issues/61");
+
+        // A card's link to the issue its task started from follows the same rule.
+        when(issueTasks.findByTaskId(TASK)).thenReturn(Optional.of(new IssueTask(TASK, "unwatched", new HostedIssueSource("github.example.com", 9061, "owner/repo", 61,
+                "https://github.example.com/owner/repo/issues/61", "Manifest reads time out", "", NOW), Optional.empty(), NOW)));
+        when(notices.taskAlerts()).thenReturn(ImmutableList.of(notice("failure:" + TURN, AppNotice.Kind.FAILURE, Optional.empty())));
+        assertThat(reader.home().cards()).flatExtracting(Card::links).filteredOn(link -> link.kind().equals("issue")).extracting(Subject::url)
+                .containsOnly(Optional.of("https://github.example.com/owner/repo/issues/61"));
+    }
+
+    /** The page its pick's subject sends, as the phone reads it. */
+    private Optional<String> opens(AgendaTarget target)
+    {
+        AgendaView.Item pick = item("pr:owner/repo#1", "focus", "open", target, "open", Optional.empty());
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(pick), ImmutableMap.of()));
+        Pick shown = reader.home().picks().getFirst();
+        assertThat(shown.primary()).isEqualTo(new Option("open", "Open", "Opened", Optional.empty(), true, Optional.empty()));
+        JsonNode sent = MAPPER.valueToTree(shown.subject());
+        assertThat(sent.has("url")).isTrue();
+        assertThat(sent.get("workspaceID").isNull()).isEqualTo(target.workspaceId().isEmpty());
+        return Optional.of(sent.get("url")).filter(JsonNode::isTextual).map(JsonNode::asText);
+    }
+
+    private void host(long id, HostingProvider provider, String web)
+    {
+        when(identities.findInstance(id)).thenReturn(Optional.of(new HostingInstance(id, provider, URI.create(web), URI.create(web + "/api"))));
+    }
+
+    private void row(long id, long repositoryId, int number, long instanceId, String path)
+    {
+        when(pullRequests.findHostingIdentity(id)).thenReturn(Optional.of(new HostingPullRequest(id, repositoryId, number)));
+        when(identities.findRepository(repositoryId)).thenReturn(Optional.of(new HostingRepository(repositoryId, instanceId, Long.toString(repositoryId), path,
+                URI.create("https://example.com/repository"), URI.create("https://example.com/repository.git"), Optional.empty(), Optional.empty())));
+    }
+
+    private void workspace(String id, boolean watched, String web, String path)
+    {
+        Workspace workspace = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(workspace.id()).thenReturn(id);
+        when(workspace.server()).thenReturn(new HostingServer(HostingProvider.GITHUB, URI.create(web), URI.create(web + "/api")));
+        when(workspace.monitoredRepository()).thenReturn(RepoRef.of(path.substring(0, path.indexOf('/')), path.substring(path.indexOf('/') + 1)));
+        when(workspaces.findById(id)).thenReturn(Optional.of(workspace));
+        when(workspaces.isWatched(id)).thenReturn(watched);
     }
 
     @Test

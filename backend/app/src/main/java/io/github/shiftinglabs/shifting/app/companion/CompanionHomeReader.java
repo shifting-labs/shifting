@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.primitives.Longs;
 import io.github.shiftinglabs.shifting.agent.core.AgentApproval;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
@@ -98,19 +99,24 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
+import io.github.shiftinglabs.shifting.core.hosting.HostingPullRequest;
+import io.github.shiftinglabs.shifting.core.hosting.HostingUrls;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import io.github.shiftinglabs.shifting.core.review.ReviewMessage;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
 import io.github.shiftinglabs.shifting.core.store.DelegatedPickStore;
+import io.github.shiftinglabs.shifting.core.store.HostingIdentityStore;
 import io.github.shiftinglabs.shifting.core.store.IssueDevelopmentStore;
 import io.github.shiftinglabs.shifting.core.store.JiraIssueTaskStore;
 import io.github.shiftinglabs.shifting.core.store.PrDetailStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
+import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -131,6 +137,7 @@ import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
+import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.complete;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.fits;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.path;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.text;
@@ -174,6 +181,7 @@ public class CompanionHomeReader
     private static final Pattern QUIET = Pattern.compile("^Quiet (\\d+ min)(?: · last: (.+))?$");
     private static final Pattern LONG_RUN = Pattern.compile(" has run (\\d+ min)");
     private static final int USUAL_REVIEWS = 20;
+    private static final int PAGE = 1024;
     private static final Pattern LOGIN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,49}");
     private static final Set<String> REVIEWED = ImmutableSet.of("APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED");
 
@@ -198,6 +206,8 @@ public class CompanionHomeReader
     private final PullRequestService pullService;
     private final PullRequestStore pullRequests;
     private final PrDetailStore details;
+    private final WorkspaceStore workspaces;
+    private final HostingIdentityStore identities;
     private final CredentialService credentials;
     private final AppSettingsStore settings;
     private final ObjectMapper mapper;
@@ -206,8 +216,8 @@ public class CompanionHomeReader
     public CompanionHomeReader(AgendaService agenda, AgendaRecaps recaps, HomeDecisions log, CardThreads threads, AppNoticeService notices, ResultDigestService digests,
             ReviewFixService reviewFixes, AgentApprovalStore approvals, DelegatedPickStore delegated, AgentTaskStore tasks, AgentTurnStore turns, RunningTaskReader running,
             IssueDevelopmentStore issueTasks, JiraIssueTaskStore jiraTasks, AgentReviewStore reviewStore, WorkItemStore workItems, TaskWatchdog watchdog,
-            CompanionTaskReader taskReader, PullRequestService pullService, PullRequestStore pullRequests, PrDetailStore details, CredentialService credentials,
-            AppSettingsStore settings, ObjectMapper mapper, Clock clock)
+            CompanionTaskReader taskReader, PullRequestService pullService, PullRequestStore pullRequests, PrDetailStore details, WorkspaceStore workspaces,
+            HostingIdentityStore identities, CredentialService credentials, AppSettingsStore settings, ObjectMapper mapper, Clock clock)
     {
         this.agenda = requireNonNull(agenda, "agenda is null");
         this.recaps = requireNonNull(recaps, "recaps is null");
@@ -230,6 +240,8 @@ public class CompanionHomeReader
         this.pullService = requireNonNull(pullService, "pullService is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.details = requireNonNull(details, "details is null");
+        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.identities = requireNonNull(identities, "identities is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
@@ -1308,9 +1320,9 @@ public class CompanionHomeReader
     {
         AgendaTarget target = item.target();
         return switch (target.kind()) {
-            case PULL -> pull(target.repo().orElseThrow(), target.number().orElseThrow(), target.workspaceId());
-            case ISSUE -> new Subject("issue", item.status().equals("done") ? "closed" : "open", text(target.repo().orElseThrow() + "#" + target.number().orElseThrow(), 512),
-                    title(item.title()), item.author().map(login -> text(login, 200)), target.workspaceId(), target.number(), Optional.empty(), Optional.empty(), Optional.empty());
+            case PULL -> pull(target.repo().orElseThrow(), target.number().orElseThrow(), target.workspaceId(), target.id().flatMap(CompanionHomeReader::rowId));
+            case ISSUE -> issue(item.status().equals("done") ? "closed" : "open", target.repo().orElseThrow(), target.number().orElseThrow(), title(item.title()),
+                    item.author().map(login -> text(login, 200)), target.workspaceId());
             // A ticket without its key is named by its title already.
             case JIRA -> new Subject("jira", "open", text(item.where().orElse(item.title()), 512), item.where().flatMap(_ -> title(item.title())), Optional.empty(),
                     target.workspaceId(), Optional.empty(), Optional.empty(), Optional.empty(),
@@ -1351,12 +1363,64 @@ public class CompanionHomeReader
 
     private Subject pull(String repo, int number, Optional<String> workspaceId)
     {
+        return pull(repo, number, workspaceId, Optional.empty());
+    }
+
+    /** {@code rowId} names its stored row, which outside a workspace says which host it is on. */
+    private Subject pull(String repo, int number, Optional<String> workspaceId, Optional<Long> rowId)
+    {
         Optional<PullRequest> row = stored(repo, number);
         String state = row.map(pr -> pr.mergedAt() != null || "merged".equalsIgnoreCase(pr.state()) ? "merged" : "closed".equalsIgnoreCase(pr.state()) ? "closed"
                 : pr.draft() ? "draft" : "open").orElse("open");
         return new Subject("pullRequest", state, text(repo + "#" + number, 512), row.flatMap(pr -> title(pr.title())),
                 row.map(PullRequest::author).filter(login -> login != null && LOGIN.matcher(login).matches()), workspaceId, Optional.of(number), Optional.empty(),
-                Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), page(workspaceId, rowId.flatMap(pullRequests::findHostingIdentity).filter(found -> found.number() == number), repo,
+                        (provider, web, path) -> provider.pullRequestUrl(web, path, number)));
+    }
+
+    private Subject issue(String state, String repo, int number, Optional<String> title, Optional<String> author, Optional<String> workspaceId)
+    {
+        return new Subject("issue", state, text(repo + "#" + number, 512), title, author, workspaceId, Optional.of(number), Optional.empty(), Optional.empty(), Optional.empty(),
+                page(workspaceId, Optional.empty(), repo, (provider, web, path) -> provider.issueUrl(web, path, number)));
+    }
+
+    /**
+     * The page of what no watched repository here has, which the phone can't open in its app. Its host and path are the ones stored with
+     * its workspace or its row, never read from {@code repo}, which two hosts can share; {@code repo} only has to agree with them.
+     */
+    private Optional<String> page(Optional<String> workspaceId, Optional<HostingPullRequest> row, String repo, PageAddress address)
+    {
+        if (workspaceId.isPresent()) {
+            return workspaceId.filter(id -> !workspaces.isWatched(id)).flatMap(workspaces::findById)
+                    .filter(workspace -> workspace.monitoredRepository().fullName().equalsIgnoreCase(repo))
+                    .flatMap(workspace -> page(address, workspace.server().provider(), workspace.server().webBaseUrl(), workspace.monitoredRepository().fullName()));
+        }
+        return row.flatMap(identity -> identities.findRepository(identity.repositoryId()))
+                .filter(repository -> repository.fullPath().equalsIgnoreCase(repo))
+                .flatMap(repository -> identities.findInstance(repository.instanceId())
+                        .flatMap(host -> page(address, host.provider(), host.webBaseUrl(), repository.fullPath())));
+    }
+
+    /** Only an https page; one that can't be an address is left out, as it must never cost the phone its Home. */
+    private static Optional<String> page(PageAddress address, HostingProvider provider, URI web, String path)
+    {
+        try {
+            return Optional.of(HostingUrls.canonicalHttpUrl(address.of(provider, web, path)).toASCIIString())
+                    .filter(page -> page.startsWith("https://") && complete(page, PAGE));
+        }
+        catch (IllegalArgumentException notAnAddress) {
+            return Optional.empty();
+        }
+    }
+
+    private interface PageAddress
+    {
+        URI of(HostingProvider provider, URI web, String path);
+    }
+
+    private static Optional<Long> rowId(String id)
+    {
+        return Optional.ofNullable(Longs.tryParse(id));
     }
 
     /**
@@ -1369,9 +1433,8 @@ public class CompanionHomeReader
         Optional<String> task = taskId.flatMap(CompanionHomeReader::taskId).map(TaskId::toString);
         task.flatMap(id -> tasks.find(TaskId.valueOf(id))).ifPresent(found -> links.add(taskSubject(found, found.state().name().equals("FAILED") ? "failed" : "running")));
         pullRequest.flatMap(CompanionHomeReader::numbered).ifPresent(ref -> links.add(pull(ref.repo(), ref.number(), workspaceId)));
-        task.flatMap(issueTasks::findByTaskId).ifPresent(link -> links.add(new Subject("issue", "open", text(link.source().repo() + "#" + link.source().number(), 512),
-                title(link.source().title()), Optional.empty(), Optional.of(link.workspaceId()), Optional.of(link.source().number()), Optional.empty(), Optional.empty(),
-                Optional.empty())));
+        task.flatMap(issueTasks::findByTaskId).ifPresent(link -> links.add(issue("open", link.source().repo(), link.source().number(), title(link.source().title()),
+                Optional.empty(), Optional.of(link.workspaceId()))));
         task.flatMap(jiraTasks::findByTaskId).ifPresent(link -> links.add(new Subject("jira", "open", text(link.source().key(), 512), title(link.source().title()),
                 Optional.empty(), Optional.of(link.workspaceId()), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(new Ticket(link.source().cloudId(), link.source().issueId())))));

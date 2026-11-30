@@ -13,6 +13,7 @@
  */
 import Foundation
 @testable import Shifting
+import ShiftingSync
 import SwiftUI
 import Testing
 
@@ -33,7 +34,11 @@ struct ShellAlertTests {
 
   /// A page opens on top of the tab showing, so Back returns there; from Settings it opens in Work. A finding's View in Changes opens
   /// its pull request's Files with its exact place, when its Mac sent one; what this iPhone can't place says why instead of nothing.
-  @Test func pagesOpenOnTopOfTheTabShowing() throws {
+  /// Every Home link opens by its own Mac's repository list, and what isn't on it in the browser.
+  @Test func pagesOpenOnTopOfTheTabShowing() async throws {
+    try linksFollowTheirMacsList()
+    try linksOutsideAreOnlyTheirOwnPage()
+    try await outsideLinksLeaveTheAppOnce()
     let shell = Shell()
     let route = TaskRoute(macID: UUID(), taskID: "task-1")
     shell.show(route)
@@ -70,14 +75,17 @@ struct ShellAlertTests {
     actions.viewInChanges(finding(place), of: subject("app", 4100), mac: mac)
     #expect(home.assistantPath.count == 1 && overlays.toast == nil)
     home.assistantPath = NavigationPath()
-    let missing = [subject("elsewhere", 4100), subject(nil, 142), subject("app", nil)]
-    for open in missing.flatMap({ subject in [{ actions.viewInChanges(finding(place), of: subject, mac: mac) }, { actions.open(subject, mac: mac) }] })
-      + [{ actions.open(subject("elsewhere", 41, kind: .issue), mac: mac) }]
+    // The list isn't here yet; or no list could ever help, as its Mac says it has no repository for it and sent no page.
+    for (subject, reason) in [(subject("elsewhere", 4100), "Waiting for this Mac's repository list."), (subject(nil, 142), "Its Mac couldn’t show this item."),
+                              (subject("app", nil), "Its Mac couldn’t show this item."),
+                              (subject("elsewhere", 41, kind: .issue), "Waiting for this Mac's repository list.")]
     {
-      open()
-      let toast = try #require(overlays.toast)
-      #expect(toast.text == "Waiting for this Mac's repository list." && home.assistantPath.isEmpty)
-      overlays.hide(toast: toast.id)
+      for open in [{ actions.viewInChanges(finding(place), of: subject, mac: mac) }, { actions.open(subject, mac: mac) }] {
+        open()
+        let toast = try #require(overlays.toast)
+        #expect(toast.text == reason && home.assistantPath.isEmpty)
+        overlays.hide(toast: toast.id)
+      }
     }
     // A swipe's lift is still never a tap.
     memory.swipeMoved = true
@@ -85,6 +93,157 @@ struct ShellAlertTests {
       actions.viewInChanges(finding(place), of: subject, mac: mac)
     }
     #expect(overlays.toast == nil && home.assistantPath.isEmpty)
+  }
+
+  private func subject(_ workspace: String?, _ ref: String = "other/repo#41", kind: HomeSubject.Kind = .pullRequest, url: String? = nil,
+                       workItem: String? = nil, task: String? = nil, ticket: HomeSubject.Ticket? = nil) -> HomeSubject
+  {
+    HomeSubject(kind: kind, state: .open, ref: ref, title: nil, author: "riley", workspaceID: workspace, number: ref.split(separator: "#").last.flatMap { Int($0) },
+                taskID: task, workItemID: workItem, ticket: ticket, url: url)
+  }
+
+  private func sample(_ board: SampleHome.Board = .links) throws -> (AppStore, CompanionSyncService) {
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "links-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let sync = CompanionSyncService(isEnabled: false)
+    sync.enterSample(store: store, board: board)
+    return (store, sync)
+  }
+
+  /// The repositories its own Mac lists open in the app. Without the list, read, failed or expired, one it isn't known to have waits for
+  /// it; with it, one it leaves out never opens through a row kept from before, another Mac, or a repository of the same name.
+  private func linksFollowTheirMacsList() throws {
+    let (store, sync) = try sample()
+    let feed = Feed(store: store, sync: sync)
+    let (studio, travel) = (SampleData.studio, SampleData.travel)
+    let page = "https://github.example.com/other/repo/pull/41"
+    let web = try HomeLink.web(#require(URL(string: page)))
+    let waiting = HomeLink.waiting("Waiting for this Mac's repository list.")
+    func catalog(_ ids: [String], host: String = "github.com") -> ReadData {
+      .catalog(ReadCatalog(version: 1, generatedAt: 1, workspaces: ids.map {
+        ReadWorkspace(id: $0, name: $0, repository: "sample/\($0)", watched: true, hostingAccountID: 7, hostingRepositoryID: 2, provider: "GITHUB", serverHost: host,
+                      lastMetadataSyncAt: nil)
+      }, circles: [], truncated: false, mac: ReadMacFacts(model: nil, version: "1")))
+    }
+    func list(_ state: ReadViewState, _ mac: UUID) {
+      sync.reads.adopt(state, query: .catalog, macID: mac)
+    }
+    let failed = "This view could not be refreshed. Showing the last received data, if available."
+    for state in [ReadViewState(), ReadViewState(isWaiting: true), ReadViewState(message: failed), ReadViewState(isUnavailable: true),
+                  ReadViewState(data: catalog(["app", "late"]), generatedAt: .now.addingTimeInterval(-25 * 3600))]
+    {
+      list(state, studio)
+      #expect(feed.link(subject("late"), on: studio) == waiting)
+      #expect(feed.link(subject("late", url: page), on: studio) == waiting)
+      #expect(feed.link(subject("late", "other/repo#61", kind: .issue), on: studio) == waiting)
+      // One shown from the list before still opens in the app, and waiting could never place what its Mac has no workspace for.
+      guard case let .pullRequest(pull) = feed.link(subject("app"), on: studio) else { throw CocoaError(.coderReadCorrupt) }
+      #expect(pull.macID == studio && pull.workspaceID == "app" && pull.repository == "sample/app")
+      #expect(feed.link(subject(nil, url: page), on: studio) == web)
+      #expect(feed.link(subject(nil), on: studio) == .unavailable)
+    }
+    // The last list read is the list, even once a newer read fails. It decides over the store, which still shows `docs` and `engine`.
+    for state in [ReadViewState(data: catalog(["app", "new"], host: "github.example.com"), generatedAt: .now),
+                  ReadViewState(data: catalog(["app", "new"], host: "github.example.com"), generatedAt: .now, message: failed, isCached: true)]
+    {
+      list(state, studio)
+      guard case let .pullRequest(pull) = feed.link(subject("new"), on: studio) else { throw CocoaError(.coderReadCorrupt) }
+      // The store doesn't show `new` yet, so its row is made from the list, with its host and account.
+      #expect(!store.repositories.contains { $0.id == "new" })
+      #expect(pull.macID == studio && pull.id == "41" && pull.repository == "sample/new" && pull.serverHost == "github.example.com" && pull.hostingAccountID == "7")
+      #expect(feed.link(subject("new", "sample/new#61", kind: .issue), on: studio)
+        == .issue(HostIssueRoute(macID: studio, workspaceID: "new", repository: "sample/new", number: 61)))
+      for gone in ["docs", "engine"] {
+        #expect(feed.link(subject(gone, url: page), on: studio) == web)
+        // An older Mac sends no page.
+        #expect(feed.link(subject(gone), on: studio) == .unavailable)
+        #expect(feed.link(subject(gone, "sample/\(gone)#61", kind: .issue), on: studio) == .unavailable)
+      }
+    }
+    // `mobile` is only Travel's: each Mac's links follow its own list, whatever the name.
+    list(ReadViewState(data: catalog(["engine", "mobile"]), generatedAt: .now), travel)
+    #expect(feed.link(subject("mobile", "sample/mobile#57"), on: studio) == .unavailable)
+    #expect(feed.link(subject(nil, "sample/mobile#57", url: "https://github.com/sample/mobile/pull/57"), on: studio)
+      == .web(URL(string: "https://github.com/sample/mobile/pull/57")!))
+    guard case let .pullRequest(theirs) = feed.link(subject("mobile", "sample/mobile#57"), on: travel) else { throw CocoaError(.coderReadCorrupt) }
+    #expect(theirs.macID == travel)
+    // What its Mac reads itself needs only its ids, and a chip that would only load forever doesn't open.
+    #expect(feed.link(subject("gone", kind: .issue, workItem: "item"), on: studio) == .workItem(IssueRoute(macID: studio, workspaceID: "gone", id: "item")))
+    #expect(feed.link(subject(nil, kind: .task, task: "task"), on: studio) == .task(TaskRoute(macID: studio, taskID: "task")))
+    #expect(feed.link(subject(nil, kind: .jira, ticket: .init(cloudID: "cloud", issueID: "1")), on: studio) == .sheet)
+    #expect(feed.link(subject("app", kind: .note, workItem: "item"), on: studio) == .sheet)
+    for (empty, opens) in [(subject(nil, kind: .task), false), (subject("app", kind: .jira), false), (subject("app", kind: .note), false), (subject("app"), true),
+                           (subject("docs"), false), (subject("docs", url: page), true)]
+    {
+      #expect(feed.link(empty, on: studio).opens == opens, "\(empty)")
+    }
+    list(ReadViewState(), studio)
+    #expect(!feed.link(subject("late"), on: studio).opens)
+    // The id a subject names is the list's own, in whatever form, as both arrive from the Mac.
+    for id in ["workspace", "7C9E6679-7425-40DE-944B-E07FC1F90AE7"] {
+      let home = HomeReadContractTests.relayHome.replacingOccurrences(of: #""workspaceID":"workspace""#, with: #""workspaceID":"\#(id)""#)
+      let sent = #"""
+      {"version":1,"generatedAt":1,"truncated":false,"circles":[],"mac":{"model":null,"version":"0.6.0"},"workspaces":[{"id":"\#(id)","name":"Repository",
+      "repository":"owner/repo","watched":true,"hostingAccountID":8,"hostingRepositoryID":70,"provider":"GITHUB","serverHost":"github.com",
+      "lastMetadataSyncAt":null,"hostingLogin":"riley"}]}
+      """#
+      try list(ReadViewState(data: ReadData.decode(Data(sent.utf8), query: .catalog), generatedAt: .now), studio)
+      guard case let .assistantHome(read) = try ReadData.decode(Data(home.utf8), query: .assistantHome),
+            case let .pullRequest(pull) = try feed.link(#require(read.picks.first).subject, on: studio) else { throw CocoaError(.coderReadCorrupt) }
+      #expect(pull.workspaceID == id && pull.repository == "owner/repo" && pull.hostingAccountID == "8")
+    }
+  }
+
+  /// The browser gets only the subject's own page, from its Mac: GitHub, a company's GitHub or GitLab, and nothing else.
+  private func linksOutsideAreOnlyTheirOwnPage() throws {
+    let issue = HomeSubject.Kind.issue
+    for (url, ref, kind) in [("https://github.com/other/repo/pull/41", "other/repo#41", HomeSubject.Kind.pullRequest),
+                             ("https://github.com/Other/Repo/pull/41", "other/repo#41", .pullRequest),
+                             ("https://github.example.com:8443/other/repo/pull/41", "other/repo#41", .pullRequest),
+                             ("https://gitlab.example.com/git/group/team/app/-/merge_requests/9", "group/team/app#9", .pullRequest),
+                             ("https://github.com/other/repo/issues/61", "other/repo#61", issue), ("https://gitlab.com/group/app/-/issues/3", "group/app#3", issue)]
+    {
+      #expect(subject(nil, ref, kind: kind, url: url).page?.absoluteString == url)
+    }
+    for url in ["", "other/repo#41", "http://github.com/other/repo/pull/41", "javascript:alert(1)", "https:///other/repo/pull/41", "https://sam@github.com/other/repo/pull/41",
+                "https://sam:secret@github.com/other/repo/pull/41", "https://github.com/other/repo/pull/41?next=https://example.com",
+                "https://github.com/other/repo/pull/41#top", "https://github.com/other/repo/pull/42", "https://github.com/other/repo/pull/141",
+                "https://github.com/another/repo/pull/41", "https://github.com/other/repo/issues/41", "https://github.com/search/other/repo/pull",
+                "https://github.com/login/return_to/../../other/repo/pull/41", "https://github.com/other/repo/pull/41/files", "https://github.com/other/repo/pull/41\n",
+                "https://github.com/ other/repo/pull/41", "https://github.com/\(String(repeating: "a/", count: 600))other/repo/pull/41"]
+    {
+      #expect(subject(nil, url: url).page == nil, "\(url)")
+    }
+    #expect(subject(nil, "other/repo", url: "https://github.com/other/repo/pull/41").page == nil)
+    #expect(subject(nil, "#41", url: "https://github.com//pull/41").page == nil)
+    #expect(subject(nil, "STOR-88", kind: .jira, url: "https://github.com/other/repo/pull/41").page == nil)
+  }
+
+  /// A tap on a link outside leaves the app with that exact page and shows nothing here, as a pick's Merge does when it can't merge,
+  /// even with a swipe on; a swipe's lift opens nothing.
+  private func outsideLinksLeaveTheAppOnce() async throws {
+    let (store, sync) = try sample()
+    let shell = Shell(), overlays = Overlays(), memory = HomeMemory()
+    let actions = HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory)
+    let feed = Feed(store: store, sync: sync)
+    var opened: [String] = []
+    shell.openOutside = { opened.append($0.absoluteString) }
+    let home = try #require(feed.home(memory: memory).picks.last)
+    let (pick, page) = (home.value, "https://github.example.com/other/repo/pull/77")
+    #expect(pick.primary.opens && pick.subject.workspaceID == nil && pick.links == [pick.subject])
+    actions.open(pick.subject, mac: home.mac)
+    #expect(opened == [page] && shell.assistantPath.isEmpty && overlays.toast == nil)
+    memory.swipeMoved = true
+    actions.open(pick.subject, mac: home.mac)
+    #expect(opened == [page])
+    let merge = HomeHold(key: home.id, mac: home.mac.id, subject: .pick(pick), option: "merge", control: "bprimary", present: "Merging", past: "Merged", icon: "git-merge",
+                         hue: .purple, text: nil, findings: nil, startedAt: .now)
+    memory.frozen = true
+    memory.holds = [merge]
+    actions.release(merge.key, startedAt: merge.startedAt)
+    for _ in 0 ..< 100 where opened.count < 2 {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(opened == [page, page] && shell.assistantPath.isEmpty)
   }
 
   /// Pull request links open on the phone; issues, commits and other pages stay links.

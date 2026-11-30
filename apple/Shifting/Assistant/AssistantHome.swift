@@ -106,6 +106,9 @@ struct AssistantHome: View {
       let denied = await DecisionAlertPermission.isDenied()
       notificationsOff = denied && sync.isEnabled && !store.isPreview && !sync.paired.isEmpty
     }
+    #if DEBUG
+    .task { await HomeFixture.refresh(sync) }
+    #endif
   }
 
   @ViewBuilder private var notices: some View {
@@ -299,16 +302,16 @@ struct HomeActions {
   /// A pick's Merge, with this iPhone's own sign-in, after reading the pull request again as its page does; without a sign-in or a
   /// fresh read, it opens the pull request, where the user merges it.
   private func merge(_ pick: HomePick, mac: MacBadge) async {
-    guard let workspace = pick.subject.workspaceID, let number = pick.subject.number,
-          let pull = sync.pullRequest(macID: mac.id, workspaceID: workspace, number: number, store: store), let grant = sync.activeGrant(mac.id)
-    else {
-      open(pick.subject, mac: mac)
+    // The hold already ended, so a swipe now on the way is no reason to do nothing.
+    let link = link(pick.subject, mac: mac)
+    guard case let .pullRequest(pull) = link, let grant = sync.activeGrant(mac.id) else {
+      open(link, of: pick.subject, mac: mac)
       return
     }
-    let query = ReadQuery.pullRequest(workspaceID: workspace, number: number)
+    let query = ReadQuery.pullRequest(workspaceID: pull.workspaceID, number: pull.number)
     await sync.load(query, macID: mac.id, store: store, forceRefresh: true)
     guard let context = try? PullRequestActionContext(read: sync.reads.state(query, macID: mac.id), request: pull, grant: grant, requiresWrite: true) else {
-      open(pick.subject, mac: mac)
+      open(link, of: pick.subject, mac: mac)
       return
     }
     switch await sync.write(.merge, context: context, store: store) {
@@ -425,57 +428,50 @@ struct HomeActions {
   }
 
   /// A finding's View in Changes: its pull request's Files, where the page opens the finding's file at its line once it reads that
-  /// version. A review of a task with no pull request opens the task, as its card does.
+  /// version. What has no page here, such as a review of a task with no pull request, opens as its card does.
   func viewInChanges(_ finding: HomeFinding, of subject: HomeSubject, mac: MacBadge) {
-    guard subject.kind == .pullRequest else {
-      open(subject, mac: mac)
-      return
+    guard !memory.swipeMoved else { return }
+    let link = link(subject, mac: mac)
+    if case let .pullRequest(pull) = link {
+      shell.show(PullRequestTabRoute(pullRequest: pull, tab: .files, finding: finding.anchor))
+    } else {
+      open(link, of: subject, mac: mac)
     }
-    guard !memory.swipeMoved, let pull = pullRequest(subject, mac: mac) else { return }
-    shell.show(PullRequestTabRoute(pullRequest: pull, tab: .files, finding: finding.anchor))
   }
 
-  /// The subject's pull request; nil, saying why, when its Mac's repository list doesn't place it.
-  private func pullRequest(_ subject: HomeSubject, mac: MacBadge) -> PullRequestSummary? {
-    if let workspace = subject.workspaceID, let number = subject.number,
-       let pull = sync.pullRequest(macID: mac.id, workspaceID: workspace, number: number, store: store)
-    {
-      return pull
-    }
-    unlisted()
-    return nil
-  }
-
-  /// Says what a pull request's page says without its Mac's repository list, which this iPhone needs to open anything in it.
-  private func unlisted() {
-    overlays.show(toast: String(localized: "Waiting for this Mac's repository list."))
-  }
-
-  /// The subject's own page on this iPhone: its pull request, issue or task; a Jira ticket or local note opens the item sheet.
+  /// The subject's own page on this iPhone: its pull request, issue or task; a Jira ticket or local note opens the item sheet; what its
+  /// Mac watches no repository with opens in the browser. What can't open says why.
   func open(_ subject: HomeSubject, mac: MacBadge) {
     guard !memory.swipeMoved else { return }
-    switch subject.kind {
-    case .task:
-      if let id = subject.taskID {
-        openTask(id, mac: mac)
-      }
-    case .pullRequest:
-      if let pull = pullRequest(subject, mac: mac) {
-        shell.open(pullRequest: pull)
-      }
-    case .issue:
-      if let workspace = subject.workspaceID, let id = subject.workItemID {
-        shell.show(IssueRoute(macID: mac.id, workspaceID: workspace, id: id))
-      } else if let workspace = subject.workspaceID, let number = subject.number,
-                let repository = store.repositoryName(macID: mac.id, workspaceID: workspace)
-      {
-        shell.show(HostIssueRoute(macID: mac.id, workspaceID: workspace, repository: repository, number: number))
-      } else {
-        unlisted()
-      }
-    case .jira, .note:
-      memory.sheet = HomeMemory.Sheet(mac: mac.id, subject: subject)
+    open(link(subject, mac: mac), of: subject, mac: mac)
+  }
+
+  private func link(_ subject: HomeSubject, mac: MacBadge) -> HomeLink {
+    Feed(store: store, sync: sync).link(subject, on: mac.id)
+  }
+
+  private func open(_ link: HomeLink, of subject: HomeSubject, mac: MacBadge) {
+    switch link {
+    case let .task(route): shell.show(route)
+    case let .pullRequest(pull): shell.open(pullRequest: pull)
+    case let .workItem(route): shell.show(route)
+    case let .issue(route): shell.show(route)
+    case .sheet: memory.sheet = HomeMemory.Sheet(mac: mac.id, subject: subject)
+    case let .web(url): openOutside(url)
+    case let .waiting(reason): overlays.show(toast: reason)
+    case .unavailable: overlays.show(toast: String(localized: "Its Mac couldn’t show this item."))
     }
+  }
+
+  private func openOutside(_ url: URL) {
+    #if DEBUG
+      // A UI test reads the address instead of leaving the app for a real page.
+      if ProcessInfo.processInfo.arguments.contains("--ui-links") {
+        overlays.show(toast: url.absoluteString, for: .seconds(10))
+        return
+      }
+    #endif
+    shell.openOutside(url)
   }
 }
 

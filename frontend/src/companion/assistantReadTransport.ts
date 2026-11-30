@@ -92,10 +92,16 @@ const optionID: Parse = value => {
   return result;
 };
 const option = fields({ id: optionID, label: text(200), done: text(200), confirm: nullable(fields({ question: text(600), button: text(80) })), opens: flag });
+/** An https page the phone may open in the browser. Any other address, or none, as from an older backend, is left out: it never costs the phone its Home. */
+const page: Parse = value => {
+  if (typeof value !== 'string' || Buffer.byteLength(value) > 1024 || /[\s\p{Cc}\\]/u.test(value) || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  return url.protocol === 'https:' && url.host !== '' && url.username === '' && url.password === '' && url.search === '' && url.hash === '' ? value : null;
+};
 const subject = fields({ kind: oneOf('pullRequest', 'issue', 'task', 'jira', 'note'),
   state: oneOf('open', 'draft', 'merged', 'closed', 'running', 'waiting', 'failed', 'done', 'planned', 'working', 'dropped'), ref: text(512), title: nullable(text(400)),
   author: nullable(text(200)), workspaceID: nullable(id), number: nullable(integer(1, 2147483647)), taskID: nullable(taskID), workItemID: nullable(id),
-  ticket: nullable(fields({ cloudID: id, issueID: id })) });
+  ticket: nullable(fields({ cloudID: id, issueID: id })), url: page });
 const links = list(subject, 6);
 const path: Parse = value => {
   const result = text(2048)(value) as string;

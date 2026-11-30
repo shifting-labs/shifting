@@ -18,7 +18,7 @@ const taskID = 'd8d2cb88-1636-48bd-8221-e45d0d3fdf9e';
 const reference = { kind: 'task', workspaceID: 'workspace', hostingAccountID: 8, hostingRepositoryID: 70, taskID, workItemID: null,
   number: null, title: 'Check the retry behavior', state: 'RUNNING' };
 const subject = { kind: 'pullRequest', state: 'open', ref: 'owner/repo#41', title: 'Retry storage reads', author: 'riley', workspaceID: 'workspace', number: 41,
-  taskID: null, workItemID: null, ticket: null };
+  taskID: null, workItemID: null, ticket: null, url: null };
 const ticket = { ...subject, kind: 'jira', ref: 'STOR-88', title: 'Manifest stats are missing', author: null, number: null, ticket: { cloudID: 'cloud', issueID: '10088' } };
 const option = { id: 'allowOnce', label: 'Allow once', done: 'Allowed once', confirm: null, opens: false };
 const dismiss = { id: 'dismiss', label: 'Dismiss', done: 'Dismissed', confirm: null, opens: false };
@@ -61,6 +61,35 @@ it('passes every Decide kind through, an ask with no known time, and a card with
     { ...home, cards: [{ ...card, pull: { ...card.pull, commits: 3, files: null } }, { ...card, pull: null }] },
     { ...home, cards: [{ ...card, findings: [{ ...finding, place: null, anchor: null }, { ...finding, anchor: { ...finding.anchor, side: 'LEFT' } }] }] }]) {
     expect(JSON.parse(Buffer.from(readProjection({ kind: 'assistantHome' }, passed), 'base64').toString())).toEqual(passed);
+  }
+});
+
+it('sends a workspace by the same id in Home and in the catalog, which the phone matches exactly', () => {
+  const workspace = { name: 'Repository', repository: 'owner/repo', watched: true, hostingAccountID: 8, hostingRepositoryID: 70, provider: 'GITHUB',
+    serverHost: 'github.com', lastMetadataSyncAt: null, hostingLogin: 'riley' };
+  for (const id of ['workspace', '7C9E6679-7425-40DE-944B-E07FC1F90AE7', '7c9e6679-7425-40de-944b-e07fc1f90ae7', 'Owner.Repo:1']) {
+    const catalog = { version: 1, generatedAt: 1, truncated: false, workspaces: [{ ...workspace, id }], circles: [], mac: { model: null, version: '0.6.0' } };
+    const listed = JSON.parse(Buffer.from(readProjection({ kind: 'catalog' }, catalog), 'base64').toString()).workspaces[0].id;
+    const passed = JSON.parse(Buffer.from(readProjection({ kind: 'assistantHome' }, { ...home, picks: [{ ...pick, subject: { ...subject, workspaceID: id } }] }), 'base64').toString());
+    expect([listed, passed.picks[0].subject.workspaceID]).toEqual([id, id]);
+  }
+});
+
+it('passes the page of a pull request outside the watched repositories, and leaves out any other address without losing Home', () => {
+  const shown = (url: unknown) => {
+    const sent = { ...subject, workspaceID: null, url };
+    const passed = JSON.parse(Buffer.from(readProjection({ kind: 'assistantHome' }, { ...home, picks: [{ ...pick, subject: sent, links: [sent] }] }), 'base64').toString());
+    expect(passed.picks[0].links[0].url).toBe(passed.picks[0].subject.url);
+    expect(passed.cards).toHaveLength(2);
+    return passed.picks[0].subject.url;
+  };
+  for (const url of ['https://github.com/other/repo/pull/41', 'https://github.example.com:8443/other/repo/pull/41', 'https://gitlab.example.com/git/group/app/-/merge_requests/9']) {
+    expect(shown(url)).toBe(url);
+  }
+  for (const url of [undefined, null, 41, '', 'other/repo#41', 'http://github.com/other/repo/pull/41', 'javascript:alert(1)', 'https://', 'https://sam:secret@github.com/other/repo/pull/41',
+    'https://github.com/other/repo/pull/41?next=https://example.com', 'https://github.com/other/repo/pull/41#top', 'https://github.com/other/repo/pull/41\nx',
+    'https://github.com\\@example.com/pull/41', `https://github.com/${'r'.repeat(1024)}/pull/41`]) {
+    expect(shown(url), String(url)).toBeNull();
   }
 });
 

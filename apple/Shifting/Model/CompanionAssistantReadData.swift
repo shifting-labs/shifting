@@ -120,6 +120,9 @@ struct HomeSubject: Decodable, Hashable, Sendable {
   let workItemID: String?
   /// The Jira ticket, for its sheet.
   let ticket: Ticket?
+  /// The page of a pull request or issue that its Mac watches no repository with; an older Mac sends none. Open only `page`, which
+  /// checks it.
+  var url: String?
 
   func validate() throws {
     try ReadBounds.text(ref, 512)

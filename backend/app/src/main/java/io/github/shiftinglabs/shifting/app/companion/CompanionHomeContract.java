@@ -96,9 +96,19 @@ public final class CompanionHomeContract
      * @param title the pull request's, issue's or ticket's title; a task's or a note's ref already is its title
      * @param author who opened the pull request or issue
      * @param ticket the Jira ticket, for its sheet
+     * @param url the page of a pull request or issue that no watched repository here has, which the phone opens in the browser; a watched
+     *     one opens in its app
      */
     public record Subject(String kind, String state, String ref, Optional<String> title, Optional<String> author, @JsonProperty("workspaceID") Optional<String> workspaceId,
-            Optional<Integer> number, @JsonProperty("taskID") Optional<String> taskId, @JsonProperty("workItemID") Optional<String> workItemId, Optional<Ticket> ticket) {}
+            Optional<Integer> number, @JsonProperty("taskID") Optional<String> taskId, @JsonProperty("workItemID") Optional<String> workItemId, Optional<Ticket> ticket,
+            Optional<String> url)
+    {
+        public Subject(String kind, String state, String ref, Optional<String> title, Optional<String> author, Optional<String> workspaceId, Optional<Integer> number,
+                Optional<String> taskId, Optional<String> workItemId, Optional<Ticket> ticket)
+        {
+            this(kind, state, ref, title, author, workspaceId, number, taskId, workItemId, ticket, Optional.empty());
+        }
+    }
 
     public record Ticket(@JsonProperty("cloudID") String cloudId, @JsonProperty("issueID") String issueId) {}
 

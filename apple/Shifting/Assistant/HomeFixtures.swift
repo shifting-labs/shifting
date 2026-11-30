@@ -78,6 +78,16 @@
       }
     }
 
+    /// `--ui-refresh` reads Home again each second, as a busy Mac's does under the user's finger.
+    @MainActor static func refresh(_ sync: CompanionSyncService) async {
+      guard ProcessInfo.processInfo.arguments.contains("--ui-refresh") else { return }
+      while await (try? Task.sleep(for: .seconds(1))) != nil {
+        for (address, data) in SampleData.reads(now: .now, board: board) where address.query == .assistantHome {
+          sync.reads.adopt(ReadViewState(data: data, generatedAt: .distantFuture), query: address.query, macID: address.macID)
+        }
+      }
+    }
+
     static let studio = SampleData.studio.uuidString.lowercased()
 
     @MainActor static func apply(memory: HomeMemory, store _: AppStore, shell: Shell) {
