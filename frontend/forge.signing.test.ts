@@ -58,7 +58,6 @@ describe('release signing', () => {
     const sign = config?.osxSign;
     if (!sign || typeof sign !== 'object') throw new Error('Signing must be enabled');
     expect(sign.optionsForFile?.('/Shifting.app/Contents/Resources/jre/bin/java').entitlements).toMatch(/entitlements-java.plist$/);
-    expect(sign.optionsForFile?.('/Shifting.app/Contents/Resources/lab/python/bin/python3').entitlements).toMatch(/entitlements-python.plist$/);
     expect(sign.optionsForFile?.('/Shifting.app/Contents/Frameworks/Shifting Helper.app')).toEqual({});
   });
 

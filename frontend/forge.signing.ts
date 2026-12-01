@@ -86,9 +86,6 @@ export function macSigningConfig(env: NodeJS.ProcessEnv = process.env): ForgeCon
         if (path.includes('/Contents/Resources/jre/')) {
           return { entitlements: join(__dirname, '..', 'build', 'entitlements-java.plist') };
         }
-        if (path.includes('/Contents/Resources/lab/')) {
-          return { entitlements: join(__dirname, '..', 'build', 'entitlements-python.plist') };
-        }
         // Only the app itself is covered by the profile; its helpers keep osx-sign's defaults.
         if (!path.includes('.app/')) return { entitlements };
         return {};

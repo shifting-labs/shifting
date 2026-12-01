@@ -29,7 +29,6 @@ import { APP_BUNDLE_ID, macSigningConfig } from './forge.signing';
 const BACKEND_JAR = join(__dirname, '..', 'backend', 'app', 'target', 'shifting-backend.jar');
 const IDE_BUNDLE = join(__dirname, 'vendor', 'ide');
 const JAVA_RUNTIME = join(__dirname, 'vendor', 'jre');
-const LAB_RUNTIME = join(__dirname, 'vendor', 'lab');
 const DICTATION = join(__dirname, 'vendor', 'dictation');
 const COMPANION = join(__dirname, 'vendor', 'companion');
 // OpenAI's Codex, as OpenAI signed it; scripts/codex-bundle.mjs checks it against the agent SDK's checksums.
@@ -50,7 +49,7 @@ const config: ForgeConfig = {
     // Ship the backend JAR and runtimes alongside the renderer. extraResource
     // copies the file into Contents/Resources/ on macOS (the same
     // path process.resourcesPath resolves to at runtime).
-    extraResource: [BACKEND_JAR, IDE_BUNDLE, JAVA_RUNTIME, LAB_RUNTIME, DICTATION, COMPANION, CODEX],
+    extraResource: [BACKEND_JAR, IDE_BUNDLE, JAVA_RUNTIME, DICTATION, COMPANION, CODEX],
     extendInfo: {
       NSMicrophoneUsageDescription: 'Shifting uses the microphone for dictation. Speech is turned into text on this Mac.',
       // The iPhone helper advertises the same-Wi-Fi link, and macOS asks the app that launched it, so the prompt names Shifting.
@@ -94,7 +93,6 @@ const config: ForgeConfig = {
     generateAssets: async (_config, platform, arch) => {
       const root = join(__dirname, '..');
       execFileSync(process.execPath, ['scripts/ide-bundle.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
-      execFileSync(process.execPath, ['scripts/lab-runtime.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
       execFileSync(process.execPath, ['scripts/dictation-helper.mjs', `${platform}-${arch}`, '--optional'], { cwd: root, stdio: 'inherit' });
       execFileSync(process.execPath, ['scripts/companion-helper.mjs', `${platform}-${arch}`, '--optional'], { cwd: root, stdio: 'inherit' });
     },

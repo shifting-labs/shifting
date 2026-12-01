@@ -75,7 +75,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -110,8 +109,6 @@ jobs:
         run: npx tsc --noEmit
       - name: Test Java runtime packaging
         run: node --test scripts/java-runtime.test.mjs
-      - name: Test Lab runtime packaging
-        run: node --test scripts/lab-runtime.test.mjs
       - name: Test dictation helper build
         run: node --test scripts/dictation-helper.test.mjs
       - name: Test companion helper build
@@ -126,8 +123,6 @@ jobs:
         run: node scripts/test-packaged-backend.mjs
       - name: Start packaged Java language server without system Java
         run: node scripts/test-packaged-ide.mjs
-      - name: Start packaged Lab without system Python
-        run: node scripts/test-packaged-lab.mjs
       - name: Check packaged dictation helper
         run: node scripts/test-packaged-dictation.mjs
 

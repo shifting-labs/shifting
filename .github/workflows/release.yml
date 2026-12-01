@@ -47,7 +47,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
 
       - name: Set up JDK 25
         uses: actions/setup-java@v4
@@ -95,8 +94,6 @@ jobs:
         run: node scripts/test-packaged-backend.mjs
       - name: Start packaged Java language server without system Java
         run: node scripts/test-packaged-ide.mjs
-      - name: Start packaged Lab without system Python
-        run: node scripts/test-packaged-lab.mjs
       - name: Check packaged dictation helper
         run: node scripts/test-packaged-dictation.mjs
 
