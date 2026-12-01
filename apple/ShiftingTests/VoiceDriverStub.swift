@@ -31,6 +31,8 @@ actor VoiceDriverStub: VoiceInputDriver {
     var holdsPrompts = false
     /// `open` blocks until `proceed`.
     var blocks = false
+    /// `cancel` blocks, with the microphone as it was, until `close`.
+    var blocksClosing = false
   }
 
   private struct State {
@@ -43,6 +45,7 @@ actor VoiceDriverStub: VoiceInputDriver {
 
   private nonisolated let state: OSAllocatedUnfairLock<State>
   private nonisolated let gate = DispatchSemaphore(value: 0)
+  private nonisolated let closing = DispatchSemaphore(value: 0)
 
   init(_ change: @Sendable (inout Setup) -> Void = { _ in }) {
     var setup = Setup()
@@ -87,6 +90,10 @@ actor VoiceDriverStub: VoiceInputDriver {
     gate.signal()
   }
 
+  nonisolated func close() {
+    closing.signal()
+  }
+
   func asksPermission() -> Bool {
     state.withLock { $0.setup.asks }
   }
@@ -126,7 +133,9 @@ actor VoiceDriverStub: VoiceInputDriver {
   }
 
   func cancel() {
-    note(.cancel)
+    if note(.cancel).blocksClosing {
+      _ = closing.wait(timeout: .now() + 10)
+    }
     state.withLock { $0.isOn = false }
   }
 

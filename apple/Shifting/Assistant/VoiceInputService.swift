@@ -68,6 +68,42 @@ enum VoiceTiming: String {
   }
 }
 
+/// How iOS gives the app a little longer in the background, and takes that back.
+struct BackgroundTime {
+  /// Given what to do when the time runs out, which iOS may call before this returns.
+  var begin: @MainActor (_ expired: @escaping @MainActor @Sendable () -> Void) -> UIBackgroundTaskIdentifier = {
+    UIApplication.shared.beginBackgroundTask(expirationHandler: $0)
+  }
+
+  var end: @MainActor (UIBackgroundTaskIdentifier) -> Void = { UIApplication.shared.endBackgroundTask($0) }
+}
+
+/// Time in the background, given back once: when its work is done or when iOS's time runs out, whichever comes first. iOS closes an
+/// app that keeps it. Giving it back doesn't wait for the work or stop it, so it doesn't show that the microphone is off.
+@MainActor
+private final class BackgroundStay {
+  private let time: BackgroundTime
+  private var id = UIBackgroundTaskIdentifier.invalid
+  private var isOver = false
+
+  init(_ time: BackgroundTime) {
+    self.time = time
+    id = time.begin { [weak self] in self?.end() }
+    // It can run out before its id is known.
+    if isOver {
+      end()
+    }
+  }
+
+  func end() {
+    isOver = true
+    guard id != .invalid else { return }
+    let ended = id
+    id = .invalid
+    time.end(ended)
+  }
+}
+
 /// The microphone and the recognizer. Opening, starting and closing them can block for as long as the audio hardware takes, so
 /// an actor does it off the main thread, and `VoiceInputService` asks for one thing at a time.
 protocol VoiceInputDriver: Actor {
@@ -108,6 +144,7 @@ final class VoiceInputService {
   private(set) var message: String?
   @ObservationIgnored private let driver: any VoiceInputDriver
   @ObservationIgnored private let clock: any _Concurrency.Clock<Duration>
+  @ObservationIgnored private let background: BackgroundTime
   @ObservationIgnored private var observers: [VoiceNotificationObservers] = []
   @ObservationIgnored private var deadline: Task<Void, Never>?
   /// Turns the microphone on; canceled, it stops before its next step.
@@ -117,13 +154,16 @@ final class VoiceInputService {
   @ObservationIgnored private var onEnd: (@MainActor (Ending) -> Void)?
   private var generation = UUID()
 
-  init(driver: (any VoiceInputDriver)? = nil, notifications: NotificationCenter = .default, clock: any _Concurrency.Clock<Duration> = ContinuousClock()) {
+  init(driver: (any VoiceInputDriver)? = nil, notifications: NotificationCenter = .default, clock: any _Concurrency.Clock<Duration> = ContinuousClock(),
+       background: BackgroundTime = BackgroundTime())
+  {
     #if DEBUG
       self.driver = driver ?? HomeFixture.argument("--ui-voice").map(FixtureVoiceDriver.init) ?? OnDeviceVoiceDriver()
     #else
       self.driver = driver ?? OnDeviceVoiceDriver()
     #endif
     self.clock = clock
+    self.background = background
     observers = [
       // Posted on the main thread, and handled before it returns: iOS may suspend the app soon after.
       VoiceNotificationObservers(center: notifications, names: [UIApplication.didEnterBackgroundNotification]) { [weak self] in
@@ -330,10 +370,10 @@ final class VoiceInputService {
     }
     // This recording, or one that just ended, may still be closing off the main thread, and iOS could suspend the app first.
     guard let settled else { return }
-    let background = UIApplication.shared.beginBackgroundTask()
+    let stay = BackgroundStay(background)
     Task {
       await settled()
-      UIApplication.shared.endBackgroundTask(background)
+      stay.end()
     }
   }
 

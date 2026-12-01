@@ -249,6 +249,10 @@ struct TalkTests {
 
   /// At once, while the microphone opens, while it listens and while its words are on their way.
   @Test func leavingTheAppTurnsTheMicrophoneOffWithoutAMessage() async throws {
+    for moment in Stays.Moment.allCases {
+      try await theTimeToCloseIsGivenBackOnce(moment)
+    }
+    try await aRecordingStartedWhileTheLastClosesEndsWithTheApp()
     for step in 0 ..< 4 {
       let driver = VoiceDriverStub { $0.blocks = true }
       let talk = talk(driver)
@@ -374,6 +378,82 @@ struct TalkTests {
         }
       }
     }
+  }
+
+  /// iOS's time in the background, as these tests see it asked for, running out and given back.
+  @MainActor
+  private final class Stays {
+    /// When iOS's time runs out, or that iOS gives none.
+    enum Moment: CaseIterable { case atOnce, whileClosing, onceClosed, refused }
+
+    let moment: Moment
+    private(set) var expire: [@MainActor @Sendable () -> Void] = []
+    private(set) var ended: [Int] = []
+
+    init(_ moment: Moment) {
+      self.moment = moment
+    }
+
+    var time: BackgroundTime {
+      BackgroundTime(begin: { expired in
+        self.expire.append(expired)
+        if self.moment == .atOnce {
+          expired()
+        }
+        return self.moment == .refused ? .invalid : UIBackgroundTaskIdentifier(rawValue: self.expire.count)
+      }, end: { self.ended.append($0.rawValue) })
+    }
+  }
+
+  /// The time asked for as the app leaves is given back exactly once: when the microphone has closed, or when the time runs out first,
+  /// without waiting for a close that hangs. That goes on, nothing starts again and nothing is sent.
+  private func theTimeToCloseIsGivenBackOnce(_ moment: Stays.Moment) async throws {
+    let driver = VoiceDriverStub { $0.blocksClosing = true }
+    let stays = Stays(moment)
+    let talk = Talk(voice: VoiceInputService(driver: driver, notifications: center, clock: clock, background: stays.time))
+    begin(talk)
+    try await until { talk.isRecording }
+    center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+    try await until { driver.count(.cancel) == 1 }
+    #expect(stays.expire.count == 1 && stays.ended == (moment == .atOnce ? [1] : []) && talk.phase == nil, "\(moment)")
+    if moment == .whileClosing {
+      stays.expire[0]()
+      // The close still hangs, so giving the time back says nothing of the microphone.
+      #expect(stays.ended == [1] && driver.isOn)
+    }
+    driver.close()
+    try await until { !driver.isOn }
+    try await until { moment == .refused || stays.ended == [1] }
+    stays.expire[0]()
+    stays.expire[0]()
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(stays.ended == (moment == .refused ? [] : [1]), "\(moment)")
+    #expect(driver.count(.start) == 1 && driver.count(.cancel) == 1 && !driver.isOn && talk.phase == nil, "\(moment)")
+  }
+
+  /// A recording begun while the last one is still closing waits for that, and if the app leaves first its microphone never turns on.
+  /// Each time the app left gets its own time, given back once.
+  private func aRecordingStartedWhileTheLastClosesEndsWithTheApp() async throws {
+    let driver = VoiceDriverStub { $0.blocksClosing = true }
+    let stays = Stays(.whileClosing)
+    let talk = Talk(voice: VoiceInputService(driver: driver, notifications: center, clock: clock, background: stays.time))
+    begin(talk)
+    try await until { talk.isRecording }
+    center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+    try await until { driver.count(.cancel) == 1 }
+    begin(talk)
+    center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+    #expect(stays.expire.count == 2 && stays.ended.isEmpty && talk.phase == nil)
+    for expire in stays.expire {
+      expire()
+    }
+    #expect(stays.ended == [1, 2])
+    for _ in 0 ..< 4 {
+      driver.close()
+    }
+    try await until { driver.count(.cancel) == 2 && !driver.isOn }
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(driver.count(.start) == 1 && !driver.isOn && stays.ended == [1, 2] && talk.phase == nil)
   }
 
   private func talk(_ driver: VoiceDriverStub) -> Talk {
