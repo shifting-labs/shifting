@@ -924,7 +924,8 @@ function PullsContent({
   useEffect(() => followedReviewId === null ? undefined : followAgentReview(bridge, followedReviewId, updateReview), [bridge, followedReviewId, updateReview]);
 
   const privateThreads = usePullCommentThreads({
-    pr: selectedPr, workspaceId, review, task: codeTask, loading: reviewLoading || codeTaskLoading, error: reviewError,
+    pr: selectedPr, fixable: authored && (detail?.state ?? selectedPr?.state)?.toLowerCase() === 'open',
+    workspaceId, review, task: codeTask, loading: reviewLoading || codeTaskLoading, error: reviewError,
     active: detailTab === 'overview', onReviewChange: updateReview, onReload: retryReviewContext,
   });
 

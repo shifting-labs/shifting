@@ -31,6 +31,8 @@ it.each([
     'runMergeWhenReady()', 'direct merge asks first', {}],
   ['opens distinct development and review tasks and finishes creation after leaving the PR',
     'runAssignedPrActions()', 'Open distinct development and review task conversations', {}],
+  ['starts or reuses the development task to fix a review comment',
+    'runFixComments()', 'Fix with agent starts or reuses the development task', { width: 1250, height: 850 }],
   ['starts a review of only the chosen commits',
     'runStartChosenCommits()', 'Start review covers the chosen commits', {}],
   ['shows the Epic of a PR as a card on wide pages and a link on narrow ones',

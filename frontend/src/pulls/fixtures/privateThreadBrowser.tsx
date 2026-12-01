@@ -56,7 +56,7 @@ function Harness({ bridge }: { bridge: DiscussionBridgePort }) {
     <div className="pull-detail__body" style={{ height: 880 }}>
       <TaskPullRequestView pr={pr} workspaceId="workspace-1" detail={detail} loading={false} error={null}
         onRefresh={async () => {}} onDetailUpdate={() => {}} onDetailChange={() => {}}
-        privateThreads={{ ...privateThreadSource(discussions, pr), fix: async comment => { fixes.push(comment); } }} />
+        privateThreads={{ ...privateThreadSource(discussions, pr), fix: async comment => { fixes.push(comment); return 'sent'; } }} />
     </div>
   );
 }

@@ -143,7 +143,7 @@ export default function TaskSidePanel({
   onOpenPullRequest?: (number: number) => void;
   onAskAgent?: (comment: DiffAgentComment) => Promise<void>;
   onAskAgentDisabled?: string | null;
-  onFixComment?: (comment: FixableComment) => Promise<void>;
+  onFixComment?: (comment: FixableComment) => Promise<'sent'>;
   localReview?: LocalReviewThreads;
   discussions?: TaskDiscussions;
   onJumpToPassage?: (target: { turnId: string; discussionId?: string }) => void;

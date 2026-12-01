@@ -217,7 +217,7 @@ export function AgentTaskBody({
   submissionBlocked?: boolean;
   onAskAgent?: (comment: DiffAgentComment) => Promise<void>;
   onAskAgentDisabled?: string | null;
-  onFixComment?: (comment: FixableComment) => Promise<void>;
+  onFixComment?: (comment: FixableComment) => Promise<'sent'>;
   localReview?: LocalReviewThreads;
   discussions?: TaskDiscussions;
   onSelectPassage?: (passage: SelectedPassage, question: string) => Promise<unknown>;

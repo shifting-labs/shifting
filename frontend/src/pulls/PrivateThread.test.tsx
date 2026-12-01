@@ -202,7 +202,7 @@ describe('private thread surfaces', () => {
   });
 
   it('offers Fix with agent only where a development task supplies it, and only on other people’s comments', () => {
-    const fix = async () => {};
+    const fix = async () => 'sent' as const;
     expect(controls(threads())).not.toContain('Fix with agent');
     expect(controls(threads({ fix }))).toMatch(/Ask agent<\/button><button[^>]*>Fix with agent<\/button>/);
     expect(controls(threads({ fix }), true)).not.toContain('Fix with agent');

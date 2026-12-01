@@ -793,8 +793,11 @@ If a review could not finish, use **Try again**.
 2. **Draft with agent** writes a reply that stays private until you choose
    **Comment**.
 
-**Resolve locally** closes only the private discussion. On a development task’s
-PR, **Fix with agent** sends the comment to that task’s agent.
+**Resolve locally** closes only the private discussion. On your own open PR,
+**Fix with agent** sends the comment to the PR’s development task. Without an
+open task, pick the provider, model and effort that start one. **Open task**
+then shows its work. Inside a development task, **Fix with agent** sends the
+comment to that task’s agent.
 
 <a id="link-previews"></a>
 

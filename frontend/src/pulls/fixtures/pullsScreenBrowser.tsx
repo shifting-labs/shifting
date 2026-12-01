@@ -18,7 +18,8 @@ import { EMPTY_TIMELINE_PAYLOAD as payload, remotePullRequest } from '../model';
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
-import type { AgentStreamMessage, AgentTaskDto, Bridge, DiffCommitDto, DiffFileDto, InlineReviewCommentDto, PullRequestDetailDto, PullRequestDto, PullRequestPageDto } from '../../types';
+import type { AgentStreamMessage, AgentTaskDto, AgentTurnDto, Bridge, DiffCommitDto, DiffFileDto, InlineReviewCommentDto, PullRequestDetailDto, PullRequestDto, PullRequestPageDto,
+  PullRequestTaskLink, StartAgentTurnRequest } from '../../types';
 import { SUMMARY_REQUEST, type TaskDiscussionDto } from '../../agents/discussions/contracts';
 import PullOverview, { requestPullComment } from '../PullOverview';
 import PullRequestTaskActions from '../PullRequestTaskActions';
@@ -2060,6 +2061,7 @@ export async function runPrivateThreads(answeredBy: 'task' | 'review' | 'history
   const { host, root, dispose } = createFixtureRoot();
   host.style.width = '1200px';
   host.style.height = '800px';
+  const askButtons = () => [...host.querySelectorAll<HTMLButtonElement>('.pr-ask-agent')].filter(button => button.textContent === 'Ask agent');
   try {
     // The Assistant's Comment opens a pull request this way, to write in its comment box.
     if (!taskPanel) requestPullComment('Owner/Repo', 8);
@@ -2072,11 +2074,11 @@ export async function runPrivateThreads(answeredBy: 'task' | 'review' | 'history
       : <PullsScreen initialPr={{ repo: 'owner/repo', number: 8 }}
         repositoryScope={{ workspaceId: 'workspace-1', repository: 'owner/repo' }} onClose={() => {}} />));
     for (let attempt = 0; attempt < 30 && !(host.querySelector('.pr-overview__branches > .pr-private-toggle')
-      && host.textContent?.includes('Should this cache be keyed by id?') && host.querySelectorAll('.pr-ask-agent').length === 1); attempt++) await settle();
+      && host.textContent?.includes('Should this cache be keyed by id?') && askButtons().length === 1); attempt++) await settle();
     assert(taskPanel || document.activeElement === host.querySelector('.pr-composer textarea'), 'A pull request opened to comment on has its comment box focused');
     assert(host.querySelector('.pr-overview__branches > .pr-private-toggle') !== null && host.textContent?.includes('Should this cache be keyed by id?') === true,
       `A pull request with a ${answeredBy} to answer must show the private threads toggle beside its branches`);
-    const asks = [...host.querySelectorAll<HTMLButtonElement>('.pr-ask-agent')];
+    const asks = askButtons();
     assert(asks.length === 1, `Only carol's comment may offer Ask agent, not the viewer's own; found ${asks.length}`);
     if (retained) {
       await until(() => host.querySelector('.pr-private-chip') !== null, 'The original review discussion must load alongside the development task');
@@ -2115,6 +2117,127 @@ export async function runPrivateThreads(answeredBy: 'task' | 'review' | 'history
       : 'The pull-request page hosts its review’s private threads on other people’s comments';
   }
   finally {
+    dispose();
+    window.bridge = original;
+  }
+}
+
+/** Fix with agent on the pull request's own page, which has no task of its own to send the comment to. */
+export async function runFixComments(): Promise<string> {
+  const repo = 'fix-tests/comments';
+  const comment = (remoteId: number, actor: string, body: string) =>
+    timelineActivity({ actor, eventType: 'commented', timestamp: null, body, remoteId }, payload);
+  const own = (number: number, over: Partial<PullRequestDetailDto> = {}): PullRequestDetailDto => prDetail({ id: 9000 + number, repo, number,
+    title: `Pull request ${number}`, author: 'alice', htmlUrl: `https://github.com/${repo}/pull/${number}`,
+    recentActivity: [comment(1, 'carol', 'Add a test for strings.'), comment(2, 'alice', 'Looking into it.'), comment(3, 'dave', 'Rename this helper.')], ...over });
+  const details = new Map([own(1), own(2, { state: 'merged' }), own(3, { author: 'bob' })].map(detail => [detail.number, detail]));
+  const catalog = await createPreviewBridge('workspace-1').getModelSettings();
+  let link: PullRequestTaskLink | null = { workspaceId: 'workspace-1', taskId: 'finished-task' };
+  let assignFails = true;
+  const assigned: unknown[][] = [];
+  const turns: StartAgentTurnRequest[] = [];
+  const opened: unknown[] = [];
+  const original = window.bridge;
+  const bridge = {
+    getWorkspaceHostingViewer: async () => 'alice',
+    fetchWorkspaceHostingAttention: async () => ({ login: 'alice', pullRequests: [] }),
+    getUserProfile: async () => ({ login: 'alice', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0, followers: 0,
+      following: 0, bio: null, location: null, company: null, email: null }),
+    fetchPullRequestDetailByRef: async (_repo: string, number: number) => {
+      const detail = details.get(number);
+      assert(detail !== undefined, `Unexpected pull request ${number}`);
+      return detail;
+    },
+    fetchAttentionPrs: async () => [],
+    listWorkspaces: async () => [],
+    findAgentReview: async () => null,
+    findTaskAgentReview: async () => null,
+    listAgentReviews: async () => [],
+    findPullRequestTask: async () => link,
+    getAgentTask: async (taskId: string) => ({ ...previewTask('workspace-1', taskId), state: taskId === 'finished-task' ? 'COMPLETED' : 'OPEN',
+      checkoutRemovedAt: null, mutationClaim: null, developmentContinuationUnfinished: false }),
+    assignPullRequestAgent: async (...request: Parameters<Bridge['assignPullRequestAgent']>) => {
+      assigned.push(request);
+      if (assignFails) throw new Error('The Mac could not fetch the pull request’s code');
+      link = { workspaceId: 'workspace-1', taskId: 'fix-task' };
+      return link;
+    },
+    startAgentTurn: async (request: StartAgentTurnRequest) => {
+      turns.push(request);
+      return { state: 'RUNNING', knownUnsent: false } as AgentTurnDto;
+    },
+    listTaskDiscussions: async () => [],
+    listLocalReviewComments: async () => [],
+    fetchMergeMode: async () => ({ mergeQueue: false }),
+    setPrAttentionHandled: async () => {},
+    recordRecentTouch: async () => {},
+    getModelSettings: async () => catalog,
+  } satisfies Pick<Bridge, 'getUserProfile' | 'getWorkspaceHostingViewer' | 'fetchWorkspaceHostingAttention' | 'fetchPullRequestDetailByRef' | 'fetchAttentionPrs'
+    | 'listWorkspaces' | 'findAgentReview' | 'findTaskAgentReview' | 'listAgentReviews' | 'findPullRequestTask' | 'getAgentTask' | 'assignPullRequestAgent'
+    | 'startAgentTurn' | 'listTaskDiscussions' | 'listLocalReviewComments' | 'fetchMergeMode' | 'setPrAttentionHandled' | 'recordRecentTouch' | 'getModelSettings'>;
+  Object.assign(window, { bridge });
+  const onZoom = (event: Event) => { opened.push((event as CustomEvent).detail); };
+  window.addEventListener(ZOOM_REFERENCE, onZoom);
+  const { host, root, dispose } = createFixtureRoot();
+  host.style.cssText = 'width:1250px;height:850px';
+  const show = async (number: number) => {
+    flushSync(() => root.render(<PullsScreen key={number} initialPr={{ repo, number }}
+      repositoryScope={{ workspaceId: 'workspace-1', repository: repo }} onClose={() => {}} />));
+    await until(() => buttons('Ask agent').length === 2, `Both reviewers' comments must load on #${number}`);
+  };
+  const buttons = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('button')].filter(button => button.textContent?.trim() === label);
+  const dialog = () => host.querySelector<HTMLDialogElement>('dialog.sh-confirm-dialog');
+  try {
+    await show(1);
+    await until(() => buttons('Fix with agent').length === 2 && buttons('Fix with agent').every(button => !button.disabled),
+      'Other people’s comments on your own open pull request offer a fix, and your own do not');
+
+    // The last task is completed, so a fix starts another, on an agent chosen first.
+    buttons('Fix with agent')[0].click();
+    await until(() => dialog()?.querySelector('select') != null, 'Without an open task, choose the agent that starts one');
+    assert(dialog()?.textContent?.includes('carol’s comment') === true && Number(assigned.length) === 0, 'Nothing starts before the choice');
+    const confirm = fixtureElement<HTMLButtonElement>('dialog .sh-button--primary', host);
+    assert(confirm.getBoundingClientRect().width > 60 && confirm.textContent === 'Start task', 'The comment header must not restyle the dialog');
+    buttons('Cancel').at(-1)?.click();
+    await until(() => dialog() === null && buttons('Fix with agent').length === 2, 'Cancel starts nothing and offers the fix again');
+    assert(Number(assigned.length) === 0 && turns.length === 0, 'Cancel neither creates a task nor sends the comment');
+
+    buttons('Fix with agent')[0].click();
+    await until(() => dialog()?.querySelector('select') != null, 'The choice opens again');
+    buttons('Start task')[0].click();
+    await until(() => host.textContent?.includes('could not fetch the pull request') === true, 'A task that could not start says why on its comment');
+    assert(dialog() === null && Number(turns.length) === 0 && buttons('Fix with agent').length === 2, 'A failed start sends nothing and can be tried again');
+
+    assignFails = false;
+    buttons('Fix with agent')[0].click();
+    await until(() => dialog()?.querySelector('select') != null, 'A retry asks again');
+    buttons('Start task')[0].click();
+    await until(() => buttons('Open task').length === 1, 'A sent comment offers its task');
+    const [workspaceId, requestedRepo, number, otherAuthor, launch] = assigned[1];
+    assert(workspaceId === 'workspace-1' && requestedRepo === repo && number === 1 && otherAuthor === false
+      && typeof (launch as { laneId?: unknown }).laneId === 'string', `The task starts on the chosen agent (${JSON.stringify(assigned[1])})`);
+    assert(Number(turns.length) === 1 && turns[0].taskId === 'fix-task' && turns[0].idempotencyKey.startsWith('review-fix:')
+      && turns[0].message.startsWith('# Review comment fix request\n\nAuthor: carol\n') && turns[0].message.endsWith('> Add a test for strings.'),
+    `The new task gets the comment as the reviewer's words (${JSON.stringify(turns)})`);
+    buttons('Open task')[0].click();
+    assert(JSON.stringify(opened) === JSON.stringify([{ kind: 'task', workspaceId: 'workspace-1', taskId: 'fix-task' }]), 'Open task opens the task it started');
+
+    // The task is open now, so the next comment goes straight to it.
+    await until(() => buttons('Fix with agent').some(button => !button.disabled), 'The other comment still offers its fix');
+    buttons('Fix with agent')[0].click();
+    await until(() => buttons('Open task').length === 2, 'The next comment is sent in one click');
+    assert(dialog() === null && Number(assigned.length) === 2 && Number(turns.length) === 2 && turns[1].taskId === 'fix-task'
+      && turns[1].message.endsWith('> Rename this helper.'), 'The open task is reused without asking');
+
+    for (const [hidden, why] of [[2, 'A merged pull request'], [3, 'Someone else’s pull request']] as const) {
+      await show(hidden);
+      await settle();
+      assert(buttons('Fix with agent').length === 0, `${why} offers no fix`);
+    }
+    return 'Fix with agent starts or reuses the development task of your own pull request';
+  }
+  finally {
+    window.removeEventListener(ZOOM_REFERENCE, onZoom);
     dispose();
     window.bridge = original;
   }
