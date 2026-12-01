@@ -60,9 +60,11 @@ export function CommentDesk({ kind, pager, source, tip, onOpen, include, back, w
 }
 
 /** Where the comment is, with its code or its evidence folded behind a word. */
-export function CommentPlace({ diff, whole, level, onOpen, detail, evidence, onDetail }: {
+export function CommentPlace({ diff, file: wholeFile, whole, level, onOpen, detail, evidence, onDetail }: {
   /** Null when it is about no lines. */
   diff: CommentDiff | null;
+  /** The file it is about then, if any. */
+  file?: string | null;
   /** What it is about then. */
   whole: string;
   level?: ReactNode;
@@ -71,14 +73,15 @@ export function CommentPlace({ diff, whole, level, onOpen, detail, evidence, onD
   evidence?: ReactNode;
   onDetail: (next: CommentDetail) => void;
 }) {
-  const file = diff?.path?.slice(diff.path.lastIndexOf('/') + 1);
+  const path = diff?.path ?? wholeFile ?? undefined;
+  const file = path?.slice(path.lastIndexOf('/') + 1);
   const toggle = (which: 'code' | 'evidence', label: string, title?: string) => (
     <button type="button" className="comment-desk__toggle" aria-expanded={detail === which} title={title} onClick={() => onDetail(detail === which ? null : which)}>{label}</button>
   );
   return <>
     <div className="comment-desk__place">
-      {file !== undefined && (onOpen === undefined ? <code title={diff?.path ?? undefined}>{file}</code>
-        : <button type="button" className="comment-desk__file" title={`${diff?.path ?? ''} · View in Changes`} onClick={onOpen}><code>{file}</code></button>)}
+      {file !== undefined && (onOpen === undefined ? <code title={path}>{file}</code>
+        : <button type="button" className="comment-desk__file" title={`${path ?? ''} · View in Changes`} onClick={onOpen}><code>{file}</code></button>)}
       <span className="comment-desk__range">{diff?.range ?? whole}</span>
       {level}
       <span className="comment-desk__toggles">
@@ -195,7 +198,7 @@ export function PrivateTalk({ tip, with: agent, messages, waiting, starters, dis
   waiting: Answerer | null;
   starters: readonly string[];
   disabled: boolean;
-  note?: string;
+  note?: ReactNode;
   use: ComponentProps<typeof CardThread>['use'];
   onAsk: (question: string) => void;
 }) {
@@ -206,7 +209,7 @@ export function PrivateTalk({ tip, with: agent, messages, waiting, starters, dis
         {starters.map(question => <button key={question} type="button" disabled={disabled} onClick={() => onAsk(question)}>{question}</button>)}
       </div>
     ) : <CardThread messages={messages} waiting={waiting} only={agent} label="Private talk" use={use} />}
-    {note !== undefined && <p className="comment-desk__note" role="status">{note}</p>}
+    {note !== undefined && <div className="comment-desk__note" role="status">{note}</div>}
   </>;
 }
 

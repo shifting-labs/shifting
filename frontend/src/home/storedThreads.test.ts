@@ -14,7 +14,8 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_TIMELINE_PAYLOAD } from '../pulls/model';
 import type { PullTimelineCommentDto } from '../types';
-import { answeredIn, threadOfComment, threadOfWords, type StoredThread } from './storedThreads';
+import { answeredIn, stillSeen, threadOfComment, threadOfWords, threadSeen, threadStart, type StoredThread } from './storedThreads';
+import { changedSince } from './ThreadDesk';
 
 const comment = (remoteId: number, actor: string | null, timestamp: string, body: string | null = 'words'): PullTimelineCommentDto =>
   ({ remoteId, actor, actorAvatarUrl: null, actorBot: false, timestamp, body, htmlUrl: null, reviewId: null, inReplyToId: null, reactions: [] });
@@ -45,5 +46,37 @@ describe('A card’s review thread', () => {
     expect(answeredIn(cache, 'You')?.remoteId).toBe(3);
     expect(answeredIn(thread(4, 'Cache.java', [comment(4, 'sam', '2026-11-30T08:00:00Z'), comment(5, 'you', '2026-11-30T09:00:00Z')]), 'you')?.remoteId).toBe(4);
     expect(answeredIn(thread(4, 'Cache.java', [comment(4, 'you', '2026-11-30T08:00:00Z'), comment(5, 'sam', '2026-11-30T09:00:00Z', ' ')]), 'you')).toBeNull();
+  });
+
+  it('is replied to and resolved by the comment it started with', () => {
+    expect(threadStart(cache)).toBe(1);
+    expect(threadStart(thread(6, 'Cache.java', []))).toBe(6);
+  });
+
+  it('has changed once a comment, its code, its state or a known newest commit is not as it was read', () => {
+    const seen = threadSeen(cache, 'head-1');
+    const now = (payload: Partial<StoredThread['payload']>, head: string | null = 'head-1') => threadSeen({ ...cache, payload: { ...cache.payload, ...payload } }, head);
+    expect(stillSeen(seen, now({}))).toBe(true);
+    expect(stillSeen(seen, now({ line: 99, reactions: [] }))).toBe(true);
+    expect(stillSeen(seen, now({ comments: [...cache.payload.comments, comment(9, 'sam', '2026-11-30T11:00:00Z')] }))).toBe(false);
+    expect(stillSeen(seen, now({ comments: cache.payload.comments.slice(0, 2) }))).toBe(false);
+    expect(stillSeen(seen, now({ comments: [...cache.payload.comments.slice(0, 2), comment(3, 'Sam', '2026-11-30T10:00:00Z', 'edited')] }))).toBe(false);
+    expect(stillSeen(seen, now({ outdated: true }))).toBe(false);
+    expect(stillSeen(seen, now({ resolved: true }))).toBe(false);
+    expect(stillSeen(seen, now({}, 'head-2'))).toBe(false);
+    // Where no commit was stored yet, learning it is not a change.
+    expect(stillSeen(threadSeen(cache, null), now({}, 'head-1'))).toBe(true);
+    expect(stillSeen(seen, now({}, null))).toBe(true);
+  });
+
+  it('says who replied and that commits were pushed since it was opened, and nothing about the user', () => {
+    const opened = { comments: [1, 2, 3], head: 'head-1' };
+    const later = (...people: string[]) => ({ ...cache, payload: { ...cache.payload,
+      comments: [...cache.payload.comments, ...people.map((person, index) => comment(10 + index, person, '2026-11-30T12:00:00Z'))] } });
+    expect(changedSince(opened, cache, 'head-1', 'you')).toBeNull();
+    expect(changedSince(opened, later('You'), 'head-1', 'you')).toBeNull();
+    expect(changedSince(opened, later('riley', 'sam', 'riley'), 'head-1', 'you')).toBe('riley and sam replied after you opened this.');
+    expect(changedSince(opened, later('sam'), 'head-2', 'you')).toBe('sam replied after you opened this. New commits were pushed after you opened this.');
+    expect(changedSince({ ...opened, head: null }, cache, 'head-2', 'you')).toBeNull();
   });
 });

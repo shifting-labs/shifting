@@ -74,16 +74,25 @@ export const useKeptWords = (key: string): CommentWords | null => useSyncExterna
 /** Goes up each time any comment's words change. */
 export const useWordsRevision = (): number => useSyncExternalStore(subscribe, () => revision, () => 0);
 
+function store(map: Map<string, CommentWords>): void {
+  revision += 1;
+  try { window.localStorage.setItem(KEY, JSON.stringify([...map])); }
+  catch { /* They still hold while the app is open. */ }
+  for (const listener of [...listeners]) listener();
+}
+
 export function keepWords(key: string, next: CommentWords): void {
   const map = all();
-  revision += 1;
   // Written last, kept longest.
   map.delete(key);
   map.set(key, next);
   for (const oldest of [...map.keys()].slice(0, Math.max(0, map.size - MAX_COMMENTS))) map.delete(oldest);
-  try { window.localStorage.setItem(KEY, JSON.stringify([...map])); }
-  catch { /* They still hold while the app is open. */ }
-  for (const listener of [...listeners]) listener();
+  store(map);
+}
+
+/** Lets go of words that were sent. */
+export function dropWords(key: string): void {
+  if (all().delete(key)) store(all());
 }
 
 /** The comment's words with one more wording in its box. Typing goes on in the user's newest one instead of adding one a keystroke. */
@@ -113,6 +122,13 @@ export function suggestedWords(answer: string): { said: string; words: string[] 
   return { said: words.length === 0 ? answer : said.trim(), words };
 }
 
+/** A question led by the words in the box, unless the talk has them already: an agent can only reword what it was given. */
+export function withWordsNow(question: string, now: string, known: readonly string[]): string {
+  const words = now.trim();
+  return words === '' || known.some(text => text.replace(/^> ?/gm, '').includes(words)) ? question
+    : `${`My words now: ${words}`.split('\n').map(line => `> ${line}`).join('\n')}\n\n${question}`;
+}
+
 /** A wording that came from elsewhere joins the others without changing the one in the box. */
 export const alsoWorded = (current: CommentWords, wording: Wording): CommentWords =>
   wording.text.trim() === '' || current.versions.some(each => each.text === wording.text) ? current : { ...current, versions: [...current.versions, wording] };
@@ -122,10 +138,11 @@ export const alsoWorded = (current: CommentWords, wording: Wording): CommentWord
  * the agent rewords while the comment is open joins its versions. Mount it once for each comment.
  *
  * @param saved the wording in the user's review, which the box shows unless it holds an edit the review does not have yet
+ * @param following the box follows `source` until the user changes it, as a reply drafted again for newer words does
  */
-export function useCommentWords(key: string, source: Wording, saved: string | null): CommentWords {
+export function useCommentWords(key: string, source: Wording, saved: string | null, following = false): CommentWords {
   const [opened] = useState(source);
-  const own = useKeptWords(key) ?? { versions: [opened], at: 0, base: null };
+  const own = useKeptWords(key) ?? { versions: [following ? source : opened], at: 0, base: null };
   const known = alsoWorded(own, source);
   // An edit began from the base, which is its own last save or a wording it had already.
   if (saved === null || saved === known.base) return known;

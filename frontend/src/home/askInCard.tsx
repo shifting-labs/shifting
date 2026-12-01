@@ -156,15 +156,17 @@ export function askText(text: string, picked: CardAgent['mention'] | null, line:
   return [name === null ? '' : `@${name} `, line === '' ? '' : `${line.split('\n').map(each => `> ${each}`).join('\n')}\n\n`, words].join('').trim();
 }
 
-/** Words as a conversation shows them: who they went to, the line they are about, and what was said. */
-export function askedWords(text: string): { to: Answerer; line: string; words: string } {
-  const to = addressee(text, ASSISTANT);
-  const lines = withoutName(text).split('\n');
+/** What words quote before anything else, and the words. */
+function quotedFirst(text: string): { line: string; words: string } {
+  const lines = text.split('\n');
   const end = lines.findIndex(each => !each.startsWith('> '));
   const words = lines.slice(Math.max(end, 0)).join('\n').trim();
-  return end < 1 || words === '' ? { to, line: '', words: lines.join('\n').trim() }
-    : { to, line: lines.slice(0, end).map(each => each.slice(2)).join('\n'), words };
+  return end < 1 || words === '' ? { line: '', words: lines.join('\n').trim() }
+    : { line: lines.slice(0, end).map(each => each.slice(2)).join('\n'), words };
 }
+
+/** Words as a conversation shows them: who they went to, the line they are about, and what was said. */
+export const askedWords = (text: string): { to: Answerer; line: string; words: string } => ({ to: addressee(text, ASSISTANT), ...quotedFirst(withoutName(text)) });
 
 /** The questions a pick offers before anything is typed. */
 export const PICK_QUESTIONS = ['What’s this item?', 'Why does it need me?', 'Why do you recommend it?'];
@@ -351,7 +353,7 @@ export function CardThread({ messages, waiting, only, label = 'Conversation', us
   messages: ThreadMessage[];
   /** Who is answering now, if anyone. */
   waiting: Answerer | null;
-  /** The one agent every word goes to as it is, so a name or a quote in it is the user's own. */
+  /** The one agent every word goes to as it is, so a name in it is the user's own. */
   only?: Answerer;
   label?: string;
   /** Offers the words an agent suggests for the comment in the box, which holds `text`. Nothing is posted. */
@@ -383,7 +385,7 @@ export function CardThread({ messages, waiting, only, label = 'Conversation', us
             })}
           </Said>;
         }
-        const { to, line, words } = only === undefined ? askedWords(message.text) : { to: only, line: '', words: message.text };
+        const { to, line, words } = only === undefined ? askedWords(message.text) : { to: only, ...quotedFirst(message.text) };
         return (
           <div key={message.id} className="card-thread__asked">
             {line !== '' && <span className="card-thread__quoted" title={line}>{line}</span>}

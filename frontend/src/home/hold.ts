@@ -71,7 +71,7 @@ export function shownHolds(holds: readonly Held[], now: number): Held[] {
 const kept = new Map<string, unknown>();
 
 /**
- * A card's own state, such as an edited reply, under a key that starts with the card's. A card leaves the window while its action waits,
+ * A card's own state, such as a picked answer, under a key that starts with the card's. A card leaves the window while its action waits,
  * so Undo or a failure must bring it back as the user left it.
  */
 export function useKept<T>(card: string, name: string, initial: T): [T, (value: T) => void] {

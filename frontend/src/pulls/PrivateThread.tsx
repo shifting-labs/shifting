@@ -200,7 +200,7 @@ export function PrivateThreadsToggle({ threads }: { threads: PrivateThreads }) {
   );
 }
 
-function FixWithAgent({ fix, comment, workspaceId, disabledReason }: {
+export function FixWithAgent({ fix, comment, workspaceId, disabledReason }: {
   fix: NonNullable<PrivateThreadSource['fix']>;
   comment: FixableComment;
   workspaceId?: string;

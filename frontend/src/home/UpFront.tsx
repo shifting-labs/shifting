@@ -39,13 +39,15 @@ import { useNow } from '../useNow';
 import type { WorkItem, WorkLane } from './work';
 import type { AttentionItem } from './attention';
 import { AskBack, useAsk, useCardAsk } from './askInCard';
-import { NEW_ASK, showCommentIn, showConversationIn, useOpenComment } from './askTarget';
+import { NEW_ASK, focusComposer, showCommentIn, showConversationIn, useOpenComment } from './askTarget';
 import { CommentExcerpt } from '../pulls/CodeExcerpt';
 import { threadDiff } from '../pulls/commentDiff';
-import { answeredIn, threadOfComment, threadOfWords, useStoredThreads } from './storedThreads';
+import { answeredIn, requireThreadSeen, threadOfComment, threadOfWords, threadSeen, threadStart, useStoredThreads } from './storedThreads';
+import { AI_DRAFT, YOU, dropWords, keepWords, useCommentWords, whoseWords, withWording } from './commentWords';
+import { ThreadDesk } from './ThreadDesk';
 import { cardAgents } from './cardAgents';
 import { AiSummary, CardHead, CommitsAndChecks, Quote, type CardKind } from './HomeCard';
-import { BACK_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, useKept, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding, type PartHold } from './hold';
+import { BACK_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding, type PartHold } from './hold';
 import { MyWorkBoard } from './MyWork';
 import { PickNote, REASONS, pickHistory } from './PickParts';
 import PicksSheet from './PicksSheet';
@@ -438,11 +440,11 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     settle();
   }, [hold, settle]);
   // A part's action leaves its card open, so it neither ends the asking nor counts as deciding the card.
-  const holdPart = (card: NoticeItem, refs: RefItem[]) => (name: string): PartHold => {
-    const key = `${card.key}:${name}`;
+  const holdPart = (card: string, about: HoldSubject) => (name: string): PartHold => {
+    const key = `${card}:${name}`;
     const held = holds.find(each => each.key === key);
     return {
-      hold: (words, subject, run) => { if (held?.phase !== 'held' && held?.phase !== 'running') holdAction(key, words, { ...holdSubject(card, refs), ...subject }, run); },
+      hold: (words, subject, run) => { if (held?.phase !== 'held' && held?.phase !== 'running') holdAction(key, words, { ...about, ...subject }, run); },
       undo: () => undo(key),
       phase: held === undefined || held.phase === 'done' ? null : held.phase,
       failed: held?.phase === 'failed' ? held.error ?? undefined : undefined,
@@ -614,6 +616,9 @@ const CONVERSATION: CardKind = { label: 'Conversation', icon: MessagesSquare };
 
 const cardBy = (notice: AppNotice): string => [notice.title, notice.repository].filter(part => part !== '').join(' · ');
 
+/** A part of a card, such as one of its comments, holds its own action. */
+type OnPart = (card: string, about: HoldSubject) => (name: string) => PartHold;
+
 /** What an action on a card answered, as its row says it. */
 const holdSubject = (card: NoticeItem, refs: RefItem[]): HoldSubject => ({
   verdict: cardVerdict(card), by: cardBy(card.notice), refs,
@@ -653,7 +658,7 @@ function Decide({ queue, now, settling, failedOf, onHold, onPart, onHoldItem, to
   /** Why a card's last action failed. */
   failedOf: (key: string) => string | undefined;
   onHold: (card: NoticeItem, refs: RefItem[]) => HoldScope['hold'];
-  onPart: (card: NoticeItem, refs: RefItem[]) => HoldScope['part'];
+  onPart: OnPart;
   onHoldItem: ReturnType<typeof useHolds>['hold'];
   today: TodayAgenda;
   attention: readonly AttentionItem[];
@@ -663,7 +668,7 @@ function Decide({ queue, now, settling, failedOf, onHold, onPart, onHoldItem, to
     return <div className="upfront-note" role="status"><Check size={14} aria-hidden="true" />{settling ? 'All decided. Today is next.' : 'Nothing to decide right now.'}</div>;
   }
   if (isAgendaCard(first)) {
-    return <QueueItemCard key={first.key} card={first} today={today} now={now} hold={onHoldItem} failed={failedOf(first.key)} attention={attention} />;
+    return <QueueItemCard key={first.key} card={first} today={today} now={now} hold={onHoldItem} onPart={onPart} failed={failedOf(first.key)} attention={attention} />;
   }
   return 'notice' in first ? <DecisionCard key={first.key} card={first} today={today} onHold={onHold} onPart={onPart} failed={failedOf(first.key)} /> : null;
 }
@@ -682,7 +687,7 @@ function DecisionCard({ card, today, onHold, onPart, failed }: {
   card: NoticeItem;
   today: TodayAgenda;
   onHold: (card: NoticeItem, refs: RefItem[]) => HoldScope['hold'];
-  onPart: (card: NoticeItem, refs: RefItem[]) => HoldScope['part'];
+  onPart: OnPart;
   failed?: string;
 }) {
   const { notice } = card;
@@ -699,7 +704,7 @@ function DecisionCard({ card, today, onHold, onPart, failed }: {
   const hold = onHold(card, refs);
   const open = () => HOST.openNotice(notice.id);
   const scope: HoldScope = {
-    hold, part: onPart(card, refs), fyi: card.lane === 'fyi', failed,
+    hold, part: onPart(card.key, holdSubject(card, refs)), fyi: card.lane === 'fyi', failed,
     // The header names the pull request, else the task; a rule's own card links to nothing. A review's card leads with the pull request
     // it read, and its verdict follows.
     brief: { source: pull?.key ?? (refs.length === 0 ? undefined : notice.title), open: pull !== undefined ? () => openRef(pull) : refs.length === 0 ? undefined : open,
@@ -1096,11 +1101,12 @@ function MoreMenu({ onNotInterested }: { onNotInterested: () => void }) {
  * A person's ask, or the user's own pull request, at the head of Decide: each kind shows its own facts, all of them already stored, over its
  * step, Later and, for an ask, Dismiss. Each action waits five seconds with Undo, as every action here does.
  */
-function QueueItemCard({ card, today, now, hold, failed, attention }: {
+function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
   card: AgendaCard;
   today: TodayAgenda;
   now: number;
   hold: ReturnType<typeof useHolds>['hold'];
+  onPart: OnPart;
   /** Why its last action failed, which brought it back. */
   failed?: string;
   attention: readonly AttentionItem[];
@@ -1116,14 +1122,13 @@ function QueueItemCard({ card, today, now, hold, failed, attention }: {
   const draft = card.group === 'people' && repo !== null && number !== null ? replyAction?.text ?? null : null;
   // Words in a review thread are answered in that thread.
   const replyIn = replyAction?.thread ?? null;
-  const [reply, setReply] = useKept(card.key, `reply:${draft ?? ''}`, draft ?? '');
   const why = read?.why ?? item.why;
   const history = queueHistory(read, item.why, draft !== null);
   const waited = item.at !== null ? waitedText(item.at, now) : null;
   const refs = pickRefs(item, key);
   const subject = { verdict: item.title, itemKey: pickShort(item, key), by: [card.group === 'people' ? 'Waiting on you' : 'Your pull request', key].join(' · '), refs };
   const held = (words: HoldWords, run: () => Promise<void>) => hold(card.key, words, subject, run);
-  const { viewer } = useAsk();
+  const { viewer, id: askId, enter } = useAsk();
   const ask = useCardAsk({ id: card.key, itemRef: item.ref, visible: card.key, quick: true, agents: cardAgents(item.ref, card.group === 'work'), about: aboutItem(item, key) });
   const primary = () => {
     if (step.opens) { step.run(); return; }
@@ -1134,16 +1139,49 @@ function QueueItemCard({ card, today, now, hold, failed, attention }: {
     await window.bridge.gotItPick(item.ref);
     today.reload();
   });
+  // What Needs attention stored on the same pull request: the newest words, when they are someone else's, and the checks that fail.
+  const row = repo === null || number === null ? undefined
+    : attention.find(each => each.type === 'pr' && each.number === number && each.repo.toLowerCase() === repo.toLowerCase())?.pr ?? undefined;
+  const said = row?.latestActivity ?? null;
+  const newest = said?.excerpt != null && said.actor !== null && said.actor.toLowerCase() !== viewer?.login.toLowerCase() ? { login: said.actor, text: said.excerpt,
+    avatarUrl: said.actor === row?.author ? row.authorAvatarUrl : null, where: said.path == null ? null : said.line == null ? said.path : `${said.path}:${said.line}` } : null;
+  // A reply in a review thread answers that thread, wherever the newest words are, so it quotes only that thread, over its code. Until
+  // the thread is found, the card says why it is here instead: other words over this reply would be answered by mistake.
+  const { threads, head, reread } = useStoredThreads(item.target, replyIn !== null || newest?.where != null, read?.newest ?? row?.updatedAt);
+  const thread = replyIn !== null ? threadOfComment(threads, replyIn) : said !== null && newest !== null ? threadOfWords(threads, said) : null;
+  // A thread that waits for the user's answer opens in full: the one a reply was drafted for, or the one a person asks them in.
+  const answering = thread !== null && (draft !== null ? replyIn !== null : card.group === 'people' && item.action !== 'review' && item.action !== 're_review') ? thread : null;
+  const replyTo = replyIn ?? (answering === null ? null : threadStart(answering));
+  // The words are kept for what they answer, so they can never be sent anywhere else.
+  const replyKey = `reply:${card.key}:${replyTo ?? 'pull'}`;
+  const words = useCommentWords(replyKey, draft === null ? { by: YOU, text: '' } : { by: AI_DRAFT, text: draft }, null, true);
+  const { by, text: reply } = words.versions[words.at];
+  const deskId = `${card.key}:thread`;
+  const openThread = () => {
+    enter(deskId);
+    focusComposer();
+  };
+  const sendReply = () => {
+    const body = reply.trim();
+    const seen = thread === null ? null : threadSeen(thread, head);
+    if (repo === null || number === null || body === '') return;
+    held({ pending: 'Sending reply', done: 'Reply sent', icon: Send, tone: 'link' }, async () => {
+      if (replyTo === null) await window.bridge.commentPr(repo, number, body, route);
+      else {
+        if (seen !== null) await requireThreadSeen(item.target, replyTo, seen);
+        await window.bridge.replyToReviewComment(repo, number, replyTo, body, route);
+      }
+      dropWords(replyKey);
+      // Answered, it stays out until someone writes again. It is posted by now, so no failure here may ask for it a second time.
+      await window.bridge.gotItPick(item.ref).catch((): null => null);
+      today.reload();
+    });
+  };
   // The prepared step of the user's own pull request, or a reply to send; anything else takes the pick's own step.
   const prepared: { label: string; icon: LucideIcon; title: string; run: () => void } | null = repo === null || number === null ? null
     : draft !== null ? { label: 'Send reply', icon: Send, title: replyIn === null ? `Post your reply on ${key}` : `Post your reply in its review thread on ${key}`,
-      run: () => held({ pending: 'Sending reply', done: 'Reply sent', icon: Send, tone: 'link' }, async () => {
-        if (replyIn === null) await window.bridge.commentPr(repo, number, reply.trim(), route);
-        else await window.bridge.replyToReviewComment(repo, number, replyIn, reply.trim(), route);
-        // Answered, it stays out until someone writes again.
-        await window.bridge.gotItPick(item.ref);
-        today.reload();
-      }) }
+      run: sendReply }
+      : answering !== null && replyTo !== null ? { label: 'Reply', icon: MessageSquareReply, title: 'Read the whole thread and write your reply here', run: openThread }
       : card.group === 'work' && item.action === 'merge' ? { label: 'Merge', icon: GitMerge, title: `Merge ${key}, if you may merge there`, run: () => held(
         { pending: 'Merging', done: 'Merged', icon: GitMerge, tone: 'success' }, async () => {
           // The head the card was drawn from: a merge that finds newer commits stops and says so.
@@ -1167,21 +1205,11 @@ function QueueItemCard({ card, today, now, hold, failed, attention }: {
   const [opens] = refs;
   const open = () => openRef(opens);
 
-  // What Needs attention stored on the same pull request: the newest words, when they are someone else's, and the checks that fail.
-  const row = repo === null || number === null ? undefined
-    : attention.find(each => each.type === 'pr' && each.number === number && each.repo.toLowerCase() === repo.toLowerCase())?.pr ?? undefined;
-  const said = row?.latestActivity ?? null;
-  const newest = said?.excerpt != null && said.actor !== null && said.actor.toLowerCase() !== viewer?.login.toLowerCase() ? { login: said.actor, text: said.excerpt,
-    avatarUrl: said.actor === row?.author ? row.authorAvatarUrl : null, where: said.path == null ? null : said.line == null ? said.path : `${said.path}:${said.line}` } : null;
-  // A reply in a review thread answers that thread, wherever the newest words are, so it quotes only that thread, over its code. Until
-  // the thread is found, the card says why it is here instead: other words over this reply would be answered by mistake.
-  const threads = useStoredThreads(item.target, replyIn !== null || newest?.where != null, read?.newest ?? row?.updatedAt);
-  const thread = replyIn !== null ? threadOfComment(threads, replyIn) : said !== null && newest !== null ? threadOfWords(threads, said) : null;
-  const answered = replyIn !== null && thread !== null ? answeredIn(thread, viewer?.login) : null;
-  const words = replyIn === null ? newest
+  const answered = thread !== null ? answeredIn(thread, viewer?.login) : null;
+  const saidThere = replyIn === null ? newest
     : answered?.actor == null ? null : { login: answered.actor, text: answered.body ?? '', avatarUrl: answered.actorAvatarUrl, where: null };
   const diff = thread === null ? null : threadDiff(thread.payload);
-  const quoted = words === null || thread === null ? words : { ...words, where: thread.payload.path,
+  const quoted = saidThere === null || thread === null ? saidThere : { ...saidThere, where: thread.payload.path,
     range: `${diff === null ? 'the whole file' : `${diff.range[0].toLowerCase()}${diff.range.slice(1)}`}${thread.payload.outdated ? ' · outdated' : ''}` };
   const quote = quoted !== null && <>{diff !== null && <CommentExcerpt diff={diff} />}<Quote {...quoted} onAsk={ask.quote} /></>;
   const about = aboutOf(read);
@@ -1196,6 +1224,17 @@ function QueueItemCard({ card, today, now, hold, failed, attention }: {
             : <>{quote || summary}{reason}{fixFirst && <p className="home-why is-dim">Fix it asks this pull request’s task to make the change and push it.</p>}</>;
   return (
     <div className={`upfront-pick is-sheet${step.working ? ' is-working' : ''}${ask.active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
+      {askId === deskId && answering !== null && replyTo !== null && (
+        <ThreadDesk key={`${deskId}:${replyTo}`} id={deskId} target={item.target} source={aboutItem(item, key).label} tip={key} onOpen={open} thread={answering} head={head} answered={answered}
+          mine={card.group === 'work' || row != null && viewer !== null && row.author?.toLowerCase() === viewer.login.toLowerCase()}
+          words={words} onWords={next => keepWords(replyKey, next)} send={{ title: `Post your reply in its review thread on ${key}, after 5 seconds with Undo`, run: sendReply }}
+          resolving={onPart(card.key, subject)('resolve')} onResolve={async () => {
+            if (repo === null || number === null) return;
+            await window.bridge.setReviewThreadResolved(repo, number, replyTo, !answering.payload.resolved, route);
+            await window.bridge.refreshAllPullRequestDetailByRef(repo, number, route).catch((): null => null);
+            reread();
+          }} />
+      )}
       <CardHead kind={queueKind(card, draft !== null)} tip={key} source={<PickKey target={item.target} text={key} />} onOpen={open}
         meta={<>
           {waited !== null && <span className="upfront-pick__wait" title={`Waited ${waited} for you`}><Hourglass size={14} aria-hidden="true" />{waited}</span>}
@@ -1213,10 +1252,11 @@ function QueueItemCard({ card, today, now, hold, failed, attention }: {
       {/* What Send reply posts is always in view: only what is above it scrolls, and the conversation goes under it. */}
       {draft !== null && (
         <div className="home-reply">
-          <label htmlFor={`reply:${card.key}`} className={reply === draft ? 'is-ai' : undefined}>
-            {reply === draft && <Sparkles size={14} aria-hidden="true" />}{reply === draft ? 'AI draft' : 'Your reply'} · not posted
+          <label htmlFor={`reply:${card.key}`} className={by === YOU ? undefined : 'is-ai'}>
+            {by !== YOU && <Sparkles size={14} aria-hidden="true" />}{by === YOU ? 'Your reply' : whoseWords(by)} · not posted
           </label>
-          <textarea id={`reply:${card.key}`} value={reply} rows={2} title="Edit it before you send" onChange={event => setReply(event.target.value)} />
+          <textarea id={`reply:${card.key}`} value={reply} rows={2} title="Edit it before you send"
+            onChange={event => keepWords(replyKey, withWording(words, { by: YOU, text: event.target.value }, null))} />
         </div>
       )}
       {ask.thread}
@@ -1233,6 +1273,12 @@ function QueueItemCard({ card, today, now, hold, failed, attention }: {
         ) : (
           <Button size="sm" type="button" className="upfront-button is-primary" disabled={step.starting || step.rerunning} title={step.title} onClick={primary}>
             <Primary size={14} aria-hidden="true" />{step.label}
+          </Button>
+        )}
+        {draft !== null && answering !== null && replyTo !== null && (
+          <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Read the whole thread, change your reply, and talk about it privately"
+            onClick={openThread}>
+            <MessagesSquare size={14} aria-hidden="true" />Talk it over
           </Button>
         )}
         {fixable && !fixFirst && (

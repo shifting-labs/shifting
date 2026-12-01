@@ -249,7 +249,7 @@
 .card-thread__text :is(p, ul, ol) { margin: 0 0 6px; }
 .card-thread__text > :last-child { margin-bottom: 0; }
 /* Nothing in a card is bold, whatever an agent wrote. */
-:is(.card-thread, .comment-desk__evidence, .home-chat) :is(.card-thread__text, .markdown-body, .agt-md) :is(strong, b, th, h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: inherit; line-height: inherit; }
+:is(.card-thread, .comment-thread, .comment-desk__evidence, .home-chat) :is(.card-thread__text, .markdown-body, .agt-md) :is(strong, b, th, h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: inherit; line-height: inherit; }
 .card-thread__text.is-failed { color: var(--destructive); }
 .card-thread__typing { display: flex; height: 22px; align-items: center; gap: 8px; }
 .card-thread__spin { animation: upfront-spin 1.6s linear infinite; }
@@ -390,6 +390,29 @@
 :is(.comment-excerpt:not(.is-missing), .comment-desk__evidence) ~ .comment-words > textarea { max-height: clamp(99px, var(--desk-height) - 322px, 187px); }
 .comment-words__row { display: flex; align-items: center; gap: 2px; margin: -2px -6px -4px; }
 .comment-words__count { color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* What people wrote in a thread, the newest in view. Its code and the reply keep their places around it. */
+.comment-thread { display: flex; min-height: 72px; flex-direction: column; gap: 10px; overflow-x: hidden; overflow-y: auto; }
+.comment-desk__words > .comment-thread { flex: 1 1 72px; }
+.comment-thread:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.comment-thread__count { margin-bottom: -6px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.comment-thread__post { display: flex; min-width: 0; flex: none; align-items: flex-start; gap: 10px; }
+.comment-thread__post > div { min-width: 0; padding-top: 2px; }
+.comment-thread__who { display: block; color: var(--muted-foreground); line-height: 20px; overflow-wrap: anywhere; }
+.comment-thread ~ .comment-words > textarea { max-height: clamp(55px, var(--desk-height) - 437px, 99px); }
+.comment-desk__note.is-new { color: var(--foreground); }
+
+.comment-desk__foot > .pr-ask-agent {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+}
+
+.comment-desk__foot > .pr-ask-agent:hover:not(:disabled) { background: var(--accent); }
 
 /* Other words to pick. The code makes room for them, and the comment stays in view above. */
 .comment-choices { display: flex; min-height: 96px; flex-direction: column; gap: 6px; margin: -3px; padding: 3px; overflow-x: hidden; overflow-y: auto; }

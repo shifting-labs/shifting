@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { AI_DRAFT, YOU, alsoWorded, parseWords, pickedWording, suggestedWords, whoseWords, withWording, type CommentWords } from './commentWords';
+import { AI_DRAFT, YOU, alsoWorded, parseWords, pickedWording, suggestedWords, whoseWords, withWording, withWordsNow, type CommentWords } from './commentWords';
 
 const theirs: CommentWords = { versions: [{ by: 'Reviewer', text: 'Could we keep the group?' }], at: 0, base: null };
 
@@ -60,6 +60,15 @@ describe('A comment’s words', () => {
     for (const plain of ['No words here.', '```java\ncomment();\n```', '```comment\n```', '```comment\n \n```', 'Use ```comment for it', '```comments\nnot these\n```']) {
       expect(suggestedWords(plain)).toEqual({ said: plain, words: [] });
     }
+  });
+
+  it('lead a question only while the talk does not have them', () => {
+    expect(withWordsNow('make it shorter', ' keep it?\nplease ', ['Could we keep the group?'])).toBe('> My words now: keep it?\n> please\n\nmake it shorter');
+    // The reviewer's own words, words it was given before, and words it suggested.
+    for (const known of ['keep it?', '> My words now: keep it?\n\nare you sure?', 'How about this?\n```comment\nkeep it?\n```']) {
+      expect(withWordsNow('make it shorter', 'keep it?', ['Anything else', known])).toBe('make it shorter');
+    }
+    expect(withWordsNow('are you sure?', '  ', [])).toBe('are you sure?');
   });
 
   it('are read back as they were kept, and nothing malformed is', () => {

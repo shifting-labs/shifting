@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { AgendaTargetDto, PullRequestDetailDto, PullTimelineCommentDto } from '../types';
 import { routeOf } from './RefChips';
 
@@ -38,20 +38,65 @@ export const answeredIn = (thread: StoredThread, viewer: string | undefined): Pu
   thread.payload.comments.findLast(each => each.actor !== null && each.body !== null && each.body.trim() !== ''
     && each.actor.toLowerCase() !== viewer?.toLowerCase()) ?? null;
 
+/** The comment a thread started with: replying there and resolving it both name it. */
+export const threadStart = (thread: StoredThread): number | null => thread.payload.comments[0]?.remoteId ?? thread.remoteId;
+
+/** A thread and the pull request's newest commit, as the user read them. The commit is null where none is stored. */
+export type ThreadSeen = { thread: string; head: string | null };
+
+export const threadSeen = ({ payload }: StoredThread, head: string | null): ThreadSeen =>
+  ({ thread: JSON.stringify([payload.outdated, payload.resolved, payload.comments.map(each => [each.remoteId, each.body])]), head });
+
+/** Whether a thread and its code are still as they were read. A commit that was not stored then says nothing about what changed. */
+export const stillSeen = (seen: ThreadSeen, now: ThreadSeen): boolean =>
+  seen.thread === now.thread && (seen.head === null || now.head === null || seen.head === now.head);
+
+type PullTarget = Pick<AgendaTargetDto, 'repo' | 'number' | 'workspaceId' | 'accountId'>;
+
+/** The stored threads and the newest stored commit. */
+async function readThreads({ repo, number, workspaceId, accountId }: PullTarget): Promise<{ threads: StoredThread[]; head: string | null }> {
+  if (repo === null || number === null) return { threads: NO_THREADS, head: null };
+  const route = routeOf(workspaceId ?? undefined, accountId ?? undefined);
+  const [threads, pull] = await Promise.all([window.bridge.findStoredReviewThreads(repo, number, route),
+    Promise.resolve().then(() => window.bridge.findStoredPullRequest(repo, number, route)).catch((): null => null)]);
+  return { threads, head: pull?.headSha ?? null };
+}
+
 /**
  * A pull request's stored review threads while a card needs them, read again when `version` changes. It never reaches the host or marks
- * the pull request viewed.
+ * the pull request viewed. What was read stays until it is read again.
  */
-export function useStoredThreads({ repo, number, workspaceId, accountId }: AgendaTargetDto, needed: boolean, version: string | undefined): StoredThread[] {
-  const [threads, setThreads] = useState(NO_THREADS);
+export function useStoredThreads({ repo, number, workspaceId, accountId }: PullTarget, needed: boolean, version: string | undefined): {
+  threads: StoredThread[];
+  /** The pull request's newest commit, as stored. */
+  head: string | null;
+  reread: () => void;
+} {
+  const key = needed ? JSON.stringify([repo, number, workspaceId, accountId]) : null;
+  const [read, setRead] = useState<{ key: string | null; threads: StoredThread[]; head: string | null }>({ key: null, threads: NO_THREADS, head: null });
+  const [again, setAgain] = useState(0);
   useEffect(() => {
+    if (key === null) return;
     let current = true;
-    setThreads(NO_THREADS);
-    if (needed && repo !== null && number !== null) {
-      void Promise.resolve().then(() => window.bridge.findStoredReviewThreads(repo, number, routeOf(workspaceId ?? undefined, accountId ?? undefined)))
-        .then(read => { if (current) setThreads(read); }, () => { /* The card shows the words without their code. */ });
-    }
+    void Promise.resolve().then(() => readThreads({ repo, number, workspaceId, accountId }))
+      .then(found => { if (current) setRead({ key, ...found }); }, () => { /* The card shows the words without their code. */ });
     return () => { current = false; };
-  }, [repo, number, workspaceId, accountId, needed, version]);
-  return threads;
+  }, [key, repo, number, workspaceId, accountId, version, again]);
+  const reread = useCallback(() => setAgain(value => value + 1), []);
+  return key !== null && read.key === key ? { threads: read.threads, head: read.head, reread } : { threads: NO_THREADS, head: null, reread };
+}
+
+/**
+ * Refuses to go on when the host has another thread or newer commits than the user read. It reads everything from the host: what is
+ * stored can be minutes old, and a usual refresh trusts what it read a moment ago. It does not mark the pull request viewed.
+ */
+export async function requireThreadSeen(target: PullTarget, comment: number, seen: ThreadSeen): Promise<void> {
+  const { repo, number, workspaceId, accountId } = target;
+  if (repo === null || number === null) return;
+  await window.bridge.refreshAllPullRequestDetailByRef(repo, number, routeOf(workspaceId ?? undefined, accountId ?? undefined));
+  const { threads, head } = await readThreads(target);
+  const now = threadOfComment(threads, comment);
+  if (now === null || !stillSeen(seen, threadSeen(now, head))) {
+    throw new Error('This thread or its code changed after you read it. Nothing was sent, and your reply is kept. Read what changed, then send it again.');
+  }
 }

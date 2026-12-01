@@ -309,6 +309,13 @@ export function FindingDesk({ review, finding, position, count, problem, retry, 
   );
 }
 
+/** The words in a comment's box, open or not. */
+export function boxText(review: AgentReviewDto, finding: ReviewFindingDto): string {
+  const item = draftItemFor(review.draft, finding.id);
+  const words = keptWords(wordsKey(review, finding));
+  return words !== null && (item === null || words.base !== null) ? words.versions[words.at].text : item?.body ?? findingReviewText(finding);
+}
+
 /** A comment's words in the list: what posts with the user's review, else what its box holds. */
 export function listedText(review: AgentReviewDto, finding: ReviewFindingDto): string {
   const item = draftItemFor(review.draft, finding.id);

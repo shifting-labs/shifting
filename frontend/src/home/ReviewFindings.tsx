@@ -22,15 +22,15 @@ import { zoomReference } from '../githubReference';
 import { requestPullChanges } from '../pulls/changesRequest';
 import { findingDiff } from '../pulls/commentDiff';
 import { findingLines, type AgentReviewDto, type ReviewFindingDto } from '../pulls/agent-review/contracts';
-import { mergeReviewFindings } from '../pulls/agent-review/model';
+import { findingReviewText, mergeReviewFindings, messagesFor } from '../pulls/agent-review/model';
 import { severityOf } from '../pulls/agent-review/parts';
 import { useFindingActions } from '../pulls/agent-review/useFindingActions';
 import { REVIEWER, useAsk } from './askInCard';
 import { focusComposer, returnWords, useAskTarget, useShownPlace } from './askTarget';
 import { ReviewTick } from './CommentDesk';
 import { useHoldScope } from './hold';
-import { keepWords, keptWords, useWordsRevision } from './commentWords';
-import { FindingDesk, findingStanding, listedText, useSavedEdits, wordsKey } from './FindingDesk';
+import { keepWords, keptWords, useWordsRevision, withWordsNow } from './commentWords';
+import { FindingDesk, boxText, findingStanding, listedText, useSavedEdits, wordsKey } from './FindingDesk';
 
 /** Follow the review's saved finding and discussion changes while the card shows them. */
 export function useFullReview(reviewId: string | null): [AgentReviewDto | null, (review: AgentReviewDto) => void] {
@@ -88,7 +88,8 @@ export function ReviewFindings({ cardKey, review, findings, onReview }: {
   const [refused, setRefused] = useState<{ finding: string; why: string } | null>(null);
   const askReviewer = (finding: ReviewFindingDto, text: string): Promise<boolean> => {
     setRefused(null);
-    return actions.onAsk(finding, text).then(() => true, (failure: unknown) => {
+    const known = [findingReviewText(finding), ...messagesFor(review, finding.id).map(message => message.body)];
+    return actions.onAsk(finding, withWordsNow(text, boxText(review, finding), known)).then(() => true, (failure: unknown) => {
       setRefused({ finding: finding.id, why: errorMessage(failure) });
       return false;
     });

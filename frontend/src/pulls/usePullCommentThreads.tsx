@@ -45,7 +45,7 @@ function WatchCommentRepository({ repo, onWatched }: { repo: string; onWatched: 
 
 /** Comment discussions can prepare their working copy on the first question, without running a review. */
 export function usePullCommentThreads({ pr, fixable, workspaceId, review, task, loading, error, active, onReviewChange, onReload }: {
-  pr: PullRequestDto | null;
+  pr: Pick<PullRequestDto, 'repo' | 'number'> | null;
   /** The viewer's own open pull request, whose comments its development task can fix. */
   fixable: boolean;
   workspaceId: string | undefined;

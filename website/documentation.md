@@ -151,7 +151,8 @@ tasks, PRs, work items, commits, and memory.
   **Merge**, or **Mark ready**. A step that brings you no gain carries a **Chore** mark;
   hover it to see how it can leave your hands. A person's question can come
   with a drafted reply to edit, then **Send reply**. It says **AI draft** until
-  you change it, and nothing is posted until you send it.
+  you change it, and nothing is posted until you send it. See
+  [Reply in a review thread](#reply-in-a-review-thread).
 - **Today** suggests what to work on; see
   [Plan the day with Today](#plan-the-day-with-today). **Finished** lists what
   you handled today and decided in the last 24 hours.
@@ -419,6 +420,26 @@ first, Shifting shows you the other ones and you choose which to keep.
 **Post now** posts only this comment, after five seconds in which you can
 **Undo**. You can close the comment meanwhile, but leaving Home cancels the
 post. **Resolve** closes a comment without posting anything.
+
+### Reply in a review thread
+
+When someone asks you something in a review thread, its card shows the code and
+their words. If Shifting drafted a reply, edit it and click **Send reply**, or
+click **Talk it over** to open the whole thread. Without a draft, **Reply**
+opens the thread with an empty reply.
+
+- **The left side** shows the code, every comment, and your reply. It is the
+  same reply as on the small card, with its earlier versions and **Better
+  words**.
+- **The right side** is your private talk, which is never posted. On someone
+  else's pull request only its reviewer answers. On your own, the agent of its
+  task answers when it has one, and **Fix with agent** asks for the change.
+  Your question takes along your reply as it is now, so the agent can reword it.
+
+**Send reply** and **Resolve** wait five seconds with **Undo**. Before a reply
+goes out, Shifting checks the thread again. If someone wrote there or pushed
+after you read it, nothing is sent: the card comes back, keeps your reply, and
+shows what changed.
 
 ### Ask about a card
 
