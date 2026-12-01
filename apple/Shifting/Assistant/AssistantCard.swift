@@ -22,6 +22,7 @@ struct AssistantCard: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(HomeMemory.self) private var memory
+  @Environment(Talk.self) private var talk
   let item: HomeModel.Card
   var showsMac = false
   let actions: HomeActions
@@ -181,9 +182,13 @@ struct AssistantCard: View {
   }
 
   private var ownWordsField: AnyView {
-    AnyView(OwnWordsField(open: $ownWords, text: $ownText, target: "answer:\(item.id)") { text in
+    AnyView(OwnWordsField(open: $ownWords, text: $ownText, target: ownWordsTarget) { text in
       answer("answer", text: text)
     })
+  }
+
+  private var ownWordsTarget: String {
+    "answer:\(item.id)"
   }
 
   private func tap(_ option: HomeOption) {
@@ -203,6 +208,8 @@ struct AssistantCard: View {
 
   /// An option, Dismiss, or the card's own words, with the label the toast shows.
   private func answer(_ id: String, text: String? = nil) {
+    // Words dictated here would still be sent, as a second answer.
+    talk.end(ownWordsTarget)
     contextOpen = false
     let option = card.options.first { $0.id == id } ?? (id == card.dismiss.id ? card.dismiss : nil)
     actions.answer(item, option: id, label: option?.label ?? text ?? id, text: text)
@@ -733,9 +740,7 @@ struct OwnWordsField: View {
         HStack {
           Button("Cancel") {
             // Its words would still send after the countdown.
-            if talking {
-              talk.end()
-            }
+            talk.end(target)
             open = false
           }
           .buttonStyle(SHButtonStyle(fill: false))
@@ -752,6 +757,8 @@ struct OwnWordsField: View {
         }
       }
       .onOpen { focused = true }
+      // It doesn't go when it moves or draws the panel in place of its text, as during a hold.
+      .onDisappear { talk.end(target, gone: true) }
     } else {
       Button { open = true } label: {
         HStack(spacing: 5) {

@@ -230,6 +230,12 @@ struct HomeActions {
     guard let index = memory.holds.firstIndex(where: { $0.key == key && $0.phase == .holding && $0.startedAt == startedAt }),
           leaving || !stop(memory.holds[index]) else { return }
     let hold = memory.holds[index]
+    // Answered in its conversation meanwhile, which shows that answer. A row's step, such as Restart, is taken as often as it's offered.
+    if !hold.merges, !hold.item.hasPrefix("row:"), answered(hold.key, item: hold.item, on: Feed(store: store, sync: sync).mac(hold.mac)) {
+      undo(key)
+      overlays.show(toast: String(localized: "This card has changed"))
+      return
+    }
     let at = Date.now
     memory.holds[index].phase = .lingering(at: at)
     perform(hold)
@@ -334,8 +340,9 @@ struct HomeActions {
     Task { await deliver(card: card, option: option, text: text, findings: nil, mac: mac) }
   }
 
-  /// An answer given in a conversation, which stays there as its receipt row.
+  /// An answer given in a conversation, which stays there as its receipt row. A card already answered here takes no second one.
   func answer(_ item: HomeModel.Card, option: String, label: String, text: String? = nil) {
+    guard !answered(item.id, item: item.card.id, on: item.mac) else { return }
     // An earlier answer's line must not speak for this one.
     memory.holds.removeAll { $0.key == item.id && $0.phase != .holding }
     memory.keep(item)

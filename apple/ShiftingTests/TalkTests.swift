@@ -79,6 +79,7 @@ struct TalkTests {
   }
 
   @Test func reviewFirstWaitsAndEditHandsTheTextBack() async throws {
+    try await endingAFieldStopsItWhateverItDoes()
     try await withDelay(0) {
       let driver = VoiceDriverStub()
       let talk = talk(driver)
@@ -339,6 +340,40 @@ struct TalkTests {
     press.down(for: .milliseconds(450), voice: talk.voice) { Issue.record("Held") }
     #expect(press.tapped(distance: 0))
     try await until { !driver.isOn }
+  }
+
+  /// A field's talk ends while it records, hears its words or waits to send them; what is heard afterwards is ignored, and nothing is
+  /// ever sent. One whose field went away says so. Another field's end changes nothing.
+  private func endingAFieldStopsItWhateverItDoes() async throws {
+    try await withDelay(1) {
+      for phase in ["recording", "transcribing", "pending"] {
+        for gone in [false, true] {
+          let driver = VoiceDriverStub()
+          let talk = talk(driver)
+          overlays.toast.map { overlays.hide(toast: $0.id) }
+          begin(talk, "answer:card")
+          try await until { talk.isRecording }
+          let receive = try #require(driver.receive)
+          if phase != "recording" {
+            talk.release()
+            try await until { driver.count(.finish) == 1 }
+          }
+          if phase == "pending" {
+            receive(.transcript("Use 64", isFinal: true))
+          }
+          let before = talk.phase
+          talk.end("answer:another", gone: gone)
+          #expect(talk.phase == before && talk.target == "answer:card" && overlays.toast == nil, "\(phase)")
+          talk.end("answer:card", gone: gone)
+          #expect(talk.phase == nil && talk.target == nil && overlays.toast?.text == (gone ? "Recording discarded" : nil), "\(phase)")
+          receive(.transcript("Use 64", isFinal: true))
+          try await until { driver.count(.cancel) > 0 }
+          try await Task.sleep(for: .milliseconds(1300))
+          // `begin` records an issue if anything is sent.
+          #expect(talk.phase == nil && talk.text.isEmpty, "\(phase)")
+        }
+      }
+    }
   }
 
   private func talk(_ driver: VoiceDriverStub) -> Talk {

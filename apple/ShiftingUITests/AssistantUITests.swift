@@ -125,6 +125,40 @@ final class AssistantUITests: XCTestCase {
     XCTAssertFalse(words.exists)
   }
 
+  /// Words dictated in your own words never follow an option as a second answer, with the Mac online or asleep, and don't send once
+  /// Context has closed over them and their Cancel.
+  @MainActor
+  func testDictatedWordsNeverFollowAnotherAnswer() {
+    continueAfterFailure = false
+    for (state, option) in [("online", true), ("asleep", true), ("asleep", false)] {
+      let name = "\(state) \(option ? "option" : "context")"
+      // Long enough to choose first on a busy machine.
+      let app = launch(["--ui-sample", "--ui-task", "waitQuestion", "--ui-link", state, "--ui-voice", "ready", "-talkDelay", "<integer>12</integer>"])
+      let context = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch
+      XCTAssertTrue(context.waitForExistence(timeout: 10), name)
+      context.tapWhenStill()
+      app.buttons["Answer in your own words"].firstMatch.tapWhenStill()
+      let talk = app.buttons["holdToTalk"].firstMatch
+      XCTAssertTrue(talk.waitForExistence(timeout: 5), name)
+      talk.press(forDuration: 1.2)
+      XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10), name)
+      let answered = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", option && state == "asleep" ? "Answered: cap at 16" : "Cap at 16"))
+        .firstMatch
+      if option {
+        app.buttons["Cap at 16"].firstMatch.tapWhenStill()
+      } else {
+        context.tapWhenStill()
+        XCTAssertTrue(app.staticTexts["Recording discarded"].waitForExistence(timeout: 3), name)
+      }
+      XCTAssertTrue(answered.waitForExistence(timeout: 5), name)
+      // Past the end of the countdown.
+      let sent = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "What needs me")).firstMatch
+      XCTAssertFalse(sent.waitForExistence(timeout: 14), name)
+      XCTAssertTrue(answered.exists, name)
+      app.terminate()
+    }
+  }
+
   /// Cancel in Guide and in Continue takes back the words waiting to send to a task, so none are there when it opens again.
   @MainActor
   func testCancelTakesBackWordsForATask() {

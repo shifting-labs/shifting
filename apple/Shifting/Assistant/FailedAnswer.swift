@@ -186,6 +186,21 @@ extension HomeActions {
       && Feed(store: store, sync: sync).failureEnded(mac: hold.mac, card: hold.item)
   }
 
+  /// Whether this iPhone already answered a card or pick: its answer is being saved, is on its way, was taken, or may have run. One its
+  /// Mac refused, or that never left, can be given again.
+  func answered(_ key: String, item: String, on mac: MacBadge) -> Bool {
+    if case .answer = memory.saving[key] {
+      return true
+    }
+    if store.isPreview {
+      switch memory.previewPhases[key] {
+      case .sending, .queued, .sent: return true
+      case .idle, .failed, nil: return false
+      }
+    }
+    return newest(item, on: mac).map { !$0.state().neverRan } ?? false
+  }
+
   /// What the failed answer's button does. `place` is where it was given, or nil for a saved one that doesn't say.
   func remedy(_ phase: CardPhase, key: String, mac: MacBadge, item: String, place: HomeOffer.Place?) -> Remedy {
     let home = home(mac.id)

@@ -150,6 +150,7 @@ struct FailedAnswerTests {
   /// Cancel takes a waiting answer back, on a pick and on a card, held and then saved; and a Retry the Mac never answered sends the
   /// same request again, so it can't be done twice.
   @Test func cancelAndResendWorkForPicksAndCardsHeldAndSavedAfterARestart() async throws {
+    try await aCardIsAnsweredOnlyOnce()
     let f = try FailedFixture()
     defer { f.clean() }
     for saved in [false, true] {
@@ -302,6 +303,82 @@ struct FailedAnswerTests {
     #expect(queues.pickLines.isEmpty && queues.failed.isEmpty && queues.cardLines.map(\.id) == [key])
     await phone.actions.dismissFailure(key: key, mac: phone.mac(f), item: Self.pick)
     #expect(phone.memory.holds.isEmpty && phone.queues.cards.contains { $0.id == key })
+  }
+}
+
+// MARK: One answer
+
+private extension FailedAnswerTests {
+  /// A card takes one answer from this iPhone, with its Mac online or asleep: no second in its conversation while the first is saved,
+  /// on its way, taken or may have run, nor an action held on Home meanwhile, even as the user leaves. One refused can be given again,
+  /// and so can a row's step.
+  func aCardIsAnsweredOnlyOnce() async throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    let question = "decision:q1"
+    let key = "\(f.mac.id.uuidString.lowercased())/\(question)"
+    func settled(_ phone: Phone) async throws {
+      while phone.memory.saving[key] != nil {
+        try await Task.sleep(for: .milliseconds(10))
+      }
+    }
+    for asleep in [false, true] {
+      for status in [nil, .accepted, .completed, .uncertain, .rejected] as [RequestReceipt.Status?] {
+        let phone = try await f.launch()
+        phone.memory.frozen = true
+        try f.show(phone, home: f.home(at: f.millis), asleep: asleep)
+        let card = try #require(phone.home.cards.first { $0.id == key })
+        phone.actions.answer(card, option: "choice.0", label: "A")
+        phone.actions.answer(card, option: "answer", label: "Mine", text: "Mine")
+        try await settled(phone)
+        phone.actions.answer(card, option: "answer", label: "Mine", text: "Mine")
+        try await settled(phone)
+        let sent = phone.sync.outbox.visibleEntries
+        #expect(sent.count == 1 && phone.memory.answer?.option == "choice.0", "asleep \(asleep)")
+        if let status {
+          try phone.sync.outbox.adoptLinkReceipt(f.receipt(#require(sent.first), status, at: f.millis))
+          phone.actions.answer(card, option: "answer", label: "Mine", text: "Mine")
+          try await settled(phone)
+          #expect(phone.sync.outbox.visibleEntries.count == (status == .rejected ? 2 : 1), "\(status)")
+        }
+        try f.clearOutbox()
+        await f.cloud.reset()
+      }
+      for leaving in [false, true] {
+        let phone = try await f.launch()
+        phone.memory.frozen = true
+        try f.show(phone, home: f.home(at: f.millis), asleep: asleep)
+        let card = try #require(phone.home.cards.first { $0.id == key })
+        var held = try f.hold(phone, item: question, option: "choice.1", findings: [], control: "ochoice.1")
+        held.phase = .holding
+        phone.actions.hold(held)
+        phone.actions.answer(card, option: "choice.0", label: "A")
+        if leaving {
+          phone.actions.releaseAll()
+        } else {
+          try await settled(phone)
+          phone.actions.release(held.key, startedAt: held.startedAt)
+        }
+        try await settled(phone)
+        #expect(phone.sync.outbox.visibleEntries.count == 1 && phone.memory.holds.isEmpty && phone.overlays.toast?.text == "This card has changed")
+        try f.clearOutbox()
+        await f.cloud.reset()
+      }
+    }
+
+    let phone = try await f.launch()
+    phone.memory.frozen = true
+    let row = try #require(f.home(at: f.millis, carded: "row:r1").cards.first { $0.id == "row:r1" })
+    for count in [1, 2] {
+      let restart = HomeHold(key: "\(f.mac.id.uuidString.lowercased())/row:r1", mac: f.mac.id, subject: .card(row), option: "restart", control: "brestart",
+                             present: "Restarting", past: "Restarted", icon: "rotate-cw", hue: .blue, text: nil, findings: nil, startedAt: f.tick())
+      phone.memory.holds = [restart]
+      phone.actions.release(restart.key, startedAt: restart.startedAt)
+      while phone.memory.saving[restart.key] != nil {
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      #expect(phone.sync.outbox.visibleEntries.count == count)
+    }
   }
 }
 

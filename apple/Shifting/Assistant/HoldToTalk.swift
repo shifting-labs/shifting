@@ -141,6 +141,17 @@ final class Talk {
     session = nil
   }
 
+  /// Ends `target`'s talk wherever it is: recording, hearing its words, or waiting to send them. Another field's goes on. A field that
+  /// went away (`gone`) took its Cancel with it, so a line says so.
+  func end(_ target: String, gone: Bool = false) {
+    guard self.target == target else { return }
+    if gone {
+      end(toast: String(localized: "Recording discarded"))
+    } else {
+      end()
+    }
+  }
+
   private func end(toast: String) {
     let overlays = session?.overlays
     end()
