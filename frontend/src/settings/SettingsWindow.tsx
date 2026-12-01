@@ -42,8 +42,6 @@ import { WorkspaceHostingAccount } from '../hosting/WorkspaceHostingAccount';
 import GitHubPage from './GitHubPage';
 import JiraPage from './JiraPage';
 import { GooglePage } from '../integrations/google';
-import { LabPage } from '@shifting/lab/renderer';
-import { openLab } from '../lab';
 import { AppearancePage, BrowserPage, GeneralPage } from './PersonalPages';
 import {
   WorkspaceAdvancedPage,
@@ -560,7 +558,6 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
           {section === 'gitlab' && <GitLabSettings />}
           {section === 'jira' && <JiraPage />}
           {section === 'google' && <GooglePage />}
-          {section === 'lab' && <LabPage onOpen={openLab} />}
           {section === 'github' && preferences !== null && (
             <GitHubPage
               account={account}

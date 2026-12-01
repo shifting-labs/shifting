@@ -29,7 +29,6 @@ export type SettingsSection =
   | 'gitlab'
   | 'jira'
   | 'google'
-  | 'lab'
   | 'ws-repository'
   | 'ws-agents'
   | 'ws-account'
@@ -92,7 +91,6 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   { section: 'gitlab', group: 'Integrations', label: 'GitLab', slug: 'gitlab', rows: ['Accounts', 'GitLab server', 'Personal access token'] },
   { section: 'google', group: 'Integrations', label: 'Google Apps', slug: 'google', rows: ['Gmail', 'Calendar', 'Gemini', 'API key', 'Conversation', 'Accounts', 'Add account', 'Sign in', 'Connector', 'Agent access'] },
   { section: 'jira', group: 'Integrations', label: 'Jira', slug: 'jira', rows: ['Accounts', 'Add account', 'Reconnect', 'Sites'] },
-  { section: 'lab', group: 'Integrations', label: 'Lab', slug: 'lab', rows: ['Show the Lab', 'Open Lab'] },
   {
     section: 'ws-repository',
     group: 'Workspace',

@@ -12,7 +12,6 @@
  * limitations under the License.
  */
 import { backendJson, backendJsonIfChanged, sharedRead } from './backendJson';
-import { closeLab, labPage, labTask, openLab, resolveLabPage, stopLab } from '@shifting/lab/main';
 import type { JiraLocation } from './jira/contracts';
 import { registerJiraIpc } from '@shifting/jira/main';
 import {
@@ -368,20 +367,7 @@ const appUpdater = new AppUpdater(() => mainWindow, async () => {
 const artifactView = new ArtifactView(() => mainWindow,
   target => backendJson(workspaceUrl(target.workspaceId, `/artifacts/${encodeURIComponent(target.artifactId)}/pages/${encodeURIComponent(target.pageId)}`))
     .then(parseArtifactPage), () => appNotices.raise());
-let labTabOpen = false;
-const browserTabs = new BrowserTabs(() => mainWindow, () => path.join(app.getPath('userData'), 'browser-tabs.json'), () => appNotices.raise(), url => {
-  const task = labTask(url);
-  if (task === null) return false;
-  // The task's composer, or Lab Settings saying what to add, opens behind the page.
-  browserTabs.hide();
-  mainWindow?.webContents.send('lab:task', task);
-  return true;
-}, state => {
-  // Only the last Lab tab closing ends the dashboard; one still opening has no tab yet.
-  const open = state.tabs.some(tab => labPage(tab.url) !== null);
-  if (labTabOpen && !open) closeLab();
-  labTabOpen = open;
-});
+const browserTabs = new BrowserTabs(() => mainWindow, () => path.join(app.getPath('userData'), 'browser-tabs.json'), () => appNotices.raise());
 let pendingWindow: Promise<void> | null = null;
 
 if (!app.requestSingleInstanceLock()) {
@@ -2393,15 +2379,6 @@ function registerIpc(): void {
   ipcMain.handle('external:open', async (_event, url: string) => {
     if (/^https?:/i.test(url)) await shell.openExternal(url);
   });
-  ipcMain.handle('lab:open', async event => {
-    if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error('Lab can only be opened from Shifting.');
-    const address = await openLab();
-    const existing = browserTabs.getState().tabs.find(tab => labPage(tab.url) !== null);
-    if (!existing) return address;
-    const restored = await resolveLabPage(existing.url);
-    await browserTabs.navigate(existing.id, restored);
-    return restored;
-  });
   registerBrowserTabIpc(browserTabs, () => mainWindow);
   registerFocusBreakBackground(() => mainWindow);
   appNotices.register();
@@ -2489,7 +2466,6 @@ function stopDesktopServices(): void {
   clearTimeout(backendRecoveryTimer);
   pairingApproval.stop();
   companion.stop();
-  stopLab();
   appNotices.stop();
   stopGoogle();
   clearInterval(prNotificationTimer);

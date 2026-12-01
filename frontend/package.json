@@ -98,7 +98,6 @@
     "vscode": "npm:@codingame/monaco-vscode-extension-api@33.0.9",
     "@shifting/ui": "0.5.8",
     "@shifting/google": "0.5.8",
-    "@shifting/lab": "0.5.8",
     "@shifting/jira": "0.5.8"
   },
   "workspaces": [

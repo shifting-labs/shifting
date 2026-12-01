@@ -70,7 +70,6 @@ it.each([
   'https://app.example/#/reset?token=abc',
   'https://files.example/report.pdf?X-Amz-Signature=abc',
   'https://user:password@example.com/',
-  'http://127.0.0.1:45000/lab-01234567-89ab-cdef-0123-456789abcdef/Resources',
   'file:///etc/passwd',
   'about:blank',
   '',

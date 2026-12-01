@@ -106,7 +106,6 @@ class AssistantShow
             .put("settings/github", "Settings · GitHub")
             .put("settings/jira", "Settings · Jira")
             .put("settings/google", "Settings · Google Apps")
-            .put("settings/lab", "Settings · Lab")
             .buildOrThrow();
 
     private final AssistantActions actions;

@@ -971,11 +971,6 @@ samp {
 .app-sidebar__update-error { margin: 4px 10px 8px; font-size: 11px; line-height: 1.4; color: var(--fg-dim); }
 .app-sidebar.is-collapsed .app-sidebar__update-error { display: none; }
 
-.app-sidebar__hint {
-  color: var(--fg-dim);
-  font-size: 11.5px;
-}
-
 .app-sidebar__spacer { flex: 1; }
 
 .app-sidebar__pinned { min-height: 0; flex: 0 1 auto; }
@@ -1056,7 +1051,6 @@ samp {
 .app-sidebar.is-collapsed .app-sidebar__lights,
 .app-sidebar.is-collapsed .app-sidebar__traffic .app-sidebar__spacer,
 .app-sidebar.is-collapsed .app-sidebar__label,
-.app-sidebar.is-collapsed .app-sidebar__hint,
 .app-sidebar.is-collapsed .app-sidebar__badge,
 .app-sidebar.is-collapsed .app-sidebar__ws-head { justify-content: center; padding: 8px 0 10px; }
 .app-sidebar.is-collapsed .app-sidebar__traffic { justify-content: center; padding: 0; }

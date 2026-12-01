@@ -22,10 +22,8 @@ import { BrowserTabs, browserBounds, registerBrowserTabIpc, turnOnPasskeys } fro
 const electron = vi.hoisted(() => ({
   views: [] as unknown[], handlers: new Map<string, (...args: unknown[]) => unknown>(), appForProtocol: vi.fn(), showMessageBox: vi.fn(), showMessageBoxSync: vi.fn(),
   configureWebAuthn: vi.fn(),
-}));
-const lab = vi.hoisted(() => ({ resolve: vi.fn() }));
-vi.mock('@shifting/lab/main', async importOriginal => ({
-  ...await importOriginal<typeof import('@shifting/lab/main')>(), resolveLabPage: lab.resolve,
+  /** Keeps a page's first load from finishing while it is set. */
+  hold: null as Promise<void> | null,
 }));
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events');
@@ -44,6 +42,7 @@ vi.mock('electron', async () => {
         isLoadingMainFrame: () => false,
         navigationHistory: { canGoBack: () => true, canGoForward: () => true, goBack: vi.fn(), goForward: vi.fn() },
         loadURL: vi.fn(async (url: string) => {
+          if (electron.hold) await electron.hold;
           this.webContents.url = url;
           this.webContents.emit('did-start-navigation', {}, url, false, true);
           this.webContents.emit('did-navigate');
@@ -90,7 +89,7 @@ beforeEach(() => {
   electron.views.length = 0;
   electron.handlers.clear();
   electron.showMessageBoxSync.mockReset().mockReturnValue(0);
-  lab.resolve.mockReset().mockImplementation(async (url: string) => url);
+  electron.hold = null;
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-browser-test-'));
   file = path.join(directory, 'browser-tabs.json');
   sender = { mainFrame: {}, send: vi.fn(), focus: vi.fn(), getZoomFactor: vi.fn().mockReturnValue(1), isDestroyed: () => false };
@@ -142,16 +141,18 @@ it('restores pinned pages before opening a local new page through trusted IPC', 
 });
 
 it('saves a new page pinned while its first address is still loading', async () => {
-  const url = 'http://127.0.0.1:45000/lab-01234567-89ab-cdef-0123-456789abcdef/';
-  let ready: (url: string) => void = () => {};
-  lab.resolve.mockImplementationOnce(() => new Promise<string>(resolve => { ready = resolve; }));
+  const url = 'https://example.com/first';
+  let ready: () => void = () => {};
+  electron.hold = new Promise<void>(resolve => { ready = resolve; });
   tabs.newPage();
   const id = tabs.getState().activeTabId as string;
   const navigating = tabs.navigate(id, url);
   tabs.pin(id, true);
+  expect(view(0).webContents.url).toBe('');
   expect(JSON.parse(fs.readFileSync(file, 'utf8'))[0]).toMatchObject({ id, url });
-  ready(url);
+  ready();
   await navigating;
+  expect(view(0).webContents.url).toBe(url);
 });
 
 it('denies sensitive permissions before loading an untrusted browser page', () => {
@@ -507,49 +508,15 @@ it('restores a minimized pin in a new app instance until explicitly unpinned', (
   expect(tabs.getState()).toEqual({ activeTabId: null, tabs: [] });
 });
 
-it('starts the current dashboard when a saved Lab pin is selected and keeps its page and name', async () => {
-  const old = 'http://127.0.0.1:45000/lab-01234567-89ab-cdef-0123-456789abcdef/Resources';
-  const current = 'http://127.0.0.1:45001/lab-11111111-2222-3333-4444-555555555555/Resources';
-  const id = open(old);
-  await vi.waitFor(() => expect(view(0).webContents.loadURL).toHaveBeenCalledWith(old));
-  tabs.pin(id, true);
-  tabs.rename(id, 'App health');
-  tabs.releaseWindow();
-  tabs = new BrowserTabs(() => window, () => file);
-  lab.resolve.mockReset().mockResolvedValue(current);
-  expect(tabs.getState().tabs[0]).toMatchObject({ id, url: old, pinned: true, name: 'App health' });
-  expect(lab.resolve).not.toHaveBeenCalled();
-  tabs.select(id);
-  await vi.waitFor(() => expect(view(1).webContents.loadURL).toHaveBeenCalledWith(current));
-  expect(lab.resolve).toHaveBeenCalledWith(old);
-  expect(view(1).webContents.loadURL).not.toHaveBeenCalledWith(old);
-  expect(tabs.getState().tabs).toEqual([expect.objectContaining({ id, url: current, pinned: true, name: 'App health' })]);
-  expect(JSON.parse(fs.readFileSync(file, 'utf8'))[0].url).toBe(current);
-  tabs.reload(id);
-  await vi.waitFor(() => expect(view(1).webContents.loadURL).toHaveBeenCalledTimes(2));
-  expect(lab.resolve).toHaveBeenLastCalledWith(current);
-});
-
-it('reports Lab startup failure on its pin and lets reload retry', async () => {
-  const url = 'http://127.0.0.1:45000/lab-01234567-89ab-cdef-0123-456789abcdef/';
-  lab.resolve.mockRejectedValueOnce(new Error('Could not refresh Lab data.'));
-  const id = open(url);
-  await vi.waitFor(() => expect(tabs.getState().tabs[0].error).toBe('Could not refresh Lab data.'));
-  expect(view(0).webContents.loadURL).not.toHaveBeenCalled();
-  tabs.reload(id);
-  await vi.waitFor(() => expect(view(0).webContents.loadURL).toHaveBeenCalledWith(url));
-  expect(tabs.getState().tabs[0].error).toBeNull();
-});
-
-it('does not load a Lab page after its tab is closed during startup', async () => {
-  const url = 'http://127.0.0.1:45000/lab-01234567-89ab-cdef-0123-456789abcdef/';
-  let ready: (url: string) => void = () => {};
-  lab.resolve.mockImplementationOnce(() => new Promise<string>(resolve => { ready = resolve; }));
-  const id = open(url);
-  tabs.close(id);
-  ready(url);
-  await Promise.resolve();
-  expect(view(0).webContents.loadURL).not.toHaveBeenCalled();
+it('drops a pinned Lab page an earlier release saved, and keeps every other pin', () => {
+  const lab = 'http://127.0.0.1:45000/lab-01234567-89ab-cdef-0123-456789abcdef';
+  const others = ['http://127.0.0.1:45000/lab-notes', 'http://127.0.0.1:45000/', 'https://example.com/lab-01234567-89ab-cdef-0123-456789abcdef/',
+    'http://127.0.0.1:45000/lab-01234567-89ab-cdef-0123-456789abcdef0/'];
+  fs.writeFileSync(file, JSON.stringify([lab, `${lab}/`, `${lab}/Resources`, `${lab}?page=1`, ...others].map((url, index) => ({ id: `${index}`, url, title: 'Page' }))));
+  expect(tabs.getState().tabs.map(tab => tab.url)).toEqual(others);
+  // The next save leaves them out of the file too.
+  tabs.rename(tabs.getState().tabs[0].id, 'Notes');
+  expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toHaveLength(others.length);
 });
 
 it('opens Cmd/middle-click links in distinct background tabs without replacing or blurring the current page', () => {
@@ -604,23 +571,6 @@ it('keeps popup navigation in its existing tab and denies unsafe or closed-page 
   tabs.close(first);
   expect(request({ url: 'https://example.com/linked', disposition: 'foreground-tab' })).toEqual({ action: 'deny' });
   expect(tabs.getState().tabs).toHaveLength(0);
-});
-
-it('hands a link it claims to the app without opening, loading or replacing a page', () => {
-  tabs.releaseWindow();
-  const task = 'http://127.0.0.1:49152/lab-launch/task?repository=o%2Fn&text=t';
-  const claim = vi.fn((url: string) => url === task);
-  tabs = new BrowserTabs(() => window, () => file, () => {}, claim);
-  const first = open('http://127.0.0.1:49152/lab-launch/');
-  const request = view(0).webContents.setWindowOpenHandler.mock.calls[0][0];
-  for (const disposition of ['foreground-tab', 'background-tab', 'new-window']) expect(request({ url: task, disposition })).toEqual({ action: 'deny' });
-  expect(claim).toHaveBeenCalledTimes(3);
-  expect(tabs.getState()).toEqual({ activeTabId: first, tabs: [expect.objectContaining({ id: first, url: 'http://127.0.0.1:49152/lab-launch/' })] });
-  expect(view(0).webContents.loadURL).toHaveBeenCalledOnce();
-  expect(request({ url: 'file:///etc/passwd', disposition: 'foreground-tab' })).toEqual({ action: 'deny' });
-  expect(claim).toHaveBeenCalledTimes(3);
-  request({ url: 'https://example.com/linked', disposition: 'foreground-tab' });
-  expect(tabs.getState().tabs.map(tab => tab.url)).toEqual(['http://127.0.0.1:49152/lab-launch/', 'https://example.com/linked']);
 });
 
 it('shows the site icon for pages that declare none, until the page declares one', () => {

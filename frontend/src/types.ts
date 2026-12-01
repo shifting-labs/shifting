@@ -13,7 +13,6 @@
  */
 
 import type * as agentContracts from './agents/contracts';
-import type { LabBridge } from '@shifting/lab/contracts';
 import type { ArtifactBridge } from './artifacts/contracts';
 import type { FocusBreakBackground } from './focus/contracts';
 import type { VoiceBridge } from './dictation/contracts';
@@ -2169,7 +2168,7 @@ export type RecentDraftRequest = {
   body: string;
 };
 
-export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge & VoiceBridge & CompanionBridge & {
+export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge & VoiceBridge & CompanionBridge & {
   readAppUpdate: () => Promise<import('./updates/contracts').AppUpdateState>;
   installAppUpdate: () => Promise<void>;
   onAppUpdate: (callback: (state: import('./updates/contracts').AppUpdateState) => void) => () => void;

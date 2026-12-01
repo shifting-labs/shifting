@@ -12,7 +12,6 @@
  * limitations under the License.
  */
 import { createJiraBridge } from '@shifting/jira/preload';
-import { createLabBridge } from '@shifting/lab/preload';
 import { ipcInvoke, subscribe } from './ipc';
 import { createGoogleBridge } from '@shifting/google/preload';
 import type { IdeDesktopBridge } from './ide/contracts';
@@ -271,7 +270,6 @@ const bridge: Bridge = {
   getGitHubCliAvailable: invoke('github:cli-available'),
   importGitHubCliToken: invoke('github:cli-import'),
 
-  ...createLabBridge(ipcInvoke, subscribe),
   captureFocusBreakBackground: invoke('focus:background'),
   openInAppBrowser: invoke('inapp:open'),
   newInAppBrowserPage: invoke('inapp:new'),

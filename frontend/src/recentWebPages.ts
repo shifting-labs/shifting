@@ -12,7 +12,6 @@
  * limitations under the License.
  */
 import fs from 'node:fs';
-import { labPage } from '@shifting/lab/main';
 import type { RecentWebPage } from './types';
 import { faviconUrl, normalizeWebAddress } from './webAddress';
 
@@ -25,11 +24,11 @@ const SIGN_IN_HOST = /(?:^|\.)(?:accounts|auth|login|signin|sso)\./i;
 const SIGN_IN_PATH = /\/(?:log[-_]?in|log[-_]?out|sign[-_]?in|sign[-_]?out|sso|saml2?|authorize|two-factor|2fa|mfa)(?:[/.]|$)/i;
 const SECRET_PARAMETER = /[?&#](?:[^?&#=]*(?:token|secret|password|signature)[^?&#=]*|code|otp|sig|jwt|samlrequest|samlresponse)=/i;
 
-/** Reopening a sign-in step leads nowhere, an address holding a secret must not be saved, and a Lab address changes with every launch. */
+/** Reopening a sign-in step leads nowhere, and an address holding a secret must not be saved. */
 function saves(address: string): boolean {
   try {
     const { hostname, pathname, search, hash } = new URL(normalizeWebAddress(address));
-    return labPage(address) === null && !SIGN_IN_HOST.test(hostname) && !SIGN_IN_PATH.test(pathname) && !SECRET_PARAMETER.test(search + hash);
+    return !SIGN_IN_HOST.test(hostname) && !SIGN_IN_PATH.test(pathname) && !SECRET_PARAMETER.test(search + hash);
   }
   catch { return false; }
 }

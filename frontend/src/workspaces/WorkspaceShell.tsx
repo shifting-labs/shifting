@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import React, { Activity, useCallback, useEffect, useRef, useState } from 'react';
+import React, { Activity, useCallback, useEffect, useState } from 'react';
 import AgentHome from '../agents/AgentHome';
 import type { TaskAttention } from '../agents/attention';
 import AgentTaskScreen from '../agents/AgentTaskScreen';
@@ -105,8 +105,7 @@ function WorkspaceContent({ mcpServerId, onMcpLaunchTaken, workspace, taskAttent
   const [startReplaces, setStartReplaces] = useState<string>();
   // Epic work without an issue or ticket: the task composer opens with its title, and the task it creates is the work's attempt. A draft
   // with no work item gets a key of its own, so a composer already on screen opens again with it.
-  const [startWork, setStartWork] = useState<{ itemId?: string; draft: string; key: string }>();
-  const draftStarts = useRef(0);
+  const [startWork, setStartWork] = useState<{ itemId: string; draft: string }>();
   // An Epic's Run starts its work at once: the issue or work item whose composer sends that message itself, until the composer takes it.
   const [startNow, setStartNow] = useState<number | string>();
   const startTaken = useCallback(() => setStartNow(undefined), []);
@@ -237,9 +236,8 @@ function WorkspaceContent({ mcpServerId, onMcpLaunchTaken, workspace, taskAttent
         startIssue(start.issue, start.instruction, start.replaces);
         return;
       }
-      const key = start.itemId ?? `draft-${++draftStarts.current}`;
-      setStartNow(start.send === true ? key : undefined);
-      setStartWork({ itemId: start.itemId, draft: start.draft, key });
+      setStartNow(start.send === true ? start.itemId : undefined);
+      setStartWork({ itemId: start.itemId, draft: start.draft });
       window.location.hash = workspaceRoute(workspace.id, 'tasks');
     };
     take();
@@ -302,7 +300,7 @@ function WorkspaceContent({ mcpServerId, onMcpLaunchTaken, workspace, taskAttent
           {/* Activity disconnects effects, which would discard the composer's unsent image attachments. */}
           {(openTaskPage === null || keepComposer) && <div style={{ display: openTaskPage === null ? 'contents' : 'none' }}>
           <AgentTasksView
-            key={sourceIssueNumber ?? startWork?.key ?? 'new-task'}
+            key={sourceIssueNumber ?? startWork?.itemId ?? 'new-task'}
             workspaceId={workspace.id}
             backports={workspace.capabilities?.forkWorkflows !== false}
             active={openTaskPage === null}
@@ -313,7 +311,7 @@ function WorkspaceContent({ mcpServerId, onMcpLaunchTaken, workspace, taskAttent
             replaces={sourceIssueNumber === null ? undefined : startReplaces}
             workItemId={sourceIssueNumber === null ? startWork?.itemId : undefined}
             mcpServerId={mcpServerId} onMcpLaunchTaken={onMcpLaunchTaken}
-            autoStart={startNow !== undefined && startNow === (sourceIssueNumber ?? startWork?.key)}
+            autoStart={startNow !== undefined && startNow === (sourceIssueNumber ?? startWork?.itemId)}
             onAutoStart={startTaken}
             onOpenCreatedTask={task => {
               setStartWork(undefined);

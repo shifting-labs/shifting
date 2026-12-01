@@ -13,8 +13,8 @@
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  BookMarked, Bot, Calendar, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleUser, FileText, FlaskConical, GitBranch, Globe, History, House, KeyRound,
-  Keyboard, LayoutDashboard, LayoutGrid, ListChecks, LoaderCircle, PanelLeft, ScrollText, Search, Settings, SquareCheck, SquareLibrary,
+  BookMarked, Bot, Calendar, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleUser, FileText, GitBranch, Globe, History, House, KeyRound,
+  Keyboard, LayoutDashboard, LayoutGrid, ListChecks, PanelLeft, ScrollText, Search, Settings, SquareCheck, SquareLibrary,
   Pin, Plug, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, Users,
 } from 'lucide-react';
 import UsageMeter from './usage/UsageMeter';
@@ -34,8 +34,6 @@ import { workspaceHasReadableCode, type WorkspaceTab } from './workspaces/model'
 import PinButton from './home/PinButton';
 import { useMemoryNeeds } from './memory/needs';
 import { openPinned, usePinnedItems } from './home/pinned';
-import { useLabLaunch, useLabLink } from '@shifting/lab/renderer';
-import { openLab } from './lab';
 import { pinIsWorking, RunningTaskList, useRunningTasks, WorkingLabel } from './agents/RunningTasks';
 import { APP_NAVIGATION_SHORTCUTS } from './appNavigation';
 
@@ -63,7 +61,6 @@ const SETTINGS_ICONS: Record<SettingsSection, ReactNode> = {
   rules: <ScrollText size={16} strokeWidth={1.7} aria-hidden="true" />,
   jira: <JiraIcon size={16} />,
   google: <Globe size={16} aria-hidden="true" />,
-  lab: <LabIcon />,
   gitlab: <CircleUser size={16} strokeWidth={1.7} aria-hidden="true" />,
   github: <CircleUser size={16} strokeWidth={1.7} aria-hidden="true" />,
   'ws-repository': <Tags size={16} strokeWidth={1.7} aria-hidden="true" />,
@@ -163,8 +160,6 @@ export default function AppSidebar({
   const [pinsExpanded, setPinsExpanded] = useState(true);
   const pinnedItems = usePinnedItems();
   const runningTasks = useRunningTasks();
-  const lab = useLabLink();
-  const labLaunch = useLabLaunch();
   const pickerMenu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (pickerOpen) pickerMenu.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -180,18 +175,15 @@ export default function AppSidebar({
   );
 
   /** Every sidebar row, whichever shape renders it. */
-  const row = ({ key, label, icon, active, disabled, busy, working, title, hint, badge, onClick }: {
+  const row = ({ key, label, icon, active, disabled, working, title, badge, onClick }: {
     key: string;
     label: string;
     icon: ReactNode;
     active: boolean;
     disabled?: boolean;
-    busy?: boolean;
     /** Something running behind the row lights its name. */
     working?: boolean;
     title?: string;
-    /** Dim text after the label, such as a shortcut. */
-    hint?: string;
     badge?: { count: number; label: string };
     onClick: () => void;
   }) => (
@@ -201,14 +193,12 @@ export default function AppSidebar({
       className={`app-sidebar__item${active ? ' is-active' : ''}`}
       aria-label={badge !== undefined ? `${label}, ${badge.label}` : working ? `${label}, working` : label}
       aria-current={active ? 'page' : undefined}
-      aria-busy={busy}
       title={title ?? label}
       disabled={disabled}
       onClick={onClick}
     >
       <span aria-hidden="true">{icon}</span>
       {working ? <WorkingLabel text={label} /> : <span className="app-sidebar__label">{label}</span>}
-      {hint !== undefined && <span className="app-sidebar__hint" aria-hidden="true">{hint}</span>}
       {badge !== undefined && <span className="app-sidebar__badge" aria-hidden="true">{badge.count}</span>}
     </button>
   );
@@ -407,17 +397,6 @@ export default function AppSidebar({
       <nav className="app-sidebar__nav app-sidebar__nav--bottom" aria-label="Application settings">
         <UpdateButton />
         <UsageMeter />
-        {lab.enabled && row({
-          key: 'lab',
-          label: 'Lab',
-          title: labLaunch.opening ? 'Analyzing local data and starting Lab. This may take a few minutes. You can keep using Shifting.' : 'Open the lab dashboard',
-          icon: labLaunch.opening ? <span className="sh-spinner is-spinning"><LoaderCircle size={16} /></span> : <LabIcon />,
-          active: false,
-          disabled: labLaunch.opening,
-          busy: labLaunch.opening,
-          hint: labLaunch.opening ? 'Opening…' : undefined,
-          onClick: () => { void openLab(); },
-        })}
         <button type="button" className={`app-sidebar__item${browserRailVisible ? ' is-active' : ''}`}
           aria-label="Web pages" aria-pressed={browserRailVisible} aria-controls="browser-rail"
           title={browserRailVisible ? 'Hide web pages column' : 'Show web pages column'} onClick={onToggleBrowserRail}>
@@ -450,8 +429,4 @@ function PullsIcon() {
 
 function SettingsIcon() {
   return <Settings size={16} strokeWidth={1.7} aria-hidden="true" />;
-}
-
-function LabIcon() {
-  return <FlaskConical size={16} strokeWidth={1.7} aria-hidden="true" />;
 }

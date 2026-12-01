@@ -18,7 +18,6 @@ import { randomUUID } from 'node:crypto';
 import type { InAppBrowserState, InAppBrowserTab, RecentWebPage } from './types';
 import { RecentWebPages, writePrivateJson } from './recentWebPages';
 import { faviconUrl, normalizeWebAddress } from './webAddress';
-import { labPage, resolveLabPage } from '@shifting/lab/main';
 
 type Tab = { state: InAppBrowserTab; view: WebContentsView | null; loadVersion: number; committedUrl: string; closing: boolean; visit?: NodeJS.Timeout };
 type PinnedTab = Pick<InAppBrowserTab, 'id' | 'url' | 'title' | 'name' | 'favicon'>;
@@ -107,6 +106,9 @@ export function browserPreferences(): Electron.WebPreferences {
   };
 }
 
+// Earlier releases could pin a page of the Lab, which every launch served at an address of its own. Nothing serves one now.
+const LAB_PAGE = /^http:\/\/127\.0\.0\.1:\d+\/lab-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?=[/?#]|$)/;
+
 function restoredTabs(value: unknown): PinnedTab[] {
   if (!Array.isArray(value)) return [];
   const ids = new Set<string>();
@@ -116,6 +118,7 @@ function restoredTabs(value: unknown): PinnedTab[] {
     if (typeof tab.id !== 'string' || !tab.id || ids.has(tab.id) || typeof tab.title !== 'string') return [];
     try {
       const url = normalizeWebAddress(tab.url);
+      if (LAB_PAGE.test(url)) return [];
       ids.add(tab.id);
       const name = typeof tab.name === 'string' ? tab.name.trim() : '';
       return [{ id: tab.id, url, title: tab.title, name: name === '' ? null : name, favicon: faviconUrl(tab.favicon) }];
@@ -153,9 +156,7 @@ export class BrowserTabs {
   private attached: WebContentsView | null = null;
   private readonly recent = new RecentWebPages(() => path.join(path.dirname(this.storagePath()), 'browser-recent.json'));
 
-  /** `claim` takes a link a page opens before any tab does, for links that act in Shifting rather than load a page. */
-  constructor(private readonly window: () => BrowserWindow | null, private readonly storagePath: () => string, private readonly onPresent: () => void = () => {},
-    private readonly claim: (url: string) => boolean = () => false, private readonly changed: (state: InAppBrowserState) => void = () => {}) {}
+  constructor(private readonly window: () => BrowserWindow | null, private readonly storagePath: () => string, private readonly onPresent: () => void = () => {}) {}
 
   getState(): InAppBrowserState {
     this.restore();
@@ -313,10 +314,6 @@ export class BrowserTabs {
   reload(id: string): void {
     const tab = this.requireTab(id);
     if (!tab.state.url) return;
-    if (labPage(tab.state.url) !== null) {
-      void this.navigate(id, tab.state.url);
-      return;
-    }
     if (!tab.view || tab.view.webContents.isDestroyed()) {
       this.createView(tab);
       void this.load(tab, tab.state.url);
@@ -381,7 +378,6 @@ export class BrowserTabs {
 
   private emit(): void {
     const state = this.getState();
-    this.changed(state);
     const window = this.window();
     if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('inapp:state', state);
   }
@@ -530,7 +526,6 @@ export class BrowserTabs {
       if (!current()) return { action: 'deny' };
       try { url = normalizeWebAddress(url); }
       catch { return { action: 'deny' }; }
-      if (this.claim(url)) return { action: 'deny' };
       // Chromium supplies tab dispositions for modified clicks and target="_blank".
       if (disposition === 'background-tab' || disposition === 'foreground-tab') this.addTab(url, disposition === 'background-tab');
       else void this.navigate(tab.state.id, url).catch(() => {});
@@ -553,11 +548,6 @@ export class BrowserTabs {
     this.present();
     this.emit();
     try {
-      if (labPage(url) !== null) {
-        url = await resolveLabPage(url);
-        if (this.tabs.get(tab.state.id) !== tab || tab.loadVersion !== version) return;
-        tab.state.url = url;
-      }
       await tab.view?.webContents.loadURL(url);
     }
     catch (error) {

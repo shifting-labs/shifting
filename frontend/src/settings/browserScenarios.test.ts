@@ -20,18 +20,6 @@ testBrowserScenarios([
     fixture: { prefix: 'shifting-settings-saves-', entry: 'src/settings/fixtures/settingsSavesBrowser.tsx', global: 'SettingsSavesTests' },
   },
   {
-    name: 'starts and refreshes the Lab from Settings and the sidebar, and opens its tasks in their repository\'s task box',
-    expected: 6, timeout: 30_000,
-    fixture: {
-      prefix: 'shifting-lab-settings-',
-      entry: 'src/settings/fixtures/labSettingsBrowser.tsx',
-      global: 'LabSettingsTests',
-      styles: true,
-      width: 1120,
-      height: 760,
-    },
-  },
-  {
     name: 'saves and edits user skill scopes through the Settings controls in Chromium',
     expected: 2, timeout: 30_000,
     fixture: {

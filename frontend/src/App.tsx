@@ -21,7 +21,6 @@ import { FocusBreakProvider } from './focus/FocusBreakProvider';
 import { GoogleScreen } from './integrations/google';
 import { useGoogle } from '@shifting/google/renderer';
 import JiraScreen, { JiraTicketLayer } from './jira/JiraScreen';
-import { listenForLabTasks } from './lab';
 import { JIRA_CHANGED, anyJiraConnected, type JiraConnection } from './jira/contracts';
 import HomePage from './home/HomePage';
 import { openTarget } from './home/TodayList';
@@ -261,8 +260,6 @@ function AppContent() {
     window.addEventListener(GITHUB_ACCOUNT_CHANGED, changed);
     return () => window.removeEventListener(GITHUB_ACCOUNT_CHANGED, changed);
   }, []);
-
-  useEffect(() => listenForLabTasks(), []);
 
   useEffect(() => {
     const changed = () => { void window.bridge.getSetupPreferences?.().then(setSetup).catch(() => {}); };
