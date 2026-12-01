@@ -65,8 +65,7 @@ struct ConnectionHelper {
   }
 
   private nonisolated static func readRequests(_ transport: CompanionTransport, output: HelperOutput) async throws {
-    try await HelperInput.serve(FileHandle.standardInput.bytes, perform: { await transport.perform($0) }, reply: { try await output.reply($0) },
-                                synchronizing: { await output.beginSynchronization() })
+    try await HelperInput.serve(FileHandle.standardInput.bytes, perform: { await transport.perform($0) }, reply: { try await output.reply($0) })
   }
 }
 
@@ -102,16 +101,9 @@ private final class HelperApplication: NSObject, NSApplicationDelegate {
 
 /// Responses and push hints share one serialized writer; no concurrent frame can corrupt stdout.
 private actor HelperOutput {
-  private var hintOutstanding = false
-
-  func beginSynchronization() {
-    hintOutstanding = false
-  }
-
+  /// One for each push: Electron combines them, and only it knows which check covers which.
   func changeHint() throws {
-    guard !hintOutstanding else { return }
     try FileHandle.standardOutput.write(contentsOf: Data("{\"version\":1,\"event\":\"cloudChanged\"}\n".utf8))
-    hintOutstanding = true
   }
 
   /// The link brought a request or read; the Mac takes it without waiting for iCloud.

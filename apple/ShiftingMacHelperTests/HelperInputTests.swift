@@ -34,7 +34,7 @@ import Testing
         }
       }
       return HelperResponse(id: request.id, status: .ok)
-    }, reply: { await answered.add($0.id) }, synchronizing: {})
+    }, reply: { await answered.add($0.id) })
   }
   lines.joined().utf8.forEach { input.yield($0) }
   let deadline = ContinuousClock.now + .seconds(5)

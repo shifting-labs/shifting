@@ -251,7 +251,7 @@ processes received requests between them; it stops continuation on failure, a
 request the backend could not accept, throttling, shutdown, or a full inbox. A
 `retryAfterSeconds` value preserves the service's cooldown across helper calls.
 
-iCloud can hold back the pushes that announce a phone's saves. For ten minutes
+iCloud can hold back the pushes that announce a phone's saves. For two minutes
 after a turn brings phone work, Electron calls `cloudCheck` every 5 seconds: it
 reads only iCloud's change feed and returns `changed: true` when new phone work
 waits, and a full turn follows at once. A check iCloud throttles stops them until
@@ -293,10 +293,15 @@ signature, version, and expiry checks.
 
 The signed, supervised Mac helper runs an AppKit event loop without a window.
 It can emit `{"version":1,"event":"cloudChanged"}` alongside correlated
-responses. One serialized writer protects stdout framing. Electron coalesces
-these hints, activation, and wake events through its existing guarded sync;
-they never launch the backend or execute commands directly. Unsigned and
-one-shot helper modes remain headless and exit on stdin EOF.
+responses, one for each push. One serialized writer protects stdout framing.
+Electron answers hints with one `cloudCheck`, at least five seconds after iCloud
+was last checked and after any delay iCloud asked for or pause in the fast
+checks; whichever check or turn starts next covers every hint before it. A turn
+follows only when the check finds phone work, and the check itself saves
+nothing, so Macs can't keep waking each other. While a pairing code is open, a
+hint starts a turn instead, under the same limits. Activation and wake events
+start a turn. None of these launches the backend or executes commands directly.
+Unsigned and one-shot helper modes remain headless and exit on stdin EOF.
 
 The iPhone owns sync for the app's lifetime. A background notification reads
 status and receipts with a 20-second completion deadline. It never enqueues a

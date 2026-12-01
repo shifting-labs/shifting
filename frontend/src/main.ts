@@ -679,7 +679,7 @@ const pairingApproval = new PairingApprovalPrompt(async () => {
   await ensureWindow();
   return quitting ? null : mainWindow;
 }, (invitationID, claimID) => companion.approve(invitationID, claimID));
-companionHelper.onCloudChange = () => companion.refreshHint();
+companionHelper.onCloudChange = () => companion.cloudHint();
 companionHelper.onLinkChange = () => companion.linkHint();
 
 const agentSubscriptions = new AgentSubscriptions((taskId, after, signal) => fetch(

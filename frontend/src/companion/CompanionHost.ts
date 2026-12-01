@@ -21,6 +21,8 @@ import { readProjection, readRequests, readRoute } from './readTransport';
 
 /** How long after phone work the Mac keeps checking iCloud every 5 seconds. */
 const QUICK_WINDOW = 120_000;
+/** How long after the last iCloud check a push may start another. */
+const PUSH_GAP = 5_000;
 // After these the saved pairing can't be used: access turns off, and the phone pairs again.
 const RESET_CODES = new Set(['accountChanged', 'identityChanged']);
 
@@ -159,8 +161,14 @@ export class CompanionHost {
   private phoneSeenAt = Number.NEGATIVE_INFINITY;
   private quickPausedUntil = Number.NEGATIVE_INFINITY;
   private checking = false;
+
+  /** A push may be about another device, so it starts only that check, which saves nothing: a turn can save this Mac's status,
+   * and two Macs would wake each other in turn. One too soon after a check waits, and shares whichever check comes next. */
+  private pushed = false;
+  private pushTimer?: ReturnType<typeof setTimeout>;
+  private checkedAt = Number.NEGATIVE_INFINITY;
   private readonly opened = new Set<string>();
-  /** After an hour without phone work, a link or a push, the 20-second iCloud turn runs only once a minute. */
+  /** After an hour without phone work or a link, the 20-second iCloud turn runs only once a minute. */
   private phoneActiveAt = Number.NEGATIVE_INFINITY;
   private turnStartedAt = Number.NEGATIVE_INFINITY;
 
@@ -190,6 +198,7 @@ export class CompanionHost {
     clearInterval(this.quick);
     clearInterval(this.timer);
     clearTimeout(this.continuation);
+    clearTimeout(this.pushTimer);
     this.host.helper.stop();
   }
 
@@ -204,16 +213,22 @@ export class CompanionHost {
   }
 
   private async quickCheck(): Promise<void> {
-    const generation = this.generation;
-    const state = this.activeState(generation);
-    if (state === null || this.now() - this.phoneSeenAt > QUICK_WINDOW) {
+    if (this.activeState(this.generation) === null || this.now() - this.phoneSeenAt > QUICK_WINDOW) {
       clearInterval(this.quick);
       this.quick = undefined;
       return;
     }
     // A linked phone sends its work by the link, so iCloud has nothing new for these checks; they resume if the link drops.
-    if (this.watch !== undefined || this.checking || this.synchronizing !== null || this.cooldown.remainingSeconds() !== undefined) return;
+    if (this.watch === undefined) await this.checkCloud();
+  }
+
+  /** Only reads iCloud's change feed; phone work there starts a turn. */
+  private async checkCloud(): Promise<void> {
+    const generation = this.generation;
+    const state = this.activeState(generation);
+    if (state === null || this.checking || this.synchronizing !== null || this.cooldown.remainingSeconds() !== undefined) return;
     this.checking = true;
+    this.pushed = false;
     try {
       const reply = await this.host.helper.request('cloudCheck', { state });
       if (reply.retryAfterSeconds !== undefined) throw new HelperFailure('iCloud asked the Mac to slow down.', 'cloudUnavailable', reply.retryAfterSeconds);
@@ -229,7 +244,36 @@ export class CompanionHost {
       clearInterval(this.quick);
       this.quick = undefined;
     }
-    finally { this.checking = false; }
+    finally {
+      this.checking = false;
+      this.checkedAt = this.now();
+      this.takePush();
+    }
+  }
+
+  /** iCloud told the helper that something changed. */
+  cloudHint(): void {
+    this.pushed = true;
+    this.takePush();
+  }
+
+  private takePush(): void {
+    clearTimeout(this.pushTimer);
+    this.pushTimer = undefined;
+    if (!this.pushed || this.timer === undefined || this.stopped || this.suspended || !this.state?.enabled
+      || this.checking || this.synchronizing !== null) return;
+    const now = this.now();
+    const wait = Math.max(this.checkedAt + PUSH_GAP - now, this.quickPausedUntil - now, (this.cooldown.remainingSeconds() ?? 0) * 1000);
+    if (wait > 0) {
+      // In steps, worked out again each time: Node fires a timer past its 24-day limit at once.
+      this.pushTimer = setTimeout(() => this.takePush(), Math.min(wait, 60_000));
+      this.pushTimer.unref();
+      return;
+    }
+    const { invitation, pendingClaim } = this.state;
+    // A pairing's records aren't phone work in the change feed; a turn reads them by name until a phone's claim is here.
+    if (invitation !== null && invitation.expiresAt > Date.now() && pendingClaim === null) void this.synchronize();
+    else void this.checkCloud();
   }
 
   refreshHint(): void {
@@ -473,6 +517,7 @@ export class CompanionHost {
     clearTimeout(this.continuation);
     this.continuation = undefined;
     this.hinted = false;
+    this.pushed = false;
     this.turnStartedAt = this.now();
     const generation = this.generation;
     let moreChanges = false;
@@ -503,7 +548,8 @@ export class CompanionHost {
           statusMessage = 'Task status could not be published. It will retry.';
         }
         if (!this.current(generation)) return;
-        const reply = await this.host.helper.request('synchronize', { state, ...(snapshot === undefined ? {} : { snapshot, source }) });
+        const reply = await this.host.helper.request('synchronize', { state, ...(snapshot === undefined ? {} : { snapshot, source }) })
+          .finally(() => { this.checkedAt = this.now(); });
         if (!this.current(generation)) return;
         if (snapshot !== undefined) this.published = JSON.stringify(snapshot);
         this.presence(reply);
@@ -539,6 +585,7 @@ export class CompanionHost {
       if (completed && (moreChanges && this.activeState(generation) !== null || this.hinted)) {
         this.scheduleRefresh(generation);
       }
+      this.takePush();
     });
     return this.synchronizing;
   }

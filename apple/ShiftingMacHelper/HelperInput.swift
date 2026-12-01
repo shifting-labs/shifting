@@ -26,8 +26,7 @@ enum HelperInput {
   }
 
   static func serve<Bytes: AsyncSequence>(_ bytes: Bytes, perform: @escaping @Sendable (HelperRequest) async -> HelperResponse,
-                                          reply: @escaping @Sendable (HelperResponse) async throws -> Void,
-                                          synchronizing: @escaping @Sendable () async -> Void) async throws where Bytes.Element == UInt8
+                                          reply: @escaping @Sendable (HelperResponse) async throws -> Void) async throws where Bytes.Element == UInt8
   {
     let (steps, queue) = AsyncStream.makeStream(of: Step.self)
     let inOrder = Task {
@@ -48,9 +47,6 @@ enum HelperInput {
               try await task.value
             }
             publishing.removeAll()
-            if case .synchronize = request.operation {
-              await synchronizing()
-            }
             try await reply(perform(request))
           }
         }
