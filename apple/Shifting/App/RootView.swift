@@ -96,6 +96,12 @@ struct RootView: View {
     .onChange(of: sync.hosting.accounts, initial: true) { _, accounts in
       store.phoneAccounts = Set(accounts.map(\.id))
     }
+    .onChange(of: store.deletedTasks) { _, deleted in memory.forgetWords(tasks: deleted, macs: nil) }
+    .onChange(of: Set(sync.paired.filter { $0.grant.status == .active }.map(\.id))) { _, macs in
+      if !store.isPreview {
+        memory.forgetWords(tasks: [], macs: macs)
+      }
+    }
     .onChange(of: store.openAlert, initial: true) { _, alert in
       if let alert {
         shell.open(alert: alert)

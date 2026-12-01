@@ -153,6 +153,33 @@ final class HomeDesignTests: XCTestCase {
     XCTAssertTrue(mention.waitForExistence(timeout: 3))
   }
 
+  /// Words typed in a running task's card are on its page too, and stay after going back without sending, however often. What is added
+  /// on the page is in the card.
+  @MainActor
+  func testWordsTypedOnHomeStayAfterTheTasksPage() {
+    continueAfterFailure = false
+    let app = launch(["--ui-home", "taskOpen", "--ui-frozen"], dark: false)
+    let card = app.textFields["Message the agent…"]
+    for _ in 0 ..< 6 where !(card.exists && card.isHittable) {
+      app.swipeUp()
+    }
+    card.tap()
+    card.typeText("Keep the old column")
+    for words in ["Keep the old column", "Keep the old column, and its index"] {
+      tapAboveBar(app.buttons["View conversation"].firstMatch, in: app)
+      let page = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Message, or press and hold to talk")).firstMatch
+      XCTAssertTrue(page.waitForExistence(timeout: 5), words)
+      XCTAssertEqual(page.value as? String, words)
+      if words == "Keep the old column" {
+        page.tap()
+        page.typeText(", and its index")
+      }
+      app.buttons["Back to Home"].firstMatch.tap()
+      XCTAssertTrue(card.waitForExistence(timeout: 5), words)
+      XCTAssertEqual(card.value as? String, "Keep the old column, and its index")
+    }
+  }
+
   /// A card that flew out is never left blank: its action starts though another swipe has begun since, and when nothing can start, the
   /// card comes back. A test can't overlap two real swipes, so the frame blocks taps as a second one would, while the card flies out.
   @MainActor

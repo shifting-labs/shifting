@@ -379,13 +379,13 @@ struct ActivityList: View {
   }
 }
 
-/// The task's composer. It owns the draft, so typing redraws only this bar, not the result and request above it. While a turn
-/// runs, an empty field stops it and words guide it; otherwise words follow up.
+/// The task's composer. Only it reads the task's words, so typing redraws only this bar, not the result and request above it. While
+/// a turn runs, an empty field stops it and words guide it; otherwise words follow up.
 struct TaskComposer: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
-  @Environment(HomeMemory.self) private var memory: HomeMemory?
+  @Environment(HomeMemory.self) private var memory
   let task: TaskSummary
   let mac: MacBadge
   let run: Feed.Run
@@ -396,27 +396,27 @@ struct TaskComposer: View {
   var away = false
   /// While the task runs, Send queues the words to run after this turn, as the Mac's Run next does, instead of steering it.
   var queues = false
-  @State private var draft = ""
 
   var body: some View {
     let guiding = task.status == .running
-    Composer(id: "task:\(task.scopedID)", prompt: guiding && !away ? prompts.running : prompts.idle, draft: $draft,
+    Composer(id: "task:\(task.scopedID)", prompt: guiding && !away ? prompts.running : prompts.idle, draft: memory.words(wordsID),
              stop: guiding && !away && run.detail?.currentTurn != nil ? (label: "Stop", action: { stop(task, run: run, mac: mac) }) : nil,
-             backdrop: backdrop) { send(task, guiding: guiding) }
-      .onAppear {
-        // Words typed in the task's card on Home come here once that card is gone.
-        let id = HomeModel.Row.id(mac: task.macID, taskID: task.id)
-        if draft.isEmpty, memory?.openTasks[id] == nil, let words = memory?.drafts.removeValue(forKey: id) {
-          draft = words
-        }
-      }
+             backdrop: backdrop, sendDictated: { send(task, guiding: guiding, dictated: $0) }) { send(task, guiding: guiding) }
   }
 
-  private func send(_ task: TaskSummary, guiding: Bool) {
-    let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+  private var wordsID: String {
+    HomeModel.Row.id(mac: task.macID, taskID: task.id)
+  }
+
+  /// Sends the typed words, or dictated ones alone: those leave what was typed as it is.
+  private func send(_ task: TaskSummary, guiding: Bool, dictated: String? = nil) {
+    let text = (dictated ?? memory.words(wordsID).wrappedValue).trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { return }
     guard var operation = InlineField.operation(guiding ? .guide : .continue, task: task, text: text, store: store, sync: sync) else {
       overlays.show(toast: String(localized: "Refresh the task, then try again"))
+      if dictated != nil {
+        memory.putBack(text, wordsID)
+      }
       return
     }
     // The guidance check above proved the read fresh; the queue holds the words at the task version it read.
@@ -424,12 +424,10 @@ struct TaskComposer: View {
       operation = .queueTask(workspaceID: workspace, taskID: task.id, expectedTaskVersion: version, text: text)
     }
     // Taken out as sent, so it can't go twice; back if sending fails.
-    draft = ""
-    Task {
-      if await !CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: task.macID), draft.isEmpty {
-        draft = text
-      }
+    if dictated == nil {
+      memory.words(wordsID).wrappedValue = ""
     }
+    Task { _ = await CardSender(store: store, sync: sync, overlays: overlays).send(operation, words: text, task: wordsID, memory: memory, to: task.macID) }
   }
 
   private func stop(_ task: TaskSummary, run: Feed.Run, mac: MacBadge) {

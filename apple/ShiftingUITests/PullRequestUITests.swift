@@ -373,6 +373,62 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertFalse(developer.exists)
   }
 
+  /// Words typed, or dictated and waiting to send, to one linked task never show in the other's field. They are still there back with
+  /// their own task, on its page, and after leaving both without sending. Dictated words never replace typed ones.
+  @MainActor
+  func testALinkedTasksWordsStayWithThatTask() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-147", "--ui-voice", "ready", "-talkDelay", "<integer>0</integer>"]
+    app.launch()
+    let label = "Message, or press and hold to talk"
+    func field(in container: XCUIElement) -> XCUIElement {
+      container.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+    func sheet(_ role: String) -> XCUIElement {
+      app.otherElements["\(role) conversation"]
+    }
+    let developer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Developer")).firstMatch
+    XCTAssertTrue(developer.waitForExistence(timeout: 10))
+    developer.tap()
+    XCTAssertTrue(field(in: sheet("Developer")).waitForExistence(timeout: 5))
+    field(in: sheet("Developer")).tap()
+    field(in: sheet("Developer")).typeText("Keep the header")
+    app.buttons["Reviewer"].firstMatch.tap()
+    let reviewers = field(in: sheet("Reviewer"))
+    XCTAssertTrue(reviewers.waitForExistence(timeout: 5))
+    XCTAssertNotEqual(reviewers.value as? String, "Keep the header")
+
+    app.buttons["Developer"].firstMatch.tap()
+    let developers = field(in: sheet("Developer"))
+    XCTAssertTrue(developers.waitForExistence(timeout: 5))
+    XCTAssertEqual(developers.value as? String, "Keep the header")
+    // Holding it talks; the words wait, as Voice is set to review them first.
+    developers.press(forDuration: 1.5)
+    let heard = app.staticTexts["What needs me"]
+    XCTAssertTrue(heard.waitForExistence(timeout: 10))
+    app.buttons["Reviewer"].firstMatch.tap()
+    XCTAssertTrue(reviewers.waitForExistence(timeout: 5))
+    XCTAssertFalse(heard.exists)
+    XCTAssertNotEqual(reviewers.value as? String, "Keep the header")
+    app.buttons["Developer"].firstMatch.tap()
+    XCTAssertTrue(heard.waitForExistence(timeout: 5))
+    app.buttons["Edit"].firstMatch.tap()
+    XCTAssertTrue(developers.waitForExistence(timeout: 5))
+    XCTAssertEqual(developers.value as? String, "Keep the header What needs me")
+
+    app.buttons["Open task page"].tap()
+    XCTAssertTrue(app.buttons["Back to #147"].waitForExistence(timeout: 5))
+    XCTAssertEqual(field(in: app).value as? String, "Keep the header What needs me")
+    app.buttons["Back to #147"].firstMatch.tap()
+    XCTAssertTrue(developer.waitForExistence(timeout: 5))
+    if !sheet("Developer").exists {
+      developer.tap()
+    }
+    XCTAssertTrue(developers.waitForExistence(timeout: 5))
+    XCTAssertEqual(developers.value as? String, "Keep the header What needs me")
+  }
+
   /// The conversation and Files read every page, so the timeline's latest entry shows and the file list is whole.
   @MainActor
   func testLongPullRequestsLoadEveryPage() {

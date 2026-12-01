@@ -542,9 +542,15 @@ final class AppStore {
     persistRecent()
   }
 
+  /// Tasks deleted on their Macs since this app opened, by their row's id on Home, in lower case.
+  private(set) var deletedTasks: Set<String> = []
+
   func removeDeletedSource(_ source: SourceDeletion) {
     guard !isPreview else { return }
     attention.remove(source: source)
+    let deleted = source.kind == .task ? [source.sourceID] : source.kind == .workspace
+      ? tasks.filter { $0.macID == source.macID && $0.workspaceID == source.sourceID }.map(\.id) : []
+    deletedTasks.formUnion(deleted.map { HomeModel.Row.id(mac: source.macID, taskID: $0).lowercased() })
     switch source.kind {
     case .task:
       tasks.removeAll { $0.macID == source.macID && UUID(uuidString: $0.id) == UUID(uuidString: source.sourceID) }

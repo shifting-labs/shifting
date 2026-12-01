@@ -267,8 +267,9 @@ struct HomeTaskListTests {
   }
 
   /// Two Macs can hold the same task, as when one was set up from the other: each has its own card, and one Mac's Home read, its
-  /// status or its missing read says nothing of the other's.
-  @Test func eachMacSpeaksOnlyForItsOwnTasks() throws {
+  /// status or its missing read says nothing of the other's. Nor do they share the words typed to them.
+  @Test func eachMacSpeaksOnlyForItsOwnTasks() async throws {
+    try await eachTaskKeepsItsOwnWords()
     var phone = try opened()
     phone.homes[Self.travel] = try Self.home(at: 100, rows: [Self.row(turn: 20)])
     #expect(phone.look().items.map(\.open) == [true, false])
@@ -281,5 +282,46 @@ struct HomeTaskListTests {
     #expect(phone.look().items.map(\.row.mac.id) == [Self.travel])
     phone.homes[Self.travel] = nil
     #expect(phone.look().items.isEmpty && phone.open.count == 1)
+  }
+
+  /// Words stay with one task on one Mac until they are sent or cleared. A send that fails puts its words back before what was typed
+  /// meanwhile, dictated ones too. They go with their task, its workspace or their Mac, and no failed send brings those back.
+  @MainActor private func eachTaskKeepsItsOwnWords() async throws {
+    let other = "00000000-0000-4000-8000-000000000042"
+    let (mine, others, travels) = (HomeModel.Row.id(mac: Self.studio, taskID: Self.task), HomeModel.Row.id(mac: Self.studio, taskID: other),
+                                   HomeModel.Row.id(mac: Self.travel, taskID: Self.task))
+    let memory = HomeMemory()
+    let typed = memory.words(mine)
+    typed.wrappedValue = "Keep the old column"
+    #expect(memory.words(mine).wrappedValue == "Keep the old column" && memory.words(others).wrappedValue.isEmpty && memory.words(travels).wrappedValue.isEmpty)
+    memory.words(others).wrappedValue = "Other task"
+    memory.words(travels).wrappedValue = "Other Mac"
+    #expect(typed.wrappedValue == "Keep the old column")
+
+    // Sent as sample data sends: not at all. Its words left the field first, and more were typed since.
+    let preview = try AppStore(defaults: #require(UserDefaults(suiteName: "words-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let sync = CompanionSyncService(isEnabled: false)
+    sync.enterSample(store: preview, board: .busy)
+    let steer = RemoteOperation.steer(target: .task(taskID: Self.task, turnID: Self.task), text: "Keep the old column")
+    typed.wrappedValue = "and its index"
+    #expect(await !(CardSender(store: preview, sync: sync, overlays: Overlays()).send(steer, words: "Keep the old column", task: mine, memory: memory, to: Self.studio)))
+    #expect(typed.wrappedValue == "Keep the old column and its index" && memory.words(others).wrappedValue == "Other task")
+
+    // Deleted on its Mac, named in either case, or unpaired: gone, and a send still failing brings nothing back.
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "words-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+    try store.removeDeletedSource(SourceDeletion(macID: Self.studio, accountScope: String(repeating: "a", count: 64), deletionID: UUID(),
+                                                 source: SourceRevision(epoch: UUID(), revision: 1), kind: .task, sourceID: Self.task.uppercased(),
+                                                 workspaceID: "app", deletedAt: now, issuedAt: now, expiresAt: now + SourceDeletion.retention))
+    #expect(store.deletedTasks == [mine])
+    memory.forgetWords(tasks: store.deletedTasks, macs: nil)
+    #expect(memory.drafts == [others: "Other task", travels: "Other Mac"])
+    #expect(await !(CardSender(store: store, sync: CompanionSyncService(isEnabled: false), overlays: Overlays())
+        .send(steer, words: "Keep the old column", task: mine, memory: memory, to: Self.studio)))
+    memory.forgetWords(tasks: [], macs: [Self.travel])
+    #expect(memory.drafts == [travels: "Other Mac"])
+    typed.wrappedValue = ""
+    memory.words(travels).wrappedValue = ""
+    #expect(memory.drafts.isEmpty)
   }
 }

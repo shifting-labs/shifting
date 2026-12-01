@@ -66,6 +66,40 @@ extension HomeModel.Row {
   }
 }
 
+extension HomeMemory {
+  /// The words typed to a task and not sent yet, by its row's `id`: its card on Home, its page and a pull request's agent sheet share
+  /// them, and no other task or Mac has them.
+  func words(_ id: String) -> Binding<String> {
+    Binding(get: { self.drafts[id] ?? "" }, set: { self.drafts[id] = $0.isEmpty ? nil : $0 })
+  }
+
+  /// Puts back words whose send failed, before any typed since.
+  func putBack(_ words: String, _ id: String) {
+    drafts[id] = [words, drafts[id] ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
+  }
+
+  /// Drops the words for deleted tasks and, unless `macs` is nil, for Macs not among them.
+  func forgetWords(tasks: Set<String>, macs: Set<UUID>?) {
+    let kept = macs.map { macs in macs.map { $0.uuidString.lowercased() + "/" } }
+    drafts = drafts.filter { id, _ in
+      !tasks.contains(id.lowercased()) && (kept?.contains(where: id.lowercased().hasPrefix) ?? true)
+    }
+  }
+}
+
+extension CardSender {
+  /// Sends words to a task. If that fails they go back to its draft, unless its Mac or the task itself has gone meanwhile.
+  func send(_ operation: RemoteOperation, words: String, task id: String, memory: HomeMemory, to macID: UUID) async -> Bool {
+    if await send(operation, to: macID) {
+      return true
+    }
+    if store.isPreview || sync.paired.contains(where: { $0.id == macID && $0.grant.status == .active }) && !store.deletedTasks.contains(id.lowercased()) {
+      memory.putBack(words, id)
+    }
+    return false
+  }
+}
+
 /// What Tasks draws: the tasks at work, and one that failed while its card was open. A task no word covers isn't drawn, so nothing
 /// claims that it runs or that it ended, but its open card is remembered.
 struct HomeTaskList {
@@ -284,10 +318,9 @@ struct RunningCard: View {
     _stopping = State(initialValue: stopping)
   }
 
-  /// Kept with Home's other drafts, so the words outlive the card.
-  private var message: String {
-    get { memory.drafts[row.id] ?? "" }
-    nonmutating set { memory.drafts[row.id] = newValue.isEmpty ? nil : newValue }
+  /// The task's words, which outlive the card.
+  private var message: Binding<String> {
+    memory.words(row.id)
   }
 
   private var task: ReadTaskDetail? {
@@ -401,8 +434,8 @@ struct RunningCard: View {
     VStack(spacing: 6) {
       if !failed {
         HStack(spacing: 6) {
-          TextField("Message the agent…", text: Binding(get: { message }, set: { message = $0 })).shFont(15, 20, relativeTo: .subheadline).submitLabel(.send).onSubmit { steer(turn) }
-          if !message.trimmingCharacters(in: .whitespaces).isEmpty {
+          TextField("Message the agent…", text: message).shFont(15, 20, relativeTo: .subheadline).submitLabel(.send).onSubmit { steer(turn) }
+          if !message.wrappedValue.trimmingCharacters(in: .whitespaces).isEmpty {
             Button { steer(turn) } label: {
               DesignIcon("arrow-up", size: 17).foregroundStyle(SH.inverse).frame(width: 36, height: 36).background(SH.fg, in: Circle())
             }
@@ -499,7 +532,7 @@ struct RunningCard: View {
   /// Takes the words out of the field only once they can be sent; otherwise they stay, with the reason. A send that fails puts them
   /// back, before anything typed since.
   private func steer(_ turn: String?) {
-    let words = message.trimmingCharacters(in: .whitespacesAndNewlines)
+    let words = message.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !words.isEmpty else { return }
     // The steer names the turn and task version this iPhone read last, as the task page's own guidance does.
     let address = ReadAddress(macID: row.mac.id, query: .task(workspaceID: row.row.workspaceID, taskID: row.row.taskID))
@@ -510,12 +543,10 @@ struct RunningCard: View {
       overlays.show(toast: read.data == nil ? read.message ?? String(localized: "Loading") : String(localized: "This task changed. Open it to send a message."))
       return
     }
-    message = ""
+    message.wrappedValue = ""
     Task {
-      if await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: row.mac.id) {
+      if await CardSender(store: store, sync: sync, overlays: overlays).send(operation, words: words, task: row.id, memory: memory, to: row.mac.id) {
         sent = words
-      } else {
-        message = message.isEmpty ? words : "\(words) \(message)"
       }
     }
   }
