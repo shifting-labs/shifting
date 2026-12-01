@@ -179,6 +179,11 @@ struct HomeHold: Equatable {
     return false
   }
 
+  /// A pick's Merge, which this iPhone does itself: it sends its Mac no answer, so none of the pick's answers is its own.
+  var merges: Bool {
+    isPick && option == "merge"
+  }
+
   /// A swipe's hold, which folds the card into its counting row at once and lets the next card take the head.
   var swiped: Bool {
     control == Self.swipe
@@ -325,7 +330,7 @@ extension Feed {
     for (mac, home) in reads {
       for card in home.cards {
         shown.insert("\(mac.id.uuidString.lowercased())/\(card.id)")
-        if let item = homeCard(mac: mac, card: card, memory: memory, day: home.day) {
+        if let item = homeCard(mac: mac, card: card, memory: memory) {
           cards.append(item)
         }
       }
@@ -347,7 +352,7 @@ extension Feed {
     cards.sort(by: Self.decideOrder)
     let picks = reads.flatMap { mac, home in
       home.picks.compactMap { pick -> HomeModel.Item<HomePick>? in
-        let answer = store.isPreview ? nil : latestAnswer(mac: mac, card: pick.id).flatMap { Self.answer($0, appliesOn: home.day) }
+        let answer = store.isPreview ? nil : latestAnswer(mac: mac, card: pick.id)
         let phase = cardPhase("\(mac.id.uuidString.lowercased())/\(pick.id)", answer: answer, mac: mac, memory: memory)
         if case .sending = phase {
           return nil
@@ -414,9 +419,8 @@ extension Feed {
   }
 
   /// A card, unless its answer is sending or its Mac took it: once its hold ends, its folded line stands for it.
-  /// `day`: the day of the Mac's read that offers the card, when it comes from one.
-  private func homeCard(mac: MacBadge, card: HomeCard, memory: HomeMemory, day: String? = nil) -> HomeModel.Card? {
-    let answer = store.isPreview ? nil : latestAnswer(mac: mac, card: card.id).flatMap { found in day.map { Self.answer(found, appliesOn: $0) } ?? found }
+  private func homeCard(mac: MacBadge, card: HomeCard, memory: HomeMemory) -> HomeModel.Card? {
+    let answer = store.isPreview ? nil : latestAnswer(mac: mac, card: card.id)
     let phase = cardPhase("\(mac.id.uuidString.lowercased())/\(card.id)", answer: answer, mac: mac, memory: memory)
     switch phase {
     case .sending, .sent: return nil
@@ -459,9 +463,28 @@ extension Feed {
     return formatter
   }()
 
-  /// The newest answer to a card; a question asked in it is not an answer, nor is a failed answer the user cleared.
+  /// The newest answer to a card, while it counts; a question asked in it is not an answer, nor is a failed answer the user cleared.
+  /// Home's cards and picks, held lines and conversations all ask here, so they always agree.
   func latestAnswer(mac: MacBadge, card: String) -> OutboxEntry? {
-    Self.latestAnswer(in: sync.outbox.visibleEntries.filter { !store.clearedAnswers.contains($0.id) }, mac: mac.id, card: card)
+    newestAnswer(mac: mac.id, card: card).flatMap { counts($0, card: card) ? $0 : nil }
+  }
+
+  /// Whether the newest answer to a card failed on an earlier day, so its failure no longer counts.
+  func failureEnded(mac: UUID, card: String) -> Bool {
+    newestAnswer(mac: mac, card: card).map { $0.state(now: now).failed && !counts($0, card: card) } ?? false
+  }
+
+  private func newestAnswer(mac: UUID, card: String) -> OutboxEntry? {
+    Self.latestAnswer(in: sync.outbox.visibleEntries.filter { !store.clearedAnswers.contains($0.id) }, mac: mac, card: card)
+  }
+
+  /// From the day of its Mac's newest Home read on, an earlier answer to what that read lists doesn't count, nor does an earlier
+  /// failure. One its Mac could still take always does: its card, offered again, could be answered twice.
+  private func counts(_ entry: OutboxEntry, card: String) -> Bool {
+    let state = entry.state(now: now)
+    guard !state.canArrive, case let .assistantHome(home) = sync.reads.state(.assistantHome, macID: entry.request.destinationMacID).data,
+          Self.answer(entry, appliesOn: home.day) == nil else { return true }
+    return !state.failed && !home.cards.contains { $0.id == card } && !home.picks.contains { $0.id == card }
   }
 
   /// `entries` newest first, as the outbox lists them.

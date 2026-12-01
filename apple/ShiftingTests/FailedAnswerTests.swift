@@ -259,8 +259,11 @@ struct FailedAnswerTests {
   }
 
   /// A refused action whose pick its Mac then dropped says so until it is cleared, never that it worked, and counts as nothing done.
-  /// Once the pick is a Decide card instead, its line doesn't hide the card.
+  /// Once the pick is a Decide card instead, its line doesn't hide the card. Once its Mac's day has moved on, it no longer counts.
   @Test func aFailedLineOutlastsItsPickAndNeverHidesItsCard() async throws {
+    try await aFailureStopsCountingWithItsMacsDay()
+    try await aMergeIsNeverAnEarlierFailure()
+    try await anAnswerStillOnItsWayCountsOnTheNextDay()
     let f = try FailedFixture()
     defer { f.clean() }
     let phone = try await f.launch()
@@ -301,6 +304,111 @@ struct FailedAnswerTests {
   }
 }
 
+// MARK: The Mac's day
+
+private extension FailedAnswerTests {
+  /// On its Mac's next day a failure is gone everywhere, held and after a restart: no line says it was done or failed, and the pick or
+  /// card shows again if still listed. Until then it counts; so it does when the Mac's date is behind, or goes back with its time zone.
+  /// Another Mac's day changes nothing.
+  func aFailureStopsCountingWithItsMacsDay() async throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    let midnight = Calendar.current.startOfDay(for: f.now)
+    for (seconds, counts) in [(-0.001, false), (0, true), (0.001, true)] {
+      let entry = try f.entry(Self.pick, "tomorrow", .rejected, at: f.millis, created: midnight.addingTimeInterval(seconds))
+      #expect((Feed.answer(entry, appliesOn: f.day(0, from: midnight)) != nil) == counts, "\(seconds)")
+    }
+    for (item, option, findings) in [(Self.pick, "review", [String]()), (Self.review, "postFindings", ["F-2"])] {
+      var phone = try await f.launch()
+      phone.memory.frozen = true
+      let key = "\(f.mac.id.uuidString.lowercased())/\(item)"
+      let answered = f.tick()
+      let id = try phone.sync.outbox.enqueue(.homeAction(card: item, option: option, text: nil, findings: findings), grant: f.grant, phone: f.phone, now: answered)
+      phone.memory.holds = try [f.hold(phone, item: item, option: option, findings: findings)]
+      if case let .card(card) = phone.memory.holds[0].subject {
+        phone.memory.keep(mac: f.mac.id, card: card)
+      }
+      try phone.sync.outbox.adoptLinkReceipt(f.receipt(#require(phone.entry(id)), .rejected, at: f.millis))
+      for held in [true, false] {
+        if !held {
+          phone = try await f.launch()
+        }
+        // The same day, and a Mac whose date is behind.
+        for day in [0, -1] {
+          try f.show(phone, home: f.home(at: f.millis + 1, day: f.day(day, from: answered)))
+          let line = try #require(phone.line(key), "\(item) \(day)")
+          #expect(phone.remedy(line) != nil && !phone.shown(key) && (!held || phone.queues.failed == [key]))
+        }
+        try phone.sync.reads.adopt(ReadViewState(data: .assistantHome(f.home(at: f.millis + 1, day: f.day(1, from: answered))), generatedAt: f.now),
+                                   query: .assistantHome, macID: UUID())
+        #expect(phone.line(key) != nil, "another Mac's day")
+
+        // Its own Mac's next day, as after midnight or a trip east.
+        try f.show(phone, home: f.home(at: f.millis + 2, day: f.day(1, from: answered)))
+        #expect(phone.line(key) == nil && phone.shown(key) && phone.queues.failed.isEmpty, "\(item) \(held)")
+        #expect(phone.memory.holds.allSatisfy(phone.actions.ended))
+        #expect(phone.queues.done == phone.home.done && !phone.queues.sentPick)
+        // No longer listed, nothing is left to say.
+        try f.show(phone, home: f.home(at: f.millis + 2, without: item, day: f.day(1, from: answered)))
+        #expect(phone.line(key) == nil && !phone.shown(key) && !phone.home.cards.contains { $0.id == key })
+        // A newer answer on that day is never read as the old failure.
+        phone.memory.saving[key] = .answer(option: option)
+        #expect(!phone.memory.holds.contains(where: phone.actions.ended))
+        phone.memory.saving[key] = nil
+        // Back with its time zone, the failure counts again.
+        try f.show(phone, home: f.home(at: f.millis + 3, day: f.day(0, from: answered)))
+        #expect(phone.line(key) != nil && !phone.shown(key))
+      }
+      try f.clearOutbox()
+    }
+  }
+
+  /// A Merge sends its Mac no answer, so an earlier failure on its pick never speaks for it, listed or gone, and its line goes in time.
+  func aMergeIsNeverAnEarlierFailure() async throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    let phone = try await f.launch()
+    phone.memory.frozen = true
+    let key = "\(f.mac.id.uuidString.lowercased())/\(Self.pick)"
+    let answered = f.tick()
+    let id = try phone.sync.outbox.enqueue(.homeAction(card: Self.pick, option: "tomorrow"), grant: f.grant, phone: f.phone, now: answered)
+    try phone.sync.outbox.adoptLinkReceipt(f.receipt(#require(phone.entry(id)), .rejected, at: f.millis))
+    phone.memory.holds = try [f.hold(phone, item: Self.pick, option: "merge", findings: [])]
+    for (day, without) in [(1, nil), (1, Self.pick), (0, Self.pick)] {
+      try f.show(phone, home: f.home(at: f.millis + 1, without: without, day: f.day(day, from: answered)))
+      guard case let .held(hold, phase)? = phone.line(key) else {
+        Issue.record("no line for a Merge, day \(day)")
+        return
+      }
+      #expect(hold.merges && phase == .idle && phone.queues.failed.isEmpty && phone.queues.sentPick, "\(day)")
+      #expect(!phone.actions.travelling(hold))
+    }
+    guard case let .lingering(at)? = phone.memory.hold(key)?.phase else {
+      Issue.record("no Merge line")
+      return
+    }
+    phone.actions.fade(key, at: at)
+    #expect(phone.memory.hold(key) == nil)
+  }
+
+  /// A request its Mac could still take counts on the next day too, so its card or pick isn't offered to be answered a second time.
+  func anAnswerStillOnItsWayCountsOnTheNextDay() async throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    for item in [Self.pick, Self.review] {
+      let phone = try await f.launch()
+      let key = "\(f.mac.id.uuidString.lowercased())/\(item)"
+      let answered = f.tick()
+      _ = try phone.sync.outbox.enqueue(.homeAction(card: item, option: "dismiss"), grant: f.grant, phone: f.phone, now: answered)
+      for asleep in [false, true] {
+        try f.show(phone, home: f.home(at: f.millis + 1, day: f.day(1, from: answered)), asleep: asleep)
+        #expect(!phone.shown(key), "\(item) asleep \(asleep)")
+      }
+      try f.clearOutbox()
+    }
+  }
+}
+
 // MARK: Fixture
 
 /// This iPhone as one launch of the app has it.
@@ -321,7 +429,7 @@ private struct Phone {
   }
 
   var queues: HomeQueues {
-    HomeQueues(home: home, memory: memory, phase: actions.phase)
+    HomeQueues(home: home, memory: memory, phase: actions.phase, ended: actions.ended)
   }
 
   func line(_ key: String) -> FoldedLine? {
@@ -421,6 +529,14 @@ private final class FailedFixture {
     return now.addingTimeInterval(-60 + TimeInterval(ticks) / 10)
   }
 
+  /// The date `days` after `date`'s, as Home compares it.
+  func day(_ days: Int, from date: Date) -> String {
+    let format = DateFormatter()
+    format.locale = Locale(identifier: "en_US_POSIX")
+    format.dateFormat = "yyyy-MM-dd"
+    return format.string(from: Calendar.current.date(byAdding: .day, value: days, to: date) ?? date)
+  }
+
   func show(_ phone: Phone, home: ReadAssistantHome, asleep: Bool = false) throws {
     let snapshot = try MacSnapshot(source: source, macID: mac.id, accountScope: scope, macName: "Test Mac", publishedAt: millis, expiresAt: millis + 86_400_000,
                                    snapshot: SnapshotProjection(tasks: [], truncated: false, attention: []), sleepingSince: asleep ? millis : nil)
@@ -429,9 +545,14 @@ private final class FailedFixture {
   }
 
   /// The sample's Home, made at `at` by the Mac's clock.
-  func home(at: Int64, without: String? = nil, carded: String? = nil, less: Bool = true, extraPicks: Int = 0, finished: Bool = true) throws -> ReadAssistantHome {
+  func home(at: Int64, without: String? = nil, carded: String? = nil, less: Bool = true, extraPicks: Int = 0, finished: Bool = true,
+            day: String? = nil) throws -> ReadAssistantHome
+  {
     var json = SampleHome.home(.busy, travel: false, now: now)
     json["generatedAt"] = at
+    if let day {
+      json["day"] = day
+    }
     var cards = try #require(json["cards"] as? [[String: Any]])
     var picks = try #require(json["picks"] as? [[String: Any]])
     for index in picks.indices {
@@ -455,9 +576,12 @@ private final class FailedFixture {
   }
 
   /// A request in the state a Mac's answer, or none, leaves it in.
-  func entry(_ item: String, _ option: String, _ status: RequestReceipt.Status? = nil, at: Int64 = 0, delivery: OutboxEntry.Delivery = .cloudSubmitted) throws -> OutboxEntry {
-    let request = try RemoteRequest(requestID: UUID(), phoneID: phone.id, destinationMacID: mac.id, accountScope: scope, createdAt: now.addingTimeInterval(-1),
-                                    expiresAt: now.addingTimeInterval(86399), operation: .homeAction(card: item, option: option))
+  func entry(_ item: String, _ option: String, _ status: RequestReceipt.Status? = nil, at: Int64 = 0, delivery: OutboxEntry.Delivery = .cloudSubmitted,
+             created: Date? = nil) throws -> OutboxEntry
+  {
+    let created = created ?? now.addingTimeInterval(-1)
+    let request = try RemoteRequest(requestID: UUID(), phoneID: phone.id, destinationMacID: mac.id, accountScope: scope, createdAt: created,
+                                    expiresAt: created.addingTimeInterval(86400), operation: .homeAction(card: item, option: option))
     let entry = try OutboxEntry(signedRequest: phone.sign(request: request, grantID: grant.grantID), macPublicKey: grant.macPublicKey,
                                 phonePublicKey: phone.publicIdentity.publicKey, delivery: delivery)
     guard let status else { return entry }

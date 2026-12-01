@@ -104,6 +104,16 @@ extension OutboxEntry.State {
     self == .rejected || self == .expiredUnsent
   }
 
+  /// Its Mac hasn't answered, and could still take it.
+  var canArrive: Bool {
+    [.localUnsent, .deliveryUnconfirmed, .cloudSubmitted].contains(self)
+  }
+
+  /// Nothing more comes of it, and nothing says that it was done.
+  var failed: Bool {
+    [.rejected, .uncertain, .outcomeUnknown, .expiredUnsent].contains(self)
+  }
+
   /// Why a request failed. One that may have run never says "Not sent".
   func failure(reason: String?, mac: MacBadge) -> String {
     switch self {

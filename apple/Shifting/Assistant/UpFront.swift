@@ -31,12 +31,14 @@ struct HomeQueues {
   /// A pick's action just went, so the pick that took its place is still new.
   let sentPick: Bool
 
-  /// `phase`: where a held action's answer stands once its Mac's newest read no longer lists its card or pick.
-  init(home: HomeModel, memory: HomeMemory, phase: (HomeHold) -> CardPhase = { _ in .idle }) {
+  /// `phase`: where a held action's answer stands once its Mac's newest read no longer lists its card or pick. `ended`: whether it
+  /// failed on an earlier day.
+  init(home: HomeModel, memory: HomeMemory, phase: (HomeHold) -> CardPhase = { _ in .idle }, ended: (HomeHold) -> Bool = { _ in false }) {
     // A tapped action counts down on its card; a swiped one folds into its row at once. A pick that has become a Decide card has that
     // card's id, and its line must not hide the card, nor the other way round.
     let held = memory.holds.filter { hold in
-      (hold.phase != .holding || hold.swiped) && !(hold.isPick ? home.cards.contains { $0.id == hold.key } : home.picks.contains { $0.id == hold.key })
+      (hold.phase != .holding || hold.swiped) && !ended(hold)
+        && !(hold.isPick ? home.cards.contains { $0.id == hold.key } : home.picks.contains { $0.id == hold.key })
     }
     let lingering = Set(held.map(\.key))
     func waits(_ phase: CardPhase) -> Bool {
@@ -57,7 +59,7 @@ struct HomeQueues {
     self.picks = picks
     // A line whose card or pick is gone still says when its action failed or waits; one on its way or taken says what was done.
     let lines = held.map { hold -> FoldedLine in
-      if let listed = hold.isPick ? home.picks.first(where: { $0.id == hold.key })?.phase : home.cards.first(where: { $0.id == hold.key })?.phase {
+      if !hold.merges, let listed = hold.isPick ? home.picks.first(where: { $0.id == hold.key })?.phase : home.cards.first(where: { $0.id == hold.key })?.phase {
         return .held(hold, listed)
       }
       let gone = phase(hold)
@@ -128,7 +130,7 @@ struct UpFront: View {
   @State private var cardFrames: [String: CGRect] = [:]
 
   var body: some View {
-    let queues = HomeQueues(home: home, memory: memory, phase: actions.phase)
+    let queues = HomeQueues(home: home, memory: memory, phase: actions.phase, ended: actions.ended)
     let tab = shown(queues)
     let page = width + 16
     let beside = pan == 0 ? nil : HomeMemory.Tab.at(tab.index + (pan < 0 ? 1 : -1))
@@ -165,6 +167,9 @@ struct UpFront: View {
     }
     // A failed line whose answer turns out to have gone through lingers like any other.
     .onChange(of: queues.failed) { before, after in before.subtracting(after).forEach(actions.delivered) }
+    .onChange(of: memory.holds.filter(actions.ended).map(\.key), initial: true) { _, ended in
+      memory.holds.removeAll { ended.contains($0.key) && $0.phase != .holding }
+    }
     .onChange(of: actions.countingListings()) { actions.recheck() }
     .onChange(of: isAskingPick) { _, asking in
       // The banner waits while the user asks about a pick, and starts its 10 s again when they leave it.

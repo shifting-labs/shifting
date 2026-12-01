@@ -266,8 +266,8 @@ struct HomeActions {
 
   /// The held action's answer, while it is still on its way.
   func travelling(_ hold: HomeHold) -> Bool {
-    guard !store.isPreview, let entry = Feed.latestAnswer(in: sync.outbox.visibleEntries, mac: hold.mac, card: hold.item) else { return false }
-    return [.localUnsent, .deliveryUnconfirmed, .cloudSubmitted].contains(entry.state())
+    guard !store.isPreview, !hold.merges else { return false }
+    return Feed.latestAnswer(in: sync.outbox.visibleEntries, mac: hold.mac, card: hold.item)?.state().canArrive ?? false
   }
 
   /// Opens or folds a held or lingering line; a line folded after its time goes.
@@ -285,7 +285,7 @@ struct HomeActions {
     if case let .card(card) = hold.subject {
       memory.keep(mac: hold.mac, card: card)
     }
-    if hold.option == "merge", case let .pick(pick) = hold.subject {
+    if hold.merges, case let .pick(pick) = hold.subject {
       Task { await merge(pick, mac: mac) }
       return
     }
@@ -334,6 +334,8 @@ struct HomeActions {
 
   /// An answer given in a conversation, which stays there as its receipt row.
   func answer(_ item: HomeModel.Card, option: String, label: String, text: String? = nil) {
+    // An earlier answer's line must not speak for this one.
+    memory.holds.removeAll { $0.key == item.id && $0.phase != .holding }
     memory.keep(item)
     memory.answer = HomeMemory.Answer(key: item.id, mac: item.mac.id, card: item.card.id, option: option, label: label, inPlace: inPlace)
     save(item.id, .answer(option: option)) { await deliver(card: item.card.id, option: option, text: text, findings: nil, mac: item.mac) }

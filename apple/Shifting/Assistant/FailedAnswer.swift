@@ -173,9 +173,17 @@ extension FoldedLine {
 extension HomeActions {
   /// Where a held action's answer stands, even once its Mac's newest read no longer lists its card or pick.
   func phase(_ hold: HomeHold) -> CardPhase {
+    guard !hold.merges else { return .idle }
     let feed = Feed(store: store, sync: sync)
     let mac = feed.mac(hold.mac)
     return feed.cardPhase(hold.key, answer: newest(hold.item, on: mac), mac: mac, memory: memory)
+  }
+
+  /// A held action that failed on an earlier day: its line goes, rather than say it was done, and its card or pick shows again if it
+  /// is still listed.
+  func ended(_ hold: HomeHold) -> Bool {
+    hold.phase != .holding && !hold.merges && !store.isPreview && memory.saving[hold.key] == nil
+      && Feed(store: store, sync: sync).failureEnded(mac: hold.mac, card: hold.item)
   }
 
   /// What the failed answer's button does. `place` is where it was given, or nil for a saved one that doesn't say.
@@ -240,13 +248,13 @@ extension HomeActions {
     if store.isPreview {
       memory.previewPhases[key] = nil
     }
-    if let entry = newest(item, on: mac), Self.canArrive(entry), await !(sync.withdraw(entry.id)) {
+    if let entry = newest(item, on: mac), entry.state().canArrive, await !(sync.withdraw(entry.id)) {
       overlays.show(toast: String(localized: "Couldn’t take it back. \(mac.name) may already have it."))
       return
     }
     // Earlier answers go with it. Left behind, an older failure would come back in its place, or an older tap that worked would hide
     // the card again.
-    while let entry = newest(item, on: mac), !Self.canArrive(entry) {
+    while let entry = newest(item, on: mac), !entry.state().canArrive {
       store.clearAnswer(entry.id)
     }
     memory.holds.removeAll { $0.key == key }
@@ -292,13 +300,8 @@ extension HomeActions {
     return nil
   }
 
-  /// The newest answer to a card or pick that wasn't cleared.
+  /// The newest answer to a card or pick, while it counts.
   private func newest(_ item: String, on mac: MacBadge) -> OutboxEntry? {
     store.isPreview ? nil : Feed(store: store, sync: sync).latestAnswer(mac: mac, card: item)
-  }
-
-  /// Its Mac hasn't answered, and could still take it.
-  private static func canArrive(_ entry: OutboxEntry) -> Bool {
-    [.localUnsent, .deliveryUnconfirmed, .cloudSubmitted].contains(entry.state())
   }
 }

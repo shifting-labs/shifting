@@ -179,7 +179,7 @@ struct FoldedRow: View {
 
   /// Where the held action's answer is.
   private var travel: AnswerTravel? {
-    guard case let .held(hold, _) = line else { return nil }
+    guard case let .held(hold, _) = line, !hold.merges else { return nil }
     if store.isPreview {
       return memory.previewTravel[hold.key]
     }
