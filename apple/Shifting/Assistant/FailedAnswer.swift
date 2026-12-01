@@ -252,25 +252,37 @@ extension HomeActions {
     memory.holds.removeAll { $0.key == key }
   }
 
+  /// What a Mac's newest Home read listed, and when that Mac made it.
+  func listing(_ mac: UUID) -> HomeListing? {
+    home(mac)?.listing
+  }
+
   /// When each Mac with an action counting down made its newest Home read, and what that listed.
   func countingListings() -> [UUID: HomeListing] {
     let macs = Set(memory.holds.filter { $0.phase == .holding }.map(\.mac))
-    return Dictionary(uniqueKeysWithValues: macs.compactMap { mac in home(mac).map { (mac, $0.listing) } })
+    return Dictionary(uniqueKeysWithValues: macs.compactMap { mac in listing(mac).map { (mac, $0) } })
   }
 
-  /// A newer Home read arrived while an action counts down, before anything left this iPhone. If its Mac no longer offers that action,
-  /// it isn't sent: the card shows as it is now, and a line says why. When the read is older or can't tell, it goes as before, and
-  /// the Mac decides.
-  func recheck(_ before: [UUID: HomeListing], _ after: [UUID: HomeListing]) {
+  /// A Home read arrived while actions count down, before anything left this iPhone.
+  func recheck() {
     for hold in memory.holds where hold.phase == .holding {
-      guard let seen = before[hold.mac], let now = after[hold.mac], now.at > seen.at, let home = home(hold.mac), home.generatedAt == now.at else { continue }
-      switch home.offer(hold.option, on: hold.item, place: hold.isPick ? .pick : .card, findings: hold.findings ?? [], after: seen) {
-      case .offered, .unknown: continue
-      case .gone where hold.isPick: overlays.show(toast: String(localized: "That pick is no longer on today's list"))
-      case .gone, .changed: overlays.show(toast: String(localized: "This card has changed"))
-      }
-      undo(hold.key)
+      _ = stop(hold)
     }
+  }
+
+  /// Stops an action counting down that its Mac's Home read, newer than the one it was tapped on, no longer offers: it isn't sent, its
+  /// card shows as it is now, and a line says why. When the read is no newer or can't tell, it goes as before, and the Mac decides.
+  func stop(_ hold: HomeHold) -> Bool {
+    guard let seen = hold.seen, let home = home(hold.mac), home.generatedAt > seen.at else { return false }
+    let why: String
+    switch home.offer(hold.option, on: hold.item, place: hold.isPick ? .pick : .card, findings: hold.findings ?? [], after: seen) {
+    case .offered, .unknown: return false
+    case .gone where hold.isPick: why = String(localized: "That pick is no longer on today's list")
+    case .gone, .changed: why = String(localized: "This card has changed")
+    }
+    undo(hold.key)
+    overlays.show(toast: why)
+    return true
   }
 
   private func home(_ mac: UUID) -> ReadAssistantHome? {

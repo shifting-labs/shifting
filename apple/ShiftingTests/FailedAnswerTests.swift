@@ -193,23 +193,28 @@ struct FailedAnswerTests {
     }
   }
 
-  /// A newer read that no longer offers an action counting down stops it before it leaves this iPhone, tapped or swiped, and says why;
-  /// an older read, the same one, or one that can't tell lets it go, for the Mac to decide.
+  /// A newer read that no longer offers an action counting down stops it before it leaves this iPhone, tapped or swiped, and says why:
+  /// as it arrives while Home shows, else as the hold ends. An older read, the same one, one that can't tell, or leaving the app lets
+  /// it go, once, for the Mac to decide. One undone never goes.
   @Test func aNewerReadStopsACountingActionItNoLongerOffers() async throws {
     let f = try FailedFixture()
     defer { f.clean() }
     let phone = try await f.launch()
     phone.memory.frozen = true
     let first = try f.home(at: f.millis)
-    func arrives(_ next: ReadAssistantHome, item: String, option: String, control: String) throws -> Bool {
+    func start(_ item: String, _ option: String, control: String = "btomorrow") throws -> HomeHold {
       try f.show(phone, home: first)
       phone.overlays.toast.map { phone.overlays.hide(toast: $0.id) }
+      phone.memory.holds = []
       var hold = try f.hold(phone, item: item, option: option, findings: [], control: control)
       hold.phase = .holding
-      phone.memory.holds = [hold]
-      let before = phone.actions.countingListings()
+      phone.actions.hold(hold)
+      return hold
+    }
+    func arrives(_ next: ReadAssistantHome, item: String, option: String, control: String) throws -> Bool {
+      _ = try start(item, option, control: control)
       try f.show(phone, home: next)
-      phone.actions.recheck(before, phone.actions.countingListings())
+      phone.actions.recheck()
       return phone.memory.holds.isEmpty
     }
     for control in ["btomorrow", HomeHold.swipe] {
@@ -218,6 +223,12 @@ struct FailedAnswerTests {
       // Now a Decide card, which waits there.
       #expect(try arrives(f.home(at: f.millis + 1, carded: Self.pick), item: Self.pick, option: "tomorrow", control: control))
       #expect(phone.overlays.toast?.text == "This card has changed" && phone.shown("\(f.mac.id.uuidString.lowercased())/\(Self.pick)"))
+      // With another tab showing, nothing looks at the read as it arrives.
+      let hold = try start(Self.pick, "tomorrow", control: control)
+      try f.show(phone, home: f.home(at: f.millis + 1, without: Self.pick))
+      phone.actions.release(hold.key, startedAt: hold.startedAt)
+      #expect(phone.memory.holds.isEmpty && phone.memory.saving.isEmpty && phone.overlays.toast?.text == "That pick is no longer on today's list")
+      phone.overlays.toast.map { phone.overlays.hide(toast: $0.id) }
       #expect(try !arrives(f.home(at: f.millis + 1), item: Self.pick, option: "tomorrow", control: control))
       #expect(try !arrives(f.home(at: f.millis, without: Self.pick), item: Self.pick, option: "tomorrow", control: control))
       #expect(try !arrives(f.home(at: f.millis - 1, without: Self.pick), item: Self.pick, option: "tomorrow", control: control))
@@ -225,8 +236,26 @@ struct FailedAnswerTests {
     }
     #expect(try arrives(f.home(at: f.millis + 1, without: Self.review), item: Self.review, option: "dismiss", control: HomeHold.swipe))
     #expect(try !arrives(f.home(at: f.millis + 1, without: "decision:q1"), item: "decision:q1", option: "choice.0", control: "ochoice.0"))
+    let undone = try start(Self.pick, "tomorrow")
+    phone.actions.undo(undone.key)
+    phone.actions.release(undone.key, startedAt: undone.startedAt)
+    phone.actions.releaseAll()
+    #expect(phone.memory.holds.isEmpty && phone.memory.saving.isEmpty)
     #expect(await f.cloud.writes == 0)
     #expect(phone.sync.outbox.visibleEntries.isEmpty)
+
+    // As the user leaves the app it goes whatever the newer read says, once, so what became of it is kept after a restart too.
+    let goes = try start(Self.pick, "tomorrow")
+    try f.show(phone, home: f.home(at: f.millis + 1, without: Self.pick))
+    phone.actions.releaseAll()
+    phone.actions.release(goes.key, startedAt: goes.startedAt)
+    phone.actions.releaseAll()
+    while phone.memory.saving[goes.key] != nil {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(phone.sync.outbox.visibleEntries.count == 1 && phone.overlays.toast == nil)
+    let saved = try await f.launch().sync.outbox.visibleEntries
+    #expect(saved.map(\.id) == phone.sync.outbox.visibleEntries.map(\.id))
   }
 
   /// A refused action whose pick its Mac then dropped says so until it is cleared, never that it worked, and counts as nothing done.

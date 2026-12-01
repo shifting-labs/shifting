@@ -155,6 +155,8 @@ struct HomeHold: Equatable {
   let text: String?
   let findings: [String]?
   let startedAt: Date
+  /// What its Mac's newest Home read listed as the hold began.
+  var seen: HomeListing?
   var phase = Phase.holding
   /// The folded line is open, so it stays until folded again.
   var open = false

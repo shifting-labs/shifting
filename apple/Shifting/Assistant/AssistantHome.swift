@@ -194,6 +194,8 @@ struct HomeActions {
   func hold(_ hold: HomeHold) {
     // A swipe's lift lands on whatever lies under the finger; it is never a tap there.
     guard memory.hold(hold.key)?.phase != .holding, !memory.swipeMoved else { return }
+    var hold = hold
+    hold.seen = listing(hold.mac)
     memory.holds.removeAll { $0.key == hold.key }
     memory.holds.append(hold)
     if memory.asking?.key == hold.key {
@@ -212,16 +214,19 @@ struct HomeActions {
     memory.holds.removeAll { $0.key == key && $0.phase == .holding }
   }
 
-  /// Every hold ends now, as when the user leaves the app.
+  /// Every hold ends now, as the user leaves the app. Its Mac decides each, and keeps what became of it: a line saying one wasn't sent
+  /// could go unread, or be lost if iOS closes the app.
   func releaseAll() {
     for hold in memory.holds where hold.phase == .holding {
-      release(hold.key, startedAt: hold.startedAt)
+      release(hold.key, startedAt: hold.startedAt, leaving: true)
     }
   }
 
-  /// The hold's end: the action leaves the phone, and the card folds into its past-tense line for 10 s.
-  func release(_ key: String, startedAt: Date) {
-    guard let index = memory.holds.firstIndex(where: { $0.key == key && $0.phase == .holding && $0.startedAt == startedAt }) else { return }
+  /// The hold's end: the action leaves the phone, and the card folds into its past-tense line for 10 s. Home checks an action against
+  /// newer reads only while it shows, so one is checked again here.
+  func release(_ key: String, startedAt: Date, leaving: Bool = false) {
+    guard let index = memory.holds.firstIndex(where: { $0.key == key && $0.phase == .holding && $0.startedAt == startedAt }),
+          leaving || !stop(memory.holds[index]) else { return }
     let hold = memory.holds[index]
     let at = Date.now
     memory.holds[index].phase = .lingering(at: at)

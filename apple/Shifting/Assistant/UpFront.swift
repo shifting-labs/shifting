@@ -165,7 +165,7 @@ struct UpFront: View {
     }
     // A failed line whose answer turns out to have gone through lingers like any other.
     .onChange(of: queues.failed) { before, after in before.subtracting(after).forEach(actions.delivered) }
-    .onChange(of: actions.countingListings()) { before, after in actions.recheck(before, after) }
+    .onChange(of: actions.countingListings()) { actions.recheck() }
     .onChange(of: isAskingPick) { _, asking in
       // The banner waits while the user asks about a pick, and starts its 10 s again when they leave it.
       guard memory.bannerSince != nil else { return }
