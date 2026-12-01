@@ -286,10 +286,15 @@ removed again.
 ## Push and background refresh
 
 Each native app registers a silent subscription for document changes in the
-private CloudKit zone. Subscription state is scoped to the account, environment,
-and client, and is rebuilt when the zone or change cursor is reset. Notifications
-are refresh hints; fetched records still pass the existing account, pairing,
-signature, version, and expiry checks.
+private CloudKit zone. The two apps' subscriptions differ only in name, and
+iCloud may keep just one of them, so both apps take a push that names either.
+The container, private database, zone, and notification type must still match;
+an alert's, an unknown, or a missing subscription is refused. Subscription state
+is scoped to the account, environment, and client, and is rebuilt when the zone
+or change cursor is reset. Notifications are refresh hints; fetched records
+still pass the existing account, pairing, signature, version, and expiry checks.
+The helper's `Timing` log names the subscription a push came from, or each check
+a refused one failed, in fixed words.
 
 The signed, supervised Mac helper runs an AppKit event loop without a window.
 It can emit `{"version":1,"event":"cloudChanged"}` alongside correlated

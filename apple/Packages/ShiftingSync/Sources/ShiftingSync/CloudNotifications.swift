@@ -114,41 +114,42 @@ public extension CloudKitConnection {
     } catch { throw safeError(error) }
   }
 
-  nonisolated static func acceptsChangeNotification(_ userInfo: [AnyHashable: Any], client: CloudChangeClient) -> Bool {
-    changeNotificationRefusal(userInfo, client: client) == nil
-  }
-
-  /// Nil when the push is a change for `client`; otherwise every check it failed, for the log, in fixed words and never a value it carries.
-  nonisolated static func changeNotificationRefusal(_ userInfo: [AnyHashable: Any], client: CloudChangeClient) -> String? {
-    guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo) else { return "not from iCloud" }
+  /// `phone` and `mac` differ only in name, and iCloud may keep only one of them. Its pushes reach both apps, so each takes either's.
+  nonisolated static func changePush(_ userInfo: [AnyHashable: Any]) -> ChangePush {
+    guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo) else { return .refused("not from iCloud") }
     guard let change = notification as? CKRecordZoneNotification else {
-      return "type: \(notification is CKQueryNotification ? "query" : "other")"
+      return .refused("type: \(notification is CKQueryNotification ? "query" : "other")")
     }
-    return changeRefusal(container: change.containerIdentifier, subscription: change.subscriptionID,
-                         zone: change.recordZoneID, database: change.databaseScope, client: client)
+    // Private-zone ownership is rechecked through the current account before fetching any data.
+    let named = CloudChangeClient.allCases.first { $0.subscriptionID == change.subscriptionID }
+    var failed: [String] = []
+    if change.containerIdentifier != containerIdentifier {
+      failed.append("container")
+    }
+    if named != .phone, named != .mac {
+      failed.append("subscription: \(named?.rawValue ?? (change.subscriptionID == nil ? "none" : "other"))")
+    }
+    if change.databaseScope != .private {
+      failed.append("database")
+    }
+    if change.recordZoneID?.zoneName != ProbeRecords.zoneID.zoneName {
+      failed.append("zone")
+    }
+    guard let named, failed.isEmpty else { return .refused(failed.joined(separator: ", ")) }
+    return .change(named)
   }
 }
 
-extension CloudKitConnection {
-  nonisolated static func changeRefusal(container: String?, subscription: String?, zone: CKRecordZone.ID?,
-                                        database: CKDatabase.Scope, client: CloudChangeClient) -> String?
-  {
-    // Private-zone ownership is rechecked through the current account before fetching any data.
-    var failed: [String] = []
-    if container != containerIdentifier {
-      failed.append("container")
-    }
-    if subscription != client.subscriptionID {
-      let known = CloudChangeClient.allCases.first { $0.subscriptionID == subscription }?.rawValue
-      failed.append("subscription: \(known ?? (subscription == nil ? "none" : "other"))")
-    }
-    if database != .private {
-      failed.append("database")
-    }
-    if zone?.zoneName != ProbeRecords.zoneID.zoneName {
-      failed.append("zone")
-    }
-    return failed.isEmpty ? nil : failed.joined(separator: ", ")
+/// What a push is, in fixed words the log can show and never a value the push carries. A change is only a hint to look.
+public enum ChangePush: Equatable, Sendable {
+  /// The document subscription it names.
+  case change(CloudChangeClient)
+  /// Every check it failed.
+  case refused(String)
+
+  public var isChange: Bool {
+    guard case .change = self else { return false }
+    return true
   }
 }
 

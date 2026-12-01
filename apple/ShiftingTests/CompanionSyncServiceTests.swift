@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import CloudKit
 import Foundation
 import os
 @testable import Shifting
@@ -1328,6 +1329,44 @@ struct CompanionSyncServiceTests {
     #expect(await service.refresh(store: store) == .noData)
     #expect(await fixture.cloud.subscriptionCounts == [2, 2])
     #expect(service.message == nil && service.lastSyncedAt != nil)
+  }
+
+  /// iCloud may keep the iPhone's document subscription or the Mac's, under the names released versions saved.
+  @Test(arguments: ["iphone", "companion-helper"])
+  func aPushForEitherDocumentSubscriptionRefreshesAndAnyOtherAsksForNothing(kept: String) async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let store = fixture.store()
+    let claim = try await fixture.pair(fixture.service(), store: store)
+    try await fixture.publish(claim: claim)
+    let delegate = CompanionAppDelegate(store: store, sync: fixture.service(), connection: CloudConnectionService(isEnabled: false, probeID: UUID()))
+    let subscription = "io.github.shifting-labs.shifting.\(kept).documents.v1"
+    let container = CloudKitConnection.containerIdentifier
+    func receive(_ kind: String = "fet", container: String = container, subscription: String?, zone: String = "ShiftingCompanion",
+                 database: Int = 1) async -> UIBackgroundFetchResult
+    {
+      var change: [String: Any] = ["dbs": database, "zid": zone, "zoid": CKCurrentUserDefaultName]
+      change["sid"] = subscription
+      let push: [AnyHashable: Any] = ["aps": ["content-available": 1], "ck": ["ce": 2, "cid": container, "nid": UUID().uuidString, kind: change]]
+      return await withCheckedContinuation { continuation in
+        delegate.application(.shared, didReceiveRemoteNotification: push) { continuation.resume(returning: $0) }
+      }
+    }
+    let reads = await fixture.cloud.readCount
+    for refused in await [receive(subscription: nil), receive(subscription: "other"), receive("qry", subscription: subscription),
+                          receive(subscription: "io.github.shifting-labs.shifting.iphone.decision-alerts.v1"),
+                          receive(container: "iCloud.com.example.other", subscription: subscription),
+                          receive(subscription: subscription, zone: "OtherZone"), receive(subscription: subscription, database: 2)]
+    {
+      #expect(refused == .noData)
+    }
+    #expect(await fixture.cloud.readCount == reads && !delegate.background.needsRefresh)
+    let writes = await fixture.cloud.writeCount
+    #expect(await receive(subscription: subscription) == .newData)
+    #expect(store.tasks.count == 1 && !delegate.background.needsRefresh)
+    // Only reads: a push's refresh saves nothing, not even a subscription, so it can't cause another push.
+    #expect(await fixture.cloud.writeCount == writes)
+    #expect(await fixture.cloud.subscriptionCounts == [0, 0])
   }
 
   @Test func lateAccountCompletionDoesNotRepopulateTheOldAccount() async throws {

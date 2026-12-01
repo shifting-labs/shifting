@@ -368,6 +368,19 @@ or throttle delivery, so neither live streaming nor a fixed response time is
 promised. Missing or evicted detail is distinguished from a failed fetch and can
 be requested from the owning Mac while its source remains available.
 
+Phones save one silent subscription to document changes and Macs another. The
+two differ only in name, and CloudKit may keep just one, so both apps take a
+push that names either. A push is only a hint: whatever it leads to is fetched
+and checked as usual. Since it may be about another device, on the Mac it starts
+only a read of the change feed, at least five seconds after the last check and
+after any delay CloudKit asked for. That read saves nothing. A turn, which can
+save the Mac's status and so wake another Mac, follows only for phone work.
+While a pairing code is open, a push starts a turn instead, under the same
+limits, because only a turn reads a pairing. On the phone, a push starts a
+refresh that only reads, at least five seconds after the last push's refresh
+ended. An alert never waits for that gap, and its subscription is set up even
+when the document one fails.
+
 While the iPhone app is open on the same network as a paired Mac, the phone can
 also reach that Mac's native transport directly. The transport listens only
 while iPhone access is on and a phone is paired, accepts TLS 1.3 from the local

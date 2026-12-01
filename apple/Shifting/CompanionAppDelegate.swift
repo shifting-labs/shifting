@@ -48,6 +48,17 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
     #endif
   }
 
+  /// For tests, which supply their own service.
+  init(store: AppStore, sync: CompanionSyncService, connection: CloudConnectionService) {
+    #if DEBUG
+      assistantFixture = nil
+    #endif
+    self.store = store
+    self.sync = sync
+    self.connection = connection
+    super.init()
+  }
+
   /// Alerts whose task reads the running or next push refresh loads once it has read their Macs.
   private var arrivedAlerts: [(macID: UUID, alertID: String)] = []
 
@@ -106,7 +117,7 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
   {
     // An alert's arrival also wakes the app, which fetches the Mac it names first and then the alert's task, so a tap shows its card at once.
     let alert = PhoneAlerts.alert(fromNotification: userInfo)
-    guard sync.isEnabled, !store.isPreview, alert != nil || CloudKitConnection.acceptsChangeNotification(userInfo, client: .phone) else {
+    guard sync.isEnabled, !store.isPreview, alert != nil || CloudKitConnection.changePush(userInfo).isChange else {
       completionHandler(.noData)
       return
     }
