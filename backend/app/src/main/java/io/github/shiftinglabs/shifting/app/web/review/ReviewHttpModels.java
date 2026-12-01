@@ -195,7 +195,8 @@ final class ReviewHttpModels
                 message.queuedInputId(),
                 view.messageEventId(),
                 message.createdAt(),
-                message.developerTaskId());
+                message.developerTaskId(),
+                view.developerAnswering());
     }
 
     static DraftResponse draft(ReviewDraft draft)
@@ -333,7 +334,8 @@ final class ReviewHttpModels
             Optional<String> queuedInputId,
             Optional<String> messageEventId,
             Instant createdAt,
-            Optional<String> developerTaskId) {}
+            Optional<String> developerTaskId,
+            boolean developerAnswering) {}
 
     record ConfigureRequest(Long expectedVersion, String laneId, String model, Optional<String> effort, Optional<String> serviceTier)
     {

@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.web.review;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.discussion.TaskDiscussionService;
 import io.github.shiftinglabs.shifting.app.discussion.TaskDiscussionView;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
 
@@ -63,7 +65,7 @@ public class ReviewThreadController
     @PostMapping("/comments")
     public TaskDiscussionView ask(@PathVariable String reviewId, @RequestBody Ask request)
     {
-        return discussions.askReviewComment(reviewId, request.key(), request.question());
+        return discussions.askReviewComment(reviewId, request.key(), request.question(), request.shared().orElse(ImmutableList.of()));
     }
 
     @PatchMapping("/{id}")
@@ -85,7 +87,7 @@ public class ReviewThreadController
         return new ReplyDraft(discussions.draftReviewReply(reviewId, id));
     }
 
-    public record Ask(String key, String question) {}
+    public record Ask(String key, String question, Optional<List<String>> shared) {}
 
     public record Open(String turnId, String quote, int occurrence, String question) {}
 

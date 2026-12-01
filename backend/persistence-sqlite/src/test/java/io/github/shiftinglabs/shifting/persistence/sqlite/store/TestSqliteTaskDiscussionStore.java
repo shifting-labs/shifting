@@ -91,6 +91,8 @@ class TestSqliteTaskDiscussionStore
         assertThat(stored.seed()).isEmpty();
         assertThat(stored.comment()).contains(comment);
         assertThat(store.listByTask("task-2")).extracting(TaskDiscussion::id).containsExactly("c1");
+        assertThat(store.listByComment("review_comment:123")).containsExactly(stored);
+        assertThat(store.listByComment("review_comment:124")).isEmpty();
 
         store.update(stored.withReplyDraft(Optional.of("Thanks, I will rename it."), Optional.empty(), NOW.plusSeconds(1)));
         TaskDiscussion drafted = store.find("c1").orElseThrow();

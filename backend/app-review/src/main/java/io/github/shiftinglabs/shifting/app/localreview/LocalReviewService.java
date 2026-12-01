@@ -27,9 +27,9 @@ import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
 import io.github.shiftinglabs.shifting.agent.core.QueuedAgentInput;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskState;
-import io.github.shiftinglabs.shifting.agent.core.TurnState;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.core.store.QueuedInputStore;
+import io.github.shiftinglabs.shifting.app.agent.runtime.InputDelivery;
 import io.github.shiftinglabs.shifting.app.agent.runtime.TaskInput;
 import io.github.shiftinglabs.shifting.app.review.ReviewFindingService;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
@@ -164,7 +164,8 @@ public class LocalReviewService
     public Optional<ReviewFinding> resolveFindingFromAgent(String taskId, String findingId, boolean resolved)
     {
         return findingsForAgent(taskId).stream().filter(value -> value.finding().id().equals(findingId)).findFirst().map(target -> {
-            boolean answered = target.messages().stream().anyMatch(message -> message.developerTaskId().equals(Optional.of(taskId)));
+            boolean answered = target.messages().stream().anyMatch(message -> message.author() == ReviewMessage.Author.AGENT
+                    && message.developerTaskId().equals(Optional.of(taskId)));
             checkArgument(!resolved || answered || target.finding().state() != ReviewFinding.State.OPEN, "Reply on the finding with what you changed before resolving it");
             return reviewFindings.resolveFromDeveloper(target.review().id(), findingId, taskId, resolved);
         });
@@ -303,7 +304,7 @@ public class LocalReviewService
         checkArgument(message.author() == Author.USER, "Only user messages are dispatched");
         String key = message.inputKey().orElseThrow();
         TaskId taskId = TaskId.valueOf(thread.taskId());
-        Delivery delivery = delivery(taskId, key);
+        InputDelivery delivery = InputDelivery.find(queueStore, turnStore, taskId, key);
         if (delivery.live()) {
             return view(thread);
         }
@@ -353,7 +354,7 @@ public class LocalReviewService
     private LocalReviewView view(LocalReviewThread thread)
     {
         List<LocalReviewView.Message> messages = thread.messages().stream().map(message -> {
-            Delivery delivery = message.inputKey().map(key -> delivery(TaskId.valueOf(thread.taskId()), key)).orElse(Delivery.NONE);
+            InputDelivery delivery = message.inputKey().map(key -> InputDelivery.find(queueStore, turnStore, TaskId.valueOf(thread.taskId()), key)).orElse(InputDelivery.NONE);
             Optional<QueuedAgentInput> queued = delivery.queued();
             Optional<String> turnId = delivery.turn().map(AgentTurn::id).or(() -> queued.flatMap(QueuedAgentInput::turnId)).map(Object::toString).or(message::turnId);
             Optional<String> state = delivery.state().or(() -> message.author() == Author.USER ? Optional.of("UNSENT") : Optional.empty());
@@ -460,45 +461,6 @@ public class LocalReviewService
                 + "Put the answer first, in plain words and about 100 words at most; add detail only when the user asks for it. "
                 + "Never post this feedback or discussion to pull request comments, reviews, or the PR description, and never quote private feedback in commit messages. "
                 + "\n\nUser comment:\n" + message.body();
-    }
-
-    /**
-     * What became of a message's input. A queued input runs under the queue's own turn key, so its turn is found through the
-     * queue row while that turn holds it; a paused, uncertain or removed row outlived the turn that claimed it, so the row
-     * itself says what became of the input. A direct send's turn is found by the message's key.
-     */
-    private Delivery delivery(TaskId taskId, String key)
-    {
-        Optional<QueuedAgentInput> queued = queueStore.findQueuedByIdempotencyKey(taskId, key);
-        Optional<AgentTurn> turn = queued.isPresent()
-                ? queued.filter(input -> input.state() == QueuedAgentInput.State.STARTING || input.state() == QueuedAgentInput.State.STARTED)
-                        .flatMap(QueuedAgentInput::turnId).flatMap(turnStore::find)
-                : turnStore.findByIdempotencyKey(taskId, key);
-        return new Delivery(queued, turn);
-    }
-
-    private record Delivery(Optional<QueuedAgentInput> queued, Optional<AgentTurn> turn)
-    {
-        private static final Delivery NONE = new Delivery(Optional.empty(), Optional.empty());
-
-        /** Waiting, running or answered: sending it again could run it twice. */
-        private boolean live()
-        {
-            return turn.map(value -> !value.state().terminal() || value.state() == TurnState.COMPLETED)
-                    .orElseGet(() -> queued.filter(input -> input.state() == QueuedAgentInput.State.QUEUED || input.state() == QueuedAgentInput.State.STARTING
-                            || input.state() == QueuedAgentInput.State.STARTED).isPresent());
-        }
-
-        private Optional<String> state()
-        {
-            return turn.map(value -> value.state().name()).or(() -> queued.map(value -> value.state().name()));
-        }
-
-        /** Why an input that ended without an answer stopped, as its turn or queue row recorded it. */
-        private Optional<String> reason()
-        {
-            return turn.flatMap(AgentTurn::terminalReason).or(() -> queued.flatMap(QueuedAgentInput::pauseReason));
-        }
     }
 
     public record Create(String id, String messageId, String repo, int number, String path, String side, int startLine, int line,

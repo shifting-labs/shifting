@@ -36,8 +36,10 @@ import io.github.shiftinglabs.shifting.agent.core.QueueAgentInputCommand;
 import io.github.shiftinglabs.shifting.agent.core.QueuedAgentInput;
 import io.github.shiftinglabs.shifting.agent.core.QueuedInputId;
 import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
+import io.github.shiftinglabs.shifting.agent.core.SentWords;
 import io.github.shiftinglabs.shifting.agent.core.StartAgentTurnCommand;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
+import io.github.shiftinglabs.shifting.agent.core.TaskState;
 import io.github.shiftinglabs.shifting.agent.core.TaskSummary;
 import io.github.shiftinglabs.shifting.agent.core.TaskWorktree;
 import io.github.shiftinglabs.shifting.agent.core.TitleSource;
@@ -112,6 +114,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.mockito.MockMakers;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -173,6 +176,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 class TestAgentReviewService
 {
@@ -1573,6 +1577,55 @@ class TestAgentReviewService
         fixture.service.end(reviewId);
         assertThat(fixture.findings.replyFromDeveloper(reviewId, stored.id(), "developer-task", "reply-4", "Rejected: the caller already checks this").developerTaskId())
                 .contains("developer-task");
+    }
+
+    @Test
+    void aQuestionForTheDeveloperGoesToItsTaskAndStaysInTheFindingsDiscussion()
+    {
+        String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
+        String runId = fixture.store.listRuns(reviewId).getLast().id();
+        ReviewFinding stored = fixture.store.insertFinding(finding("finding-1", reviewId, runId, 1, ReviewFinding.State.OPEN));
+        TaskId developerId = TaskId.random();
+        AgentTask developer = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(developer.id()).thenReturn(developerId);
+        when(developer.version()).thenReturn(4L);
+        when(developer.state()).thenReturn(TaskState.OPEN);
+        when(developer.worktreeMutationClaim()).thenReturn(Optional.empty());
+
+        ReviewMessage asked = fixture.findings.askDeveloper(reviewId, stored.id(), stored.revision(), "  Is it real?  ", "question-1", developer);
+        assertThat(asked.author()).isEqualTo(ReviewMessage.Author.USER);
+        assertThat(asked.developerTaskId()).contains(developerId.toString());
+        assertThat(asked.body()).isEqualTo("Is it real?");
+        ArgumentCaptor<StartAgentTurnCommand> started = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(fixture.turns, times(2)).start(started.capture());
+        assertThat(started.getValue().taskId()).isEqualTo(developerId);
+        assertThat(started.getValue().idempotencyKey()).isEqualTo("finding-ask:" + asked.id());
+        assertThat(started.getValue().message()).startsWith("Private review finding finding-1.\n")
+                .contains("reply_local_review_comment", "leave the finding's state as it is",
+                        "Do not edit, commit, push or post anything unless the user's own words below ask for it")
+                .endsWith("\n\nUser comment:\nIs it real?");
+        assertThat(SentWords.of(started.getValue().message())).isEqualTo("Is it real?");
+
+        // Asked again under its key it is the same question, and no question for the reviewer.
+        assertThat(fixture.findings.askDeveloper(reviewId, stored.id(), stored.revision(), "Is it real?", "question-1", developer)).isEqualTo(asked);
+        assertThatThrownBy(() -> fixture.findings.ask(reviewId, Optional.of(stored.id()), stored.revision(), "Is it real?", "question-1"))
+                .isInstanceOf(ReviewConflictException.class);
+        verify(fixture.turns, times(2)).start(any(StartAgentTurnCommand.class));
+
+        // The review says whether the developer still works on it, which the reviewer's own turn never does.
+        assertThat(fixture.service.get(reviewId).messages()).singleElement().satisfies(view -> {
+            assertThat(view.developerAnswering()).isFalse();
+            assertThat(view.turnId()).isEmpty();
+        });
+        AgentTurn turn = AgentTurn.accepted(TURN_TWO, developerId, "finding-ask:" + asked.id(), SETTINGS, NOW);
+        when(fixture.turnStore.findByIdempotencyKey(developerId, "finding-ask:" + asked.id())).thenReturn(Optional.of(turn));
+        assertThat(fixture.service.get(reviewId).messages().getFirst().developerAnswering()).isTrue();
+
+        // A developer that cannot take it leaves nothing that looks sent.
+        doThrow(new AgentConflictException("Admission failed")).when(fixture.turns).start(any(StartAgentTurnCommand.class));
+        assertThatThrownBy(() -> fixture.findings.askDeveloper(reviewId, stored.id(), stored.revision(), "And now?", "question-2", developer))
+                .isInstanceOf(AgentConflictException.class);
+        assertThat(fixture.store.listMessages(reviewId)).containsExactly(asked);
     }
 
     @ParameterizedTest

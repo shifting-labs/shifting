@@ -113,7 +113,7 @@ public class TaskActivityReader
     private static TaskMessage message(AgentEventEnvelope event)
     {
         return switch (event.payload()) {
-            case AgentEventPayload.UserMessage message -> new TaskMessage(TaskMessage.Author.USER, clip(message.text()), event.occurredAt(), event.turnId());
+            case AgentEventPayload.UserMessage message -> new TaskMessage(TaskMessage.Author.USER, clip(message.words()), event.occurredAt(), event.turnId());
             case AgentEventPayload.AssistantMessage message -> new TaskMessage(TaskMessage.Author.AGENT, clip(message.text()), event.occurredAt(), event.turnId());
             default -> throw new IllegalArgumentException("Not a message: " + event.payload().kind());
         };

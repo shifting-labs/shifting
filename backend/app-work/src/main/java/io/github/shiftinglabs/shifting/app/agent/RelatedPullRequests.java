@@ -187,7 +187,7 @@ public class RelatedPullRequests
     // Only the user's messages: the agent's answers also name pull requests it looked at and set aside.
     private static Optional<String> text(AgentEventEnvelope event)
     {
-        return event.payload() instanceof AgentEventPayload.UserMessage message ? Optional.of(message.text()) : Optional.empty();
+        return event.payload() instanceof AgentEventPayload.UserMessage message ? Optional.of(message.words()) : Optional.empty();
     }
 
     /** Pull request references in one message: GitHub URLs, owner/repo#n, and #n in the task workspace's repository. */

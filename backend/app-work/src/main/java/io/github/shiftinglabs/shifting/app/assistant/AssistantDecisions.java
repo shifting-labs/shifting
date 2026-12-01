@@ -461,7 +461,7 @@ public class AssistantDecisions
         Map<TurnId, String> said = new HashMap<>();
         for (AgentEventEnvelope event : logs.readMarked(taskId, EnumSet.of(LogMark.USER))) {
             if (event.payload() instanceof AgentEventPayload.UserMessage message) {
-                event.turnId().ifPresent(turn -> said.putIfAbsent(turn, message.text()));
+                event.turnId().ifPresent(turn -> said.putIfAbsent(turn, message.words()));
             }
         }
         return said;
@@ -699,7 +699,7 @@ public class AssistantDecisions
         List<AgentEventEnvelope> events = logs.readMarked(task.id(), EnumSet.of(LogMark.USER, LogMark.ANSWER));
         for (AgentEventEnvelope event : events.reversed()) {
             switch (event.payload()) {
-                case AgentEventPayload.UserMessage message when event.turnId().filter(shiftingTurns::contains).isEmpty() -> append(user, message.text(), USER_CHARACTERS);
+                case AgentEventPayload.UserMessage message when event.turnId().filter(shiftingTurns::contains).isEmpty() -> append(user, message.words(), USER_CHARACTERS);
                 case AgentEventPayload.AssistantMessage message -> append(agent, message.text(), AGENT_CHARACTERS);
                 default -> {}
             }

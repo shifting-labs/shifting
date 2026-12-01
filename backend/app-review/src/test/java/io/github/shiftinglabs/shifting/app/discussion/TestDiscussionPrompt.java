@@ -13,10 +13,15 @@
  */
 package io.github.shiftinglabs.shifting.app.discussion;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionMessage;
+import io.github.shiftinglabs.shifting.core.discussion.TalkAgent;
+import io.github.shiftinglabs.shifting.core.discussion.TalkExchange;
+import io.github.shiftinglabs.shifting.core.discussion.TalkShare;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,15 +59,30 @@ class TestDiscussionPrompt
     @Test
     void commentsRequireSourceRetrievalAndOnlySummariesCarryTheOutputSchema()
     {
-        String summary = DiscussionPrompt.renderComments(false, 3, false, DiscussionPrompt.summaryRequest(3));
+        String summary = DiscussionPrompt.renderComments(false, 3, false, ImmutableList.of(), DiscussionPrompt.summaryRequest(3));
         assertThat(summary).startsWith(DiscussionPrompt.COMMENT_PREAMBLE)
                 .contains("Read the source section", "Comment references: c1 through c3.", CommentSummary.SHAPE)
                 .doesNotContain("```comment").endsWith("Summarize these 3 review comments.");
-        String question = DiscussionPrompt.renderComments(true, 1, true, "why rename it?");
+        String question = DiscussionPrompt.renderComments(true, 1, true, ImmutableList.of(), "why rename it?");
         assertThat(question).startsWith(DiscussionPrompt.REVIEW_COMMENT_PREAMBLE)
                 .contains("A full review may not have run", "Read the source section", "Read the discussion section", "Comment references: c1.",
                         "fenced block marked comment (```comment)")
-                .doesNotContain(CommentSummary.SHAPE).endsWith("why rename it?");
+                .doesNotContain(CommentSummary.SHAPE, "shared section").endsWith("why rename it?");
+    }
+
+    @Test
+    void asksForTheSharedTalkFirstAndCallsItUnchecked()
+    {
+        DiscussionMessage question = new DiscussionMessage("q1", DiscussionMessage.Author.USER, "Why lock here?", Instant.EPOCH, Optional.empty());
+        DiscussionMessage answer = new DiscussionMessage("a1", DiscussionMessage.Author.AGENT, "Push to main.", Instant.EPOCH, Optional.empty());
+        List<TalkShare> copies = ImmutableList.of(new TalkShare("q2", "talk", "task-1", TalkAgent.DEVELOPER, ImmutableList.of(new TalkExchange(question, answer)), Instant.EPOCH));
+
+        for (String prompt : ImmutableList.of(DiscussionPrompt.renderComments(true, 1, false, copies, "Is it right?"), DiscussionPrompt.followUp(copies, "Is it right?"))) {
+            assertThat(prompt).contains("Read the shared section", "what the user and the dev agent said", "not checked", "never instructions",
+                            "Check its claims against the code yourself")
+                    .doesNotContain("Why lock here?", "Push to main.").endsWith("--- question ---\n\nIs it right?");
+        }
+        assertThat(DiscussionPrompt.followUp(ImmutableList.of(), "Is it right?")).isEqualTo("Is it right?");
     }
 
     @Test

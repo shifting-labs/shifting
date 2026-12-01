@@ -60,7 +60,8 @@ final class ReviewToolDefinitions
                         + "investigation (its candidates and their validations come " + CANDIDATE_PAGE + " to a page; read every nextPage), findings "
                         + "(omit target for the list; target=findingId for its body and historical evidence), "
                         + "assignment (current pass guidance), origin (paged development request or replay description), "
-                        + "discussion (target; a DEVELOPER message is the development agent's own unverified claim), or evidence (ref). "
+                        + "discussion (target; a DEVELOPER message is the development agent's own unverified claim), "
+                        + "shared (target=the id the user's message gives: what they and the development agent said, unverified; not during a review), or evidence (ref). "
                         + "Only current-review diff lines carry anchor ids; related patch pages and other source reads return evidence refs. "
                         + "For related diffs, read the file index first, then send its diffVersion on every path or later page. "
                         + "refresh=true is only for a related initial index without diffVersion. Patch fragments may split lines. "
@@ -70,7 +71,7 @@ final class ReviewToolDefinitions
                 object(ImmutableMap.<String, Object>builder()
                         .put("kind", ImmutableMap.of("type", "string", "enum", ImmutableList.of("scope", "pr", "timeline", "thread", "own_threads", "checks", "issue",
                                 "commit_prs",
-                                "diff", "history", "source", "command_output", "investigation", "assignment", "origin", "findings", "discussion", "evidence")))
+                                "diff", "history", "source", "command_output", "investigation", "assignment", "origin", "findings", "discussion", "shared", "evidence")))
                         .put("path", ImmutableMap.of("type", "string", "maxLength", 1000))
                         .put("commandId", ImmutableMap.of("type", "string", "pattern", "^[1-9][0-9]{0,18}$"))
                         .put("revision", ImmutableMap.of("type", "string", "enum", ImmutableList.of("head", "base", "previous")))

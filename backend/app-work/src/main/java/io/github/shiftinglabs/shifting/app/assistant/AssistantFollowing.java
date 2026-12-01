@@ -568,7 +568,7 @@ class AssistantFollowing
         StringBuilder text = new StringBuilder();
         for (AgentEventEnvelope event : history.events().reversed()) {
             String line = switch (event.payload()) {
-                case AgentEventPayload.UserMessage message -> "User: " + clip(message.text(), 2500);
+                case AgentEventPayload.UserMessage message -> "User: " + clip(message.words(), 2500);
                 case AgentEventPayload.AssistantMessage message -> "Agent: " + clip(message.text(), 4000);
                 case AgentEventPayload.DevelopmentResult result -> "Readiness report: " + result;
                 case AgentEventPayload.CommandActivity command -> "Command: " + clip(String.join(" ", command.argv()), 500) + " · " + command.state()

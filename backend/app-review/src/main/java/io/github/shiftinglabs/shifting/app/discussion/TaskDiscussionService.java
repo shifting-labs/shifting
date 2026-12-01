@@ -45,6 +45,9 @@ import io.github.shiftinglabs.shifting.core.discussion.DiscussionMessage;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionQuotes;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionSession;
 import io.github.shiftinglabs.shifting.core.discussion.ReviewCommentAnchor;
+import io.github.shiftinglabs.shifting.core.discussion.TalkAgent;
+import io.github.shiftinglabs.shifting.core.discussion.TalkExchange;
+import io.github.shiftinglabs.shifting.core.discussion.TalkShare;
 import io.github.shiftinglabs.shifting.core.discussion.TaskDiscussion;
 import io.github.shiftinglabs.shifting.core.discussion.TaskDiscussionStore;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
@@ -62,6 +65,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -72,12 +76,15 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.github.shiftinglabs.shifting.app.discussion.DiscussionPrompt.SUMMARY_REQUEST;
 import static io.github.shiftinglabs.shifting.app.discussion.DiscussionPrompt.isSummaryRequest;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.cut;
+import static java.util.Comparator.comparing;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -120,6 +127,7 @@ public class TaskDiscussionService
     private final ReviewCommentReader comments;
     private final BetterWordsService writer;
     private final AgentReviewStore reviews;
+    private final TalkShares shares;
     // One slot per task holds the ids of the discussions its one read-only session is answering. In
     // flight is not durable: after a restart nothing is running, and a persisted running row would be
     // a lie needing a recovery sweep. The read route projects this map instead.
@@ -138,9 +146,10 @@ public class TaskDiscussionService
             PullRequestService pullRequests,
             ReviewCommentReader comments,
             BetterWordsService writer,
-            AgentReviewStore reviews)
+            AgentReviewStore reviews,
+            TalkShares shares)
     {
-        this(store, tasks, agents, logStore, turns, clock, ownership, pullRequests, comments, writer, reviews, Executors.newVirtualThreadPerTaskExecutor());
+        this(store, tasks, agents, logStore, turns, clock, ownership, pullRequests, comments, writer, reviews, shares, Executors.newVirtualThreadPerTaskExecutor());
     }
 
     /** Lets a test run the answer on the calling thread rather than waiting on a virtual one. */
@@ -156,6 +165,7 @@ public class TaskDiscussionService
             ReviewCommentReader comments,
             BetterWordsService writer,
             AgentReviewStore reviews,
+            TalkShares shares,
             Executor answers)
     {
         this.answers = requireNonNull(answers, "answers is null");
@@ -170,6 +180,7 @@ public class TaskDiscussionService
         this.comments = requireNonNull(comments, "comments is null");
         this.writer = requireNonNull(writer, "writer is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
+        this.shares = requireNonNull(shares, "shares is null");
     }
 
     /**
@@ -292,7 +303,7 @@ public class TaskDiscussionService
             throw new AgentConflictException("This discussion changed while you were reading it");
         }
         TaskDiscussion updated = store.update(discussion.update(resolved, discussion.messages(), discussion.sessionReference(), clock.instant()));
-        return TaskDiscussionView.of(updated, pending(updated));
+        return view(updated, pending(updated));
     }
 
     /** Every discussion on one task, for the transcript footers and the panel. */
@@ -306,9 +317,29 @@ public class TaskDiscussionService
         // Also read the slot before the rows: an answer stored and released between the two would
         // otherwise show its question as neither pending nor answered, which reads as a failure.
         Set<String> before = ImmutableSet.copyOf(answering.getOrDefault(task.id().toString(), ImmutableSet.of()));
-        return store.listByTask(task.id().toString()).stream()
-                .map(discussion -> TaskDiscussionView.of(discussion, before.contains(discussion.id()) || pending(discussion)))
+        List<TaskDiscussion> discussions = store.listByTask(task.id().toString());
+        List<TalkShare> copies = shares.saved(task.id().toString());
+        return discussions.stream()
+                .map(discussion -> TaskDiscussionView.of(discussion, before.contains(discussion.id()) || pending(discussion), copies))
                 .collect(toImmutableList());
+    }
+
+    private TaskDiscussionView view(TaskDiscussion discussion, boolean pending)
+    {
+        return TaskDiscussionView.of(discussion, pending, copies(discussion));
+    }
+
+    /** What its questions shared, oldest first. A copy whose question was not accepted is not among them. */
+    private List<TalkShare> copies(TaskDiscussion discussion)
+    {
+        return discussion.comment().isEmpty() ? ImmutableList.of() : shares.saved(discussion.taskId()).stream()
+                .filter(copy -> has(discussion, copy))
+                .collect(toImmutableList());
+    }
+
+    private static boolean has(TaskDiscussion discussion, TalkShare copy)
+    {
+        return discussion.messages().stream().anyMatch(message -> message.id().equals(copy.id()));
     }
 
     /**
@@ -346,7 +377,12 @@ public class TaskDiscussionService
                     .isEmpty(), "That comment is not in this pull request");
             if (command.question().isBlank() && existing.filter(thread -> !thread.messages().isEmpty()).isPresent()) {
                 release(task, slot);
-                return TaskDiscussionView.of(existing.orElseThrow(), false);
+                return view(existing.orElseThrow(), false);
+            }
+            String questionId = UUID.randomUUID().toString();
+            if (!command.shared().isEmpty()) {
+                TalkSide unseen = unseen(command.workspaceId(), command.repo(), command.number(), command.key(), agent(task).other(), Optional.of(task));
+                shares.save(questionId, task, unseen, command.shared());
             }
             TaskDiscussion thread;
             Optional<String> history = Optional.empty();
@@ -361,8 +397,54 @@ public class TaskDiscussionService
                 history = Optional.of(premise.get());
                 thread = store.insertOrGet(commentThread(UUID.randomUUID().toString(), task, comment, ImmutableList.of(), clock.instant()));
             }
-            return submit(task, thread, command.question().isBlank() ? SUMMARY_REQUEST : command.question(), slot, history);
+            return submit(task, thread, questionId, command.question().isBlank() ? SUMMARY_REQUEST : command.question(), slot, history);
         });
+    }
+
+    /**
+     * What the next question about a comment would share: what the user and the other agent said about it, without what the agent asked
+     * was given already.
+     *
+     * @param taskId the task the question would go to, where there is one
+     */
+    public TalkOffer offerComment(String workspaceId, String repo, int number, String key, TalkAgent to, Optional<String> taskId)
+    {
+        Optional<AgentTask> receiver = taskId.map(TaskId::valueOf).flatMap(tasks::find);
+        checkArgument(receiver.filter(task -> !task.workspaceId().equals(Optional.of(workspaceId)) || agent(task) != to).isEmpty(), "That task cannot be asked here");
+        return shares.offer(unseen(workspaceId, repo, number, key, to.other(), receiver), receiver, workspaceId);
+    }
+
+    private TalkSide unseen(String workspaceId, String repo, int number, String key, TalkAgent from, Optional<AgentTask> receiver)
+    {
+        List<CommentThread> threads = commentThreads(workspaceId, repo, number, key);
+        TalkSide side = new TalkSide("comment:%s:%s#%s:%s".formatted(workspaceId, repo.toLowerCase(Locale.ROOT), number, key), from,
+                threads.stream().filter(thread -> thread.agent() == from).map(thread -> thread.discussion().providerLane()).collect(toImmutableSet()),
+                threads.stream().filter(thread -> thread.agent() == from)
+                        .flatMap(thread -> TalkExchange.of(thread.discussion().messages()).stream())
+                        .sorted(comparing(exchange -> exchange.question().createdAt()))
+                        .collect(toImmutableList()));
+        Optional<String> taskId = receiver.map(task -> task.id().toString());
+        return shares.unseen(side, taskId, copy -> threads.stream().map(CommentThread::discussion)
+                .anyMatch(discussion -> taskId.equals(Optional.of(discussion.taskId())) && has(discussion, copy)));
+    }
+
+    /** Every thread on one comment, whichever task of the workspace holds it. */
+    private List<CommentThread> commentThreads(String workspaceId, String repo, int number, String key)
+    {
+        return store.listByComment(key).stream()
+                .filter(discussion -> discussion.comment().filter(comment -> comment.repo().equalsIgnoreCase(repo) && comment.number() == number).isPresent())
+                .flatMap(discussion -> tasks.find(TaskId.valueOf(discussion.taskId()))
+                        .filter(task -> task.workspaceId().equals(Optional.of(workspaceId)))
+                        .map(task -> new CommentThread(discussion, agent(task))).stream())
+                .collect(toImmutableList());
+    }
+
+    private record CommentThread(TaskDiscussion discussion, TalkAgent agent) {}
+
+    /** Only a review's own task is not interactive where it can be asked. */
+    private static TalkAgent agent(AgentTask task)
+    {
+        return task.interactive() ? TalkAgent.DEVELOPER : TalkAgent.REVIEWER;
     }
 
     public String draftReply(String workspaceId, String taskId, String discussionId)
@@ -387,10 +469,18 @@ public class TaskDiscussionService
         TaskDiscussion thread = discussion(task, discussionId);
         ReviewCommentAnchor comment = thread.comment()
                 .orElseThrow(() -> new IllegalArgumentException("Only a private thread on a review comment can draft a reply"));
-        if (thread.messages().stream().noneMatch(message -> message.author() == DiscussionMessage.Author.AGENT)) {
+        // Both agents' words, so what one of them said can go in the reply after the user went on with the other.
+        List<Said> said = Stream.concat(
+                        Stream.of(new CommentThread(thread, agent(task))),
+                        commentThreads(task.workspaceId().orElse(""), comment.repo(), comment.number(), comment.key()).stream()
+                                .filter(other -> !other.discussion().id().equals(thread.id())))
+                .flatMap(each -> each.discussion().messages().stream().map(message -> new Said(each.agent(), message)))
+                .sorted(comparing(each -> each.message().createdAt()))
+                .collect(toImmutableList());
+        if (said.stream().noneMatch(each -> each.message().author() == DiscussionMessage.Author.AGENT)) {
             throw new AgentConflictException("Ask the agent before drafting a reply");
         }
-        String reply = writer.draftReply(replyContext(comment, thread.messages()), comment.repo(), task.workspaceId(), voice);
+        String reply = writer.draftReply(replyContext(comment, said), comment.repo(), task.workspaceId(), voice);
         if (thread.replyDraftError().isPresent()) {
             store.find(thread.id()).ifPresent(current -> store.update(current.withReplyDraft(Optional.empty(), Optional.empty(), clock.instant())));
         }
@@ -430,12 +520,12 @@ public class TaskDiscussionService
      *         released its working copy, is already answering, or holds {@link #MAXIMUM_COMMENT_THREADS_PER_TASK} threads
      * @throws IllegalArgumentException when the key is not in that pull request's cached detail
      */
-    public TaskDiscussionView askReviewComment(String reviewId, String key, String question)
+    public TaskDiscussionView askReviewComment(String reviewId, String key, String question, List<String> shared)
     {
         AgentReview review = requireReview(reviewId);
         AgentTask task = askableReviewTask(review);
         // The review's own pull request; a client never names another one.
-        return askComment(task, new AskCommentCommand(review.workspaceId(), review.taskId(), review.repo(), review.number().getAsInt(), key, question),
+        return askComment(task, new AskCommentCommand(review.workspaceId(), review.taskId(), review.repo(), review.number().getAsInt(), key, question, shared),
                 () -> reviewPremise(review));
     }
 
@@ -621,7 +711,7 @@ public class TaskDiscussionService
         String latestAnswer = "";
         for (AgentEventEnvelope envelope : logStore.readMarked(taskId, EnumSet.of(LogMark.USER, LogMark.ANSWER))) {
             if (envelope.payload() instanceof AgentEventPayload.UserMessage message) {
-                append(seed, "[user]", message.text());
+                append(seed, "[user]", message.words());
             }
             else if (envelope.rootAnswer().isPresent()) {
                 String answer = envelope.rootAnswer().orElseThrow();
@@ -663,8 +753,13 @@ public class TaskDiscussionService
     /** Records the question, then answers it on a virtual thread so the caller is not held. */
     private TaskDiscussionView submit(AgentTask task, TaskDiscussion discussion, String question, Set<String> slot, Optional<String> history)
     {
+        return submit(task, discussion, UUID.randomUUID().toString(), question, slot, history);
+    }
+
+    private TaskDiscussionView submit(AgentTask task, TaskDiscussion discussion, String questionId, String question, Set<String> slot, Optional<String> history)
+    {
         Instant now = clock.instant();
-        return dispatch(task, discussion.appended(new DiscussionMessage(UUID.randomUUID().toString(), DiscussionMessage.Author.USER, question, now, Optional.empty()),
+        return dispatch(task, discussion.appended(new DiscussionMessage(questionId, DiscussionMessage.Author.USER, question, now, Optional.empty()),
                 discussion.sessionReference(), now).withReplyDraft(Optional.empty(), Optional.empty(), now), slot, history);
     }
 
@@ -685,7 +780,7 @@ public class TaskDiscussionService
                 release(task, slot);
             }
         });
-        return TaskDiscussionView.of(asked, true);
+        return view(asked, true);
     }
 
     private void answer(AgentTask task, String discussionId, Optional<String> history)
@@ -733,14 +828,18 @@ public class TaskDiscussionService
         // sending them again would duplicate the whole thread in its context.
         Optional<AgentReview> review = discussion.comment().flatMap(ignored -> reviews.findReviewByTask(task.id().toString()));
         List<DiscussionMessage> earlier = earlier(discussion);
-        String prompt = resume.isPresent() ? lastQuestion(discussion) : discussion.comment()
-                .map(ignored -> DiscussionPrompt.renderComments(review.isPresent(), 1, !earlier.isEmpty(), lastQuestion(discussion)))
+        // It also holds what earlier questions shared, so only a new conversation is given that again.
+        List<TalkShare> copies = copies(discussion).stream()
+                .filter(copy -> resume.isEmpty() || copy.id().equals(discussion.messages().getLast().id()))
+                .collect(toImmutableList());
+        String prompt = resume.isPresent() ? DiscussionPrompt.followUp(copies, lastQuestion(discussion)) : discussion.comment()
+                .map(ignored -> DiscussionPrompt.renderComments(review.isPresent(), 1, !earlier.isEmpty(), copies, lastQuestion(discussion)))
                 .orElseGet(() -> DiscussionPrompt.render(discussion.anchor().quote(), !earlier.isEmpty(), lastQuestion(discussion)));
         String source = discussion.comment().map(comment -> SavedDiscussionContext.comments(ImmutableList.of(comment.snapshot())))
                 .orElseGet(() -> JsonNodeFactory.instance.objectNode().put("passage", discussion.anchor().quote()).toString());
         DiscussionContextBridge context = SavedDiscussionContext.bridge(
                 () -> discussion.seed().or(() -> history).orElseGet(() -> review.map(this::reviewPremise).orElseGet(() -> seed(task.id(), Optional.empty()).text())),
-                source, earlier);
+                source, earlier, TalkShares.nodes(copies).toString());
         Answered answered = converse(task, discussion.providerModel(), resume, prompt, context, MAXIMUM_RUNTIME);
         record(discussion.id(), answered.result(), answered.reference());
     }
@@ -802,16 +901,16 @@ public class TaskDiscussionService
      * The comment and the visible thread as JSON data for the writing assistant, dropping the oldest
      * messages until it fits. The hidden summary request is left out; a summary goes in as its JSON text.
      */
-    private static String replyContext(ReviewCommentAnchor comment, List<DiscussionMessage> messages)
+    private static String replyContext(ReviewCommentAnchor comment, List<Said> messages)
     {
-        List<DiscussionMessage> visible = messages.stream().filter(message -> !isSummaryRequest(message)).collect(toImmutableList());
+        List<Said> visible = messages.stream().filter(each -> !isSummaryRequest(each.message())).collect(toImmutableList());
         for (int first = 0; ; first++) {
             ObjectNode context = JsonNodeFactory.instance.objectNode();
             context.putRawValue("comment", new RawValue(comment.snapshot()));
             ArrayNode thread = context.putArray("thread");
-            visible.subList(first, visible.size()).forEach(message -> thread.addObject()
-                    .put("from", message.author() == DiscussionMessage.Author.USER ? "you" : "agent")
-                    .put("text", message.body()));
+            visible.subList(first, visible.size()).forEach(each -> thread.addObject()
+                    .put("from", each.message().author() == DiscussionMessage.Author.USER ? "you" : each.agent().words())
+                    .put("text", each.message().body()));
             String json = context.toString();
             if (json.length() <= MAXIMUM_REPLY_CONTEXT_CHARACTERS || first == visible.size()) {
                 return json;
@@ -825,6 +924,9 @@ public class TaskDiscussionService
      * seed ends with.
      */
     private record Seeded(String text, String answer) {}
+
+    /** A message in a thread with one of the agents. */
+    private record Said(TalkAgent agent, DiscussionMessage message) {}
 
     private record Answered(TurnResult result, Optional<AgentSessionRef> reference) {}
 

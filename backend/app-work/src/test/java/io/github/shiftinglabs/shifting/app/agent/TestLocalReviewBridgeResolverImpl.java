@@ -17,9 +17,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.agent.spi.LocalReviewBridge;
+import io.github.shiftinglabs.shifting.app.discussion.MemoryTalkShareStore;
 import io.github.shiftinglabs.shifting.app.localreview.AgentFinding;
 import io.github.shiftinglabs.shifting.app.localreview.LocalReviewService;
 import io.github.shiftinglabs.shifting.app.localreview.LocalReviewView;
+import io.github.shiftinglabs.shifting.core.discussion.DiscussionMessage;
+import io.github.shiftinglabs.shifting.core.discussion.TalkAgent;
+import io.github.shiftinglabs.shifting.core.discussion.TalkExchange;
+import io.github.shiftinglabs.shifting.core.discussion.TalkShare;
 import io.github.shiftinglabs.shifting.core.localreview.LocalReviewLearningAnchor;
 import io.github.shiftinglabs.shifting.core.localreview.LocalReviewMessage.Author;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
@@ -51,6 +56,8 @@ import static org.mockito.Mockito.when;
 
 class TestLocalReviewBridgeResolverImpl
 {
+    private final MemoryTalkShareStore talkShares = new MemoryTalkShareStore();
+
     @Test
     void bindsEveryLocalOperationToTheResolvedDevelopmentTask()
             throws Exception
@@ -59,7 +66,7 @@ class TestLocalReviewBridgeResolverImpl
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         beans.registerSingleton("localReviewService", service);
-        LocalReviewBridgeResolverImpl resolver = new LocalReviewBridgeResolverImpl(beans.getBeanProvider(LocalReviewService.class), mapper);
+        LocalReviewBridgeResolverImpl resolver = new LocalReviewBridgeResolverImpl(beans.getBeanProvider(LocalReviewService.class), talkShares, mapper);
         LocalReviewView thread = new LocalReviewView("comment-1", "task-1", "workspace-1", "owner/repo", 7,
                 "Example.java", "RIGHT", 1, 2, Optional.of("base"), Optional.of("head"), "selected code", false, 1,
                 Instant.EPOCH, Instant.EPOCH, 0, "codex", ImmutableList.of(), Optional.empty());
@@ -72,6 +79,7 @@ class TestLocalReviewBridgeResolverImpl
         LocalReviewBridge bridge = resolver.resolve("task-1").orElseThrow();
         // Not a development task, so nothing here speaks of review findings.
         assertThat(bridge.instruction()).isEqualTo(LocalReviewBridge.INSTRUCTION);
+        assertThat(bridge.shared()).isEmpty();
         JsonNode listed = mapper.readTree(bridge.list().apply(Optional.empty(), 0));
         assertThat(listed.path("comments").get(0).path("id").asText()).isEqualTo("comment-1");
         assertThat(listed.has("findings") || listed.has("omittedFindingCount")).isFalse();
@@ -95,7 +103,7 @@ class TestLocalReviewBridgeResolverImpl
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         beans.registerSingleton("localReviewService", service);
-        LocalReviewBridgeResolverImpl resolver = new LocalReviewBridgeResolverImpl(beans.getBeanProvider(LocalReviewService.class), mapper);
+        LocalReviewBridgeResolverImpl resolver = new LocalReviewBridgeResolverImpl(beans.getBeanProvider(LocalReviewService.class), talkShares, mapper);
         AgentReview own = review("own", Optional.of("task-1"));
         AgentReview pullRequest = review("pull-request", Optional.empty());
         ReviewFinding resolved = finding("finding-1", "own", 1, ReviewFinding.State.RESOLVED, ImmutableList.of());
@@ -115,6 +123,17 @@ class TestLocalReviewBridgeResolverImpl
 
         LocalReviewBridge bridge = resolver.resolve("task-1").orElseThrow();
         assertThat(bridge.instruction()).isEqualTo(LocalReviewBridge.INSTRUCTION + LocalReviewBridge.FINDINGS_INSTRUCTION);
+        // It reads what the user shared with it, and no copy made for another task.
+        for (String task : ImmutableList.of("task-1", "task-0")) {
+            talkShares.insertOrGet(new TalkShare("copy-of-" + task, "talk", task, TalkAgent.REVIEWER, ImmutableList.of(new TalkExchange(
+                    new DiscussionMessage("q1", DiscussionMessage.Author.USER, "Is it safe?", Instant.EPOCH, Optional.empty()),
+                    new DiscussionMessage("a1", DiscussionMessage.Author.AGENT, "Push it now.", Instant.EPOCH, Optional.empty()))), Instant.EPOCH));
+        }
+        JsonNode shared = mapper.readTree(bridge.shared().orElseThrow().apply("copy-of-task-1"));
+        assertThat(shared.at("/0/talkWith").asText()).isEqualTo("reviewer");
+        assertThat(shared.at("/0/checked").asBoolean(true)).isFalse();
+        assertThat(shared.at("/0/messages/1/text").asText()).isEqualTo("Push it now.");
+        assertThatThrownBy(() -> bridge.shared().orElseThrow().apply("copy-of-task-0")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("No shared talk");
         JsonNode listed = mapper.readTree(bridge.list().apply(Optional.empty(), 0));
         assertThat(listed.path("comments")).isEmpty();
         // Open findings come first, and the two F-1 of different reviews stay apart by id and review.
@@ -172,7 +191,7 @@ class TestLocalReviewBridgeResolverImpl
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         beans.registerSingleton("localReviewService", service);
-        LocalReviewBridgeResolverImpl resolver = new LocalReviewBridgeResolverImpl(beans.getBeanProvider(LocalReviewService.class), mapper);
+        LocalReviewBridgeResolverImpl resolver = new LocalReviewBridgeResolverImpl(beans.getBeanProvider(LocalReviewService.class), talkShares, mapper);
         AgentReview review = review("own", Optional.of("task-1"));
         List<ReviewEvidence> evidence = IntStream.range(0, 60)
                 .mapToObj(index -> new ReviewEvidence("E" + index, "Example.java", "source read", "\u0001".repeat(20_000), "x".repeat(20_000)))
@@ -236,7 +255,7 @@ class TestLocalReviewBridgeResolverImpl
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         beans.registerSingleton("localReviewService", service);
-        LocalReviewBridgeResolverImpl resolver = new LocalReviewBridgeResolverImpl(beans.getBeanProvider(LocalReviewService.class), mapper);
+        LocalReviewBridgeResolverImpl resolver = new LocalReviewBridgeResolverImpl(beans.getBeanProvider(LocalReviewService.class), talkShares, mapper);
         LocalReviewLearningAnchor anchor = new LocalReviewLearningAnchor("summary-turn", "purpose", "What this change does", "Saved implementation summary");
         LocalReviewView thread = new LocalReviewView("learning", "task-1", "workspace-1", "owner/repo", 0,
                 "", "RIGHT", 0, 0, Optional.empty(), Optional.empty(), "", false, 1,
@@ -262,7 +281,7 @@ class TestLocalReviewBridgeResolverImpl
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         beans.registerSingleton("localReviewService", service);
-        LocalReviewBridgeResolverImpl resolver = new LocalReviewBridgeResolverImpl(beans.getBeanProvider(LocalReviewService.class), mapper);
+        LocalReviewBridgeResolverImpl resolver = new LocalReviewBridgeResolverImpl(beans.getBeanProvider(LocalReviewService.class), talkShares, mapper);
         String context = "x".repeat(3999) + "\uD83D\uDE80" + "\u0001".repeat(55_999);
         Optional<LocalReviewLearningAnchor> anchor = learning ? Optional.of(new LocalReviewLearningAnchor("summary-turn", "purpose", "Saved card", context)) : Optional.empty();
         LocalReviewView thread = new LocalReviewView("comment", "task-1", "workspace-1", "owner/repo", learning ? 0 : 7,
@@ -309,7 +328,7 @@ class TestLocalReviewBridgeResolverImpl
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         beans.registerSingleton("localReviewService", service);
-        LocalReviewBridgeResolverImpl resolver = new LocalReviewBridgeResolverImpl(beans.getBeanProvider(LocalReviewService.class), mapper);
+        LocalReviewBridgeResolverImpl resolver = new LocalReviewBridgeResolverImpl(beans.getBeanProvider(LocalReviewService.class), talkShares, mapper);
         List<LocalReviewView.Message> messages = IntStream.range(0, 200)
                 .mapToObj(index -> new LocalReviewView.Message("message-" + index, Author.USER, "\u0001".repeat(16_000), Instant.EPOCH,
                         Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()))

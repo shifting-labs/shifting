@@ -33,7 +33,7 @@ final class SavedDiscussionContext
 
     private SavedDiscussionContext() {}
 
-    static DiscussionContextBridge bridge(Supplier<String> history, String source, List<DiscussionMessage> earlier)
+    static DiscussionContextBridge bridge(Supplier<String> history, String source, List<DiscussionMessage> earlier, String shared)
     {
         Supplier<String> savedHistory = Suppliers.memoize(history::get);
         ArrayNode messages = JsonNodeFactory.instance.arrayNode();
@@ -44,6 +44,7 @@ final class SavedDiscussionContext
             case "source" -> source;
             case "history" -> savedHistory.get();
             case "discussion" -> discussion;
+            case "shared" -> shared;
             default -> throw new IllegalArgumentException("Unknown discussion section");
         }));
     }

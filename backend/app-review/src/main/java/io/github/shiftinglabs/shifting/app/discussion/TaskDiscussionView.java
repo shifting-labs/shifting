@@ -14,12 +14,16 @@
 package io.github.shiftinglabs.shifting.app.discussion;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.Maps;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionMessage;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionMessage.Author;
+import io.github.shiftinglabs.shifting.core.discussion.TalkAgent;
+import io.github.shiftinglabs.shifting.core.discussion.TalkShare;
 import io.github.shiftinglabs.shifting.core.discussion.TaskDiscussion;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -71,13 +75,17 @@ public record TaskDiscussionView(
      *
      * @param error present only on a question whose answer failed, carrying the reader-facing
      *         reason the card prints beside Retry; an answer never has one
+     * @param shared what a question shared of the talk with the other agent
      */
-    public record Message(String id, Author author, String body, Instant createdAt, Optional<String> error) {}
+    public record Message(String id, Author author, String body, Instant createdAt, Optional<String> error, Optional<Shared> shared) {}
+
+    public record Shared(TalkAgent from, List<DiscussionMessage> messages) {}
 
     public record Comment(String repo, int number, String key) {}
 
-    static TaskDiscussionView of(TaskDiscussion discussion, boolean pending)
+    static TaskDiscussionView of(TaskDiscussion discussion, boolean pending, List<TalkShare> copies)
     {
+        Map<String, TalkShare> byQuestion = Maps.uniqueIndex(copies, TalkShare::id);
         return new TaskDiscussionView(
                 discussion.id(),
                 discussion.taskId(),
@@ -88,7 +96,7 @@ public record TaskDiscussionView(
                 discussion.resolved(),
                 pending,
                 discussion.providerLane(),
-                discussion.messages().stream().map(TaskDiscussionView::message).collect(toImmutableList()),
+                discussion.messages().stream().map(message -> message(message, Optional.ofNullable(byQuestion.get(message.id())))).collect(toImmutableList()),
                 discussion.version(),
                 discussion.createdAt(),
                 discussion.updatedAt(),
@@ -96,8 +104,9 @@ public record TaskDiscussionView(
                 discussion.replyDraftError());
     }
 
-    private static Message message(DiscussionMessage message)
+    private static Message message(DiscussionMessage message, Optional<TalkShare> copy)
     {
-        return new Message(message.id(), message.author(), message.body(), message.createdAt(), message.error());
+        return new Message(message.id(), message.author(), message.body(), message.createdAt(), message.error(),
+                copy.map(saved -> new Shared(saved.from(), saved.messages())));
     }
 }

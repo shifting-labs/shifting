@@ -45,6 +45,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentCapabilities;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.agent.spi.AgentProviderUnavailableException;
+import io.github.shiftinglabs.shifting.app.agent.runtime.InputDelivery;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.agent.runtime.WorkflowAgentTasks;
 import io.github.shiftinglabs.shifting.app.discussion.TaskDiscussionService;
@@ -1417,6 +1418,10 @@ public class AgentReviewService
 
     private AgentReviewProjection.MessageView messageView(TaskId taskId, ReviewMessage message)
     {
+        if (message.author() == ReviewMessage.Author.USER && message.developerTaskId().isPresent()) {
+            InputDelivery delivery = InputDelivery.find(queueStore, turnStore, TaskId.valueOf(message.developerTaskId().orElseThrow()), ReviewFindingService.developerKey(message));
+            return new AgentReviewProjection.MessageView(message, Optional.empty(), Optional.empty(), delivery.waiting());
+        }
         // Delivery identity must stay readable after the generated prompt blob expires.
         // Acceptance precedes provider startup; do not wait for start/enqueue to return before showing the question card.
         boolean dispatching = message.author() == ReviewMessage.Author.USER && message.turnId().isEmpty() && message.queuedInputId().isEmpty();
@@ -1426,7 +1431,7 @@ public class AgentReviewService
         return new AgentReviewProjection.MessageView(message,
                 queued.flatMap(QueuedAgentInput::turnId).map(Object::toString).or(message::turnId)
                         .or(() -> dispatching ? turnStore.findByIdempotencyKey(taskId, key).map(turn -> turn.id().toString()) : Optional.empty()),
-                queued.flatMap(QueuedAgentInput::messageEventId).map(Object::toString));
+                queued.flatMap(QueuedAgentInput::messageEventId).map(Object::toString), false);
     }
 
     /** The turn holding the task's worktree claim, if one is accepted or running. */

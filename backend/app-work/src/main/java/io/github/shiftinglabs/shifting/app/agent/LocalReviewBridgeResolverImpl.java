@@ -21,9 +21,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.agent.spi.BridgeResolver;
 import io.github.shiftinglabs.shifting.agent.spi.LocalReviewBridge;
+import io.github.shiftinglabs.shifting.app.discussion.TalkShares;
 import io.github.shiftinglabs.shifting.app.localreview.AgentFinding;
 import io.github.shiftinglabs.shifting.app.localreview.LocalReviewService;
 import io.github.shiftinglabs.shifting.app.localreview.LocalReviewView;
+import io.github.shiftinglabs.shifting.core.discussion.TalkShareStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewEvidence;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import io.github.shiftinglabs.shifting.core.review.ReviewMessage;
@@ -50,11 +52,13 @@ public class LocalReviewBridgeResolverImpl
     private static final int DISCUSSION_RESERVE = 10_000;
 
     private final ObjectProvider<LocalReviewService> services;
+    private final TalkShareStore talkShares;
     private final ObjectMapper objectMapper;
 
-    public LocalReviewBridgeResolverImpl(ObjectProvider<LocalReviewService> services, ObjectMapper objectMapper)
+    public LocalReviewBridgeResolverImpl(ObjectProvider<LocalReviewService> services, TalkShareStore talkShares, ObjectMapper objectMapper)
     {
         this.services = requireNonNull(services, "services is null");
+        this.talkShares = requireNonNull(talkShares, "talkShares is null");
         this.objectMapper = requireNonNull(objectMapper, "objectMapper is null");
     }
 
@@ -75,6 +79,8 @@ public class LocalReviewBridgeResolverImpl
                 resolution -> service.resolveFindingFromAgent(taskId, resolution.commentId(), resolution.resolved())
                         .map(finding -> json(new FindingResolution(finding.id(), finding.state(), resolvedBy(taskId, finding))))
                         .orElseGet(() -> mutation(service.resolveFromAgent(taskId, resolution.commentId(), resolution.resolved(), resolution.operationKey()))),
+                // The reviewer reads what the user shares with it through its own review tools.
+                development ? Optional.of(id -> TalkShares.read(talkShares, taskId, id).toString()) : Optional.empty(),
                 development ? LocalReviewBridge.INSTRUCTION + LocalReviewBridge.FINDINGS_INSTRUCTION : LocalReviewBridge.INSTRUCTION));
     }
 
@@ -232,7 +238,7 @@ public class LocalReviewBridgeResolverImpl
     private ObjectNode findingMessage(String taskId, ReviewMessage message, int limit)
     {
         return objectMapper.valueToTree(new MessageContext(message.id(),
-                message.developerTaskId().isPresent() ? "DEVELOPER" : message.author() == ReviewMessage.Author.USER ? "USER" : "REVIEWER",
+                message.author() == ReviewMessage.Author.USER ? "USER" : message.developerTaskId().isPresent() ? "DEVELOPER" : "REVIEWER",
                 message.createdAt().toString(), message.developerTaskId().map(developer -> developer.equals(taskId) ? "THIS_TASK" : "ANOTHER_TASK"),
                 cut(message.body(), limit), message.body().length() > limit));
     }

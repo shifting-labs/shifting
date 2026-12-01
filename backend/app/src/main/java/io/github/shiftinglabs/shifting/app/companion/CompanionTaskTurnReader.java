@@ -310,7 +310,7 @@ public class CompanionTaskTurnReader
                         (first, later) -> new FileChange(first.path(), first.added() + later.added(), first.removed() + later.removed()));
             }
         }
-        Optional<String> request = marks.request().map(AgentEventPayload.UserMessage::text);
+        Optional<String> request = marks.request().map(AgentEventPayload.UserMessage::words);
         Optional<String> shownRequest = request.map(words -> text(words, 8 * 1024));
         Optional<String> answer = marks.answer();
         Optional<String> shownAnswer = answer.map(words -> text(words, 16 * 1024));

@@ -23,6 +23,7 @@ import io.github.shiftinglabs.shifting.app.assistant.AssistantService;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantSettings;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantSummary;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantView;
+import io.github.shiftinglabs.shifting.app.assistant.CardTalkView;
 import io.github.shiftinglabs.shifting.core.domain.AssistantConversation;
 import io.github.shiftinglabs.shifting.core.domain.DelegatedPick;
 import org.springframework.http.HttpStatus;
@@ -51,6 +52,7 @@ public class AssistantController
 {
     private static final int REF = 200;
     private static final int VISIBLE = 100;
+    private static final int SHARED = 200;
 
     private final AssistantService assistant;
     private final AssistantSettings settings;
@@ -134,6 +136,15 @@ public class AssistantController
         return assistant.conversation(conversationId);
     }
 
+    /** What became of the conversation's messages to the agents of the card {@code onScreen}, and what the next one to each would share. */
+    @GetMapping("/assistant/conversations/{conversationId}/agents")
+    public CardTalkView cardTalk(@PathVariable String conversationId, @RequestParam Optional<String> onScreen)
+    {
+        checkConversation(conversationId);
+        checkOptionalText(onScreen, "onScreen", REF);
+        return assistant.cardTalk(conversationId, onScreen);
+    }
+
     @PostMapping("/assistant/messages")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public Accepted send(@RequestBody MessageRequest request)
@@ -145,7 +156,10 @@ public class AssistantController
         checkArgument(visible.size() <= VISIBLE, "visible lists at most %s cards", VISIBLE);
         visible.forEach(ref -> checkText(ref, "visible ref", REF));
         checkOptionalText(request.onScreen(), "onScreen", REF);
-        return new Accepted(assistant.send(request.conversationId(), request.text(), visible, request.onScreen(), request.key()));
+        List<String> shared = request.shared().orElse(ImmutableList.of());
+        checkArgument(shared.size() <= SHARED, "shared lists at most %s messages", SHARED);
+        shared.forEach(id -> checkText(id, "shared id", REF));
+        return new Accepted(assistant.send(request.conversationId(), request.text(), visible, request.onScreen(), request.key(), shared, () -> {}));
     }
 
     @PostMapping("/assistant/stop")
@@ -260,7 +274,7 @@ public class AssistantController
      * @param onScreen the ref of the page the user is looking at
      * @param key the sender's own key for this message, so sending it twice adds it once
      */
-    public record MessageRequest(String conversationId, String text, Optional<List<String>> visible, Optional<String> onScreen, String key) {}
+    public record MessageRequest(String conversationId, String text, Optional<List<String>> visible, Optional<String> onScreen, String key, Optional<List<String>> shared) {}
 
     public record Accepted(String itemId) {}
 

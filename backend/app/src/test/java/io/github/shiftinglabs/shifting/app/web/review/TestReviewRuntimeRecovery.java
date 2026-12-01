@@ -569,7 +569,7 @@ class TestReviewRuntimeRecovery
                 review, runs, findings, ImmutableList.of(new AgentReviewProjection.MessageView(
                         new ReviewMessage("message-1", REVIEW_ID, Optional.empty(), ReviewMessage.Author.USER,
                                 "Explain this limitation", 1, "run-1", Optional.empty(), Optional.of("queue-1"), 0, NOW, Optional.empty()),
-                        Optional.of("turn-2"), Optional.of("event-1"))),
+                        Optional.of("turn-2"), Optional.of("event-1"), false)),
                 new AgentReviewProjection.TaskView(TASK_ID.toString(), "workspace-1", "OPEN", 8, "claude", "Claude Code",
                         Optional.empty(), Optional.empty(), Optional.empty(), "claude", Optional.empty(), false, false),
                 Optional.empty(), ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty(), Optional.empty(), Optional.empty());

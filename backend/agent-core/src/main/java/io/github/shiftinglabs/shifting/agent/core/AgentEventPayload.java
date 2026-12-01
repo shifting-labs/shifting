@@ -67,6 +67,12 @@ public sealed interface AgentEventPayload
             attachments = ImmutableList.copyOf(attachments);
             requireNonNull(deliveryKind, "deliveryKind is null");
         }
+
+        /** What the user wrote. Not a getter name, so it is never serialized into the log. */
+        public String words()
+        {
+            return SentWords.of(text);
+        }
     }
 
     record AssistantMessage(MessageKind messageKind, MessagePhase phase, String text)

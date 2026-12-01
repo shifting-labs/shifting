@@ -24,5 +24,7 @@ public interface TaskDiscussionJpaRepository
 {
     List<TaskDiscussionEntity> findByTaskIdOrderByCreatedAtAsc(String taskId);
 
+    List<TaskDiscussionEntity> findByTurnIdAndQuoteHashOrderByCreatedAtAsc(String turnId, String quoteHash);
+
     Optional<TaskDiscussionEntity> findByTaskIdAndTurnIdAndQuoteHash(String taskId, String turnId, String quoteHash);
 }

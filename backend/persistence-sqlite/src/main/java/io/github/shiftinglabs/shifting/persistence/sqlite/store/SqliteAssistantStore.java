@@ -32,6 +32,7 @@ import io.github.shiftinglabs.shifting.persistence.sqlite.repository.AssistantAs
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.AssistantConversationJpaRepository;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.AssistantFollowJpaRepository;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.AssistantItemJpaRepository;
+import io.github.shiftinglabs.shifting.persistence.sqlite.repository.TalkShareJpaRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,16 +59,18 @@ public class SqliteAssistantStore
     private final AssistantActionJpaRepository actions;
     private final AssistantFollowJpaRepository follows;
     private final AssistantAssessmentJpaRepository assessments;
+    private final TalkShareJpaRepository shares;
     private final SqliteCompanionSources sources;
 
     public SqliteAssistantStore(AssistantConversationJpaRepository conversations, AssistantItemJpaRepository items, AssistantActionJpaRepository actions,
-            AssistantFollowJpaRepository follows, AssistantAssessmentJpaRepository assessments, SqliteCompanionSources sources)
+            AssistantFollowJpaRepository follows, AssistantAssessmentJpaRepository assessments, TalkShareJpaRepository shares, SqliteCompanionSources sources)
     {
         this.conversations = requireNonNull(conversations, "conversations is null");
         this.items = requireNonNull(items, "items is null");
         this.actions = requireNonNull(actions, "actions is null");
         this.follows = requireNonNull(follows, "follows is null");
         this.assessments = requireNonNull(assessments, "assessments is null");
+        this.shares = requireNonNull(shares, "shares is null");
         this.sources = requireNonNull(sources, "sources is null");
     }
 
@@ -244,8 +247,10 @@ public class SqliteAssistantStore
         List<AssistantConversationEntity> old = conversations.findByUpdatedAtBefore(updatedBefore).stream()
                 .filter(conversation -> !retained.contains(conversation.getId())).collect(toImmutableList());
         old.forEach(conversation -> sources.record(CompanionSourceDeletion.Kind.CONVERSATION, conversation.getId(), Optional.empty()));
-        items.deleteByConversationIdIn(old.stream().map(AssistantConversationEntity::getId).collect(toImmutableList()));
-        assessments.deleteByConversationIdIn(old.stream().map(AssistantConversationEntity::getId).collect(toImmutableList()));
+        List<String> oldIds = old.stream().map(AssistantConversationEntity::getId).collect(toImmutableList());
+        items.deleteByConversationIdIn(oldIds);
+        assessments.deleteByConversationIdIn(oldIds);
+        shares.deleteByTalkIn(oldIds);
         conversations.deleteAll(old);
         actions.deleteByDayLessThan(actionsBefore.toString());
     }
