@@ -250,10 +250,19 @@ struct FailedAnswerTests {
       return
     }
     #expect(phase == .failed(option: "review", message: "This card has changed"))
-    let lingered = try #require(phone.memory.hold(key)).startedAt
-    phone.actions.keepFailed([], phone.queues.failed)
-    phone.actions.fade(key, at: lingered)
-    #expect(phone.memory.hold(key) != nil)
+    // Its time is up, whatever shows; and again after delivery through iCloud starts it over.
+    phone.memory.frozen = true
+    for delivered in [false, true] {
+      if delivered {
+        phone.actions.delivered(key)
+      }
+      guard case let .lingering(at)? = phone.memory.hold(key)?.phase else {
+        Issue.record("the failed line went by itself")
+        return
+      }
+      phone.actions.fade(key, at: at)
+      #expect(phone.memory.hold(key) != nil)
+    }
 
     try f.show(phone, home: f.home(at: f.millis + 1, carded: Self.pick))
     let queues = phone.queues

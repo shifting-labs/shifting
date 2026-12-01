@@ -273,15 +273,6 @@ extension HomeActions {
     }
   }
 
-  /// A failed line stays until it is cleared or sent again, even once its Mac drops its pick; one whose answer then turns out to have
-  /// gone through lingers like any other.
-  func keepFailed(_ before: Set<String>, _ after: Set<String>) {
-    for index in memory.holds.indices where after.contains(memory.holds[index].key) && memory.holds[index].phase != .holding {
-      memory.holds[index].phase = .lingering(at: .distantFuture)
-    }
-    before.subtracting(after).forEach(delivered)
-  }
-
   private func home(_ mac: UUID) -> ReadAssistantHome? {
     if case let .assistantHome(home) = sync.reads.state(.assistantHome, macID: mac).data {
       return home

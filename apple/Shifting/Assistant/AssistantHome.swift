@@ -235,9 +235,13 @@ struct HomeActions {
   }
 
   /// A lingering line goes at its time; one the user opened waits until it is folded again, and one whose answer is still on its
-  /// way through iCloud until its Mac takes it.
+  /// way through iCloud until its Mac takes it. A failed one stays until it is cleared or sent again, whatever shows and even once
+  /// its Mac drops its pick.
   func fade(_ key: String, at: Date) {
     guard let hold = memory.hold(key), hold.phase == .lingering(at: at), !hold.open, !travelling(hold) else { return }
+    if case .failed = phase(hold) {
+      return
+    }
     withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.3)) {
       memory.holds.removeAll { $0.key == key }
     }
