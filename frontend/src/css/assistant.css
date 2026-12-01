@@ -654,22 +654,6 @@
 .assistant-choice__label { min-width: 0; margin-right: auto; }
 .assistant-choice__tag { flex: none; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
 
-.assistant-choice__keys { display: inline-flex; flex: none; gap: 4px; }
-
-.assistant-choice__keys > kbd {
-  display: grid;
-  min-width: 18px;
-  height: 18px;
-  box-sizing: border-box;
-  place-items: center;
-  padding: 0 4px;
-  border: 1px solid color-mix(in oklab, currentColor 45%, transparent);
-  border-radius: 4px;
-  font: inherit;
-  font-size: 12px;
-  line-height: 1;
-}
-
 .assistant-choice.is-picked { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
 .assistant-choice.is-picked .assistant-choice__tag { color: color-mix(in oklab, var(--primary-foreground) 70%, transparent); }
 

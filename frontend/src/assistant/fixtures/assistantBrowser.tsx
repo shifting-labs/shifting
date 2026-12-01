@@ -15,7 +15,7 @@ import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import UpFront, { showDecide } from '../../home/UpFront';
 import { AskContext, type Ask } from '../../home/askInCard';
-import { HOLD_MS, LINGER_MS } from '../../home/hold';
+import { HOLD_MS, forgetKept, LINGER_MS } from '../../home/hold';
 import { useTodayAgenda, type TodayAgenda } from '../../home/useTodayAgenda';
 import '../../index.css';
 import { changeInput, controlTimers, element, runScenarios, until } from '../../fixtures/harness';
@@ -40,6 +40,7 @@ import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../../workspa
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
 import HomePage from '../../home/HomePage';
 import { publishShownWork } from '../../home/useMyWork';
+import type { AttentionItem } from '../../home/attention';
 import type { WorkItem } from '../../home/work';
 import HomeComposer from '../HomeComposer';
 import TaskPills from '../TaskPills';
@@ -1965,9 +1966,10 @@ const QUEUE_CHANGES: WaitingDto = { group: 'work', checks: 'passing', fixable: t
  * @param notices additional agent cards in the queue
  */
 function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up', reads = {}, question = true, loading = false, done = [], notices = [], items = AGENDA.items,
-  running = [], work = [], recap = null, lately = null }: {
+  running = [], work = [], recap = null, lately = null, attention = [], results = {} }: {
   asking?: boolean; waiting?: WaitingDto[]; id?: string; reads?: Record<string, EventReadDto>; question?: boolean; loading?: boolean; done?: AssistantFinishedDto[];
-  notices?: AppNotice[]; items?: AgendaDto['items']; running?: RunningTask[]; work?: WorkItem[]; recap?: RecapDto | null; lately?: LatelyDto | null } = {}): {
+  notices?: AppNotice[]; items?: AgendaDto['items']; running?: RunningTask[]; work?: WorkItem[]; recap?: RecapDto | null; lately?: LatelyDto | null;
+  attention?: AttentionItem[]; results?: Record<string, ResultDigest> } = {}): {
   host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; held: unknown[][]; wrongs: unknown[];
   redraw: () => void; queue: (next: WaitingDto[]) => void; dispose: () => void } {
   const asked = { ...notice(id, 'QUESTION', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
@@ -1977,7 +1979,7 @@ function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up',
   const held: unknown[][] = [];
   const wrongs: unknown[] = [];
   const base = window.bridge;
-  window.bridge = { ...base, readNoticeDigests: digests({ [asked.id]: digestOf(asked.id, { options: ['Keep it for one more release', 'Remove it'] }) }),
+  window.bridge = { ...base, readNoticeDigests: digests({ [asked.id]: digestOf(asked.id, { options: ['Keep it for one more release', 'Remove it'] }), ...results }),
     sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; }, listRunningTasks: async () => running,
     homeDecisions: async () => [], recordHomeDecision: async () => {},
     ...lately === null ? {} : { getLately: async () => lately }, fixAgendaItem: async () => AGENDA, gotItPick: async () => AGENDA, commentPr: async () => ({}), assistantFinished: async () => done,
@@ -1998,12 +2000,17 @@ function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up',
   let ask: Ask = { id: asking ? asked.id : null, move: () => {}, enter: moveTo, leave: () => moveTo(null), viewer: null };
   // Each draw passes a new list, as Home's own redraws do.
   const draw = () => flushSync(() => fixture.root.render(<AskContext.Provider value={ask}><div className="mw-home">
-    <UpFront notices={question ? [asked, ...notices] : [...notices]} today={today} recap={recap} rate={() => {}} work={work} onGrowth={() => {}} />
+    <UpFront notices={question ? [asked, ...notices] : [...notices]} today={today} recap={recap} rate={() => {}} work={work} attention={attention}
+      onGrowth={() => {}} />
   </div></AskContext.Provider>));
   draw();
   return { host: fixture.host, asked, words, marks, held, wrongs, redraw: draw, dispose: () => { fixture.dispose(); window.bridge = base; },
     queue: next => { today = { ...today, agenda: { ...AGENDA, waiting: next, reads } }; draw(); } };
 }
+
+/** What the bar beside the tabs says about the newest action. */
+const barNote = (host: HTMLElement) => host.querySelector('.upfront__note-text')?.textContent ?? null;
+const barUndo = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('.upfront__undo');
 
 /** An alert's card opens Decide with that card first, over the person who came first, and it stays there as Decide's card on screen. */
 async function opensDecideAtAnAlertsCard(): Promise<void> {
@@ -2036,10 +2043,10 @@ async function putsPeopleFirstInDecide(): Promise<void> {
     await settle();
     await settle();
     const shown = () => element<HTMLElement>('.upfront__body', view.host, 'Decide shows').textContent ?? '';
-    assert(view.host.querySelector('.upfront-pick') === null && shown().includes('Rename the retry setting'), `Decide shows the agent’s question: ${shown()}`);
+    assert(view.host.querySelector('.upfront-pick') === null && shown().includes('Keep max_retries working'), `Decide shows the agent’s question: ${shown()}`);
     view.queue([QUEUE_MERGE, QUEUE_REVIEW, { ...QUEUE_MERGE, item: { ...QUEUE_MERGE.item, ref: 'pr:owner/repository#4024', status: 'fyi', title: 'Bump the driver' } }]);
     await settle();
-    assert(view.host.querySelector('.upfront-pick') === null && shown().includes('Rename the retry setting'),
+    assert(view.host.querySelector('.upfront-pick') === null && shown().includes('Keep max_retries working'),
       `The question on screen stays while new items arrive: ${shown()}`);
     const next = element<HTMLElement>('.upfront-next', view.host, 'Decide names what comes next');
     assert(next.textContent?.includes('Add metadata cache') === true, `riley's review request comes next, before the user's own change: ${next.textContent}`);
@@ -2056,20 +2063,26 @@ async function putsPeopleFirstInDecide(): Promise<void> {
     await settle();
     const card = element<HTMLElement>('.upfront-pick[aria-label="Add metadata cache"]', fresh.host, 'A fresh look shows the person first');
     assert(card.textContent?.includes('Review') === true && card.textContent.includes('riley asked for your review'), `The card says what riley waits for: ${card.textContent}`);
-    assert(buttonIn(card, 'Got it') !== undefined, 'An ask can be cleared with Got it');
-    assert(buttonIn(card, 'Dismiss')?.title.startsWith('Not interested') === true, 'Every queue card can be dismissed as not interesting');
-    buttonIn(card, 'Hold')?.click();
+    assert(buttonIn(card, 'Got it') === undefined && buttonIn(card, 'Dismiss')?.title.includes('comes back if someone writes again') === true,
+      'Dismiss clears an ask until someone writes again');
+    element<HTMLButtonElement>('[aria-label="More"]', card, 'The card has a menu for the rest').click();
+    await settle();
+    const more = element<HTMLElement>('.atn-menu', document, 'The menu opens');
+    assert(more.textContent?.includes('Not interested') === true && more.textContent.includes('out for a year'), `Not interested says how long it lasts: ${more.textContent}`);
+    element<HTMLElement>('.atn-menu-catcher', document, 'A click beside the menu closes it').click();
+    await settle();
+    buttonIn(card, 'Later')?.click();
     await settle();
     const options = [...document.querySelectorAll<HTMLButtonElement>('.atn-menu__item')].map(each => each.querySelector('.atn-menu__text')?.textContent);
-    assert(JSON.stringify(options) === JSON.stringify(['Tomorrow', 'Next push', 'Checks pass']), `Hold offers tomorrow, the next push and the checks: ${JSON.stringify(options)}`);
+    assert(JSON.stringify(options) === JSON.stringify(['Tomorrow', 'Next push', 'Checks pass']), `Later offers tomorrow, the next push and the checks: ${JSON.stringify(options)}`);
     document.querySelectorAll<HTMLButtonElement>('.atn-menu__item')[0].click();
     await settle();
-    const status = card.querySelector<HTMLElement>('.hold-status');
-    assert(status?.querySelector('.hold-status__label')?.textContent === 'Holding until tomorrow · Add metadata cache',
-      `The hold waits out five seconds in the card: ${status?.textContent}`);
-    buttonIn(status ?? card, 'Undo 5s')?.click();
+    assert(fresh.host.querySelector('.upfront-pick[aria-label="Add metadata cache"]') === null && barNote(fresh.host) === 'Setting aside until tomorrow' && fresh.held.length === 0,
+      `Later takes the card away and waits with Undo: ${barNote(fresh.host)}`);
+    barUndo(fresh.host)?.click();
     await settle();
-    assert(fresh.held.length === 0 && buttonIn(card, 'Hold') !== undefined, 'Undo takes the hold back before anything is sent');
+    const back = element<HTMLElement>('.upfront-pick[aria-label="Add metadata cache"]', fresh.host, 'Undo brings the card back');
+    assert(fresh.held.length === 0 && buttonIn(back, 'Later') !== undefined, 'Undo takes it back before anything is sent');
 
     element<HTMLButtonElement>('.upfront__tab.is-today', fresh.host, 'The window has a Today tab').click();
     await settle();
@@ -2088,15 +2101,15 @@ async function holdsAgentCardsInDecide(): Promise<void> {
     pullRequest: 'Owner/Repository#31377', pullRequestTitle: 'Add metadata cache', message: 'The reviewer reached its usage limit.' };
   const question = { ...notice('question:local-hold', 'QUESTION', 'task-local-hold', 'Choose a cache setting'), message: 'Which cache size should we use?' };
   const start = async (card: HTMLElement, choice: string, labels: string[]) => {
-    const hold = buttonIn(card, 'Hold');
-    assert(hold !== undefined, 'The agent card offers Hold');
-    hold.click();
+    const later = buttonIn(card, 'Later');
+    assert(later !== undefined, 'The agent card offers Later');
+    later.click();
     await settle();
     const menu = element('.atn-menu');
     const options = [...menu.querySelectorAll<HTMLButtonElement>('.atn-menu__item')];
     const offered = options.map(option => option.querySelector('.atn-menu__text')?.textContent);
-    assert(menu.querySelector('.atn-menu__label')?.textContent === 'HOLD UNTIL' && JSON.stringify(offered) === JSON.stringify(labels),
-      `Hold offers the applicable options: ${JSON.stringify(offered)}`);
+    assert(menu.querySelector('.atn-menu__label')?.textContent === 'LATER, UNTIL' && JSON.stringify(offered) === JSON.stringify(labels),
+      `Later offers the applicable options: ${JSON.stringify(offered)}`);
     options[labels.indexOf(choice)].click();
     await settle();
   };
@@ -2112,13 +2125,14 @@ async function holdsAgentCardsInDecide(): Promise<void> {
       const card = element<HTMLElement>('.assistant-card[data-strip="failed"]', review.host);
       const choices = ['Tomorrow', 'Next push'];
       await start(card, 'Next push', choices);
-      assert(card.querySelector('.hold-status__label')?.textContent === 'Holding until the next push', 'The card says when it will come back');
-      buttonIn(card, 'Undo 5s')?.click();
+      assert(failure() === null && barNote(review.host) === 'Setting aside until the next push', `The bar says when the card will come back: ${barNote(review.host)}`);
+      barUndo(review.host)?.click();
       await settle();
       timers.tick();
-      assert(review.held.length === 0 && buttonIn(card, 'Hold') !== undefined, 'Undo restores the failed review without mutating its hold');
+      const back = element<HTMLElement>('.assistant-card[data-strip="failed"]', review.host, 'Undo brings the failed review back');
+      assert(review.held.length === 0 && buttonIn(back, 'Later') !== undefined, 'Undo restores the failed review without setting it aside');
 
-      await start(card, 'Next push', choices);
+      await start(back, 'Next push', choices);
       finish();
       await until(() => failure() === null && review.host.querySelector<HTMLElement>('.upfront-pick')?.getAttribute('aria-label') === QUEUE_MERGE.item.title,
         'The held review makes way for the next decision');
@@ -2200,36 +2214,32 @@ async function preparesTheStepOfEachQueueItem(): Promise<void> {
     await settle();
     await settle();
     const card = element<HTMLElement>('.upfront-pick[aria-label="Cache tag lookups per connection"]', mention.host, 'Decide shows sam’s question');
-    const box = element<HTMLTextAreaElement>('.upfront-reply', card, 'The drafted reply shows in full');
+    const box = element<HTMLTextAreaElement>('.home-reply textarea', card, 'The card holds the drafted reply');
     assert(box.value === 'Per connection: a shared cache would leak tags across tenants.', `The box holds the drafted reply: ${box.value}`);
     assert(card.textContent?.includes('sam asks you which way the cache should go.') === true, `The card says why it needs the user: ${card.textContent}`);
-    const about = card.querySelector('.upfront-pick__about')?.textContent;
+    const about = card.querySelector('.home-summary p')?.textContent;
     assert(about === MENTION_READ.happening, `A read with no intent says what is happening under the title: ${about}`);
     assert(buttonIn(card, 'Send reply')?.disabled === false, 'The drafted reply can be sent');
-    // Folded, the block keeps the reply on one line and can still be sent, and the fold holds for the next card.
-    const draft = element<HTMLDetailsElement>('.sheet__draft', card, 'The drafted reply is a block that folds');
-    const fold = element<HTMLElement>('.sheet__draft-label', draft, 'The block folds by its label');
-    fold.click();
+    const label = () => card.querySelector('.home-reply label')?.textContent;
+    assert(label() === 'AI draft · not posted', `The box says whose words these are and that nothing is posted: ${label()}`);
+    changeInput(box, `${box.value} Each tenant has its own.`);
     await settle();
-    const peek = draft.querySelector<HTMLElement>('.sheet__draft-peek');
-    const stored = () => window.localStorage.getItem('shifting.upfront.draftFolded');
-    assert(!draft.open && peek !== null && getComputedStyle(peek).display !== 'none' && peek.textContent === box.value && stored() === 'true'
-      && buttonIn(card, 'Send reply')?.disabled === false, `Folded, the block shows the reply on one line: ${stored()} ${draft.outerHTML}`);
-    fold.click();
+    assert(label() === 'Your reply · not posted', `Edited, the words are the user's: ${label()}`);
+    changeInput(box, 'One more line of a long reply.\n'.repeat(40));
     await settle();
-    assert(draft.open && peek !== null && getComputedStyle(peek).display === 'none' && stored() === 'false', `Opened again, the reply shows in full: ${stored()} ${draft.outerHTML}`);
+    assert(box.getBoundingClientRect().height <= 133 && box.scrollHeight > box.clientHeight, `A long reply scrolls in its own box: ${box.getBoundingClientRect().height}`);
     changeInput(box, '  ');
     await settle();
     assert(buttonIn(card, 'Send reply')?.disabled === true, 'An empty reply cannot be sent');
   }
-  finally { mention.dispose(); }
+  finally { mention.dispose(); forgetKept(`wait:${QUEUE_MENTION.item.ref}`); }
 
   const own = upFrontFixture({ question: false, waiting: [QUEUE_CHANGES, QUEUE_MERGE] });
   try {
     await settle();
     await settle();
     const card = element<HTMLElement>('.upfront-pick[aria-label="Route reads by client tags"]', own.host, 'Decide shows the user’s change with changes asked for');
-    assert(card.textContent?.includes('Changes asked') === true && buttonIn(card, 'Fix') !== undefined, `Changes asked for make the fix the step: ${card.textContent}`);
+    assert(card.textContent?.includes('Changes requested') === true && buttonIn(card, 'Fix it') !== undefined, `Changes asked for make the fix the step: ${card.textContent}`);
     assert(card.querySelector('.upfront-chore') === null, 'Answering changes asked for is the user’s own work, not a chore');
     const next = element<HTMLElement>('.upfront-next', own.host, 'Decide names what comes next');
     assert(next.textContent?.includes('Retry the commit on conflict') === true, `The approved change waits next: ${next.textContent}`);
@@ -2241,7 +2251,7 @@ async function preparesTheStepOfEachQueueItem(): Promise<void> {
     await settle();
     await settle();
     const card = element<HTMLElement>('.upfront-pick[aria-label="Retry the commit on conflict"]', ready.host, 'Decide shows the approved change');
-    assert(buttonIn(card, 'Merge') !== undefined && buttonIn(card, 'Got it') === undefined, `An approved change offers Merge and no Got it: ${card.textContent}`);
+    assert(buttonIn(card, 'Merge') !== undefined && buttonIn(card, 'Dismiss') === undefined, `An approved change offers Merge, and no Dismiss that might hide it for good: ${card.textContent}`);
     const chore = element<HTMLElement>('.upfront-chore', card, 'Merging says it is a chore');
     assert(chore.textContent === 'Chore' && chore.title.includes('Merge when ready') === true, `The chore says how it can leave the user’s hands: ${chore.title}`);
   }
@@ -2542,32 +2552,34 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
   finally { view.dispose(); forgetCached('seed:lately'); }
 }
 
-/** On Home an action waits out its hold in its own card: the footer gives way to what Shifting is about to do, and Undo brings it back. */
-async function holdsAnUpFrontActionInItsCard(): Promise<void> {
+/**
+ * On Home a click picks an answer, and Send answer sends it: the card leaves Decide at once and Undo waits beside the tabs, bringing the card
+ * back with its pick. A pick on Today still waits out its hold in its own card.
+ */
+async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
   const view = upFrontFixture();
   try {
     await settle();
     await settle();
-    const card = element<HTMLElement>(`.upfront .assistant-card[data-card="${view.asked.id}"]`, view.host, 'Decide shows the question');
-    assert(buttonIn(card, 'Send choice') === undefined && buttonIn(card, 'Dismiss') !== undefined, 'A question on Home sends the answer clicked, so it has no Send choice');
-    const ask = element<HTMLElement>('.upfront-ask', card, 'The question can be asked about');
+    const card = () => view.host.querySelector<HTMLElement>(`.upfront .assistant-card[data-card="${view.asked.id}"]`);
+    const shown = () => element<HTMLElement>(`.upfront .assistant-card[data-card="${view.asked.id}"]`, view.host, 'Decide shows the question');
+    const answers = () => [...shown().querySelectorAll<HTMLButtonElement>('.home-answer')];
+    assert(buttonIn(shown(), 'Send choice') === undefined && buttonIn(shown(), 'Send answer 1')?.classList.contains('is-primary') === true
+      && buttonIn(shown(), 'Dismiss') !== undefined, `The first answer starts picked, and the main button sends it: ${shown().textContent}`);
+    const ask = element<HTMLElement>('.upfront-ask', shown(), 'The question can be asked about');
     assert(getComputedStyle(ask).flexBasis === '100%', `A decision card gives its Ask box a row of its own: ${getComputedStyle(ask).flexBasis}`);
-    const choices = () => [...card.querySelectorAll<HTMLButtonElement>('.assistant-choice')];
-    choices()[1].click();
+    answers()[1].click();
     await settle();
-    const status = card.querySelector<HTMLElement>('.hold-status');
-    assert(view.host.querySelector(`.upfront .assistant-card[data-card="${view.asked.id}"]`) === card && status !== null
-      && status.querySelector('.hold-status__label')?.textContent === 'Sending: Remove it' && status.textContent?.includes('Shifting acts in 5s') === true
-      && buttonIn(status, 'Undo 5s') !== undefined && card.querySelector('.assistant-actions') === null,
-      `The card stays where it was, its footer giving way to what is about to happen: ${card.textContent}`);
-    choices()[0].click();
+    assert(view.words.length === 0 && barUndo(view.host) === null && answers()[1].getAttribute('aria-checked') === 'true' && buttonIn(shown(), 'Send answer 2') !== undefined,
+      `A click only picks: ${shown().textContent}`);
+    buttonIn(shown(), 'Send answer 2')?.click();
     await settle();
-    assert(card.querySelector('.hold-status__label')?.textContent === 'Sending: Remove it' && view.words.length === 0,
-      'A second answer inside the hold changes nothing, and nothing is sent yet');
-    buttonIn(status, 'Undo 5s')?.click();
+    assert(card() === null && barNote(view.host) === 'Sending: Remove it' && barUndo(view.host)?.textContent === 'Undo 5s' && view.words.length === 0,
+      `The card leaves at once, nothing is sent, and Undo waits beside the tabs: ${view.host.textContent}`);
+    barUndo(view.host)?.click();
     await settle();
-    assert(card.querySelector('.hold-status') === null && card.querySelector('.assistant-actions') !== null && view.words.length === 0,
-      'Undo brings the footer back and sends nothing');
+    assert(card() !== null && answers()[1].getAttribute('aria-checked') === 'true' && barNote(view.host) === null && view.words.length === 0,
+      'Undo brings the card back with its pick and sends nothing');
 
     element<HTMLButtonElement>('.upfront__tab.is-today', view.host, 'The window has a Today tab').click();
     await settle();
@@ -2617,20 +2629,40 @@ async function holdsAnUpFrontActionInItsCard(): Promise<void> {
   finally { aside.dispose(); }
 }
 
-async function countsDownSentRowsIndependently(): Promise<void> {
+/**
+ * Actions wait side by side. Each card leaves at once, and nothing runs before its five seconds. Undo takes back the newest one still waiting,
+ * then the one before it, and each card comes back first, as the user left it. So does a card whose action failed, which says why.
+ */
+async function takesActionsBackNewestFirst(): Promise<void> {
   const clock = Date.now;
   const start = clock();
   let skipped = 0;
   // A still clock: the hold's timer asks for the time left, which is all of HOLD_MS only while no time passes.
   Date.now = () => start + skipped;
   const timers = controlTimers(HOLD_MS);
-  const view = upFrontFixture({ waiting: [QUEUE_REVIEW] });
-  window.bridge = { ...window.bridge, startAgentReview: async () => runningReviewFixture() };
-  const rows = () => [...view.host.querySelectorAll<HTMLElement>('.upfront-held.is-sent')];
+  // Its own question: answering one for real leaves a receipt that later scenarios would see.
+  const view = upFrontFixture({ id: 'question:turn-undo', waiting: [QUEUE_REVIEW, QUEUE_MENTION], reads: { [QUEUE_MENTION.item.ref]: MENTION_READ } });
+  const reviews: string[] = [];
+  let refuse = true;
+  const sent: string[] = [];
+  const send = async (text: string) => {
+    if (refuse) throw new Error('no connection');
+    sent.push(text);
+    return {};
+  };
+  window.bridge = { ...window.bridge, startAgentReview: async () => { reviews.push('started'); return runningReviewFixture(); },
+    commentPr: async (_repo: string, _number: number, text: string) => send(text),
+    replyToReviewComment: async (_repo: string, _number: number, _comment: number, text: string) => send(text) } as unknown as Bridge;
+  const shown = () => view.host.querySelector('.upfront-pick')?.getAttribute('aria-label') ?? null;
+  const card = (title: string) => element<HTMLElement>(`.upfront-pick[aria-label="${title}"]`, view.host, `Decide shows ${title}`);
+  const reply = () => element<HTMLTextAreaElement>('.home-reply textarea', view.host, 'The card holds the drafted reply');
+  const REVIEW = 'Add metadata cache';
+  const MENTION = 'Cache tag lookups per connection';
+  const WORDS = 'Per connection, please: tags differ between tenants.';
   try {
     await settle();
     await settle();
-    const review = element<HTMLElement>('.upfront-pick[aria-label="Add metadata cache"]', view.host, 'Decide shows the review first');
+    const review = card(REVIEW);
     const pull = { kind: 'pull', repo: 'owner/repository', number: 31377, workspaceId: 'ws1' };
     const atRest = opensFromSheet(review);
     assert(atRest === JSON.stringify([pull, pull]), `The number and the title each open the pull request: ${atRest}`);
@@ -2640,38 +2672,129 @@ async function countsDownSentRowsIndependently(): Promise<void> {
     assert(buttonIn(review, 'Open') === undefined && asking === atRest, `They still do while the composer takes the footer: ${review.textContent} ${asking}`);
     review.querySelector('textarea')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await settle();
-    buttonIn(review, 'Review')?.click();
+
+    buttonIn(card(REVIEW), 'Review')?.click();
     await settle();
-    const waiting = opensFromSheet(review);
-    assert(buttonIn(review, 'Undo 5s') !== undefined && buttonIn(review, 'Open') === undefined && waiting === atRest,
-      `They still do while the review waits with Undo: ${review.textContent} ${waiting}`);
+    assert(shown() === MENTION && barNote(view.host) === 'Starting review', `The review leaves and sam's question shows: ${shown()} ${barNote(view.host)}`);
+    changeInput(reply(), WORDS);
+    await settle();
+    buttonIn(card(MENTION), 'Send reply')?.click();
+    await settle();
+    assert(shown() === null && barNote(view.host) === 'Sending reply' && reviews.length === 0 && sent.length === 0,
+      `Both wait, the bar names the newest, and nothing has run: ${shown()} ${barNote(view.host)} ${reviews.length} ${sent.length}`);
+    barUndo(view.host)?.click();
+    await settle();
+    assert(shown() === MENTION && reply().value === WORDS && barNote(view.host) === 'Starting review',
+      `Undo takes back the newest first, and the reply comes back as edited: ${shown()} ${reply().value} ${barNote(view.host)}`);
+    barUndo(view.host)?.click();
+    await settle();
+    assert(shown() === REVIEW && barNote(view.host) === null, `Undo then takes back the one before: ${shown()} ${barNote(view.host)}`);
+    timers.tick();
+    await settle();
+    assert(reviews.length === 0 && sent.length === 0, 'Nothing taken back ever runs');
+
+    buttonIn(card(REVIEW), 'Review')?.click();
+    await settle();
+    buttonIn(card(MENTION), 'Send reply')?.click();
+    await settle();
     skipped = HOLD_MS;
-    assert(timers.tick() > 0, 'Review starts after its Undo window');
-    await until(() => rows().length === 1, 'Review stays above the next decision as a thin row');
-    const [first] = rows();
-    assert(first.querySelector('.upfront-held__outcome')?.textContent === 'Review started' && first.querySelector('.upfront-held__bar.is-linger') !== null
-      && getComputedStyle(first).opacity === '1', `The row says what started, over its own draining line: ${first.textContent}`);
+    assert(timers.tick() > 0, 'Both run once their five seconds are over');
+    await until(() => shown() === MENTION, 'The card whose action failed comes back first');
+    assert(reviews.join() === 'started' && sent.length === 0 && card(MENTION).querySelector('[role="alert"]')?.textContent === 'Couldn’t finish “Sending reply”: no connection'
+      && reply().value === WORDS && barNote(view.host) === 'Review started',
+      `It says why and keeps the words, and the bar says what did run: ${card(MENTION).textContent} ${reply().value} ${barNote(view.host)}`);
 
-    const card = element<HTMLElement>(`.upfront .assistant-card[data-card="${view.asked.id}"]`, view.host, 'Decide shows the question');
-    card.querySelectorAll<HTMLButtonElement>('.assistant-choice')[1]?.click();
+    refuse = false;
+    buttonIn(card(MENTION), 'Send reply')?.click();
     await settle();
-    assert(rows()[0] === first && buttonIn(card, 'Undo 5s') !== undefined, 'The previous row stays while the next action is undoable');
+    assert(shown() === null && barNote(view.host) === 'Sending reply', 'It can be sent again');
     skipped = 2 * HOLD_MS;
-    assert(timers.tick() > 0, 'The answer waits out its hold, then goes');
-    await until(() => rows().length === 2, 'Both sent rows linger above the queue');
-    const [second, older] = rows();
-    assert(older === first && second.querySelector('.upfront-held__outcome')?.textContent === 'Sent: Remove it'
-      && second.querySelector('.upfront-held__bar.is-linger') !== null, 'The second countdown leaves the first row mounted');
+    assert(timers.tick() > 0, 'The second try runs after its own five seconds');
+    await until(() => sent.length === 1 && barNote(view.host) === 'Reply sent', 'The second try sends the edited words');
+    assert(sent[0] === WORDS && shown() === null, `It sends what the user wrote: ${sent.join(' | ')}`);
 
-    skipped = HOLD_MS + LINGER_MS + 1;
+    const question = element<HTMLElement>(`.upfront .assistant-card[data-card="${view.asked.id}"]`, view.host, 'Decide shows the question last');
+    element<HTMLButtonElement>('.home-answer', question, 'The question has its answers').click();
+    await settle();
+    buttonIn(question, 'Send answer 1')?.click();
+    await settle();
+    assert(view.host.querySelector('.upfront__body .upfront-note')?.textContent === 'All decided. Today is next.',
+      `With the last one waiting, Decide says it is done: ${view.host.querySelector('.upfront__tab[aria-selected="true"]')?.textContent} · ${view.host.querySelector('.upfront__body')?.textContent}`);
+    skipped = 3 * HOLD_MS;
+    assert(timers.tick() > 0, 'The answer waits out its hold, then goes');
+    await until(() => barNote(view.host) === 'Sent: Keep it for one more release', 'The bar says the answer was sent');
+    skipped = 3 * HOLD_MS + LINGER_MS + 1;
     view.redraw();
-    await until(() => rows().length === 1 && rows()[0] === second, 'The older row leaves on its own while the newer row is still counting down');
-    skipped = 2 * HOLD_MS + LINGER_MS + 1;
-    view.redraw();
-    await until(() => rows().length === 0, 'The second row leaves after its own countdown');
-    await until(() => view.host.querySelector('.upfront__tab.is-today[aria-selected="true"]') !== null, 'Today takes over after the final receipt leaves');
+    await until(() => barNote(view.host) === null, 'The bar lets go of what it said after a while');
+    await until(() => view.host.querySelector('.upfront__tab.is-today[aria-selected="true"]') !== null, 'Today takes over once nothing waits');
   }
   finally { view.dispose(); timers.restore(); Date.now = clock; }
+}
+
+/** One queue item of each kind, with what the app stored on its pull request. */
+function storedQueue(): { fixture: Parameters<typeof upFrontFixture>[0] & { waiting: WaitingDto[] }; reads: Partial<Bridge> } {
+  const own = (number: number, title: string, extra: Partial<WaitingDto['item']>, rest: Partial<WaitingDto>): WaitingDto => ({ ...QUEUE_MERGE, ...rest,
+    item: { ...QUEUE_MERGE.item, ref: `pr:owner/repository#${number}`, title, target: { ...QUEUE_MERGE.item.target, number }, ...extra } });
+  const pull = (number: number, extra: Partial<PullRequestDto>) => ({ id: number, repo: 'owner/repository', number, title: '', author: 'you', state: 'open', draft: false, additions: 612,
+    deletions: 88, mergeable: true, reviewDecision: 'APPROVED', updatedAt: '2026-10-16T07:00:00Z', labels: [], ...extra }) as unknown as PullRequestDto;
+  const row = (number: number, extra: Partial<PullRequestDto>): AttentionItem => ({ key: `pr:${number}`, type: 'pr', kind: 'updated', repo: 'Owner/Repository', number, title: '', author: 'you',
+    authorAvatarUrl: null, createdAt: null, updatedAt: '2026-10-16T07:00:00Z', labels: [], pr: pull(number, extra) }) as unknown as AttentionItem;
+  const { number: mentioned } = QUEUE_MENTION.item.target;
+  const { number: changed } = QUEUE_CHANGES.item.target;
+  const said = (actor: string, excerpt: string, path: string | null) => ({ event: 'commented', actor, timestamp: '2026-10-16T07:00:00Z', state: null, label: null,
+    requestedReviewer: null, excerpt, path, line: path === null ? null : 88 });
+  return { fixture: { question: false, waiting: [QUEUE_REVIEW, QUEUE_MENTION, QUEUE_CHANGES, QUEUE_MERGE,
+    own(7101, 'Expire catalog entries after their last read', { action: 'rerun' }, { checks: 'failing', fixable: true })],
+    reads: { [QUEUE_MENTION.item.ref]: MENTION_READ },
+    attention: [row(mentioned ?? 0, { latestActivity: said('sam', 'Should the cache be shared?', 'core/cache/TagCache.java') }),
+      row(changed ?? 0, { latestActivity: said('riley', 'Please add a test for an empty tag list.', null) }),
+      row(7101, { failingChecks: ['catalog-tests', 'catalog-tests-slow'], commitsSinceReview: [{ sha: '3f9c2e1aa0', message: 'Count from the last read', actor: 'you', committedAt: '2026-10-16T06:00:00Z' }] })] },
+    reads: { findStoredPullRequest: async (_repo: string, number: number) => pull(number, {}),
+      findStoredPullRequestDescription: async () => ({ body: 'Why this change is needed.', changedFiles: 14, commits: 2 }),
+      onPullRequestsSynced: () => () => {} } as unknown as Partial<Bridge> };
+}
+
+/**
+ * Each kind of queue card shows its own facts, all of them stored. Reading a pull request's detail would mark it viewed, and could ask
+ * GitHub, so going through every card reads none.
+ */
+async function fillsItsCardsFromStoredFacts(): Promise<void> {
+  const { fixture, reads } = storedQueue();
+  const read: string[] = [];
+  const base = window.bridge;
+  const never = (name: string) => async () => { read.push(name); throw new Error(`${name} must not fill a card`); };
+  window.bridge = { ...base, ...reads,
+    fetchPullRequestDetailByRef: never('fetchPullRequestDetailByRef'), refreshPullRequestDetailByRef: never('refreshPullRequestDetailByRef') } as unknown as Bridge;
+  const view = upFrontFixture(fixture);
+  const seen = new Map<string, string>();
+  try {
+    await settle();
+    await settle();
+    for (let at = 0; at < 5; at += 1) {
+      await settle();
+      const card = element<HTMLElement>('.upfront-pick', view.host, 'Decide shows a card');
+      const kind = card.querySelector('.home-head__kind')?.textContent ?? '';
+      if (kind === 'Review request') await until(() => card.textContent?.includes('+612') === true && card.textContent.includes('14files'), 'The stored size arrives');
+      if (kind === 'Ready to merge') await until(() => card.textContent?.includes('No conflicts') === true, 'The stored merge facts arrive');
+      seen.set(kind, card.querySelector('.upfront-pick__main')?.textContent ?? '');
+      const dismiss = buttonIn(card, 'Dismiss');
+      const { reason } = [QUEUE_REVIEW, QUEUE_MENTION, QUEUE_CHANGES].find(each => each.item.title === card.getAttribute('aria-label'))?.item ?? { reason: null };
+      assert((dismiss !== undefined) === (reason === 'asked'), `Only a card that can come back offers Dismiss: ${kind} ${reason} ${dismiss?.title}`);
+      assert(card.querySelector('[aria-label="More"]') !== null, `${kind} keeps Not interested behind its menu`);
+      element<HTMLButtonElement>('.upfront__bar [aria-label="Next card"]', view.host, 'The window steps on').click();
+    }
+    const has = (kind: string, ...parts: string[]) => {
+      const text = seen.get(kind);
+      assert(text !== undefined && parts.every(part => text.includes(part)), `${kind} shows ${parts.join(', ')}: ${text ?? [...seen.keys()].join(', ')}`);
+    };
+    has('Review request', '14files', '+612added', '−88removed', '2commits', 'riley asked for your review');
+    has('Reply', 'sam on TagCache.java:88', 'Should the cache be shared?', 'AI draft');
+    has('Changes requested', 'riley', 'Please add a test for an empty tag list.');
+    has('Check failed', '3f9c2e1', 'Count from the last read', 'catalog-tests', 'catalog-tests-slow');
+    has('Ready to merge', 'Approved', 'No conflicts');
+    assert(read.length === 0, `Going through the cards reads no pull request's detail: ${read.join(', ')}`);
+  }
+  finally { view.dispose(); window.bridge = base; }
 }
 
 async function suggestsWhatToSendNext(): Promise<void> {
@@ -3178,9 +3301,9 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant],
     ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
     ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
-    ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer],
+    ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer],
     ['sends straight to a card’s agent', sendsStraightToACardsAgent],
-    ['counts down sent rows independently', countsDownSentRowsIndependently], ['puts people first in Decide', putsPeopleFirstInDecide], ['opens Decide at an alert’s card', opensDecideAtAnAlertsCard], ['holds agent cards in Decide', holdsAgentCardsInDecide],
+    ['takes actions back newest first', takesActionsBackNewestFirst], ['fills its cards from stored facts', fillsItsCardsFromStoredFacts], ['puts people first in Decide', putsPeopleFirstInDecide], ['opens Decide at an alert’s card', opensDecideAtAnAlertsCard], ['holds agent cards in Decide', holdsAgentCardsInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
     ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished]]);
 }
@@ -3291,7 +3414,8 @@ const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
 };
 
 export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week' | 'growth' | 'medal' | 'upfront'
-  | 'upfront-today' | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'upfront-review'): Promise<void> {
+  | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request'
+  | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'upfront-review'): Promise<void> {
   preview?.dispose();
   if (name === 'upfront-review') {
     // Decide with a review at its head: the pull request it read, what is suggested, and its comments, the first open.
@@ -3332,6 +3456,33 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
       element<HTMLButtonElement>('.upfront-pick .rule-source', view.host, 'The card names its rule').click();
       await new Promise(resolve => setTimeout(resolve, 300));
     }
+    return;
+  }
+  if (name === 'upfront-approval' || name === 'upfront-moveup' || name === 'upfront-delivered' || name === 'upfront-stuck' || name === 'upfront-checks' || name === 'upfront-request') {
+    // One kind of card each, with facts as long as real ones.
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--background)';
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const { fixture, reads } = storedQueue();
+    const base = window.bridge;
+    const of = (title: string) => fixture.waiting.filter(each => each.item.title === title);
+    const expiresAt = ago(-9);
+    const approval = { ...APPROVAL, occurredAt: ago(6), expiresAt, sandboxed: false, detail: 'mvn -pl :planner,:planner-tests test -Dtest=TestLimitPushdown,TestUnionAll' };
+    window.bridge = { ...base, ...reads, readAgentPendingApprovals: async () => [approval],
+      listAgentTaskChanges: async () => ({ 'task-delivered': { uncommitted: false, commits: 3 } }) };
+    const delivered: AppNotice = { ...notice('finished:preview-delivered', 'TURN_FINISHED', 'task-delivered', 'Retry closed connections'), branch: 'dev/retry-closed-connections',
+      message: 'A closed connection is now tried again, three times at most.', report: { ...previewed(FINISHED_REVIEW, 'x').report as NonNullable<AppNotice['report']>,
+        noticeId: 'finished:preview-delivered', offer: 'PUSH', assessment: 'A closed connection is now tried again, three times at most.',
+        evidence: ['All 212 client tests pass', 'A server that closes too early is tried three times'] } };
+    const view = name === 'upfront-request' ? upFrontFixture({ ...fixture, waiting: [QUEUE_REVIEW, ...of(QUEUE_MERGE.item.title)] })
+      : name === 'upfront-checks' ? upFrontFixture({ ...fixture, waiting: of('Expire catalog entries after their last read') })
+        : upFrontFixture({ question: false, notices: [name === 'upfront-approval' ? { ...NOTICES[0], occurredAt: ago(6), expiresAt }
+          : name === 'upfront-moveup' ? { ...notice('rule:fix-checks', 'QUESTION', 'rule:fix-checks', 'Fix failed checks'), message: 'Agreed 12 of 12 times. Move it to Suggest?' }
+            : name === 'upfront-stuck' ? { ...notice('stuck:preview', 'STUCK', 'task-stuck', 'Close files after a failed export'), message: 'This turn has shown nothing new for 18 minutes.' }
+              : delivered], results: { [delivered.id]: digestOf(delivered.id, { report: delivered.message }) } });
+    const { dispose } = view;
+    preview = { dispose: () => { dispose(); window.bridge = base; } };
+    await new Promise(resolve => setTimeout(resolve, 900));
     return;
   }
   if (name === 'upfront-work' || name === 'upfront-week') {

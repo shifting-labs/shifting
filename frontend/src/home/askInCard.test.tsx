@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { renderToStaticMarkup } from 'react-dom/server';
+import { ShieldAlert } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 import { ActionBar, CardRow } from '../assistant/Cards';
 import type { AgentEventEnvelope } from '../agents/events';
@@ -180,36 +181,49 @@ describe('A card as a sheet in Up front', () => {
     <CardRow verdict="Submit your review. 1 finding." source="PR #42 Add rate limits per API key · owner/repo" evidence={<span>6/6 files</span>} />
   </HoldContext.Provider>);
 
-  it('leads with the pull request’s title, then what it does, why it waits on the user, and the verdict as what is suggested', () => {
-    const html = row({ hold: () => {}, brief: { title: 'Add rate limits per API key', about: 'Limits each key to 60 requests a minute.', why: 'A teammate asked for your review.' } });
+  it('says what it is and what it is about, then its title, its verdict and its evidence', () => {
+    const html = row({ hold: () => {}, brief: { source: 'repo#42', title: 'Add rate limits per API key' } });
     expect(html).toContain('class="assistant-card is-sheet"');
+    expect(html).toContain('<span class="home-head__kind">Result</span>');
+    // The header names the pull request by its key; everything else about it stays on hover.
+    expect(html).toContain('<span class="home-head__source" title="PR #42 Add rate limits per API key · owner/repo">repo#42</span>');
     expect(html).toContain('<h3 class="sheet__title">Add rate limits per API key</h3>');
-    // The line above the title names the pull request by its number alone; its full text stays on hover.
-    expect(html).toContain('<span class="assistant-card__source" title="PR #42 Add rate limits per API key · owner/repo">PR #42 · owner/repo</span>');
-    expect(html).toContain('<dt class="sheet__label">What it does</dt><dd class="sheet__text">Limits each key to 60 requests a minute.</dd>');
-    expect(html).toContain('<dt class="sheet__label">Why you</dt><dd class="sheet__text">A teammate asked for your review.</dd>');
-    expect(html).toContain('<dt class="sheet__label">Suggested</dt><dd class="sheet__text"><span class="assistant-card__verdict">Submit your review. 1 finding.</span><div class="assistant-evidence"><span>6/6 files</span></div></dd>');
+    expect(html).toContain('<p class="sheet__verdict assistant-card__verdict">Submit your review. 1 finding.</p><div class="assistant-evidence"><span>6/6 files</span></div>');
   });
 
-  it('opens its pull request from the title and the number, also while its footer is taken', () => {
+  it('shows its own kind and middle on Home, and its usual look elsewhere', () => {
+    const card = <CardRow verdict="Codex asks to run a command." source="Task" evidence={<span>mvn test</span>} state={<span>Approval</span>}
+      home={{ kind: { label: 'Approval', icon: ShieldAlert, tone: 'warning' }, body: <code>mvn test</code> }} />;
+    const home = renderToStaticMarkup(<HoldContext.Provider value={{ hold: () => {} }}>{card}</HoldContext.Provider>);
+    expect(home).toContain('class="home-head__tile is-warning"');
+    expect(home).toContain('<span class="home-head__kind">Approval</span>');
+    expect(home).toContain('<code>mvn test</code>');
+    expect(home).not.toContain('assistant-evidence');
+    const panel = renderToStaticMarkup(card);
+    expect(panel).toContain('<div class="assistant-evidence"><span>mvn test</span></div>');
+    expect(panel).not.toContain('home-head');
+  });
+
+  it('opens its pull request from the title and the number, also while asking and after an action failed', () => {
     const open = () => {};
-    const brief = { title: 'Add rate limits per API key', open };
-    const buttons = ['<button type="button" class="pick-number" title="Open it here">PR #42</button> · owner/repo</span>',
+    const brief = { source: 'repo#42', title: 'Add rate limits per API key', open };
+    const buttons = ['<button type="button" class="home-head__source pick-number" title="PR #42 Add rate limits per API key · owner/repo · Open it here">repo#42</button>',
       '<h3 class="sheet__title"><button type="button" class="pick-open" title="Open it here">Add rate limits per API key</button></h3>'];
     const asked: HoldScope = { hold: () => {}, brief, ask: { active: true, pill: null, thread: null, composer: <textarea /> } };
-    const held: HoldScope = { hold: () => {}, brief, holding: { label: 'Submitting', left: 5, onUndo: () => {} } };
-    for (const scope of [{ hold: () => {}, brief }, asked, held]) {
+    const failed: HoldScope = { hold: () => {}, brief, failed: 'Couldn’t finish “Submitting”: no connection' };
+    for (const scope of [{ hold: () => {}, brief }, asked, failed]) {
       const html = row(scope);
       for (const button of buttons) expect(html).toContain(button);
     }
-    // With no title to lead with, the card shows its links as chips instead.
-    expect(row({ hold: () => {}, brief: { open } })).not.toContain('<button');
+    expect(row(failed)).toContain('<p class="assistant-card__fail" role="alert">Couldn’t finish “Submitting”: no connection</p>');
+    // With no title to lead with, the header still opens what the card is about.
+    expect(row({ hold: () => {}, brief: { source: 'Rename the retry setting', open } })).toContain('>Rename the retry setting</button>');
   });
 
-  it('takes the verdict as its title when the card names no pull request, and stays a plain card outside Up front', () => {
+  it('takes the verdict as its title when the card names no pull request, and stays a plain card outside Home', () => {
     const html = row({ hold: () => {} });
     expect(html).toContain('<h3 class="sheet__title assistant-card__verdict">Submit your review. 1 finding.</h3>');
-    expect(html).not.toContain('sheet__brief');
+    expect(html).not.toContain('sheet__verdict');
     expect(row(null)).toContain('class="assistant-card__verdict"');
     expect(row(null)).not.toContain('sheet__');
   });

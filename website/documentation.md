@@ -118,30 +118,38 @@ tasks, PRs, work items, commits, and memory.
   the agents' cards, then your own pull requests, then **FYI** lines that ask
   nothing and send no alert. Beside the tabs is where the open card stands, such
   as **1 of 3**, with arrows to the previous and next card. The next card shows
-  behind the open one; click it to go there. Each card reads from the top: its
-  title, **What it does**, **Why you**, and what is **Suggested**; on a review request, **Review** or **Re-review** starts
-  Shifting's review. A pull request's card puts its repository's avatar beside
-  its number and the files, lines and commits it changes under its title;
-  **PR description** opens what its author wrote. Click a pull request's title
-  or number to open it here, even while you ask about the card or a step waits.
-  An agent's card shows the agent's logo.
+  behind the open one; click it to go there. When a card has a deadline, the
+  one that runs out first comes next. Each card starts with what it is, what it
+  is about, and its title; click the title or number of a pull request to open
+  it here. Below that, each kind shows its own facts. A review request shows the
+  files, lines and commits it changes, with **PR description** for what its
+  author wrote; a failed check shows the newest commits and the checks that
+  failed; an approval shows the command and a ring with the time left. A fact
+  Shifting hasn't stored is left out. The main button comes first, and **Open**
+  comes last. On a review request, **Review** or **Re-review** starts
+  Shifting's review. On a question, click an answer, then **Send answer** or
+  press **⌘↵**. An agent's card shows the agent's logo.
   A review's card lists its comments, the first one open. Tick a comment to put
   it **In my review**; one left unticked says **Left out** and stays behind.
   **Post comment** posts that one comment by itself, **Resolve** closes it
   privately, and the box under **Private thread** asks the reviewer about it.
   The box at the bottom of every card asks about the whole card. The answer
   comes first in the row under it.
-  Every step waits five seconds with **Undo** before it runs. **Hold** brings
-  an item back tomorrow, after the next push, once checks pass, or after your
-  current calendar event; **Got it** clears an ask until someone writes again;
-  **Dismiss** on a pull request keeps it out for a year. A pull request nobody
-  has touched for 60 days doesn't come up at all.
+  Every step waits five seconds before it runs. Its card leaves at once, and
+  **Undo** beside the tabs takes back the newest step still waiting, then the
+  one before it. If a step fails, its card comes back first and says why. A
+  reply you edited or an answer you picked comes back with its card.
+  **Later** brings an item back tomorrow, after the next push, once checks
+  pass, or after your current calendar event. When someone asked you for
+  something, **Dismiss** clears it until they write again. **Not interested**,
+  behind **…**, keeps an item out for a year. A pull request nobody has touched
+  for 60 days doesn't come up at all.
 - On your own pull request, Decide offers its next step, such as **Rerun
-  checks**, **Fix**, which hands the work to the pull request's task, **Merge**,
-  or **Mark ready**. A step that brings you no gain carries a **Chore** mark;
+  checks**, **Fix it**, which hands the work to the pull request's task,
+  **Merge**, or **Mark ready**. A step that brings you no gain carries a **Chore** mark;
   hover it to see how it can leave your hands. A person's question can come
-  with a drafted reply to edit, then **Send reply**. Click **Your reply** to
-  fold the draft to one line; it stays folded on later cards until you open it.
+  with a drafted reply to edit, then **Send reply**. It says **AI draft** until
+  you change it, and nothing is posted until you send it.
 - **Today** suggests what to work on; see
   [Plan the day with Today](#plan-the-day-with-today). **Finished** lists what
   you handled today and decided in the last 24 hours.

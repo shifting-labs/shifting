@@ -41,7 +41,7 @@ it('floats the Assistant over the page, opens one view per pill, answers decisio
           await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
           await window.webContents.executeJavaScript('AssistantTests.showPreview()');
           await writeFile(join(screenshots, 'assistant-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
-          for (const name of ['landing', 'clear', 'decision', 'all', 'finished', 'mywork', 'home', 'recap', 'week', 'growth', 'medal', 'upfront', 'upfront-today', 'upfront-work', 'upfront-week', 'upfront-aside', 'upfront-ask', 'upfront-review', 'upfront-queue', 'upfront-reply', 'upfront-history', 'upfront-chore', 'upfront-finished']) {
+          for (const name of ['landing', 'clear', 'decision', 'all', 'finished', 'mywork', 'home', 'recap', 'week', 'growth', 'medal', 'upfront', 'upfront-today', 'upfront-approval', 'upfront-moveup', 'upfront-delivered', 'upfront-stuck', 'upfront-checks', 'upfront-request', 'upfront-work', 'upfront-week', 'upfront-aside', 'upfront-ask', 'upfront-review', 'upfront-queue', 'upfront-reply', 'upfront-history', 'upfront-chore', 'upfront-finished']) {
             await window.webContents.executeJavaScript('AssistantTests.showViewPreview(' + JSON.stringify(name) + ')');
             await writeFile(join(screenshots, 'assistant-view-' + name + '-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
           }
@@ -54,5 +54,5 @@ it('floats the Assistant over the page, opens one view per pill, answers decisio
     `,
   });
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
-  expect(results).toHaveLength(51);
+  expect(results).toHaveLength(52);
 }, deadline(SCREENSHOTS ? 120_000 : 60_000));

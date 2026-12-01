@@ -129,7 +129,8 @@ function HomePage({
       <AskContext.Provider value={ask}>
       <div className="mw-home">
         {moment.node}
-        <UpFront notices={notices} today={today} recap={recap} rate={rate} work={work} onGrowth={() => openAssistant({ view: 'growth' })} />
+        <UpFront notices={notices} today={today} recap={recap} rate={rate} work={work} attention={candidates}
+          onGrowth={() => openAssistant({ view: 'growth' })} />
         {assistantChat && <HomeComposer away={askId === null ? undefined : leaveAsk} />}
         {assistantChat && <TaskPills />}
       </div>

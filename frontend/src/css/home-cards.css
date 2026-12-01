@@ -1,0 +1,191 @@
+/*
+ * Home's cards (home/HomeCard.tsx). Every one has the same parts in the same places: what it is, its title, its own middle, then its
+ * actions. Text is 14px and regular; only a few numbers are larger.
+ */
+.home-head { display: flex; min-width: 0; min-height: 28px; align-items: center; gap: 10px; color: var(--foreground); font-size: 14px; line-height: 20px; }
+
+.home-head__tile {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+}
+
+.home-head__tile.is-warning { background: var(--warning-subtle); color: var(--warning-text); }
+.home-head__tile.is-bad { background: var(--destructive-subtle); color: var(--destructive); }
+.home-head__tile.is-good { background: color-mix(in oklab, var(--success-text) 10%, transparent); color: var(--success-text); }
+.home-head__kind { flex: none; }
+.home-head .home-head__source { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
+
+.home-summary { display: flex; flex-direction: column; gap: 4px; }
+.home-summary__label { display: inline-flex; align-items: center; gap: 6px; color: var(--brand-text); font-size: 12px; line-height: 16px; }
+.home-summary > p { margin: 0; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }
+
+.home-numbers { display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.home-numbers > div { display: flex; min-width: 0; flex-direction: column; }
+.home-numbers__value { overflow: hidden; font-size: 24px; font-variant-numeric: tabular-nums; line-height: 32px; text-overflow: ellipsis; white-space: nowrap; }
+.home-numbers__value.is-add { color: var(--success-text); }
+.home-numbers__value.is-del { color: var(--destructive); }
+.home-numbers__name { overflow: hidden; color: var(--muted-foreground); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Why the card waits on the user. */
+.home-why { margin: 0; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }
+.home-why.is-dim { color: var(--muted-foreground); }
+
+.home-quote { display: flex; max-width: 84%; align-items: flex-end; gap: 10px; }
+.home-quote__said { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.home-quote__who { overflow: hidden; color: var(--muted-foreground); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.home-quote__who > code { font-family: var(--font-mono); font-size: 12px; }
+
+.home-quote__text {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 14px 14px 14px 4px;
+  background: var(--muted);
+  line-height: 22px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  white-space: pre-line;
+}
+
+/* The user's own reply, across from the words it answers. */
+.home-reply {
+  display: flex;
+  width: 84%;
+  box-sizing: border-box;
+  flex-direction: column;
+  align-self: flex-end;
+  gap: 4px;
+  padding: 10px 14px;
+  border: 1px solid var(--input);
+  border-radius: 14px 14px 4px;
+}
+
+.home-reply:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
+.home-reply > label { display: flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.home-reply > label.is-ai { color: var(--brand-text); }
+
+.home-reply > textarea {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  max-height: 132px;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  field-sizing: content;
+  font: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  outline: none;
+  resize: none;
+}
+
+.home-approval { display: flex; min-width: 0; align-items: center; gap: 32px; }
+.home-approval__what { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 12px; }
+
+.home-approval__what > code {
+  display: block;
+  max-height: 132px;
+  padding: 14px 16px;
+  overflow-y: auto;
+  border-radius: var(--radius-lg);
+  background: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.home-approval__need { display: flex; align-items: flex-start; gap: 10px; line-height: 20px; overflow-wrap: anywhere; }
+.home-approval__need > svg { flex: none; margin-top: 2px; color: var(--warning-text); }
+.home-approval__why { margin: 0; color: var(--muted-foreground); line-height: 20px; overflow-wrap: anywhere; }
+
+.home-ring { position: relative; display: grid; width: 136px; height: 136px; flex: none; place-items: center; color: var(--warning); }
+.home-ring.is-urgent { color: var(--destructive); }
+.home-ring > svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.home-ring circle { fill: none; stroke: var(--muted); stroke-width: 8; }
+.home-ring .home-ring__left { stroke: currentColor; stroke-dasharray: var(--left) 1; stroke-linecap: round; transition: stroke-dasharray 1s linear; }
+.home-ring__text { position: relative; display: flex; flex-direction: column; align-items: center; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.home-ring__time { color: var(--foreground); font-family: var(--font-mono); font-size: 24px; font-variant-numeric: tabular-nums; line-height: 32px; }
+
+.home-ci { display: flex; min-width: 0; align-items: center; gap: 12px; }
+.home-ci__box { display: flex; min-width: 0; flex: 1 1 0; flex-direction: column; align-self: stretch; gap: 8px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.home-ci__box.is-failed { border-color: color-mix(in oklab, var(--destructive) 40%, transparent); }
+.home-ci__label, .home-ci__then { flex: none; color: var(--muted-foreground); }
+.home-ci__commit, .home-ci__check { display: flex; min-width: 0; align-items: flex-start; gap: 8px; line-height: 20px; }
+.home-ci__commit > svg, .home-ci__check > svg { flex: none; margin-top: 2px; }
+.home-ci__commit > svg { color: var(--muted-foreground); }
+.home-ci__check > svg { color: var(--destructive); }
+.home-ci__commit > code { flex: none; color: var(--muted-foreground); font-family: var(--font-mono); font-size: 12px; line-height: 20px; }
+.home-ci :is(.home-ci__commit, .home-ci__check) > span { min-width: 0; overflow-wrap: anywhere; }
+
+.home-merge { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+.home-merge > div { display: flex; min-width: 0; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); line-height: 20px; }
+.home-merge > div > svg { color: var(--success-text); }
+.home-merge > div > span { display: flex; min-width: 0; flex-direction: column; overflow-wrap: anywhere; }
+.home-merge__value { font-size: 24px; font-variant-numeric: tabular-nums; line-height: 32px; }
+.home-merge__name { color: var(--muted-foreground); }
+
+.home-delivered { display: flex; flex-direction: column; margin: 0; border-bottom: 1px solid var(--border); }
+.home-delivered__row { display: flex; min-width: 0; gap: 16px; padding: 12px 0; border-top: 1px solid var(--border); line-height: 20px; }
+.home-delivered dt { display: flex; width: 112px; height: 20px; flex: none; align-items: center; gap: 8px; color: var(--muted-foreground); }
+.home-delivered .is-checked > dt { color: var(--success-text); }
+.home-delivered dd { display: flex; min-width: 0; flex: 1; flex-wrap: wrap; gap: 4px 8px; margin: 0; overflow-wrap: anywhere; text-wrap: pretty; }
+.home-delivered ul { margin: 0; padding-left: 16px; }
+
+.home-levels { display: flex; flex-direction: column; gap: 20px; line-height: 20px; }
+.home-levels > p { margin: 0; overflow-wrap: anywhere; }
+.home-levels__record { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; color: var(--muted-foreground); }
+.home-levels__count { color: var(--foreground); font-size: 24px; font-variant-numeric: tabular-nums; line-height: 32px; }
+.home-levels__steps { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.home-levels__steps > div { display: flex; min-width: 0; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.home-levels__steps > .is-next { border-color: var(--foreground); }
+.home-levels__name { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.home-levels__name > small { color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.home-levels__about { color: var(--muted-foreground); overflow-wrap: anywhere; text-wrap: pretty; }
+
+/* A question's answers: a number, the answer, and what it means when the agent said. */
+.home-answers { display: flex; flex-direction: column; gap: 8px; }
+
+.home-answer {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-answer:hover:not(:disabled) { background: color-mix(in oklab, var(--muted) 50%, transparent); }
+.home-answer.is-picked { border-color: var(--foreground); }
+.home-answer__number { width: 16px; flex: none; font-family: var(--font-mono); font-size: 12px; }
+.home-answer__text { display: flex; min-width: 0; flex: 1; flex-direction: column; overflow-wrap: anywhere; }
+.home-answer__about { color: var(--muted-foreground); }
+.home-answer__tag { flex: none; color: var(--muted-foreground); font-size: 12px; }
+
+@container upfront (max-width: 460px) {
+  .home-approval, .home-ci { flex-direction: column; align-items: stretch; gap: 12px; }
+  .home-ring { align-self: center; }
+  .home-ci__then { align-self: center; transform: rotate(90deg); }
+  .home-numbers { gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-levels__steps { grid-template-columns: minmax(0, 1fr); }
+  .home-delivered__row { flex-direction: column; gap: 4px; }
+  .home-quote, .home-reply { width: auto; max-width: none; align-self: stretch; }
+}
+
+@media (prefers-reduced-motion: reduce) { .home-ring .home-ring__left { transition: none; } }
