@@ -10,7 +10,6 @@ Set up a workspace, review a change, and build with an agent.
 - [Models, accounts, and agent tasks](#models)
 - [Plan and organize](#issues-and-jira)
 - [Connect integrations](#jira)
-- [Use Shifting Lab](#lab)
 - [Use Shifting on iPhone](#iphone-companion)
 - [Get help](#help)
 
@@ -1367,25 +1366,6 @@ PRs no longer post to this ticket. Then choose **Start development** again.
 3. Save a Gemini API key to use **Ask Gemini**; it uses your key’s quota.
 
 Mail and conversations stay in memory until you quit.
-
-<a id="lab"></a>
-
-## Measure with Shifting Lab
-
-Choose **Settings → Integrations → Lab → Open Lab**. No terminal or Python is
-needed.
-
-- **App health** shows recent errors, send latency, and resource use, with
-  suggested actions. **Analyze now** refreshes it.
-- **Start resource monitoring** tracks memory and CPU while Lab is open.
-  Closing the last Lab tab or quitting Shifting stops monitoring. It stays off
-  when you reopen Lab; **Processes** can stop it sooner.
-- **Agent activity** shows agent performance, review guidance, and context
-  costs.
-- **Improve** writes and tests new review rules on cases the Lab never saw;
-  every step runs from a button.
-
-[Explore the Lab](dist/lab.html) · [Start the Lab](dist/lab-guide.html)
 
 ## Take a companion break
 

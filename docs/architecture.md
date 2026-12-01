@@ -555,9 +555,9 @@ HTTP authentication, task authorization, agenda coordination, local work-item
 workflows, and background refresh policy. Jira operations and task admission
 share the same issue locks across this boundary.
 
-The frontend is an npm workspace. `plugins/google`, `plugins/jira`, and
-`plugins/lab` expose separate contracts, renderer, preload, and Electron main
-entry points. Each package builds and tests against its declared dependencies;
+The frontend is an npm workspace. `plugins/google` and `plugins/jira` expose
+separate contracts, renderer, preload, and Electron main entry points. Each
+package builds and tests against its declared dependencies;
 implementations cannot import the application source tree. Existing neutral UI
 primitives live in `packages/ui`. The desktop shell supplies application-aware
 rendering, navigation, task/work-item actions, backend access, and lifecycle
@@ -565,11 +565,9 @@ coordination through concrete integration contracts. It composes the typed
 preload bridge and preserves the existing IPC authorization checks.
 
 These are bundled, first-party modules with one Shifting release version. Build
-independence does not change activation or consent: Lab starts on Open Lab,
-connected Jira scopes keep their background refresh, and Google agenda/task
-access still requires its existing consent. Lab's separately locked Python
-project remains under `scripts/review-calibration`; its database and task-file
-readers are verified with the matching application release.
+independence does not change activation or consent: connected Jira scopes keep
+their background refresh, and Google agenda/task access still requires its
+existing consent.
 
 ## Git hosting boundary
 
@@ -1377,29 +1375,6 @@ including user text, to the user's private CloudKit database. Hosting
 credentials, provider credentials, desktop session secrets, working copies,
 and execution logs remain outside that projection. The phone reads pull
 requests from GitHub or GitLab with its own sign-in, kept in its Keychain.
-
-Open Lab asks Electron to refresh the Lab's saved statistics and serve its
-Insights dashboard as an ordinary page in the embedded browser. The packaged
-app owns the Lab's Python runtime and dependencies. Electron chooses an available
-loopback port, waits for readiness, reuses the dashboard on subsequent opens,
-and stops it when the last Lab tab closes or on quit; a managed dashboard also
-exits when its parent disappears. Resource monitoring started from the dashboard
-belongs to that dashboard session. Closing its input pipe stops the sampler and
-its helpers, including after a dashboard crash, without installing a login job.
-The renderer stores only whether to show its sidebar shortcut. Pinned Lab pages
-resolve their temporary local address through the current managed dashboard
-when selected. Refresh reads task runtime files, the database and bounded existing
-backend logs read-only and saves results in the separate Lab data folder. Log
-summaries retain counters and fixed labels rather than messages or credentials.
-The health view distinguishes missing or partial evidence from observed health
-and supplies local, evidence-backed task briefs. Optional resource sampling tracks
-observed process identities across reparenting and separates app sessions when
-comparing growth. Opening Lab does not start model runs or install a background monitor.
-The Lab measures how the app and its agents work, so product changes can be
-chosen from its numbers and then checked against them. A link the dashboard
-opens under its own per-launch address can hand Shifting a task brief; Electron
-takes that link instead of loading it and fills the composer of the workspace
-that watches the brief's repository. The user still reads and sends the task.
 
 GitHub writes require the user's click, the user's words, an explicitly accepted
 automation scope, or a decision the user handed to the Assistant. Repository

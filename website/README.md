@@ -1,6 +1,6 @@
 # Shifting website
 
-The product landing page, user documentation, design overview, and Lab pages are
+The product landing page, user documentation, and design overview are
 static HTML and CSS in `dist/`. They need no dependency installation or build
 step. The logo comes from the repository's `assets/logo.svg`; typography uses
 Geist and Geist Mono from Google Fonts with system fallbacks. Icons are inline
@@ -51,7 +51,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory website/dist
 ```
 
 Open `http://127.0.0.1:4173/`. Check the landing page, Docs index, seven topic
-guides, design page, the design paper and its Save as PDF print layout, both Lab pages, and `404.html`; also check navigation,
+guides, design page, the design paper and its Save as PDF print layout, and `404.html`; also check navigation,
 topic links, section reveals, the still cursor under reduced motion, and
 narrow layouts after edits. GitHub Pages serves `404.html` for missing pages;
 its relative links resolve for missing top-level pages only. The user guide lives in [`documentation.md`](documentation.md) and
@@ -61,15 +61,7 @@ guide and current app controls. Keep the repository README headline and summary
 aligned with the landing page. Prefer a short introduction and three or four
 steps per task; leave implementation contracts in source. The Docs index keeps
 old topic links working through `doc-links.js`; use direct guide links elsewhere
-on the website. `dist/lab.html` introduces the Lab; `dist/lab-guide.html`
-explains setup, measurements, experiments, and follow-up. Keep them aligned with
-the Python toolkit and its runbook in `scripts/review-calibration/`. The five
-`dist/assets/lab-*.svg` images are scalable dashboard illustrations, with
-synthetic example numbers and generic project labels. They explain the current
-resource, experiment, rules improvement, context, and follow-up views; they are not actual app
-screenshots or measured benchmark results. Keep the sample-data label in each
-illustration, and preserve full-size image links. Do not embed private Lab data
-or make unmeasured improvement claims. The two public design documents are
+on the website. The two public design documents are
 [`docs/design.md`](../docs/design.md) and
 [`docs/architecture.md`](../docs/architecture.md). Keep their durable product
 intent and architecture separate from user-facing feature descriptions. Do not

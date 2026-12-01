@@ -30,10 +30,10 @@ The app reads its own version from `frontend/package.json` through
 
 | File                                                      | Field                                   |
 |-----------------------------------------------------------|-----------------------------------------|
-| `frontend/package.json`                                   | `version` and the four `@shifting/*` dependencies |
+| `frontend/package.json`                                   | `version` and the three `@shifting/*` dependencies |
 | `frontend/packages/ui/package.json`                       | `version`                               |
-| `frontend/plugins/{google,jira,lab}/package.json`         | `version` and the `@shifting/ui` dependency |
-| `frontend/package-lock.json`                              | the same fields for the root and the four workspaces |
+| `frontend/plugins/{google,jira}/package.json`             | `version` and the `@shifting/ui` dependency |
+| `frontend/package-lock.json`                              | the same fields for the root and the three workspaces |
 | `backend/pom.xml`                                         | top-level `<version>`                   |
 | every module `pom.xml` under `backend/`                   | parent `<version>`                      |
 

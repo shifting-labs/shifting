@@ -56,7 +56,7 @@ the App Store.
 Conversations, reviews, settings, and working copies stay on your computer.
 GitHub and model requests go to the services you connect.
 
-**[Visit the Shifting website →](https://shifting-labs.github.io/shifting/)** for downloads, guides, and the Lab.
+**[Visit the Shifting website →](https://shifting-labs.github.io/shifting/)** for downloads and guides.
 
 ---
 

@@ -10,7 +10,7 @@ const observer = new IntersectionObserver(
   },
   { rootMargin: "0px 0px -10% 0px" },
 );
-for (const section of document.querySelectorAll(".band, .lab-showcase, .lab-close")) {
+for (const section of document.querySelectorAll(".band")) {
   if (section.getBoundingClientRect().top > innerHeight) {
     section.classList.add("reveal");
     observer.observe(section);

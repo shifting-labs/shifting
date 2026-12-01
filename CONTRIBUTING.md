@@ -20,7 +20,6 @@ service within the documented architecture and explicitly approved product scope
 | Maven | 3.9+ | Used for the local backend. |
 | Node | 24.21.0 | Latest Node LTS; pinned in `.nvmrc` and used by CI. |
 | npm | 11.19+ | Node 24.21.0 ships with npm 11.19.0. |
-| uv | Current | Prepares the pinned Python runtime and dependencies bundled with Lab. |
 | macOS | 14+ | Required for the packaged desktop app. |
 | Command Line Tools | 26+ | The macOS 26 SDK builds the dictation helper. `npm start` runs without it, with dictation unavailable; packaging requires it. |
 | Xcode | 16+ | Full Xcode builds the native iPhone connection helper for packaging. Ordinary development can run without it, with iPhone access unavailable. |
@@ -381,7 +380,7 @@ Key creation and billing remain in Google AI Studio.
 │   ├── app-work/     # Agent task flows, work items, agenda, and assistant
 │   └── app/          # Spring composition, HTTP, and executable packaging
 ├── frontend/         # Electron + React + TypeScript npm workspaces
-│   ├── plugins/      # Google, Jira, and Lab desktop integration packages
+│   ├── plugins/      # Google and Jira desktop integration packages
 │   ├── packages/ui/  # Shared host-independent UI primitives
 │   └── src/          # Main process, IPC bridge, Home, PR, and Settings UI
 ├── docs/             # Product design and system architecture
@@ -472,8 +471,8 @@ npm run lint --workspace @shifting/google
 npm test --workspace @shifting/google
 ```
 
-Use `@shifting/jira` or `@shifting/lab` for the other integrations. Application
-builds assemble the workspace packages before bundling. Keep application wiring
+Use `@shifting/jira` for the other integration. Application builds assemble
+the workspace packages before bundling. Keep application wiring
 and cross-feature browser tests in the host, and provider behavior tests in the
 owning package. Include checks for affected consuming packages and relevant
 host behavior when shared UI, exported contracts, or application wiring change.
@@ -522,18 +521,6 @@ node --test scripts/codex-bundle.test.mjs
 node scripts/test-packaged-backend.mjs
 ```
 
-Forge also prepares `frontend/vendor/lab` for development and packaging, using
-`scripts/lab-runtime.mjs`. It bundles pinned standalone Python and the Lab's
-locked dependencies, with their license notices, so installed users need no
-Python or uv. The build checks that imports work after relocating the runtime
-with an empty `PATH`. Run `node --test scripts/lab-runtime.test.mjs` to check
-packaging behavior. Changes to Lab sources or its dependency lock rebuild the
-bundle on the next start or package.
-
-Lab packaging excludes dependency test suites, build headers, duplicate
-notebook assets, and the unused Arrow Flight client. Runtime libraries, offline chart exports, package metadata,
-and license notices remain in the bundle.
-
 Forge compiles the on-device dictation helper into `frontend/vendor/dictation`
 with `scripts/dictation-helper.mjs`, rebuilding it when its Swift source or the
 SDK changes. The helper uses only macOS 26 frameworks, so installed users need
@@ -553,19 +540,6 @@ or embedded profile. A development helper cannot be included in a signed
 release; production CloudKit provisioning remains separate. See the
 [Apple development guide](apple/README.md) for signing and pairing setup.
 Run `node --test scripts/companion-helper.test.mjs` for the build-script checks.
-
-Choose **Settings → Integrations → Lab → Open Lab** to start its dashboard
-with refreshed local statistics. Later opens immediately reuse a healthy
-dashboard; **Analyze now** refreshes its statistics. Electron owns that
-process, chooses an available loopback port, and stops it on quit.
-The **App health** landing view analyzes existing backend logs and optional
-resource samples, with local suggestions and task briefs. Choose **Analyze now**
-at the top of Lab to run the analysis again at any time. Use **Agent activity**
-for the turn and review measurements. **Start resource monitoring** explicitly
-enables sampling for the current Lab session. Closing the last Lab tab or quitting
-Shifting stops the dashboard, sampler, and sampling helpers. Reopening Lab leaves
-monitoring off; **Processes** can stop it sooner. No model key is needed
-for health suggestions. Log coverage and stale or unavailable sources stay visible.
 
 Electron 44 requires a code-signed macOS app to display native PR and task
 notifications. Unsigned development and packaged builds still show PR updates
