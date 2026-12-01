@@ -72,6 +72,9 @@ struct CardMeta: View {
 /// Sends a request to a Mac from a card; sample data only shows what would happen.
 @MainActor
 struct CardSender {
+  /// Failed requests on their way again, so that a second tap, also from a page that reopened, sends nothing.
+  private static var again: Set<UUID> = []
+
   let store: AppStore
   let sync: CompanionSyncService
   let overlays: Overlays
@@ -83,6 +86,32 @@ struct CardSender {
       return false
     }
     return await sync.send(operation, macID: macID, store: store) != nil
+  }
+
+  /// Sends a failed request as a new one, once, and sets it aside; one that may have run stays as it is.
+  func sendAgain(_ entry: OutboxEntry) async -> Bool {
+    guard entry.state().neverRan, !store.clearedAnswers.contains(entry.id), Self.again.insert(entry.id).inserted else { return false }
+    defer { Self.again.remove(entry.id) }
+    guard await send(entry.request.operation, to: entry.request.destinationMacID) else { return false }
+    store.clearAnswer(entry.id)
+    return true
+  }
+}
+
+extension OutboxEntry.State {
+  /// Its Mac refused it, or it never left this phone: the only failures that a new request can't run twice.
+  var neverRan: Bool {
+    self == .rejected || self == .expiredUnsent
+  }
+
+  /// Why a request failed. One that may have run never says "Not sent".
+  func failure(reason: String?, mac: MacBadge) -> String {
+    switch self {
+    case .rejected: reason.map { String(localized: "Not sent · \($0)") } ?? String(localized: "Not sent")
+    case .uncertain: reason ?? String(localized: "Not confirmed")
+    case .outcomeUnknown: String(localized: "Not confirmed · \(mac.name) didn’t respond")
+    default: String(localized: "Not sent · \(mac.name) didn’t respond")
+    }
   }
 }
 

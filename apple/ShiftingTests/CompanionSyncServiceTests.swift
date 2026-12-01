@@ -742,6 +742,83 @@ struct CompanionSyncServiceTests {
     #expect(ContinuousClock.now - start < .seconds(10))
   }
 
+  /// Retry sends a failed request anew only when it never ran, and only once: not for a second tap, and not from its page once it
+  /// reopens, also after a relaunch. One that is uncertain or unconfirmed may have run, so it is never sent again.
+  @Test func aFailedRequestIsSentAgainOnceAndOnlyIfItNeverRan() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    _ = try await fixture.publishDecision(service, store: store)
+    // Paired long enough ago for requests that have since expired.
+    let current = try #require(service.paired.first).grant
+    let grant = try PairingGrant(grantID: current.grantID, claimID: current.claimID, macID: current.macID, accountScope: current.accountScope, macName: current.macName,
+                                 macPublicKey: current.macPublicKey, phoneID: current.phoneID, phoneName: current.phoneName, phonePublicKey: current.phonePublicKey,
+                                 issuedAt: current.issuedAt - 600_000, expiresAt: current.expiresAt, revision: current.revision, status: current.status)
+    let workspace = "workspace-1"
+    let task = UUID().uuidString.lowercased()
+    let sender = CardSender(store: store, sync: service, overlays: Overlays())
+    let before = Date.now.addingTimeInterval(-400)
+    func request(_ text: String, deliver: Bool) async throws -> UUID {
+      let operation = RemoteOperation.queueTask(workspaceID: workspace, taskID: task, expectedTaskVersion: 1, text: text)
+      let id = try service.outbox.enqueue(operation, grant: grant, phone: fixture.phone, now: before)
+      if deliver {
+        await service.outbox.deliver(id, via: fixture.cloud, grant: grant, now: before)
+      }
+      return id
+    }
+    func entry(_ id: UUID) throws -> OutboxEntry {
+      try #require(service.outbox.visibleEntries.first { $0.id == id })
+    }
+    func failed(_ store: AppStore) -> [UUID] {
+      let summary = TaskSummary(id: task, macID: fixture.mac.id, title: "Task", repository: "sample/app", agent: "Codex", status: .running, currentRequest: "",
+                                latestResult: nil, updatedAt: .now, elapsedSeconds: 420, workspaceID: workspace)
+      return TaskPage(task: summary, feed: Feed(store: store, sync: service), sync: service, memory: HomeMemory(), earlier: []).failed.map(\.id)
+    }
+    let unsent = try await request("Never left", deliver: false)
+    let unconfirmed = try await request("May have run", deliver: true)
+    let refused = try await request("Refused", deliver: true)
+    let uncertain = try await request("Uncertain", deliver: true)
+    try await fixture.receipt(entry(refused), status: .rejected, message: "The task changed")
+    try await fixture.receipt(entry(uncertain), status: .uncertain, message: "Delivery needs checking")
+    await service.outbox.refresh(via: fixture.cloud)
+    #expect(try [unsent, unconfirmed, refused, uncertain].map { try entry($0).state() } == [.expiredUnsent, .outcomeUnknown, .rejected, .uncertain])
+    #expect(Set(failed(store)) == [unsent, unconfirmed, refused, uncertain])
+
+    let sent = service.outbox.visibleEntries.count
+    for id in [unconfirmed, uncertain] {
+      #expect(try await !sender.sendAgain(entry(id)))
+    }
+    #expect(service.outbox.visibleEntries.count == sent, "Neither may be sent again")
+    for (index, id) in [unsent, refused].enumerated() {
+      let entry = try entry(id)
+      async let first = sender.sendAgain(entry)
+      async let second = sender.sendAgain(entry)
+      let taps = await [first, second]
+      #expect(taps.filter(\.self).count == 1)
+      #expect(await !sender.sendAgain(entry))
+      #expect(service.outbox.visibleEntries.count == sent + index + 1, "Sent again once")
+    }
+    // Its page has nothing to retry once it reopens, or after a relaunch.
+    #expect(Set(failed(store)) == [unconfirmed, uncertain] && Set(failed(fixture.store())) == [unconfirmed, uncertain])
+  }
+
+  /// What failed says why. One that may have run never says it wasn't sent, and only one that never ran has a Retry.
+  @Test func aRequestThatMayHaveRunNeverSaysItWasNotSent() {
+    let mac = MacBadge(id: UUID(), name: "Studio Mac", icon: "laptop", colorIndex: 0, online: true, needsUpdate: false, lastContact: .now)
+    let expected: [(OutboxEntry.State, String?, Bool, String)] = [
+      (.rejected, "The task changed", true, "Not sent · The task changed"),
+      (.rejected, nil, true, "Not sent"),
+      (.expiredUnsent, nil, true, "Not sent · Studio Mac didn’t respond"),
+      (.uncertain, "Delivery needs checking", false, "Delivery needs checking"),
+      (.uncertain, nil, false, "Not confirmed"),
+      (.outcomeUnknown, nil, false, "Not confirmed · Studio Mac didn’t respond"),
+    ]
+    for (state, reason, neverRan, text) in expected {
+      #expect(state.neverRan == neverRan && state.failure(reason: reason, mac: mac) == text, "\(state)")
+    }
+  }
+
   @Test func discoveryAndSameCodePairOnlyTheSelectedMac() async throws {
     let first = try SyncFixture()
     let second = try SyncFixture()
@@ -1868,6 +1945,18 @@ private struct SyncFixture {
     let document = try CloudDocument(key: CloudDocument.key(.pairingGrant, id: value.grantID), kind: .pairingGrant, macID: mac.id,
                                      expiresAt: Date(timeIntervalSince1970: Double(value.expiresAt) / 1000), payload: signed.encoded())
     await cloud.set(document)
+  }
+
+  /// The Mac's signed receipt for this phone's request, as iCloud holds it.
+  func receipt(_ entry: OutboxEntry, status: RequestReceipt.Status, message: String) async throws {
+    let at = Int64(Date.now.timeIntervalSince1970 * 1000)
+    let value = try RequestReceipt(requestID: entry.id, grantID: entry.grantID, phoneID: phone.id, macID: mac.id, accountScope: scope,
+                                   wireHash: RequestReceipt.hash(of: entry.signedRequest),
+                                   requestExpiresAt: Int64((entry.request.expiresAt.timeIntervalSince1970 * 1000).rounded()), revision: 1, status: status,
+                                   protectedOutcome: status == .uncertain, message: message, acceptedAt: at, updatedAt: at, expiresAt: at + 30 * 86_400_000, result: nil)
+    let signed = try mac.sign(payload: value.encoded(), purpose: .remoteReceipt)
+    try await cloud.set(CloudDocument(key: CloudDocument.key(.remoteReceipt, id: entry.id), kind: .remoteReceipt, macID: mac.id,
+                                      expiresAt: Date(timeIntervalSince1970: Double(value.expiresAt) / 1000), payload: signed.encoded()))
   }
 
   /// Pairs `service` and publishes a snapshot with one pending approval: the alert's id and the task read its card needs.

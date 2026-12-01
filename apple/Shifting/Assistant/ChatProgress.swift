@@ -186,20 +186,10 @@ private extension SentMessage {
 }
 
 extension ChatProgress {
-  /// Why a message failed. One that may have run never says "Not sent".
-  static func failure(_ message: SentMessage, mac: MacBadge) -> String {
-    switch message.state {
-    case .rejected: message.reason.map { String(localized: "Not sent · \($0)") } ?? String(localized: "Not sent")
-    case .uncertain: message.reason ?? String(localized: "Not confirmed")
-    case .outcomeUnknown: String(localized: "Not confirmed · \(mac.name) didn’t respond")
-    default: String(localized: "Not sent · \(mac.name) didn’t respond")
-    }
-  }
-
   /// What VoiceOver says, once, each time it changes: how the newest message failed, else the line.
   func spoken(mac: MacBadge) -> String? {
     if let last = unshown.last, case .failed = last.delivery {
-      return Self.failure(last.message, mac: mac)
+      return last.message.state.failure(reason: last.message.reason, mac: mac)
     }
     return line.flatMap { ChatLineRow.words($0, mac: mac) }
   }

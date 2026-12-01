@@ -39,7 +39,7 @@ struct TaskScreen: View {
       let page = TaskPage(task: task, feed: feed, sync: sync, memory: memory, earlier: earlier)
       let items = items(page, task: task, mac: mac)
       let bottom = ConversationColumn.end(chrome: chrome, dock: page.running && page.offline == nil, plan: page.detail?.currentTurn?.plan != nil,
-                                          banner: page.failed.contains { !closed.contains($0.id) } || Self.fixtureFailed(store))
+                                          banner: page.failed.contains { !closed.contains($0.id) } || Self.fixtureFailed(store) != nil)
       ScrollViewReader { scroller in
         ScrollView {
           VStack(alignment: .leading, spacing: 16) {
@@ -62,12 +62,9 @@ struct TaskScreen: View {
       .overlay(alignment: .bottom) {
         VStack(spacing: 0) {
           if let failed = page.failed.first(where: { !closed.contains($0.id) }) {
-            SendBanner(text: failed.state() == .rejected ? failed.receipt.map { String(localized: "Not sent · \($0.message)") } ?? String(localized: "Not sent")
-              : String(localized: "Not sent · \(mac.name) didn’t respond")) { retry(failed, task: task) } dismiss: { closed.insert(failed.id) }
-              .padding(.horizontal, 12).padding(.bottom, 8)
-          } else if Self.fixtureFailed(store) {
-            SendBanner(text: String(localized: "Not sent · \(mac.name) didn’t respond")) {} dismiss: {}
-              .padding(.horizontal, 12).padding(.bottom, 8)
+            banner(failed.state(), reason: failed.receipt?.message, mac: mac) { retry(failed) } dismiss: { closed.insert(failed.id) }
+          } else if let failed = Self.fixtureFailed(store) {
+            banner(failed.state, reason: failed.reason, mac: mac) {} dismiss: {}
           }
           if page.running, page.offline == nil, let step = page.liveStep {
             LiveDock(plan: page.detail?.currentTurn?.plan, verb: step.verb, target: step.shownTarget, since: step.startedAt, stuck: page.stuck != nil,
@@ -223,6 +220,22 @@ struct TaskScreen: View {
     .shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
   }
 
+  /// Why a send failed. One that may have run has no Retry, and says why in full.
+  private func banner(_ state: OutboxEntry.State, reason: String?, mac: MacBadge, retry: @escaping () -> Void, dismiss: @escaping () -> Void) -> some View {
+    SendBanner(text: state.failure(reason: reason, mac: mac), lines: state.neverRan ? 1 : nil, retry: state.neverRan ? retry : nil, dismiss: dismiss)
+      .padding(.horizontal, 12).padding(.bottom, 8)
+  }
+
+  /// Its banner leaves at once, and comes back if it couldn't go out.
+  private func retry(_ entry: OutboxEntry) {
+    guard closed.insert(entry.id).inserted else { return }
+    Task {
+      if await !CardSender(store: store, sync: sync, overlays: overlays).sendAgain(entry) {
+        closed.remove(entry.id)
+      }
+    }
+  }
+
   private func send(_ operation: RemoteOperation, to task: TaskSummary) {
     Task { await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: task.macID) }
   }
@@ -270,11 +283,11 @@ struct TaskScreen: View {
     #endif
   }
 
-  private static func fixtureFailed(_ store: AppStore) -> Bool {
+  private static func fixtureFailed(_ store: AppStore) -> (state: OutboxEntry.State, reason: String?)? {
     #if DEBUG
-      store.isPreview && TalkFixture.failedSend
+      store.isPreview ? TalkFixture.failedSend : nil
     #else
-      false
+      nil
     #endif
   }
 
@@ -284,11 +297,6 @@ struct TaskScreen: View {
     #else
       false
     #endif
-  }
-
-  private func retry(_ entry: OutboxEntry, task: TaskSummary) {
-    closed.insert(entry.id)
-    Task { await CardSender(store: store, sync: sync, overlays: overlays).send(entry.request.operation, to: task.macID) }
   }
 }
 
@@ -376,9 +384,12 @@ struct TaskPage {
             held.contains(result.id.lowercased()), !settling.contains(result.id.lowercased()) else { return nil }
       return (entry, result.id)
     }
-    // A send that failed in the last ten minutes; an older one no longer needs a banner.
-    failed = entries.filter { [.rejected, .expiredUnsent, .uncertain, .outcomeUnknown].contains($0.state()) && feed.now.timeIntervalSince($0.request.createdAt) < 600 }
-      .reversed()
+    // A send that failed in the last ten minutes and wasn't sent again; an older one no longer needs a banner.
+    failed = entries.filter {
+      [.rejected, .expiredUnsent, .uncertain, .outcomeUnknown].contains($0.state()) && feed.now.timeIntervalSince($0.request.createdAt) < 600
+        && !feed.store.clearedAnswers.contains($0.id)
+    }
+    .reversed()
     let mac = feed.mac(task.macID)
     if case let .offline(since) = feed.macState(mac) {
       offline = since

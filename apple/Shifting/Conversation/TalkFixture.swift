@@ -18,7 +18,7 @@
 
   /// `--ui-task <state>` opens the task page in one of the Task Conversation design's states, drawn from the design's sample text:
   /// runPlan, planOpen, runNoPlan, waitApproval, waitQuestion, donePR, doneQuiet, review, failed, stuck, stopped, offline, long, stress.
-  /// With more steps than it shows: runSteps, failedSteps.
+  /// With more steps than it shows: runSteps, failedSteps. With a send that may have run: runUnknown, runUncertain.
   /// With nothing read yet: readLoading, readFailed, readOffline, readGone, and for a chat chatLoading and chatFailed.
   /// A chat after a message is sent: chatSending, chatICloud, chatSlow, chatReplying, chatNotSent, chatUnknown.
   enum TalkFixture {
@@ -58,8 +58,13 @@
       }
     }
 
-    static var failedSend: Bool {
-      state == "runNoPlan"
+    static var failedSend: (state: OutboxEntry.State, reason: String?)? {
+      switch state {
+      case "runNoPlan": (.expiredUnsent, nil)
+      case "runUnknown": (.outcomeUnknown, nil)
+      case "runUncertain": (.uncertain, "Steering delivery needs checking; it will not be repeated")
+      default: nil
+      }
     }
 
     static var dockOpen: Bool {
@@ -144,7 +149,7 @@
     private static var turns: [Turn] {
       let second = { (state: String, steps: [String]) in Turn(request: benchmark, state: state, steps: steps) }
       switch state {
-      case "runPlan", "planOpen", "offline", "queuedICloud": return [first, second("running", ["read1", "create1", "pom", "runLive"])]
+      case "runPlan", "planOpen", "offline", "queuedICloud", "runUnknown", "runUncertain": return [first, second("running", ["read1", "create1", "pom", "runLive"])]
       case "runSteps": return [first, second("running", ["readme", "read1", "search1", "create1", "edit1", "pom", "run1", "runLive"])]
       case "failedSteps": return [first, Turn(request: benchmark, state: "failed", steps: ["readme", "read1", "search1", "create1", "edit1", "pom", "run1", "runFail"],
                                               answer: "The build stops in checkstyle before any test runs.", seconds: 311)]

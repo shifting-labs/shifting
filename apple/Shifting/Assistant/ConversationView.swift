@@ -210,7 +210,7 @@ struct ConversationView: View {
         items.append(.bubble(id: id, text: message.text, generated: nil))
       case let .failed(retry):
         items.append(.bubble(id: id, text: message.text, generated: nil))
-        items.append(.failed(id: "failed-\(id)", text: ChatProgress.failure(message, mac: mac), retry: retry.map { retry in { send(message, as: retry) } }) {
+        items.append(.failed(id: "failed-\(id)", text: message.state.failure(reason: message.reason, mac: mac), retry: retry.map { retry in { send(message, as: retry) } }) {
           clear(message, mac: mac)
         })
       }
@@ -259,9 +259,7 @@ struct ConversationView: View {
       case .same:
         await sync.retryRequest(entry.id, store: store)
       case .again:
-        if await CardSender(store: store, sync: sync, overlays: overlays).send(entry.request.operation, to: route.macID) {
-          store.clearAnswer(entry.id)
-        }
+        _ = await CardSender(store: store, sync: sync, overlays: overlays).sendAgain(entry)
       }
       retrying.remove(message.id)
     }

@@ -137,6 +137,27 @@ final class TaskDesignTests: XCTestCase {
     XCTAssertFalse(lines.contains { app.staticTexts[$0].exists })
   }
 
+  /// A task message that failed has Retry only when it never ran; one that may have run says so in full, clear of the page's edges.
+  @MainActor
+  func testATaskMessageThatMayHaveRunHasNoRetry() {
+    for (state, text, retry) in [("runNoPlan", "Not sent · Studio Mac didn’t respond", true), ("runUnknown", "Not confirmed · Studio Mac didn’t respond", false),
+                                 ("runUncertain", "Steering delivery needs checking; it will not be repeated", false)]
+    {
+      for dark in [false, true] {
+        let app = launch(["--ui-task", state], dark: dark)
+        XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 10), state)
+        XCTAssertEqual(app.buttons["Retry"].exists, retry, state)
+        XCTAssertTrue(app.buttons["Dismiss"].exists, state)
+        for button in [app.buttons["Retry"], app.buttons["Dismiss"]] where button.exists {
+          XCTAssertGreaterThanOrEqual(min(button.frame.width, button.frame.height), 44, state)
+          XCTAssertTrue(button.frame.minX >= 0 && button.frame.maxX <= app.frame.width, "\(state): \(button.frame)")
+        }
+        capture(app, "\(state)-\(dark ? "dark" : "light")")
+        app.terminate()
+      }
+    }
+  }
+
   /// A queued message waits after the turn with Send now and Undo; a turn's file diff pages through the turn's files.
   @MainActor
   func testAQueuedMessageWaitsAfterTheTurnAndChangesPageThroughFiles() {
