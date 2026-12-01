@@ -153,6 +153,31 @@ final class HomeDesignTests: XCTestCase {
     XCTAssertTrue(mention.waitForExistence(timeout: 3))
   }
 
+  /// A card that flew out is never left blank: its action starts though another swipe has begun since, and when nothing can start, the
+  /// card comes back. A test can't overlap two real swipes, so the frame blocks taps as a second one would, while the card flies out.
+  @MainActor
+  func testACardThatFlewOutStartsItsActionOrComesBack() {
+    for frame in ["swOverlap", "swTaken"] {
+      let app = launch(["--ui-home", frame, "--ui-frozen"], dark: false)
+      let mention = element(app, "riley asks you to confirm the timeouts come from the reader")
+      XCTAssertTrue(mention.waitForExistence(timeout: 10), frame)
+      drag(app, from: 0.8, to: 0.1, y: mention.frame.midY)
+      if frame == "swOverlap" {
+        XCTAssertTrue(app.buttons["Undo Dismissed"].waitForExistence(timeout: 5), frame)
+        XCTAssertTrue(element(app, "1–2 of 4").exists, frame)
+        app.buttons["Undo Dismissed"].tap()
+      } else {
+        // Its ✕ counts down already, so the swipe starts nothing.
+        XCTAssertFalse(app.buttons["Undo Dismissed"].waitForExistence(timeout: 2), frame)
+        XCTAssertTrue(app.buttons["Undo Dismiss"].waitForExistence(timeout: 5) && app.buttons["Undo Dismiss"].isHittable, frame)
+        app.buttons["Undo Dismiss"].tap()
+      }
+      XCTAssertTrue(element(app, "1–2 of 5").waitForExistence(timeout: 5), frame)
+      XCTAssertTrue(mention.waitForExistence(timeout: 3) && mention.isHittable, frame)
+      app.terminate()
+    }
+  }
+
   /// A Question needs an answer: a swipe only gives a little and starts nothing. ("Answer to move on" is checked on frame sw4.)
   @MainActor
   func testASwipeOnAQuestionOnlyGivesALittle() {

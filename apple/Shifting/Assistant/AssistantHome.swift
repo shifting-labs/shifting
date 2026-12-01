@@ -190,10 +190,11 @@ struct HomeActions {
   // MARK: Holds
 
   /// Starts the 5 s hold on a card's or pick's action: its control counts down with Undo and the rest of the card dims; nothing
-  /// leaves the phone until it ends.
-  func hold(_ hold: HomeHold) {
+  /// leaves the phone until it ends. False when nothing started. `endsSwipe`: a card's own swipe chose it, which another swipe that has
+  /// begun since doesn't undo.
+  @discardableResult func hold(_ hold: HomeHold, endsSwipe: Bool = false) -> Bool {
     // A swipe's lift lands on whatever lies under the finger; it is never a tap there.
-    guard memory.hold(hold.key)?.phase != .holding, !memory.swipeMoved else { return }
+    guard memory.hold(hold.key)?.phase != .holding, endsSwipe || !memory.swipeMoved else { return false }
     var hold = hold
     hold.seen = listing(hold.mac)
     memory.holds.removeAll { $0.key == hold.key }
@@ -202,11 +203,12 @@ struct HomeActions {
       memory.asking = nil
     }
     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-    guard !memory.frozen else { return }
+    guard !memory.frozen else { return true }
     Task { @MainActor in
       try? await Task.sleep(for: .seconds(HomeHold.holdFor))
       release(hold.key, startedAt: hold.startedAt)
     }
+    return true
   }
 
   /// The counting control's Undo: the card is back exactly as it was, and nothing was sent.

@@ -197,6 +197,7 @@ struct FailedAnswerTests {
   /// as it arrives while Home shows, else as the hold ends. An older read, the same one, one that can't tell, or leaving the app lets
   /// it go, once, for the Mac to decide. One undone never goes.
   @Test func aNewerReadStopsACountingActionItNoLongerOffers() async throws {
+    try await onlyASwipesOwnActionStartsDuringAnotherSwipe()
     let f = try FailedFixture()
     defer { f.clean() }
     let phone = try await f.launch()
@@ -301,6 +302,37 @@ struct FailedAnswerTests {
     #expect(queues.pickLines.isEmpty && queues.failed.isEmpty && queues.cardLines.map(\.id) == [key])
     await phone.actions.dismissFailure(key: key, mac: phone.mac(f), item: Self.pick)
     #expect(phone.memory.holds.isEmpty && phone.queues.cards.contains { $0.id == key })
+  }
+}
+
+// MARK: Swipes
+
+private extension FailedAnswerTests {
+  /// While a swipe is on, only the action of a swipe that has ended starts, once; a tap on it or on anything else starts nothing. Undo
+  /// takes it back, and nothing was sent.
+  func onlyASwipesOwnActionStartsDuringAnotherSwipe() async throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    let phone = try await f.launch()
+    phone.memory.frozen = true
+    try f.show(phone, home: f.home(at: f.millis))
+    var swiped = try f.hold(phone, item: Self.pick, option: "tomorrow", findings: [], control: HomeHold.swipe)
+    var tapped = try f.hold(phone, item: Self.review, option: "dismiss", findings: [], control: "dismiss")
+    swiped.phase = .holding
+    tapped.phase = .holding
+    phone.memory.swipeMoved = true
+    #expect(!phone.actions.hold(swiped) && !phone.actions.hold(tapped) && phone.memory.holds.isEmpty)
+    #expect(phone.actions.hold(swiped, endsSwipe: true))
+    #expect(!phone.actions.hold(swiped, endsSwipe: true) && !phone.actions.hold(tapped))
+    #expect(phone.memory.holds.map(\.key) == [swiped.key])
+    phone.actions.undo(swiped.key)
+    #expect(phone.memory.holds.isEmpty && phone.shown(swiped.key))
+    // Once no swipe is on, a tap starts as before.
+    phone.memory.swipeMoved = false
+    #expect(phone.actions.hold(tapped))
+    phone.actions.undo(tapped.key)
+    #expect(await f.cloud.writes == 0)
+    #expect(phone.sync.outbox.visibleEntries.isEmpty)
   }
 }
 

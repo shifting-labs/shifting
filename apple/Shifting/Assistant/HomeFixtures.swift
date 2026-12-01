@@ -38,7 +38,7 @@
       case "ask3", "swGone", "swArea", "swPage": .review
       case "ask1", "ask4", "sw4": .question
       case "ask5", "ask6": .answered
-      case "sw1", "sw2", "sw3", "sw6", "sw7", "sw8": .swipe
+      case "sw1", "sw2", "sw3", "sw6", "sw7", "sw8", "swOverlap", "swTaken": .swipe
       case "sw5": .calm
       case "stress": .stress
       default: SampleHome.Board(rawValue: frame) ?? .busy
@@ -142,6 +142,25 @@
           case "swArea": shell.select(.work)
           case "swPage": shell.show(TaskRoute(macID: SampleData.studio, taskID: SampleData.id(1)))
           default: memory.tab = .finished
+          }
+        }
+      case "swOverlap", "swTaken":
+        // After a card's swipe ends and before it has flown out, another swipe begins; or the card's own ✕ is held already.
+        Task { @MainActor in
+          while !memory.swipeMoved {
+            try? await Task.sleep(for: .milliseconds(5))
+          }
+          while memory.swipeMoved {
+            try? await Task.sleep(for: .milliseconds(5))
+          }
+          if frame == "swOverlap" {
+            memory.swipeMoved = true
+            try? await Task.sleep(for: .seconds(1))
+            memory.swipeMoved = false
+          } else if let mention = SampleHome.card("mn1", now: now) {
+            memory.holds = [HomeHold(key: "\(studio)/\(mention.id)", mac: SampleData.studio, subject: .card(mention), option: "dismiss", control: "dismiss",
+                                     present: HomeHold.present(mention.dismiss), past: mention.dismiss.done, icon: "eye-off", hue: .grey, text: nil, findings: nil,
+                                     startedAt: .now)]
           }
         }
       case "sw3":
