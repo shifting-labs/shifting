@@ -247,21 +247,22 @@ struct HomeActions {
     }
   }
 
-  /// A lingering line goes at its time; one the user opened waits until it is folded again, and one whose answer is still on its
-  /// way through iCloud until its Mac takes it. A failed one stays until it is cleared or sent again, whatever shows and even once
-  /// its Mac drops its pick.
+  /// A lingering line goes at its time; one the user opened waits until it is folded again, and one its Mac hasn't said is done until
+  /// it does (see `confirmed`). A failed one stays until it is cleared or sent again, whatever shows and even once its Mac drops
+  /// its pick.
   func fade(_ key: String, at: Date) {
-    guard let hold = memory.hold(key), hold.phase == .lingering(at: at), !hold.open, !travelling(hold) else { return }
-    if case .failed = phase(hold) {
-      return
+    guard let hold = memory.hold(key), hold.phase == .lingering(at: at), !hold.open else { return }
+    switch phase(hold) {
+    case .sending, .queued, .failed: return
+    case .idle, .sent, nil: break
     }
     withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.3)) {
       memory.holds.removeAll { $0.key == key }
     }
   }
 
-  /// The answer reached its Mac through iCloud: its line lingers from now, as one on the link does from its tap.
-  func delivered(_ key: String) {
+  /// Its Mac said it's done, by the link or iCloud: its line lingers from now.
+  func confirmed(_ key: String) {
     guard let index = memory.holds.firstIndex(where: { $0.key == key }), case .lingering = memory.holds[index].phase else { return }
     let at = Date.now
     memory.holds[index].phase = .lingering(at: at)
@@ -272,10 +273,13 @@ struct HomeActions {
     }
   }
 
-  /// The held action's answer, while it is still on its way.
-  func travelling(_ hold: HomeHold) -> Bool {
-    guard !store.isPreview, !hold.merges else { return false }
-    return Feed.latestAnswer(in: sync.outbox.visibleEntries, mac: hold.mac, card: hold.item)?.state().canArrive ?? false
+  /// Lines confirmed while Home was out of sight, after their time had run out, linger as it shows again.
+  func confirmedMeanwhile(_ keys: Set<String>) {
+    for hold in memory.holds where keys.contains(hold.key) && !hold.open {
+      if case let .lingering(at) = hold.phase, Date.now.timeIntervalSince(at) >= HomeHold.lingerFor {
+        confirmed(hold.key)
+      }
+    }
   }
 
   /// Opens or folds a held or lingering line; a line folded after its time goes.

@@ -171,12 +171,19 @@ extension FoldedLine {
 /// What the buttons of a failed or waiting answer do. Each works from the card's or pick's newest answer, held or saved, so it does the
 /// same before and after this app closes.
 extension HomeActions {
-  /// Where a held action's answer stands, even once its Mac's newest read no longer lists its card or pick.
-  func phase(_ hold: HomeHold) -> CardPhase {
+  /// Where a held action's answer stands, whatever its Mac's newest read lists; nil when none stands for it, as it couldn't be saved,
+  /// was taken back or no longer counts. One its Mac took can still fail, so it's on its way until that Mac says it's done. A Merge
+  /// has none of its own.
+  func phase(_ hold: HomeHold) -> CardPhase? {
     guard !hold.merges else { return .idle }
     let feed = Feed(store: store, sync: sync)
     let mac = feed.mac(hold.mac)
-    return feed.cardPhase(hold.key, answer: newest(hold.item, on: mac), mac: mac, memory: memory)
+    let answer = newest(hold.item, on: mac)
+    let phase = feed.cardPhase(hold.key, answer: answer, mac: mac, memory: memory)
+    if case .sent = phase, answer?.state() == .accepted {
+      return .sending(option: hold.option)
+    }
+    return phase == .idle && !store.isPreview ? nil : phase
   }
 
   /// Whether this iPhone already answered a card or pick: its answer is being saved, is on its way, was taken, or may have run. One its

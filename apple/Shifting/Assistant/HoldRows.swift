@@ -57,11 +57,8 @@ struct FoldedRow: View {
       try? await Task.sleep(for: .seconds(slowAt.timeIntervalSinceNow))
       now = .now
     }
-    .task(id: deliveredAt) {
-      if case let .held(hold, _) = line, let deliveredAt, case let .lingering(at) = hold.phase, at < deliveredAt {
-        actions.delivered(hold.key)
-      }
-    }
+    // Each new state is said once, as it comes.
+    .onChange(of: look.headline ?? look.label) { _, words in AccessibilityNotification.Announcement(words).post() }
   }
 
   /// The one-line row: the tile, the words, and Undo, the row's one action or "just now"; open, what it was.
@@ -193,12 +190,6 @@ struct FoldedRow: View {
     return travel.sentAt.addingTimeInterval(Feed.slowICloud)
   }
 
-  /// When its Mac took an answer that went through iCloud.
-  private var deliveredAt: Date? {
-    guard let travel, travel.iCloud, !store.isPreview else { return nil }
-    return travel.deliveredAt
-  }
-
   private func isSending(_ phase: CardPhase) -> Bool {
     switch phase {
     case .sending, .sent: true
@@ -253,7 +244,7 @@ struct FoldedRow: View {
         return look
       }
       if case .sending = phase {
-        // Its Mac hasn't taken it, so it doesn't say it's done.
+        // Its Mac hasn't said it's done, so it keeps the words it counted down with.
         return Look(icon: "loader", hue: .blue, label: hold.present, sub: sub, spinning: true, dashed: false, bar: false)
       }
       return Look(icon: hold.icon, hue: hold.hue, label: hold.past, sub: sub)
@@ -268,7 +259,8 @@ struct FoldedRow: View {
   private func iCloudLook(_ hold: HomeHold, phase: CardPhase, mac: MacBadge) -> Look? {
     guard let travel, travel.iCloud else { return nil }
     switch phase {
-    case .sending:
+    // Once its Mac has it, it's past iCloud but not done yet.
+    case .sending where travel.deliveredAt == nil:
       if now.timeIntervalSince(travel.sentAt) < Feed.slowICloud {
         return Look(icon: "loader", hue: .blue, label: hold.present, sub: String(localized: "Through iCloud · usually 5–15 s"), subIcon: "cloud", spinning: true,
                     dashed: false, bar: false)

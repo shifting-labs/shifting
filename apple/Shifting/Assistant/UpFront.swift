@@ -28,16 +28,21 @@ struct HomeQueues {
   let tomorrow: Int
   /// Held actions that failed, by key: their lines stay until they are cleared or sent again.
   let failed: Set<String>
+  /// Held actions their Macs say are done, by key: their lines linger, then go.
+  let confirmed: Set<String>
   /// A pick's action just went, so the pick that took its place is still new.
   let sentPick: Bool
 
-  /// `phase`: where a held action's answer stands once its Mac's newest read no longer lists its card or pick.
-  init(home: HomeModel, memory: HomeMemory, phase: (HomeHold) -> CardPhase = { _ in .idle }) {
+  /// `phase`: where a held action's answer stands, or nil when none does, so its line goes and its card or pick shows if listed.
+  init(home: HomeModel, memory: HomeMemory, phase: (HomeHold) -> CardPhase? = { _ in .idle }) {
     // A tapped action counts down on its card; a swiped one folds into its row at once. A pick that has become a Decide card has that
     // card's id, and its line must not hide the card, nor the other way round.
-    let held = memory.holds.filter { hold in
-      (hold.phase != .holding || hold.swiped) && !(hold.isPick ? home.cards.contains { $0.id == hold.key } : home.picks.contains { $0.id == hold.key })
+    let standing = memory.holds.compactMap { hold -> (hold: HomeHold, phase: CardPhase)? in
+      guard hold.phase != .holding || hold.swiped,
+            !(hold.isPick ? home.cards.contains { $0.id == hold.key } : home.picks.contains { $0.id == hold.key }) else { return nil }
+      return (hold.phase == .holding ? .idle : phase(hold)).map { (hold: hold, phase: $0) }
     }
+    let held = standing.map(\.hold)
     let lingering = Set(held.map(\.key))
     func waits(_ phase: CardPhase) -> Bool {
       switch phase {
@@ -56,24 +61,22 @@ struct HomeQueues {
     }
     self.cards = cards
     self.picks = picks
-    // A line whose card or pick is gone still says where its action stands: failed, waiting, on its way or taken.
-    let lines = held.map { hold -> FoldedLine in
-      if !hold.merges, let listed = hold.isPick ? home.picks.first(where: { $0.id == hold.key })?.phase : home.cards.first(where: { $0.id == hold.key })?.phase {
-        return .held(hold, listed)
-      }
-      return .held(hold, phase(hold))
-    }
+    let lines = standing.map { FoldedLine.held($0.hold, $0.phase) }
     cardLines = zip(held, lines).filter { !$0.0.isPick }.map(\.1)
       + home.cards.filter { waits($0.phase) && !lingering.contains($0.id) }.map { .waiting($0) }
     pickLines = zip(held, lines).filter(\.0.isPick).map(\.1)
       + home.picks.filter { waits($0.phase) && !lingering.contains($0.id) }.map { .waitingPick($0) }
-    let failed = Set(lines.compactMap { line -> String? in
-      if case let .held(hold, .failed) = line, hold.phase != .holding {
-        return hold.key
+    var failed = Set<String>()
+    var confirmed = Set<String>()
+    for (hold, phase) in standing {
+      switch phase {
+      case .failed: failed.insert(hold.key)
+      case .sent: confirmed.insert(hold.key)
+      case .idle, .sending, .queued: break
       }
-      return nil
-    })
+    }
     self.failed = failed
+    self.confirmed = confirmed
     swiping = held.filter { $0.phase == .holding && !$0.isPick }.count
     // A pick whose action just went counts at once, before its Mac's next read does.
     let sentPicks = held.filter { $0.isPick && $0.phase != .holding && !failed.contains($0.key) }
@@ -163,8 +166,9 @@ struct UpFront: View {
         memory.bannerSince = nil
       }
     }
-    // A failed line whose answer turns out to have gone through lingers like any other.
-    .onChange(of: queues.failed) { before, after in before.subtracting(after).forEach(actions.delivered) }
+    .onChange(of: queues.confirmed) { before, after in after.subtracting(before).forEach(actions.confirmed) }
+    // Home may have been out of sight as its Mac confirmed one.
+    .onAppear { actions.confirmedMeanwhile(queues.confirmed) }
     .onChange(of: actions.countingListings()) { actions.recheck() }
     .onChange(of: isAskingPick) { _, asking in
       // The banner waits while the user asks about a pick, and starts its 10 s again when they leave it.

@@ -268,6 +268,8 @@ struct FailedAnswerTests {
     try aFinishedAnswersDateFollowsThisIPhonesZone()
     try await aMergeIsNeverAnEarlierFailure()
     try await anAnswerStillOnItsWaySaysSo()
+    try await aHeldLineIsDoneOnlyOnceItsMacSaysSo()
+    try await aHeldLineWaitsForAMacThatIsAway()
     let f = try FailedFixture()
     defer { f.clean() }
     let phone = try await f.launch()
@@ -290,7 +292,7 @@ struct FailedAnswerTests {
     phone.memory.frozen = true
     for delivered in [false, true] {
       if delivered {
-        phone.actions.delivered(key)
+        phone.actions.confirmed(key)
       }
       guard case let .lingering(at)? = phone.memory.hold(key)?.phase else {
         Issue.record("the failed line went by itself")
@@ -543,7 +545,6 @@ private extension FailedAnswerTests {
           return
         }
         #expect(hold.merges && phase == .idle && phone.queues.failed.isEmpty && phone.queues.sentPick, "day \(day) \(without ?? "listed")")
-        #expect(!phone.actions.travelling(hold))
       }
     }
     guard case let .lingering(at)? = phone.memory.hold(key)?.phase else {
@@ -610,6 +611,125 @@ private extension FailedAnswerTests {
                            (.completed, false), (.localUnsent, false), (.deliveryUnconfirmed, false), (.cloudSubmitted, false)]
     {
       #expect(state.neverRan == again, "\(state)")
+    }
+  }
+}
+
+// MARK: Held lines
+
+private extension FailedAnswerTests {
+  /// From the end of its hold until its Mac says it's done, a line says it's being sent, also once its Mac took it, and never goes by
+  /// itself. Then it's done, lingers once and goes. Refused or unknown, it goes straight to that, never by way of done. By the link
+  /// or through slow iCloud, listed or not. One that couldn't be saved, or was taken back, leaves no line, and its card shows.
+  func aHeldLineIsDoneOnlyOnceItsMacSaysSo() async throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    for item in [Self.pick, Self.review] {
+      let key = "\(f.mac.id.uuidString.lowercased())/\(item)"
+      let option = item == Self.pick ? "tomorrow" : "dismiss"
+      for (slow, outcome) in [(false, RequestReceipt.Status.completed), (true, .completed), (false, .rejected), (true, .uncertain)] {
+        let phone = try await f.launch()
+        phone.memory.frozen = true
+        // Slow: two minutes ago, and in iCloud since.
+        let sentAt = slow ? f.now.addingTimeInterval(-120) : Date.now
+        let id = try phone.sync.outbox.enqueue(.homeAction(card: item, option: option), grant: f.grant, phone: f.phone, now: sentAt)
+        if slow {
+          await phone.sync.outbox.deliver(id, via: f.cloud, grant: f.grant, now: sentAt)
+        }
+        phone.memory.holds = try [f.hold(phone, item: item, option: option, findings: [])]
+        func says(_ without: String?) throws -> CardPhase? {
+          try f.show(phone, home: f.home(at: f.millis + 1, without: without))
+          if case let .held(hold, phase)? = phone.line(key) {
+            if case let .lingering(at) = hold.phase {
+              phone.actions.fade(key, at: at)
+            }
+            return phase
+          }
+          return nil
+        }
+        for accepted in [false, true] {
+          if accepted {
+            try phone.sync.outbox.adoptLinkReceipt(f.receipt(#require(phone.entry(id)), .accepted, at: f.millis))
+          }
+          for without in [nil, item] {
+            #expect(try says(without) == .sending(option: option) && phone.memory.hold(key) != nil, "\(item) slow \(slow) accepted \(accepted)")
+            #expect(phone.queues.confirmed.isEmpty && phone.queues.failed.isEmpty)
+          }
+        }
+        try phone.sync.outbox.adoptLinkReceipt(f.receipt(#require(phone.entry(id)), outcome, at: f.millis + 1, revision: 2))
+        try f.show(phone, home: f.home(at: f.millis + 1))
+        #expect(phone.queues.confirmed == (outcome == .completed ? [key] : []) && phone.queues.failed == (outcome == .completed ? [] : [key]), "\(outcome)")
+        if outcome == .completed {
+          // Its time had run out, so it lingers again, once, as it's confirmed or as Home shows again.
+          phone.memory.holds[0].phase = .lingering(at: f.now.addingTimeInterval(-60))
+          phone.actions.confirmedMeanwhile(phone.queues.confirmed)
+          let lingers = phone.memory.hold(key)?.phase
+          #expect(lingers != .lingering(at: f.now.addingTimeInterval(-60)))
+          phone.actions.confirmedMeanwhile(phone.queues.confirmed)
+          #expect(phone.memory.hold(key)?.phase == lingers)
+          if case let .lingering(at)? = lingers {
+            phone.actions.fade(key, at: at)
+          }
+          #expect(phone.memory.hold(key) == nil && !phone.shown(key))
+        } else {
+          #expect(try says(nil) != .sending(option: option) && phone.memory.hold(key) != nil, "\(outcome)")
+        }
+        // After a restart, nothing says it's done; a failure shows while its card or pick is listed.
+        let again = try await f.launch()
+        try f.show(again, home: f.home(at: f.millis + 1))
+        #expect((again.line(key) != nil) == (outcome != .completed) && !again.shown(key), "\(outcome)")
+        try f.clearOutbox()
+        await f.cloud.reset()
+      }
+
+      // Never saved, or taken back in its conversation.
+      let phone = try await f.launch()
+      try f.show(phone, home: f.home(at: f.millis))
+      phone.memory.holds = try [f.hold(phone, item: item, option: option, findings: [])]
+      #expect(phone.line(key) == nil && phone.shown(key), "\(item)")
+    }
+  }
+
+  /// While its Mac sleeps or is offline, a line waits for it with Cancel and never fades or says it's done; Cancel brings its card back.
+  func aHeldLineWaitsForAMacThatIsAway() async throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    let phone = try await f.launch()
+    phone.memory.frozen = true
+    let key = "\(f.mac.id.uuidString.lowercased())/\(Self.pick)"
+    _ = try phone.sync.outbox.enqueue(.homeAction(card: Self.pick, option: "tomorrow"), grant: f.grant, phone: f.phone)
+    phone.memory.holds = try [f.hold(phone, item: Self.pick, option: "tomorrow", findings: [])]
+    try f.show(phone, home: f.home(at: f.millis + 1), asleep: true)
+    guard case let .held(hold, .queued)? = phone.line(key), case let .lingering(at) = hold.phase else {
+      Issue.record("no waiting line")
+      return
+    }
+    phone.actions.fade(key, at: at)
+    #expect(phone.memory.hold(key) != nil && !phone.shown(key))
+    await phone.actions.cancel(key: key, mac: phone.mac(f), item: Self.pick)
+    #expect(phone.line(key) == nil && phone.shown(key))
+
+    for state in [MacState.asleep, .offline(since: f.now)] {
+      let store = try AppStore(defaults: #require(UserDefaults(suiteName: "away-\(UUID())")), recentFile: nil, attentionFile: nil)
+      let sync = CompanionSyncService(isEnabled: false)
+      sync.enterSample(store: store, board: .busy)
+      store.previewMacStates[SampleData.studio] = state
+      let memory = HomeMemory()
+      memory.frozen = true
+      let actions = HomeActions(store: store, sync: sync, overlays: Overlays(), shell: Shell(), memory: memory)
+      let pick = try #require(Feed(store: store, sync: sync).home(memory: memory).picks.first)
+      let away = HomeHold(key: pick.id, mac: SampleData.studio, subject: .pick(pick.value), option: "tomorrow", control: "btomorrow", present: "Setting aside",
+                          past: "Tomorrow", icon: "sunrise", hue: .grey, text: nil, findings: nil, startedAt: f.now)
+      memory.holds = [away]
+      actions.release(away.key, startedAt: away.startedAt)
+      for _ in 0 ..< 100 where memory.saving[pick.id] != nil {
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      #expect(actions.phase(away) == .queued(option: "tomorrow"), "\(state)")
+      if case let .lingering(at)? = memory.hold(pick.id)?.phase {
+        actions.fade(pick.id, at: at)
+      }
+      #expect(memory.hold(pick.id) != nil, "\(state)")
     }
   }
 }
@@ -795,10 +915,10 @@ private final class FailedFixture {
   }
 
   /// The Mac's signed answer, as the link carries it.
-  func receipt(_ entry: OutboxEntry, _ status: RequestReceipt.Status, at: Int64) throws -> SignedPayload {
+  func receipt(_ entry: OutboxEntry, _ status: RequestReceipt.Status, at: Int64, revision: Int64 = 1) throws -> SignedPayload {
     try mac.sign(payload: RequestReceipt(requestID: entry.id, grantID: grant.grantID, phoneID: phone.id, macID: mac.id, accountScope: scope,
                                          wireHash: RequestReceipt.hash(of: entry.signedRequest),
-                                         requestExpiresAt: Int64((entry.request.expiresAt.timeIntervalSince1970 * 1000).rounded()), revision: 1, status: status,
+                                         requestExpiresAt: Int64((entry.request.expiresAt.timeIntervalSince1970 * 1000).rounded()), revision: revision, status: status,
                                          protectedOutcome: !status.isTerminal, message: status == .rejected ? "This card has changed" : "Done", acceptedAt: at, updatedAt: at,
                                          expiresAt: millis + 30 * 86_400_000).encoded(), purpose: .remoteReceipt)
   }
