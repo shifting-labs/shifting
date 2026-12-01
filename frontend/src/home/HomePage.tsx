@@ -13,7 +13,7 @@
  */
 import { jiraIssueLocation } from '../jira/contracts';
 import { Button } from '@shifting/ui/slate';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import AttentionList from './AttentionList';
 import HomeComposer from '../assistant/HomeComposer';
@@ -29,7 +29,7 @@ import {
   type AttentionItem,
 } from './attention';
 import UpFront from './UpFront';
-import { AskContext, askAfter, type Ask, type AskEvent } from './askInCard';
+import { AskProvider } from './askInCard';
 import type { AppNotice } from '../notices/contracts';
 import { AllMyWork } from './MyWork';
 import { publishShownWork, useMyWork } from './useMyWork';
@@ -67,24 +67,7 @@ function HomePage({
   const { profile, workspaceError, candidates, work, jiraError, attentionError, issueAttentionError } = useMyWork({ ended: allWork });
   useEffect(() => publishShownWork(allWork ? null : work), [allWork, work]);
   useEffect(() => () => publishShownWork(null), []);
-  // The card Home's composer moved into, if any.
-  const [askId, setAskId] = useState<string | null>(null);
-  const moveAsk = useCallback((event: AskEvent) => setAskId(current => askAfter(current, event)), []);
-  const leaveAsk = useCallback(() => moveAsk({ type: 'leave' }), [moveAsk]);
-  const ask = useMemo<Ask>(() => ({ id: askId, move: moveAsk, enter: id => moveAsk({ type: 'enter', id }), leave: leaveAsk,
-    viewer: profile === null ? null : { login: profile.login, avatarUrl: profile.avatarUrl } }), [askId, moveAsk, leaveAsk, profile]);
-  // Esc brings the composer back to Home, unless a layer over Home answers it first.
-  useEffect(() => {
-    if (askId === null) return;
-    const back = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('[role="dialog"][aria-modal="true"], .zoom-card') !== null) return;
-      event.preventDefault();
-      setAskId(null);
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    };
-    window.addEventListener('keydown', back);
-    return () => window.removeEventListener('keydown', back);
-  }, [askId]);
+  const viewer = useMemo(() => profile === null ? null : { login: profile.login, avatarUrl: profile.avatarUrl }, [profile]);
   const handled = useHandled();
   const today = useTodayAgenda();
   const { recap, rate } = useRecap(today.agenda);
@@ -126,15 +109,15 @@ function HomePage({
         )}
       </div>
       {jiraError && <div className="ws-error" role="alert">{jiraError}</div>}
-      <AskContext.Provider value={ask}>
+      <AskProvider enabled={assistantChat} viewer={viewer}>
       <div className="mw-home">
         {moment.node}
         <UpFront notices={notices} today={today} recap={recap} rate={rate} work={work} attention={candidates}
           onGrowth={() => openAssistant({ view: 'growth' })} />
-        {assistantChat && <HomeComposer away={askId === null ? undefined : leaveAsk} />}
+        <HomeComposer />
         {assistantChat && <TaskPills />}
       </div>
-      </AskContext.Provider>
+      </AskProvider>
 
       {attentionError && <div className="ws-error" role="alert">Unable to load PR attention: {attentionError}</div>}
       {issueAttentionError && <div className="ws-error" role="alert">{issueAttentionError}</div>}

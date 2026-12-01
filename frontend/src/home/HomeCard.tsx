@@ -12,7 +12,8 @@
  * limitations under the License.
  */
 import type { CSSProperties, ReactNode } from 'react';
-import { ArrowRight, Check, CircleCheck, CircleX, FolderPen, GitCommitHorizontal, Sparkles, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, CircleCheck, CircleX, FolderPen, GitCommitHorizontal, MessageCircleQuestion, Sparkles, type LucideIcon } from 'lucide-react';
+import { Button } from '@shifting/ui/slate';
 import Avatar from '../Avatar';
 import { useNow } from '../useNow';
 import '../css/home-cards.css';
@@ -23,9 +24,10 @@ export type CardKind = { label: string; icon: LucideIcon; tone?: 'warning' | 'ba
 /** A card's header: what it is, what it is about, which opens it, then how long it has waited or has left. */
 export function CardHead({ kind, source, tip, onOpen, children, meta }: {
   kind: CardKind;
-  source: ReactNode;
+  /** None for a conversation, which is about nothing yet. */
+  source?: ReactNode;
   /** The source in full. */
-  tip: string;
+  tip?: string;
   onOpen?: () => void;
   /** Who or what made the card, such as its agent's logo and its rule. */
   children?: ReactNode;
@@ -36,8 +38,8 @@ export function CardHead({ kind, source, tip, onOpen, children, meta }: {
     <header className="home-head">
       <span className={`home-head__tile${kind.tone === undefined ? '' : ` is-${kind.tone}`}`} aria-hidden="true"><Icon size={16} /></span>
       <span className="home-head__kind">{kind.label}</span>
-      {onOpen === undefined ? <span className="home-head__source" title={tip}>{source}</span>
-        : <button type="button" className="home-head__source pick-number" title={`${tip} · Open it here`} onClick={onOpen}>{source}</button>}
+      {source !== undefined && (onOpen === undefined ? <span className="home-head__source" title={tip}>{source}</span>
+        : <button type="button" className="home-head__source pick-number" title={`${tip} · Open it here`} onClick={onOpen}>{source}</button>)}
       {children}
       <span className="upfront__spacer" />
       {meta}
@@ -64,8 +66,24 @@ export function Numbers({ label, items }: { label: string; items: { value: strin
   );
 }
 
+/** Asks about one line of a card: the composer shows the line over the words. */
+export function AskLine({ label, onAsk }: { label: string; onAsk: () => void }) {
+  return (
+    <Button variant="ghost" size="icon-sm" type="button" className="ask-line" aria-label={label} title={label} onClick={onAsk}>
+      <MessageCircleQuestion size={16} aria-hidden="true" />
+    </Button>
+  );
+}
+
 /** What a person said, as a bubble beside their picture, under who said it and where. */
-export function Quote({ login, avatarUrl, where, text }: { login: string; avatarUrl?: string | null; where: string | null; text: string }) {
+export function Quote({ login, avatarUrl, where, text, onAsk }: {
+  login: string;
+  avatarUrl?: string | null;
+  where: string | null;
+  text: string;
+  /** Asks about these words. */
+  onAsk?: (line: string) => void;
+}) {
   return (
     <div className="home-quote">
       <Avatar login={login} avatarUrl={avatarUrl ?? null} size={24} />
@@ -75,6 +93,7 @@ export function Quote({ login, avatarUrl, where, text }: { login: string; avatar
         </span>
         <p className="home-quote__text">{text}</p>
       </div>
+      {onAsk !== undefined && <AskLine label="Ask about this comment" onAsk={() => onAsk(`${login}: ${text}`)} />}
     </div>
   );
 }
@@ -105,7 +124,12 @@ export function DeadlineRing({ since, expiresAt }: { since: string; expiresAt: s
 }
 
 /** The newest commits, then the checks that fail on them; either side alone takes the whole row. */
-export function CommitsAndChecks({ commits, checks }: { commits: readonly { sha: string; message: string }[]; checks: readonly string[] }) {
+export function CommitsAndChecks({ commits, checks, onAsk }: {
+  commits: readonly { sha: string; message: string }[];
+  checks: readonly string[];
+  /** Asks about a failed check. */
+  onAsk?: (line: string) => void;
+}) {
   if (commits.length === 0 && checks.length === 0) return null;
   return (
     <div className="home-ci">
@@ -122,7 +146,8 @@ export function CommitsAndChecks({ commits, checks }: { commits: readonly { sha:
       {checks.length > 0 && (
         <div className="home-ci__box is-failed">
           <span className="home-ci__label">Failed</span>
-          {checks.map(check => <span key={check} className="home-ci__check" title={check}><CircleX size={16} aria-hidden="true" /><span>{check}</span></span>)}
+          {checks.map(check => <span key={check} className="home-ci__check" title={check}><CircleX size={16} aria-hidden="true" /><span>{check}</span>
+            {onAsk !== undefined && <AskLine label={`Ask about ${check}`} onAsk={() => onAsk(`Failed check: ${check}`)} />}</span>)}
         </div>
       )}
     </div>

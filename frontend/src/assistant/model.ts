@@ -48,6 +48,8 @@ export type AssistantRequest = {
   conversation?: string;
   /** Async from Home: send the message without opening the Assistant; the answer waits there. */
   quiet?: boolean;
+  /** Home shows the conversation in place of its cards, so no window opens. */
+  inCard?: boolean;
 };
 
 const OPEN_EVENT = 'shifting:assistant-open';

@@ -13,13 +13,15 @@
  */
 import { useCallback, useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { followAgentReview } from '../agents/agentConversations';
+import { errorMessage } from '../errorMessage';
 import { zoomReference } from '../githubReference';
 import { requestPullChanges } from '../pulls/changesRequest';
 import { findingLines, type AgentReviewDto, type ReviewFindingDto } from '../pulls/agent-review/contracts';
 import ReviewFindingCard from '../pulls/agent-review/ReviewFindingCard';
 import { draftItemFor, mergeReviewFindings } from '../pulls/agent-review/model';
 import { useFindingActions } from '../pulls/agent-review/useFindingActions';
-import { AskPill, CardComposer, REVIEWER, useAsk } from './askInCard';
+import { AskPill, REVIEWER, useAsk } from './askInCard';
+import { useAskTarget } from './askTarget';
 
 /** Follow the review's saved finding and discussion changes while the card shows them. */
 export function useFullReview(reviewId: string | null): [AgentReviewDto | null, (review: AgentReviewDto) => void] {
@@ -45,8 +47,8 @@ function openInChanges(review: AgentReviewDto, finding: ReviewFindingDto): void 
 }
 
 /**
- * A review card's findings on Home: each is the review's own private finding card, the first open. A finding's Ask moves Home's
- * composer into it, to the reviewer; another finding's header carries it there.
+ * A review card's findings on Home: each is the review's own private finding card, the first open. A finding's Ask puts Home's
+ * composer on it, to the reviewer; another finding's header carries it there.
  */
 export function ReviewFindings({ cardKey, review, findings, onReview }: {
   cardKey: string;
@@ -70,6 +72,23 @@ export function ReviewFindings({ cardKey, review, findings, onReview }: {
     if (details instanceof HTMLDetailsElement) details.open = true;
     ask.move({ type: 'header', card: cardKey, finding: finding.id });
   };
+  // Asking about a comment goes straight to the reviewer, whose answer joins the comment's private thread.
+  const asked = ask.id?.startsWith(`${cardKey}:`) === true ? shown.find(finding => ask.id === `${cardKey}:${finding.id}`) : undefined;
+  const at = asked === undefined ? null : findingLines(asked);
+  const [refused, setRefused] = useState<{ finding: string; why: string } | null>(null);
+  useAskTarget(asked === undefined ? null : {
+    id: `${cardKey}:${asked.id}`,
+    about: review.number === null ? { label: 'this review', tip: review.repo } : { label: `#${review.number}`, tip: `${review.repo}#${review.number}` },
+    comment: { label: `${asked.label} · ${at === null ? 'whole change' : `${at.path.slice(at.path.lastIndexOf('/') + 1)}:${at.startLine}`}`, onLeave: ask.leave },
+    answerer: REVIEWER, agents: [], quick: [], busy: false, error: refused?.finding === asked.id ? refused.why : null,
+    onSend: text => {
+      setRefused(null);
+      return actions.onAsk(asked, text).then(() => true, (failure: unknown) => {
+        setRefused({ finding: asked.id, why: errorMessage(failure) });
+        return false;
+      });
+    },
+  }, 'comment');
   const mine = shown.filter(finding => { const item = draftItemFor(review.draft, finding.id); return item !== null && !item.published; }).length;
   return (
     <div className="upfront-findings">
@@ -84,19 +103,11 @@ export function ReviewFindings({ cardKey, review, findings, onReview }: {
       </div>
       {shown.map((finding, index) => {
         const id = `${cardKey}:${finding.id}`;
-        const active = ask.id === id;
-        const lines = findingLines(finding);
-        const place = lines === null ? 'whole change' : `${lines.path.slice(lines.path.lastIndexOf('/') + 1)}:${lines.startLine}`;
         return (
-          <div key={`${finding.id}:${all?.turn ?? 0}`} className={`upfront-finding${active ? ' is-asking' : ''}`} onClickCapture={event => carry(event, finding)}>
+          <div key={`${finding.id}:${all?.turn ?? 0}`} className={`upfront-finding${finding === asked ? ' is-asking' : ''}`} onClickCapture={event => carry(event, finding)}>
             <ReviewFindingCard review={review} finding={finding} viewerLogin={ask.viewer?.login ?? ''} viewerAvatarUrl={ask.viewer?.avatarUrl ?? null}
               place="home" actions={actions} busy={busy} defaultOpen={all?.open ?? index === 0}
-              ask={{
-                active,
-                pill: <AskPill id={id} placeholder="Ask the reviewer about this comment…" />,
-                composer: active ? <CardComposer id={id} answerer={REVIEWER} about={`${finding.label} · ${place}`} placeholder="Ask the reviewer about this comment…"
-                  error={null} busy={false} onSend={text => actions.onAsk(finding, text).then(() => true, () => false)} /> : null,
-              }} />
+              ask={<AskPill id={id} placeholder="Ask the reviewer about this comment…" />} />
           </div>
         );
       })}

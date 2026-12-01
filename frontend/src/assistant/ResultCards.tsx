@@ -369,7 +369,7 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
     .filter(action => action.id !== primary?.id);
   const was = severityCounts(review.findings).map(({ severity, count }) => `${count} ${severity}`).join(' ');
   return (
-    <CardRow strip={STRIPS[lane]} home={{ kind: moved ? { label: 'Review out of date', icon: RotateCw, tone: 'warning' } : REVIEWED }}
+    <CardRow strip={STRIPS[lane]} home={{ kind: moved ? { label: 'Review out of date', icon: RotateCw, tone: 'warning' } : REVIEWED, keep: true }}
       verdict={[liveFindings && recommended !== null ? SUGGESTS[recommended] : undefined, reviewVerdict(review, own || pull?.mine === true, recommended === 'merge')].filter(Boolean).join(' ')}
       source={reviewSource(notice, pull, review)} agent={notice.laneId} subject={<NoticeSubject notice={notice} />}
       state={moved ? <StatePill text="Out of date" /> : <ResultPill lane={lane} recommended={recommended} />} side={<Age at={notice.occurredAt} />}

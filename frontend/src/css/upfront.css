@@ -103,8 +103,8 @@
 }
 
 .upfront__body > :is(.upfront-note, .upfront-quiet):only-child { margin: auto; }
-/* In Decide the open card fills the frame: what it says scrolls, and its actions keep their place at the bottom. */
-.upfront__body.is-decide { overflow: hidden; padding: 24px; }
+/* In Decide the open card fills the frame: what it says scrolls, and its actions keep their place at the bottom. So does a conversation. */
+.upfront__body:is(.is-decide, .is-chat) { overflow: hidden; padding: 24px; }
 .upfront__body.is-decide > .is-sheet { min-height: 0; flex: 1 1 0; gap: 16px; }
 .upfront__body.is-decide > .is-sheet > * { flex: none; }
 /* The 3px on each side keep a focus ring in the middle from being cut off. */
@@ -120,6 +120,13 @@
 
 .upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main) > * { flex: none; }
 .upfront__body.is-decide > .is-sheet > :is(.assistant-actions, .upfront-pick__foot) { padding: 0; }
+/* Its conversation takes the middle's place. What its buttons send, post or allow stays above it, cut down to that. */
+.upfront__body.is-decide > .is-sheet > .card-thread { min-height: 0; flex: 1 1 0; }
+.upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main)[hidden] { display: none; }
+.upfront__body.is-decide > .is-sheet.is-asking > :is(.assistant-card__main, .upfront-pick__main) { max-height: 112px; flex: 0 1 auto; }
+.is-sheet.is-asking > .upfront-pick__main > :not(.home-reply, .upfront-pick__refusal),
+.is-sheet.is-asking :is(.home-ring, .home-answer:not(.is-picked)) { display: none; }
+.upfront-pick__main > .card-thread { max-height: 200px; }
 /* The newest action still waiting, with its Undo, or the one that just ran; it takes the place of where the open card stands. */
 .upfront__note { display: inline-flex; min-width: 0; max-width: 260px; flex: 0 1 auto; align-items: center; gap: 4px; color: var(--muted-foreground); font-size: 14px; white-space: nowrap; }
 .upfront__note-text { overflow: hidden; text-overflow: ellipsis; }
@@ -429,7 +436,7 @@
 .upfront-size > .is-l { width: 9px; height: 9px; }
 .upfront-size > .is-xl { width: 12px; height: 12px; }
 
-/* The Ask box: the composer moves into the card when it is clicked. */
+/* A comment's Ask box, which puts Home's composer on it. */
 
 .upfront-ask {
   display: flex;
@@ -452,8 +459,8 @@
 
 .upfront-ask > svg { flex: none; color: var(--muted-foreground); }
 .upfront-ask > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.upfront-ask:hover:not(:disabled) { border-color: var(--muted-foreground); }
-.upfront-ask:disabled { cursor: default; }
+.upfront-ask:hover { border-color: var(--muted-foreground); }
+.upfront-ask[aria-pressed="true"] { border-color: var(--foreground); }
 
 .upfront-peek {
   display: flex;
@@ -697,178 +704,6 @@
 .your-day__ask { color: var(--muted-foreground); font-size: 12px; }
 .your-day__foot .upfront-button:disabled { border-color: transparent; background: var(--muted); color: var(--foreground); opacity: 1; }
 
-/* Asking inside a card: the card's border turns to the link's, and Home's composer takes the footer's place. */
-.assistant-card.is-asking,
-.upfront-pick.is-asking { border-color: color-mix(in oklab, var(--foreground) 55%, var(--border)); }
-
-.card-composer {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  margin: 0 14px 14px;
-  border: 1px solid color-mix(in oklab, var(--foreground) 55%, var(--border));
-  border-radius: var(--radius-xl);
-  background: var(--card);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--foreground) 16%, transparent);
-}
-
-.card-composer__head { display: flex; min-width: 0; align-items: center; gap: 8px; padding: 8px 12px 0; color: var(--muted-foreground); font-size: 12px; }
-.card-composer__to { flex: none; }
-
-.card-composer__who {
-  display: inline-flex;
-  height: 22px;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  padding: 0 8px;
-  border-radius: 9999px;
-}
-
-.card-composer__who.is-assistant { background: var(--muted); color: var(--brand-text); }
-.card-composer__who.is-reviewer { background: var(--destructive-subtle); color: var(--destructive); }
-.card-composer__who.is-dev { background: var(--success-subtle); color: var(--success-text); }
-.card-composer__about { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
-
-.card-composer__leave {
-  display: inline-flex;
-  height: 24px;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--muted-foreground);
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.card-composer__leave:hover { background: var(--fill); color: var(--foreground); }
-.card-composer__leave > kbd { padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; font: inherit; font-size: 12px; line-height: 16px; }
-.card-composer__quick { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 0; }
-
-.card-composer__quick > button {
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 9999px;
-  background: transparent;
-  color: var(--foreground);
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.card-composer__quick > button:hover:not(:disabled) { background: var(--accent); }
-
-/* The shared composer inside: the card's frame is the border, so its own goes. */
-.card-composer .agt-compose.card-composer__box { max-width: none; border: 0; border-radius: 0 0 var(--radius-xl) var(--radius-xl); background: transparent; }
-.card-composer .card-composer__box .agt-compose__streamer { display: none; }
-/* The "@" list opens in the composer: the card around it would clip it floating above. */
-.card-composer .agt-mentions { position: static; max-width: none; margin: 8px 12px 0; box-shadow: none; }
-/* The keyword layer under the draft takes the same box, or a highlighted @word moves the text away from the caret. */
-.card-composer .card-composer__box :is(.agt-compose__input, .agt-compose__highlights) { padding: 10px 12px 4px; line-height: 20px; }
-.card-composer .card-composer__box .agt-compose__input { min-height: 52px; max-height: 200px; }
-.card-composer .card-composer__box .agt-compose__row { padding: 4px 8px 8px 12px; }
-/* The arrow comes as the button's content, which the shared composer pads as a text label; the design's send is a round 28px button. */
-.card-composer .card-composer__box .agt-send { width: 28px; height: 28px; padding: 0; border-radius: 50%; background: var(--foreground); color: var(--background); }
-.card-composer .card-composer__box .agt-send:disabled { background: var(--fill); color: var(--muted-foreground); opacity: 1; }
-.card-composer__hint { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.card-composer__error { margin: 0 12px 10px; color: var(--destructive); font-size: 12px; }
-
-/* A card's thread: folded to one line once the composer leaves, the whole log while it is here. */
-.card-thread { display: flex; min-width: 0; flex-direction: column; gap: 10px; }
-
-.card-thread__fold {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  min-height: 32px;
-  box-sizing: border-box;
-  align-items: center;
-  gap: 8px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--muted-foreground);
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.card-thread__fold:hover { background: var(--fill); }
-.card-thread__chevron { flex: none; color: var(--muted-foreground); }
-.card-thread__icon { flex: none; color: var(--muted-foreground); }
-.card-thread__count { flex: none; color: var(--foreground); }
-.card-thread__last { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card-thread__log { display: flex; min-width: 0; flex-direction: column; gap: 12px; padding-top: 2px; }
-
-.card-thread__message {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: 22px minmax(0, 1fr);
-  column-gap: 8px;
-  row-gap: 2px;
-}
-
-.card-thread__avatar { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
-
-.card-thread__tile {
-  display: grid;
-  width: 22px;
-  height: 22px;
-  place-items: center;
-  border-radius: var(--radius-sm);
-}
-
-.card-thread__tile.is-assistant { background: var(--muted); color: var(--brand-text); }
-.card-thread__tile.is-reviewer { background: var(--destructive-subtle); color: var(--destructive); }
-.card-thread__tile.is-dev { background: var(--success-subtle); color: var(--success-text); }
-.card-thread__who { display: flex; min-width: 0; align-items: baseline; gap: 6px; font-size: 12px; line-height: 22px; }
-.card-thread__when { color: var(--muted-foreground); font-size: 12px; }
-.card-thread__text { min-width: 0; grid-column: 2; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }
-.card-thread__text :is(p, ul, ol) { margin: 0 0 6px; }
-.card-thread__text > :last-child { margin-bottom: 0; }
-.card-thread__message.is-failed .card-thread__text { color: var(--destructive); }
-.card-thread__typing { display: flex; align-items: center; gap: 8px; padding-left: 30px; color: var(--muted-foreground); font-size: 12px; }
-.card-thread__spin { animation: upfront-spin 1.6s linear infinite; }
-
-@keyframes upfront-spin { to { transform: rotate(360deg); } }
-
-/* Where Home's composer was while it is in a card. */
-.ask-away {
-  display: flex;
-  width: 100%;
-  min-height: 44px;
-  box-sizing: border-box;
-  align-items: center;
-  gap: 8px;
-  padding: 0 14px;
-  border: 1px dashed var(--border);
-  border-radius: 9999px;
-  background: transparent;
-  color: var(--muted-foreground);
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.ask-away:hover { border-color: var(--muted-foreground); background: var(--fill); color: var(--muted-foreground); }
-.ask-away__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ask-away__hint { flex: none; white-space: nowrap; }
-
-@media (prefers-reduced-motion: reduce) {
-  .card-thread__spin { animation: none; }
-}
-
 /* A review card's findings: each the review's own private finding card. */
 .upfront-findings { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
 .upfront-findings__head { display: flex; min-width: 0; min-height: 24px; align-items: center; gap: 10px; margin-bottom: 4px; color: var(--muted-foreground); font-size: 12px; }
@@ -876,7 +711,8 @@
 .upfront-findings__all { height: 24px; padding: 0 6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); font: inherit; font-size: 12px; cursor: pointer; }
 .upfront-findings__all:hover { background: var(--fill); color: var(--foreground); }
 .upfront-finding { min-width: 0; }
-.upfront-finding .card-composer { margin: 0; }
+/* The comment Home's composer asks about. */
+.upfront-finding.is-asking { border-radius: var(--radius-lg); outline: 1px solid var(--foreground); }
 
 /* A comment on Home: a filled block while it goes out with the review, bare and greyed once left out; its tick says which. */
 .upfront-finding > .fc { border: 0; background: var(--sheet-fill); }
@@ -934,7 +770,7 @@
 
 /*
  * A sheet: a Decide card in the window's frame, which is its only box. Its header is in home-cards.css; its title, its middle and its
- * actions follow. Only the Ask box is outlined.
+ * actions follow.
  */
 :is(.assistant-card, .upfront-pick).is-sheet { overflow: visible; border: 0; background: transparent; }
 /* The title leads by its place, at the size every other card's title has; a larger one read as a different font beside them. */
@@ -956,9 +792,8 @@
 .sheet__more > .sheet__described { width: 100%; box-sizing: border-box; margin: 6px 0 4px; font-weight: 400; }
 .sheet__described > .markdown-body { max-height: 340px; overflow-y: auto; overscroll-behavior: contain; }
 
-/* A sheet's actions: the Ask box on a row of its own, then the answer first, Later and Dismiss after it as plain words, and what to open last. */
+/* A sheet's actions: the answer first, Later and Dismiss after it as plain words, and what to open last. */
 .assistant-card.is-sheet > .assistant-actions, .upfront-pick.is-sheet > .upfront-pick__foot { gap: 4px; row-gap: 12px; padding-bottom: 6px; }
-:is(.assistant-actions.is-sheet, .upfront-pick.is-sheet > .upfront-pick__foot) > .upfront-ask { height: 38px; flex: 1 0 100%; border-radius: var(--radius-lg); }
 .assistant-card.is-sheet > .assistant-actions :is(.assistant-button:not(.is-primary), .assistant-text-button),
 .upfront-pick.is-sheet > .upfront-pick__foot .upfront-button:not(.is-primary) { height: 32px; padding: 0 10px; border-color: transparent; color: var(--muted-foreground); }
 .assistant-card.is-sheet > .assistant-actions .assistant-button.is-primary, .upfront-pick.is-sheet > .upfront-pick__foot .upfront-button.is-primary { height: 32px; margin-right: 6px;

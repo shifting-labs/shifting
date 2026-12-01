@@ -16,15 +16,14 @@ import { describe, expect, it } from 'vitest';
 import { PendingReviewCards } from '../pulls/PullChanges';
 import { findingLines } from '../pulls/agent-review/contracts';
 import { reviewDraftFixture, reviewFixture } from '../pulls/agent-review/fixtures/review';
-import { AskContext, type Ask } from './askInCard';
+import { AskContext, NO_ASK } from './askInCard';
 import { ReviewFindings } from './ReviewFindings';
 
 const review = reviewFixture();
 const lined = review.findings.filter(finding => finding.path !== null && finding.state === 'OPEN');
 describe('A review card’s findings on Home', () => {
-  const ask: Ask = { id: null, move: () => {}, enter: () => {}, leave: () => {}, viewer: { login: 'riley', avatarUrl: null } };
   const render = (current = review, id: string | null = null) => renderToStaticMarkup(
-    <AskContext.Provider value={{ ...ask, id }}>
+    <AskContext.Provider value={{ ...NO_ASK, id, viewer: { login: 'riley', avatarUrl: null } }}>
       <ReviewFindings cardKey="card" review={current} findings={lined} onReview={() => {}} />
     </AskContext.Provider>);
 
@@ -42,7 +41,7 @@ describe('A review card’s findings on Home', () => {
     expect(html).not.toContain('>Ask</button>');
   });
 
-  it('uses saved outgoing text from the shared draft and puts Ask in the selected finding', () => {
+  it('uses saved outgoing text from the shared draft and marks the comment being asked about', () => {
     const finding = lined[0];
     const lines = findingLines(finding);
     if (lines === null) throw new Error('The first finding needs a code anchor');
@@ -54,9 +53,8 @@ describe('A review card’s findings on Home', () => {
     expect(html).toContain(`1 of ${lined.length} in your review`);
     expect(html).toContain('>Remove</button>');
     expect(html).toContain('Edited in another view');
-    expect(html).toContain('class="upfront-finding is-asking"');
-    expect(html).toContain('Reviewer');
-    expect(html).toContain('Leave<kbd>Esc</kbd>');
+    expect(html.match(/class="upfront-finding is-asking"/g)).toHaveLength(1);
+    expect(html.match(/class="upfront-ask" aria-pressed="true"/g)).toHaveLength(1);
   });
 });
 

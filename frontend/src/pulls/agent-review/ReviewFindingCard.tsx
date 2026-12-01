@@ -83,11 +83,8 @@ export default function ReviewFindingCard({
   busy?: boolean;
   /** Resolved and withdrawn findings start as one row unless told otherwise. */
   defaultOpen?: boolean;
-  /**
-   * Home's composer in place of the card's own Ask: its box closes the card's private thread, and the composer takes the box's place
-   * while it is in the finding.
-   */
-  ask?: { pill: ReactNode; composer: ReactNode | null; active: boolean };
+  /** What puts Home's composer on this comment, in place of the card's own Ask; it closes the private thread. */
+  ask?: ReactNode;
 }) {
   const [walkthroughOpen, setWalkthroughOpen] = useState(false);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
@@ -343,7 +340,7 @@ export default function ReviewFindingCard({
             <ReviewThread review={review} messages={messages} viewerLogin={viewerLogin} viewerAvatarUrl={viewerAvatarUrl} />
           </details> : <span className="fc__private-label" title="Only you see this. Nothing here is posted.">
             <Lock size={11} strokeWidth={1.5} aria-hidden="true" />Private thread<span className="sm-dim">only you see it</span></span>}
-          {ask.active ? ask.composer : ask.pill}
+          {ask}
         </div> : messages.length > 0 && <div className="fc__sub">
           <ReviewThread review={review} messages={messages} viewerLogin={viewerLogin} viewerAvatarUrl={viewerAvatarUrl} />
         </div>}

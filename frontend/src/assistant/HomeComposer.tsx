@@ -11,10 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, History, LoaderCircle, MessageSquare, SlidersHorizontal, SquarePen } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { ArrowUp, CornerDownRight, History, LoaderCircle, MessageSquare, Plus, SlidersHorizontal, SquarePen, X } from 'lucide-react';
 import Composer from '../Composer';
-import { AskAwayBar } from '../home/askInCard';
+import { ASSISTANT, askText, namedFirst, useAsk, withoutName } from '../home/askInCard';
+import { NEW_ASK, askDraft, focusComposer, keepDraft, returnWords, useAskDraft, useShownTarget, type AskTarget } from '../home/askTarget';
 import { usePickedDraft } from '../agents/usePickedDraft';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { settingsRoute } from '../settings/routes';
@@ -62,99 +63,207 @@ function ConversationIcon({ conversation }: { conversation: AssistantSummaryDto 
 }
 
 /**
- * The Assistant's composer on Home. Each send starts its own conversation, which opens in a window over Home; with Async on, Send starts
- * the work and the user keeps working here.
+ * Home's one composer. It asks about the card on screen until its About tag is removed; without one, each send starts a conversation,
+ * which shows in place of the cards, or runs in the background. In a conversation shown there, it goes on with it.
  */
-/** `away` is set while the composer sits in a card on Home: a dashed bar holds its place and brings it back, and its draft waits here. */
-export default function HomeComposer({ away }: { away?: () => void } = {}) {
-  const [draft, setDraft] = useState('');
-  const [async, setAsync] = useState(storedAsync);
-  const [history, setHistory] = useState(false);
+export default function HomeComposer() {
+  const { enabled, alone } = useAsk();
+  const shown = useShownTarget();
+  // A conversation is about no card, so it has nothing to leave out.
+  const target = shown !== null && (!alone || shown.about === null || !enabled) ? shown : null;
+  const [background, setBackground] = useState(storedAsync);
   const conversations = useConversations();
-  const input = useRef<HTMLTextAreaElement>(null);
-  const picks = usePickedDraft(draft, setDraft, input);
-  const suggestions = useTaskSuggestions({ draft: picks.text, onDraftChange: picks.change, onPick: picks.pick, inputRef: input, disabled: false, backport: false,
-    artifacts: false, repository: { preferred: null } });
-  const submit = () => {
-    const text = draft.trim();
-    if (text === '') return;
-    const id = crypto.randomUUID();
-    // The Assistant keeps a message it could not send in its own composer, so nothing typed here is lost.
-    openAssistant({ message: text, conversation: id, quiet: async });
-    setDraft('');
-  };
-  const toggleAsync = () => {
-    setAsync(value => {
+  // Home unmounts when left, so its composer takes the caret on every return to Home.
+  const caret = useRef(true);
+  if (!enabled && target?.comment === undefined) return null;
+  const id = target?.id ?? NEW_ASK;
+  // Each card, comment and conversation has a box of its own, so words still being typed or spoken can never end up in another's.
+  return <AskBox key={id} id={id} target={target} left={target === null ? shown : null} caret={caret} conversations={conversations}
+    background={background} onBackground={() => setBackground(value => {
       try { window.localStorage.setItem(ASYNC_KEY, String(!value)); }
       catch { /* The switch still works for this visit. */ }
       return !value;
-    });
+    })} />;
+}
+
+function AskBox({ id, target, left, caret, conversations, background, onBackground }: {
+  id: string;
+  /** What it asks about; null for a conversation not started yet. */
+  target: AskTarget | null;
+  /** The card on screen that a new conversation leaves out. */
+  left: AskTarget | null;
+  /** Whether the box before this one had the caret, with nothing typed. */
+  caret: RefObject<boolean>;
+  conversations: AssistantSummaryDto[];
+  background: boolean;
+  onBackground: () => void;
+}) {
+  const ask = useAsk();
+  const { enabled, setAlone, write } = ask;
+  const draft = useAskDraft(id);
+  const [open, setOpen] = useState<'options' | 'history' | null>(null);
+  const [dictating, setDictating] = useState(false);
+  // Home puts the caret here by itself, so only a click offers the quick questions.
+  const [clicked, setClicked] = useState(false);
+  const input = useRef<HTMLTextAreaElement>(null);
+  // With words in the box, the caret stays behind: what is typed next belongs with them, not with another card.
+  useLayoutEffect(() => {
+    const box = input.current;
+    if (caret.current) box?.focus();
+    return () => { caret.current = document.activeElement === box && askDraft(id).text === ''; };
+  }, [caret, id]);
+  const holds = draft.text.trim() !== '' || draft.line !== '' || dictating;
+  useEffect(() => {
+    if (!holds) return;
+    write(id);
+    return () => write(null);
+  }, [holds, id, write]);
+  // A card that arrives must not take the place of a new conversation's words.
+  const starting = target === null && holds;
+  useLayoutEffect(() => { if (starting) setAlone(true); }, [starting, setAlone]);
+
+  const about = target?.about ?? null;
+  const picks = usePickedDraft(draft.text, text => keepDraft(id, { text }), input);
+  const agents = target?.agents ?? [];
+  const suggestions = useTaskSuggestions({ draft: picks.text, onDraftChange: picks.change, inputRef: input, disabled: target?.busy === true, backport: false, artifacts: false,
+    ...about === null ? { onPick: picks.pick, repository: { preferred: null } }
+      : { agents: agents.map(agent => ({ name: agent.mention, detail: agent.detail, icon: agent.who.icon })) } });
+
+  // An agent named first answers in place of the one picked.
+  const named = namedFirst(draft.text);
+  const picked = agents.find(agent => agent.mention === (named ?? draft.to)) ?? null;
+  const first = target?.answerer ?? ASSISTANT;
+  const who = picked?.who ?? first;
+  const people = [{ mention: null, who: first, detail: `Ask the ${first.name}` }, ...agents];
+  const send = (text: string) => {
+    const words = text.trim();
+    if (words === '' || target?.busy === true) return;
+    setClicked(false);
+    if (target === null) {
+      const conversation = crypto.randomUUID();
+      keepDraft(id, { text: '' });
+      openAssistant({ message: words, conversation, quiet: background, inCard: !background });
+      if (!background) ask.chat();
+      return;
+    }
+    // The card, the words and who they go to are settled here: nothing that changes meanwhile sends them elsewhere.
+    const { line } = draft;
+    keepDraft(id, { text: '', line: '' });
+    if (about !== null) ask.enter(id);
+    void target.onSend(askText(words, picked?.mention ?? null, line)).then(sent => { if (!sent) returnWords(id, words, line); });
   };
   const fresh = () => {
-    setHistory(false);
-    setDraft('');
-    input.current?.focus();
+    setOpen(null);
+    if (ask.chatting) ask.leave();
+    setAlone(true);
+    focusComposer();
   };
-  const show = (id: string) => {
-    setHistory(false);
-    openAssistant({ conversation: id });
+  const show = (conversation: string) => {
+    setOpen(null);
+    openAssistant({ conversation, inCard: true });
+    ask.chat();
+    focusComposer();
   };
+  const settings = (section: 'rules' | 'features') => { window.location.hash = settingsRoute(section); };
+  const placeholder = target === null ? background ? 'Describe work to run in the background…' : SUGGESTION
+    : about === null ? 'Continue this conversation'
+      : `Ask the ${who === ASSISTANT ? who.name : who.name.toLowerCase()} about ${target.comment === undefined ? about.label : 'this comment'}`;
   const today = localDay(Date.now());
   const groups = [
     { label: 'Today', items: conversations.filter(each => localDay(each.updatedAt) === today) },
     { label: 'Earlier', items: conversations.filter(each => localDay(each.updatedAt) !== today) },
   ].filter(group => group.items.length > 0);
+  // They are for the card's own answerer: with another agent picked they would go to it, and could even start a review.
+  const quick = clicked && picked === null && draft.text === '' && draft.line === '' ? target?.quick ?? [] : [];
+  const stop = draft.text.trim() === '' ? target?.onStop : undefined;
   return (
-    <div className="assistant-home"
+    <div className="assistant-home" data-ask={id}
       onKeyDown={event => {
         if (event.defaultPrevented) return;
-        if (event.key === 'Escape' && history) {
+        if (event.key === 'Escape' && open !== null) {
           event.preventDefault();
-          setHistory(false);
+          setOpen(null);
         }
-        else if (newShortcut(event)) {
+        else if (enabled && newShortcut(event)) {
           event.preventDefault();
           fresh();
         }
       }}>
-      {away !== undefined && <AskAwayBar onBack={away} />}
-      <div className="assistant-home__box" hidden={away !== undefined}
+      <div className="assistant-home__box"
+        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setClicked(false); }}
         onMouseDown={event => {
+          if (!(event.target instanceof Element) || event.target.closest('button, a, input, [role="dialog"]') !== null) return;
+          setClicked(true);
           // Anywhere in the box but its own controls puts the caret in the draft.
-          if (!(event.target instanceof Element) || event.target.closest('button, a, textarea, input, [role="dialog"]') !== null) return;
+          if (event.target.closest('textarea') !== null) return;
           event.preventDefault();
           input.current?.focus();
         }}>
-        {/* Home unmounts when left, so this takes focus on every return to Home. */}
-        <Composer {...suggestions.inputProps} inputRef={input} aria-label="Message the Assistant" placeholder={async ? 'Describe work to run in the background…' : SUGGESTION}
-          value={picks.text} inlineHighlights={picks.highlights} maxLength={16 * 1024} rows={3} autoFocus onSubmit={submit} submitEnabled={draft.trim() !== ''}
-          header={suggestions.list}
+        <Composer {...suggestions.inputProps} inputRef={input} aria-label={target === null ? 'Message the Assistant' : placeholder} placeholder={placeholder}
+          value={picks.text} inlineHighlights={picks.highlights} maxLength={16 * 1024} rows={2} busy={target?.busy} onDictating={setDictating}
+          onSubmit={() => send(draft.text)} submitEnabled={draft.text.trim() !== '' && target?.busy !== true} showSubmit={stop === undefined}
+          header={<>
+            {target?.comment !== undefined && <AskedLine text={target.comment.label} label="Ask about the whole card" onRemove={() => { target.comment?.onLeave(); focusComposer(); }} />}
+            {draft.line !== '' && <AskedLine text={draft.line} label="Ask about the whole card" onRemove={() => { keepDraft(id, { line: '' }); focusComposer(); }} />}
+            {suggestions.list}
+            {target?.header}
+          </>}
+          notice={<>
+            {quick.length > 0 && <div className="home-ask__quick">
+              {quick.map(question => <button key={question} type="button" onMouseDown={event => event.preventDefault()} onClick={() => send(question)}>{question}</button>)}
+            </div>}
+            {target !== null && target.error !== null && <p className="assistant-error" role="alert">{target.error}</p>}
+          </>}
           onKeyDown={event => {
             if (picks.keyDown(event)) return;
             suggestions.inputProps.onKeyDown?.(event);
-            if (event.defaultPrevented || async || !takesSuggestion(event, draft)) return;
+            if (event.defaultPrevented || target !== null || background || !takesSuggestion(event, draft.text)) return;
             event.preventDefault();
-            setDraft(SUGGESTION);
+            keepDraft(id, { text: SUGGESTION });
           }}
-          submitLabel="Send to the Assistant" submitTitle="Send (Enter)" submitContent={<ArrowUp size={16} aria-hidden="true" />}>
-          <button type="button" role="switch" aria-checked={async} className="assistant-async" onClick={toggleAsync}
-            title="Async: Send starts the work in the background. Follow it in Running; questions arrive in Decision, finished work in Results.">
-            <span className="assistant-async__track" aria-hidden="true"><span /></span>Async
-          </button>
-          {/* Shown while the draft is typed into (assistant.css). */}
-          {draft.trim() !== '' && <span className="assistant-home__hint">⏎ Send · ⇧⏎ New line</span>}
+          submitLabel={`Send to the ${who.name}`} submitTitle="Send (Enter) · Shift+Enter for a new line" submitContent={<ArrowUp size={16} aria-hidden="true" />}
+          trailingActions={stop !== undefined && <button type="button" className="agt-send is-stop" aria-label="Stop this reply" title="Stop this reply" onClick={stop}>
+            <span className="agt-stop-square" aria-hidden="true" />
+          </button>}>
+          {enabled && <IconButton label="Options" title="Options" tone={open === 'options' ? 'selected' : undefined} pressed={open === 'options'}
+            onClick={() => setOpen(now => now === 'options' ? null : 'options')}><SlidersHorizontal size={16} aria-hidden="true" /></IconButton>}
+          <div className="home-ask__people" role="group" aria-label="Who to ask">
+            {people.map(({ mention, who: person, detail }) => (
+              <button key={person.name} type="button" className={`home-ask__person is-${person.tone}${person === who ? ' is-on' : ''}`} aria-pressed={person === who} title={detail}
+                onClick={() => { keepDraft(id, { to: mention, text: named === null ? draft.text : withoutName(draft.text) }); focusComposer(); }}>
+                <person.icon size={16} aria-hidden="true" />{person.name}
+              </button>
+            ))}
+          </div>
           <span className="assistant-spacer" />
-          <IconButton label="Rules" title="Rules" onClick={() => { window.location.hash = settingsRoute('rules'); }}><SlidersHorizontal size={15} aria-hidden="true" /></IconButton>
-          <IconButton label="New conversation" title="New conversation (⌘N)" onClick={fresh}><SquarePen size={15} aria-hidden="true" /></IconButton>
-          <IconButton label="Conversations" title="Continue a conversation" tone={history ? 'selected' : undefined} pressed={history} onClick={() => setHistory(shown => !shown)}>
-            <History size={15} aria-hidden="true" />
-          </IconButton>
+          {about !== null && (enabled
+            ? <button type="button" className="home-ask__about" title={`About ${about.tip}. Remove this to start a new conversation`} onClick={() => { setAlone(true); focusComposer(); }}>
+              <span>About {about.label}</span><X size={14} aria-hidden="true" />
+            </button>
+            : <span className="home-ask__about" title={about.tip}><span>About {about.label}</span></span>)}
+          {left !== null && left.about !== null && (
+            <button type="button" className="home-ask__about is-off" title={`Ask about ${left.about.tip}`} onClick={() => { setAlone(false); focusComposer(); }}>
+              <Plus size={14} aria-hidden="true" /><span>About {left.about.label}</span>
+            </button>
+          )}
+          {enabled && <IconButton label="Conversations" title="Past conversations" tone={open === 'history' ? 'selected' : undefined} pressed={open === 'history'}
+            onClick={() => setOpen(now => now === 'history' ? null : 'history')}><History size={16} aria-hidden="true" /></IconButton>}
         </Composer>
-        {history && <>
-          <button type="button" className="assistant-home__away" tabIndex={-1} aria-label="Close" onClick={() => setHistory(false)} />
-          <div className="assistant-home__history" role="dialog" aria-label="Conversations">
+        {open !== null && <button type="button" className="assistant-home__away" tabIndex={-1} aria-label="Close" onClick={() => setOpen(null)} />}
+        {open === 'options' && (
+          <div ref={reveal} className="assistant-home__history home-ask__options" role="dialog" aria-label="Options">
+            <button type="button" role="switch" aria-checked={background} className="assistant-home__item assistant-async" onClick={onBackground}
+              title="For a new conversation: Send starts the work and you stay here. Questions arrive in Decide, finished work in Finished.">
+              <span className="assistant-home__item-title">Run in the background</span><span className="assistant-async__track" aria-hidden="true"><span /></span>
+            </button>
+            <button type="button" className="assistant-home__item" onClick={() => settings('rules')}><span className="assistant-home__item-title">Rules</span></button>
+            <button type="button" className="assistant-home__item" onClick={() => settings('features')}><span className="assistant-home__item-title">Assistant settings</span></button>
+          </div>
+        )}
+        {open === 'history' && (
+          <div ref={reveal} className="assistant-home__history" role="dialog" aria-label="Conversations">
             <button type="button" className="assistant-home__item" onClick={fresh}>
-              <SquarePen size={13} className="assistant-home__answered" aria-hidden="true" />
+              <SquarePen size={14} className="assistant-home__answered" aria-hidden="true" />
               <span className="assistant-home__item-title">New conversation</span><span className="assistant-home__when">⌘N</span>
             </button>
             {groups.map(group => (
@@ -170,8 +279,21 @@ export default function HomeComposer({ away }: { away?: () => void } = {}) {
               </div>
             ))}
           </div>
-        </>}
+        )}
       </div>
+    </div>
+  );
+}
+
+/** A menu opened low in a short window scrolls into view. */
+const reveal = (menu: HTMLElement | null) => menu?.scrollIntoView({ block: 'nearest' });
+
+/** What the words are about within the card, over the draft: a line of it, or one of its comments. */
+function AskedLine({ text, label, onRemove }: { text: string; label: string; onRemove: () => void }) {
+  return (
+    <div className="home-ask__line">
+      <CornerDownRight size={16} aria-hidden="true" /><span title={text}>{text}</span>
+      <IconButton label={label} title={label} onClick={onRemove}><X size={14} aria-hidden="true" /></IconButton>
     </div>
   );
 }

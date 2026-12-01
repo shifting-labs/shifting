@@ -14,6 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlarmClock, ArrowUp, ArrowUpRight, Ban, CalendarCheck, CheckCheck, CircleCheck, CircleDot, Clock, Flag, GitBranch, GitCompareArrows, GitMerge, GitPullRequest,
   GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, History, ArrowLeft, LoaderCircle, Maximize2, Minimize2, PanelRightClose, Sparkles,
@@ -29,6 +30,8 @@ import PickedText from '../agents/PickedText';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { IconButton, SourceIcon } from '../cards/Card';
 import { MyWorkBoard } from '../home/MyWork';
+import { ASSISTANT } from '../home/askInCard';
+import { NEW_ASK, conversationAsk, returnWords, shownTarget, useAskTarget, useConversationPlace } from '../home/askTarget';
 import { showDecide } from '../home/UpFront';
 import { DayRecap, WeekRecap } from '../home/Recaps';
 import TodayList, { PickCard, keptIn, openTarget } from '../home/TodayList';
@@ -139,11 +142,14 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   const [lane, setLane] = useState<WorkLane | null>(null);
   const [medal, setMedal] = useState<MedalKind | null>(null);
   const [card, setCard] = useState<string | null>(null);
-  const [outgoing, setOutgoing] = useState<string | null>(null);
+  const [outgoing, setOutgoing] = useState<{ text: string; inCard: boolean } | null>(null);
   // On Home the conversation shows in a window over the page, apart from the dock, which keeps its views.
   const [zoomed, setZoomed] = useState(false);
   const [full, setFull] = useState(false);
-  const { view: chat, conversations, error, sending, busy, send, stop, retry, refresh } = useAssistant(open || zoomed, conversation);
+  // Home can also show it in place of its cards, without the window; this still draws it, so its replies keep all they can do.
+  const place = useConversationPlace();
+  const carded = docked && place !== null && !zoomed;
+  const { view: chat, conversations, error, sending, busy, send, stop, retry, refresh } = useAssistant(open || zoomed || carded, conversation);
   const [draft, setDraft] = useState('');
   const [hiddenScreen, setHiddenScreen] = useState<string | null>(null);
   const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
@@ -220,17 +226,17 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     if (!docked) setView(request.view ?? 'conversation');
     else {
       // The dock shows only its tabs: a tab asked for is the user's pick, and decisions wait in Up front's Decide. A
-      // message, a conversation or the history opens the conversation window, unless sent with Async.
+      // message, a conversation or the history opens the conversation window, unless Home shows it as a card or sent it to the background.
       if (request.view !== undefined && isPanelTab(request.view)) {
         pickPanelTab(request.view);
         setView(request.view);
       }
-      if ((request.message !== undefined || request.conversation !== undefined || request.history === true) && request.quiet !== true) setZoomed(true);
+      if ((request.message !== undefined || request.conversation !== undefined || request.history === true) && request.quiet !== true && request.inCard !== true) setZoomed(true);
     }
     setLane(request.lane ?? null);
     setMedal(request.medal ?? null);
     setCard(request.card ?? null);
-    if (request.message !== undefined && request.message.trim() !== '') setOutgoing(request.message.trim());
+    if (request.message !== undefined && request.message.trim() !== '') setOutgoing({ text: request.message.trim(), inCard: request.inCard === true });
     onRequestDone?.();
   }, [request, onRequestDone, docked]);
 
@@ -282,11 +288,14 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   useEffect(() => { if (marked > 0) void reloadHandled().catch(() => {}); }, [marked]);
 
   // Sent at once, even while a reply is written, with the cards and page on screen now; the backend answers it in turn.
-  const submitText = (text: string) => {
+  const submitText = (text: string, inCard = false) => {
     if (!chatEnabled || text === '') return;
     void send(text, visible.current, screen).then(sent => {
       if (!sent) {
-        setDraft(current => current.trim() === '' ? text : current);
+        // Home's composer is the one in sight then. It has the words back where the user is, in the conversation or as a new one's, unless
+        // something new was typed there.
+        const back = inCard && returnWords(shownTarget()?.id === conversationAsk(conversation) ? conversationAsk(conversation) : NEW_ASK, text);
+        if (!back) setDraft(current => current.trim() === '' ? text : current);
         return;
       }
       setHistory(false);
@@ -307,11 +316,11 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     input.current?.focus();
   }, [zoomed]);
 
-  // The window reads its conversation from the end, where the reply is written.
+  // The window and the card read their conversation from the end, where the reply is written.
   useLayoutEffect(() => {
     const node = zoomScroller.current;
-    if (node !== null && zoomed) node.scrollTop = node.scrollHeight;
-  }, [zoomed, conversation, items.length, running]);
+    if (node !== null) node.scrollTop = node.scrollHeight;
+  }, [zoomed, carded, conversation, items.length, running]);
 
   // Home makes room for the dock while it shows (home.css).
   useEffect(() => {
@@ -328,7 +337,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   useEffect(() => {
     if (outgoing === null) return;
     setOutgoing(null);
-    submitRef.current(outgoing);
+    submitRef.current(outgoing.text, outgoing.inCard);
   }, [outgoing]);
 
   const choose = (id: string) => {
@@ -500,6 +509,15 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     : !talkOpen ? landing && resume !== undefined && <Conversations conversations={[resume]} current={conversation} onChoose={choose} />
     : <div className="assistant-talk" onClickCapture={openLink} onAuxClickCapture={openLink}>{entries}</div>;
 
+  const waits = <>
+    {waitingIds.size > 0 && <div className="assistant-waiting-line"><Clock size={12} aria-hidden="true" />{waitingIds.size} waiting · answers after the current reply</div>}
+    {(chat?.assessing ?? 0) > 0 && <div className="assistant-waiting-line">Reviewing {chat?.assessing} {chat?.assessing === 1 ? 'result' : 'results'} in the background · you can keep chatting</div>}
+  </>;
+  // Shown as a card, the conversation goes on from Home's composer.
+  useAskTarget(carded && chatEnabled ? {
+    id: conversationAsk(conversation), about: null, answerer: ASSISTANT, agents: [], quick: [], busy: sending, error: error ?? failure, header: waits,
+    onStop: running ? stop : undefined, onSend: text => send(text, visible.current, screen),
+  } : null);
   const composer = chatEnabled ? (
     <Composer {...suggestions.inputProps} inputRef={input} aria-label={docked ? 'Reply to the Assistant' : 'Message the Assistant'} placeholder={docked ? 'Reply…' : SUGGESTION}
       value={picks.text} inlineHighlights={picks.highlights} maxLength={16 * 1024} busy={sending} onSubmit={() => submitText(draft.trim())}
@@ -521,8 +539,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
       }}
       header={<>
         {suggestions.list}
-        {waitingIds.size > 0 && <div className="assistant-waiting-line"><Clock size={12} aria-hidden="true" />{waitingIds.size} waiting · answers after the current reply</div>}
-        {(chat?.assessing ?? 0) > 0 && <div className="assistant-waiting-line">Reviewing {chat?.assessing} {chat?.assessing === 1 ? 'result' : 'results'} in the background · you can keep chatting</div>}
+        {waits}
       </>}
       notice={(error ?? failure) !== null && <p className="assistant-error" role="alert">{error ?? failure}</p>}
       submitEnabled={draft.trim() !== '' && !sending} showSubmit={!running || draft.trim() !== ''}
@@ -561,23 +578,33 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     </div>
   );
 
+  const turnsTalk = talkOpen ? <div className="assistant-talk" onClickCapture={openLink} onAuxClickCapture={openLink}>
+    {turns.map((turn, index) => !turn.assistant ? <Fragment key={index}>{turn.nodes}</Fragment> : (
+      <div key={index} className="assistant-zoom__turn">
+        <span className="assistant-zoom__mark is-turn" aria-hidden="true"><Sparkles size={14} /></span>
+        <div className="assistant-zoom__said">{turn.nodes}</div>
+      </div>
+    ))}
+  </div> : null;
+  const inPlace = carded && place !== null && createPortal(<>
+    <div ref={zoomScroller} className="home-chat" role="log" aria-label="Conversation" tabIndex={0}>
+      {turnsTalk ?? (sending && <span className="assistant-typing" role="status" aria-label="Sending"><span /><span /><span /></span>)}
+    </div>
+    <div className="home-chat__foot">
+      <Button variant="ghost" size="sm" type="button" title="Open it in a window" onClick={() => setZoomed(true)}>Open<ArrowUpRight size={14} aria-hidden="true" /></Button>
+    </div>
+  </>, place);
+
   // The conversation window over Home, which stays while the dock is closed.
   const title = conversations.find(each => each.id === conversation)?.title ?? items.find(item => item.kind === 'USER')?.text ?? 'New conversation';
   const zoom = docked && zoomed && (
     <ConversationWindow title={title} running={busy} full={full} history={history} scroller={zoomScroller} onFull={() => setFull(value => !value)}
       onHistory={() => setHistory(shown => !shown)} onNew={startNew} onClose={closeZoom}
       conversations={<Conversations conversations={conversations} current={conversation} onChoose={choose} />}
-      talk={talkOpen ? <div className="assistant-talk" onClickCapture={openLink} onAuxClickCapture={openLink}>
-        {turns.map((turn, index) => !turn.assistant ? <Fragment key={index}>{turn.nodes}</Fragment> : (
-          <div key={index} className="assistant-zoom__turn">
-            <span className="assistant-zoom__mark is-turn" aria-hidden="true"><Sparkles size={14} /></span>
-            <div className="assistant-zoom__said">{turn.nodes}</div>
-          </div>
-        ))}
-      </div> : null}
+      talk={turnsTalk}
       composer={composer} />
   );
-  if (!open) return zoom || null;
+  if (!open) return <>{inPlace}{zoom}</>;
 
   return <>
     <div className={`assistant-panel${docked ? ' is-docked' : ''}${raised ? ' is-raised' : ''}`} hidden={covered} inert={covered || beneath}>
@@ -607,6 +634,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
           onClearNotice={clearNotice} onDockClose={docked ? onClose : undefined} docked={docked} />
       </section>
     </div>
+    {inPlace}
     {zoom}
   </>;
 }

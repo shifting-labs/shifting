@@ -270,7 +270,7 @@ describe('the finding card', () => {
 
   it('draws a finding on Home as one row until opened: whether it is in the review as a tick, its code and comment, Home’s Ask box, and posting it', () => {
     const home = (open: boolean) => renderToStaticMarkup(<ReviewFindingCard review={reviewFixture({ findings: [finding] })} finding={finding} place="home" defaultOpen={open}
-      viewerLogin="reviewer" viewerAvatarUrl={null} actions={actions} ask={{ active: false, pill: <button type="button">Ask pill</button>, composer: null }} />);
+      viewerLogin="reviewer" viewerAvatarUrl={null} actions={actions} ask={<button type="button">Ask pill</button>} />);
     expect(home(false)).not.toContain('<details open');
     expect(home(false)).toContain('<span class="fc__line1 is-folded">Guard the empty value.</span>');
     const html = home(true);

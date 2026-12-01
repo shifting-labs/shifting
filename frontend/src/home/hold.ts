@@ -154,7 +154,7 @@ export type HoldScope = {
   /** An FYI card uses Mark read instead of Dismiss. */
   fyi?: boolean;
   holdButton?: ReactNode;
-  /** Asking about the card: its Ask pill, its thread, and the composer while it holds it. */
+  /** Its conversation with Home's composer. */
   ask?: CardAsk;
   /** Why the card's last action failed, which brought the card back. */
   failed?: string;

@@ -15,7 +15,7 @@ import { Button } from '@shifting/ui/slate';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   AlarmClock, ArrowUpRight, AtSign, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleHelp, CircleMinus, CircleX, Clock, CornerDownRight, Ellipsis, Eye, EyeOff,
-  FileDiff, GitMerge, GitPullRequest, Hourglass, Info, MessageSquareReply, Scale, Send, Sparkles, Sun, Undo2, Wrench,
+  FileDiff, GitMerge, GitPullRequest, Hourglass, Info, MessageSquareReply, MessagesSquare, Scale, Send, Sparkles, Sun, Undo2, Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
@@ -38,7 +38,8 @@ import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
 import type { WorkItem, WorkLane } from './work';
 import type { AttentionItem } from './attention';
-import { ASSISTANT, AskPill, CardComposer, CardThread, pickQuestions, useAsk, useCardThread } from './askInCard';
+import { AskBack, useAsk, useCardAsk } from './askInCard';
+import { NEW_ASK, showConversationIn } from './askTarget';
 import { cardAgents } from './cardAgents';
 import { AiSummary, CardHead, CommitsAndChecks, Quote, type CardKind } from './HomeCard';
 import { BACK_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, useKept, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding } from './hold';
@@ -321,14 +322,16 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
 }) {
   const { cards, tasks, ready } = useDecisionCards(notices);
   const { holds, hold: holdAction, undo, heldOf, ran } = useHolds();
-  const ask = useAsk();
-  // Resolving the card the composer is in sends the composer back to Home; a card already waiting out its hold takes no second action.
+  const { id: askId, writing, chatting, move: moveAsk, leave: leaveAsk } = useAsk();
+  // Resolving the card being asked about ends the asking; a card already waiting out its hold takes no second action.
   const hold = useCallback<typeof holdAction>((key, words, subject, run) => {
     if (heldOf(key) !== null) return;
-    ask.move({ type: 'resolve', key });
+    moveAsk({ type: 'resolve', key });
     holdAction(key, words, subject, run);
-  }, [ask, holdAction, heldOf]);
-  const asking = ask.id?.startsWith('pick:') === true;
+  }, [moveAsk, holdAction, heldOf]);
+  // What the user asks about, or holds words for, stays on screen.
+  const engaged = askId ?? (writing === NEW_ASK ? null : writing);
+  const asking = chatting || engaged?.startsWith('pick:') === true;
   const [state, setState] = useState<WindowState>(INITIAL_WINDOW);
   const [sheet, setSheet] = useState(false);
   const [lane, setLane] = useState<WorkLane | null>(null);
@@ -337,7 +340,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const waiting = today.agenda?.waiting ?? NO_WAITING;
   const heldNotices = new Set(today.agenda?.heldNotices);
   // Build the queue before hiding held notices, so an agenda card for the same PR does not take the notice's place.
-  const natural = upFrontQueue(cards, waiting, target => pullTask(tasks, target) !== undefined, ask.id)
+  const natural = upFrontQueue(cards, waiting, target => pullTask(tasks, target) !== undefined, engaged)
     .filter(card => !ran(card.key) && heldOf(card.key) === null && (isAgendaCard(card) || !heldNotices.has(card.key)));
   const count = natural.filter(card => !isFyi(card)).length;
   const fyi = natural.filter(isFyi).length;
@@ -356,12 +359,14 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     // Past the last card the queue's own first card leads again.
     onScreen.current = next.length === 0 ? natural[0]?.key ?? null : second.key;
     setPassed(next);
+    leaveAsk();
   };
   const stepBack = () => {
     const back = passedBefore(queue, passed);
     if (back === null) return;
     onScreen.current = back.head;
     setPassed(back.passed);
+    leaveAsk();
   };
   // Where the card on screen stands among the decisions; an FYI card says how many are left to read instead.
   const before = ordered === natural ? 0 : passed.filter(key => natural.some(card => card.key === key && !isFyi(card))).length;
@@ -434,7 +439,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const head = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const send = (event: KeyboardEvent) => {
-      if (!event.metaKey || event.key !== 'Enter' || event.defaultPrevented || tab !== 'decide') return;
+      if (!event.metaKey || event.key !== 'Enter' || event.defaultPrevented || tab !== 'decide' || chatting) return;
       if (event.target instanceof HTMLElement && event.target.closest('textarea, input, [contenteditable="true"]') !== null) return;
       const primary = head.current?.querySelector<HTMLButtonElement>('.assistant-button.is-primary:not(:disabled)')
         ?? head.current?.querySelector<HTMLButtonElement>('.assistant-choice.is-picked:not(:disabled)');
@@ -444,7 +449,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     };
     window.addEventListener('keydown', send);
     return () => window.removeEventListener('keydown', send);
-  }, [tab]);
+  }, [tab, chatting]);
 
   const agenda = today.agenda;
   // A pick the queue holds is answered there; it shows once.
@@ -456,13 +461,19 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   // Finished counts the decisions, as its tooltip says; today's handled picks show there without counting.
   const finishedCount = finished.length;
   const date = agenda === null ? dayText(new Date().toISOString().slice(0, 10)) : dayText(agenda.day);
-  const pick = (next: UpFrontTab) => setState(current => ({ ...current, tab: next, back: null, settling: false }));
+  const pick = (next: UpFrontTab) => {
+    setState(current => ({ ...current, tab: next, back: null, settling: false }));
+    leaveAsk();
+  };
   useEffect(() => {
-    const decide = () => setState(current => ({ ...current, tab: 'decide', back: null, settling: false }));
+    const decide = () => {
+      setState(current => ({ ...current, tab: 'decide', back: null, settling: false }));
+      leaveAsk();
+    };
     if (asked !== null) decide();
     window.addEventListener(DECIDE_EVENT, decide);
     return () => window.removeEventListener(DECIDE_EVENT, decide);
-  }, []);
+  }, [leaveAsk]);
 
   const tabs: { id: UpFrontTab; label: string; count: string | null; tip: string }[] = [
     { id: 'decide', label: 'Decide', count: count > 0 ? String(count) : null, tip: 'What waits on you: people first, then agents, then your own pull requests' },
@@ -481,10 +492,10 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const failure = decisionHolds.findLast(each => each.phase === 'failed');
   const failureId = failure === undefined ? null : `${failure.key}:${failure.at}`;
   const failureSeen = useRef<string | null>(null);
-  if (failure !== undefined && failureSeen.current !== failureId && ask.id === null) asked = failure.key;
+  if (failure !== undefined && failureSeen.current !== failureId && engaged === null && !chatting) asked = failure.key;
   useEffect(() => { failureSeen.current = failureId; }, [failureId]);
   const [, second] = queue;
-  const next = tab === 'decide' && second !== undefined && (isAgendaCard(second) || 'notice' in second) ? second : undefined;
+  const next = !chatting && tab === 'decide' && second !== undefined && (isAgendaCard(second) || 'notice' in second) ? second : undefined;
 
   return (
     <section className="upfront" aria-label="Up front">
@@ -499,7 +510,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
             </button>
           ))}
         </div>
-        {(tab === 'today' || tab === 'finished') && <span className="upfront__meta">{tab === 'finished' ? 'last 24 hours' : date}</span>}
+        {!chatting && (tab === 'today' || tab === 'finished') && <span className="upfront__meta">{tab === 'finished' ? 'last 24 hours' : date}</span>}
         <span className="upfront__spacer" />
         {noted !== undefined && (
           <span className="upfront__note" role="status">
@@ -513,10 +524,10 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
             )}
           </span>
         )}
-        {noted === undefined && tab === 'decide' && position !== null && (
+        {noted === undefined && tab === 'decide' && !chatting && position !== null && (
           <span className="upfront__position" title={`${count > 0 && fyi > 0 ? `${fyi} to read · ` : ''}one at a time · people first`}>{position}</span>
         )}
-        {tab === 'today' && (
+        {tab === 'today' && !chatting && (
           <button type="button" className="upfront__why" aria-haspopup="dialog"
             title="How picks are chosen: the four reasons, and controls to pin, mute or turn personalization off" onClick={() => setSheet(true)}>
             <CircleHelp size={13} aria-hidden="true" />Why these
@@ -538,7 +549,8 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
           {'notice' in next && next.notice.expiresAt !== undefined && <DeadlineTimer expiresAt={next.notice.expiresAt} />}
         </button>
       )}
-      <div className={`upfront__body is-${tab}`} ref={head}>
+      <div className={`upfront__body is-${chatting ? 'chat' : tab}`} ref={head}>
+        {chatting ? <ConversationCard /> : <>
         {tab === 'decide' && <Decide queue={queue} now={now} settling={state.settling || decisionInProgress} failedOf={failedOf} onHold={holdCard} onHoldItem={holdItem}
           today={today} attention={attention} />}
         {tab === 'today' && <>
@@ -558,6 +570,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
           onAllWork={() => { window.location.hash = '#/work'; }} />}
         {tab === 'week' && <Week today={today} recap={recap} onGrowth={onGrowth} />}
         {tab === 'finished' && <Finished picks={handledPicks} decisions={finished} assistant={assistantDone} now={now} />}
+        </>}
       </div>
       </div>
       {sheet && <PicksSheet onClose={() => setSheet(false)} onChanged={today.reload} />}
@@ -576,11 +589,23 @@ function cardVerdict(card: QueueCard): string {
 /** A card about a notice, not a running task. */
 type NoticeItem = Extract<WaitingCard, { notice: AppNotice }>;
 
+const CONVERSATION: CardKind = { label: 'Conversation', icon: MessagesSquare };
+
 const cardBy = (notice: AppNotice): string => [notice.title, notice.repository].filter(part => part !== '').join(' · ');
 
 /** What a held action's card shows in place of its footer. */
 const holdingOf = (held: Held | null, now: number, label: string, onUndo: () => void): Holding | undefined =>
   held === null ? undefined : { label, left: undoSeconds(held, now), onUndo };
+
+/** A conversation in place of the cards. The Assistant draws what was said into it, with everything its replies can do. */
+function ConversationCard() {
+  return (
+    <div className="upfront-chat" role="group" aria-label="Conversation">
+      <CardHead kind={CONVERSATION} meta={<AskBack label="Back to the cards" />} />
+      <div className="upfront-chat__place" ref={showConversationIn} />
+    </div>
+  );
+}
 
 /** The week so far, or last week on its first look, then the user's areas over 14 days. */
 function Week({ today, recap, onGrowth }: { today: TodayAgenda; recap: RecapDto | null; onGrowth: () => void }) {
@@ -633,17 +658,15 @@ function DecisionCard({ card, today, onHold, failed }: {
 }) {
   const { notice } = card;
   const refs = noticeRefs(notice);
-  const ask = useAsk();
-  const active = ask.id === card.key;
-  const placeholder = notice.kind === 'QUESTION' || notice.kind === 'APPROVAL' ? 'Ask about this decision…' : 'Ask about this…';
   const pull = refs.find(ref => ref.kind === 'pr');
   const pullKey = pull?.target.repo != null && pull.target.number !== null ? `${pull.target.repo}#${pull.target.number}` : undefined;
   const onScreen = pullKey === undefined ? `task:${notice.taskId}` : `pr:${pullKey.toLowerCase()}`;
-  const thread = useCardThread(onScreen, active);
-  // A task's pull request is the user's own; a review's may be anyone's.
-  const agents = cardAgents(onScreen, notice.reviewId === null);
   const pullRef = pullKey === undefined ? undefined : `pr:${notice.workspaceId ? `${notice.workspaceId}:` : ''}${pullKey}`;
-  const about = [pull?.key ?? notice.repository.slice(notice.repository.lastIndexOf('/') + 1), notice.pullRequestTitle ?? notice.title].join(' · ');
+  const ask = useCardAsk({ id: card.key, itemRef: onScreen, visible: notice.id,
+    // A task's pull request is the user's own; a review's may be anyone's.
+    agents: cardAgents(onScreen, notice.reviewId === null),
+    about: { label: pull?.target.number != null ? `#${pull.target.number}` : notice.kind === 'QUESTION' ? 'this question' : notice.kind === 'APPROVAL' ? 'this approval' : 'this task',
+      tip: [pull?.key ?? notice.repository.slice(notice.repository.lastIndexOf('/') + 1), notice.pullRequestTitle ?? notice.title].join(' · ') } });
   const hold = onHold(card, refs);
   const open = () => HOST.openNotice(notice.id);
   const scope: HoldScope = {
@@ -654,13 +677,7 @@ function DecisionCard({ card, today, onHold, failed }: {
       title: notice.reviewId !== null && card.lane !== undefined ? notice.pullRequestTitle ?? undefined : undefined },
     holdButton: <QueueHold itemRef={`notice:${notice.id}`} pullRef={pullRef} canPush={pullRef !== undefined} checks={null} today={today} hold={hold}
       buttonClass="assistant-button" />,
-    ask: {
-      active,
-      pill: <AskPill id={card.key} placeholder={placeholder} />,
-      thread: <CardThread messages={thread.messages} active={active} waiting={thread.waiting} answerer={ASSISTANT} />,
-      composer: active ? <CardComposer id={card.key} answerer={ASSISTANT} agents={agents} about={about} placeholder={placeholder} error={thread.error}
-        busy={thread.running} onSend={text => thread.send(text, [notice.id], onScreen)} /> : null,
-    },
+    ask,
   };
   return (
     <HoldContext.Provider value={scope}>
@@ -841,6 +858,10 @@ const pickTitle = (item: AgendaItemDto) => item.title;
 /** A pick's key without its owner, "repo#34", as rows show it; a key with no number stays whole. */
 const pickShort = (item: AgendaItemDto, key: string): string => item.target.repo !== null && item.target.number !== null ? repoKey(item.target.repo, item.target.number) : key;
 
+/** What the composer's About tag says of an item: its number, or its whole key when it has none. */
+const aboutItem = (item: AgendaItemDto, key: string) =>
+  ({ label: item.target.number === null ? key : `#${item.target.number}`, tip: `${key} · ${item.title}` });
+
 /** A pick's reason as a tinted tag with its icon; an explore pick's is dashed. */
 function ReasonTag({ item }: { item: AgendaItemDto }) {
   const reason = REASONS[item.reason];
@@ -873,11 +894,9 @@ function PickHead({ item, today, now, hold, holding }: {
   const subject = { verdict: pickTitle(item), itemKey: pickShort(item, key), by: [REASONS[item.reason].label, item.size === null ? null : `size ${item.size}`, key].filter(Boolean).join(' · '), refs };
   const held = (words: HoldWords, run: () => Promise<void>) => hold(`pick:${item.ref}`, words, subject, run);
   const Icon = step.icon;
-  const ask = useAsk();
-  const askId = `pick:${item.ref}`;
-  const active = ask.id === askId;
-  const agents = cardAgents(item.ref, item.author != null && item.author.toLowerCase() === ask.viewer?.login.toLowerCase());
-  const thread = useCardThread(item.ref, active);
+  const { viewer } = useAsk();
+  const ask = useCardAsk({ id: `pick:${item.ref}`, itemRef: item.ref, visible: `pick:${item.ref}`, quick: true,
+    agents: cardAgents(item.ref, item.author != null && item.author.toLowerCase() === viewer?.login.toLowerCase()), about: aboutItem(item, key) });
   const primary = () => {
     if (step.opens) { step.run(); return; }
     // A started review keeps its pick: it waits behind the next one while the review runs, then leads again to open what it found.
@@ -885,7 +904,7 @@ function PickHead({ item, today, now, hold, holding }: {
       icon: step.icon, tone: 'link', returns: step.reviews }, step.perform);
   };
   return (
-    <div className={`upfront-pick${step.working ? ' is-working' : ''}${active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
+    <div className={`upfront-pick${step.working ? ' is-working' : ''}${ask.active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
       <div className="upfront-pick__main">
         <div className="upfront-pick__line">
           <ReasonTag item={item} />
@@ -897,19 +916,21 @@ function PickHead({ item, today, now, hold, holding }: {
           <span className="upfront__spacer" />
           {waited !== null && <span className="upfront-pick__wait" title={`Waited ${waited} for you`}><Hourglass size={12} aria-hidden="true" />{waited}</span>}
           <SizeMark size={item.size} />
+          {ask.back}
         </div>
         <span className="upfront-pick__title">{item.title}</span>
+        {ask.thread}
+        {!ask.active && <>
         <PullSizeLine target={item.target} />
         {aboutOf(read) !== '' && <span className="upfront-pick__about">{aboutOf(read)}</span>}
         {why !== '' && <span className="upfront-pick__why">{why}</span>}
         {item.note != null && <PickNote note={item.note} />}
         <RefChips refs={refs} onOpen={openRef} compact />
+        {ask.line}
+        </>}
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
-        <CardThread messages={thread.messages} active={active} waiting={thread.waiting} answerer={ASSISTANT} />
       </div>
-      {active ? <CardComposer id={askId} answerer={ASSISTANT} agents={agents} about={pickShort(item, key)} placeholder="Ask about this pick…" quick={pickQuestions(thread)}
-        error={thread.error} busy={thread.running} onSend={text => thread.send(text, [askId], item.ref)} /> : holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
-        <AskPill id={askId} placeholder="Ask about this pick…" tip="Ask the Assistant about this pick. The composer moves here." />
+      {holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
         <Button variant="outline" size="sm" type="button" className="upfront-button" title="Set aside until tomorrow" onClick={() => held(PICK_WORDS.tomorrow, async () => today.mark(item.ref, 'TOMORROW'))}>
           <AlarmClock size={14} aria-hidden="true" />Tomorrow
         </Button>
@@ -1073,10 +1094,8 @@ function QueueItemCard({ card, today, now, hold, failed, attention }: {
   const refs = pickRefs(item, key);
   const subject = { verdict: item.title, itemKey: pickShort(item, key), by: [card.group === 'people' ? 'Waiting on you' : 'Your pull request', key].join(' · '), refs };
   const held = (words: HoldWords, run: () => Promise<void>) => hold(card.key, words, subject, run);
-  const ask = useAsk();
-  const active = ask.id === card.key;
-  const agents = cardAgents(item.ref, card.group === 'work');
-  const thread = useCardThread(item.ref, active);
+  const { viewer } = useAsk();
+  const ask = useCardAsk({ id: card.key, itemRef: item.ref, visible: card.key, quick: true, agents: cardAgents(item.ref, card.group === 'work'), about: aboutItem(item, key) });
   const primary = () => {
     if (step.opens) { step.run(); return; }
     held({ pending: step.reviews ? 'Starting review' : step.reruns ? 'Rerunning checks' : 'Starting', done: step.reviews ? 'Review started' : step.reruns ? 'Checks rerun' : 'Started',
@@ -1123,9 +1142,9 @@ function QueueItemCard({ card, today, now, hold, failed, attention }: {
   const row = repo === null || number === null ? undefined
     : attention.find(each => each.type === 'pr' && each.number === number && each.repo.toLowerCase() === repo.toLowerCase())?.pr ?? undefined;
   const said = row?.latestActivity ?? null;
-  const quoted = said?.excerpt != null && said.actor !== null && said.actor.toLowerCase() !== ask.viewer?.login.toLowerCase() ? { login: said.actor, text: said.excerpt,
+  const quoted = said?.excerpt != null && said.actor !== null && said.actor.toLowerCase() !== viewer?.login.toLowerCase() ? { login: said.actor, text: said.excerpt,
     avatarUrl: said.actor === row?.author ? row.authorAvatarUrl : null, where: said.path == null ? null : said.line == null ? said.path : `${said.path}:${said.line}` } : null;
-  const quote = quoted !== null && <Quote {...quoted} />;
+  const quote = quoted !== null && <Quote {...quoted} onAsk={ask.quote} />;
   const about = aboutOf(read);
   const summary = about !== '' && <AiSummary>{about}</AiSummary>;
   const reason = why !== '' && <p className="home-why">{why}</p>;
@@ -1142,26 +1161,29 @@ function QueueItemCard({ card, today, now, hold, failed, attention }: {
     </>
       : card.group === 'people' ? <>{item.action === 'review' || item.action === 're_review' ? summary : quote || summary}<PullNumbers target={item.target} />{reason}
         <PullDescription target={item.target} /></>
-        : item.action === 'rerun' ? <><CommitsAndChecks commits={row?.commitsSinceReview ?? []} checks={row?.failingChecks ?? []} />{reason}</>
+        : item.action === 'rerun' ? <><CommitsAndChecks commits={row?.commitsSinceReview ?? []} checks={row?.failingChecks ?? []} onAsk={ask.quote} />{reason}</>
           : item.action === 'merge' || item.action === 'mark_ready' ? <><StoredMergeFacts target={item.target} checks={checks} />{reason}</>
             : <>{quote || summary}{reason}{fixFirst && <p className="home-why is-dim">Fix it asks this pull request’s task to make the change and push it.</p>}</>;
   return (
-    <div className={`upfront-pick is-sheet${step.working ? ' is-working' : ''}${active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
+    <div className={`upfront-pick is-sheet${step.working ? ' is-working' : ''}${ask.active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
       <CardHead kind={queueKind(card, draft !== null)} tip={key} source={<PickKey target={item.target} text={key} />} onOpen={open}
-        meta={waited !== null && <span className="upfront-pick__wait" title={`Waited ${waited} for you`}><Hourglass size={14} aria-hidden="true" />{waited}</span>}>
+        meta={<>
+          {waited !== null && <span className="upfront-pick__wait" title={`Waited ${waited} for you`}><Hourglass size={14} aria-hidden="true" />{waited}</span>}
+          {ask.back}
+        </>}>
         {card.entry.chore && <ChoreMark action={item.action} />}
         {history !== null && <RuleSource history={history} />}
       </CardHead>
       <SheetTitle title={item.title} onOpen={open} />
-      <div className="upfront-pick__main">
+      {/* The conversation never hides the reply that Send reply posts. */}
+      <div className="upfront-pick__main" hidden={ask.active && draft === null}>
         {body}
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
-        <CardThread messages={thread.messages} active={active} waiting={thread.waiting} answerer={ASSISTANT} />
+        {ask.line}
       </div>
+      {ask.thread}
       {failed !== undefined && <p className="assistant-card__fail" role="alert">{failed}</p>}
-      {active ? <CardComposer id={card.key} answerer={ASSISTANT} agents={agents} about={pickShort(item, key)} placeholder="Ask about this…" quick={pickQuestions(thread)}
-        error={thread.error} busy={thread.running} onSend={text => thread.send(text, [card.key], item.ref)} /> : <div className="upfront-pick__foot">
-        <AskPill id={card.key} placeholder="Ask about this…" tip="Ask the Assistant about this. The composer moves here." />
+      <div className="upfront-pick__foot">
         {prepared !== null ? (
           <Button size="sm" type="button" className="upfront-button is-primary" disabled={draft !== null && reply.trim() === ''} title={prepared.title} onClick={prepared.run}>
             <Primary size={14} aria-hidden="true" />{prepared.label}
@@ -1190,7 +1212,7 @@ function QueueItemCard({ card, today, now, hold, failed, attention }: {
         <MoreMenu onNotInterested={() => held(NOT_INTERESTED, async () => today.mark(item.ref, 'LESS'))} />
         <span className="upfront__spacer" />
         <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Open it here" onClick={open}>Open<ArrowUpRight size={13} aria-hidden="true" /></Button>
-      </div>}
+      </div>
     </div>
   );
 }

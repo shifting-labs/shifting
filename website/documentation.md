@@ -133,8 +133,8 @@ tasks, PRs, work items, commits, and memory.
   it **In my review**; one left unticked says **Left out** and stays behind.
   **Post comment** posts that one comment by itself, **Resolve** closes it
   privately, and the box under **Private thread** asks the reviewer about it.
-  The box at the bottom of every card asks about the whole card. The answer
-  comes first in the row under it.
+  To ask about a card, type in the box under it. See
+  [Ask about a card](#ask-about-a-card).
   Every step waits five seconds before it runs. Its card leaves at once, and
   **Undo** beside the tabs takes back the newest step still waiting, then the
   one before it. If a step fails, its card comes back first and says why. A
@@ -381,15 +381,40 @@ allowance.
    and the messages waiting behind it.
 
 On Home, the Assistant sits beside the page, and you write in Home's own
-message box. Each message opens its conversation in a window over Home; with
-**Async** on, it runs in the background instead. The button at Home's top right
+message box, under the card. The button at Home's top right
 or ⌘J opens and closes the panel. **My work**, **Running**, **Lately**, and
 **Growth** at its top pick its view, and the pin keeps it there. The panel's **Assistant** tab
 lists what it did for you this week. Running tasks show as pills under the
 box; click one for its details. What waits on you is in **Decide**, in Home's
 [Up front](#workspaces) window, one card at a time, and each action there waits
-five seconds with **Undo**. A card's **Ask about this…** moves the message box
-into it.
+five seconds with **Undo**.
+
+### Ask about a card
+
+Home's message box asks about the card above it, as its **About** tag says.
+
+1. Choose who answers: the **Assistant**, or the card's **Reviewer** or
+   **Dev agent** where it has one.
+2. Type your question and press **Enter**. To ask about one comment, failed
+   check, or prepared reply, click the question mark beside it first.
+3. Read the answer in the card, and keep asking there. The card's buttons stay
+   in place, and so does what they send or allow, such as your reply or a
+   command. **Esc** or **Back to the card** shows the rest of the card again,
+   with one line that opens the conversation.
+
+Each card keeps its own unsent words and who you chose. Words that could not be
+sent come back to their own card with the reason. A card stays while its
+message box holds words or takes dictation.
+
+To start a conversation that isn't about the card, click the **×** on its
+**About** tag, or press **⌘N**. The conversation takes the cards' place:
+**Back to the cards** or **Esc** leaves it, **Open** shows it in a window, and
+the clock button goes back to an earlier one. The options button at the left of
+the box can run new conversations in the background, and opens **Rules** and
+the Assistant's settings. Commands such as `/contribute` are offered in a new
+conversation.
+
+With the Assistant off, you can still ask a reviewer about its comments.
 
 You can also ask it to:
 
@@ -413,7 +438,8 @@ a private, read-only discussion of it; it does not restart the task.
 A permission receipt says **Allowed**, **Denied**, or **Answered**; it does not
 mean the work is done. Each work card updates in place, and its findings and
 evidence stay in the conversation after its notice is cleared. Choose
-**Rules** in the message box to inspect and activate your rules, or type
+**Rules** in the message box, or in its options on Home, to inspect and
+activate your rules, or type
 **@rules** to have the Assistant suggest new ones.
 
 A finished task reaches you only when it matters:
@@ -557,10 +583,11 @@ contribution, type **/contribute** before or after the repository, as in
 at once with that repository's agent; the Assistant's model doesn't read the
 message, so it needs none of the switches above.
 
-To talk to an agent yourself, start the message with **@dev** or **@reviewer**
-in the composer of a pull request's or a task's card on Home, where **@** lists
-them, or in ⌘J while that pull request or task is open. The Assistant's model
-doesn't read the message:
+To talk to an agent yourself, choose it in Home's message box under a pull
+request's or a task's card, or start the message with **@dev** or
+**@reviewer**; **@** lists the ones the card has. You can also name one in ⌘J
+while that pull request or task is open. The Assistant's model doesn't read the
+message:
 
 - On your own pull request, **@dev** goes to its development task and
   **@reviewer** to its agent review. On someone else's, only **@reviewer**.
@@ -1174,8 +1201,8 @@ rules did or prepared. Each row names its rule. Open a row to see why, and
 choose **Wrong** on an answer Decide for me gave so it asks you about that kind
 next time.
 
-1. Choose **Rules** in the Assistant's composer, or open **Settings → Agents →
-   Rules**. Choose **Paste a rule**.
+1. Choose **Rules** in the Assistant's composer or in the options of Home's, or
+   open **Settings → Agents → Rules**. Choose **Paste a rule**.
 2. Between two `---` lines, name the event (`when`), the work (`does`), and
    what you do when you agree (`agrees-when`). Write the instructions below
    them. The box shows an example.

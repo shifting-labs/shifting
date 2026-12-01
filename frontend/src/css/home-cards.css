@@ -178,6 +178,64 @@
 .home-answer__about { color: var(--muted-foreground); }
 .home-answer__tag { flex: none; color: var(--muted-foreground); font-size: 12px; }
 
+/* Asks about one line of a card. */
+.ask-line.ask-line { flex: none; margin: -4px 0; color: var(--muted-foreground); }
+.home-ci__check > .ask-line { margin: -4px -6px -4px auto; }
+.ask-back { flex: none; margin: -2px 0; }
+
+/* A card's conversation on one line, which opens it. */
+.card-thread__fold {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.card-thread__fold:hover { background: color-mix(in oklab, var(--muted) 50%, transparent); }
+.card-thread__icon { flex: none; }
+.card-thread__count { flex: none; color: var(--foreground); }
+.card-thread__last { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A card's conversation: the user's words across from the answers. */
+.card-thread { position: relative; display: flex; min-width: 0; flex-direction: column; gap: 12px; overflow-x: hidden; overflow-y: auto; }
+.card-thread > * { flex: none; }
+.card-thread:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.card-thread__asked { display: flex; max-width: 80%; flex-direction: column; align-self: flex-end; align-items: flex-end; gap: 4px; }
+.card-thread__quoted { max-width: 100%; overflow: hidden; color: var(--muted-foreground); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.card-thread__bubble { padding: 6px 12px; border-radius: 14px; background: var(--muted); line-height: 22px; overflow-wrap: anywhere; white-space: pre-line; }
+.card-thread__answer { display: flex; max-width: 90%; align-items: flex-start; gap: 10px; }
+.card-thread__mark { display: flex; height: 20px; flex: none; align-items: center; }
+.card-thread__mark.is-assistant { color: var(--brand-text); }
+.card-thread__said { display: flex; min-width: 0; flex-direction: column; }
+.card-thread__who { color: var(--muted-foreground); line-height: 20px; }
+.card-thread__text { min-width: 0; line-height: 22px; overflow-wrap: anywhere; text-wrap: pretty; }
+.card-thread__text :is(p, ul, ol) { margin: 0 0 6px; }
+.card-thread__text > :last-child { margin-bottom: 0; }
+.card-thread__text.is-failed { color: var(--destructive); }
+.card-thread__typing { display: flex; height: 22px; align-items: center; gap: 8px; }
+.card-thread__spin { animation: upfront-spin 1.6s linear infinite; }
+
+@keyframes upfront-spin { to { transform: rotate(360deg); } }
+
+/* A conversation in the cards' place. */
+.upfront-chat, .upfront-chat__place { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; }
+.home-chat { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 20px; overflow-x: hidden; overflow-y: auto; }
+.home-chat:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.home-chat > * { flex: none; }
+.home-chat__foot { display: flex; flex: none; justify-content: flex-end; }
+
 @container upfront (max-width: 460px) {
   .home-approval, .home-ci { flex-direction: column; align-items: stretch; gap: 12px; }
   .home-ring { align-self: center; }
@@ -188,4 +246,7 @@
   .home-quote, .home-reply { width: auto; max-width: none; align-self: stretch; }
 }
 
-@media (prefers-reduced-motion: reduce) { .home-ring .home-ring__left { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .home-ring .home-ring__left { transition: none; }
+  .card-thread__spin { animation: none; }
+}

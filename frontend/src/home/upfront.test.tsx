@@ -291,8 +291,8 @@ describe('A card’s own facts on Home', () => {
 
   it('leaves out what is not stored', () => {
     expect(renderToStaticMarkup(<><MergeFacts facts={[]} /><CommitsAndChecks commits={[]} checks={[]} /><Delivered checked={[]} /></>)).toBe('');
-    const checks = renderToStaticMarkup(<CommitsAndChecks commits={[]} checks={['catalog-tests']} />);
-    expect(checks).toContain('catalog-tests');
+    const checks = renderToStaticMarkup(<CommitsAndChecks commits={[]} checks={['catalog-tests']} onAsk={() => {}} />);
+    expect(checks).toContain('aria-label="Ask about catalog-tests"');
     expect(checks).not.toContain('Newest commits');
     expect(renderToStaticMarkup(<Delivered checked={['All 212 client tests']} />)).not.toContain('Changed');
   });
