@@ -354,7 +354,7 @@ extension Feed {
       home.picks.compactMap { pick -> HomeModel.Item<HomePick>? in
         let answer = store.isPreview ? nil : latestAnswer(mac: mac, card: pick.id)
         let phase = cardPhase("\(mac.id.uuidString.lowercased())/\(pick.id)", answer: answer, mac: mac, memory: memory)
-        if case .sending = phase {
+        if case .sending = phase, !isLate(answer) {
           return nil
         }
         if case .sent = phase {
@@ -423,7 +423,7 @@ extension Feed {
     let answer = store.isPreview ? nil : latestAnswer(mac: mac, card: card.id)
     let phase = cardPhase("\(mac.id.uuidString.lowercased())/\(card.id)", answer: answer, mac: mac, memory: memory)
     switch phase {
-    case .sending, .sent: return nil
+    case .sending where !isLate(answer), .sent: return nil
     default: return HomeModel.Card(mac: mac, card: card, answer: answer, phase: phase)
     }
   }
@@ -451,40 +451,42 @@ extension Feed {
   }
 
   /// An answer from before the day of the Mac's read no longer applies: a card offered again on a new day, such as a pick kept for
-  /// tomorrow, shows again instead of staying hidden behind yesterday's answer.
-  static func answer(_ answer: OutboxEntry, appliesOn day: String) -> OutboxEntry? {
-    dayFormat.string(from: answer.request.createdAt) < day ? nil : answer
+  /// tomorrow, shows again instead of staying hidden behind yesterday's answer. Its date is this iPhone's, in `zone`.
+  static func answer(_ answer: OutboxEntry, appliesOn day: String, in zone: TimeZone = .current) -> OutboxEntry? {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = zone
+    let date = calendar.dateComponents([.year, .month, .day], from: answer.request.createdAt)
+    return String(format: "%04d-%02d-%02d", date.year ?? 0, date.month ?? 0, date.day ?? 0) < day ? nil : answer
   }
-
-  private static let dayFormat: DateFormatter = {
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.dateFormat = "yyyy-MM-dd"
-    return formatter
-  }()
 
   /// The newest answer to a card, while it counts; a question asked in it is not an answer, nor is a failed answer the user cleared.
   /// Home's cards and picks, held lines and conversations all ask here, so they always agree.
   func latestAnswer(mac: MacBadge, card: String) -> OutboxEntry? {
-    newestAnswer(mac: mac.id, card: card).flatMap { counts($0, card: card) ? $0 : nil }
+    Self.latestAnswer(in: sync.outbox.visibleEntries.filter { !store.clearedAnswers.contains($0.id) }, mac: mac.id, card: card)
+      .flatMap { offeredAgain($0, card: card) ? nil : $0 }
   }
 
-  /// Whether the newest answer to a card failed on an earlier day, so its failure no longer counts.
-  func failureEnded(mac: UUID, card: String) -> Bool {
-    newestAnswer(mac: mac, card: card).map { $0.state(now: now).failed && !counts($0, card: card) } ?? false
+  /// Only a finished answer stops counting with its Mac's day, once that day's read offers its card or pick again. A failure counts
+  /// until it's cleared or answered again, whatever the date here or on its Mac, and so does an answer its Mac may still take: its
+  /// card, offered again, could be answered twice.
+  private func offeredAgain(_ entry: OutboxEntry, card: String) -> Bool {
+    guard entry.state(now: now) == .completed, let home = homeRead(entry.request.destinationMacID), Self.answer(entry, appliesOn: home.day) == nil
+    else { return false }
+    return home.cards.contains { $0.id == card } || home.picks.contains { $0.id == card }
   }
 
-  private func newestAnswer(mac: UUID, card: String) -> OutboxEntry? {
-    Self.latestAnswer(in: sync.outbox.visibleEntries.filter { !store.clearedAnswers.contains($0.id) }, mac: mac, card: card)
+  /// An answer still on its way on its Mac's next day. Its card or pick says so, with Cancel, rather than stay hidden until the
+  /// request expires.
+  private func isLate(_ entry: OutboxEntry?) -> Bool {
+    guard let entry, entry.state(now: now).canArrive, let home = homeRead(entry.request.destinationMacID) else { return false }
+    return Self.answer(entry, appliesOn: home.day) == nil
   }
 
-  /// From the day of its Mac's newest Home read on, an earlier answer to what that read lists doesn't count, nor does an earlier
-  /// failure. One its Mac could still take always does: its card, offered again, could be answered twice.
-  private func counts(_ entry: OutboxEntry, card: String) -> Bool {
-    let state = entry.state(now: now)
-    guard !state.canArrive, case let .assistantHome(home) = sync.reads.state(.assistantHome, macID: entry.request.destinationMacID).data,
-          Self.answer(entry, appliesOn: home.day) == nil else { return true }
-    return !state.failed && !home.cards.contains { $0.id == card } && !home.picks.contains { $0.id == card }
+  private func homeRead(_ mac: UUID) -> ReadAssistantHome? {
+    if case let .assistantHome(home) = sync.reads.state(.assistantHome, macID: mac).data {
+      return home
+    }
+    return nil
   }
 
   /// `entries` newest first, as the outbox lists them.

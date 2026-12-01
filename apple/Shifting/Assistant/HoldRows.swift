@@ -249,12 +249,18 @@ struct FoldedRow: View {
       if hold.phase == .holding {
         return Look(icon: "clock", hue: .blue, label: hold.present, sub: sub, dashed: false, bar: false, undo: true)
       }
-      return waitingLook(phase) ?? iCloudLook(hold, phase: phase, mac: Feed(store: store, sync: sync).mac(hold.mac))
-        ?? Look(icon: hold.icon, hue: hold.hue, label: hold.past, sub: sub)
+      if let look = waitingLook(phase) ?? iCloudLook(hold, phase: phase, mac: Feed(store: store, sync: sync).mac(hold.mac)) {
+        return look
+      }
+      if case .sending = phase {
+        // Its Mac hasn't taken it, so it doesn't say it's done.
+        return Look(icon: "loader", hue: .blue, label: hold.present, sub: sub, spinning: true, dashed: false, bar: false)
+      }
+      return Look(icon: hold.icon, hue: hold.hue, label: hold.past, sub: sub)
     case let .waiting(card):
-      return waitingLook(card.phase) ?? Look(icon: line.action.icon, hue: line.action.hue, label: line.action.past, sub: card.card.verdict)
+      return waitingLook(card.phase) ?? lateLook(card.phase) ?? Look(icon: line.action.icon, hue: line.action.hue, label: line.action.past, sub: card.card.verdict)
     case let .waitingPick(pick):
-      return waitingLook(pick.phase) ?? Look(icon: "check", hue: .green, label: pick.value.title, sub: pick.value.subject.ref)
+      return waitingLook(pick.phase) ?? lateLook(pick.phase) ?? Look(icon: "check", hue: .green, label: pick.value.title, sub: pick.value.subject.ref)
     }
   }
 
@@ -275,6 +281,18 @@ struct FoldedRow: View {
     default:
       return nil
     }
+  }
+
+  /// A saved answer still on its way on its Mac's next day, with Cancel.
+  private func lateLook(_ phase: CardPhase) -> Look? {
+    guard case .sending = phase else { return nil }
+    let action = line.action
+    let mac = Feed(store: store, sync: sync).mac(action.mac)
+    return Look(icon: "cloud", hue: .grey, label: String(localized: "Still on its way: \(chosen(action) ?? action.past)"),
+                sub: String(localized: "iCloud is slow right now · \(mac.name) will get it"), subIcon: "clock", dashed: false, bar: false,
+                act: (String(localized: "Cancel"), {
+                  Task { await actions.cancel(key: action.key, mac: mac, item: action.item) }
+                }))
   }
 
   /// The chosen option's own words; nil once its card no longer lists it.

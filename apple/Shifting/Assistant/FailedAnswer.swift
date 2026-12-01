@@ -179,13 +179,6 @@ extension HomeActions {
     return feed.cardPhase(hold.key, answer: newest(hold.item, on: mac), mac: mac, memory: memory)
   }
 
-  /// A held action that failed on an earlier day: its line goes, rather than say it was done, and its card or pick shows again if it
-  /// is still listed.
-  func ended(_ hold: HomeHold) -> Bool {
-    hold.phase != .holding && !hold.merges && !store.isPreview && memory.saving[hold.key] == nil
-      && Feed(store: store, sync: sync).failureEnded(mac: hold.mac, card: hold.item)
-  }
-
   /// Whether this iPhone already answered a card or pick: its answer is being saved, is on its way, was taken, or may have run. One its
   /// Mac refused, or that never left, can be given again.
   func answered(_ key: String, item: String, on mac: MacBadge) -> Bool {

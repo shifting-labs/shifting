@@ -51,7 +51,7 @@ struct AssistantCard: View {
     let highlighted = lit && item.phase == .idle
     VStack(alignment: .leading, spacing: 8) {
       switch item.phase {
-      case .queued, .failed: receipt(item.phase)
+      case .queued, .sending, .failed: receipt(item.phase)
       default: full
       }
     }
@@ -223,6 +223,9 @@ struct AssistantCard: View {
     let short = "\(card.kind.label) · \(card.subject.ref)"
     let mac = item.mac.name
     return switch phase {
+    case .sending:
+      ReceiptRow(icon: "check", hue: .green, text: String(localized: "Sending: \(option?.label ?? item.answer?.homeText ?? done)"), sub: short,
+                 action: String(localized: "Cancel")) { cancel() }
     case .queued:
       ReceiptRow(icon: actions.macState(item.mac) == .asleep ? "moon" : "wifi-off", hue: .amber,
                  text: actions.macState(item.mac) == .asleep ? String(localized: "\(mac) is asleep — will send when it wakes")
