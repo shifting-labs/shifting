@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useState } from 'react';
 import type { AppPreferencesDto, GitHubAccountDto } from '../types';
 import UserAvatar from '../UserAvatar';
@@ -57,15 +58,15 @@ export default function GitHubPage({
         >
           {configured && !editing && (
             <>
-              <button type="button" className="setw-btn" onClick={() => setEditing(true)}>Update…</button>
-              <button type="button" className="setw-btn is-danger" onClick={onDisconnect}>Disconnect</button>
+              <Button variant="outline" type="button" className="setw-btn" onClick={() => setEditing(true)}>Update…</Button>
+              <Button variant="destructive" type="button" className="setw-btn is-danger" onClick={onDisconnect}>Disconnect</Button>
             </>
           )}
         </SettingsRow>
         {configured && !editing && account?.maskedToken && (
           <div className="setw-row">
             <div className="setw-token setw-mono">{account.maskedToken}</div>
-            <button type="button" className="setw-btn" onClick={onCopy}>{copied ? 'Copied' : 'Copy'}</button>
+            <Button variant="outline" type="button" className="setw-btn" onClick={onCopy}>{copied ? 'Copied' : 'Copy'}</Button>
           </div>
         )}
         {showForm && (
@@ -79,15 +80,15 @@ export default function GitHubPage({
               style={{ flex: 1, minWidth: 0 }}
               onChange={event => setToken(event.target.value)}
             />
-            <button
+            <Button
               type="button"
               className="setw-btn-primary"
               disabled={token.trim() === ''}
               onClick={() => { onSaveToken(token.trim()); setToken(''); setEditing(false); }}
             >
               Save
-            </button>
-            {editing && <button type="button" className="setw-btn" onClick={() => { setEditing(false); setToken(''); }}>Cancel</button>}
+            </Button>
+            {editing && <Button variant="outline" type="button" className="setw-btn" onClick={() => { setEditing(false); setToken(''); }}>Cancel</Button>}
           </div>
         )}
       </SettingsCard>

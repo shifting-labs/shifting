@@ -5,10 +5,10 @@
 .recap-card {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--assistant-line);
-  border-radius: 10px;
-  background: var(--surface-elevated);
-  font-size: 12.5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--popover);
+  font-size: 12px;
   line-height: 18px;
 }
 
@@ -19,22 +19,22 @@
   align-items: center;
   gap: 8px;
   padding: 0 6px 0 12px;
-  border-bottom: 1px solid var(--assistant-line-subtle);
-  border-radius: 10px 10px 0 0;
-  background: var(--assistant-pill);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--fill);
 }
 
-.recap-card__icon { flex: none; color: var(--fg-muted); }
+.recap-card__icon { flex: none; color: var(--muted-foreground); }
 
 .recap-card__title {
   min-width: 0;
   overflow: hidden;
-  font-size: 13px;
+  font-size: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.recap-card__ask { flex: none; color: var(--fg-dim); font-size: 12px; cursor: help; }
+.recap-card__ask { flex: none; color: var(--muted-foreground); font-size: 12px; cursor: help; }
 
 .recap-card__grid {
   display: grid;
@@ -51,20 +51,20 @@
 }
 
 .recap-label {
-  color: light-dark(#656d76, var(--dark-muted));
-  font-size: 11px;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 .recap-label--spaced { margin-top: 6px; }
 
 .recap-kind { flex: none; }
-.recap-kind.is-shipped { color: var(--fg-purple); }
-.recap-kind.is-unblocked { color: var(--fg-link); }
-.recap-kind.is-learned { color: var(--fg-orange); }
-.recap-kind.is-closed { color: var(--fg-muted); }
-.recap-kind.is-grown { color: var(--fg-success); }
+.recap-kind.is-shipped { color: var(--merged-text); }
+.recap-kind.is-unblocked { color: var(--foreground); }
+.recap-kind.is-learned { color: var(--warning-text); }
+.recap-kind.is-closed { color: var(--muted-foreground); }
+.recap-kind.is-grown { color: var(--success-text); }
 
 /* A finished item: its kind, title and key, then a bar as long as its effort out of 14. */
 .recap-finished {
@@ -76,7 +76,7 @@
 }
 
 .recap-finished__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.recap-finished__key { color: var(--fg-dim); font-size: 12px; }
+.recap-finished__key { color: var(--muted-foreground); font-size: 12px; }
 
 .recap-finished__effort {
   display: flex;
@@ -97,8 +97,8 @@
 .recap-finished__number {
   width: 18px;
   flex: none;
-  color: var(--fg-muted);
-  font-size: 11.5px;
+  color: var(--muted-foreground);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -110,18 +110,18 @@
   height: 24px;
   box-sizing: border-box;
   align-items: center;
-  gap: 5px;
-  padding: 0 9px 0 7px;
-  border: 1px solid var(--assistant-line);
-  border-radius: 12px;
-  color: var(--fg-muted);
+  gap: 4px;
+  padding: 0 8px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  color: var(--muted-foreground);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   cursor: help;
 }
 
-.recap-tally__n { color: var(--fg-default); }
+.recap-tally__n { color: var(--foreground); }
 .recap-grew { display: flex; min-width: 0; min-height: 22px; align-items: center; }
 
 /* The day's drafted lesson once its done card has gone, under what finished. */
@@ -130,7 +130,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 10px 12px;
-  border-top: 1px solid var(--assistant-line-subtle);
+  border-top: 1px solid var(--border);
 }
 
 .recap-open {
@@ -138,7 +138,7 @@
   flex-direction: column;
   gap: 2px;
   padding: 10px 12px 4px;
-  border-top: 1px solid var(--assistant-line-subtle);
+  border-top: 1px solid var(--border);
 }
 
 .recap-line {
@@ -149,10 +149,10 @@
   gap: 8px;
 }
 
-.recap-line__icon { flex: none; color: var(--fg-muted); }
-.recap-line__icon.is-asked { color: var(--fg-warning); }
+.recap-line__icon { flex: none; color: var(--muted-foreground); }
+.recap-line__icon.is-asked { color: var(--warning-text); }
 .recap-line__icon.is-unfinished,
-.recap-line__icon.is-focus { color: var(--fg-link); }
+.recap-line__icon.is-focus { color: var(--foreground); }
 .recap-line__lead { flex: none; }
 
 .recap-line__title {
@@ -162,7 +162,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font: inherit;
   text-align: left;
   text-overflow: ellipsis;
@@ -170,9 +170,9 @@
   cursor: pointer;
 }
 
-.recap-line__title:hover { color: var(--fg-default); text-decoration: underline; }
-.recap-line__key { flex: none; color: var(--fg-dim); font-size: 12px; }
-.recap-line__kept { flex: none; color: var(--fg-link); }
+.recap-line__title:hover { color: var(--foreground); text-decoration: underline; }
+.recap-line__key { flex: none; color: var(--muted-foreground); font-size: 12px; }
+.recap-line__kept { flex: none; color: var(--foreground); }
 
 .recap-actions {
   display: flex;
@@ -188,10 +188,10 @@
   align-items: center;
   gap: 6px;
   padding: 0 4px;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
 }
 
-.recap-kept > svg { color: var(--fg-success); }
+.recap-kept > svg { color: var(--success-text); }
 
 .recap-copy .pr-copy-button {
   display: inline-flex;
@@ -200,19 +200,19 @@
   align-items: center;
   gap: 6px;
   padding: 0 10px;
-  border: 1px solid var(--assistant-line);
-  border-radius: 6px;
-  background: var(--surface-elevated);
-  color: var(--fg-default);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--popover);
+  color: var(--foreground);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
 }
 
-.recap-copy .pr-copy-button:hover { background: var(--assistant-selected); }
-.recap-copy .pr-copy-button svg { width: 13px; height: 13px; color: var(--fg-muted); }
+.recap-copy .pr-copy-button:hover { background: var(--accent); }
+.recap-copy .pr-copy-button svg { width: 13px; height: 13px; color: var(--muted-foreground); }
 
 /* The key's "effort added" swatch: the area bar's light and bright parts. */
 .recap-key-bar { display: inline-flex; width: 26px; height: 8px; gap: 1px; }
@@ -225,7 +225,7 @@
   align-items: center;
   gap: 4px;
   padding-right: 6px;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   cursor: help;
@@ -250,7 +250,7 @@
   white-space: nowrap;
 }
 
-.recap-area__total { color: var(--fg-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.recap-area__total { color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
 .recap-area__track { display: flex; height: 10px; grid-column: 2 / 4; }
 
 .recap-area__blocks {
@@ -270,7 +270,7 @@
 }
 
 .recap-block.is-unblocked { background: repeating-linear-gradient(135deg, var(--heatmap-4) 0 2px, transparent 2px 4px); }
-.recap-block.is-closed { border: 1px solid var(--fg-muted); background: transparent; }
+.recap-block.is-closed { border: 1px solid var(--muted-foreground); background: transparent; }
 /* The Key's samples of those bars: a short and a long one for effort, then one per kind. */
 .recap-key-blocks { display: inline-flex; width: 26px; gap: 2px; }
 .recap-key-blocks > .recap-block + .recap-block { flex-grow: 2; }
@@ -285,21 +285,21 @@
 }
 
 .recap-milestone__mark { display: grid; width: 20px; height: 20px; flex: none; place-items: center; }
-.recap-diamond { width: 7px; height: 7px; background: var(--fg-default); transform: rotate(45deg); }
+.recap-diamond { width: 7px; height: 7px; background: var(--foreground); transform: rotate(45deg); }
 .recap-milestone__name { flex: none; }
 
 .recap-milestone__area {
   min-width: 0;
   flex: 1;
   overflow: hidden;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font-family: var(--font-mono, ui-monospace, Menlo, monospace);
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.recap-milestone__date { flex: none; color: var(--fg-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+.recap-milestone__date { flex: none; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
 
 .recap-lesson {
   display: flex;
@@ -317,7 +317,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  color: var(--fg-dim);
+  color: var(--muted-foreground);
   font-size: 12px;
 }
 
@@ -327,22 +327,22 @@
   box-sizing: border-box;
   align-items: center;
   gap: 4px;
-  padding: 0 7px;
-  border: 1px solid var(--assistant-line);
-  border-radius: 10px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
   background: transparent;
-  color: var(--fg-link);
+  color: var(--foreground);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 
-.recap-lesson__touch:hover { background: var(--assistant-selected); }
+.recap-lesson__touch:hover { background: var(--fill); }
 
 .recap-line__title:focus-visible,
 .recap-lesson__touch:focus-visible,
 .recap-copy .pr-copy-button:focus-visible {
-  outline: 2px solid var(--control-strong);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -352,8 +352,8 @@
 }
 
 /* The week's report from its look-back card: quiet, after the counts. */
-.recap-card__divider { flex: none; width: 1px; height: 14px; margin: 0 2px; background: var(--assistant-line); }
-.recap-report { all: unset; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 7px; border-radius: 6px; color: var(--fg-muted);
+.recap-card__divider { flex: none; width: 1px; height: 14px; margin: 0 2px; background: var(--border); }
+.recap-report { all: unset; flex: none; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--radius-sm); color: var(--muted-foreground);
   font-size: 12px; cursor: pointer; }
-.recap-report:hover { background: var(--assistant-selected); color: var(--fg-default); }
+.recap-report:hover { background: var(--fill); color: var(--foreground); }
 .recap-report:disabled { cursor: default; }

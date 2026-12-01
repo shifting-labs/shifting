@@ -395,11 +395,11 @@ export async function showQuietPreview(): Promise<void> {
   preview?.dispose();
   const fixture = createFixtureRoot();
   preview = fixture;
-  document.body.style.background = 'var(--bg)';
+  document.body.style.background = 'var(--background)';
   fixture.host.className = 'assistant-home';
   fixture.host.style.cssText = 'padding:32px;max-width:640px;margin:auto';
   flushSync(() => fixture.root.render(<div className="assistant-work-report">
-    <p style={{ color: 'var(--fg-muted)' }}>Assistant · Results</p>
+    <p style={{ color: 'var(--muted-foreground)' }}>Assistant · Results</p>
     <DurableReportCard report={quietReport()} text="Cache invalidation updated" onOpen={() => {}} />
     <DurableReportCard report={{ ...quietReport(), state: 'PROGRESS', assessment: 'Reviewing the next result in the background. You can keep chatting.' }} text="Reviewing a pull request" onOpen={() => {}} />
   </div>));
@@ -411,11 +411,11 @@ export async function showRepliesPreview(): Promise<void> {
   window.bridge = { ...window.bridge, ...heldBridge(() => HELD, []) } as Bridge;
   const fixture = createFixtureRoot();
   preview = fixture;
-  document.body.style.background = 'var(--bg)';
+  document.body.style.background = 'var(--background)';
   fixture.host.className = 'assistant-home';
   fixture.host.style.cssText = 'padding:32px;max-width:640px;margin:auto';
   flushSync(() => fixture.root.render(<div className="assistant-work-report">
-    <p style={{ color: 'var(--fg-muted)' }}>Assistant · Decision</p>
+    <p style={{ color: 'var(--muted-foreground)' }}>Assistant · Decision</p>
     <NoticeCard notice={REPLIES} onOpen={() => {}} onClear={() => {}} />
     <NoticeCard notice={{ ...REPLIES, id: `${REPLIES.id}:last`, expiresAt: new Date(Date.now() + 240_000).toISOString(), message: '2 review replies post when the timer ends.' }}
       onOpen={() => {}} onClear={() => {}} />

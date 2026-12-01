@@ -250,7 +250,7 @@ export function run() {
 
 export async function showPreview(): Promise<void> {
   document.body.style.margin = '0';
-  document.body.style.background = 'var(--bg)';
+  document.body.style.background = 'var(--background)';
   mount([
     work([row({ id: 1, number: 1, title: 'Add query diagnostics' })], { lane: 'progress', next: null }),
     work([row({ id: 2, number: 2, title: 'Improve result caching', reviewDecision: null })], { lane: 'review', next: null }),

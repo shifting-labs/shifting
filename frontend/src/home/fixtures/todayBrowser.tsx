@@ -497,7 +497,7 @@ let preview: Mounted | null = null;
 export async function showPreview(scope: TodayScope): Promise<void> {
   preview?.dispose();
   document.body.style.margin = '0';
-  document.body.style.background = 'var(--bg)';
+  document.body.style.background = 'var(--background)';
   // One pick is under review, so the amber working card shows beside the others.
   const bridge = window as unknown as { bridge: Record<string, unknown> };
   bridge.bridge = { ...bridge.bridge, listRunningTasks: async () => [{ ...reviewTask('RUNNING'), targetId: 'review-41', title: ITEMS[2].title, pullRequestNumber: 41 }] };

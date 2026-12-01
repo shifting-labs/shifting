@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { Activity, Check, ChevronDown, Link2, MessageSquare, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { LocalNote, MenuButton, SEVERITIES, SeverityTile, Tile, type Severity, type TileTone } from './parts';
@@ -98,9 +99,9 @@ export default function ReviewHead({ state, primary, rounds, round, onRound, tot
       </MenuButton>}
       <span className="sm-gap" />
       <LocalNote />
-      {primary !== null && <button type="button" className="sm-btn" title={primary.title} disabled={primary.disabled} aria-busy={primary.busy} onClick={primary.onClick}>
+      {primary !== null && <Button variant="outline" size="xs" type="button" className="sm-btn" title={primary.title} disabled={primary.disabled} aria-busy={primary.busy} onClick={primary.onClick}>
         <primary.icon size={12} strokeWidth={1.5} aria-hidden="true" />{primary.label}
-      </button>}
+      </Button>}
       {menu !== null && <MenuButton width={280} label="More review actions" title="More" onOpen={onMenuOpen}
         button={{ className: 'sm-ib', content: <MoreHorizontal size={14} strokeWidth={1.5} aria-hidden="true" /> }}>{menu}</MenuButton>}
     </div>

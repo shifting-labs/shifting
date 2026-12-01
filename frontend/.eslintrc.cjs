@@ -36,7 +36,7 @@ module.exports = {
     "header"
   ],
   "rules": {
-    "import/no-unresolved": ["error", { "ignore": ["^@shifting/"] }],
+    "import/no-unresolved": ["error", { "ignore": ["^@shifting/", "^@tailwindcss/"] }],
     "@typescript-eslint/no-empty-function": [
       "error",
       {

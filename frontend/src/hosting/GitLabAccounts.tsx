@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useCallback, useEffect, useState } from 'react';
 import ErrorDetails from '../ErrorDetails';
 import { providerName } from '../pulls/PullRequestWorkspace';
@@ -79,15 +80,15 @@ export function GitLabConnectionForm({ server, onConnecting, onConnected }: {
       <h2>Browser sign-in</h2>
       {checking && <p role="status">Checking…</p>}
       {cliStatus !== null && (cliStatus.ready || cliStatus.homebrewAvailable) &&
-        <button type="button" className="setw-btn-primary" disabled={busy !== null || checking} onClick={() => { void connect(true); }}>
+        <Button type="button" className="setw-btn-primary" disabled={busy !== null || checking} onClick={() => { void connect(true); }}>
           {busy === 'install' ? 'Installing GitLab CLI…' : busy === 'cli' ? 'Waiting for GitLab…' : cliStatus.ready ? 'Sign in with GitLab' : 'Install and sign in'}
-        </button>
+        </Button>
       }
       {cliStatus !== null && !cliStatus.ready && !cliStatus.homebrewAvailable && <>
         <p>Install Homebrew first, then check again. You can also connect with a personal access token below.</p>
-        <button type="button" className="setw-btn" disabled={busy !== null || checking} onClick={() => {
+        <Button variant="outline" type="button" className="setw-btn" disabled={busy !== null || checking} onClick={() => {
           void window.bridge.openExternal('https://brew.sh').catch(failure => setError(errorMessage(failure)));
-        }}>Open Homebrew setup</button>
+        }}>Open Homebrew setup</Button>
       </>}
       <button type="button" className="setw-link" disabled={busy !== null || checking} onClick={() => { void checkCli(); }}>Check again</button>
     </section>
@@ -102,7 +103,7 @@ export function GitLabConnectionForm({ server, onConnecting, onConnected }: {
     <p>The shortcut preselects the required <code>api</code> permission. If your server does not preselect it, select it before generating the token.
       The token is stored encrypted on this Mac.</p>
     {error !== null && <ErrorDetails message={error} className="setw-error" />}
-    <button type="submit" className="setw-btn" disabled={busy !== null || token.trim() === ''}>{busy === 'token' ? 'Connecting…' : 'Connect GitLab'}</button>
+    <Button variant="outline" type="submit" className="setw-btn" disabled={busy !== null || token.trim() === ''}>{busy === 'token' ? 'Connecting…' : 'Connect GitLab'}</Button>
   </form>;
 }
 
@@ -124,7 +125,7 @@ function GitHubConnectionForm({ server, onConnected }: { server: HostingServerDt
       autoComplete="off" spellCheck={false} onChange={event => setToken(event.target.value)} /></label>
     <p>The token is stored encrypted on this Mac.</p>
     {error !== null && <ErrorDetails message={error} className="setw-error" />}
-    <button type="submit" className="setw-btn" disabled={busy || token.trim() === ''}>{busy ? 'Connecting…' : 'Connect GitHub'}</button>
+    <Button variant="outline" type="submit" className="setw-btn" disabled={busy || token.trim() === ''}>{busy ? 'Connecting…' : 'Connect GitHub'}</Button>
   </form>;
 }
 

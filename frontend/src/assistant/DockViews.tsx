@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useState } from 'react';
 import { ArrowUp, Bot, Check, Circle, CircleCheck, CircleDot, GitBranch, GitPullRequest, GitPullRequestDraft, LoaderCircle, MessageCircleQuestion, MessageSquare,
   NotebookPen, type LucideIcon } from 'lucide-react';
@@ -267,7 +268,7 @@ export function DockRunningCard({ task, onOpen }: { task: RunningTask; onOpen: (
       <div className="dock-run__foot">
         {task.kind === 'TASK' && <MessageAgent taskId={task.id} onSent={text => setSent(list => [...list, { text, at: Date.now() }])} />}
         {task.kind === 'TASK' && turnId !== null && <StopButton turnId={turnId} stop />}
-        <button type="button" className="assistant-button is-primary" onClick={onOpen}><MessageSquare size={14} aria-hidden="true" />View conversation</button>
+        <Button size="sm" type="button" className="assistant-button is-primary" onClick={onOpen}><MessageSquare size={14} aria-hidden="true" />View conversation</Button>
       </div>
     </div>
   );

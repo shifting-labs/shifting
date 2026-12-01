@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useAsyncAction } from '../useAsyncAction';
 import { AgentSetupNotice, useAgentAvailability } from '../agents/availability';
 import type { ReactNode } from 'react';
@@ -197,14 +198,14 @@ export default function FlowView({
     && !busy;
 
   const startButton = availability.any ? (
-    <button
+    <Button size="sm"
       type="button"
       className="cmt-btn-green"
       disabled={!canStart}
       onClick={() => { void start(); }}
     >
       {busy ? 'Starting…' : `Start cherry-pick (${applyItems.length})`}
-    </button>
+    </Button>
   ) : <AgentSetupNotice workspaceId={workspaceId} />;
 
   return (
@@ -278,12 +279,12 @@ export default function FlowView({
             )}
           </div>
           <div className="cmt-tasks-spacer" />
-          <button type="button" className="cmt-btn-plain" onClick={onCancel}>
+          <Button variant="outline" size="sm" type="button" className="cmt-btn-plain" onClick={onCancel}>
             Cancel
-          </button>
-          <button type="button" className="cmt-btn-plain" onClick={() => { setDryRun(true); setPrPanel(false); }}>
+          </Button>
+          <Button variant="outline" size="sm" type="button" className="cmt-btn-plain" onClick={() => { setDryRun(true); setPrPanel(false); }}>
             Dry run
-          </button>
+          </Button>
           {startButton}
         </div>
 
@@ -466,7 +467,7 @@ export default function FlowView({
             </div>
             <div className="cmt-modal-foot">
               <div className="cmt-tasks-spacer" />
-              <button type="button" className="cmt-btn-plain" onClick={() => setDryRun(false)}>Back</button>
+              <Button variant="outline" size="sm" type="button" className="cmt-btn-plain" onClick={() => setDryRun(false)}>Back</Button>
               {startButton}
             </div>
         </DryRunDialog>

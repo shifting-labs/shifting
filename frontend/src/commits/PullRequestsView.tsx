@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ExternalLink, GitMerge } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
@@ -122,10 +123,10 @@ export default function PullRequestsView({ workspaceId, slug, query, selected, l
               <div className="cmt-merged-detail-title">{chosen?.title ?? `Pull request #${selected}`}</div>
               <div className="cmt-merged-meta">{slug}#{selected}{chosen ? ` · ${merged(chosen)}` : ''}</div>
               <p className="cmt-merged-note">Shifting proves which commits this pull request landed, then previews exactly those.</p>
-              <button type="button" className="cmt-strip-btn" onClick={() => onOpenPullRequest(selected)}>
+              <Button variant="outline" size="sm" type="button" onClick={() => onOpenPullRequest(selected)}>
                 <ExternalLink size={12} strokeWidth={2} aria-hidden="true" />
                 Open pull request
-              </button>
+              </Button>
             </div>
           )}
       </div>

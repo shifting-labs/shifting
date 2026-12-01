@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ExternalLink, LoaderCircle, Plus } from 'lucide-react';
 import CopyLinkButton from '@shifting/ui/CopyLinkButton';
@@ -77,7 +78,7 @@ export default function JiraPage() {
     <h1><JiraIcon size={26} />Jira</h1>
     <p className="jira-settings__intro">Connect your Atlassian accounts to see sprint tickets, update fields, and start development in Shifting.</p>
     {error && <div className="setw-error" role="alert">{error}<button type="button" className="setw-link" onClick={load}>Retry</button></div>}
-    <div className="setw-section jira-settings__toolbar"><span className="setw-section-title">Accounts</span>{configured && <button type="button" className="setw-btn" disabled={busy !== null || tokenForm !== null} onClick={() => { void signIn(); }}>{busy === 'add' ? 'Opening sign-in…' : 'Sign in with browser'}</button>}<button type="button" className="setw-btn-primary" disabled={busy !== null || tokenForm !== null} onClick={() => { setError(null); setTokenForm('new'); }}><Plus size={14} />Add account</button></div>
+    <div className="setw-section jira-settings__toolbar"><span className="setw-section-title">Accounts</span>{configured && <Button variant="outline" type="button" className="setw-btn" disabled={busy !== null || tokenForm !== null} onClick={() => { void signIn(); }}>{busy === 'add' ? 'Opening sign-in…' : 'Sign in with browser'}</Button>}<Button type="button" className="setw-btn-primary" disabled={busy !== null || tokenForm !== null} onClick={() => { setError(null); setTokenForm('new'); }}><Plus size={14} />Add account</Button></div>
     {tokenForm !== null && <JiraTokenForm key={tokenForm === 'new' ? 'new' : tokenForm.id} connection={tokenForm === 'new' ? null : tokenForm} busy={busy !== null} onSave={saveToken} onCancel={() => setTokenForm(null)} />}
     {connections === null ? <div className="setw-row-empty">Loading accounts…</div> : connections.length === 0 ? tokenForm === null && <SettingsCard><div className="setw-row-empty">No Jira accounts connected. Add your Jira site and personal API token to get started.</div></SettingsCard>
       : connections.map(connection => <JiraAccountCard key={connection.id} connection={connection} busy={busy !== null || tokenForm !== null} onChanged={changed} onReconnect={() => { if (connection.authType === 'api_token') { setError(null); setTokenForm(connection); } else void signIn(connection.id); }} onRemove={() => { void remove(connection.id); }} />)}
@@ -116,7 +117,7 @@ function JiraTokenForm({ connection, busy, onSave, onCancel }: { connection: Jir
     <p id={`${id}-note`} className="setw-footnote">Your token is stored encrypted on this Mac. It does not refresh automatically; replace it here when it expires.</p>
     <details className="jira-token-form__permissions"><summary>Required token permissions</summary><p>Choose <strong>Create API token with scopes</strong> in Atlassian, select <strong>Jira</strong>, then add these permissions:</p><ul>{['read:jira-user', 'read:jira-work', 'write:jira-work', 'read:board-scope:jira-software', 'read:project:jira', 'read:sprint:jira-software', 'write:sprint:jira-software', 'read:issue-details:jira', 'read:jql:jira'].map(scope => <li key={scope}><code>{scope}</code></li>)}</ul></details>
     {error && <div className="setw-error" role="alert">{error}</div>}
-    <div className="jira-token-form__actions"><button type="button" className="setw-btn" disabled={busy} onClick={() => { setToken(''); onCancel(); }}>Cancel</button><button type="submit" className="setw-btn-primary" disabled={busy || !siteUrl.trim() || !email.trim() || !token.trim()}>{busy ? 'Connecting…' : connection ? 'Save replacement' : 'Connect account'}</button></div>
+    <div className="jira-token-form__actions"><Button variant="outline" type="button" className="setw-btn" disabled={busy} onClick={() => { setToken(''); onCancel(); }}>Cancel</Button><Button type="submit" className="setw-btn-primary" disabled={busy || !siteUrl.trim() || !email.trim() || !token.trim()}>{busy ? 'Connecting…' : connection ? 'Save replacement' : 'Connect account'}</Button></div>
   </form></SettingsCard>;
 }
 
@@ -167,18 +168,18 @@ function JiraAccountCard({ connection, busy, onChanged, onReconnect, onRemove }:
   return <section className="jira-account" aria-label={`${label} Jira connection`} data-connection-id={connection.id}>
     <SettingsCard>
       <SettingsRow title={<><span className="jira-account__avatar">{account?.displayName.trim().split(/\s+/).map(part => part[0]).filter(Boolean).slice(0, 2).join('') || <JiraIcon size={20} />}</span>{label}</>} subtitle={connection.tokenEmail ?? account?.email ?? (account ? undefined : 'Identity will appear after sign-in')} badge={<><span className="jira-account__status" role="status"><StatusDot tone={pending ? 'idle' : connection.state === 'connected' ? 'ok' : 'warn'} />{status}</span>{connection.authType === 'api_token' && <Badge>API token</Badge>}</>}>
-        <button type="button" className="setw-btn" disabled={busy || checking} onClick={onReconnect}>{connection.authType === 'api_token' ? 'Replace token' : 'Reconnect'}</button>
-        <button type="button" className="setw-btn is-quiet" disabled={busy || checking} onClick={() => setConfirmRemove(value => !value)}>Remove</button>
+        <Button variant="outline" type="button" className="setw-btn" disabled={busy || checking} onClick={onReconnect}>{connection.authType === 'api_token' ? 'Replace token' : 'Reconnect'}</Button>
+        <Button variant="ghost" type="button" className="setw-btn is-quiet" disabled={busy || checking} onClick={() => setConfirmRemove(value => !value)}>Remove</Button>
       </SettingsRow>
       {connection.sites.length > 0 && <div className="jira-account__sites" aria-label={`Sites for ${jiraAccountLabel(connection)}`}>{connection.sites.map(site => <div key={site.id}><strong>{site.name}</strong><span>{jiraSiteDomain(site)}</span></div>)}</div>}
       {pending && <div className="jira-account__pending">
         <p><LoaderCircle size={14} aria-hidden="true" />{paused ? 'Automatic checking paused. Finish sign-in in your browser, then check its status.' : 'Finish sign-in in your browser. This account will update automatically.'}</p>
         {connection.pairingCode && <div className="jira-account__pairing"><span>Enter this code on the sign-in page</span><strong>{connection.pairingCode}</strong><CopyLinkButton value={connection.pairingCode} label="pairing code" /></div>}
-        <div className="jira-account__actions">{connection.authorizationUrl && <button type="button" className="setw-btn" onClick={() => { void host.openExternal(connection.authorizationUrl ?? '').catch(cause => setPollError(message(cause))); }}>Reopen sign-in <ExternalLink size={13} /></button>}{paused && <button type="button" className="setw-btn" disabled={checking || busy} onClick={() => { void check(); }}>Check status</button>}</div>
+        <div className="jira-account__actions">{connection.authorizationUrl && <Button variant="outline" type="button" className="setw-btn" onClick={() => { void host.openExternal(connection.authorizationUrl ?? '').catch(cause => setPollError(message(cause))); }}>Reopen sign-in <ExternalLink size={13} /></Button>}{paused && <Button variant="outline" type="button" className="setw-btn" disabled={checking || busy} onClick={() => { void check(); }}>Check status</Button>}</div>
       </div>}
       {connection.duplicateOf && <div className="jira-account__notice"><Badge tone="warn">Already connected</Badge> This account and these sites are also connected in another row. Keep the connection you already use, or remove this additional one.</div>}
       {(connection.error || pollError) && <div className="jira-account__error" role="alert">{connection.error ?? pollError}{pending && pollError && !paused && ' Shifting will check again automatically.'}</div>}
-      {confirmRemove && <div className="jira-account__remove"><p>Remove this Jira account from Shifting? Existing tasks and their saved ticket context will remain.</p><div><button type="button" className="setw-btn is-danger" disabled={busy || checking} onClick={onRemove}>Remove connection</button><button type="button" className="setw-btn" disabled={busy || checking} onClick={() => setConfirmRemove(false)}>Keep connection</button></div></div>}
+      {confirmRemove && <div className="jira-account__remove"><p>Remove this Jira account from Shifting? Existing tasks and their saved ticket context will remain.</p><div><Button variant="destructive" type="button" className="setw-btn is-danger" disabled={busy || checking} onClick={onRemove}>Remove connection</Button><Button variant="outline" type="button" className="setw-btn" disabled={busy || checking} onClick={() => setConfirmRemove(false)}>Keep connection</Button></div></div>}
     </SettingsCard>
   </section>;
 }

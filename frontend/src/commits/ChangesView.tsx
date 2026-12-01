@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useAsyncAction } from '../useAsyncAction';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DiffViewer } from '../pulls/PullChanges';
@@ -83,14 +84,14 @@ export default function ChangesView({ workspaceId, onCommitted }: {
             placeholder="Description"
             onChange={event => setDescription(event.target.value)}
           />
-          <button
+          <Button size="sm"
             type="button"
             className="cmt-btn-green cmt-commit-btn"
             disabled={busy || !summary.trim() || files.length === 0}
             onClick={() => { void commit(); }}
           >
             Commit to {status?.branch ?? '…'}
-          </button>
+          </Button>
         </div>
       </div>
       {status !== null && files.length === 0

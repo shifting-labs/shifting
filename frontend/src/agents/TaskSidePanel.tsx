@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import { privateThreadSource } from '../pulls/PrivateThread';
@@ -302,9 +303,9 @@ export default function TaskSidePanel({
   const pullRequestNotice = pullRequestError !== null
     ? <div className="agt-note" role="status">
         Could not refresh this task&apos;s pull request. {pullRequestError}{' '}
-        {onRefreshPullRequests !== undefined && <button
+        {onRefreshPullRequests !== undefined && <Button variant="outline" size="sm"
           type="button" className="agt-action" disabled={pullRequestLoading} onClick={onRefreshPullRequests}
-        >{pullRequestLoading ? 'Retrying…' : 'Retry'}</button>}
+        >{pullRequestLoading ? 'Retrying…' : 'Retry'}</Button>}
       </div>
     : pullRequest === null && pullRequestLoading && !pullRequestChecked
       ? <div className="agt-muted agt-panel__empty" role="status">Checking for a pull request…</div>
@@ -321,16 +322,16 @@ export default function TaskSidePanel({
       ? <RelatedPrSwitcher items={related.items} current={currentKey} ownRepo={pullRequest?.repo ?? repository ?? ''} onPick={pickRelated}
         onLink={related.link} onUnlink={related.unlink} />
       : pullRequest !== null && <span className={`tb-pr is-${prState}`} title={pullRequest.title}><GitPullRequest aria-hidden="true" />#{pullRequest.number}</span>}
-    {onOpenPullRequest !== undefined && <button type="button" className="tb-icon" title="Open larger · Esc returns" aria-label="Open the pull request larger"
+    {onOpenPullRequest !== undefined && <Button variant="ghost" size="icon-sm" type="button" className="tb-icon" title="Open larger · Esc returns" aria-label="Open the pull request larger"
       onClick={() => shown?.pullRequest != null
         ? zoomReference({ kind: 'pull', repo: shown.repo, number: shown.pullRequest.number })
-        : pullRequest !== null && onOpenPullRequest(pullRequest.number)}><Maximize2 aria-hidden="true" /></button>}
+        : pullRequest !== null && onOpenPullRequest(pullRequest.number)}><Maximize2 aria-hidden="true" /></Button>}
   </>;
   const prTrailing = currentKey === null ? null : <>
-    {pullRequest !== null && <button type="button" className="tb-icon" title={pullRequestDetail.loading ? 'Refreshing pull request…' : 'Refresh'} aria-label="Refresh pull request"
+    {pullRequest !== null && <Button variant="ghost" size="icon-sm" type="button" className="tb-icon" title={pullRequestDetail.loading ? 'Refreshing pull request…' : 'Refresh'} aria-label="Refresh pull request"
       aria-busy={pullRequestDetail.loading} disabled={pullRequestDetail.loading} onClick={() => { void pullRequestDetail.refresh(); }}>
       <span className={`sh-spinner${pullRequestDetail.loading ? ' is-spinning' : ''}`}><RefreshCw aria-hidden="true" /></span>
-    </button>}
+    </Button>}
   </>;
   const tabs = <TaskPanelBar views={views} active={tab} onSelect={key => onSelectTab(key as PanelTab)} reviewer={reviewer} extras={extras} onHidePanel={onHidePanel}
     lead={tab === 'pr' ? prLead : null} trailing={tab === 'pr' ? prTrailing : null} />;
@@ -393,7 +394,7 @@ export default function TaskSidePanel({
           : <ReviewStartFrame brief={brief} after={<LocalComments localReview={summaryThreads} />}>
             {pullRequest !== null && reviewLoading ? <div className="sm-row" role="status"><span className="sm-muted">Loading review cards…</span></div>
               : reviewError !== null ? <div className="sm-row" role="alert"><span className="sm-ell">{reviewError}</span><span className="sm-gap" />
-                <button type="button" className="sm-btn" onClick={() => setReviewReload(value => value + 1)}>Retry</button></div>
+                <Button variant="outline" size="xs" type="button" className="sm-btn" onClick={() => setReviewReload(value => value + 1)}>Retry</Button></div>
               : <div className="sm-row"><span className="sm-muted">No review yet.</span></div>}
           </ReviewStartFrame>}
       </PullBrief>}

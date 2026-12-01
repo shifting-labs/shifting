@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button, buttonVariants } from '@shifting/ui/slate';
 import { useGoogleHost } from './host';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, CalendarDays, Eraser, KeyRound, LoaderCircle, Lock, Mail, MailWarning, Reply, Search, ShieldQuestionMark, Sparkles, Square, X } from 'lucide-react';
@@ -100,7 +101,7 @@ export default function GoogleChat({ profile, email, context, onContext }: { pro
         <strong>{setup?.configured ? 'Install Gemini CLI' : 'Connect Gemini'}</strong>
         <p role={setupError ? 'alert' : 'status'}>{setupError || (setup?.configured ? 'Install Gemini CLI to use the assistant.'
           : 'Add a Gemini API key to ask about your mail and calendar. The key stays in your Keychain; conversations clear when Shifting quits.')}</p>
-        <a className="google-primary-btn" href={settingsUrl}><KeyRound size={13} aria-hidden="true" />{setup && !setup.configured ? 'Add API key' : 'Open Gemini settings'}</a>
+        <a data-slot="button" className={buttonVariants({ size: 'sm' })} href={settingsUrl}><KeyRound size={13} aria-hidden="true" />{setup && !setup.configured ? 'Add API key' : 'Open Gemini settings'}</a>
       </div> : <div className="google-chat__intro">
         <p>Ask about urgent mail, a booking reply, or your schedule. Gemini can search live Google data beyond the items shown here, and asks before it changes anything.</p>
         {SUGGESTIONS.map(({ icon: Icon, text }) => <button type="button" key={text} disabled={pending} onClick={() => { void ask(text); }}>
@@ -111,9 +112,9 @@ export default function GoogleChat({ profile, email, context, onContext }: { pro
           : <article key={index} className="google-chat__assistant"><span className="google-chat__mark is-small"><Sparkles size={12} aria-hidden="true" /></span><Markdown body={message.text} /></article>)}
       {state?.approval && <section className="google-chat__approval" aria-label="Gemini approval">
         <h3><ShieldQuestionMark size={14} aria-hidden="true" /><span>{state.approval.title}</span></h3><pre>{state.approval.detail}</pre>
-        <div>{state.approval.options.map((option, index) => <button type="button" className={index === 0 ? 'google-primary-btn' : 'setw-btn'} disabled={pending} key={option.id}
-          onClick={() => { const approval = state.approval; if (approval) void act(() => bridge.approveGoogleChat(profile, approval.id, option.id)); }}>{option.label}</button>)}
-        <button type="button" className="setw-btn is-danger" disabled={pending} onClick={stop}>Stop</button></div></section>}
+        <div>{state.approval.options.map((option, index) => <Button type="button" variant={index === 0 ? 'default' : 'outline'} size="sm" disabled={pending} key={option.id}
+          onClick={() => { const approval = state.approval; if (approval) void act(() => bridge.approveGoogleChat(profile, approval.id, option.id)); }}>{option.label}</Button>)}
+        <Button variant="destructive" type="button" className="setw-btn is-danger" disabled={pending} onClick={stop}>Stop</Button></div></section>}
       {busy && !state?.approval && <p className="google-chat__activity" role="status"><span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={12} aria-hidden="true" /></span>{state?.activity}</p>}
       {failure && <p className="google-screen__error" role="alert">{failure}</p>}
       <div ref={bottom} />

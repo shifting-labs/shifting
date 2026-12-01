@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import {
@@ -1014,8 +1015,8 @@ function Entry({ item, waiting, rows, drafts, offersAnswered, model, retryable, 
       <TriangleAlert size={14} aria-hidden="true" />
       <span>{item.text}</span>
       <span className="assistant-spacer" />
-      {item.notReady && <button type="button" className="assistant-button" onClick={() => onSettings('models')}>Open Settings</button>}
-      {retryable && <button type="button" className="assistant-button" onClick={onRetry}><RotateCw size={12} aria-hidden="true" />Retry</button>}
+      {item.notReady && <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={() => onSettings('models')}>Open Settings</Button>}
+      {retryable && <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={onRetry}><RotateCw size={12} aria-hidden="true" />Retry</Button>}
     </div>
   );
 }
@@ -1094,8 +1095,8 @@ function Receipt({ item, ended, onOpen, onSettings }: {
         <span className="assistant-receipt__lead">{item.text}</span>{detail !== null && ` · ${detail}`}{fix === 'BUTTONS' && <span aria-hidden="true"> ↓</span>}
       </div>
       {turnId !== null && !ended && <StopButton turnId={turnId} />}
-      {fix === 'SETTINGS' && <button type="button" className="assistant-button" onClick={() => onSettings('features')}>Settings</button>}
-      {(outcome === 'DONE' || fix === 'OPEN') && (target !== null || page !== null) && <button type="button" className="assistant-button" onClick={() => onOpen(receipt)}>Open</button>}
+      {fix === 'SETTINGS' && <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={() => onSettings('features')}>Settings</Button>}
+      {(outcome === 'DONE' || fix === 'OPEN') && (target !== null || page !== null) && <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={() => onOpen(receipt)}>Open</Button>}
     </div>
   );
 }

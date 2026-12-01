@@ -19,14 +19,14 @@ import type { AgendaDto, AgendaItemDto, LatelyDto } from '../types';
 import { WORK_LANES, type WorkItem } from './work';
 import '../css/lately.css';
 
-const SHADES = ['var(--fg-link)', 'color-mix(in srgb, var(--fg-link) 70%, transparent)', 'color-mix(in srgb, var(--fg-link) 45%, transparent)'];
+const SHADES = ['var(--foreground)', 'color-mix(in srgb, var(--foreground) 70%, transparent)', 'color-mix(in srgb, var(--foreground) 45%, transparent)'];
 
 /** The Lately strip: the three largest areas in shades of blue and the rest of the work grey; grey alone before any work. */
 export function shareStrip(lately: LatelyDto | null): { flex: number; color: string }[] {
   const top = (lately?.areas ?? []).slice(0, 3).filter(area => area.share > 0);
   const segments = top.map((area, index) => ({ flex: area.share, color: SHADES[index] }));
   const rest = 100 - top.reduce((sum, area) => sum + area.share, 0);
-  return rest > 0 || segments.length === 0 ? [...segments, { flex: Math.max(rest, 1), color: 'var(--assistant-line)' }] : segments;
+  return rest > 0 || segments.length === 0 ? [...segments, { flex: Math.max(rest, 1), color: 'var(--border)' }] : segments;
 }
 
 /** Reviews waiting on the user among today's open picks. */

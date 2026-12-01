@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button, LabelChip, nearestLabelColor, Prose } from '@shifting/ui/slate';
 import { useAgentAvailability } from '../agents/availability';
 import { CircleCheck, CircleDot, ExternalLink, Flag, ListTodo, Play, User } from 'lucide-react';
 import {
@@ -515,15 +516,15 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
           <nav className="pulls-tabs" aria-label="Issue filters">
             <button className="is-active" type="button" aria-pressed="true">Open issues <span className="issues-list__count">{snapshot?.totalIssues ?? 0}</span></button>
           </nav>
-          <button className="pulls-toolbar-button" type="button" title="Sync issues" aria-label="Sync issues"
+          <Button variant="ghost" size="icon-sm" className="pulls-toolbar-button" type="button" title="Sync issues" aria-label="Sync issues"
             disabled={loading} onClick={() => { void refreshIssues(); }}>
             <RefreshIcon />
-          </button>
-          <button className={`pulls-toolbar-button${paneShown ? ' is-active' : ''}`} type="button"
+          </Button>
+          <Button variant="ghost" size="icon-sm" className={`pulls-toolbar-button${paneShown ? ' is-active' : ''}`} type="button"
             title="Toggle issue details" aria-label="Toggle issue details" aria-pressed={paneShown}
             onClick={() => setPaneOpen(value => !value)}>
             <PaneIcon />
-          </button>
+          </Button>
         </header>
         <div className="pulls-search issues-search">
           <input type="search" value={search} placeholder="⌕  Search by title, #number, or @author"
@@ -582,14 +583,14 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
               <div className="pull-detail__header-actions">
                 <PinButton className="pull-detail__icon-action" item={{ key: `${repository}#${selected.number}`, title: selected.title,
                   reference: `${repository} #${selected.number}`, target: { kind: 'issue', repo: repository, number: selected.number, workspaceId } }} />
-                <button className="pull-detail__icon-action" type="button" title="Refresh" aria-label="Refresh" disabled={detailLoading}
-                  onClick={() => { void (selected === previewIssue ? refreshPreview(selected.number) : loadDetail(selected.number, true)); }}><RefreshIcon /></button>
+                <Button variant="ghost" size="icon-sm" className="pull-detail__icon-action" type="button" title="Refresh" aria-label="Refresh" disabled={detailLoading}
+                  onClick={() => { void (selected === previewIssue ? refreshPreview(selected.number) : loadDetail(selected.number, true)); }}><RefreshIcon /></Button>
                 {overlay
                   ? <ZoomActions {...zoom} label="issue details" className="pull-detail__icon-action" />
-                  : <button className="pull-detail__review-action" type="button"
+                  : <Button size="sm" className="pull-detail__review-action" type="button"
                     onClick={() => { window.location.hash = workItemRoute(workspaceId, 'new'); }}>
                     New local work item
-                  </button>}
+                  </Button>}
               </div>
             </div>
           </header>
@@ -668,15 +669,15 @@ export function IssueDevelopmentActions({ issue, onStart, onViewTask, onToggleEp
 }) {
   const action = issueDevelopmentAction(issue);
   return <span className="issues-development-actions">
-    {action === 'view' && onViewTask !== undefined && <button className="pulls-toolbar-button" type="button" title="View task" aria-label="View task"
-      onClick={() => { if (issue.developmentTask != null) onViewTask(issue.developmentTask); }}><ListTodo size={16} aria-hidden="true" /></button>}
-    {action === 'start' && onStart !== undefined && <button className="pulls-toolbar-button" type="button" disabled={changingEpic}
-      title="Use agent to develop" aria-label="Start development" onClick={() => onStart(issue.number)}><Play size={16} aria-hidden="true" /></button>}
-    {onToggleEpic !== undefined && <button className={`pulls-toolbar-button${issue.isEpic ? ' is-active' : ''}`} type="button"
+    {action === 'view' && onViewTask !== undefined && <Button variant="ghost" size="icon-sm" className="pulls-toolbar-button" type="button" title="View task" aria-label="View task"
+      onClick={() => { if (issue.developmentTask != null) onViewTask(issue.developmentTask); }}><ListTodo size={16} aria-hidden="true" /></Button>}
+    {action === 'start' && onStart !== undefined && <Button variant="ghost" size="icon-sm" className="pulls-toolbar-button" type="button" disabled={changingEpic}
+      title="Use agent to develop" aria-label="Start development" onClick={() => onStart(issue.number)}><Play size={16} aria-hidden="true" /></Button>}
+    {onToggleEpic !== undefined && <Button variant="ghost" size="icon-sm" className={`pulls-toolbar-button${issue.isEpic ? ' is-active' : ''}`} type="button"
       disabled={changingEpic} onClick={onToggleEpic} aria-pressed={issue.isEpic === true}
       title={issue.isEpic ? 'Unmark as Epic' : 'Mark as Epic'} aria-label={issue.isEpic ? 'Unmark as Epic' : 'Mark as Epic'}>
       <Flag size={16} aria-hidden="true" />
-    </button>}
+    </Button>}
   </span>;
 }
 
@@ -707,8 +708,10 @@ function IssueRow({ issue, repository, labelColors, labelFilter, onFilterLabel, 
       </button>
       {issue.labels.length > 0 && (
         <span className="pull-row__labels">
-          {issue.labels.map(label => <button type="button" key={label} style={labelStyle(labelColors[label])}
-            aria-label={`Filter by label ${label}`} aria-pressed={labelFilter === label} onClick={() => onFilterLabel(label)}>{label}</button>)}
+          {issue.labels.map(label => <button type="button" key={label}
+            aria-label={`Filter by label ${label}`} aria-pressed={labelFilter === label} onClick={() => onFilterLabel(label)}>
+            <LabelChip size="sm" color={nearestLabelColor(labelColors[label])}>{label}</LabelChip>
+          </button>)}
         </span>
       )}
       {issue.assignees.length > 0 && (
@@ -855,8 +858,8 @@ export function IssueOverview({
           <span>opened by <strong>{issue.author}</strong> {relativeTime(issue.createdAt)}</span>
           <span>· updated {relativeTime(issue.updatedAt)}</span>
           <span className="issues-development-actions">
-            <button className="pulls-toolbar-button" type="button" title="Open in browser" aria-label="Open in browser"
-              onClick={() => { void window.bridge.openInAppBrowser(issue.htmlUrl); }}><ExternalLink size={16} aria-hidden="true" /></button>
+            <Button variant="ghost" size="icon-sm" className="pulls-toolbar-button" type="button" title="Open in browser" aria-label="Open in browser"
+              onClick={() => { void window.bridge.openInAppBrowser(issue.htmlUrl); }}><ExternalLink size={16} aria-hidden="true" /></Button>
             {actions}
           </span>
         </div>
@@ -917,7 +920,7 @@ export function IssueOverview({
           <article className="pr-card pr-description">
             <CardHeader actor={issue.author} avatarUrl={issue.authorAvatarUrl} timestamp={issue.createdAt}
               actions={{ link: issue.htmlUrl, markdown: description, onQuote: () => quote(description) }} />
-            <MarkdownBody body={description} repository={repository} />
+            <Prose className="px-6 py-5"><MarkdownBody body={description} repository={repository} /></Prose>
           </article>
           {visibleTimeline.map((event, index) => event.event === 'commented'
             ? <IssueComment event={event} fallbackUrl={issue.htmlUrl} repository={repository}
@@ -953,7 +956,7 @@ function IssueComment({ event, fallbackUrl, repository, onQuote }: {
           markdown: body,
           onQuote: () => onQuote(body),
         }} />
-      <MarkdownBody body={body} repository={repository} />
+      <Prose className="px-6 py-5"><MarkdownBody body={body} repository={repository} /></Prose>
       <ReactionCounts reactions={event.payload.reactions} />
     </article>
   );
@@ -979,8 +982,8 @@ function issueEventText(event: WorkspaceIssueTimelineEventDto, colors: Record<st
     case 'system': return <>{event.body}</>;
     case 'assigned': return <>assigned this issue{payload.assignee ? <> to <strong>{payload.assignee}</strong></> : null}</>;
     case 'unassigned': return <>removed{payload.assignee ? <> <strong>{payload.assignee}</strong></> : <> an assignee</>} from this issue</>;
-    case 'labeled': return <>added <span className="pr-label" style={labelStyle(payload.labelColor ?? colors[payload.label ?? ''])}>{payload.label ?? 'a label'}</span></>;
-    case 'unlabeled': return <>removed <span className="pr-label" style={labelStyle(payload.labelColor ?? colors[payload.label ?? ''])}>{payload.label ?? 'a label'}</span></>;
+    case 'labeled': return <>added <LabelChip size="sm" color={nearestLabelColor(payload.labelColor ?? colors[payload.label ?? ''])}>{payload.label ?? 'a label'}</LabelChip></>;
+    case 'unlabeled': return <>removed <LabelChip size="sm" color={nearestLabelColor(payload.labelColor ?? colors[payload.label ?? ''])}>{payload.label ?? 'a label'}</LabelChip></>;
     case 'milestoned': return <>added this to the <strong>{payload.milestoneTitle}</strong> milestone</>;
     case 'demilestoned': return <>removed this from the <strong>{payload.milestoneTitle}</strong> milestone</>;
     case 'renamed': return <>changed the title from <del>{payload.renameFrom}</del> to <strong>{payload.renameTo}</strong></>;
@@ -1075,13 +1078,8 @@ export function issueAssigneeOptions(
   ];
 }
 
-function labelStyle(color?: string | null) {
-  const hex = labelColor(color);
-  return { background: `${hex}26`, color: 'var(--text-2)', borderColor: `${hex}66` };
-}
-
 function labelColor(color?: string | null) {
-  return color && /^[0-9a-f]{6}$/i.test(color) ? `#${color}` : '#d0d7de';
+  return `var(--label-${nearestLabelColor(color)})`;
 }
 
 function IssueIcon() {

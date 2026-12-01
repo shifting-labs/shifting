@@ -13,7 +13,7 @@
  */
 
 import '../../css/markdown-editor.css';
-import { timelineActivity, prDetail } from './pullRequest';
+import { timelineActivity, timelineComment, prDetail } from './pullRequest';
 import { EMPTY_TIMELINE_PAYLOAD as payload, remotePullRequest } from '../model';
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
@@ -35,6 +35,7 @@ import type { CodeHostRef } from '../code-tests/contracts';
 import type { AgentReviewDto, ReviewDraftDto } from '../agent-review/contracts';
 import { reviewDraftFixture, reviewFixture } from '../agent-review/fixtures/review';
 import '../../css/base.css';
+import '../../css/tailwind.css';
 import { element as fixtureElement, assert, changeInput, controlTimers, settle, textButton, until } from '../../fixtures/harness';
 import { loadHandled } from '../../home/attention';
 import { setCached } from '../../dataCache';
@@ -1610,8 +1611,8 @@ export async function runAssignedPrActions(): Promise<string> {
     render(true);
     assert(host.querySelectorAll('button').length === 2, 'Own PRs offer distinct development and review tasks');
     assert(button('Development').textContent === 'Development' && button('Review').textContent === 'Review', 'Both task buttons have visible labels');
-    assert(host.querySelectorAll('.lucide-bot').length === 2, 'Both actions use the robot icon');
-    assert(host.querySelector('.is-assigned') === null, 'Unassigned task actions stay neutral');
+    assert(host.querySelectorAll('.lucide-git-branch').length === 1 && host.querySelectorAll('.lucide-eye').length === 1, 'Development has the branch icon and Review the eye');
+    assert(host.querySelector('[data-assigned]') === null, 'Unassigned task actions stay neutral');
     assert(button('Development').disabled && button('Review').disabled, 'Opening either task requires a workspace');
     render(true, 'workspace');
     await settle();
@@ -1628,7 +1629,7 @@ export async function runAssignedPrActions(): Promise<string> {
     window.bridge.findPullRequestTask = async () => ({ workspaceId: 'workspace', taskId: 'completed-task' });
     render(true, 'workspace', null, 'completed', true);
     await settle();
-    assert(button('Development').classList.contains('is-assigned') && !button('Review').classList.contains('is-assigned'),
+    assert(button('Development').querySelector('[data-assigned]') !== null && button('Review').querySelector('[data-assigned]') === null,
       'An existing development task is highlighted independently of a review');
     assert(button('Development').getAttribute('aria-description') === 'Task assigned', 'Expose assignment to assistive technology');
     button('Development').click();
@@ -1638,12 +1639,11 @@ export async function runAssignedPrActions(): Promise<string> {
     render(true, 'workspace', review, 'both', true);
     for (const theme of ['light', 'dark']) {
       host.style.colorScheme = theme;
-      const developmentBackground = getComputedStyle(button('Development')).backgroundColor;
-      const reviewBackground = getComputedStyle(button('Review')).backgroundColor;
-      assert(button('Review').classList.contains('is-assigned') && button('Review').getAttribute('aria-description') === 'Task assigned',
+      const dots = ['Development', 'Review'].map(name => button(name).querySelector('[data-assigned]'));
+      assert(button('Review').querySelector('[data-assigned]') !== null && button('Review').getAttribute('aria-description') === 'Task assigned',
         'An existing review has its own accessible assigned state');
-      assert(developmentBackground !== 'rgba(0, 0, 0, 0)' && reviewBackground !== 'rgba(0, 0, 0, 0)' && developmentBackground !== reviewBackground,
-        `Assigned actions have distinct filled backgrounds in ${theme} mode`);
+      assert(dots.every(dot => dot !== null && dot.getBoundingClientRect().width === 8 && getComputedStyle(dot).backgroundColor !== 'rgba(0, 0, 0, 0)'),
+        `Both assigned actions show a filled dot in ${theme} mode`);
     }
     host.style.colorScheme = '';
     button('Review').click();
@@ -1659,14 +1659,14 @@ export async function runAssignedPrActions(): Promise<string> {
     assert(route.endsWith(`/tasks/review/${review.id}`) && reviewed === 0, 'Fall back to the existing PR review when the developer has no reviewer');
     window.bridge.findPullRequestTask = async () => null;
     render(true, 'workspace', null, 'own-new-review');
-    assert(host.querySelector('.is-assigned') === null && host.querySelector('[aria-description]') === null,
+    assert(host.querySelector('[data-assigned]') === null && host.querySelector('[aria-description]') === null,
       'Switching to a PR without tasks clears both assigned states');
     button('Review').click();
     await settle();
     assert(Number(reviewed) === 1 && assigned === 1, 'Starting a review on an own PR must not assign a developer');
     render(false, 'workspace', review, 'other');
     await settle();
-    assert(button('Review').classList.contains('is-assigned'), 'A review is highlighted without a development task');
+    assert(button('Review').querySelector('[data-assigned]') !== null, 'A review is highlighted without a development task');
     button('Development').click();
     await settle();
     assert(host.querySelector('dialog h2')?.textContent === "Work on someone else's PR?" && assigned === 1,
@@ -1798,6 +1798,42 @@ export async function runPullRequestEpic(): Promise<string> {
   }
   finally {
     window.removeEventListener(ZOOM_REFERENCE, onZoom);
+    dispose();
+    window.bridge = original;
+  }
+}
+
+export async function runReactionSpacing(): Promise<string> {
+  const original = window.bridge;
+  const { host, root, dispose } = createFixtureRoot();
+  const reactions = [{ content: '+1' as const, count: 2, viewerHasReacted: false }];
+  const detail: PullRequestDetailDto = { ...reviewDetail(reviewFixture()), body: 'Adds a connector.', recentActivity: [
+    timelineActivity({ eventType: 'commented', body: 'Happy to have you on board.', remoteId: 81 }, { reactions }),
+    timelineActivity({}, { path: 'owner.txt', line: 1, comments: [timelineComment({ reactions })] }),
+  ] };
+  window.bridge = { ...original,
+    getWorkspaceHostingViewer: async () => 'viewer',
+    fetchWorkspaceHostingAttention: async () => ({ login: 'viewer', pullRequests: [] }),
+    getUserProfile: async () => { throw new Error('No viewer in this fixture'); },
+    setPrReaction: async () => { throw new Error('This check only measures'); },
+  };
+  try {
+    flushSync(() => root.render(<PullOverview pr={remotePullRequest(detail, 'viewer')} detail={detail} onRefresh={async () => {}} onDetailUpdate={() => {}} />));
+    await settle();
+    const measured = [...host.querySelectorAll<HTMLElement>('.lrc-message > .pr-reactions')].map(row => {
+      const message = row.parentElement as HTMLElement;
+      const text = fixtureElement('.lrc-message__body', message, 'A comment has its text').getBoundingClientRect();
+      const chips = [...row.children].map(chip => chip.getBoundingClientRect());
+      assert(new Set(chips.map(chip => Math.round(chip.height))).size === 1 && chips.length === 2,
+        `The reaction and the add button must be one height: ${chips.map(chip => chip.height)}`);
+      return { above: chips[0].top - text.bottom, below: message.getBoundingClientRect().bottom - chips[0].bottom };
+    });
+    assert(measured.length === 2, `A comment card and a review thread must both show reactions, not ${measured.length}`);
+    assert(measured.every(({ above, below }) => Math.abs(above - 12) < 1 && below >= 12 && below <= 20),
+      `Reactions must sit 12px under their comment, with no extra space below: ${JSON.stringify(measured)}`);
+    return 'Reactions keep an even gap above and below';
+  }
+  finally {
     dispose();
     window.bridge = original;
   }

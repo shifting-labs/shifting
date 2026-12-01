@@ -11,9 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { readPullRequestViewer, usePullRequestBridge, useHostingPresentation } from './PullRequestWorkspace';
+import { readPullRequestViewer, usePullRequestBridge, useHostingPresentation, useProviderName } from './PullRequestWorkspace';
 import { shortSha } from '@shifting/ui/displayText';
-import { Check, Copy, Ellipsis, ExternalLink, Eye, GitCommitHorizontal, GitPullRequestDraft, Link, LoaderCircle, Pencil, Quote, Tag } from 'lucide-react';
+import { Badge, Button, Prose, Separator, StateBadge } from '@shifting/ui/slate';
+import { ArrowLeft, Check, Copy, Ellipsis, ExternalLink, Eye, GitCommitHorizontal, GitPullRequestDraft, Link, LoaderCircle, Pencil, Quote, Tag } from 'lucide-react';
 import Toast from '../Toast';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
@@ -63,6 +64,9 @@ import { mentionCandidates, useMentions, type MentionCandidate } from './useMent
 import { usePrCommentCommand } from './usePrCommentCommand';
 
 type Activity = PullRequestDetailDto['recentActivity'][number];
+const STATE_BADGES = { Open: 'open', Draft: 'draft', Merged: 'merged', Closed: 'closed' } as const;
+// A long branch name clips at its start, set in pulls.css, so its distinctive end stays in view.
+const BRANCH_BADGE = 'block h-7 min-w-0 shrink truncate rounded-md bg-muted px-2 py-0 font-mono text-xs leading-[26px] font-normal';
 const LABEL_EVENT_TYPES = new Set(['labeled', 'unlabeled']);
 const TIMELINE_EVENT_GROUP_WINDOW_MS = 5 * 60 * 1000;
 const HIDDEN_TIMELINE_EVENTS = new Set([
@@ -113,6 +117,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
   onDetailChange?: (detail: PullRequestDetailDto) => void;
 }) {
   const bridge = usePullRequestBridge();
+  const provider = useProviderName();
   const [quotedReply, setQuotedReply] = useState<QuoteRequest>();
   const viewerLogin = useViewer(true)?.login;
   // Only the user's own pull requests come from their development tasks, so only those can deliver an Epic's work.
@@ -144,7 +149,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
   const quote = (body: string) => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }));
   return (
     <ReviewCommentIndex className="pr-overview pull-request-overview">
-      <section className="pr-overview__summary">
+      <section className="pr-overview__summary @container/pr-header">
         <div className="pr-overview__title">
           <PullTitle key={`${detail.repo.toLowerCase()}#${detail.number}`} pr={pr} detail={detail} onDetailUpdate={onDetailUpdate} />
           <div className="pr-overview__number">
@@ -153,25 +158,14 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
           </div>
         </div>
         <div className="pr-overview__branches">
-          <span className={`pr-state is-${displayState.toLowerCase()}`}>
-            <PullRequestIcon merged={displayState === 'Merged'} /> {displayState}
-          </span>
+          {displayState === 'Queued' ? <StateBadge className="bg-warning text-warning-foreground">Queued</StateBadge>
+            : <StateBadge state={STATE_BADGES[displayState]} />}
           {(displayState === 'Draft' || displayState === 'Open') && (detail.viewerCanWrite || authored)
             && <DraftToggle detail={detail} onDetailUpdate={onDetailUpdate} onRefresh={onRefresh} />}
-          <span className="pr-overview__base-branch">
-            <RepoAvatar owner={repoOwner} repo={repoName} size={24} />
-            <span>{detail.repo}</span>
-            <code>{detail.baseRef ?? 'base unavailable'}</code>
-          </span>
-          <span aria-hidden="true">←</span>
-          <span className="pr-overview__head-branch">
-            <code title={detail.headRef ?? pr.headRef ?? undefined}><bdi>{detail.headRef ?? pr.headRef ?? 'branch unavailable'}</bdi></code>
-            <CopyLinkButton value={detail.headRef ?? pr.headRef ?? ''} label="head branch" />
-          </span>
-          <button type="button" aria-label="Open in browser" title="Open in browser"
+          <Button type="button" variant="ghost" size="sm" className="ml-auto" aria-label={`${provider}, open in browser`} title="Open in browser"
             onClick={() => { void bridge.openInAppBrowser(detail.htmlUrl ?? pr.htmlUrl); }}>
-            <ExternalLink size={18} />
-          </button>
+            <ExternalLink aria-hidden="true" /><span className="hidden @2xl/pr-header:inline">{provider}</span>
+          </Button>
           {privateThreads !== undefined && <PrivateThreadsToggle threads={privateThreads} />}
           {epic !== null && <PullRequestEpicLink value={epic} />}
           {contributorsWorkspaceId !== undefined && (displayState === 'Merged' || displayState === 'Closed')
@@ -180,9 +174,23 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
             && <ReplayReviewButton workspaceId={contributorsWorkspaceId} repo={detail.repo} number={detail.number} />}
           {taskActions}
         </div>
+        <div className="pr-overview__branches">
+          <span className="pr-overview__base-branch">
+            <RepoAvatar owner={repoOwner} repo={repoName} size={24} />
+            <span>{detail.repo}</span>
+            <Badge asChild variant="outline" className={BRANCH_BADGE}><code>{detail.baseRef ?? 'base unavailable'}</code></Badge>
+          </span>
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          <span className="pr-overview__head-branch">
+            <Badge asChild variant="outline" className={BRANCH_BADGE}>
+              <code title={detail.headRef ?? pr.headRef ?? undefined}><bdi>{detail.headRef ?? pr.headRef ?? 'branch unavailable'}</bdi></code>
+            </Badge>
+            <CopyLinkButton value={detail.headRef ?? pr.headRef ?? ''} label="head branch" />
+          </span>
+        </div>
       </section>
 
-      <div className="pr-overview__rule" />
+      <Separator className="my-5" />
       <PullMetadata detail={detail} contributorsWorkspaceId={contributorsWorkspaceId} onDetailUpdate={onDetailUpdate} />
       {detail.unavailableSections.length > 0 && (
         <div className="pr-unavailable" role="status">
@@ -259,10 +267,10 @@ export function DraftToggle({ detail, onDetailUpdate, onRefresh }: {
     }
   };
   return <>
-    <button type="button" className="pr-task-action" disabled={busy} onClick={() => { void toggle(); }}>
-      {draft ? <PullRequestIcon /> : <GitPullRequestDraft size={16} />}
+    <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => { void toggle(); }}>
+      {draft ? <PullRequestIcon /> : <GitPullRequestDraft />}
       {draft ? busy ? 'Marking ready…' : 'Ready for review' : busy ? 'Converting…' : 'Convert to draft'}
-    </button>
+    </Button>
     {error !== null && <Toast key={error.id} text={error.text} onDismiss={() => setError(null)} />}
   </>;
 }
@@ -423,7 +431,7 @@ function DescriptionCard({ pr, detail, onDetailUpdate, onQuote }: {
 
   return (
     <article className="pr-card pr-description">
-      <CardHeader actor={actor} avatarUrl={detail.authorAvatarUrl} timestamp={detail.createdAt}
+      <CardHeader actor={actor} avatarUrl={detail.authorAvatarUrl} avatarSize={32} timestamp={detail.createdAt}
         reaction={reaction}
         actions={{
           link: detail.htmlUrl ?? pr.htmlUrl,
@@ -449,11 +457,13 @@ function DescriptionCard({ pr, detail, onDetailUpdate, onQuote }: {
             onClick={() => { void saveEdit(); }}>Save</button>
         </MarkdownEditor>
       ) : (
-        <MarkdownBody body={displayBody} repository={detail.repo} tasksDisabled={saving}
-          onTaskToggle={canEdit ? (taskIndex, checked) => {
-            const nextBody = toggleMarkdownTask(body, taskIndex, checked);
-            if (nextBody !== body) void persistBody(nextBody);
-          } : undefined} />
+        <Prose className="px-6 py-5">
+          <MarkdownBody body={displayBody} repository={detail.repo} tasksDisabled={saving}
+            onTaskToggle={canEdit ? (taskIndex, checked) => {
+              const nextBody = toggleMarkdownTask(body, taskIndex, checked);
+              if (nextBody !== body) void persistBody(nextBody);
+            } : undefined} />
+        </Prose>
       )}
       {error && <div className="pr-description__error" role="alert">{error}</div>}
       <Reactions reactions={reaction?.reactions ?? serverReactions} reaction={reaction} alwaysShowPicker />
@@ -627,7 +637,7 @@ function CommentCard({ activity, viewerLogin, privateThreads, pr, onDetailUpdate
         {editDraft !== null && commentId !== null
           ? <CommentEditor pr={pr} target={activity.eventType === 'reviewed' ? 'review' : 'issue_comment'} commentId={commentId}
             body={body} draft={editDraft} onDraftChange={setEditDraft} onDetailUpdate={onDetailUpdate} onClose={() => setEditDraft(null)} />
-          : <MarkdownBody body={body} repository={pr.repo} />}
+          : <Prose><MarkdownBody body={body} repository={pr.repo} /></Prose>}
         {privateThreads !== undefined && threadKey !== null && <PrivateThreadTab threads={privateThreads} threadKey={threadKey} />}
       </ReviewThreadMessage>
     </ReviewThreadCard>
@@ -1145,9 +1155,10 @@ type CardActions = {
   onEdit?: () => void;
 };
 
-export function CardHeader({ actor, avatarUrl, bot = false, timestamp, badge, reaction, actions }: {
+export function CardHeader({ actor, avatarUrl, avatarSize = 22, bot = false, timestamp, badge, reaction, actions }: {
   actor: string;
   avatarUrl?: string | null;
+  avatarSize?: number;
   bot?: boolean;
   timestamp: string | null;
   badge?: ReactNode;
@@ -1156,7 +1167,7 @@ export function CardHeader({ actor, avatarUrl, bot = false, timestamp, badge, re
 }) {
   return (
     <header className="pr-card__header">
-      <UserAvatar login={actor} avatarUrl={avatarUrl} size={22} showLogin />
+      <UserAvatar login={actor} avatarUrl={avatarUrl} size={avatarSize} showLogin />
       {bot && <span className="pr-bot">Bot</span>}
       {timestamp && <><span>·</span><time>{relativeTime(timestamp)}</time></>}
       {badge}

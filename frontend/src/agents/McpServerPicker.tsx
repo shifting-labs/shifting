@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button, buttonVariants } from '@shifting/ui/slate';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Plug } from 'lucide-react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
@@ -107,13 +108,13 @@ export default function McpServerPicker({ workspaceId, selected, onChange, disab
             }} /><span>{server.name}<small title={server.error ?? undefined}>{server.status === 'CONNECTED'
               ? `${server.tools.length} ${server.tools.length === 1 ? 'tool' : 'tools'}` : MCP_STATUSES[server.status]}</small></span>
           </label>
-          {fix !== null && <button type="button" className="agt-action" disabled={saving || disabled} aria-label={`${fix} ${server.name}`}
-            onClick={() => void connect(server)}>{fix}</button>}
+          {fix !== null && <Button variant="outline" size="sm" type="button" className="agt-action" disabled={saving || disabled} aria-label={`${fix} ${server.name}`}
+            onClick={() => void connect(server)}>{fix}</Button>}
         </div>;
       })}
-      {servers !== null && selected.some(s => !servers.some(server => server.id === s)) && <button className="agt-action" type="button" disabled={saving || disabled}
-        onClick={() => void change(selected.filter(s => servers.some(server => server.id === s)))}>Clear unavailable selections</button>}
-      <a className="agt-action" href={settingsRoute('mcp')}>Manage MCP servers</a>
+      {servers !== null && selected.some(s => !servers.some(server => server.id === s)) && <Button variant="outline" size="sm" className="agt-action" type="button" disabled={saving || disabled}
+        onClick={() => void change(selected.filter(s => servers.some(server => server.id === s)))}>Clear unavailable selections</Button>}
+      <a data-slot="button" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'agt-action' })} href={settingsRoute('mcp')}>Manage MCP servers</a>
     </div>}
   </div>;
 }

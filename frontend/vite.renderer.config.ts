@@ -18,14 +18,15 @@ import { encodingDetector, textmateImports } from './ideBuild';
 import { invalidateOnce } from './viteHmr';
 
 // https://vitejs.dev/config
-export default defineConfig({
+export default defineConfig(async () => ({
   cacheDir: 'node_modules/.vite/main',
-  plugins: [react(), encodingDetector(), textmateImports(), invalidateOnce()],
+  // Tailwind's plugin ships only as an ES module, which this CommonJS config cannot import statically.
+  plugins: [react(), (await import('@tailwindcss/vite')).default(), encodingDetector(), textmateImports(), invalidateOnce()],
   // A rebuilt workspace package keeps its optimizer hash, so a pre-bundled copy stays stale in Vite and in Chromium's immutable cache.
-  // Only those packages import react/jsx-runtime, which still needs pre-bundling from CommonJS.
-  optimizeDeps: { exclude: ['@shifting/google', '@shifting/jira', '@shifting/ui'], include: ['react/jsx-runtime'] },
+  // What only those packages import still needs pre-bundling; finding it later would reload the page.
+  optimizeDeps: { exclude: ['@shifting/google', '@shifting/jira', '@shifting/ui'], include: ['react/jsx-runtime', 'radix-ui', 'cn', 'class-variance-authority'] },
   build: { rollupOptions: { input: { main: resolve(__dirname, 'index.html'), notices: resolve(__dirname, 'notices.html') } } },
   server: {
     host: '127.0.0.1',
   },
-});
+}));

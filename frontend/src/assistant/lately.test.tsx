@@ -34,7 +34,7 @@ describe('the doors on Home', () => {
   it('draws the three largest areas in shades of blue and the rest grey', () => {
     expect(shareStrip({ summary: null, cold: false, since: null, areas: [area('a:x', 42), area('a:y', 21), area('a:z', 12), area('a:w', 5)] }).map(segment => segment.flex)).toEqual([42, 21, 12, 25]);
     expect(shareStrip({ summary: null, cold: false, since: null, areas: [area('a:x', 60), area('a:y', 40)] })).toHaveLength(2);
-    expect(shareStrip(null)).toEqual([{ flex: 100, color: 'var(--assistant-line)' }]);
+    expect(shareStrip(null)).toEqual([{ flex: 100, color: 'var(--border)' }]);
   });
 
   it('counts only the open reviews among today\'s picks', () => {

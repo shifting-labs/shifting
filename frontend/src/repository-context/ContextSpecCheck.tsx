@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { AgentSetupNotice, useAgentAvailability } from '../agents/availability';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { errorMessage } from '../errorMessage';
@@ -69,8 +70,8 @@ export function SpecCheckDrawer({ data, actions, busy, directory, onClose }: {
         A new check can start when it ends.</div>}
     </div>
     {check !== null && check.id === running?.id && run !== null && run.checkId === check.id && run.outcome === 'RUNNING' && <div className="rcp-drawer__foot">
-      <button type="button" className="rcp-btn rcp-btn--danger" disabled={busy || run.activeTurn?.cancellationRequestedAt != null}
-        onClick={() => actions.stop(run.taskId)}>Stop check</button>
+      <Button variant="outline" size="sm" type="button" className="text-destructive" disabled={busy || run.activeTurn?.cancellationRequestedAt != null}
+        onClick={() => actions.stop(run.taskId)}>Stop check</Button>
     </div>}
   </>;
 }
@@ -176,14 +177,14 @@ function StartCheck({ data, actions, busy, directory, previous }: {
     <form className="rcp-q-add" onSubmit={add}>
       <input aria-label="Spec address" placeholder="Add a spec the code doesn’t link · https://…" value={draft} maxLength={1400}
         onChange={event => setDraft(event.target.value)} />
-      <button type="submit" className="rcp-btn rcp-btn--secondary" disabled={address === null}>Add spec</button>
+      <Button variant="secondary" size="sm" type="submit" disabled={address === null}>Add spec</Button>
     </form>
     {specs.length > MAX_SPECS && <div className="rcp-drawer-error">A check reads at most {MAX_SPECS} pages; uncheck or remove some.</div>}
     {previous !== null && previous.next.length > 0 && <div className="rcp-note-caption">Continues where the last check stopped: {previous.next.join(', ')}.</div>}
     <div className="rcp-q-deeper">
       <span className="rcp-start">
-        <button type="button" className="rcp-btn rcp-btn--primary" disabled={!canStart} onClick={() => actions.start(directory, specs, limit)}>
-          <Icon name="bolt" size={13} />Check against spec</button>
+        <Button size="sm" type="button" disabled={!canStart} onClick={() => actions.start(directory, specs, limit)}>
+          <Icon name="bolt" size={13} />Check against spec</Button>
         <label className="rcp-limit" title="Each reproduction writes a test and runs a build">Reproduce up to <select aria-label="Reproductions" value={limit}
           onChange={event => setLimit(Number(event.target.value))}>{REPRODUCTION_LIMITS.map(value => <option key={value} value={value}>{value}</option>)}
         </select></label>
@@ -278,18 +279,18 @@ export function SpecFinding({ data, actions, busy, check, candidate }: {
             {DISMISS_REASONS.map(value => <option key={value}>{value}</option>)}</select>
           {file !== null && <label className="rcp-remember" title="Saves your words as a rule agents get for this file">
             <input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)} />Remember for <code>{file}</code></label>}
-          <button type="button" className="rcp-btn rcp-btn--secondary rcp-btn--xs" disabled={busy || (remember && rule.trim() === '')}
-            onClick={() => { actions.dismissFinding(check, candidate.id, reason, remember ? rule.trim() : null); setDismissing(false); }}>Dismiss</button>
+          <Button variant="secondary" size="xs" type="button" disabled={busy || (remember && rule.trim() === '')}
+            onClick={() => { actions.dismissFinding(check, candidate.id, reason, remember ? rule.trim() : null); setDismissing(false); }}>Dismiss</Button>
           <button type="button" className="rcp-link" onClick={() => setDismissing(false)}>Cancel</button>
         </div>
         {remember && <textarea className="rcp-remember__rule" rows={2} aria-label="Rule to remember" value={rule} onChange={event => setRule(event.target.value)}
           placeholder="Why this is fine here, as a rule agents get for this file, such as a deviation kept on purpose" />}
       </div>
       : <div className="rcp-finding__actions">
-        <button type="button" className="rcp-btn rcp-btn--primary rcp-btn--xs" disabled={busy || candidate.draft === null} onClick={() => actions.openIssue(check, candidate)}>
-          <Icon name="link" size={12} />Open local work item</button>
-        {candidate.draft !== null && <button type="button" className="rcp-btn rcp-btn--secondary rcp-btn--xs"
-          onClick={() => void navigator.clipboard.writeText(candidate.draft?.body ?? '').then(() => actions.say('Issue body copied'))}>Copy body</button>}
+        <Button size="xs" type="button" disabled={busy || candidate.draft === null} onClick={() => actions.openIssue(check, candidate)}>
+          <Icon name="link" size={12} />Open local work item</Button>
+        {candidate.draft !== null && <Button variant="secondary" size="xs" type="button"
+          onClick={() => void navigator.clipboard.writeText(candidate.draft?.body ?? '').then(() => actions.say('Issue body copied'))}>Copy body</Button>}
         <button type="button" className="rcp-link" onClick={() => setDismissing(true)}>Dismiss</button>
         <span className="rcp-finding__hint">Saved locally with the full finding and failing test. Publish later from Work items.</span>
       </div>}

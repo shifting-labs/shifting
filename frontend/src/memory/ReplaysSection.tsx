@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { BookDashed, BookMarked, ChevronRight, TriangleAlert } from 'lucide-react';
 import { shortPath } from '../pulls/agent-review/model';
 import { Icon, Spinner } from '../repository-context/icons';
@@ -103,7 +104,7 @@ export function ReplayDrawer({ replay, busy, now, onClose, onMark, onDelete, onO
     <div className="rcp-drawer__foot mem-foot">
       <span className="mem-muted">Click Raised or Missed to change a call; nothing is posted.</span>
       <span className="rcp-spacer" />
-      <button type="button" className="rcp-btn rcp-btn--sm rcp-btn--danger" disabled={busy || replayRunning(replay)} onClick={onDelete}>Delete replay</button>
+      <Button variant="outline" size="sm" type="button" className="text-destructive" disabled={busy || replayRunning(replay)} onClick={onDelete}>Delete replay</Button>
     </div>
   </>;
 }

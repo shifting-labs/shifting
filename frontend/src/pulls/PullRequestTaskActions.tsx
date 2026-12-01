@@ -13,7 +13,8 @@
  */
 import { useAgentAvailability } from '../agents/availability';
 import { useEffect, useRef, useState } from 'react';
-import { Bot, LoaderCircle, RefreshCw } from 'lucide-react';
+import { Button } from '@shifting/ui/slate';
+import { Eye, GitBranch, LoaderCircle, RefreshCw } from 'lucide-react';
 import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../workspaces/model';
 import { errorMessage } from '../errorMessage';
 import { findConversationReview } from '../agents/agentConversations';
@@ -88,18 +89,18 @@ export default function PullRequestTaskActions({ repo, number, authored, workspa
   const blocked = loading ? 'Loading workspace…' : contextError !== null ? `Workspace unavailable: ${contextError}`
     : workspaceId === undefined ? 'Add a workspace for this repository to use agent tasks' : null;
   return <>
-    {(availability.development || existingTask) && <button type="button" className={`pr-task-action pr-task-action--development${existingTask ? ' is-assigned' : ''}`} aria-label="Development"
+    {(availability.development || existingTask) && <Button type="button" variant="outline" size="sm" aria-label="Development"
       aria-description={existingTask ? 'Task assigned' : undefined} title={blocked ?? (existingTask ? 'Open assigned development task' : 'Create development task')}
       disabled={blocked !== null || busy !== null} onClick={() => { void open('development'); }}>
-      {busy === 'development' ? <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={16} aria-hidden="true" /></span> : <Bot size={16} aria-hidden="true" />}
-      Development
-    </button>}
-    {(availability.review || review !== null) && <button type="button" className={`pr-task-action pr-task-action--review${review !== null ? ' is-assigned' : ''}`} aria-label="Review"
+      {busy === 'development' ? <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={16} aria-hidden="true" /></span> : <GitBranch aria-hidden="true" />}
+      Development{existingTask && <AssignedDot />}
+    </Button>}
+    {(availability.review || review !== null) && <Button type="button" size="sm" aria-label="Review"
       aria-description={review !== null ? 'Task assigned' : undefined} title={blocked ?? (review !== null ? 'Open assigned review task' : 'Start review task')}
       disabled={blocked !== null || busy !== null} onClick={() => { void open('review'); }}>
-      {busy === 'review' ? <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={16} aria-hidden="true" /></span> : <Bot size={16} aria-hidden="true" />}
-      Review
-    </button>}
+      {busy === 'review' ? <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={16} aria-hidden="true" /></span> : <Eye aria-hidden="true" />}
+      Review{review !== null && <AssignedDot />}
+    </Button>}
     {busy !== null && <span className="pr-task-message" role="status">{busy === 'development' ? 'Opening development task…' : 'Opening review task…'}</span>}
     {contextError !== null && <span className="pr-task-message" role="alert">{contextError}
       <button type="button" aria-label="Retry workspace lookup" title="Retry workspace lookup" onClick={onRetryContext}>
@@ -112,4 +113,9 @@ export default function PullRequestTaskActions({ repo, number, authored, workspa
       <p>The agent works on its own local branch. Nothing is pushed unless you ask.</p>
     </ConfirmDialog>}
   </>;
+}
+
+/** Marks an action whose task already exists; its accessible description says so too. */
+function AssignedDot() {
+  return <span className="size-2 rounded-full bg-success" data-assigned aria-hidden="true" />;
 }

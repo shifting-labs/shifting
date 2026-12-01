@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { SelectPill, SettingsCard, SettingsRow, Toggle } from '../settings/primitives';
 import { useFocusBreaks } from './FocusBreakProvider';
 import { BREAK_MINUTES, formatFocusTime, WORK_MINUTES } from './model';
@@ -42,8 +43,8 @@ export function FocusBreakSettings() {
             onSelect={value => updatePreferences({ ...preferences, breakMinutes: Number(value) })} />
         </SettingsRow>
         {preferences.enabled && <SettingsRow title={paused ? 'Timer paused' : phase === 'entering' ? 'Companion is arriving' : phase === 'break' ? 'Taking a break' : 'Next break'} subtitle={`${formatFocusTime(remainingSeconds)} remaining`}>
-          <button type="button" className="setw-btn" onClick={togglePause}>{paused ? 'Resume timer' : 'Pause timer'}</button>
-          <button type="button" className="setw-btn" onClick={startBreak}>Take a break now</button>
+          <Button variant="outline" type="button" className="setw-btn" onClick={togglePause}>{paused ? 'Resume timer' : 'Pause timer'}</Button>
+          <Button variant="outline" type="button" className="setw-btn" onClick={startBreak}>Take a break now</Button>
         </SettingsRow>}
         <div className="setw-foot-row"><span>Enabling reminders or changing times starts a fresh focus session. Focus time pauses while Shifting is hidden. Agents keep running during breaks.</span></div>
       </SettingsCard>

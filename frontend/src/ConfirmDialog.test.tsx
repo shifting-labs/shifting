@@ -57,6 +57,6 @@ describe('ConfirmDialog', () => {
     );
 
     expect(html.match(/disabled=""/g)).toHaveLength(1);
-    expect(html).toContain('class="sh-button">Cancel</button>');
+    expect(html).toMatch(/<button [^>]*\bsh-button"[^>]*>Cancel<\/button>/);
   });
 });

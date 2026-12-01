@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useState } from 'react';
 import { Quote, Send, TriangleAlert } from 'lucide-react';
 import MarkdownBody from '../pulls/MarkdownBody';
@@ -92,14 +93,14 @@ export function MemoryDrawer({ memory, busy, error, now, onClose, onSave, onRest
     <div className="rcp-drawer__foot mem-foot">
       {draft === null
         ? <>
-          <button type="button" className="rcp-btn rcp-btn--sm" disabled={busy} onClick={() => setDraft({ title: memory.title, text: memory.text })}>Edit</button>
-          <button type="button" className="rcp-btn rcp-btn--sm rcp-btn--danger" disabled={busy} onClick={onDelete}>Delete</button>
+          <Button variant="outline" size="sm" type="button" disabled={busy} onClick={() => setDraft({ title: memory.title, text: memory.text })}>Edit</Button>
+          <Button variant="outline" size="sm" type="button" className="text-destructive" disabled={busy} onClick={onDelete}>Delete</Button>
         </>
         : <>
-          <button type="button" className="rcp-btn rcp-btn--primary rcp-btn--sm"
+          <Button size="sm" type="button"
             disabled={busy || draft.title.trim() === '' || draft.text.trim() === '' || size > MAX_TEXT_BYTES}
-            onClick={() => { void onSave(draft.title, draft.text).then(saved => { if (saved) setDraft(null); }); }}>Save</button>
-          <button type="button" className="rcp-btn rcp-btn--sm" disabled={busy} onClick={() => setDraft(null)}>Cancel</button>
+            onClick={() => { void onSave(draft.title, draft.text).then(saved => { if (saved) setDraft(null); }); }}>Save</Button>
+          <Button variant="outline" size="sm" type="button" disabled={busy} onClick={() => setDraft(null)}>Cancel</Button>
         </>}
     </div>
   </>;

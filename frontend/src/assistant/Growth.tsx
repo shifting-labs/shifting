@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowUpRight, Compass, Info, X } from 'lucide-react';
@@ -43,7 +44,7 @@ const SPARKS: [number, number, MedalKind][] = [[-150, -70, 'first'], [140, -80, 
 // backend knows, so a week is Go-to only when it gave the area that level.
 const levelAt = (effort: number, goTo: boolean): Level => effort >= 120 && goTo ? 'go_to' : effort >= 40 ? 'regular' : effort >= 10 ? 'contributor' : 'new';
 const monthOf = (week: string) => new Date(`${week}T00:00`).toLocaleDateString('en-GB', { month: 'short' });
-const tint = (kind: MedalKind, percent: number) => `color-mix(in oklab, ${medalHue(kind)} ${percent}%, var(--surface-elevated))`;
+const tint = (kind: MedalKind, percent: number) => `color-mix(in oklab, ${medalHue(kind)} ${percent}%, var(--popover))`;
 
 /** Consecutive weeks grouped by their Monday's month: the axis under the columns. */
 function months(weeks: string[]): [string, number][] {
@@ -104,7 +105,7 @@ function Medals({ growth, opened, onOpen }: { growth: GrowthDto; opened: MedalKi
           return (
             <button key={medal.kind} type="button" role="listitem" className={`medal-card${on ? ' is-open' : ''}`} aria-pressed={on}
               title={`${MEDALS[medal.kind].name}${medal.earned.length > 1 ? ` ×${medal.earned.length}` : ''}: ${medal.earned.map(each => `${areaFolder(each.area)} ${shortDay(each.at)}`).join(', ')}. ${MEDALS[medal.kind].about}`}
-              style={{ background: tint(medal.kind, on ? 22 : 12), borderColor: `color-mix(in oklab, ${medalHue(medal.kind)} 40%, var(--assistant-line))`, outlineColor: on ? medalHue(medal.kind) : 'transparent' }}
+              style={{ background: tint(medal.kind, on ? 22 : 12), borderColor: `color-mix(in oklab, ${medalHue(medal.kind)} 40%, var(--border))`, outlineColor: on ? medalHue(medal.kind) : 'transparent' }}
               onClick={() => onOpen(on ? null : medal.kind)}>
               {Date.parse(latest.at) > seen && <span className="medal-card__new">New</span>}
               <Medal kind={medal.kind} size={60} />
@@ -474,8 +475,8 @@ export function useMedalMoment(growth: GrowthDto | null, see: () => Promise<void
             </div>
           </div>
           <div className="medal-moment__actions">
-            <button type="button" className="medal-moment__button" onClick={() => { ack(); onGrowth(shown[0]); }}>See in Growth</button>
-            <button type="button" className="medal-moment__button is-primary" onClick={ack}>Ack</button>
+            <Button variant="outline" size="sm" type="button" onClick={() => { ack(); onGrowth(shown[0]); }}>See in Growth</Button>
+            <Button size="sm" type="button" onClick={ack}>Ack</Button>
           </div>
         </div>
       </div>,

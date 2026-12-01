@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { Cloud, Smartphone, TriangleAlert, Wifi } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CompanionView } from '../companion/contracts';
@@ -79,7 +80,7 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
       </SettingsRow>
       <SettingsRow title="iCloud connection" subtitle={value.lastSyncedAt === null ? 'No successful sync yet.'
         : <span className="setw-link-note"><span className="setw-dot is-ok" />Connected · last sync {new Date(value.lastSyncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>}>
-        <button type="button" className="setw-btn" disabled={busy || unavailable} onClick={() => act('check')}>Check connection</button>
+        <Button variant="outline" type="button" className="setw-btn" disabled={busy || unavailable} onClick={() => act('check')}>Check connection</Button>
       </SettingsRow>
       {value.contentBytes !== null && <SettingsRow title="Synced storage" subtitle={value.contentBytes > 100_000_000
         ? 'More than 100 MB was found, which points to a problem. Shifting removed copies it can rebuild.' : undefined}>
@@ -88,24 +89,24 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
       {value.enabled && <SettingsRow title="Wi-Fi link" subtitle={value.localNetworkDenied
         ? <span className="setw-link-note is-warn"><TriangleAlert size={13} aria-hidden />Local Network is off for Shifting, so iPhones reach this Mac only through iCloud</span>
         : 'iPhones on the same Wi-Fi connect directly; elsewhere they use iCloud'}>
-        {value.localNetworkDenied && <button type="button" className="setw-btn" onClick={openLocalNetwork}>Open Privacy Settings…</button>}
+        {value.localNetworkDenied && <Button variant="outline" type="button" className="setw-btn" onClick={openLocalNetwork}>Open Privacy Settings…</Button>}
       </SettingsRow>}
     </SettingsCard>
     {value.enabled && <>
       <div className="setw-section"><span className="setw-section-title">Pair an iPhone</span></div>
       <SettingsCard footer={<div className="setw-foot-row"><span>Enter the pairing code in the iPhone app, then approve that phone here. Codes expire after five minutes.</span></div>}>
         <SettingsRow title={invitation === null ? 'New pairing code' : 'Pairing code ready'} subtitle={invitation === null ? 'A code can pair one phone.' : `Expires ${new Date(invitation.expiresAt).toLocaleTimeString()}`}>
-          <button type="button" className="setw-btn" disabled={busy || unavailable} onClick={() => act('invite')}>{invitation === null ? 'Create code' : 'Replace code'}</button>
+          <Button variant="outline" type="button" className="setw-btn" disabled={busy || unavailable} onClick={() => act('invite')}>{invitation === null ? 'Create code' : 'Replace code'}</Button>
         </SettingsRow>
         {invitation !== null && <SettingsRow title="Enter this code on your iPhone">
           <output aria-label="Six-digit pairing code" className="setw-pair-code">{invitation.code}</output>
-          <button type="button" className="setw-btn" onClick={copy}>{copied ? 'Copied' : 'Copy code'}</button>
+          <Button variant="outline" type="button" className="setw-btn" onClick={copy}>{copied ? 'Copied' : 'Copy code'}</Button>
         </SettingsRow>}
         {phone !== null && <SettingsRow title={`Approve ${phone.name}?`} subtitle={<>
           Approve the iPhone you are pairing to connect it to this Mac.
           <details><summary>Connection details</summary>Phone key: {phone.fingerprint}</details>
         </>}>
-          <button type="button" className="setw-btn-primary" disabled={busy} onClick={() => act('approve')}>Approve iPhone</button>
+          <Button type="button" className="setw-btn-primary" disabled={busy} onClick={() => act('approve')}>Approve iPhone</Button>
         </SettingsRow>}
       </SettingsCard>
     </>}
@@ -118,7 +119,7 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
           <div className="setw-row-sub"><PhoneRoute phone={phone} now={now} /></div>
         </div>
         <div className="setw-row-controls">
-          <button type="button" className="setw-btn is-danger" disabled={busy} onClick={() => act('revoke', phone.grantID)}>Remove</button>
+          <Button variant="destructive" type="button" className="setw-btn is-danger" disabled={busy} onClick={() => act('revoke', phone.grantID)}>Remove</Button>
         </div>
       </div>)}
     </SettingsCard>

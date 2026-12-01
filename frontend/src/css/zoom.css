@@ -17,10 +17,10 @@
   left: calc(var(--browser-rail-width, 0px) + 5%);
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--line-default);
-  border-radius: 12px;
-  background: var(--surface-elevated);
-  box-shadow: 0 16px 64px light-dark(rgb(31 35 40 / 24%), rgb(0 0 0 / 43.2%));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--popover);
+  box-shadow: var(--shadow-xl);
 }
 
 .zoom-card.zoom-card.is-full {
@@ -36,5 +36,5 @@
   z-index: 70;
   inset: 0;
   left: var(--browser-rail-width, 0px);
-  background: light-dark(rgb(31 35 40 / 30%), rgb(210 220 235 / 30%));
+  background: var(--scrim);
 }

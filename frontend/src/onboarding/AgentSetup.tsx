@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
 import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import ProviderSignInDialog from '../agents/ProviderSignInDialog';
@@ -52,12 +53,12 @@ export default function AgentSetup({ models, checking, busy, onCheck, onChange, 
     <SettingsCard>
       {providers.map(provider => <div key={provider.id} className="setup-provider">
         <ProviderRow provider={provider} checking={checking || saving} onCheck={onCheck} onSignIn={isDeepSeekKeyLane(provider.id) ? undefined : setSigningIn}>
-          {isDeepSeekKeyLane(provider.id) && <button type="button" className="setw-btn is-quiet" disabled={saving || checking} onClick={() => {
+          {isDeepSeekKeyLane(provider.id) && <Button variant="ghost" type="button" className="setw-btn is-quiet" disabled={saving || checking} onClick={() => {
             const key = models.apiKeys.find(key => provider.label === `${key.provider} · ${key.alias}`);
             if (key === undefined) return;
             setSaving(true);
             window.bridge.removeModelApiKey(key.alias).then(onChange).catch(onError).finally(() => setSaving(false));
-          }}>Remove key</button>}
+          }}>Remove key</Button>}
         </ProviderRow>
         {provider.diagnostic && !['READY', 'DEGRADED', 'UNSUPPORTED'].includes(provider.readiness)
           && <p className="setup-provider-detail">{provider.diagnostic}</p>}
@@ -68,7 +69,7 @@ export default function AgentSetup({ models, checking, busy, onCheck, onChange, 
       {providers.length === 0 && <div className="setup-provider-detail" role="status">{checking ? 'Checking installed agents…' : 'No agents found. Check again to detect your CLIs.'}</div>}
     </SettingsCard>
     <p className="setup-hint">Run install or upgrade commands in your terminal, then choose Check. Sign in connects the account used by Shifting.</p>
-    <button type="button" className="setw-btn" disabled={busy || checking || saving} onClick={onCheck}>{checking ? 'Checking agents…' : 'Check agents again'}</button>
+    <Button variant="outline" type="button" className="setw-btn" disabled={busy || checking || saving} onClick={onCheck}>{checking ? 'Checking agents…' : 'Check agents again'}</Button>
     {models.keyProviders.some(provider => provider.name === 'DeepSeek') && <section className="setup-key">
       <button type="button" className="setup-text-button" aria-expanded={adding} disabled={saving || checking} onClick={() => setAdding(value => !value)}>
         {adding ? 'Cancel API key setup' : 'Use a DeepSeek API key instead'}
@@ -77,7 +78,7 @@ export default function AgentSetup({ models, checking, busy, onCheck, onChange, 
         <p className="setup-hint">DeepSeek runs through the Codex that comes with Shifting and does not need a Codex account. Your key is stored encrypted on this Mac.</p>
         <label>Account label<input value={alias} onChange={event => setAlias(event.target.value)} autoComplete="off" placeholder="Personal" disabled={saving} /></label>
         <label>DeepSeek API key<input type="password" value={secret} onChange={event => setSecret(event.target.value)} autoComplete="off" spellCheck={false} disabled={saving} /></label>
-        <button type="submit" className="setw-btn" disabled={saving || !alias.trim() || !secret.trim()}>{saving ? 'Validating key…' : 'Validate and save key'}</button>
+        <Button variant="outline" type="submit" className="setw-btn" disabled={saving || !alias.trim() || !secret.trim()}>{saving ? 'Validating key…' : 'Validate and save key'}</Button>
       </form>}
     </section>}
     {signingIn !== null && <ProviderSignInDialog laneId={signingIn} providerName={providers.find(provider => provider.id === signingIn)?.label ?? signingIn}

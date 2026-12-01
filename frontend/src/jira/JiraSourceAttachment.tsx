@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import { ExternalLink } from 'lucide-react';
 import { zoomReference } from '../githubReference';
 import type { JiraTaskSource } from './contracts';
@@ -24,6 +25,6 @@ export function JiraSourceAttachment({ source }: { source: Source }) {
     <button type="button" className="agt-issue-attachment__source" aria-label={`View ticket ${source.key}`} onClick={open}>
       <JiraIcon size={15} aria-hidden="true" /><strong>{source.key}</strong><span>{source.title}</span>
     </button>
-    <button type="button" className="agt-headbtn" title="View ticket" aria-label={`View ticket ${source.key}`} onClick={open}><ExternalLink size={14} /></button>
+    <Button variant="ghost" size="icon-sm" type="button" className="agt-headbtn" title="View ticket" aria-label={`View ticket ${source.key}`} onClick={open}><ExternalLink size={14} /></Button>
   </div>;
 }

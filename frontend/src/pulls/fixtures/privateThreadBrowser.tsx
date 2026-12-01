@@ -15,6 +15,7 @@ import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { timelineActivity, timelineComment, prDetail } from './pullRequest';
 import '../../css/base.css';
+import '../../css/tailwind.css';
 import '../../css/markdown-editor.css';
 import '../../css/pulls.css';
 import '../../css/agent-review.css';
@@ -189,16 +190,24 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       const toggle = host.querySelector<HTMLButtonElement>('.pr-overview__branches > .pr-private-toggle');
       assert(toggle !== null, 'The private threads toggle must sit in the branch row');
       // Beside the metadata chips it took a line of its own once the labels filled the row.
-      assert(toggle.previousElementSibling?.getAttribute('aria-label') === 'Open in browser', 'The toggle must follow Open in browser');
+      assert(toggle.previousElementSibling?.getAttribute('aria-label') === 'GitHub, open in browser', 'The toggle must follow Open in browser');
       host.style.width = '640px';
       try {
         await settle();
-        const state = fixtureElement<HTMLElement>('.pr-overview__branches > .pr-state', host, 'The state pill is missing');
+        const state = fixtureElement<HTMLElement>('.pr-overview__branches > [data-slot="state-badge"]', host, 'The state pill is missing');
         const branch = fixtureElement<HTMLElement>('.pr-overview__head-branch code', host, 'The head branch is missing');
         const toggleTop = toggle.getBoundingClientRect().top;
         const stateBottom = state.getBoundingClientRect().bottom;
         assert(toggleTop < stateBottom, `The toggle must stay on the state pill's line (${toggleTop} vs ${stateBottom})`);
         assert(branch.scrollWidth > branch.clientWidth, `The long head branch must overflow its available width (${branch.scrollWidth} vs ${branch.clientWidth})`);
+        for (const width of [560, 760, 860, 1100]) {
+          host.style.width = `${width}px`;
+          await settle();
+          const row = fixtureElement<HTMLElement>('.pr-overview__branches', host, 'The branch row is missing').getBoundingClientRect();
+          const copy = fixtureElement<HTMLElement>('.pr-overview__head-branch button', host, 'The head branch copy button is missing').getBoundingClientRect();
+          assert(copy.right <= row.right + 1 && copy.left >= branch.getBoundingClientRect().right - 1,
+            `A long head branch must stay inside its row at ${width}px (${branch.getBoundingClientRect().right}, ${copy.right} vs ${row.right})`);
+        }
       }
       finally { host.style.width = ''; }
       assert(host.querySelector('.pr-private-strip') === null && toggle.textContent === '', 'The old text toolbar must be absent');

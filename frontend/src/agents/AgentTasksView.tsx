@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import { AgentSetupNotice, useAgentAvailability } from './availability';
 import { TaskShortcuts } from './TaskShortcuts';
 import PickedText from './PickedText';
@@ -960,9 +961,9 @@ export function TaskComposer({
           {(onOpenSettings !== undefined || isDeepSeekKeyLane(laneId)) && (
             <>
               {' '}
-              <button type="button" className="agt-action" onClick={() => openProviderSettings(laneId)}>
+              <Button variant="outline" size="sm" type="button" className="agt-action" onClick={() => openProviderSettings(laneId)}>
                 Open {isDeepSeekKeyLane(laneId) ? 'Models' : 'workspace'} settings
-              </button>
+              </Button>
             </>
           )}
         </div>

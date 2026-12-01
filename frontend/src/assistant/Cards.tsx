@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Activity, ArrowUpRight, Check, ChevronDown, ChevronRight, Circle, CircleArrowUp, CircleCheck, CircleDot, Clock, EyeOff, FolderPen, GitCommitHorizontal, Globe, ListTodo, LoaderCircle, MessageCircle,
@@ -356,19 +357,19 @@ export function ActionBar({ primary: given, secondary = [], onAsk, asking = fals
     return <div className="assistant-actions is-confirm" role="group" aria-label={confirming.confirm}>
       <TriangleAlert size={13} className="assistant-actions__warn" aria-hidden="true" />
       <span className="assistant-actions__ask">{confirming.confirm}</span>
-      <button type="button" className="assistant-button" disabled={busy} onClick={() => setConfirming(null)}>Cancel</button>
-      <button type="button" className="assistant-button is-primary" disabled={busy} onClick={() => void run(confirming.run).then(() => setConfirming(null))}>
+      <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={busy} onClick={() => setConfirming(null)}>Cancel</Button>
+      <Button size="sm" type="button" className="assistant-button is-primary" disabled={busy} onClick={() => void run(confirming.run).then(() => setConfirming(null))}>
         {confirming.label}
-      </button>
+      </Button>
       {error !== null && <div className="assistant-card__fail" role="alert">{error}</div>}
     </div>;
   }
   const button = (action: CardAction, main: boolean) => {
     const Icon = action.icon;
-    return <button key={action.id} type="button" className={`assistant-button${main ? ' is-primary' : ''}`} data-action={action.id} disabled={busy || action.blocked !== undefined}
+    return <Button variant={main ? 'default' : 'outline'} size="sm" key={action.id} type="button" className={`assistant-button${main ? ' is-primary' : ''}`} data-action={action.id} disabled={busy || action.blocked !== undefined}
       title={action.blocked} onClick={() => click(action)}>
       {Icon !== undefined && <Icon size={13} aria-hidden="true" />}{action.label}
-    </button>;
+    </Button>;
   };
   return <ActionRow error={error}
     start={<>
@@ -412,7 +413,7 @@ export function ActionRow({ start, end, dismiss, error = null }: { start?: React
 
 /** Opens the work a decision came from, where it can also be answered in words. */
 const ViewConversation = ({ onOpen }: { onOpen: () => void }) =>
-  <button type="button" className="assistant-button" onClick={onOpen}>View conversation</button>;
+  <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={onOpen}>View conversation</Button>;
 
 /**
  * A long message under its headline: one line that peeks at it, past the headline when that is the message's own first sentence, and opens
@@ -480,11 +481,11 @@ export function ReceiptRow({ receipt, extra, children }: { receipt: Receipt; ext
   return <div className={`assistant-receipt${receipt.tone === undefined ? '' : ` is-${receipt.tone}`}`} data-card={receipt.noticeId}>
     <Icon className="assistant-receipt__icon" size={14} aria-hidden="true" />
     <span className="assistant-receipt__text" title={`${receipt.lead} · ${receipt.rest}`}><span className="assistant-receipt__lead">{receipt.lead}</span> · {receipt.rest}</span>
-    {undo !== undefined && <button type="button" className="assistant-button" disabled={busy} onClick={() => void run(undo)}>
+    {undo !== undefined && <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={busy} onClick={() => void run(undo)}>
       <Undo2 size={12} aria-hidden="true" />Undo
-    </button>}
+    </Button>}
     {extra}
-    {link !== undefined && <button type="button" className="assistant-button" onClick={link.open}>{link.label}{link.external === true && <ArrowUpRight size={12} aria-hidden="true" />}</button>}
+    {link !== undefined && <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={link.open}>{link.label}{link.external === true && <ArrowUpRight size={12} aria-hidden="true" />}</Button>}
     {error !== null && <span className="assistant-error" role="alert">{error}</span>}
     {children}
   </div>;
@@ -503,7 +504,7 @@ export function Settled({ notice, children }: { notice: AppNotice; children: Rea
     return <div className="assistant-receipt is-muted" data-card={notice.id}>
       <X className="assistant-receipt__icon" size={14} aria-hidden="true" />
       <span className="assistant-receipt__text"><span className="assistant-receipt__lead">Dismissed</span> · {cleared}</span>
-      <button type="button" className="assistant-button" onClick={() => undoClear(notice.id)}><Undo2 size={12} aria-hidden="true" />Undo</button>
+      <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={() => undoClear(notice.id)}><Undo2 size={12} aria-hidden="true" />Undo</Button>
     </div>;
   }
   return <>{children}</>;
@@ -555,9 +556,9 @@ export function StopButton({ turnId, stop: plain = false }: {
   };
   return <>
     {plain
-      ? <button type="button" className="assistant-button is-stop" disabled={state === 'stopping'} title={error ?? 'Stop this task; nothing it changed is merged'}
-        onClick={() => setAsking(true)}><Square size={12} aria-hidden="true" />Stop</button>
-      : <button type="button" className="assistant-button" disabled={state === 'stopping'} title={error ?? undefined} onClick={() => setAsking(true)}>Stop work…</button>}
+      ? <Button variant="outline" size="sm" type="button" className="assistant-button is-stop text-destructive" disabled={state === 'stopping'} title={error ?? 'Stop this task; nothing it changed is merged'}
+        onClick={() => setAsking(true)}><Square size={12} aria-hidden="true" />Stop</Button>
+      : <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={state === 'stopping'} title={error ?? undefined} onClick={() => setAsking(true)}>Stop work…</Button>}
     {asking && (
       <ConfirmDialog title="Stop this work?" confirmLabel="Stop work" destructive busy={state === 'stopping'} onConfirm={stop} onCancel={() => setAsking(false)}>
         The current turn in this task stops. Its saved changes stay, and other work continues.
@@ -599,7 +600,7 @@ export function ReplyBox({ onSend, onCancel }: { onSend: (text: string, key: str
           send();
         }
       }} />
-    <button type="button" className="assistant-button" disabled={text.trim() === '' || busy} onClick={send}>Send</button>
+    <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={text.trim() === '' || busy} onClick={send}>Send</Button>
     {error !== null && <div className="assistant-card__fail" role="alert">{error}</div>}
   </div>;
 }
@@ -707,7 +708,7 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
   if (approval === null) return <div className="assistant-receipt" data-card={notice.id}>
     <ShieldCheck className="assistant-receipt__icon" size={14} aria-hidden="true" />
     <span className="assistant-receipt__text">{error ?? 'Request no longer pending'} · {heading(notice)}</span>
-    <button type="button" className="assistant-button" onClick={onOpen}>Open task</button>
+    <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={onOpen}>Open task</Button>
   </div>;
   const resolve = (id: string, decision: Parameters<ApprovalDecider>[1], answers?: Parameters<ApprovalDecider>[2]): Promise<void> => {
     const resolved = reviewId === null
@@ -748,8 +749,8 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
         verdict={single === null ? `${agent} has ${plural(questions.length, 'question')} before it goes on.` : single.question} source={source} agent={notice.laneId}
         subject={<NoticeSubject notice={notice} />} state={<StatePill text="Question" />} expiresAt={expiresAt}
         actions={<ActionRow start={<ViewConversation onOpen={onOpen} />}
-          end={scope === null && single !== null && allow !== undefined && picked !== undefined && <button type="button" className="assistant-button is-primary"
-            disabled={answering} onClick={() => send(picked.label)}><Send size={13} aria-hidden="true" />Send choice</button>} />}>
+          end={scope === null && single !== null && allow !== undefined && picked !== undefined && <Button size="sm" type="button" className="assistant-button is-primary"
+            disabled={answering} onClick={() => send(picked.label)}><Send size={13} aria-hidden="true" />Send choice</Button>} />}>
         {single !== null && allow !== undefined
           ? <Choices options={single.options.map(option => ({ label: option.label, title: option.description || undefined }))} label={single.question}
             value={chosen} recommended={Math.max(suggested, 0)} disabled={answering} onChange={setChoice}
@@ -777,10 +778,10 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
       </> : undefined}
       actions={approval !== undefined && decisions.length > 0
         ? <ActionRow start={<ViewConversation onOpen={onOpen} />}
-          end={allowLast.map(choice => <button key={choice.offered} type="button" className={`assistant-button${choice.decision === 'ALLOW' ? ' is-primary' : ''}`} disabled={answering}
+          end={allowLast.map(choice => <Button variant={choice.decision === 'ALLOW' ? 'default' : 'outline'} size="sm" key={choice.offered} type="button" className={`assistant-button${choice.decision === 'ALLOW' ? ' is-primary' : ''}`} disabled={answering}
             aria-label={`${choice.label}: ${approval.title}`} onClick={() => answer(decisionWords(choice.decision, choice.label), approval.approvalId, choice.decision)}>
             {choice.decision === 'ALLOW' && <Check size={13} aria-hidden="true" />}{choice.label}
-          </button>)} /> : undefined}>
+          </Button>)} /> : undefined}>
       {approval === undefined && <div className="assistant-dim">Loading…</div>}
       {approval !== undefined && lines !== null && lines.runs === null && why === null && lines.needs.length === 0 && approval.detail !== ''
         && <pre className="assistant-command is-block">{approval.detail}</pre>}
@@ -818,7 +819,7 @@ function RepliesCard({ notice, onOpen, onClear }: NoticeCardProps) {
   if (replies !== null && replies.length === 0) return <div className="assistant-receipt" data-card={notice.id}>
     <MessageSquareReply className="assistant-receipt__icon" size={14} aria-hidden="true" />
     <span className="assistant-receipt__text">Replies no longer held · {heading(notice)}</span>
-    <button type="button" className="assistant-button" onClick={onOpen}>Open work</button>
+    <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={onOpen}>Open work</Button>
   </div>;
   const answer = (act: (taskId: string, workspaceId: string) => Promise<unknown>) => async () => { await act(taskId, workspaceId); onClear(); };
   const postAt = replies?.[0]?.postAt;
@@ -944,8 +945,8 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
         actions={<ActionRow error={answering.error} start={<ViewConversation onOpen={onOpen} />}
           dismiss={<button type="button" className="assistant-text-button is-dismiss" title="Hide it without acting"
             onClick={scope === null ? onClear : () => void act(DISMISS_WORDS, async () => onClear())}><EyeOff size={14} aria-hidden="true" />Dismiss</button>}
-          end={scope === null && picked >= 0 && <button type="button" className="assistant-button is-primary" disabled={answering.busy}
-            onClick={() => send(picked)}><Send size={13} aria-hidden="true" />Send choice</button>} />}>
+          end={scope === null && picked >= 0 && <Button size="sm" type="button" className="assistant-button is-primary" disabled={answering.busy}
+            onClick={() => send(picked)}><Send size={13} aria-hidden="true" />Send choice</Button>} />}>
         {details.trim() !== verdict.trim() && <ContextDrawer text={details} headline={verdict} repository={notice.repository} />}
         <Choices options={options.map(label => ({ label }))} label={verdict} value={picked} recommended={Math.max(suggested, 0)} disabled={answering.busy}
           onChange={setChoice} onSend={scope === null ? undefined : send} />
@@ -998,11 +999,11 @@ export function OfferLine({ notice, offer, commits }: { notice: AppNotice; offer
   return <div className="assistant-offer">
     <GitCommitHorizontal size={13} aria-hidden="true" />
     <span>{text}</span>
-    <button type="button" className="assistant-button" disabled={busy} onClick={() => void run(async () => {
+    <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={busy} onClick={() => void run(async () => {
       await sendToTask(notice.taskId, words, key);
       settleCard({ noticeId: notice.id, icon: Icon, lead: offer === 'PUSH' ? `Asked to push ${branch}` : 'Asked to close the pull request', rest: notice.title,
         link: { label: 'Open task', open: () => void window.bridge.openAppNotice(notice.id) } });
-    })}><Icon size={13} aria-hidden="true" />{label}</button>
+    })}><Icon size={13} aria-hidden="true" />{label}</Button>
     {error !== null && <div className="assistant-card__fail" role="alert">{error}</div>}
   </div>;
 }
@@ -1047,7 +1048,7 @@ export function RunningCard({ task, onOpen }: { task: RunningTask; onOpen: () =>
         {step === null ? 'Working' : took !== null && took >= 1000 ? `${step.text} · ${formatDuration(took)}` : step.text}
       </Chip>}
       actions={<ActionRow start={task.kind === 'TASK' && turnId !== null && <StopButton turnId={turnId} />}
-        end={<button type="button" className="assistant-button is-primary" onClick={onOpen}><ArrowUpRight size={13} aria-hidden="true" />Open</button>} />} />
+        end={<Button size="sm" type="button" className="assistant-button is-primary" onClick={onOpen}><ArrowUpRight size={13} aria-hidden="true" />Open</Button>} />} />
   );
 }
 

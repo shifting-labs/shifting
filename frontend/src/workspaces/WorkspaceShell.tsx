@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import React, { Activity, useCallback, useEffect, useState } from 'react';
 import AgentHome from '../agents/AgentHome';
 import type { TaskAttention } from '../agents/attention';
@@ -151,7 +152,7 @@ function WorkspaceContent({ mcpServerId, onMcpLaunchTaken, workspace, taskAttent
   };
   useEffect(() => { if (!agentScreens) setOverviewOpen(false); }, [agentScreens]);
   const overviewToggle = (
-    <button
+    <Button variant="ghost" size="icon-sm"
       type="button"
       className={`agt-headbtn${taskDetail && !overviewOpen ? '' : ' agt-overview-toggle'}`}
       aria-pressed={overviewOpen}
@@ -163,7 +164,7 @@ function WorkspaceContent({ mcpServerId, onMcpLaunchTaken, workspace, taskAttent
         <rect x="2" y="5" width="9" height="9" rx="1.6" stroke="currentColor" strokeWidth="1.3" />
         <path d="M5.5 5V3.6A1.6 1.6 0 0 1 7.1 2h5.3A1.6 1.6 0 0 1 14 3.6v5.3a1.6 1.6 0 0 1-1.6 1.6H11" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
       </svg>
-    </button>
+    </Button>
   );
   const stage = (content: React.ReactNode) => (
     <div className="agt-stage">

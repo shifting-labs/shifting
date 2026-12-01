@@ -3,46 +3,46 @@
 /* The chip sits 2px lower than the composer's other controls, like the design's. */
 .agt-auto-chip,
 .agt-compose.is-new-task .agt-auto-chip {
-  gap: 7px;
-  padding: 5px 8px;
-  border-radius: 8px;
-  background: light-dark(#e6e6ea, var(--dark-subtle));
-  color: var(--text-1);
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  color: var(--foreground);
   transform: translateY(2px);
 }
 .agt-auto-chip.is-locked,
 .agt-compose.is-new-task .agt-auto-chip.is-locked {
   gap: 4px;
   padding: 2px 6px 2px 8px;
-  background: light-dark(#f2f2f4, var(--dark-subtle));
+  background: var(--muted);
 }
-.agt-auto-chip .chev { color: light-dark(#8e8e93, var(--dark-muted)); }
+.agt-auto-chip .chev { color: var(--muted-foreground); }
 .agt-auto-chip__step { display: flex; align-items: center; justify-content: center; }
 .agt-auto-chip.is-locked .agt-auto-chip__step,
-.agt-auto-card__trail.has-status .agt-auto-chip__step { width: 22px; height: 22px; border-radius: 6px; }
+.agt-auto-card__trail.has-status .agt-auto-chip__step { width: 22px; height: 22px; border-radius: var(--radius-sm); }
 .agt-auto-card__trail.has-status { gap: 4px; height: 22px; }
 
 /* Done is a green tile, running a yellow one with a passing shine, not started a grey icon. */
-.agt-auto-chip__step.is-done { background: light-dark(#d9f0e1, var(--dark-green-soft)); color: light-dark(#1a7a43, var(--dark-green)); }
-.agt-auto-chip__step.is-pending { color: light-dark(#b0b0b5, var(--dark-dim)); }
-.agt-auto-chip__step.is-attention { background: light-dark(#fbeae8, var(--dark-red-soft)); color: light-dark(#d1453b, var(--dark-red)); }
+.agt-auto-chip__step.is-done { background: var(--success-subtle); color: var(--success-text); }
+.agt-auto-chip__step.is-pending { color: var(--muted-foreground); }
+.agt-auto-chip__step.is-attention { background: var(--destructive-subtle); color: var(--destructive); }
 .agt-auto-chip__step.is-running {
   position: relative;
   overflow: hidden;
-  background: light-dark(#fde9b0, var(--dark-amber-soft));
-  color: light-dark(#8a5a00, var(--dark-amber));
+  background: var(--warning-subtle);
+  color: var(--warning-text);
   animation: agt-auto-glow 1.6s ease-in-out infinite;
 }
 .agt-auto-chip__step.is-running::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 85%) 50%, transparent 70%);
+  background: linear-gradient(100deg, transparent 30%, var(--background) 50%, transparent 70%);
   animation: agt-auto-sheen 1.6s ease-in-out infinite;
 }
 .agt-auto-chip__step.is-running svg { position: relative; }
 @keyframes agt-auto-sheen { 0% { transform: translateX(-140%); } 60%, 100% { transform: translateX(140%); } }
-@keyframes agt-auto-glow { 50% { box-shadow: 0 0 0 3px rgb(240 170 20 / 25%); } }
+@keyframes agt-auto-glow { 50% { box-shadow: 0 0 0 3px color-mix(in oklab, var(--warning) 40%, transparent); } }
 
 /* The row above the composer: what automation is doing on the left, the pull request on the right. */
 .agt-auto-row {
@@ -59,13 +59,13 @@
   align-items: stretch;
   min-width: 0;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   font-size: 12px;
   font-weight: 500;
 }
-.agt-auto-pill.is-blue { --pill-line: light-dark(#cfe2f6, var(--dark-blue-border)); background: light-dark(#e8f2fc, var(--dark-blue-soft)); color: light-dark(#0a6fd1, var(--dark-blue)); }
-.agt-auto-pill.is-amber { --pill-line: light-dark(#f3dfbf, var(--dark-amber-border)); background: light-dark(#fdf3e4, var(--dark-amber-soft)); color: light-dark(#a85d00, var(--dark-amber)); }
-.agt-auto-pill__label { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 5px 8px; white-space: nowrap; }
+.agt-auto-pill.is-blue { --pill-line: var(--border); background: var(--muted); color: var(--foreground); }
+.agt-auto-pill.is-amber { --pill-line: color-mix(in oklab, var(--warning) 40%, transparent); background: var(--warning-subtle); color: var(--warning-text); }
+.agt-auto-pill__label { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 8px; white-space: nowrap; }
 .agt-auto-pill__stop {
   display: flex;
   align-items: center;
@@ -92,24 +92,24 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  border-radius: 16px;
-  background: var(--surface-canvas);
-  box-shadow: 0 8px 30px rgb(0 0 0 / 14%), 0 0 0 0.5px light-dark(rgb(0 0 0 / 12%), var(--dark-border));
-  color: var(--text-1);
+  border-radius: var(--radius-2xl);
+  background: var(--popover);
+  box-shadow: var(--shadow-lg), 0 0 0 0.5px var(--border);
+  color: var(--foreground);
 }
 .agt-auto-card.is-locked { cursor: not-allowed; }
 .agt-auto-card__head { display: grid; grid-template-columns: 24px 1fr 24px; align-items: start; }
 .agt-auto-card__name { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.agt-auto-card__name > span:first-child { font-size: 14px; font-weight: 500; color: light-dark(#0a6fd1, var(--dark-blue)); }
-.agt-auto-card.is-locked .agt-auto-card__name > span:first-child { color: light-dark(#8e8e93, var(--dark-muted)); }
-.agt-auto-card__trail { display: flex; align-items: center; gap: 8px; height: 16px; color: light-dark(#6e6e73, var(--dark-muted)); }
+.agt-auto-card__name > span:first-child { font-size: 14px; font-weight: 500; color: var(--foreground); }
+.agt-auto-card.is-locked .agt-auto-card__name > span:first-child { color: var(--muted-foreground); }
+.agt-auto-card__trail { display: flex; align-items: center; gap: 8px; height: 16px; color: var(--muted-foreground); }
 .agt-auto-card__corner {
   justify-self: end;
   display: flex;
   padding: 4px 0 0;
   border: 0;
   background: none;
-  color: light-dark(#8e8e93, var(--dark-muted));
+  color: var(--muted-foreground);
 }
 button.agt-auto-card__corner { cursor: pointer; }
 button.agt-auto-card__corner:disabled { cursor: default; opacity: 0.4; }
@@ -118,16 +118,16 @@ button.agt-auto-card__corner:disabled { cursor: default; opacity: 0.4; }
 .agt-auto-slider {
   position: relative;
   height: 22px;
-  border-radius: 11px;
-  background: light-dark(#e9e9ec, var(--dark-subtle));
+  border-radius: 9999px;
+  background: var(--fill);
   user-select: none;
 }
 .agt-auto-slider__fill {
   position: absolute;
   inset: 0 auto 0 0;
   width: calc(18px + (100% - 36px) * var(--stop) / var(--stops) + 18px * var(--end));
-  border-radius: 11px;
-  background: light-dark(#1f8a4c, var(--dark-green));
+  border-radius: var(--radius-xl);
+  background: var(--success);
   transition: width 0.15s;
 }
 .agt-auto-slider__dot {
@@ -136,24 +136,24 @@ button.agt-auto-card__corner:disabled { cursor: default; opacity: 0.4; }
   left: calc(15px + (100% - 36px) * var(--i) / var(--stops));
   width: 6px;
   height: 6px;
-  border-radius: 3px;
-  background: light-dark(#b9b9be, var(--dark-dim));
+  border-radius: 4px;
+  background: var(--muted-foreground);
   pointer-events: none;
 }
-.agt-auto-slider__dot.is-filled { background: rgb(255 255 255 / 55%); }
+.agt-auto-slider__dot.is-filled { background: var(--background); }
 .agt-auto-slider__knob {
   position: absolute;
   top: -4px;
   left: calc(3px + (100% - 36px) * var(--stop) / var(--stops));
   width: 30px;
   height: 30px;
-  border-radius: 15px;
+  border-radius: var(--radius-xl);
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #fff;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 28%);
-  color: #1f8a4c;
+  background: var(--popover);
+  box-shadow: var(--shadow-sm);
+  color: var(--success-text);
   transition: left 0.15s;
   pointer-events: none;
 }
@@ -169,13 +169,13 @@ button.agt-auto-card__corner:disabled { cursor: default; opacity: 0.4; }
 }
 .agt-auto-slider input::-webkit-slider-thumb { width: 36px; height: 30px; appearance: none; }
 .agt-auto-slider input:disabled { cursor: not-allowed; }
-.agt-auto-slider:has(input:focus-visible) .agt-auto-slider__knob { box-shadow: 0 0 0 2px var(--accent); }
+.agt-auto-slider:has(input:focus-visible) .agt-auto-slider__knob { box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 50%, transparent); }
 
-.agt-auto-slider.is-locked { background: light-dark(#f0f0f2, var(--dark-subtle)); }
-.agt-auto-slider.is-locked .agt-auto-slider__fill { background: light-dark(#c7cdd6, var(--dark-border-strong)); }
-.agt-auto-slider.is-locked .agt-auto-slider__dot { background: light-dark(#d2d2d7, var(--dark-border)); }
-.agt-auto-slider.is-locked .agt-auto-slider__dot.is-filled { background: rgb(255 255 255 / 70%); }
-.agt-auto-slider.is-locked .agt-auto-slider__knob { background: light-dark(#fafafa, var(--dark-elevated)); box-shadow: 0 1px 3px rgb(0 0 0 / 18%); color: light-dark(#8e8e93, var(--dark-muted)); }
+.agt-auto-slider.is-locked { background: var(--fill); }
+.agt-auto-slider.is-locked .agt-auto-slider__fill { background: var(--muted-foreground); }
+.agt-auto-slider.is-locked .agt-auto-slider__dot { background: var(--muted-foreground); }
+.agt-auto-slider.is-locked .agt-auto-slider__dot.is-filled { background: var(--background); }
+.agt-auto-slider.is-locked .agt-auto-slider__knob { background: var(--fill); box-shadow: var(--shadow-sm); color: var(--muted-foreground); }
 
 @media (prefers-reduced-motion: reduce) {
   .agt-auto-slider__fill, .agt-auto-slider__knob { transition: none; }
@@ -186,5 +186,5 @@ button.agt-auto-card__corner:disabled { cursor: default; opacity: 0.4; }
 .agt-auto-inline { width: 230px; padding: 4px 0; }
 
 .agt-automation-ci { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 12px; }
-.agt-automation-ci select { max-width: 210px; padding: 5px 8px; border: 1px solid light-dark(#dce0e5, var(--dark-border)); border-radius: 7px; background: var(--surface-canvas); color: light-dark(#414750, var(--dark-text)); font: inherit; }
-.agt-automation-ci small { flex-basis: 100%; color: light-dark(#7b828b, var(--dark-muted)); font-size: 11px; line-height: 1.4; margin-top: 3px; }
+.agt-automation-ci select { max-width: 210px; padding: 4px 8px; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--background); color: var(--foreground); font: inherit; }
+.agt-automation-ci small { flex-basis: 100%; color: var(--muted-foreground); font-size: 12px; line-height: 1.4; margin-top: 4px; }

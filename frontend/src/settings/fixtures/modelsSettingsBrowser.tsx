@@ -225,7 +225,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       for (const label of ['Add Codex account', 'Add Claude account', 'Add API key']) {
         const button = [...view.host.querySelectorAll('.setw-card-foot > button')].find(candidate => candidate.textContent?.trim() === label);
         assert(button !== undefined && button.parentElement !== null, `${label} is available in a card footer`);
-        const radius = label === 'Add API key' ? '0px' : '11px';
+        const radius = label === 'Add API key' ? '0px' : '13px';
         for (const target of [button.parentElement, button]) {
           const style = getComputedStyle(target);
           assert(style.borderTopLeftRadius === radius && style.borderTopRightRadius === radius, `${label} follows the card’s top corners`);

@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useGoogleHost } from './host';
 import { useEffect, useRef, useState } from 'react';
 import { Reply, Send, X } from 'lucide-react';
@@ -44,7 +45,7 @@ export default function GoogleMailComposer({ profile, email, reply, recipients, 
   }, [sent, status.operation, status.error, onSent]);
   const recipient = to.trim() || 'the recipients above';
   const ready = body.trim() !== '' && to.trim() !== '' && !busy && !sent;
-  const discard = <button type="button" className="google-icon-btn" aria-label="Discard draft" title="Discard draft" disabled={busy || sent} onClick={onClose}><X size={reply ? 14 : 16} /></button>;
+  const discard = <Button variant="ghost" size="icon-sm" type="button" className="google-icon-btn" aria-label="Discard draft" title="Discard draft" disabled={busy || sent} onClick={onClose}><X size={reply ? 14 : 16} /></Button>;
   const editor = <section ref={box} aria-label={reply ? 'Reply to email' : 'New email'}>
     <Composer className="is-new-task google-compose" inputRef={textarea} autoFocus={reply !== null} aria-label="Email body"
       placeholder={reply ? 'Write your reply…' : 'Write your message…'} value={body} maxLength={100000} disabled={busy || sent} busy={busy || sent}

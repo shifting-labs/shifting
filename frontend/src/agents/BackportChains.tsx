@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Check, Clock, GitMerge, GitPullRequest, Pause, Play, RotateCcw, Square, X } from 'lucide-react';
 import { Pill, type CardTone } from '@shifting/ui/cards';
@@ -120,7 +121,7 @@ export function BackportChainCard({ view, source = false }: { view: BackportChai
     : hops.some(item => item.status === 'running') ? ['running', 'Running'] : ['waiting', 'Queued'];
   const blocked = chain.state === 'BLOCKED' ? hops.find(item => item.currentHop) : undefined;
   const action = (text: string, icon: ReactNode, onClick: () => void) =>
-    <button type="button" className="sh-button backport-chain__action" disabled={busy} onClick={onClick}>{icon}{text}</button>;
+    <Button variant="outline" size="sm" type="button" className="sh-button backport-chain__action" disabled={busy} onClick={onClick}>{icon}{text}</Button>;
   return <div className="linked-work-entry">
     {picker && <SelectRangeDialog commits={picker.commits} scope={`${repoName(picker.source)} · ${picker.source.branch}`}
       pullRequestRepo={repoName(picker.source)}

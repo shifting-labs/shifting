@@ -12,7 +12,7 @@
   max-width: 1120px;
   margin: 0 auto;
   padding: 24px 28px 56px;
-  color: var(--text-1);
+  color: var(--foreground);
 }
 
 .jira-detail__main > .epic-view {
@@ -32,7 +32,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font-size: 12px;
 }
 
@@ -42,9 +42,9 @@
 }
 
 .epic-tabs__progress {
-  color: var(--fg-muted);
-  font-family: var(--mono);
-  font-size: 11.5px;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 12px;
   font-weight: 400;
 }
 
@@ -66,7 +66,7 @@
   flex: none;
   align-items: center;
   gap: 4px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font: inherit;
   cursor: pointer;
 }
@@ -75,16 +75,16 @@
   display: flex;
   height: 6px;
   overflow: hidden;
-  border-radius: 3px;
-  background: light-dark(#eceff2, var(--dark-subtle));
+  border-radius: 4px;
+  background: var(--muted);
 }
 
 .epic-progress > .is-done {
-  background: var(--fg-purple);
+  background: var(--merged);
 }
 
 .epic-progress > .is-working {
-  background: light-dark(#0969da, #2867b8);
+  background: var(--info);
 }
 
 .epic-view__stats,
@@ -94,7 +94,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 14px;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font-size: 12px;
 }
 
@@ -106,14 +106,14 @@
   display: inline-block;
   width: 7px;
   height: 7px;
-  margin-right: 5px;
+  margin-right: 4px;
   border-radius: 50%;
-  background: light-dark(#0969da, #2867b8);
+  background: var(--info);
   content: '';
 }
 
 .epic-view__counts > .is-planned::before {
-  background: light-dark(#afb8c1, var(--dark-border-strong));
+  background: var(--muted-foreground);
 }
 
 /* Where the Epic's work comes from, each in its source's colour. */
@@ -128,19 +128,19 @@
 }
 
 .epic-view__mix > .is-local {
-  color: light-dark(#7d4e00, var(--dark-orange));
+  color: var(--warning-text);
 }
 
 .epic-view__counts > .is-strong {
-  color: var(--text-1);
+  color: var(--foreground);
 }
 
 .epic-view__counts > .is-ready {
-  color: var(--fg-purple);
+  color: var(--merged-text);
 }
 
 .epic-view__counts > .is-muted {
-  color: var(--fg-dim);
+  color: var(--muted-foreground);
 }
 
 /* Children the source reports that are not the Epic's work yet; nothing joins before Sync. */
@@ -149,29 +149,29 @@
   align-items: center;
   gap: 8px;
   padding: 6px 8px 6px 12px;
-  border-radius: 10px;
-  background: light-dark(#f6f8fa, var(--dark-subtle));
-  color: var(--fg-muted);
-  font-size: 12.5px;
+  border-radius: var(--radius-lg);
+  background: var(--fill);
+  color: var(--muted-foreground);
+  font-size: 12px;
 }
 
 .epic-view__found-count {
   flex: 1;
   min-width: 0;
-  color: var(--text-1);
+  color: var(--foreground);
 }
 
 .epic-view__sync {
   height: 24px;
   padding: 0 10px;
-  border: 1px solid var(--line-default);
-  background: var(--surface-canvas);
-  color: var(--text-1);
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
   font-size: 12px;
 }
 
 .epic-view__sync:hover:not(:disabled) {
-  background: light-dark(#f3f4f6, var(--dark-subtle));
+  background: var(--fill);
 }
 
 .epic-view__toolbar {
@@ -184,7 +184,7 @@
 .epic-view__filters {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   margin-right: auto;
 }
 
@@ -192,58 +192,59 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 9px;
+  padding: 4px 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .epic-view__filters > button:is(:hover, .is-active) {
-  background: light-dark(#f1f2f3, var(--dark-subtle));
+  background: var(--accent);
+  color: var(--foreground);
 }
 
 .epic-view__filters > button.is-active {
-  color: var(--text-1);
+  color: var(--foreground);
 }
 
 .epic-view__filters > button > span {
-  color: var(--fg-dim);
-  font-size: 11.5px;
+  color: var(--muted-foreground);
+  font-size: 12px;
 }
 
 .epic-view__tool {
   gap: 6px;
   height: 28px;
   padding: 0 10px;
-  border: 1px solid var(--line-default);
-  border-radius: 7px;
-  background: var(--surface-canvas);
-  color: var(--text-1);
-  font-size: 12.5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 12px;
 }
 
 .epic-view__tool:hover:not(:disabled) {
-  background: light-dark(#f3f4f6, var(--dark-hover));
+  background: var(--fill);
 }
 
 .epic-view__tool.is-active {
-  border-color: var(--fg-link);
-  background: var(--bg-info);
+  border-color: var(--foreground);
+  background: var(--fill);
 }
 
 .epic-view__tool.is-suggest {
-  border-color: light-dark(#e6dcfb, #4d3f68);
-  background: var(--bg-purple);
-  color: var(--fg-purple);
+  border-color: color-mix(in oklab, var(--merged) 40%, transparent);
+  background: var(--merged-subtle);
+  color: var(--merged-text);
 }
 
 .epic-view__tool.is-suggest:hover:not(:disabled) {
-  background: light-dark(#f3e5ff, #3d3352);
+  background: var(--merged-subtle);
 }
 
 :is(.epic-view__tool, .epic-view__add, .epic-view__quiet):disabled {
@@ -256,7 +257,7 @@
   padding: 2px 4px;
   border: 0;
   background: transparent;
-  color: var(--fg-link);
+  color: var(--foreground);
   font: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -264,16 +265,16 @@
 }
 
 .goal-link.is-muted {
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font-weight: 400;
 }
 
 .goal-search {
   margin-top: 10px;
   overflow: hidden;
-  border: 1px solid var(--fg-link);
-  border-radius: 8px;
-  box-shadow: 0 0 0 3px light-dark(rgba(9, 105, 218, 0.12), rgb(0 0 0 / 21.6%));
+  border: 1px solid var(--foreground);
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 3px var(--border);
 }
 
 .goal-search__field {
@@ -282,7 +283,7 @@
   gap: 8px;
   height: 34px;
   padding: 0 10px;
-  color: var(--fg-dim);
+  color: var(--muted-foreground);
 }
 
 .goal-search__field input,
@@ -292,9 +293,9 @@
   border: 0;
   outline: none;
   background: transparent;
-  color: var(--text-1);
+  color: var(--foreground);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .goal-result {
@@ -303,37 +304,37 @@
   gap: 8px;
   height: 32px;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .goal-result:hover {
-  background: light-dark(#f6f8fa, var(--dark-subtle));
+  background: var(--fill);
 }
 
 .goal-result__title {
   flex: 1;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .goal-result__sub {
-  font-size: 11.5px;
-  color: var(--fg-dim);
+  font-size: 12px;
+  color: var(--muted-foreground);
   white-space: nowrap;
 }
 
 /* Add existing: the goal search box, with the kinds to find under its field. */
 .goal-search.epic-view__search {
   margin-top: 0;
-  background: var(--surface-canvas);
+  background: var(--background);
 }
 
 .epic-view__search > .goal-search__field,
 .epic-view__kinds {
-  border-bottom: 1px solid var(--line-subtle);
+  border-bottom: 1px solid var(--border);
 }
 
 .epic-view__kinds {
@@ -344,20 +345,20 @@
 }
 
 .epic-view__kinds > button {
-  padding: 2px 9px;
-  border: 1px solid var(--line-default);
-  border-radius: 999px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
   background: transparent;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font: inherit;
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
 .epic-view__kinds > button.is-active {
-  border-color: var(--fg-link);
-  background: var(--bg-info);
-  color: var(--fg-link);
+  border-color: var(--foreground);
+  background: var(--accent);
+  color: var(--foreground);
 }
 
 .epic-view__results {
@@ -368,8 +369,8 @@
 
 .epic-view__none {
   padding: 14px;
-  color: var(--fg-dim);
-  font-size: 12.5px;
+  color: var(--muted-foreground);
+  font-size: 12px;
 }
 
 .epic-view > .item-list {
@@ -385,17 +386,17 @@
   flex-direction: column;
   gap: 6px;
   padding: 10px 12px;
-  border: 1px solid light-dark(#e6dcfb, var(--dark-purple-soft));
-  border-radius: 10px;
-  background: light-dark(#fbf8ff, var(--dark-subtle));
+  border: 1px solid color-mix(in oklab, var(--merged) 40%, transparent);
+  border-radius: var(--radius-lg);
+  background: var(--fill);
 }
 
 .epic-view__concluded-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--fg-purple);
-  font-size: 12.5px;
+  color: var(--merged-text);
+  font-size: 12px;
 }
 
 .epic-view__concluded-head > .epic-view__link {
@@ -408,8 +409,8 @@
 
 .epic-view__outcome {
   margin: 0;
-  color: var(--text-1);
-  font-size: 12.5px;
+  color: var(--foreground);
+  font-size: 12px;
   line-height: 1.45;
   white-space: pre-wrap;
 }
@@ -419,9 +420,9 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid light-dark(#e6dcfb, #4d3f68);
-  border-radius: 10px;
-  background: light-dark(#fbf8ff, var(--dark-subtle));
+  border: 1px solid color-mix(in oklab, var(--merged) 40%, transparent);
+  border-radius: var(--radius-lg);
+  background: var(--fill);
 }
 
 .epic-view__proposals-head {
@@ -429,21 +430,21 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
-  padding: 9px 12px;
+  padding: 8px 12px;
 }
 
 .epic-view__proposals-title {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--fg-purple);
-  font-size: 13px;
+  color: var(--merged-text);
+  font-size: 14px;
 }
 
 .epic-view__proposals-sub {
   flex: 1;
   min-width: 0;
-  color: var(--fg-dim);
+  color: var(--muted-foreground);
   font-size: 12px;
 }
 
@@ -452,32 +453,32 @@
   padding: 0 6px;
   border: 0;
   background: transparent;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font-size: 12px;
 }
 
 .epic-view__quiet:hover:not(:disabled) {
-  background: light-dark(#eceff2, var(--dark-hover));
+  background: var(--fill);
 }
 
 .epic-view__add {
-  gap: 5px;
+  gap: 4px;
   height: 26px;
   padding: 0 10px;
-  border: 1px solid var(--fg-success);
-  border-radius: 7px;
-  background: light-dark(#1f883d, #287a43);
-  color: var(--on-solid);
-  font-size: 12.5px;
+  border: 1px solid var(--success);
+  border-radius: var(--radius-md);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 12px;
 }
 
 .epic-view__add:hover:not(:disabled) {
-  background: light-dark(#1a7f37, #32894f);
+  background: color-mix(in oklab, var(--primary) 90%, transparent);
 }
 
 .epic-proposal,
 .epic-proposal__skeleton {
-  border-top: 1px solid light-dark(#efe7fd, var(--dark-purple-soft));
+  border-top: 1px solid var(--border);
 }
 
 .epic-proposal {
@@ -489,21 +490,21 @@
 }
 
 .epic-proposal.is-picked {
-  background: light-dark(rgb(130 80 223 / 6%), rgb(195 161 247 / 6%));
+  background: var(--merged-subtle);
 }
 
 .epic-proposal > input {
   width: 16px;
   height: 16px;
   margin: 2px 0 0;
-  accent-color: var(--fg-purple);
+  accent-color: var(--merged);
   cursor: pointer;
 }
 
 .epic-proposal__text {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -518,13 +519,13 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 19px;
 }
 
 .epic-proposal__title > svg {
   flex: none;
-  color: var(--fg-dim);
+  color: var(--muted-foreground);
   transition: transform 0.15s;
 }
 
@@ -534,9 +535,9 @@
 }
 
 .epic-proposal__done {
-  padding-left: 19px;
+  padding-left: 20px;
   overflow: hidden;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font-size: 12px;
   line-height: 17px;
   text-overflow: ellipsis;
@@ -550,7 +551,7 @@
 }
 
 .epic-proposal__actions > .epic-row__accept {
-  gap: 5px;
+  gap: 4px;
   height: 24px;
   white-space: nowrap;
 }
@@ -558,8 +559,8 @@
 .epic-proposal__local {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  color: light-dark(#7d4e00, var(--dark-orange));
+  gap: 4px;
+  color: var(--warning-text);
 }
 
 /* What accepting makes: the Local work item's context. */
@@ -567,9 +568,9 @@
   grid-column: 2 / -1;
   margin-top: 10px;
   overflow: hidden;
-  border: 1px solid var(--line-subtle);
-  border-radius: 9px;
-  background: var(--surface-canvas);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
 }
 
 .epic-proposal__detail-head {
@@ -578,9 +579,9 @@
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--line-subtle);
-  background: light-dark(#f6f8fa, var(--dark-subtle));
-  color: var(--fg-muted);
+  border-bottom: 1px solid var(--border);
+  background: var(--fill);
+  color: var(--muted-foreground);
   font-size: 12px;
 }
 
@@ -594,29 +595,27 @@
 .epic-proposal__section {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
 }
 
 .epic-proposal__section > h4 {
   margin: 0;
-  color: var(--fg-dim);
-  font-size: 11px;
+  color: var(--muted-foreground);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 .epic-proposal__section > .markdown-body {
   padding: 0;
-  font-size: 13px;
-  line-height: 1.55;
 }
 
 .epic-proposal__skeleton {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
   padding: 12px 12px 12px 40px;
 }
 
@@ -624,15 +623,15 @@
   display: block;
   width: 46%;
   height: 10px;
-  border-radius: 5px;
-  background: var(--bg-purple);
+  border-radius: var(--radius-sm);
+  background: var(--merged-subtle);
   animation: epic-pulse 1.4s ease-in-out infinite;
 }
 
 .epic-proposal__skeleton > span + span {
   width: 82%;
   height: 8px;
-  background: light-dark(#eceff2, var(--dark-hover));
+  background: var(--fill);
   animation-delay: 0.2s;
 }
 
@@ -642,7 +641,7 @@
 }
 
 .epic-view__notice {
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font-size: 12px;
 }
 
@@ -651,22 +650,22 @@
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  padding: 9px 12px;
-  border: 1px solid light-dark(#e6dcfb, #4d3f68);
-  border-radius: 10px;
-  color: var(--fg-muted);
-  font-size: 12.5px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in oklab, var(--merged) 40%, transparent);
+  border-radius: var(--radius-lg);
+  color: var(--muted-foreground);
+  font-size: 12px;
   line-height: 18px;
 }
 
 .epic-view__nothing > svg {
   flex: none;
   margin-top: 2px;
-  color: var(--fg-purple);
+  color: var(--merged-text);
 }
 
 .epic-view__error {
-  color: var(--fg-danger);
+  color: var(--destructive);
   font-size: 12px;
 }
 
@@ -676,78 +675,78 @@
 
 .epic-state.is-planned,
 .epic-state.is-dropped {
-  color: var(--fg-dim);
+  color: var(--muted-foreground);
 }
 
 .epic-state.is-working {
-  color: var(--fg-link);
+  color: var(--info-text);
 }
 
 .epic-state.is-done {
-  color: var(--fg-purple);
+  color: var(--merged-text);
 }
 
 .epic-row.is-dropped .item-row__title > span:first-child {
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
 }
 
 /* Dropped work only reopens, so its row neither opens nor answers the pointer. */
 .epic-row.is-dropped,
 .epic-row.is-dropped:hover {
   align-items: center;
-  background: var(--surface-canvas);
+  background: var(--background);
   cursor: default;
 }
 
 .epic-row__reason {
   min-width: 0;
   overflow: hidden;
-  color: var(--fg-dim);
+  color: var(--muted-foreground);
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .epic-row__state {
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
 }
 
 .epic-row__upstream {
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   white-space: nowrap;
 }
 
 .epic-row__upstream.is-former {
-  color: var(--fg-warning);
+  color: var(--warning-text);
 }
 
 .epic-row__accept {
   height: 22px;
   padding: 0 8px;
-  border: 1px solid var(--line-default);
-  background: var(--surface-canvas);
-  color: var(--text-1);
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
   font-size: 12px;
 }
 
 .epic-row__accept:hover:not(:disabled) {
-  background: light-dark(#f6f8fa, var(--dark-subtle));
+  background: var(--fill);
 }
 
 .epic-row__wait {
   max-width: 180px;
   height: 24px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 
 .epic-row__wait:hover:not(:disabled) {
-  background: light-dark(rgba(31, 35, 40, 0.08), rgb(210 220 235 / 8%));
+  background: var(--fill);
 }
 
 .epic-view__composer {
@@ -762,26 +761,26 @@
   gap: 8px;
   min-height: 40px;
   padding: 6px 8px 6px 12px;
-  border: 1px dashed var(--line-default);
-  border-radius: 10px;
-  color: var(--fg-muted);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--muted-foreground);
 }
 
 .epic-view__enter {
-  color: var(--fg-dim);
-  font-size: 11.5px;
+  color: var(--muted-foreground);
+  font-size: 12px;
   white-space: nowrap;
 }
 
 .epic-view__hint {
   padding-left: 12px;
-  color: var(--fg-dim);
-  font-size: 11.5px;
+  color: var(--muted-foreground);
+  font-size: 12px;
 }
 
 .epic-view__new:focus-within {
   border-style: solid;
-  border-color: light-dark(#54aeff, var(--dark-blue));
+  border-color: var(--ring);
 }
 
 .epic-view__link {
@@ -789,19 +788,19 @@
   padding: 0 6px;
   border: 0;
   background: transparent;
-  color: var(--fg-link);
-  font-size: 12.5px;
+  color: var(--foreground);
+  font-size: 12px;
 }
 
 .epic-view__link:hover {
-  background: var(--bg-info);
+  background: var(--fill);
 }
 
 .epic-view__dropped > summary {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  color: var(--fg-muted);
+  gap: 4px;
+  color: var(--muted-foreground);
   font-size: 12px;
   list-style: none;
   cursor: pointer;
@@ -817,12 +816,12 @@
 
 :is(.epic-view__link, .epic-view__sync, .epic-view__tool, .epic-view__quiet, .epic-view__add, .epic-view__filters > button, .epic-view__kinds > button, .epic-proposal__text,
   .epic-proposal > input, .epic-row__accept, .epic-row__wait, .epic-view__dropped > summary):focus-visible {
-  outline: 2px solid var(--control-strong);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
-.epic-row__task { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 0; border: 0; background: none; color: var(--fg-link); font: inherit; cursor: pointer; }
+.epic-row__task { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 0; border: 0; background: none; color: var(--foreground); font: inherit; cursor: pointer; }
 .epic-row__task > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.epic-row__task > span:last-child { color: var(--fg-dim); }
+.epic-row__task > span:last-child { color: var(--muted-foreground); }
 .epic-row__task:hover { text-decoration: underline; }
-.epic-row__task:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.epic-row__task:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

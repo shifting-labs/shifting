@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { shortSha } from '@shifting/ui/displayText';
 import {
   Check, ChevronDown, CircleAlert, CircleCheck, CircleX, FileText, GitCommitHorizontal, List, ListChecks, Maximize2, MessageSquare, Minimize2, PanelBottom, PanelRight, Plus,
@@ -166,12 +167,12 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
         <span className="sm-dim sm-small">· 1–2 min</span>
       </div>
     </div>
-    <button type="button" className="sm-btn is-lg" onClick={write}>Write brief</button>
+    <Button variant="outline" size="sm" type="button" className="sm-btn is-lg" onClick={write}>Write brief</Button>
   </div> : <div className="sm-row">
     <Tile tone="neutral"><FileText size={12} strokeWidth={1.5} aria-hidden="true" /></Tile>
     <span>Brief</span><span className="sm-muted sm-small sm-ell sm-gap">{WHAT}</span>
     {rulesButton}
-    <button type="button" className="sm-btn" onClick={write}>Write brief</button>
+    <Button variant="outline" size="xs" type="button" className="sm-btn" onClick={write}>Write brief</Button>
   </div>;
 
   const review = children(workspaceId === undefined ? undefined
@@ -207,7 +208,7 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
               : behind && headSha !== null && newest !== null ? <>
                 <span className="sm-behind" title={`Written from ${shortSha(newest.commit)}. The ${noun} is now at ${shortSha(headSha)}.`}>
                   <GitCommitHorizontal size={12} strokeWidth={1.5} aria-hidden="true" />Behind</span>
-                <button type="button" className="sm-btn" title={`Write v${next} from ${shortSha(headSha)}`} onClick={write}>Update</button>
+                <Button variant="outline" size="xs" type="button" className="sm-btn" title={`Write v${next} from ${shortSha(headSha)}`} onClick={write}>Update</Button>
               </> : <button type="button" className="sm-ib" aria-label="Update" title={`Update · write v${next} from the ${noun} as it is`} onClick={write}>
                 <RefreshCw size={14} strokeWidth={1.5} aria-hidden="true" /></button>}
             {rulesButton}
@@ -240,13 +241,13 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
           <span className="sm-menu__check">{item === page && <Check size={14} strokeWidth={1.5} aria-hidden="true" />}</span>
           <span>v{item.version}</span><span className="sm-mono sm-dim">{shortSha(item.commit)}</span>
           <span className="sm-muted">{new Date(item.writtenAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
-          {item.verdict !== null && <span className="sm-menu__meta" style={{ color: item.verdict === 'GOOD' ? 'var(--fg-success)' : 'var(--fg-danger)' }}>{item.verdict === 'GOOD' ? 'Good' : 'Not good'}</span>}
+          {item.verdict !== null && <span className="sm-menu__meta" style={{ color: item.verdict === 'GOOD' ? 'var(--success-text)' : 'var(--destructive)' }}>{item.verdict === 'GOOD' ? 'Good' : 'Not good'}</span>}
         </button>)}
       </div>}
       {shown && updateFailed && <div className="sm-drawer is-failed" role="alert">
         <Tile tone="bad" size="sm"><CircleAlert size={10} strokeWidth={1.75} aria-hidden="true" /></Tile>
         <span className="sm-ell sm-gap" title={failure}>Couldn’t write v{next}: {failure}</span>
-        <button type="button" className="sm-btn" onClick={write}>Try again</button>
+        <Button variant="outline" size="xs" type="button" className="sm-btn" onClick={write}>Try again</Button>
         <button type="button" className="sm-ib" aria-label="Dismiss" onClick={() => { setDismissed(failure); setError(null); }}><X size={14} strokeWidth={1.5} aria-hidden="true" /></button>
       </div>}
       {shown && kind === 'page' && page !== null && brief?.artifactId != null && <div className="sm-rect">
@@ -261,8 +262,8 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
       </div></div>}
       {shown && kind === 'failed' && <div className="sm-rect"><div className="sm-failed" role="alert">
         <Tile tone="bad" size="lg"><CircleAlert size={15} strokeWidth={1.75} aria-hidden="true" /></Tile>
-        <span>Couldn’t write the brief</span><span className="sm-muted" style={{ fontSize: 12.5 }}>{failure}</span>
-        <button type="button" className="sm-btn is-lg" onClick={write}>Try again</button>
+        <span>Couldn’t write the brief</span><span className="sm-muted" style={{ fontSize: 12 }}>{failure}</span>
+        <Button variant="outline" size="sm" type="button" className="sm-btn is-lg" onClick={write}>Try again</Button>
       </div></div>}
       {shown && kind === 'rules' && rules !== null && <RulesEditor workspaceId={workspaceId} repo={repo} rules={rules}
         onSaved={saved => { setRules(saved); setEditing(false); }} onCancel={() => setEditing(false)} />}
@@ -317,7 +318,7 @@ function RulesEditor({ workspaceId, repo, rules, onSaved, onCancel }: {
     {list('repository', `${repo} only`)}
     {error !== null && <div className="sm-error" role="alert">{error}</div>}
     <div className="sm-rules__foot">
-      <button type="button" className="sm-btn is-lg" disabled={busy || tooLong} title={tooLong ? 'A list holds up to 4,000 characters' : undefined} onClick={save}>Save</button>
+      <Button variant="outline" size="sm" type="button" className="sm-btn is-lg" disabled={busy || tooLong} title={tooLong ? 'A list holds up to 4,000 characters' : undefined} onClick={save}>Save</Button>
       <button type="button" className="fc-act" disabled={busy} onClick={onCancel}>Cancel</button>
       <span className="sm-gap" /><span className="sm-dim sm-small">Counts from the next write</span>
     </div>

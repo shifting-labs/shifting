@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { clock } from '@shifting/ui/displayText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
@@ -456,7 +457,7 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
               <h1>Models</h1>
               {error !== null && <div className="setw-error" role="alert">{error}</div>}
               <div className="setw-row-empty">Loading saved models…</div>
-              {error !== null && <button type="button" className="setw-btn" onClick={() => loadModels(true)}>Try again</button>}
+              {error !== null && <Button variant="outline" type="button" className="setw-btn" onClick={() => loadModels(true)}>Try again</Button>}
             </div>
           )}
           {section === 'models' && models !== null && modelsScope === modelWorkspaceId && (

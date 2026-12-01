@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import type { ReactNode } from 'react';
 import { LogIn, RefreshCw } from 'lucide-react';
 import { ProviderIcon } from '../agents/ProviderIcon';
@@ -41,13 +42,13 @@ export default function ProviderRow({ provider, checking, account = false, onSig
     </span>
   }>
     {onSignIn !== undefined && provider.readiness === 'AUTHENTICATION_REQUIRED' && (!isCodexAccount(provider.id) || provider.signInCommand) && (
-      <button type="button" className="setw-btn" disabled={checking} onClick={() => onSignIn(provider.id)}>
-        <LogIn size={12} strokeWidth={2.2} color="var(--text-3)" /><span>Sign in</span>
-      </button>
+      <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={() => onSignIn(provider.id)}>
+        <LogIn size={12} strokeWidth={2.2} color="var(--muted-foreground)" /><span>Sign in</span>
+      </Button>
     )}
-    {onCheck !== undefined && <button type="button" className="setw-btn" disabled={checking} onClick={onCheck}>
-      <RefreshCw size={12} strokeWidth={2.2} color="var(--text-3)" /><span>{checking ? 'Checking…' : 'Check'}</span>
-    </button>}
+    {onCheck !== undefined && <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={onCheck}>
+      <RefreshCw size={12} strokeWidth={2.2} color="var(--muted-foreground)" /><span>{checking ? 'Checking…' : 'Check'}</span>
+    </Button>}
     {children}
   </SettingsRow>;
 }

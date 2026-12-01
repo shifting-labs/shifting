@@ -21,7 +21,7 @@ type TerminalBridge = Pick<Bridge, 'writeReviewTerminal' | 'resizeReviewTerminal
 
 // GitHub light's ANSI palette; xterm's defaults are tuned for a dark ground.
 export const TERMINAL_THEME = {
-  background: '#ffffff', foreground: '#1f2328', cursor: '#1f2328', cursorAccent: '#ffffff', selectionBackground: '#b6e3ff',
+  background: '#ffffff', foreground: '#09090b', cursor: '#09090b', cursorAccent: '#ffffff', selectionBackground: '#d4d4d8',
   black: '#24292f', red: '#cf222e', green: '#116329', yellow: '#4d2d00', blue: '#0550ae', magenta: '#8250df', cyan: '#1b7c83', white: '#6e7781',
   brightBlack: '#57606a', brightRed: '#a40e26', brightGreen: '#1a7f37', brightYellow: '#633c01', brightBlue: '#218bff', brightMagenta: '#a475f9',
   brightCyan: '#3192aa', brightWhite: '#8c959f',
@@ -34,7 +34,7 @@ export function followTerminalTheme(terminal: Terminal): () => void {
     const scheme = getComputedStyle(document.documentElement).colorScheme;
     const dark = scheme === 'dark' || (scheme !== 'light' && media.matches);
     terminal.options.theme = dark ? {
-      background: '#1e2025', foreground: '#c9cdd4', cursor: '#c9cdd4', cursorAccent: '#1e2025', selectionBackground: '#354d70',
+      background: '#09090b', foreground: '#fafafa', cursor: '#fafafa', cursorAccent: '#09090b', selectionBackground: '#3f3f46',
       black: '#555d69', red: '#ff8589', green: '#7dce96', yellow: '#eac479', blue: '#80b6ff', magenta: '#c3a1f7', cyan: '#76c9c2', white: '#d2d7df',
       brightBlack: '#9ba3af', brightRed: '#ffa0a3', brightGreen: '#a4e1ad', brightYellow: '#f5d994', brightBlue: '#a5cdff', brightMagenta: '#d9bcff',
       brightCyan: '#9bded8', brightWhite: '#f2f4f7',
@@ -56,7 +56,7 @@ export function attachTerminal(element: HTMLDivElement, bridge: TerminalBridge,
     exitMessage?: (exitCode: number) => string;
   },
 ): () => void {
-  const term = new Terminal({ fontFamily: "ui-monospace, Menlo, 'Roboto Mono', monospace", fontSize: 12, cursorBlink: true, scrollback, theme: TERMINAL_THEME });
+  const term = new Terminal({ fontFamily: "'Geist Mono Variable', ui-monospace, Menlo, monospace", fontSize: 12, cursorBlink: true, scrollback, theme: TERMINAL_THEME });
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.open(element);

@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import {
   AlarmClock, ArrowDownUp, ArrowRight, ArrowUpRight, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, CircleMinus, Clock, CornerDownRight, Eye, GitMerge, History, Hourglass, Moon, Scale,
@@ -699,8 +700,8 @@ function BackBanner({ back, verdict, now, onStay, onGo }: {
       <span className="upfront-back__lead">New decision waiting</span>
       <span className="upfront-back__verdict" title={verdict}>{verdict}</span>
       <span className="upfront-back__note">{back.paused ? 'paused while you ask' : `back to Decide in ${Math.ceil(left / 1000)}s`}</span>
-      <button type="button" className="upfront-button" title="Stay on Today. The decision waits in Decide." onClick={onStay}>Stay here</button>
-      <button type="button" className="upfront-button is-primary" onClick={onGo}>Go now</button>
+      <Button variant="outline" size="sm" type="button" className="upfront-button" title="Stay on Today. The decision waits in Decide." onClick={onStay}>Stay here</Button>
+      <Button size="sm" type="button" className="upfront-button is-primary" onClick={onGo}>Go now</Button>
       <span className="upfront-back__bar" aria-hidden="true"><span style={{ width: `${(left / BACK_MS * 100).toFixed(1)}%` }} className={back.paused ? 'is-paused' : undefined} /></span>
     </div>
   );
@@ -870,18 +871,18 @@ function PickHead({ item, today, now, hold, holding }: {
       {active ? <CardComposer id={askId} answerer={ASSISTANT} agents={agents} about={pickShort(item, key)} placeholder="Ask about this pick…" quick={pickQuestions(thread)}
         error={thread.error} busy={thread.running} onSend={text => thread.send(text, [askId], item.ref)} /> : holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
         <AskPill id={askId} placeholder="Ask about this pick…" tip="Ask the Assistant about this pick. The composer moves here." />
-        <button type="button" className="upfront-button" title="Set aside until tomorrow" onClick={() => held(PICK_WORDS.tomorrow, async () => today.mark(item.ref, 'TOMORROW'))}>
+        <Button variant="outline" size="sm" type="button" className="upfront-button" title="Set aside until tomorrow" onClick={() => held(PICK_WORDS.tomorrow, async () => today.mark(item.ref, 'TOMORROW'))}>
           <AlarmClock size={14} aria-hidden="true" />Tomorrow
-        </button>
-        <button type="button" className="upfront-button is-icon" aria-label="Less like this" title="Less like this"
-          onClick={() => held(PICK_WORDS.less, async () => today.mark(item.ref, 'LESS'))}><CircleMinus size={14} aria-hidden="true" /></button>
-        <button type="button" className="upfront-button" title="Mark it done, such as a review you read and chose not to post"
+        </Button>
+        <Button variant="outline" size="icon-sm" type="button" className="upfront-button is-icon" aria-label="Less like this" title="Less like this"
+          onClick={() => held(PICK_WORDS.less, async () => today.mark(item.ref, 'LESS'))}><CircleMinus size={14} aria-hidden="true" /></Button>
+        <Button variant="outline" size="sm" type="button" className="upfront-button" title="Mark it done, such as a review you read and chose not to post"
           onClick={() => held(PICK_WORDS.done, async () => today.mark(item.ref, 'DONE'))}>
           <Check size={14} aria-hidden="true" />Done
-        </button>
-        <button type="button" className="upfront-button is-primary" disabled={step.starting || step.rerunning} title={step.title} onClick={primary}>
+        </Button>
+        <Button size="sm" type="button" className="upfront-button is-primary" disabled={step.starting || step.rerunning} title={step.title} onClick={primary}>
           <Icon size={14} aria-hidden="true" />{step.label}
-        </button>
+        </Button>
       </div>}
     </div>
   );
@@ -985,10 +986,10 @@ function QueueHold({ itemRef, pullRef, canPush, checks, today, hold, buttonClass
       () => today.hold(itemRef, choice.id, choice.time, choice.id === 'push' ? pullRef : undefined));
   };
   return <>
-    <button type="button" className={buttonClass} aria-haspopup="menu" aria-expanded={menu !== null} title="Hold it until later"
+    <Button variant="outline" size="sm" type="button" className={buttonClass} aria-haspopup="menu" aria-expanded={menu !== null} title="Hold it until later"
       onClick={event => setMenu(event.currentTarget.getBoundingClientRect())}>
       <AlarmClock size={14} aria-hidden="true" />Hold
-    </button>
+    </Button>
     {menu !== null && <ChoiceMenu anchor={menu} label="HOLD UNTIL" options={holdChoices(canPush, checks, today.agenda?.calendar ?? null, Date.now())}
       hint={choice => choice.hint} onPick={holdFor} onClose={() => setMenu(null)} />}
   </>;
@@ -1114,33 +1115,33 @@ function QueueItemCard({ card, today, now, hold, holding }: {
         error={thread.error} busy={thread.running} onSend={text => thread.send(text, [card.key], item.ref)} /> : holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
         <AskPill id={card.key} placeholder="Ask about this…" tip="Ask the Assistant about this. The composer moves here." />
         {prepared !== null ? (
-          <button type="button" className="upfront-button is-primary" disabled={draft !== null && reply.trim() === ''} title={prepared.title} onClick={prepared.run}>
+          <Button size="sm" type="button" className="upfront-button is-primary" disabled={draft !== null && reply.trim() === ''} title={prepared.title} onClick={prepared.run}>
             <Primary size={14} aria-hidden="true" />{prepared.label}
-          </button>
+          </Button>
         ) : fixFirst ? (
-          <button type="button" className="upfront-button is-primary" title="Have the pull request's task make the fix, then push" onClick={fix}>
+          <Button size="sm" type="button" className="upfront-button is-primary" title="Have the pull request's task make the fix, then push" onClick={fix}>
             <Primary size={14} aria-hidden="true" />Fix
-          </button>
+          </Button>
         ) : (
-          <button type="button" className="upfront-button is-primary" disabled={step.starting || step.rerunning} title={step.title} onClick={primary}>
+          <Button size="sm" type="button" className="upfront-button is-primary" disabled={step.starting || step.rerunning} title={step.title} onClick={primary}>
             <Primary size={14} aria-hidden="true" />{step.label}
-          </button>
+          </Button>
         )}
         {fixable && !fixFirst && (
-          <button type="button" className="upfront-button" title="Have the pull request's task find the cause and fix it" onClick={fix}>
+          <Button variant="outline" size="sm" type="button" className="upfront-button" title="Have the pull request's task find the cause and fix it" onClick={fix}>
             <Wrench size={14} aria-hidden="true" />Fix
-          </button>
+          </Button>
         )}
         <QueueHold itemRef={item.ref} canPush={item.target.kind === 'PULL'} checks={checks} today={today} hold={held} />
         {item.reason === 'asked' && (
-          <button type="button" className="upfront-button" title="Nothing for you to do; it comes back if someone writes again" onClick={gotIt}>
+          <Button variant="outline" size="sm" type="button" className="upfront-button" title="Nothing for you to do; it comes back if someone writes again" onClick={gotIt}>
             <Check size={14} aria-hidden="true" />Got it
-          </button>
+          </Button>
         )}
-        <button type="button" className="upfront-button" title="Not interested: it stays out for a year"
-          onClick={() => held(NOT_INTERESTED, async () => today.mark(item.ref, 'LESS'))}><CircleMinus size={14} aria-hidden="true" />Dismiss</button>
+        <Button variant="outline" size="sm" type="button" className="upfront-button" title="Not interested: it stays out for a year"
+          onClick={() => held(NOT_INTERESTED, async () => today.mark(item.ref, 'LESS'))}><CircleMinus size={14} aria-hidden="true" />Dismiss</Button>
         <span className="upfront__spacer" />
-        <button type="button" className="upfront-button" title="Open it here" onClick={open}>Open<ArrowUpRight size={13} aria-hidden="true" /></button>
+        <Button variant="outline" size="sm" type="button" className="upfront-button" title="Open it here" onClick={open}>Open<ArrowUpRight size={13} aria-hidden="true" /></Button>
       </div>}
     </div>
   );

@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useRef, useState } from 'react';
 import type { AgentTaskDto, Bridge, PullRequestDetailDto } from '../../types';
 import { errorMessage } from '../../errorMessage';
@@ -178,9 +179,9 @@ function NoReview({ detail, workspaceId, bridge, onReviewChange, onOpenEnded }: 
         Uses additional memory, CPU, and disk space; indexing takes time. No AI agent starts or tokens are used.
       </p>
       <div className="agr-empty__actions">
-        <button type="button" className="agr-action is-primary" disabled={starting} onClick={start}>
+        <Button size="sm" type="button" className="agr-action is-primary" disabled={starting} onClick={start}>
           {starting ? 'Creating worktree…' : 'Create worktree to explore'}
-        </button>
+        </Button>
       </div>
       {error !== null && <div className="agr-error" role="alert">{error}</div>}
       {ended.length > 0 && (

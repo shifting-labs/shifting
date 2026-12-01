@@ -14,12 +14,12 @@
 .app-sidebar__task-sections { min-height: 0; overflow-y: auto; }
 .app-sidebar__running-item { flex-shrink: 0; }
 .app-sidebar__running-item > span:nth-child(2) { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app-sidebar__running-status { display: inline-flex; flex: 0 0 auto; color: var(--text-3); }
-.app-sidebar__running-item.is-running .app-sidebar__running-status { color: var(--fg-link); }
-.app-sidebar__running-item.is-completed .app-sidebar__running-status { color: var(--fg-success); }
-.app-sidebar__running-item.is-failed .app-sidebar__running-status { color: var(--fg-danger); }
+.app-sidebar__running-status { display: inline-flex; flex: 0 0 auto; color: var(--muted-foreground); }
+.app-sidebar__running-item.is-running .app-sidebar__running-status { color: var(--info-text); }
+.app-sidebar__running-item.is-completed .app-sidebar__running-status { color: var(--success-text); }
+.app-sidebar__running-item.is-failed .app-sidebar__running-status { color: var(--destructive); }
 .app-sidebar__running-item.is-waiting .app-sidebar__running-status,
-.app-sidebar__running-item.is-blocked .app-sidebar__running-status { color: var(--fg-warning); }
+.app-sidebar__running-item.is-blocked .app-sidebar__running-status { color: var(--warning-text); }
 /* The collapsed rail has room for one icon; a settled status matters more than the kind there. */
 .app-sidebar.is-collapsed .app-sidebar__running-item:has(.app-sidebar__running-status) > span:first-child { display: none; }
 
@@ -27,11 +27,11 @@
  * A working name: a window moves across while the bright copy inside it moves back, so the copy stays
  * over the dim text. Only transforms animate, which the compositor runs without repainting the sidebar.
  */
-.app-sidebar__label.is-working { position: relative; color: var(--text-3); }
+.app-sidebar__label.is-working { position: relative; color: var(--muted-foreground); }
 .app-sidebar__shimmer {
   position: absolute;
   inset: 0;
-  color: var(--text-1);
+  color: var(--foreground);
   mask-image: linear-gradient(90deg, transparent calc(100% - 64px), #000 calc(100% - 32px), transparent);
   animation: app-sidebar-shimmer 2.4s linear infinite;
 }

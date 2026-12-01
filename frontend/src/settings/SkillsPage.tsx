@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { useAsyncAction } from '../useAsyncAction';
@@ -71,7 +72,7 @@ export default function SkillsPage({ skills, busy, error, onSave, onToggle, onRe
       <SettingsCard footer={<AddAction label="Add skill" onClick={() => setEditing('new')} />}>
         {shown.map(skill => (
           <SettingsRow key={skill.id} title={skill.name} subtitle={SCOPE_LABELS[skill.scope]}>
-            <button
+            <Button variant="ghost"
               type="button"
               className="setw-btn is-quiet"
               aria-label={`Edit ${skill.name}`}
@@ -80,7 +81,7 @@ export default function SkillsPage({ skills, busy, error, onSave, onToggle, onRe
             >
               <Pencil size={12} strokeWidth={2} />
               <span>Edit</span>
-            </button>
+            </Button>
             <Toggle
               on={skill.enabled}
               label={`Enable ${skill.name}`}
@@ -123,7 +124,7 @@ function SkillDialog({ skill, onSave, onCancel, onRemove }: {
       confirmLabel={skill === null ? 'Add skill' : 'Save skill'}
       confirmDisabled={!ready}
       destructive={onRemove === undefined ? undefined : (
-        <button type="button" className="setw-btn is-danger" disabled={busy} onClick={onRemove}>Remove skill</button>
+        <Button variant="destructive" type="button" className="setw-btn is-danger" disabled={busy} onClick={onRemove}>Remove skill</Button>
       )}
       onConfirm={() => {
         if (ready) void run(() => onSave({ name: name.trim(), instructions, enabled: skill?.enabled ?? true, scope }));

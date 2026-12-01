@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import { useAsyncAction } from '../useAsyncAction';
 import { useEffect, useState } from 'react';
 import { Link2, X } from 'lucide-react';
@@ -81,9 +82,9 @@ export default function WorkItemContextLinks({ work, catalog, onChanged }: {
   return <section className="work-items__context-links" aria-label="Linked work">
     <header className="work-items__context-head">
       <strong>Linked work</strong>
-      <button type="button" className="work-items__quiet" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+      <Button variant="ghost" size="sm" type="button" className="work-items__quiet" aria-expanded={picking} onClick={() => setPicking(!picking)}>
         {picking ? <X size={14} aria-hidden="true" /> : <Link2 size={14} aria-hidden="true" />}{picking ? 'Done linking' : 'Link work item'}
-      </button>
+      </Button>
     </header>
     {work.contextLinks.length === 0 && !picking && <p className="work-items__context-note">Link work that helps explain this request.</p>}
     {work.contextLinks.map(saved => {
@@ -96,8 +97,8 @@ export default function WorkItemContextLinks({ work, catalog, onChanged }: {
           {link?.reference && <span className="card-key">{link.reference.label}</span>}
           <small>{link ? `${sourceName(link.source)} · ${link.status}` : readError ? 'Could not load linked work' : 'Loading…'}</small>
         </span>
-        <button type="button" className="work-items__quiet" aria-label={`Unlink ${link?.title ?? saved.title}`} title="Unlink context" disabled={busy}
-          onClick={() => void change(saved.targetId, true)}><X size={14} aria-hidden="true" /></button>
+        <Button variant="ghost" size="sm" type="button" className="work-items__quiet" aria-label={`Unlink ${link?.title ?? saved.title}`} title="Unlink context" disabled={busy}
+          onClick={() => void change(saved.targetId, true)}><X size={14} aria-hidden="true" /></Button>
       </div>;
     })}
     {readError && <div className="work-items__context-note" role="alert">{readError} <button type="button" className="work-items__link" onClick={() => setRetry(value => value + 1)}>Retry</button></div>}

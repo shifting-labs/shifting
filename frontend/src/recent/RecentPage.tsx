@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { clock } from '@shifting/ui/displayText';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUpRight, Calendar as CalendarIcon, Check, ChevronDown, Copy, Layers, Search } from 'lucide-react';
@@ -321,8 +322,8 @@ export default function RecentPage({ active = true, onOpenRow }: {
       <div className="rc-stream" ref={streamRef}>
         {error && <div className="rc-empty" role="alert">
           {error.message}{' '}
-          <button type="button" className="sh-button"
-            onClick={() => { void load(error.from, error.reset, error.quiet); }}>Retry</button>
+          <Button variant="outline" size="sm" type="button" className="sh-button"
+            onClick={() => { void load(error.from, error.reset, error.quiet); }}>Retry</Button>
         </div>}
         {days.map(group => {
           const { label, date } = dayParts(group.day, today);
@@ -427,19 +428,19 @@ export function Row({ row, change, me = null, open, onToggle, onOpen }: {
         </span>
         <span className="rc-row__tail">
           <span className="rc-row__actions">
-            <button type="button" className="rc-mini" onClick={event => {
+            <Button variant="outline" size="xs" type="button" onClick={event => {
               event.stopPropagation();
               copy('link', row.htmlUrl ?? '');
-            }}><Copy size={12} aria-hidden="true" />{copied === 'link' ? 'Copied' : 'Link'}</button>
-            <button type="button" className="rc-mini" onClick={event => {
+            }}><Copy size={12} aria-hidden="true" />{copied === 'link' ? 'Copied' : 'Link'}</Button>
+            <Button variant="outline" size="xs" type="button" onClick={event => {
               event.stopPropagation();
               copy('markdown', rowMarkdown(row));
-            }}><Copy size={12} aria-hidden="true" />{copied === 'markdown' ? 'Copied' : 'Markdown'}</button>
+            }}><Copy size={12} aria-hidden="true" />{copied === 'markdown' ? 'Copied' : 'Markdown'}</Button>
             {row.htmlUrl && (
-              <button type="button" className="rc-mini" aria-label="Open in browser" onClick={event => {
+              <Button variant="outline" size="xs" type="button" aria-label="Open in browser" onClick={event => {
                 event.stopPropagation();
                 void window.bridge.openInAppBrowser(row.htmlUrl ?? '');
-              }}><ArrowUpRight size={12} aria-hidden="true" /></button>
+              }}><ArrowUpRight size={12} aria-hidden="true" /></Button>
             )}
           </span>
           <span className="rc-row__time">{clock(row.touchedAt)}</span>
@@ -450,11 +451,11 @@ export function Row({ row, change, me = null, open, onToggle, onOpen }: {
           <div className="rc-wrote__head">WHAT YOU WROTE · {clock(row.touchedAt)}</div>
           <div className="rc-wrote__body">“{row.snippet}”</div>
           <div className="rc-wrote__actions">
-            <button type="button" className="rc-mini"
+            <Button variant="outline" size="xs" type="button"
               onClick={() => copy('text', row.snippet ?? '')}>
               <Copy size={12} aria-hidden="true" />{copied === 'text' ? 'Copied' : 'Copy this text'}
-            </button>
-            <button type="button" className="rc-mini is-plain" onClick={onOpen}>Open the thread</button>
+            </Button>
+            <Button variant="ghost" size="xs" type="button" onClick={onOpen}>Open the thread</Button>
           </div>
         </div>
       )}

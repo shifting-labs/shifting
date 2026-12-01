@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useState } from 'react';
 import { ChevronRight, Search, UserMinus, UserPlus } from 'lucide-react';
 import Avatar from '../Avatar';
@@ -37,7 +38,7 @@ export default function CircleMembers({ circle, circles, members, statistics, pe
     <span className="cir-empty__badge" aria-hidden="true"><UserPlus size={18} strokeWidth={1.8} /></span>
     <h2>No one in this circle yet</h2>
     <p>Add people from contributors cached across your watched repositories. They won’t be notified, and their access doesn’t change.</p>
-    {circle && <button type="button" className="sh-button sh-button--primary" onClick={onAddPeople}>Add people</button>}
+    {circle && <Button size="sm" type="button" className="sh-button sh-button--primary" onClick={onAddPeople}>Add people</Button>}
   </div>;
 
   const normalized = query.trim().replace(/^@/, '').toLowerCase();

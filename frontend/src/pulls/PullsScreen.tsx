@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { PullRequestWorkspaceProvider, readPullRequestViewer, useHostingPresentation, usePullRequestBridge, usePullRequestWorkspace } from './PullRequestWorkspace';
 import { shortSha } from '@shifting/ui/displayText';
 import type { LucideIcon } from 'lucide-react';
@@ -1056,7 +1057,7 @@ function PullsContent({
           {/* The only element allowed to give: everything around it is
               flex: none, so the row can never scroll sideways. */}
           <div className="pulls-toolbar__spacer" />
-          <button
+          <Button variant="ghost" size="icon-sm"
             className={`pulls-toolbar-button${syncing ? ' is-syncing' : ''}`}
             type="button"
             title={syncing ? 'Syncing pull requests…' : 'Sync pull requests'}
@@ -1066,8 +1067,8 @@ function PullsContent({
             onClick={() => { void refreshList(); }}
           >
             <span className={`sh-spinner${syncing ? ' is-spinning' : ''}`}><RefreshIcon /></span>
-          </button>
-          <button
+          </Button>
+          <Button variant="ghost" size="icon-sm"
             className={`pulls-toolbar-button${paneShown ? ' is-active' : ''}`}
             type="button"
             title="Toggle pull request details"
@@ -1076,7 +1077,7 @@ function PullsContent({
             onClick={() => setPaneOpen(value => !value)}
           >
             <PaneIcon />
-          </button>
+          </Button>
         </header>
         <PullSearchBar inputRef={searchInput} value={search} compact={compact} onChange={setSearch} />
         <div className="pulls-list__rows" id={rowsId} role="tabpanel" aria-labelledby={`${rowsId}-${tab}`}>
@@ -1137,7 +1138,7 @@ function PullsContent({
           : <div className="agr-workspace-status" role={reviewError === null ? 'status' : 'alert'}>
             {reviewError === null && <span className="agr-spinner" aria-hidden="true" />}
             <span>{reviewError ?? 'Loading review conversation…'}</span>
-            {reviewError !== null && <button type="button" className="agt-action" onClick={retryReviewContext}>Retry</button>}
+            {reviewError !== null && <Button variant="outline" size="sm" type="button" className="agt-action" onClick={retryReviewContext}>Retry</Button>}
           </div>}
       </section>}
 
@@ -1155,9 +1156,9 @@ function PullsContent({
               <span>{initialPr?.repo} #{initialPr?.number}</span>
               {singlePullRequest && (
                 <div className="pull-detail__header-actions">
-                  <button className="pull-detail__icon-action" type="button" aria-label="Close pull request details" title="Close (Esc)" onClick={zoom.close}>
+                  <Button variant="ghost" size="icon-sm" className="pull-detail__icon-action" type="button" aria-label="Close pull request details" title="Close (Esc)" onClick={zoom.close}>
                     <X size={16} aria-hidden="true" />
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
@@ -1206,7 +1207,7 @@ function PullsContent({
               {reviewLoading ? <div className="hp-loading" role="status">Loading agent review…</div> : (
                 <div className="agr-empty">
                   <div className="agr-error" role="alert">Could not load agent review. {reviewError}</div>
-                  <button type="button" className="agr-action" onClick={retryReviewContext}>Retry</button>
+                  <Button variant="outline" size="sm" type="button" className="agr-action" onClick={retryReviewContext}>Retry</Button>
                 </div>
               )}
             </div>
@@ -1422,12 +1423,12 @@ export function PullDetailHeader({
               else if (item.task !== null) zoomReference({ kind: 'task', workspaceId: item.task.workspaceId, taskId: item.task.taskId });
             }} />}
           {/* Refresh and Open larger stay on every view, so the diff can be zoomed without going back to the overview. */}
-          <button className="tb-icon" type="button" title={refreshing ? 'Refreshing pull request…' : 'Refresh'} aria-label="Refresh pull request"
+          <Button variant="ghost" size="icon-sm" className="tb-icon" type="button" title={refreshing ? 'Refreshing pull request…' : 'Refresh'} aria-label="Refresh pull request"
             aria-busy={refreshing} disabled={refreshing} onClick={() => { void onRefresh(); }}>
             <span className={`sh-spinner${refreshing ? ' is-spinning' : ''}`}><RefreshIcon /></span>
-          </button>
-          {onZoom !== undefined && zoom === undefined && <button className="tb-icon" type="button" title="Open larger · Esc returns"
-            aria-label="Zoom pull request details" onClick={onZoom}><Maximize2 aria-hidden="true" /></button>}
+          </Button>
+          {onZoom !== undefined && zoom === undefined && <Button variant="ghost" size="icon-sm" className="tb-icon" type="button" title="Open larger · Esc returns"
+            aria-label="Zoom pull request details" onClick={onZoom}><Maximize2 aria-hidden="true" /></Button>}
           <span className="tb-sep" aria-hidden="true" />
         </>}
         <PanelViewButtons views={views} active={tab === 'changes' && pr !== null ? 'files' : tab ?? ''} onSelect={key => onTab(key as HeaderTab)} />
@@ -1453,9 +1454,9 @@ export function PullDetailHeader({
           detail={detail} review={review} onReviewChange={onReviewChange} pendingComments={pendingComments} onReviewSubmitted={onReviewSubmitted} />}
         {zoom
           ? <ZoomActions {...zoom} label="pull request details" className="tb-icon" />
-          : onClose && <button className="tb-icon" type="button" title="Close (Esc)" aria-label="Close pull request details" onClick={onClose}>
+          : onClose && <Button variant="ghost" size="icon-sm" className="tb-icon" type="button" title="Close (Esc)" aria-label="Close pull request details" onClick={onClose}>
             <X aria-hidden="true" />
-          </button>}
+          </Button>}
       </div>
       {changesSelected && <div className="tb-subrow pull-detail__changes-tools">
         <div className="pull-detail__changes-toolbar" ref={onChangesToolbar} />
@@ -1483,11 +1484,11 @@ export function SubmitReviewButton({ pr, detail, review, onReviewChange, pending
   const saved = review?.draft;
   const count = pendingComments.length + pendingDraftCount(saved == null ? null : { ...saved, items: saved.items.filter(item => !savedIds.has(item.id)) });
   return <>
-    <button className={className} type="button" onClick={() => setOpen(true)}
+    <Button size="sm" className={className} type="button" onClick={() => setOpen(true)}
       aria-label={count === 0 ? 'Submit review' : `Submit review, ${count} pending review comment${count === 1 ? '' : 's'}`}>
       Submit review
       {count > 0 && <span className="pull-detail__review-count" aria-hidden="true">{count}</span>}
-    </button>
+    </Button>
     {open && <ReviewDialog pr={pr} detail={detail} review={review} onReviewChange={onReviewChange}
       onClose={() => setOpen(false)} onReviewSubmitted={onReviewSubmitted} />}
   </>;

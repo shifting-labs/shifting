@@ -39,6 +39,8 @@ it.each([
     'runPullRequestEpic()', 'Show the Epic of a PR beside or inside the page', {}],
   ['allows watched PRs to open Tears of time before a review or task exists',
     'runMainScreen(false, true)', 'Watched PRs offer exploration', {}],
+  ['keeps an even gap around the reactions of comments and review threads',
+    'runReactionSpacing()', 'an even gap above and below', { width: 1000, height: 800 }],
   ['edits PR titles with cancellation, validation, retry, and selection isolation',
     'runTitleEdit()', 'Inline title edits', { width: 650, height: 700 }],
   ['previews description drafts in a larger editor and preserves save, retry, and cancel behavior',

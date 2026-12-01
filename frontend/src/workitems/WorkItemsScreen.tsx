@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import { useAsyncAction } from '../useAsyncAction';
 import { useAgentAvailability } from '../agents/availability';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
@@ -213,12 +214,12 @@ export function LocalWorkItems({ workspace, zoomedItemId, headerAction }: { work
           {GROUPS.map(([value, label]) => <button key={value} type="button" className={group === value ? 'is-active' : ''} aria-pressed={group === value}
             onClick={() => setGroup(value)}>{label} <span className="issues-list__count">{count(value)}</span></button>)}
         </nav>
-        <button className="pulls-toolbar-button work-items__new" type="button" title="New local work item" aria-label="New local work item" onClick={() => select('new')}>
+        <Button variant="ghost" size="sm" className="pulls-toolbar-button work-items__new" type="button" title="New local work item" aria-label="New local work item" onClick={() => select('new')}>
           <Plus size={15} aria-hidden="true" />New
-        </button>
-        <button className="pulls-toolbar-button" type="button" title="Refresh work items" aria-label="Refresh work items" disabled={busy} onClick={() => void refresh()}><RefreshIcon /></button>
-        <button className={`pulls-toolbar-button${paneOpen ? ' is-active' : ''}`} type="button" title="Toggle work item details" aria-label="Toggle work item details"
-          aria-pressed={paneOpen} onClick={() => setPaneOpen(value => !value)}><PaneIcon /></button>
+        </Button>
+        <Button variant="ghost" size="icon-sm" className="pulls-toolbar-button" type="button" title="Refresh work items" aria-label="Refresh work items" disabled={busy} onClick={() => void refresh()}><RefreshIcon /></Button>
+        <Button variant="ghost" size="icon-sm" className={`pulls-toolbar-button${paneOpen ? ' is-active' : ''}`} type="button" title="Toggle work item details" aria-label="Toggle work item details"
+          aria-pressed={paneOpen} onClick={() => setPaneOpen(value => !value)}><PaneIcon /></Button>
       </header>
       <div className="pulls-search issues-search">
         <input type="search" aria-label="Search work items by title, context, or Epic" placeholder="⌕  Search title, context, or epic" value={query} onChange={event => setQuery(event.target.value)} />
@@ -323,11 +324,11 @@ function WorkRow({ item, all, epic, selected, onPick, onStart, onViewTask, onPub
         </span>
       </button>
       <span className="issues-development-actions">
-        {availability.any && isOpen(work) && !work.isEpic && !task && <button className="pulls-toolbar-button" type="button" title="Use agent to develop" aria-label={`Start development of ${item.title}`} onClick={onStart}>
-          <Play size={16} aria-hidden="true" /></button>}
-        {task && <button className="pulls-toolbar-button" type="button" title="View task" aria-label={`View the task for ${item.title}`} onClick={onViewTask}><ListTodo size={16} aria-hidden="true" /></button>}
-        {!remote && work.state !== 'DROPPED' && <button className="pulls-toolbar-button" type="button" title={`Push to ${provider} or Jira…`} aria-label={`Push ${item.title} to ${provider} or Jira`}
-          onClick={onPublish}><Upload size={16} aria-hidden="true" /></button>}
+        {availability.any && isOpen(work) && !work.isEpic && !task && <Button variant="ghost" size="icon-sm" className="pulls-toolbar-button" type="button" title="Use agent to develop" aria-label={`Start development of ${item.title}`} onClick={onStart}>
+          <Play size={16} aria-hidden="true" /></Button>}
+        {task && <Button variant="ghost" size="icon-sm" className="pulls-toolbar-button" type="button" title="View task" aria-label={`View the task for ${item.title}`} onClick={onViewTask}><ListTodo size={16} aria-hidden="true" /></Button>}
+        {!remote && work.state !== 'DROPPED' && <Button variant="ghost" size="icon-sm" className="pulls-toolbar-button" type="button" title={`Push to ${provider} or Jira…`} aria-label={`Push ${item.title} to ${provider} or Jira`}
+          onClick={onPublish}><Upload size={16} aria-hidden="true" /></Button>}
       </span>
     </div>
   </div>;
@@ -427,10 +428,10 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
     <DetailHeader label={remote ? `Work item · on ${item.source === 'JIRA' ? 'Jira' : provider} ${remote.label}` : 'Work item'}
       tabs={work.isEpic ? <EpicTabs source={<><LocalBadge /> Context</>} progress={workProgress(all, localEpicId(work.id))} work={workShown && !publishing}
         onWork={shown => { setWorkShown(shown); if (shown) onPublishing(false); }} /> : undefined}>
-      {remote && <button className="pull-detail__icon-action" type="button" title={`Open ${remote.label}`} aria-label={`Open ${remote.label}`} onClick={() => openLink(remote)}>
-        <ExternalLink size={15} aria-hidden="true" /></button>}
-      <button className="pull-detail__icon-action" type="button" title="Refresh" aria-label="Refresh" disabled={busy} onClick={() => { void onChanged().catch(cause => setError(errorMessage(cause))); }}>
-        <RefreshIcon /></button>
+      {remote && <Button variant="ghost" size="icon-sm" className="pull-detail__icon-action" type="button" title={`Open ${remote.label}`} aria-label={`Open ${remote.label}`} onClick={() => openLink(remote)}>
+        <ExternalLink size={15} aria-hidden="true" /></Button>}
+      <Button variant="ghost" size="icon-sm" className="pull-detail__icon-action" type="button" title="Refresh" aria-label="Refresh" disabled={busy} onClick={() => { void onChanged().catch(cause => setError(errorMessage(cause))); }}>
+        <RefreshIcon /></Button>
       {(open || work.isEpic) && <button className="work-items__header-action is-epic" type="button" aria-label={work.isEpic ? 'Unmark as Epic' : 'Mark as Epic'} aria-pressed={work.isEpic}
         title={!work.isEpic && work.epicId ? 'Remove this item from its Epic before marking it as an Epic.' : work.isEpic ? 'Unmark as Epic' : 'Mark as Epic'}
         disabled={busy || (!work.isEpic && !!work.epicId)} onClick={() => {
@@ -438,7 +439,7 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
           else void toggleEpic();
         }}><Flag size={14} aria-hidden="true" />{work.isEpic ? 'Epic' : 'Mark as Epic'}</button>}
       {canPublish && <button className="work-items__header-action is-publish" type="button" aria-expanded={publishing} onClick={() => { setWorkShown(false); onPublishing(!publishing); }}><Upload size={14} aria-hidden="true" />Push to remote…</button>}
-      {canStart && <button className="pull-detail__review-action" type="button" onClick={onStart}><Play size={13} aria-hidden="true" />Start development</button>}
+      {canStart && <Button size="sm" className="pull-detail__review-action" type="button" onClick={onStart}><Play size={13} aria-hidden="true" />Start development</Button>}
       {task && <button className="work-items__header-action is-task" type="button" onClick={onViewTask}><ListTodo size={14} aria-hidden="true" />View task</button>}
       {work.state !== 'DONE' && <button className="work-items__header-action is-finish" type="button" disabled={busy} onClick={() => void decide({ action: 'FINISH', detail: FINISHED_BY_USER })}>
         <CircleCheck size={14} aria-hidden="true" />Mark finished</button>}
@@ -485,8 +486,8 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
           <article className="pr-card pr-description">
             <header className="pr-card__header">
               <strong>Context</strong><span>· edited {relativeTime(work.updatedAt)}</span>
-              {open && <div className="pr-card__menu"><button type="button" className="work-items__quiet" title="Edit local context" onClick={() => setEditing(true)}>
-                <Pencil size={14} aria-hidden="true" />Edit</button></div>}
+              {open && <div className="pr-card__menu"><Button variant="ghost" size="sm" type="button" className="work-items__quiet" title="Edit local context" onClick={() => setEditing(true)}>
+                <Pencil size={14} aria-hidden="true" />Edit</Button></div>}
             </header>
             <MarkdownBody body={item.description || 'No description yet.'} repository={repository} />
             {item.source !== 'LOCAL' && work.acceptanceCriteria && work.acceptanceCriteria !== item.description && <>
@@ -590,7 +591,7 @@ function PublishWorkItem({ workspace, item, onChanged, onClose }: { workspace: W
   return <article className="pr-card work-items__publish" aria-label={`Push to ${provider} or Jira`}>
     <header className="pr-card__header">
       <Upload size={15} aria-hidden="true" /><strong>Push to {provider} or Jira</strong>
-      <div className="pr-card__menu"><button type="button" className="work-items__quiet" title="Cancel" aria-label={`Close Push to ${provider} or Jira`} onClick={onClose}><X size={15} aria-hidden="true" /></button></div>
+      <div className="pr-card__menu"><Button variant="ghost" size="sm" type="button" className="work-items__quiet" title="Cancel" aria-label={`Close Push to ${provider} or Jira`} onClick={onClose}><X size={15} aria-hidden="true" /></Button></div>
     </header>
     <div className="work-items__publish-body">
       <p>Push this work item to {provider} as an issue or to Jira as a ticket. It stays in Local, linked to the remote copy; the title and context become visible to people with

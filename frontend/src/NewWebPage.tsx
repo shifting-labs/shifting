@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
 import { Globe } from 'lucide-react';
 import { PageIcon } from './BrowserRail';
@@ -46,8 +47,8 @@ export default function NewWebPage({ tabId, run }: { tabId: string; run: (action
       <section className="web-recent__content" aria-labelledby="web-recent-title">
         <div className="web-recent__head">
           <h1 id="web-recent-title">Last 3 days</h1>
-          <button type="button" className="sh-button sh-button--ghost" title="Forget these pages"
-            onClick={() => run(window.bridge.clearRecentWebPages().then(() => setPages([])))}>Clear</button>
+          <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost" title="Forget these pages"
+            onClick={() => run(window.bridge.clearRecentWebPages().then(() => setPages([])))}>Clear</Button>
         </div>
         <div className="item-list" role="list">
           {(all ? pages : pages.slice(0, SHOWN)).map(page => {
@@ -59,9 +60,9 @@ export default function NewWebPage({ tabId, run }: { tabId: string; run: (action
             </div>;
           })}
         </div>
-        {pages.length > SHOWN && <button type="button" className="sh-button sh-button--ghost web-recent__more" aria-expanded={all} onClick={() => setAll(!all)}>
+        {pages.length > SHOWN && <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost web-recent__more" aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? 'Show less' : `Show ${pages.length - SHOWN} more`}
-        </button>}
+        </Button>}
       </section>
     </div>
   );

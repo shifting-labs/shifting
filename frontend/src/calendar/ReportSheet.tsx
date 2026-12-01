@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, CircleCheck, CloudUpload, Copy, Eye, Pencil, RotateCcw, Sparkles, X } from 'lucide-react';
 import Avatar from '../Avatar';
@@ -96,16 +97,16 @@ export default function ReportSheet({ report, onClose, onWriteAgain, onSaved }: 
         <button type="button" className={`cal-again${drafting ? ' is-waiting' : ''}`} title="Draft it fresh from the week's record" onClick={writeAgain}>
           <RotateCcw size={13} aria-hidden="true" />Write again
         </button>
-        <button type="button" className="cal-primary" onClick={copy}>
+        <Button size="sm" type="button" onClick={copy}>
           {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}{copied ? 'Copied' : 'Copy as Markdown'}
-        </button>
+        </Button>
       </div>
       {confirm && (
         <div className="cal-sheet__confirm" role="alertdialog" aria-label="Write again">
           <RotateCcw size={14} className="cal-sheet__confirm-icon" aria-hidden="true" />
           <span className="cal-sheet__confirm-text">A fresh draft replaces your changes.</span>
           <button type="button" className="cal-secondary" onClick={() => setConfirm(false)}>Keep mine</button>
-          <button type="button" className="cal-primary" onClick={again}>Write again</button>
+          <Button size="sm" type="button" onClick={again}>Write again</Button>
         </div>
       )}
       <div className="cal-sheet__body">

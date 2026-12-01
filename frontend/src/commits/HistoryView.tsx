@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useAsyncAction } from '../useAsyncAction';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent as ReactUIEvent } from 'react';
 import { ChevronDown, ChevronRight, Ellipsis, GitCommitHorizontal } from 'lucide-react';
@@ -356,14 +357,14 @@ export default function HistoryView({
                           onChange={event => { setEditBody(event.target.value); setNotice(null); }}
                         />
                         <div className="cmt-editor-actions">
-                          <button
+                          <Button size="sm"
                             type="button"
                             className="cmt-btn-green"
                             disabled={busy}
                             onClick={() => { void updateMessage(); }}
                           >
                             Update message
-                          </button>
+                          </Button>
                           <button type="button" disabled={busy} onClick={resetDrafts}>Discard</button>
                           {notice && <span className="cmt-editor-notice">✓ {notice}</span>}
                         </div>
@@ -385,14 +386,14 @@ export default function HistoryView({
                           onChange={event => { setSquashDraft(event.target.value); setNotice(null); }}
                         />
                         <div className="cmt-editor-actions">
-                          <button
+                          <Button size="sm"
                             type="button"
                             className="cmt-btn-green"
                             disabled={busy}
                             onClick={() => { void squash(); }}
                           >
                             Squash {spanCommits.length} commits
-                          </button>
+                          </Button>
                           <button type="button" disabled={busy} onClick={clearSelection}>Clear selection</button>
                           {notice && <span className="cmt-editor-notice">✓ {notice}</span>}
                         </div>

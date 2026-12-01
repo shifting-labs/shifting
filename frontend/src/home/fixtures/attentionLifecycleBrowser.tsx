@@ -287,20 +287,22 @@ async function pinning(): Promise<void> {
   let synced = noOp;
   window.bridge.findStoredPullRequest = async () => stored;
   window.bridge.onPullRequestsSynced = callback => { synced = callback; return noOp; };
-  const color = (expected: string) => {
+  const color = (token: string) => {
     const icon = f.host.querySelector('[aria-label="Pinned navigation"] .agt-pr-icon');
-    assert(icon !== null && getComputedStyle(icon).color === expected, `Pinned PR must be ${expected}`);
+    const swatch = document.createElement('i'); swatch.style.color = `var(--${token})`; f.host.append(swatch);
+    const expected = getComputedStyle(swatch).color; swatch.remove();
+    assert(icon !== null && getComputedStyle(icon).color === expected, `Pinned PR must be ${token}: ${icon === null ? 'missing' : getComputedStyle(icon).color}`);
   };
   try {
     await settle();
     button(f.host, `Pin ${original.title}`).click(); await settle();
     assert(f.cards().length === 1 && f.opens === 0 && loadPinned()[0]?.key === original.key, 'Pin must keep the card without opening it');
-    color('rgb(26, 127, 55)');
+    color('success-text');
     for (const [state, draft, expected] of [
-      ['open', true, 'rgb(110, 119, 129)'],
-      ['closed', true, 'rgb(207, 34, 46)'],
-      ['merged', true, 'rgb(130, 80, 223)'],
-      ['open', false, 'rgb(26, 127, 55)'],
+      ['open', true, 'draft'],
+      ['closed', true, 'closed'],
+      ['merged', true, 'merged-text'],
+      ['open', false, 'success-text'],
     ] as const) {
       stored = { ...stored, state, draft };
       synced(); await settle();
@@ -312,9 +314,9 @@ async function pinning(): Promise<void> {
     stored = { ...stored, state: 'merged' };
     window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', { detail: [stored] }));
     await settle();
-    color('rgb(130, 80, 223)');
+    color('merged-text');
     finishRead(original.pr); await settle();
-    color('rgb(130, 80, 223)');
+    color('merged-text');
     window.bridge.findStoredPullRequest = async () => stored;
     for (const destination of [workspace, { ...workspace, id: 'ws-2', name: 'another/project' }, null]) {
       await f.workspace(destination);
@@ -323,7 +325,7 @@ async function pinning(): Promise<void> {
     await f.remount();
     assert(f.cards().length === 1 && f.host.querySelector('[aria-label="Pinned navigation"]')?.textContent?.includes(original.title) === true,
       'Persisted pins must survive a renderer remount and keep the card');
-    color('rgb(130, 80, 223)');
+    color('merged-text');
     button(f.host, `Unpin ${original.title}`).click(); await settle();
     assert(loadPinned().length === 0 && f.cards().length === 1 && f.opens === 0, 'Unpin must keep the card');
   }

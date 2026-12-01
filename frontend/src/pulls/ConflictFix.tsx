@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { Bot } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { LaunchFields, launchReady, useLaunchChoice } from '../agents/StartDevelopmentDialog';
@@ -79,12 +80,12 @@ export function ConflictFixRow({ target, repo, number, base, files }: {
           {sent && openTask !== null && <> · <button type="button" className="sh-quiet merge-box__link" onClick={openTask}>Open task</button></>}
         </span>
       </div>
-      <button type="button" className="sh-btn" disabled={disabled !== null || sending || choosing}
+      <Button variant="outline" size="sm" type="button" className="sh-btn" disabled={disabled !== null || sending || choosing}
         title={disabled ?? (task === null ? 'Choose the agent that starts this pull request’s developer task' : 'Send the request to the developer task')}
         aria-expanded={task === null && disabled === null ? choosing : undefined}
         onClick={() => { if (task === null) setChoosing(true); else void fix(); }}>
         {sending && !choosing ? 'Sending…' : 'Fix conflicts'}
-      </button>
+      </Button>
     </div>
     {choosing && <LaunchChoice workspaceId={target.workspaceId} sending={sending} onStart={launch => { void fix(launch); }}
       onCancel={() => { setChoosing(false); setError(null); }} />}
@@ -104,9 +105,9 @@ function LaunchChoice({ workspaceId, sending, onStart, onCancel }: {
   }}>
     <LaunchFields {...choice} fieldClassName="merge-box__choice" />
     <div className="merge-box__launch-actions">
-      <button type="button" className="sh-btn" onClick={onCancel}>Cancel</button>
-      <button type="button" className="sh-btn is-primary" disabled={sending || !launchReady(choice.providers, choice.laneId, choice.model)}
-        onClick={() => onStart(choice.launch)}>{sending ? 'Starting…' : 'Start and send'}</button>
+      <Button variant="outline" size="sm" type="button" className="sh-btn" onClick={onCancel}>Cancel</Button>
+      <Button size="sm" type="button" className="sh-btn is-primary" disabled={sending || !launchReady(choice.providers, choice.laneId, choice.model)}
+        onClick={() => onStart(choice.launch)}>{sending ? 'Starting…' : 'Start and send'}</Button>
     </div>
   </div>;
 }

@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { ArrowLeft, ArrowUp, BookOpen, Clock, FileText, Files, LoaderCircle, Lock, TriangleAlert } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFocusBreakSurface } from '../focus/background';
@@ -277,8 +278,8 @@ function Conversation({ workspaceId, artifactId, initial, onBack }: {
           <span className="artifacts-story__text" title="Shifting drafted this story from your finished work. Keep it, discard it, or ask below for a change.">
             Story draft from your finished work
           </span>
-          <button type="button" className="artifacts-button is-accent" onClick={() => decideStory(true)}>Keep</button>
-          <button type="button" className="artifacts-button" onClick={() => decideStory(false)}>Discard</button>
+          <Button variant="outline" size="sm" type="button" className="artifacts-button is-accent" onClick={() => decideStory(true)}>Keep</Button>
+          <Button variant="outline" size="sm" type="button" className="artifacts-button" onClick={() => decideStory(false)}>Discard</Button>
         </div>
       )}
       <AgentConversation label="Conversation" turns={turns} durableTurns={{}} models={[]} now={now} scroll={scroll} connection="open"
@@ -328,8 +329,8 @@ function TurnMarks({ offers, pages, shown, working, onShow, onAnswer }: {
           </div>
         </div>
         <div className="artifacts-offer__actions">
-          <button type="button" className="artifacts-button is-accent" disabled={working} onClick={() => onAnswer(offer.id, true)}>Make the page</button>
-          <button type="button" className="artifacts-button" disabled={working} onClick={() => onAnswer(offer.id, false)}>Not yet</button>
+          <Button variant="outline" size="sm" type="button" className="artifacts-button is-accent" disabled={working} onClick={() => onAnswer(offer.id, true)}>Make the page</Button>
+          <Button variant="outline" size="sm" type="button" className="artifacts-button" disabled={working} onClick={() => onAnswer(offer.id, false)}>Not yet</Button>
         </div>
       </div>)}
   </div>;
@@ -478,7 +479,7 @@ export function ArtifactFrame({ workspaceId, artifactId, pageId, pages, bare = f
   return <div className="artifacts-page__view" ref={element}>
     {error !== null && <div className="artifacts-panel__placeholder" role="alert">
       <span>This page could not be opened: {error}</span>
-      <button type="button" className="artifacts-button" onClick={() => { setError(null); setAttempt(value => value + 1); }}>Try again</button>
+      <Button variant="outline" size="sm" type="button" className="artifacts-button" onClick={() => { setError(null); setAttempt(value => value + 1); }}>Try again</Button>
     </div>}
   </div>;
 }

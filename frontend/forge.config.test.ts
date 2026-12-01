@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { execFileSync, execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import config from './forge.config';
@@ -79,4 +80,11 @@ it('builds the optional development companion and includes the whole app bundle 
   await prePackage(config as Parameters<typeof prePackage>[0], 'darwin', 'arm64');
   expect(execFileSync).toHaveBeenCalledWith(...helper());
   expect(config.packagerConfig?.extraResource).toContain(join(__dirname, 'vendor', 'companion'));
+});
+
+it('ships the licenses of the fonts and components copied into the app', () => {
+  expect(config.packagerConfig?.extraResource).toContain(join(__dirname, 'licenses'));
+  for (const [name, text] of [['Geist-OFL.txt', 'SIL Open Font License'], ['Geist-Mono-OFL.txt', 'SIL Open Font License'], ['shadcn-ui-MIT.txt', 'MIT License']]) {
+    expect(readFileSync(join(__dirname, 'licenses', name), 'utf8'), name).toContain(text);
+  }
 });

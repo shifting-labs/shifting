@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useState } from 'react';
 import { LoaderCircle, SquareLibrary, TriangleAlert } from 'lucide-react';
 import { ProposalLabel } from './Cards';
@@ -52,11 +53,11 @@ export default function PreferenceOfferCard({ item, answered, onAnswered }: {
       <div className="assistant-draft__actions">
         <span className="assistant-draft__note" title="Saved in Settings → Skills as a Global skill">Every task and the Assistant follow it</span>
         <span className="assistant-spacer" />
-        <button type="button" className="assistant-button" disabled={busy} onClick={() => void answer(null)}>Not now</button>
-        <button type="submit" className="assistant-button is-primary" aria-busy={busy} disabled={busy || text.trim() === ''}>
+        <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={busy} onClick={() => void answer(null)}>Not now</Button>
+        <Button size="sm" type="submit" className="assistant-button is-primary" aria-busy={busy} disabled={busy || text.trim() === ''}>
           {busy && <span className="sh-spinner is-spinning"><LoaderCircle className="agt-spin" size={12} aria-hidden="true" /></span>}
           {busy ? 'Saving…' : 'Save preference'}
-        </button>
+        </Button>
       </div>
     </form>
   );

@@ -23,20 +23,20 @@
   align-items: center;
   gap: 8px;
   height: 22px;
-  color: var(--text-4);
+  color: var(--muted-foreground);
 }
 
 .today-head__title {
-  font-size: 11.5px;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: light-dark(#656d76, var(--dark-muted));
+  font-size: 12px;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--muted-foreground);
   white-space: nowrap;
 }
 
 .today-head__date {
-  font-size: 11.5px;
-  color: var(--text-3);
+  font-size: 12px;
+  color: var(--muted-foreground);
   white-space: nowrap;
 }
 
@@ -50,7 +50,7 @@
   align-items: center;
   gap: 2px;
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
 }
 
@@ -65,7 +65,7 @@
 
 .today-fact--button {
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -73,18 +73,18 @@
 }
 
 .today-fact--button:hover {
-  background: light-dark(#f0f1f3, var(--dark-border-muted));
-  color: var(--text-1);
+  background: var(--accent);
+  color: var(--foreground);
 }
 
 .today-fact--button:focus-visible,
 .today-link:focus-visible {
-  outline: 2px solid var(--control-strong);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
 .today-fact.is-dim {
-  color: var(--text-4);
+  color: var(--muted-foreground);
 }
 
 .today-fact--icon {
@@ -94,9 +94,9 @@
 }
 
 .today-line {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
-  color: var(--text-3);
+  color: var(--muted-foreground);
 }
 
 .today-link {
@@ -104,7 +104,7 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--fg-link);
+  color: var(--brand-text);
   font: inherit;
   cursor: pointer;
 }
@@ -117,9 +117,9 @@
 .today--card {
   margin-top: 0;
   padding: 12px 10px 10px;
-  border: 1px solid light-dark(#e3e3e6, var(--dark-border));
-  border-radius: 12px;
-  background: var(--surface-canvas);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--card);
 }
 
 .today--card .today-head {
@@ -133,11 +133,11 @@
 /* Beside a title in My work and Needs attention: the item is also on Today. */
 .today-tag {
   flex: none;
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: 4px;
-  background: color-mix(in oklab, var(--fg-link) 16%, transparent);
-  color: var(--fg-link);
-  font-size: 11px;
+  background: var(--info-subtle);
+  color: var(--foreground);
+  font-size: 12px;
   line-height: 16px;
   white-space: nowrap;
 }
@@ -146,23 +146,23 @@
 .today-start-label {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   padding: 0 4px 0 2px;
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--muted-foreground);
 }
 
 .today-start-divider {
   width: 1px;
   height: 16px;
   margin: 0 4px;
-  background: light-dark(#e3e3e6, var(--dark-border));
+  background: var(--border);
 }
 
 /* The Key's button stays down while the key shows. */
 .today-fact--button[aria-pressed="true"] {
-  background: light-dark(#f0f1f3, var(--dark-border-muted));
-  color: var(--text-1);
+  background: var(--accent);
+  color: var(--foreground);
 }
 
 /* The day's picks in one box: the open one as a card, the others a line each, divided by rules. */
@@ -171,17 +171,17 @@
   min-width: 0;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--assistant-line);
-  border-radius: 12px;
-  background: var(--assistant-pill);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--fill);
 }
 
-.today-picks > * + * { border-top: 1px solid var(--assistant-line-subtle); }
+.today-picks > * + * { border-top: 1px solid var(--border); }
 .today-picks__item { min-width: 0; }
 .today-picks .assistant-card { border: 0; border-radius: 0; }
 .today-picks .assistant-card.is-opened { outline-offset: -2px; }
 /* Border-box sizing counts the top padding in the height, so the row grows by it to keep its 20px line clear of the card. */
-.today-picks .today-pick__label { height: 28px; margin: 0; padding: 8px 14px 0; background: var(--surface-elevated); }
+.today-picks .today-pick__label { height: 28px; margin: 0; padding: 8px 14px 0; background: var(--popover); }
 .today-picks .today-caught { padding: 0 14px; }
 
 /* An open pick that is not the one shown: its title over its kind and why, a click opens it. */
@@ -195,18 +195,18 @@
   padding: 10px 14px;
   border: 0;
   background: transparent;
-  color: var(--fg-default);
+  color: var(--foreground);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.pick-row:hover { background: var(--assistant-hover); }
-.pick-row:focus-visible { outline: 2px solid var(--control-strong); outline-offset: -2px; }
-.pick-row__main { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
-.pick-row__title { overflow: hidden; font-size: 13.5px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-.pick-row__sub { overflow: hidden; color: var(--fg-muted); font-size: 12.5px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
-.pick-row__age { color: var(--fg-dim); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pick-row:hover { background: var(--fill); }
+.pick-row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.pick-row__main { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.pick-row__title { overflow: hidden; font-size: 14px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.pick-row__sub { overflow: hidden; color: var(--muted-foreground); font-size: 12px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
+.pick-row__age { color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* A folded pick keeps its card's yellow while work runs on it. */
 .pick-row.is-working:hover { filter: brightness(0.97); }
 
@@ -215,11 +215,11 @@
 
 /* How much of the day is handled: a segment per pick, green once it is done or set aside. */
 /* A long day's segments narrow so Why these stays in the header. */
-.today-progress { display: inline-flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 8px; margin-left: 4px; color: var(--fg-dim); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.today-progress__segments { display: inline-flex; min-width: 0; gap: 3px; }
-.today-progress__segments > span { flex: 0 1 12px; min-width: 3px; height: 5px; border-radius: 2px; background: var(--assistant-line); }
-.today-progress__segments > .is-done { background: var(--fg-success); }
-.today-progress__segments > .is-aside { background: var(--fg-dim); opacity: 0.45; }
+.today-progress { display: inline-flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 8px; margin-left: 4px; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.today-progress__segments { display: inline-flex; min-width: 0; gap: 4px; }
+.today-progress__segments > span { flex: 0 1 12px; min-width: 3px; height: 5px; border-radius: 2px; background: var(--border); }
+.today-progress__segments > .is-done { background: var(--success); }
+.today-progress__segments > .is-aside { background: var(--muted-foreground); opacity: 0.45; }
 
 /* An Up next drops in under the pick it followed; the label says why it is there. */
 .today-pick.is-up-next { animation: today-pick-enter 260ms cubic-bezier(.2, .7, .2, 1) 120ms both; }
@@ -240,7 +240,7 @@
   align-items: center;
   gap: 6px;
   margin-bottom: 4px;
-  color: var(--fg-link);
+  color: var(--foreground);
   font-size: 12px;
 }
 
@@ -250,7 +250,7 @@
 .today-pick__label-note {
   min-width: 0;
   overflow: hidden;
-  color: var(--fg-dim);
+  color: var(--muted-foreground);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -265,14 +265,14 @@
   align-items: start;
   grid-template-columns: 26px minmax(0, 1fr) auto;
   column-gap: 12px;
-  padding: 11px 12px;
-  border-radius: 10px;
+  padding: 12px 12px;
+  border-radius: var(--radius-lg);
 }
 
 .assistant-card.is-done .assistant-card__main { gap: 2px; padding: 0; }
-.assistant-card.is-done .assistant-card__verdict { font-size: 13.5px; line-height: 19px; }
-.assistant-card.is-done .assistant-card__line { gap: 5px; font-size: 12px; }
-.assistant-card.is-done .assistant-card__source { color: var(--fg-muted); }
+.assistant-card.is-done .assistant-card__verdict { font-size: 14px; line-height: 19px; }
+.assistant-card.is-done .assistant-card__line { gap: 4px; font-size: 12px; }
+.assistant-card.is-done .assistant-card__source { color: var(--muted-foreground); }
 .assistant-card.is-done .assistant-card__subject { margin-right: 0; }
 .assistant-card.is-done .assistant-card__side { min-height: 19px; margin-left: 0; }
 
@@ -281,7 +281,7 @@
   min-height: 19px;
   align-items: center;
   gap: 8px;
-  color: var(--fg-dim);
+  color: var(--muted-foreground);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -300,17 +300,17 @@
 
 /* Work on the pick, such as its agent review, turns the card yellow until it ends, and its line when folded; the pill says what runs. */
 .assistant-card.is-pick.is-working {
-  border-color: light-dark(color-mix(in oklab, var(--assistant-gold) 70%, var(--assistant-line)), color-mix(in oklab, var(--assistant-gold) 50%, var(--assistant-line)));
+  border-color: color-mix(in oklab, var(--assistant-gold) 60%, var(--border));
 }
 
 /* A deeper yellow than the pale warning tint, so working picks stand out in light mode. */
 .assistant-card.is-pick.is-working,
-.pick-row.is-working { background: light-dark(#fce98f, var(--bg-warning)); }
+.pick-row.is-working { background: var(--warning-subtle); }
 
 /* In the list a footer strip reads as the next row, so the pick's actions sit on the card itself. */
 .assistant-card.is-pick > .assistant-actions { padding: 0 14px 12px; border-top: 0; background: none; }
 
-.assistant-card.is-pick .pick-title { font-size: 15px; line-height: 1.35; }
+.assistant-card.is-pick .pick-title { font-size: 14px; line-height: 20px; }
 
 .pick-title {
   display: -webkit-box;
@@ -331,21 +331,21 @@
 }
 
 .pick-open { display: block; width: 100%; min-width: 0; text-align: left; }
-.assistant-card.is-pick .pick-number { min-width: 0; overflow: hidden; color: var(--fg-default); text-overflow: ellipsis; white-space: nowrap; }
+.assistant-card.is-pick .pick-number { min-width: 0; overflow: hidden; color: var(--foreground); text-overflow: ellipsis; white-space: nowrap; }
 
 /* The pull request's size in lines, beside its wait and size. */
-.pick-diff { display: inline-flex; gap: 6px; font-family: var(--font-mono); font-size: 11.5px; }
-.pick-diff > .is-added { color: var(--fg-success); }
-.pick-diff > .is-deleted { color: var(--fg-danger); }
+.pick-diff { display: inline-flex; gap: 6px; font-family: var(--font-mono); font-size: 12px; }
+.pick-diff > .is-added { color: var(--success-text); }
+.pick-diff > .is-deleted { color: var(--destructive); }
 .pick-open:hover .pick-title,
 .pick-number:hover { text-decoration: underline; }
 
 /* Fold stays 20px so the kind line keeps its height. */
-.assistant-card.is-pick .assistant-card__side > .card-iconbtn { width: 20px; height: 20px; margin-right: -3px; }
+.assistant-card.is-pick .assistant-card__side > .card-iconbtn { width: 20px; height: 20px; margin-right: -4px; }
 
 .pick-open:focus-visible,
 .pick-number:focus-visible {
-  outline: 2px solid var(--control-strong);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -358,26 +358,26 @@
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  margin-top: -3px;
+  margin-top: -4px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
 }
 
 .pick-tile.is-small { width: 24px; height: 24px; margin-top: 0; }
-.pick-tile.is-asked { background: color-mix(in oklab, var(--fg-warning) 18%, transparent); color: var(--fg-warning); }
+.pick-tile.is-asked { background: color-mix(in oklab, var(--warning) 18%, transparent); color: var(--warning-text); }
 .pick-tile.is-unfinished,
-.pick-tile.is-focus { background: color-mix(in oklab, var(--fg-link) 16%, transparent); color: var(--fg-link); }
-.pick-tile.is-explore { border: 1px dashed var(--fg-dim); color: var(--fg-muted); }
+.pick-tile.is-focus { background: color-mix(in oklab, var(--primary) 16%, transparent); color: var(--foreground); }
+.pick-tile.is-explore { border: 1px dashed var(--muted-foreground); color: var(--muted-foreground); }
 
 .pick-why {
-  color: var(--fg-muted);
-  font-size: 13.5px;
+  color: var(--muted-foreground);
+  font-size: 14px;
   line-height: 1.45;
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
 
-.pick-why.is-reason { color: var(--fg-dim); }
+.pick-why.is-reason { color: var(--muted-foreground); }
 
 /* What holds a pick, such as a paused CI Autofix. */
 .pick-note {
@@ -385,13 +385,13 @@
   align-items: flex-start;
   gap: 6px;
   margin-top: 4px;
-  color: var(--fg-muted);
-  font-size: 12.5px;
+  color: var(--muted-foreground);
+  font-size: 12px;
   line-height: 17px;
   overflow-wrap: anywhere;
 }
 
-.pick-note > svg { flex: none; margin-top: 2px; color: var(--fg-warning); }
+.pick-note > svg { flex: none; margin-top: 2px; color: var(--warning-text); }
 
 /* The newest lesson kept in the pick's area: one line, the rest and where it came from on hover. */
 .pick-lesson {
@@ -400,12 +400,12 @@
   align-items: center;
   gap: 6px;
   margin-top: 4px;
-  color: var(--fg-muted);
-  font-size: 12.5px;
+  color: var(--muted-foreground);
+  font-size: 12px;
   line-height: 17px;
 }
 
-.pick-lesson__icon { flex: none; color: var(--fg-orange); }
+.pick-lesson__icon { flex: none; color: var(--warning-text); }
 .pick-lesson__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .pick-spin { animation: sh-spin 1.6s linear infinite; }
@@ -418,7 +418,7 @@
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font-size: 12px;
   line-height: 16px;
   overflow-wrap: anywhere;
@@ -435,12 +435,12 @@
 
 .today-picks .pick-line { min-height: 38px; border: 0; border-radius: 0; background: transparent; }
 
-.pick-line.is-merged .assistant-receipt__icon { color: var(--fg-purple); }
-.pick-line.is-done:not(.is-merged) .assistant-receipt__icon { color: var(--fg-success); }
+.pick-line.is-merged .assistant-receipt__icon { color: var(--merged-text); }
+.pick-line.is-done:not(.is-merged) .assistant-receipt__icon { color: var(--success-text); }
 .pick-line.is-tomorrow .assistant-receipt__icon,
-.pick-line.is-less .assistant-receipt__icon { color: var(--fg-dim); }
+.pick-line.is-less .assistant-receipt__icon { color: var(--muted-foreground); }
 .pick-line.is-seen .assistant-receipt__icon,
-.pick-line.is-fyi .assistant-receipt__icon { color: var(--fg-dim); }
+.pick-line.is-fyi .assistant-receipt__icon { color: var(--muted-foreground); }
 
 /* Activity that asks nothing of the user, after the picks: no points, no count, cleared with Got it. */
 .today-fyi {
@@ -451,12 +451,12 @@
 }
 
 .today-fyi__head {
-  font-size: 11.5px;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: light-dark(#656d76, var(--dark-muted));
+  font-size: 12px;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--muted-foreground);
 }
-.pick-line__lead { flex: none; color: var(--fg-default); }
+.pick-line__lead { flex: none; color: var(--foreground); }
 
 .pick-line__title {
   flex: 1 1 0;
@@ -473,8 +473,8 @@
   cursor: pointer;
 }
 
-.pick-line__title:hover { color: var(--fg-default); }
-.pick-line__key { flex: none; color: var(--fg-dim); font-size: 12px; }
+.pick-line__title:hover { color: var(--foreground); }
+.pick-line__key { flex: none; color: var(--muted-foreground); font-size: 12px; }
 
 /* The end of the day's list: no load-more, just what got done and a rule. */
 .today-caught {
@@ -483,19 +483,19 @@
   align-items: center;
   gap: 8px;
   height: 28px;
-  color: var(--fg-muted);
-  font-size: 12.5px;
+  color: var(--muted-foreground);
+  font-size: 12px;
 }
 
-.today-caught__icon { flex: none; color: var(--fg-success); }
-.today-caught__name { flex: none; color: var(--fg-default); }
+.today-caught__icon { flex: none; color: var(--success-text); }
+.today-caught__name { flex: none; color: var(--foreground); }
 
 .today-caught__fact {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 3px;
-  color: var(--fg-dim);
+  gap: 4px;
+  color: var(--muted-foreground);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -503,7 +503,7 @@
 .today-caught__rule {
   flex: 1;
   height: 1px;
-  background: var(--assistant-line);
+  background: var(--border);
   transform-origin: left center;
   animation: today-caught-rule 300ms cubic-bezier(.2, .7, .2, 1) both;
 }
@@ -519,9 +519,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px 14px;
-  padding: 9px 12px;
-  border: 1px dashed var(--assistant-line);
-  border-radius: 10px;
+  padding: 8px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
 }
 
 .pick-key__item {
@@ -529,7 +529,7 @@
   min-height: 20px;
   align-items: center;
   gap: 6px;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font-size: 12px;
   white-space: nowrap;
   cursor: help;
@@ -552,7 +552,7 @@
   inset: 0;
   padding: 0;
   border: 0;
-  background: light-dark(rgb(31 35 40 / 18%), rgb(0 0 0 / 40%));
+  background: var(--scrim);
   cursor: default;
   animation: picks-fade 160ms ease both;
 }
@@ -566,11 +566,11 @@
   gap: 16px;
   overflow-y: auto;
   padding: 12px 16px 16px;
-  border-top: 1px solid var(--assistant-line);
-  border-radius: 14px 14px 0 0;
-  background: var(--surface-elevated);
-  box-shadow: 0 -12px 32px light-dark(rgb(31 35 40 / 12%), rgb(0 0 0 / 40%));
-  color: var(--fg-default);
+  border-top: 1px solid var(--border);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: var(--popover);
+  box-shadow: var(--shadow-xl);
+  color: var(--foreground);
   animation: picks-rise 220ms cubic-bezier(.2, .7, .2, 1) both;
 }
 
@@ -591,17 +591,17 @@
   height: 28px;
   align-items: center;
   gap: 8px;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
 }
 
-.picks-sheet__title { color: var(--fg-default); font-size: 13.5px; }
+.picks-sheet__title { color: var(--foreground); font-size: 14px; }
 
 .picks-sheet__error {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--fg-danger);
-  font-size: 12.5px;
+  color: var(--destructive);
+  font-size: 12px;
 }
 
 .picks-sheet__group {
@@ -613,15 +613,15 @@
 .picks-sheet__group.is-settings {
   gap: 10px;
   padding-top: 12px;
-  border-top: 1px solid var(--assistant-line-subtle);
+  border-top: 1px solid var(--border);
 }
 
 .picks-sheet__name {
   margin-bottom: 4px;
-  color: light-dark(#656d76, var(--dark-muted));
-  font-size: 11px;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 .picks-sheet__reason {
@@ -630,7 +630,7 @@
   min-height: 32px;
   align-items: center;
   gap: 10px;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .picks-sheet__points > summary {
@@ -654,23 +654,23 @@
   font-size: 12px;
 }
 
-.picks-sheet__point-fact { flex: 1; min-width: 0; color: var(--fg-muted); }
+.picks-sheet__point-fact { flex: 1; min-width: 0; color: var(--muted-foreground); }
 .picks-sheet__point-value { flex: none; font-variant-numeric: tabular-nums; }
 
 .picks-sheet__reason-label { flex: none; width: 76px; }
-.picks-sheet__reason.is-off .picks-sheet__reason-label { color: var(--fg-muted); }
-.picks-sheet__reason-phrase { flex: 1; min-width: 0; color: var(--fg-muted); }
+.picks-sheet__reason.is-off .picks-sheet__reason-label { color: var(--muted-foreground); }
+.picks-sheet__reason-phrase { flex: 1; min-width: 0; color: var(--muted-foreground); }
 
 .picks-sheet__off {
   display: inline-flex;
   height: 18px;
   flex: none;
   align-items: center;
-  padding: 0 7px;
-  border-radius: 9px;
-  background: var(--surface-inset);
-  color: var(--fg-muted);
-  font-size: 11.5px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  background: var(--fill);
+  color: var(--muted-foreground);
+  font-size: 12px;
 }
 
 .picks-sheet__area {
@@ -696,19 +696,19 @@
   height: 24px;
   flex: none;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   padding: 0 8px;
-  border: 1px solid var(--assistant-line);
-  border-radius: 12px;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
   background: transparent;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 
-.picks-sheet__chip:hover { background: var(--assistant-selected); }
-.picks-sheet__chip[aria-pressed="true"] { border-color: var(--fg-dim); background: var(--assistant-selected); color: var(--fg-default); }
+.picks-sheet__chip:hover { background: var(--accent); color: var(--foreground); }
+.picks-sheet__chip[aria-pressed="true"] { border-color: var(--muted-foreground); background: var(--accent); color: var(--foreground); }
 
 .picks-sheet__less {
   display: flex;
@@ -716,10 +716,10 @@
   height: 30px;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
-.picks-sheet__less > svg { flex: none; color: var(--fg-dim); }
+.picks-sheet__less > svg { flex: none; color: var(--muted-foreground); }
 
 .picks-sheet__less-title {
   flex: 1;
@@ -729,14 +729,14 @@
   white-space: nowrap;
 }
 
-.picks-sheet__less-key { flex: none; color: var(--fg-dim); font-size: 12px; }
+.picks-sheet__less-key { flex: none; color: var(--muted-foreground); font-size: 12px; }
 
 .picks-sheet__none {
   display: flex;
   height: 30px;
   align-items: center;
-  color: var(--fg-dim);
-  font-size: 12.5px;
+  color: var(--muted-foreground);
+  font-size: 12px;
 }
 
 .picks-sheet__setting {
@@ -744,13 +744,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
-.picks-sheet__setting > svg { flex: none; color: var(--fg-muted); }
-.picks-sheet__setting.is-asking > svg { color: var(--fg-warning); }
-.picks-sheet__setting.is-done { color: var(--fg-muted); }
-.picks-sheet__setting.is-done > svg { color: var(--fg-success); }
+.picks-sheet__setting > svg { flex: none; color: var(--muted-foreground); }
+.picks-sheet__setting.is-asking > svg { color: var(--warning-text); }
+.picks-sheet__setting.is-done { color: var(--muted-foreground); }
+.picks-sheet__setting.is-done > svg { color: var(--success-text); }
 .picks-sheet__setting-name { flex: 1; min-width: 0; }
 .picks-sheet__setting.is-asking .picks-sheet__setting-name { min-width: 160px; }
 
@@ -761,13 +761,13 @@
   flex: none;
   padding: 0;
   border: 0;
-  border-radius: 9px;
-  background: var(--line-default, light-dark(#d0d7de, #414854));
+  border-radius: 9999px;
+  background: var(--border);
   cursor: pointer;
   transition: background 160ms ease;
 }
 
-.picks-sheet__switch[aria-checked="true"] { background: light-dark(#1f883d, #287a43); }
+.picks-sheet__switch[aria-checked="true"] { background: var(--primary); }
 
 .picks-sheet__switch > span {
   position: absolute;
@@ -776,8 +776,8 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  background: var(--popover);
+  box-shadow: var(--shadow-xs);
   transition: transform 160ms ease;
 }
 
@@ -807,7 +807,7 @@
 
 @keyframes effort-tick { from { opacity: 0; } }
 
-.pick-line__gain { flex: none; color: var(--fg-link); }
+.pick-line__gain { flex: none; color: var(--foreground); }
 
 .done-tile {
   display: flex;
@@ -815,10 +815,10 @@
   height: 26px;
   align-items: center;
   justify-content: center;
-  margin-top: -3px;
-  border-radius: 7px;
-  background: color-mix(in oklab, var(--fg-purple) 16%, transparent);
-  color: var(--fg-purple);
+  margin-top: -4px;
+  border-radius: var(--radius-md);
+  background: var(--merged-subtle);
+  color: var(--merged-text);
 }
 
 .done-effort {
@@ -826,7 +826,7 @@
   min-height: 19px;
   align-items: center;
   gap: 6px;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -847,14 +847,14 @@
   min-height: 20px;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 18px;
 }
 
 .done-gain__icon { flex: none; }
-.done-gain__icon.is-unblocked { color: var(--fg-link); }
-.done-gain__icon.is-grown { color: var(--fg-success); }
-.done-gain__icon.is-learned { color: var(--fg-orange); }
+.done-gain__icon.is-unblocked { color: var(--foreground); }
+.done-gain__icon.is-grown { color: var(--success-text); }
+.done-gain__icon.is-learned { color: var(--warning-text); }
 
 /* The day's drafted lesson: the sentence, then Keep, Edit and Discard; editing, a field one line tall that grows to two. */
 .done-lesson { align-items: flex-start; }
@@ -877,10 +877,10 @@
   width: 100%;
   max-height: 46px;
   padding: 4px 8px;
-  border: 1px solid var(--assistant-line);
-  border-radius: 6px;
-  background: var(--surface-canvas);
-  color: var(--fg-default);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--background);
+  color: var(--foreground);
   font: inherit;
   line-height: 18px;
   resize: none;
@@ -888,7 +888,7 @@
 }
 
 .done-lesson__input:focus-visible {
-  outline: 2px solid var(--control-strong);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -910,7 +910,7 @@
 .done-person__key {
   min-width: 0;
   overflow: hidden;
-  color: var(--fg-dim);
+  color: var(--muted-foreground);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -956,7 +956,7 @@
 
 .done-area__plus {
   flex: none;
-  color: var(--fg-success);
+  color: var(--success-text);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -967,10 +967,10 @@
   flex: none;
   align-items: center;
   padding: 0 8px;
-  border-radius: 10px;
-  background: var(--bg-success);
-  color: var(--fg-success);
-  font-size: 11.5px;
+  border-radius: 9999px;
+  background: var(--success-subtle);
+  color: var(--success-text);
+  font-size: 12px;
 }
 
 .done-story {
@@ -978,16 +978,16 @@
   flex-direction: column;
   gap: 6px;
   padding: 8px 10px 10px;
-  border-radius: 8px;
-  background: var(--assistant-pill);
+  border-radius: var(--radius-md);
+  background: var(--fill);
 }
 
 .done-story__dates {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--fg-dim);
-  font-size: 11.5px;
+  color: var(--muted-foreground);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1007,7 +1007,7 @@
   right: 11px;
   left: 11px;
   height: 1px;
-  background: var(--line-default, light-dark(#d0d7de, #414854));
+  background: var(--border);
   content: '';
   transform-origin: left center;
   animation: done-story-line 500ms cubic-bezier(.2, .7, .2, 1) both;
@@ -1022,17 +1022,17 @@
   height: 22px;
   box-sizing: border-box;
   place-items: center;
-  border: 1px solid var(--fg-muted);
+  border: 1px solid var(--muted-foreground);
   border-radius: 50%;
-  background: var(--surface-elevated);
-  color: var(--fg-default);
-  font-size: 11px;
+  background: var(--popover);
+  color: var(--foreground);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
-.done-story__node.is-opened { border-color: var(--fg-dim); color: var(--fg-muted); }
-.done-story__node.is-merged { border-color: var(--fg-purple); background: var(--bg-purple); color: var(--fg-purple); }
-.done-story__node.is-fixed { border-color: var(--fg-danger); color: var(--fg-danger); }
+.done-story__node.is-opened { border-color: var(--muted-foreground); color: var(--muted-foreground); }
+.done-story__node.is-merged { border-color: var(--merged); background: var(--merged-subtle); color: var(--merged-text); }
+.done-story__node.is-fixed { border-color: color-mix(in oklab, var(--destructive) 40%, transparent); color: var(--destructive); }
 
 /* A run of finishes before a pause: a quiet dashed pill above the picks. */
 .stretch {
@@ -1041,12 +1041,12 @@
   height: 32px;
   box-sizing: border-box;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   padding: 0 4px 0 12px;
-  border: 1px dashed var(--assistant-line);
-  border-radius: 16px;
-  color: var(--fg-muted);
-  font-size: 12.5px;
+  border: 1px dashed var(--border);
+  border-radius: 9999px;
+  color: var(--muted-foreground);
+  font-size: 12px;
   animation: picks-fade 200ms ease both;
 }
 
@@ -1059,8 +1059,8 @@
 }
 
 .stretch__bars > span { width: 4px; border-radius: 1px; background: var(--heatmap-4); }
-.stretch__count { flex: none; color: var(--fg-default); font-variant-numeric: tabular-nums; }
-.stretch__dot { width: 3px; height: 3px; flex: none; border-radius: 50%; background: var(--fg-dim); }
+.stretch__count { flex: none; color: var(--foreground); font-variant-numeric: tabular-nums; }
+.stretch__dot { width: 3px; height: 3px; flex: none; border-radius: 50%; background: var(--muted-foreground); }
 
 .stretch__area {
   min-width: 0;
@@ -1078,12 +1078,12 @@
   height: 24px;
   flex: none;
   align-items: center;
-  gap: 5px;
-  padding: 0 9px;
+  gap: 4px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 12px;
-  background: var(--assistant-pill);
-  color: var(--fg-default);
+  border-radius: 9999px;
+  background: var(--fill);
+  color: var(--foreground);
   font: inherit;
   font-size: 12px;
   line-height: 1;
@@ -1091,8 +1091,8 @@
   cursor: pointer;
 }
 
-.stretch__next:hover { background: var(--assistant-pill-hover); }
-.stretch__next > svg { color: var(--fg-muted); }
+.stretch__next:hover { background: var(--fill); }
+.stretch__next > svg { color: var(--muted-foreground); }
 
 @media (prefers-reduced-motion: reduce) {
   .effort-ticks > span,

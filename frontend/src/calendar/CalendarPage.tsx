@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowRight, ArrowUpRight, Calendar1, CalendarDays, CalendarRange, Check, ChevronLeft, ChevronRight, Clapperboard, FileText, Sparkles, Target, ThumbsDown, ThumbsUp, Undo2, type LucideIcon } from 'lucide-react';
 import Avatar from '../Avatar';
@@ -211,9 +212,9 @@ export default function CalendarPage() {
           <h1>Calendar</h1>
           {view === 'week' && (
             <div className="cal-head__actions" style={data === null ? { opacity: 0.5 } : undefined}>
-              {daysAfter(from, today) <= 0 && <button type="button" className="cal-primary" title={button.title} onClick={() => { if (data !== null) openReport(from); }}>
+              {daysAfter(from, today) <= 0 && <Button size="sm" type="button" title={button.title} onClick={() => { if (data !== null) openReport(from); }}>
                 <ReportIcon button={button} size={14} />{button.label}
-              </button>}
+              </Button>}
               <button type="button" className="cal-secondary" disabled={making || subjects.length === 0}
                 title={subjects.length === 0 ? 'Nothing finished this week to tell yet'
                   : 'Draft a story page in Artifacts from the week\'s work: its timeline, what you asked and decided, and what you learned'} onClick={makeStory}>
@@ -546,10 +547,10 @@ function PlanPick({ item, viewer, onMark, onStart }: { item: AgendaItemDto; view
       )}
       {open ? (
         <div className="cal-plan__actions">
-          <button type="button" className="cal-primary" title={opensPull ? `Open ${key}` : step.title} disabled={step.starting || step.rerunning} onClick={step.run}>
+          <Button size="sm" type="button" title={opensPull ? `Open ${key}` : step.title} disabled={step.starting || step.rerunning} onClick={step.run}>
             {step.starting || step.rerunning ? <Spinner /> : <Primary size={13} aria-hidden="true" />}
             {step.rerunning ? 'Rerunning checks' : opensPull ? 'Open PR' : step.label}
-          </button>
+          </Button>
           <button type="button" className="cal-secondary" onClick={() => onMark(item.ref, 'DONE')}><Check size={13} aria-hidden="true" />Done</button>
           <button type="button" className="cal-plan__later" onClick={() => onMark(item.ref, 'TOMORROW')}>Tomorrow</button>
           <button type="button" className="cal-plan__less" onClick={() => onMark(item.ref, 'LESS')}>Less like this</button>

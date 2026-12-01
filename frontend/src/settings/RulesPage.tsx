@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Check, CircleSlash, Clock, Eye, Minus, Pencil, PencilLine, ShieldCheck } from 'lucide-react';
 import { plural, shortDate } from '@shifting/ui/displayText';
@@ -222,9 +223,9 @@ export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSav
     const level: RuleLevel = rule.paused ? 'OFF' : rule.mode;
     return <SettingsRow key={rule.id} title={rule.rule.name}
       subtitle={[RULE_EVENTS[rule.rule.event], rule.builtIn ? BUILT_IN_DOES[rule.rule.action] ?? '' : '', record(rule)].filter(part => part !== '').join(' · ')}>
-      <button type="button" className="setw-btn is-quiet" aria-label={`${rule.builtIn ? 'View' : 'Edit'} ${rule.rule.name}`} disabled={busy} onClick={() => edit(rule)}>
+      <Button variant="ghost" type="button" className="setw-btn is-quiet" aria-label={`${rule.builtIn ? 'View' : 'Edit'} ${rule.rule.name}`} disabled={busy} onClick={() => edit(rule)}>
         {rule.builtIn ? <Eye size={12} strokeWidth={2} /> : <Pencil size={12} strokeWidth={2} />}<span>{rule.builtIn ? 'View' : 'Edit'}</span>
-      </button>
+      </Button>
       <SelectPill quiet wide ariaLabel={`${rule.rule.name} level`} value={level} label={LEVELS[level].label} disabled={busy}
         icon={level === 'AUTO' ? <ShieldCheck size={12} strokeWidth={2} aria-hidden="true" /> : undefined} options={ruleLevels(rule)} onSelect={choice => pick(rule, choice)} />
     </SettingsRow>;
@@ -354,7 +355,7 @@ function RuleDialog({ rule, runs, onCheck, onSave, onCancel, onRemove }: {
       confirmLabel={fixed ? 'Done' : 'Save rule'}
       confirmDisabled={!fixed && !ready}
       destructive={onRemove === undefined ? undefined : (
-        <button type="button" className="setw-btn is-danger" disabled={busy} onClick={onRemove}>Remove rule</button>
+        <Button variant="destructive" type="button" className="setw-btn is-danger" disabled={busy} onClick={onRemove}>Remove rule</Button>
       )}
       onConfirm={() => { if (fixed) onCancel(); else if (ready) void run(() => onSave(text)); }}
       onCancel={() => { if (!busy) onCancel(); }}
@@ -372,7 +373,7 @@ function RuleDialog({ rule, runs, onCheck, onSave, onCancel, onRemove }: {
         onChange={event => { latest.current = event.target.value; setText(event.target.value); setChecked(null); setProblem(null); }}
       />
       <div className="setw-rule-actions">
-        {!fixed && <button type="button" className="setw-btn" disabled={!ready} onClick={check}>Check rule</button>}
+        {!fixed && <Button variant="outline" type="button" className="setw-btn" disabled={!ready} onClick={check}>Check rule</Button>}
       </div>
       {problem !== null && <div className="setw-error" role="alert">{problem}</div>}
       {checked !== null && (

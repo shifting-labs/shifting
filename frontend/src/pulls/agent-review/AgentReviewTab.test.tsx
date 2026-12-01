@@ -50,7 +50,7 @@ function tab(review: AgentReviewDto | null, workspaceId: string | typeof NO_WORK
 
 /** The head's state: its label, and the words beside it. */
 const state = (label: string, sub = '') => `<span class="sm-ell">${label}</span>${sub === '' ? '' : `<span class="sm-dim sm-small sm-ell">${sub}</span>`}`;
-const primary = (html: string) => html.match(/<button type="button" class="sm-btn"[^>]*>(?:<svg[^>]*>.*?<\/svg>)?([^<]*)<\/button>/)?.[1];
+const primary = (html: string) => html.match(/<button data-slot="button"[^>]*\bsm-btn"[^>]*>(?:<svg[^>]*>.*?<\/svg>)?([^<]*)<\/button>/)?.[1];
 const failedRun = (overrides: Partial<AgentReviewDto['runs'][number]> = {}) => ({ ...reviewFixture().runs[0], state: 'FAILED' as const, coverage: null, ...overrides });
 
 describe('starting a review', () => {
@@ -157,7 +157,7 @@ describe('the review head', () => {
     const running = runningReviewFixture();
     const between = tab({ ...running, activeTurn: null, followUpPaused: true, task: { ...running.task, mutationClaim: null } });
     expect(between).toContain(state('Stopped', 'at pass 3 of 3'));
-    expect(between).toMatch(/<button type="button" class="sm-btn" title="Goes on from the saved state">/);
+    expect(between).toMatch(/<button [^>]*\bsm-btn"[^>]* title="Goes on from the saved state"[^>]*>/);
     expect(primary(between)).toBe('Resume');
   });
 
@@ -186,7 +186,7 @@ describe('the review head', () => {
     const controls = html.match(/<button[^>]*>(?:<svg[^>]*>.*?<\/svg>)?Try again<\/button>/g);
     expect(controls).toHaveLength(2);
     expect(controls?.every(button => button.includes('disabled=""') && button.includes('A run is using this working copy'))).toBe(true);
-    for (const value of [runningReviewFixture(), { ...review, state: 'CLOSED' as const, runs: [failedRun()] }]) expect(tab(value)).not.toMatch(/<button[^>]*class="sm-btn"[^>]*>(?:<svg[^>]*>.*?<\/svg>)?Try again/);
+    for (const value of [runningReviewFixture(), { ...review, state: 'CLOSED' as const, runs: [failedRun()] }]) expect(tab(value)).not.toMatch(/<button [^>]*\bsm-btn"[^>]*>(?:<svg[^>]*>.*?<\/svg>)?Try again/);
     expect(tab({ ...review, state: 'CLOSED' })).toMatch(new RegExp(state('Ended', '[^<]+')));
   });
 
@@ -406,15 +406,13 @@ describe('styles', () => {
   });
 
   it('fills only the action that posts to GitHub', () => {
-    expect(declarations('.sm-btn.is-post')).toContain('background: light-dark(#1f883d, #287a43)');
-    expect(declarations('.sm-btn')).toContain('background: var(--surface-canvas)');
-    expect(declarations('.fc-act')).toContain('background: transparent');
-    expect(declarations('.fc__compose.is-post .pull-diff-review footer > button.is-primary')).toContain('background: light-dark(#1f883d, #287a43)');
+        expect(declarations('.fc-act')).toContain('background: transparent');
+    expect(declarations('.fc__compose.is-post .pull-diff-review footer > button.is-primary')).toContain('background: var(--primary)');
   });
 
   it('marks a state with a tinted tile, never a coloured edge', () => {
     expect(css).not.toMatch(/border-(left|inline-start):\s*[2-9]px/);
-    expect(declarations('.sm-tile.is-bad')).toEqual(['background: var(--bg-danger)', 'color: var(--fg-danger)']);
+    expect(declarations('.sm-tile.is-bad')).toEqual(['background: var(--destructive-subtle)', 'color: var(--destructive)']);
   });
 
   it('wraps code and long words instead of scrolling a card sideways', () => {
@@ -432,7 +430,7 @@ describe('styles', () => {
 
   it('rings every control it owns, since the app has no global focus style', () => {
     const ring = declarations(':is(.sm-review, .sm-brief, .sm-center, .sm-rail, .fc) :is(a, button, summary, textarea, input):focus-visible');
-    expect(ring).toContain('outline: 2px solid var(--control-strong)');
+    expect(ring).toContain('outline: 2px solid var(--ring)');
     expect(ring).toContain('outline-offset: 2px');
   });
 

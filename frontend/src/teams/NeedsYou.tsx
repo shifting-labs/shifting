@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { zoomReference } from '../githubReference';
@@ -137,7 +138,7 @@ export default function NeedsYou({ needs, circles, allMemberLogins, viewerLogin,
     <span className="cir-empty__badge is-done" aria-hidden="true"><Check size={18} strokeWidth={2.2} /></span>
     <h2>Nothing needs you right now</h2>
     <p>Review requests and issues assigned to you from {emptyScope} show up here. Other updates stay in Activity.</p>
-    <button type="button" className="sh-button" onClick={onActivity}>View activity</button>
+    <Button variant="outline" size="sm" type="button" className="sh-button" onClick={onActivity}>View activity</Button>
   </div>;
 
   const sections = [

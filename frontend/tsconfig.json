@@ -8,6 +8,11 @@
     "strict": true,
     "sourceMap": true,
     "baseUrl": ".",
+    // Their package.json lists types only under "exports", which this module resolution does not read.
+    "paths": {
+      "@tailwindcss/node": ["node_modules/@tailwindcss/node/dist"],
+      "@tailwindcss/vite": ["node_modules/@tailwindcss/vite/dist/index.d.mts"]
+    },
     "outDir": "dist",
     "moduleResolution": "node",
     "resolveJsonModule": true,

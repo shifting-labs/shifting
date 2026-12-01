@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Check, ChevronDown, LockKeyhole, Pencil, Plus, RefreshCw, TriangleAlert, UserPlus, Users, X } from 'lucide-react';
 import Avatar from '../Avatar';
@@ -333,20 +334,20 @@ export default function TeamsPage() {
           <div className="sh-page-header__actions cir-anchor">
             {accounts}
             {circle ? <>
-              <button type="button" className="cir-iconbtn" aria-label="Add people" title="Add people" aria-haspopup="dialog" aria-expanded={popover === 'add'} onClick={() => {
+              <Button variant="ghost" size="icon-sm" type="button" className="cir-iconbtn" aria-label="Add people" title="Add people" aria-haspopup="dialog" aria-expanded={popover === 'add'} onClick={() => {
                 const opening = popover !== 'add';
                 setTab('members');
                 setPopover(opening ? 'add' : null);
-              }}><UserPlus size={15} strokeWidth={1.9} aria-hidden="true" /></button>
-              <button type="button" className="cir-iconbtn" aria-label="Edit circle" title="Edit circle"
+              }}><UserPlus size={15} strokeWidth={1.9} aria-hidden="true" /></Button>
+              <Button variant="ghost" size="icon-sm" type="button" className="cir-iconbtn" aria-label="Edit circle" title="Edit circle"
                 onClick={() => { setError(null); setPopover(null); setEditing({ circle, name: circle.name }); }}>
                 <Pencil size={14} strokeWidth={1.9} aria-hidden="true" />
-              </button>
+              </Button>
               {popover === 'add' && <TeamPeoplePicker key={circle.id} accountId={directory.accountId} circle={circle} circles={circles} busy={busy}
                 onAdd={member => addMember(circle, member)} onClose={() => setPopover(null)} />}
-            </> : <button type="button" className="cir-iconbtn" aria-label="New circle" title="New circle" onClick={() => openCreate('')}>
+            </> : <Button variant="ghost" size="icon-sm" type="button" className="cir-iconbtn" aria-label="New circle" title="New circle" onClick={() => openCreate('')}>
               <Plus size={16} strokeWidth={1.9} aria-hidden="true" />
-            </button>}
+            </Button>}
           </div>
         </header>
         <ContributionCard key={directory.accountId} provider={directory.server.provider} accountId={directory.accountId} login={directory.accountLogin} />
@@ -377,10 +378,10 @@ export default function TeamsPage() {
                 title={tab === 'needs' ? 'Current backlog · not limited by period' : undefined} onClick={() => toggle('coverage')}>
                 <span className="cir-status__dot" aria-hidden="true" /><span className="cir-ellipsis">{status.text}</span>
               </button>
-              <button type="button" className="cir-iconbtn" aria-label="Refresh activity" title="Refresh (runs one bounded collection pass)"
+              <Button variant="ghost" size="icon-sm" type="button" className="cir-iconbtn" aria-label="Refresh activity" title="Refresh (runs one bounded collection pass)"
                 disabled={activity.refreshing} onClick={refresh}>
                 {activity.refreshing ? <span className="cir-spinner" aria-hidden="true" /> : <RefreshCw size={14} strokeWidth={2} aria-hidden="true" />}
-              </button>
+              </Button>
               {popover === 'coverage' && <CoveragePopover coverage={coverage} refreshError={activity.refreshError} onRefresh={refresh} onClose={() => setPopover(null)} />}
             </div>
           </div>
@@ -410,9 +411,9 @@ export default function TeamsPage() {
             <TriangleAlert size={15} aria-hidden="true" />
             <span className="cir-banner__text"><span className="cir-strong">Couldn’t refresh.</span> {activity.refreshError.replace(/\.?$/, '.')} You’re seeing activity recorded {
               coverage?.lastRefreshedAt ? ago(coverage.lastRefreshedAt) : 'earlier'}.</span>
-            <button type="button" className="sh-button" onClick={refresh}>Try again</button>
-            <button type="button" className="sh-button sh-button--ghost" onClick={() => setPopover('coverage')}>Details</button>
-            <button type="button" className="cir-iconbtn" aria-label="Dismiss" title="Dismiss" onClick={activity.dismissRefreshError}><X size={14} aria-hidden="true" /></button>
+            <Button variant="outline" size="sm" type="button" className="sh-button" onClick={refresh}>Try again</Button>
+            <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost" onClick={() => setPopover('coverage')}>Details</Button>
+            <Button variant="ghost" size="icon-sm" type="button" className="cir-iconbtn" aria-label="Dismiss" title="Dismiss" onClick={activity.dismissRefreshError}><X size={14} aria-hidden="true" /></Button>
           </div>}
           {activity.error && <div className="cir-banner" role="alert"><TriangleAlert size={15} aria-hidden="true" /><span className="cir-banner__text">{activity.error}</span></div>}
           {attention.error && tab === 'needs' && <div className="cir-banner is-quiet" role="status">{attention.error}</div>}
@@ -520,8 +521,8 @@ function CoveragePopover({ coverage, refreshError, onRefresh, onClose }: {
       Private repositories are collected only when watched and accessible to this account.</p>
     {errors.length > 0 && <div className="cir-coverage__errors">{errors.map((text, index) => <span key={index}>{text}</span>)}</div>}
     <div className="cir-coverage__actions">
-      <button type="button" className="sh-button sh-button--primary" onClick={onRefresh}>Refresh now</button>
-      <button type="button" className="sh-button" onClick={onClose}>Close</button>
+      <Button size="sm" type="button" className="sh-button sh-button--primary" onClick={onRefresh}>Refresh now</Button>
+      <Button variant="outline" size="sm" type="button" className="sh-button" onClick={onClose}>Close</Button>
     </div>
   </div>;
 }
@@ -538,7 +539,7 @@ function FirstUse({ provider, accounts, onCreate }: { provider: string; accounts
         {['Only you can see it', 'No invitations or notifications', `${provider} access stays the same`].map(fact =>
           <li key={fact}><Check size={13} strokeWidth={2.4} aria-hidden="true" />{fact}</li>)}
       </ul>
-      <button type="button" className="sh-button sh-button--primary sh-button--large" onClick={() => onCreate('')}><Plus aria-hidden="true" />Create a circle</button>
+      <Button size="sm" type="button" className="sh-button sh-button--primary sh-button--large" onClick={() => onCreate('')}><Plus aria-hidden="true" />Create a circle</Button>
       <div className="cir-muted cir-first__or">Or start from a name</div>
       <div className="cir-templates">{TEMPLATES.map(name => <button type="button" key={name} className="cir-template" onClick={() => onCreate(name)}>{name}</button>)}</div>
     </div>

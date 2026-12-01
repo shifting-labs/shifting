@@ -126,11 +126,11 @@ describe('WorkspaceIssuesScreen', () => {
 
   it('uses the pull-request heading treatment for issue-form sections', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/css/pulls.css'), 'utf8');
-    const headingRule = css.match(/\.markdown-body h1,[^{]*\{[^}]*\}/)?.[0] ?? '';
+    const headingRule = css.match(/:root \.slate-prose \.markdown-body :is\(h1, h2\),[^{]*\{[^}]*\}/)?.[0] ?? '';
 
-    expect(headingRule).toContain('.issue-overview .pr-description > .markdown-body h3');
-    expect(headingRule).toContain('border-bottom: 1px solid light-dark(#e1e7eb, var(--dark-border-muted))');
-    expect(headingRule).toContain('font-size: 22px');
+    expect(headingRule).toContain(':root .issue-overview .pr-description .markdown-body h3');
+    expect(headingRule).toContain('border-bottom: 1px solid var(--border)');
+    expect(headingRule).toContain('font-size: 20px');
   });
 
   it('deduplicates participants and keeps the best avatar', () => {

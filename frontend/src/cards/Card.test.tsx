@@ -59,7 +59,7 @@ describe('card base', () => {
     for (const selector of [':is(.card, .card-row):focus-visible', ':is(.card-iconbtn, .item-person):focus-visible']) {
       const start = css.indexOf(`${selector} {`);
       expect(start, `${selector} is missing from cards.css`).toBeGreaterThan(-1);
-      expect(css.slice(start, css.indexOf('}', start))).toContain('outline: 2px solid var(--control-strong)');
+      expect(css.slice(start, css.indexOf('}', start))).toContain('outline: 2px solid var(--ring)');
     }
   });
 });

@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import { CircleDot, ExternalLink, RefreshCw } from 'lucide-react';
 import { useId } from 'react';
 import MarkdownBody from '../pulls/MarkdownBody';
@@ -44,18 +45,18 @@ export function IssueAttachment({ source, onRefresh, refreshing = false }: {
       <CircleDot size={15} aria-hidden="true" />
       <strong>{source.repo}#{source.number}</strong><span>{source.title}</span>
     </button>
-    {onRefresh && <button type="button" className="agt-headbtn" title="Refresh issue" aria-label="Refresh issue" disabled={refreshing}
-      onClick={onRefresh}><RefreshCw size={14} aria-hidden="true" /></button>}
-    <button type="button" className="agt-headbtn" title="View issue" aria-label={`View issue: ${source.repo}#${source.number}`}
-      onClick={openSource}><ExternalLink size={14} aria-hidden="true" /></button>
+    {onRefresh && <Button variant="ghost" size="icon-sm" type="button" className="agt-headbtn" title="Refresh issue" aria-label="Refresh issue" disabled={refreshing}
+      onClick={onRefresh}><RefreshCw size={14} aria-hidden="true" /></Button>}
+    <Button variant="ghost" size="icon-sm" type="button" className="agt-headbtn" title="View issue" aria-label={`View issue: ${source.repo}#${source.number}`}
+      onClick={openSource}><ExternalLink size={14} aria-hidden="true" /></Button>
     <ReferenceCard
       id={previewId}
       hover={hover}
       item={{ type: 'issue', repo: source.repo, number: source.number, title: source.title, author: null }}
       body={<MarkdownBody body={previewMarkdown(source.body) || 'No description.'} repository={source.repo} />}
-      actions={<button type="button" className="sh-button" onClick={openSource}>
+      actions={<Button variant="outline" size="sm" type="button" className="sh-button" onClick={openSource}>
         View issue <ExternalLink size={13} aria-hidden="true" />
-      </button>}
+      </Button>}
     />
   </div>;
 }

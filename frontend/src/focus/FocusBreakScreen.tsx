@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { BreakCompanion } from './BreakCompanion';
@@ -98,11 +99,11 @@ export function FocusBreakScreen({ companion, remainingSeconds, durationSeconds,
           ? <WindowsUpdate remainingSeconds={remainingSeconds} durationSeconds={durationSeconds} />
           : <BreakCompanion key={companion} locked={locked} exiting={exiting} onArrived={companionArrived} onExited={onExited} />}
       </div>
-      <button ref={dismissButton} type="button" className="sh-button focus-break__dismiss" aria-label="Dismiss"
+      <Button variant="outline" size="sm" ref={dismissButton} type="button" className="sh-button focus-break__dismiss" aria-label="Dismiss"
         aria-describedby={exiting ? undefined : timerId} onClick={requestDismiss}>
         Dismiss{!exiting && <><span aria-hidden="true"> · </span><span id={timerId} className="focus-break__timer" role="timer"
           aria-label="Break time remaining" aria-live="off">{formatFocusTime(remainingSeconds)}</span></>}
-      </button>
+      </Button>
       {confirming && !exiting && <ConfirmDialog title="End your break?" confirmLabel="End break" cancelLabel="Keep taking a break"
         onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); onDismiss(); }}>
         <p><span className="focus-break__confirmation-time" role="timer">{formatFocusTime(remainingSeconds)}</span> remaining in your break.</p>

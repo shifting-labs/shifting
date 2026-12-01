@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button, LabelChip, nearestLabelColor } from '@shifting/ui/slate';
 import { useAgentAvailability } from '../agents/availability';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, ArrowUpRight, Check, CircleX, Clock3, MessageSquare, Play } from 'lucide-react';
@@ -38,7 +39,6 @@ import {
   type AttentionCommit,
   type AttentionDetail,
   type AttentionItem,
-  type AttentionLabel,
   type AttentionSummary,
 } from './attention';
 
@@ -255,11 +255,6 @@ function Latest({ item, summary, viewerLogin, outside, line, person }: {
   );
 }
 
-function labelStyle(label: AttentionLabel) {
-  const hex = label.color !== null && /^[0-9a-f]{6}$/i.test(label.color) ? `#${label.color}` : '#d0d7de';
-  return { background: `${hex}33`, color: 'var(--fg-default)' };
-}
-
 /** The newest commits: all of four, or three and how many more, since "and 1 more" takes the line the fourth would. */
 function Commits({ commits }: { commits: AttentionCommit[] }) {
   const shown = commits.length > 4 ? commits.slice(0, 3) : commits;
@@ -318,7 +313,7 @@ function Detail({ detail }: { detail: AttentionDetail }) {
     case 'labels':
       return (
         <div className="atn-detail__labels">
-          {detail.labels.map(label => <Pill key={label.name} style={labelStyle(label)}>{label.name}</Pill>)}
+          {detail.labels.map(label => <LabelChip size="sm" color={nearestLabelColor(label.color)} key={label.name}>{label.name}</LabelChip>)}
         </div>
       );
   }
@@ -411,11 +406,11 @@ function Preview({ item, summary, hover, onOpen, onAcknowledge, onSnooze, onStar
   return (
     <ReferenceCard hover={hover} item={previewItem(item, summary)} body={previewBody(item, description)} actions={<>
       {onStart !== undefined && (
-        <button className="sh-button sh-button--primary" type="button" onClick={onStart}><Play aria-hidden="true" /> Start development</button>
+        <Button size="sm" className="sh-button sh-button--primary" type="button" onClick={onStart}><Play aria-hidden="true" /> Start development</Button>
       )}
-      {onAcknowledge !== undefined && <button className="sh-button sh-button--ghost" type="button" onClick={onAcknowledge}><Check aria-hidden="true" /> Ack</button>}
-      {onSnooze !== undefined && <button className="sh-button sh-button--ghost" type="button" onClick={event => onSnooze(event.currentTarget)}><Clock3 aria-hidden="true" /> Snooze</button>}
-      <button className="sh-button sh-button--ghost" type="button" onClick={onOpen}>Open <ArrowUpRight aria-hidden="true" /></button>
+      {onAcknowledge !== undefined && <Button variant="ghost" size="sm" className="sh-button sh-button--ghost" type="button" onClick={onAcknowledge}><Check aria-hidden="true" /> Ack</Button>}
+      {onSnooze !== undefined && <Button variant="ghost" size="sm" className="sh-button sh-button--ghost" type="button" onClick={event => onSnooze(event.currentTarget)}><Clock3 aria-hidden="true" /> Snooze</Button>}
+      <Button variant="ghost" size="sm" className="sh-button sh-button--ghost" type="button" onClick={onOpen}>Open <ArrowUpRight aria-hidden="true" /></Button>
     </>} />
   );
 }

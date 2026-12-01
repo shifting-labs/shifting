@@ -9,9 +9,9 @@
   padding: 24px;
   overflow: hidden;
   border: 0;
-  color: var(--text-1);
+  color: var(--foreground);
   background: transparent;
-  font-family: var(--font-body);
+  font-family: var(--font-sans);
 }
 
 .focus-break[open] {
@@ -70,10 +70,10 @@
 .break-companion__leave-video[data-ready="true"] { opacity: 1; }
 .break-companion[data-phase="loading"] .break-companion__video-actor { opacity: 0; }
 .break-companion[data-phase="fading"] .break-companion__video-actor { animation: companion-leave var(--companion-leave-time) ease-in both; }
-.break-companion__fallback { display: grid; height: 100%; place-items: center; color: var(--text-3); font-size: 60px; opacity: .4; }
+.break-companion__fallback { display: grid; height: 100%; place-items: center; color: var(--muted-foreground); font-size: 60px; opacity: .4; }
 
 .focus-break__timer { font-variant-numeric: tabular-nums; }
-.focus-break__confirmation-time { color: var(--text-1); font-weight: 600; font-variant-numeric: tabular-nums; }
+.focus-break__confirmation-time { color: var(--foreground); font-weight: 600; font-variant-numeric: tabular-nums; }
 .focus-break__dismiss.sh-button {
   position: fixed;
   z-index: 1;
@@ -81,8 +81,7 @@
   bottom: 20px;
   min-height: 28px;
   padding: 4px 10px;
-  font-size: 11px;
-  background: var(--bg-elevated);
+  background: var(--popover);
   box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
 }
 

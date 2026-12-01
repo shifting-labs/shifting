@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Flag, Play, RefreshCw, Unlink, X } from 'lucide-react';
 import { IconButton } from '@shifting/ui/cards';
@@ -76,10 +77,10 @@ export function JiraIssueActions({ issue, busy = false, labelled = false, onEpic
   const viewTask = () => { if (task !== null) window.location.hash = workspaceAgentTaskRoute(task.workspaceId, task.id); };
   const flag = <Flag size={13} fill={issue.isEpic ? 'currentColor' : 'none'} className={issue.isEpic ? 'jira-epic-active' : undefined} aria-hidden="true" />;
   return <><span className="jira-actions" role="group" aria-label={`Actions for ${issue.key}`}>{labelled ? <>
-    {(!done || issue.isEpic) && <button type="button" className={`jira-btn${issue.isEpic ? ' is-epic' : ''}`} title={epicHint} aria-pressed={issue.isEpic} disabled={busy} onClick={epic}>{flag}{issue.isEpic ? 'Epic' : 'Mark as Epic'}</button>}
-    {task !== null ? <button type="button" className="jira-btn is-link" onClick={viewTask}><Play size={12} aria-hidden="true" />View task</button>
-      : canStart && <button type="button" className="jira-btn is-primary" disabled={busy} onClick={onStart}><Play size={12} fill="currentColor" aria-hidden="true" />Start development</button>}
-    {task !== null && onUnlink && <button type="button" className="jira-btn" disabled={busy} title="Release this ticket for another attempt. The task and its PR are kept." onClick={onUnlink}><Unlink size={12} aria-hidden="true" />Unlink task</button>}
+    {(!done || issue.isEpic) && <Button variant="outline" size="sm" type="button" className={`jira-btn${issue.isEpic ? ' is-epic' : ''}`} title={epicHint} aria-pressed={issue.isEpic} disabled={busy} onClick={epic}>{flag}{issue.isEpic ? 'Epic' : 'Mark as Epic'}</Button>}
+    {task !== null ? <Button variant="outline" size="sm" type="button" className="jira-btn is-link" onClick={viewTask}><Play size={12} aria-hidden="true" />View task</Button>
+      : canStart && <Button size="sm" type="button" className="jira-btn is-primary" disabled={busy} onClick={onStart}><Play size={12} fill="currentColor" aria-hidden="true" />Start development</Button>}
+    {task !== null && onUnlink && <Button variant="outline" size="sm" type="button" className="jira-btn" disabled={busy} title="Release this ticket for another attempt. The task and its PR are kept." onClick={onUnlink}><Unlink size={12} aria-hidden="true" />Unlink task</Button>}
   </> : <>
     {(!done || issue.isEpic) && <IconButton label={epicLabel} title={epicHint} pressed={issue.isEpic} disabled={busy} onClick={epic}>{flag}</IconButton>}
     {task !== null ? <IconButton tone="active" label={`View task for ${issue.key}`} title="View task" onClick={viewTask}><Play size={12} aria-hidden="true" /></IconButton>
@@ -132,13 +133,13 @@ function JiraWorkspaceDialog({ issue, onClose, onAssigned }: { issue: JiraIssue;
     catch (cause) { setError(errorMessage(cause)); setBusy(false); }
   };
   return <dialog ref={dialog} aria-label={`Assign workspace for ${issue.key}`} className="jira-launch jira-assignment" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-    <header><h2>Assign a workspace</h2><button type="button" className="sh-iconbtn" aria-label="Close workspace assignment" disabled={busy} onClick={onClose}><X size={18} /></button></header>
+    <header><h2>Assign a workspace</h2><Button variant="ghost" size="icon-sm" type="button" className="sh-iconbtn" aria-label="Close workspace assignment" disabled={busy} onClick={onClose}><X size={18} /></Button></header>
     <p>Choose the Shifting workspace for <strong>{issue.key}</strong>. This choice is saved for this ticket.</p>
     <form onSubmit={event => { event.preventDefault(); void assign(); }}>
       <label>Workspace<select required disabled={busy || loading} value={workspaceId} onChange={event => setWorkspaceId(event.target.value)}><option value="" disabled>{loading ? 'Loading workspaces…' : 'Choose the repository for this ticket'}</option>{workspaces.map(value => <option value={value.id} key={value.id}>{value.name} · {value.monitoredOwner}/{value.monitoredRepo}</option>)}</select></label>
       {!loading && !error && workspaces.length === 0 && <p className="jira-muted">Watch a repository from Home to create a Shifting workspace, then try again.</p>}
       {error && <div className="ws-error" role="alert">{error}</div>}
-      <footer className="jira-actions"><button type="button" className="sh-button" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="sh-button sh-button--primary" disabled={busy || loading || !workspaceId || workspaceId === issue.workspace?.id}>{busy ? 'Assigning…' : 'Assign workspace'}</button></footer>
+      <footer className="jira-actions"><Button variant="outline" size="sm" type="button" className="sh-button" disabled={busy} onClick={onClose}>Cancel</Button><Button size="sm" type="submit" className="sh-button sh-button--primary" disabled={busy || loading || !workspaceId || workspaceId === issue.workspace?.id}>{busy ? 'Assigning…' : 'Assign workspace'}</Button></footer>
     </form>
   </dialog>;
 }
@@ -171,7 +172,7 @@ function JiraLaunchContent({ issue, workspaceId, draft, replaces, send, onClose,
     finally { setRefreshing(false); }
   };
   return <dialog ref={dialog} aria-label={`Develop ${issue.key}`} className="jira-launch" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-    <header><h2>Develop {issue.key}</h2><span className="jira-spacer" /><button type="button" className="sh-iconbtn" aria-label="Refresh development source" title="Refresh ticket context" disabled={busy || refreshing} onClick={() => { void refresh(); }}><RefreshCw size={16} /></button><button type="button" className="sh-iconbtn" aria-label="Close development" disabled={busy} onClick={onClose}><X size={18} /></button></header>
+    <header><h2>Develop {issue.key}</h2><span className="jira-spacer" /><Button variant="ghost" size="icon-sm" type="button" className="sh-iconbtn" aria-label="Refresh development source" title="Refresh ticket context" disabled={busy || refreshing} onClick={() => { void refresh(); }}><RefreshCw size={16} /></Button><Button variant="ghost" size="icon-sm" type="button" className="sh-iconbtn" aria-label="Close development" disabled={busy} onClick={onClose}><X size={18} /></Button></header>
     <p>{issue.title}</p><JiraWorkspaceBadge workspace={issue.workspace} />
     <p className="jira-muted">Starting moves a To Do ticket to In Progress. When this task publishes a PR, Shifting comments on Jira with its link and approach.</p>
     {error && <div className="ws-error" role="alert">{error}</div>}

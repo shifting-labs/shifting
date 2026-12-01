@@ -47,7 +47,7 @@ export default function MermaidDiagram({ source }: { source: string }) {
           // Mermaid wraps an HTML label only when its measured width equals the limit exactly, which page zoom
           // breaks and clips long labels; SVG text labels wrap by their measured length instead.
           mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, htmlLabels: false,
-            theme: dark ? 'dark' : 'default' });
+            theme: dark ? 'dark' : 'neutral' });
           const draw = (text: string) => mermaid.render(id, text, host);
           const { svg } = await draw(source).catch((error: unknown) => {
             const escaped = escapeSequenceSemicolons(source);

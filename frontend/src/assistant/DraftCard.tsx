@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useAsyncAction } from '../useAsyncAction';
 import { useState } from 'react';
 import { ArrowUpRight, LoaderCircle, Lock, TriangleAlert } from 'lucide-react';
@@ -77,11 +78,11 @@ export default function DraftCard({ item, created, onCreated, onOpen }: {
         <span className="assistant-draft__note">{made ? 'Saved as a local Epic' : 'Creates the issue in the repository'}</span>
         <span className="assistant-spacer" />
         {/* A push whose outcome is unknown is linked or pushed again from the work item's own page. */}
-        {made && error !== null && <button type="button" className="sh-button sh-button--ghost assistant-draft__open" onClick={() => onOpen(work)}>Open work item</button>}
-        <button type="submit" className="assistant-button is-primary" aria-busy={busy} disabled={busy || title.trim() === ''}>
+        {made && error !== null && <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost assistant-draft__open" onClick={() => onOpen(work)}>Open work item</Button>}
+        <Button size="sm" type="submit" className="assistant-button is-primary" aria-busy={busy} disabled={busy || title.trim() === ''}>
           {busy && <span className="sh-spinner is-spinning"><LoaderCircle className="agt-spin" size={12} aria-hidden="true" /></span>}
           {busy ? 'Creating…' : 'Create issue'}
-        </button>
+        </Button>
       </div>
     </form>
   );
