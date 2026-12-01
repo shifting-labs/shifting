@@ -46,8 +46,7 @@ import static java.util.Objects.requireNonNull;
 final class RetryingTurn
         implements RunningTurn
 {
-    // Logs as the turn service did before this class was split out, because the Lab groups log lines by logger name.
-    private static final Logger log = LoggerFactory.getLogger(DefaultAgentTurnService.class);
+    private static final Logger log = LoggerFactory.getLogger(RetryingTurn.class);
 
     /** How long a turn waits before each retry after a provider failure that passes on its own; one wait per retry. */
     private static final List<Duration> RETRY_DELAYS = ImmutableList.of(Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofSeconds(90));

@@ -50,8 +50,7 @@ import static java.util.Objects.requireNonNull;
 final class DefaultManagedProcess
         implements ManagedProcess
 {
-    // Logs as the supervisor did before this class was split out, because the Lab groups log lines by logger name.
-    private static final Logger log = LoggerFactory.getLogger(DefaultProcessSupervisor.class);
+    private static final Logger log = LoggerFactory.getLogger(DefaultManagedProcess.class);
 
     private static final long MIN_DESCENDANT_PAUSE_MILLIS = 10;
     private static final long MAX_DESCENDANT_PAUSE_MILLIS = 100;

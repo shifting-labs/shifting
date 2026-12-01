@@ -802,7 +802,6 @@ The implementation is concentrated in the current review service:
 | Verdicts on the user's own threads, kept on the findings that opened them | [ReviewOwnThreads](ReviewOwnThreads.java), `own_threads` and `review_finish` in [ReviewTools](ReviewTools.java), `core.review.ReviewThreadVerdict`, `ReviewFinding.threadVerdict` |
 | Comment form and the user's voice | [ReviewCommentForm](ReviewCommentForm.java), [ReviewVoice](ReviewVoice.java), `assignment.voice`, `PrDetailStore.findReviewThreadsStartedBy` |
 | Provisional coverage and selected/unselected results | Review HTTP models, frontend review contracts/model/details and IDE selection |
-| Offline input freezing and bounded discovery-only calibration | [Developer runbook](../../../../../../../../../scripts/review-calibration/README.md) |
 
 The superseded unshipped contracts are replaced directly. There is no legacy
 review adapter or migration-history machinery. Development tests use isolated
@@ -820,16 +819,6 @@ prose. Evaluating open PRs or using a separately adjudicated reference set needs
 explicitly frozen inputs and manual adjudication outside that replay experiment.
 The current replay UI cannot evaluate them unchanged; its output does not
 establish blind discovery recall.
-
-The developer harness in `scripts/review-calibration/` freezes exact Git trees,
-policy and supplied context, then invokes a bounded Codex discovery-only pass.
-It records source hashes, CLI version, provider/model settings, transcript and
-failure status. Its synthetic CSV fixture tests execution feasibility, not review
-quality. The wrapper replaces reporting tools and disables delegation, so it does
-not measure the production checkpoint/validation/selection workflow. It never
-resets a live review database. Its scorer builds a case from a public pull
-request's reviewer comments and has a model judge match each comment to the
-run's hypotheses; a person still checks the judge against hand labels.
 
 A controlled production comparison still needs an independently frozen corpus and
 blind adjudication. No holdout quality or cost gate below has been achieved. Use
