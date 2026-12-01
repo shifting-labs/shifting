@@ -208,6 +208,9 @@ final class VoiceInputService {
     self.onEnd = onEnd
     // Set before the task runs, so letting go right away finds a recording to end.
     phase = .starting
+    // An earlier audio call that hangs would hold this one up in silence. Ending it also cancels what it asked for, so a late call
+    // can't turn the microphone on. As long as `finish` gets, well over a slow start.
+    limit(.seconds(5)) { $0.fail(Self.couldNotStart, .notStarted) }
     let session = generation
     let prepared = ask { $0.prepare(locale: locale) }
     return Task { await begin(prepared, session: session) }
@@ -248,6 +251,8 @@ final class VoiceInputService {
     guard canContinue(session) else { return }
     if asks {
       phase = .requestingPermission
+      // The person may take any time to answer, and then holds again.
+      deadline?.cancel()
     }
     let speechAllowed = await driver.speechPermission()
     guard canContinue(session) else { return }
@@ -280,7 +285,7 @@ final class VoiceInputService {
     let result = await opening.result
     guard canContinue(session) else { return }
     guard case .success = result else {
-      fail(String(localized: "On-device dictation could not start. Check your microphone and try again."), .notStarted)
+      fail(Self.couldNotStart, .notStarted)
       return
     }
     phase = .listening
@@ -356,6 +361,10 @@ final class VoiceInputService {
     phase = unavailable ? .unavailable : .failed
     self.message = message
     onEnd?(.failed(message))
+  }
+
+  private static var couldNotStart: String {
+    String(localized: "On-device dictation could not start. Check your microphone and try again.")
   }
 
   private func loseMicrophone(during phases: [Phase], _ reason: VoiceTiming) {

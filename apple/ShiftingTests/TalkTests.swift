@@ -116,6 +116,10 @@ struct TalkTests {
 
   /// Opening blocks its own thread, never the main one, and the panel doesn't listen until the microphone is on.
   @Test func theMainActorIsFreeWhileTheMicrophoneOpens() async throws {
+    for moment in Stuck.allCases {
+      try await aHoldBehindAStuckCallEndsAndNeverStartsLater(moment)
+    }
+    try await aPermissionPromptHasNoTimeLimit()
     let driver = VoiceDriverStub { $0.blocks = true }
     let talk = talk(driver)
     begin(talk)
@@ -454,6 +458,73 @@ struct TalkTests {
     try await until { driver.count(.cancel) == 2 && !driver.isOn }
     try await Task.sleep(for: .milliseconds(100))
     #expect(driver.count(.start) == 1 && !driver.isOn && stays.ended == [1, 2] && talk.phase == nil)
+  }
+
+  /// When the stuck call returns, or the finger lifts instead.
+  private enum Stuck: CaseIterable { case returnsJustBefore, returnsJustAfter, releasedFirst }
+
+  /// With the last recording's close stuck, a new hold says after 5 seconds that it couldn't start, and never starts later, whenever
+  /// that call returns. If it returns in time, the hold records as usual, past those 5 seconds. Let go first, it says to hold. The next
+  /// hold records.
+  private func aHoldBehindAStuckCallEndsAndNeverStartsLater(_ moment: Stuck) async throws {
+    let driver = VoiceDriverStub { $0.blocksClosing = true }
+    let talk = talk(driver)
+    begin(talk)
+    try await until { talk.isRecording }
+    talk.end()
+    try await until { driver.count(.cancel) == 1 }
+    driver.set { $0.blocksClosing = false }
+    overlays.toast.map { overlays.hide(toast: $0.id) }
+
+    begin(talk, "chat")
+    try await until { clock.waits == 1 }
+    clock.advance(by: .milliseconds(4999))
+    #expect(talk.isHeld && talk.target == "chat" && driver.count(.open) == 1, "\(moment)")
+    switch moment {
+    case .returnsJustBefore:
+      driver.close()
+      try await until { talk.isRecording && clock.waits == 1 }
+      clock.advance(by: .seconds(10))
+      try await settle()
+      #expect(talk.isRecording && talk.target == "chat" && overlays.toast == nil)
+      talk.end()
+    case .returnsJustAfter:
+      clock.advance(by: .milliseconds(1))
+      try await until { talk.phase == nil }
+      #expect(takeToast() == "On-device dictation could not start. Check your microphone and try again.")
+      #expect(talk.target == nil && driver.count(.open) == 1)
+      driver.close()
+    case .releasedFirst:
+      talk.release()
+      #expect(talk.phase == nil && takeToast() == holdToTalk)
+      clock.advance(by: .seconds(1))
+      driver.close()
+    }
+    try await until { driver.calls.last == .cancel && !driver.isOn }
+    try await settle()
+    let started = moment == .returnsJustBefore ? 2 : 1
+    #expect(driver.count(.start) == started && driver.count(.open) == started && !driver.isOn && overlays.toast == nil, "\(moment)")
+
+    begin(talk, "task")
+    try await until { talk.isRecording }
+    #expect(talk.target == "task" && driver.count(.start) == started + 1, "\(moment)")
+    talk.end()
+    try await until { !driver.isOn }
+  }
+
+  /// iOS's own prompt can wait for as long as the person takes.
+  private func aPermissionPromptHasNoTimeLimit() async throws {
+    let driver = VoiceDriverStub { $0.asks = true; $0.holdsPrompts = true }
+    let talk = talk(driver)
+    overlays.toast.map { overlays.hide(toast: $0.id) }
+    begin(talk)
+    try await until { driver.isPrompting && clock.waits == 0 }
+    clock.advance(by: .seconds(60))
+    try await settle()
+    #expect(talk.isHeld && overlays.toast == nil)
+    talk.end()
+    driver.answer(false)
+    try await until { driver.count(.cancel) > 0 }
   }
 
   private func talk(_ driver: VoiceDriverStub) -> Talk {
