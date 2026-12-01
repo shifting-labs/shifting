@@ -932,7 +932,8 @@
 :is(.assistant-card, .upfront-pick).is-sheet { overflow: visible; border: 0; background: transparent; }
 /* In a narrow window the line of kind and source wraps instead of running off the sheet. */
 .is-sheet :is(.assistant-card__line, .upfront-pick__line) { flex-wrap: wrap; row-gap: 2px; }
-.is-sheet .sheet__title { margin: 0; font-size: 16px; font-weight: inherit; line-height: 22px; overflow-wrap: anywhere; text-wrap: pretty; }
+/* The title leads by its place, at the size every other card's title has; a larger one read as a different font beside them. */
+.is-sheet .sheet__title { margin: 0; font-size: 14px; font-weight: inherit; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }
 /* The brief is a container of its own, so an opened description can take its whole width whatever the window holds beside it. */
 .sheet__brief { display: flex; min-width: 0; flex-direction: column; gap: 10px; margin: 4px 0 0; container: sheet / inline-size; --sheet-label: 112px; --sheet-gap: 20px; }
 .sheet__row { display: grid; min-width: 0; grid-template-columns: var(--sheet-label) minmax(0, 1fr); column-gap: var(--sheet-gap); }
