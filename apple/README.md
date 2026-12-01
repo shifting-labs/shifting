@@ -41,8 +41,8 @@ finishes. Leaving the conversation or backgrounding the app stops playback. No
 audio file is created, uploaded, or added to task history.
 
 Every composer and card field has a round hold-to-talk button. Holding it for a
-moment asks for dictation permissions the first time, then records; on-device
-recognition turns the speech into text. Releasing sends that text after 3
+moment asks for dictation permissions the first time, and records from the next
+hold on; on-device recognition turns the speech into text. Releasing sends that text after 3
 seconds unless **✕**, **Edit**, or **Send now** is tapped first; sliding away
 before releasing discards it. **Settings → Voice** sets 3 or 5 seconds or
 **Review before sending**, which waits for **Send** instead. With VoiceOver, a
