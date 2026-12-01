@@ -181,11 +181,12 @@ final class HomeDesignTests: XCTestCase {
   }
 
   /// A card that flew out is never left blank: its action starts though another swipe has begun since, and when nothing can start, the
-  /// card comes back. A test can't overlap two real swipes, so the frame blocks taps as a second one would, while the card flies out.
+  /// card comes back, with Reduce Motion too. A test can't overlap two real swipes, so the frame blocks taps as a second one would,
+  /// while the card flies out or fades.
   @MainActor
   func testACardThatFlewOutStartsItsActionOrComesBack() {
-    for frame in ["swOverlap", "swTaken"] {
-      let app = launch(["--ui-home", frame, "--ui-frozen"], dark: false)
+    for (frame, motion) in [("swOverlap", []), ("swTaken", []), ("swOverlap", ["--ui-reduce-motion"]), ("swTaken", ["--ui-reduce-motion"])] as [(String, [String])] {
+      let app = launch(["--ui-home", frame, "--ui-frozen"] + motion, dark: false)
       let mention = element(app, "riley asks you to confirm the timeouts come from the reader")
       XCTAssertTrue(mention.waitForExistence(timeout: 10), frame)
       drag(app, from: 0.8, to: 0.1, y: mention.frame.midY)

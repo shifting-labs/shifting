@@ -26,7 +26,7 @@ struct QueueCard: View {
 
   @Environment(HomeMemory.self) private var memory
   @Environment(\.dynamicTypeSize) private var typeSize
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.accessibilityReduceMotion) private var reducesMotion
   let source: Source
   var fresh = false
   var showsMac = false
@@ -50,6 +50,15 @@ struct QueueCard: View {
   @State private var size = CGSize.zero
   private var width: CGFloat {
     size.width
+  }
+
+  private var reduceMotion: Bool {
+    #if DEBUG
+      // For a UI test, which can't change the simulator's setting.
+      reducesMotion || ProcessInfo.processInfo.arguments.contains("--ui-reduce-motion")
+    #else
+      reducesMotion
+    #endif
   }
 
   init(source: Source, fresh: Bool = false, showsMac: Bool = false, actions: HomeActions, confirming: String? = nil, contextOpen: Bool = false,
