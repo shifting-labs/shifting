@@ -17,7 +17,7 @@ import {
   ArrowUpRight, BookOpen, ChevronDown, CircleCheck, Clock, Code, Copy, Database, Layers, Link2, Lock, MoreHorizontal, Pencil, Undo2, Wrench, Check,
 } from 'lucide-react';
 import Avatar from '../../Avatar';
-import MarkdownBody, { type SuggestionBase } from '../MarkdownBody';
+import MarkdownBody, { markdownBlocks, type SuggestionBase } from '../MarkdownBody';
 import CodeExcerpt from '../CodeExcerpt';
 import { commentIndexTarget } from '../ReviewCommentIndex';
 import { findingConversation } from '../local-review/conversation';
@@ -195,6 +195,9 @@ export default function ReviewFindingCard({
   const reason = resolved ? finding.stateReason || (finding.resolvedByTaskId != null ? 'Resolved by the developer.' : 'Resolved by you.')
     : withdrawn ? finding.stateReason || 'The reviewer withdrew it.' : null;
   const comment = outgoingBody ?? finding.body;
+  // A suggested change already shows the reviewed lines, as the ones it replaces; the excerpt under it would repeat them.
+  const suggests = suggestion !== undefined
+    && markdownBlocks(comment, review.repo).some(block => block.kind === 'code' && block.language.toLowerCase() === 'suggestion');
   // On Home the card leads with whether its comment goes out with the user's review, as a box to tick.
   const pickable = home && closed === null && !posted && !awaitingConfirmation && (mine || publication.kind === 'publishable' || provisional);
   const shownStanding = home && mine ? null : standing;
@@ -299,7 +302,7 @@ export default function ReviewFindingCard({
             {...commentIndexTarget('agent', `Agent review · ${finding.label} · ${finding.state.toLowerCase()} · ${finding.outdated ? 'Outdated · ' : ''}${finding.title}`, finding.body)}>
             <MarkdownBody body={comment} repository={review.repo} suggestion={suggestion} />
           </div>
-          {(place === 'summary' || place === 'file' || home) && lines !== null && rows.length > 0 && <div className={`cx${folds ? ' is-folded' : ''}`}>
+          {(place === 'summary' || place === 'file' || home) && lines !== null && rows.length > 0 && !suggests && <div className={`cx${folds ? ' is-folded' : ''}`}>
             <CodeExcerpt path={lines.path} lines={allLines ? rows : rows.slice(0, EXCERPT_LINES)} />
             {folds && <button type="button" className={`cx__more${rows.length > EXCERPT_LINES ? '' : ' is-narrow-only'}`} onClick={() => setAllLines(true)}>
               <ChevronDown size={12} strokeWidth={1.5} aria-hidden="true" />

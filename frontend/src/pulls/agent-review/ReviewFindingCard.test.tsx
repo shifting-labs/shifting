@@ -87,16 +87,19 @@ describe('the finding card', () => {
     expect(render(finding, sending)).toContain('Sending</span>');
   });
 
-  it.each(['summary', 'inline', 'file'] as const)('compares a suggestion with its exact reviewed range in %s', place => {
+  it.each(['summary', 'inline', 'file'] as const)('shows the reviewed lines once in %s: in a suggested change, or as an excerpt without one', place => {
     const html = render(finding, undefined, place);
+    // The suggested change shows the reviewed lines as the ones it replaces, so no excerpt repeats them under it.
+    expect(html).not.toContain('is-excerpt');
+    const plain = render({ ...finding, body: 'Guard the empty value.' }, undefined, place);
     if (place === 'inline') {
       // The diff rows above show the code, as for GitHub threads there.
-      expect(html).not.toContain('is-excerpt');
+      expect(plain).not.toContain('is-excerpt');
     }
     else {
-      expect(html).toContain('<td class="is-line">118</td>');
-      expect(html).toContain('<td class="is-line">119</td>');
-      expect(html).toContain('<code class="hljs">    <span class="hljs-keyword">return</span> result;</code>');
+      expect(plain).toContain('<td class="is-line">118</td>');
+      expect(plain).toContain('<td class="is-line">119</td>');
+      expect(plain).toContain('<code class="hljs">    <span class="hljs-keyword">return</span> result;</code>');
     }
     // The path names the finding in Summary; under its own file in Changes only the lines do. No surface gives it a heading.
     if (place === 'summary') expect(html).toContain(`<span class="fc__where is-open" title="${finding.path}:118–119">`);
@@ -201,7 +204,7 @@ describe('the finding card', () => {
   });
 
   it('tints the lines the change added and leaves context plain, as Changes does', () => {
-    const html = render({ ...finding, addedLines: [119] });
+    const html = render({ ...finding, body: 'Guard the empty value.', addedLines: [119] });
     expect(html.match(/<tr class="is-context">/g)).toHaveLength(1);
     expect(html.match(/<tr class="is-add">/g)).toHaveLength(1);
     expect(html.indexOf('<tr class="is-context">')).toBeLessThan(html.indexOf('<tr class="is-add">'));
@@ -275,7 +278,9 @@ describe('the finding card', () => {
     // The tick leads the card and says the comment is left out until the user adds it.
     expect(html).toContain('<summary class="fc__head"><button type="button" class="fc__pick" aria-pressed="false"');
     expect(html).toContain('Left out</button>');
-    expect(html).toContain('is-excerpt');
+    // Its code shows once, in the suggested change.
+    expect(html).toContain('class="md-suggestion"');
+    expect(html).not.toContain('is-excerpt');
     expect(html).toContain('>Edit</button>');
     // The Ask box closes the private thread and is there before anything was asked.
     expect(html).toContain('only you see it</span></span><button type="button">Ask pill</button></div>');
