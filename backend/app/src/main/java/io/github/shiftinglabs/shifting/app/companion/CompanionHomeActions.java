@@ -199,13 +199,11 @@ public class CompanionHomeActions
             case Words value -> Optional.of(words.apply(new ContinueTask(value.workspaceId(), value.taskId(),
                     checked(() -> tasks.find(TaskId.valueOf(value.taskId())).orElseThrow(), "That task is no longer available").version(), value.text().orElseThrow())));
             case StopTurn value -> {
-                turns.cancel(running(value.taskId(), value.turnId(), authorize).id());
+                stop(value.taskId(), value.turnId(), authorize);
                 yield Optional.empty();
             }
             case Restart value -> {
-                AgentTurn turn = running(value.taskId(), value.turnId(), authorize);
-                turns.cancel(turn.id());
-                goOn(turn, value.words());
+                goOn(stop(value.taskId(), value.turnId(), authorize), value.words());
                 yield Optional.empty();
             }
             case Held value -> {
@@ -382,12 +380,16 @@ public class CompanionHomeActions
         }
     }
 
-    /** The turn a stuck card names, while it still runs, under the request's authority. */
-    private AgentTurn running(String taskId, String turnId, Runnable authorize)
+    /**
+     * Stops the turn a stuck card names, while it still runs, under the request's authority. It may end on the way to the stop, and its
+     * task go on to a turn the phone had not seen; then nothing is stopped, and nothing goes on from it.
+     */
+    private AgentTurn stop(String taskId, String turnId, Runnable authorize)
     {
         AgentTurn turn = checked(() -> turns.get(TurnId.valueOf(turnId)), "That turn is no longer available");
         require(turn.taskId().toString().equals(taskId) && turn.state().active(), "That turn is no longer running");
         authorize.run();
+        require(turns.cancelActive(turn.id()).isPresent(), "That turn is no longer running");
         return turn;
     }
 

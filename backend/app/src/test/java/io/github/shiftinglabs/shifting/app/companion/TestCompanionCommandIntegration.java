@@ -18,17 +18,30 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.agent.core.AgentApprovalService;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventService;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskService;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TurnState;
+import io.github.shiftinglabs.shifting.agent.core.store.AgentApprovalStore;
+import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
+import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaService;
+import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
+import io.github.shiftinglabs.shifting.app.agenda.QueueFixes;
 import io.github.shiftinglabs.shifting.app.agent.impl.DeterministicAgent;
 import io.github.shiftinglabs.shifting.app.agent.runtime.CliLane;
+import io.github.shiftinglabs.shifting.app.assistant.AssistantFindings;
+import io.github.shiftinglabs.shifting.app.assistant.AssistantService;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Act;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Option;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Restart;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.StopTurn;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Approval;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Claim;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.ClaimEnvelope;
@@ -42,16 +55,21 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Re
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.SignedRequest;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.StartReview;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.StartTask;
+import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
+import io.github.shiftinglabs.shifting.app.home.CardThreads;
 import io.github.shiftinglabs.shifting.app.home.HomeDecisions;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubAccountClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestReadClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestWriteClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubRepoClient;
+import io.github.shiftinglabs.shifting.app.review.AgentReviewService;
+import io.github.shiftinglabs.shifting.app.review.ReviewFindingService;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.github.GhCliService;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrations;
+import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import io.github.shiftinglabs.shifting.app.service.settings.AppSettingsService;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelCatalogs;
@@ -112,6 +130,7 @@ import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static io.github.shiftinglabs.shifting.app.companion.CompanionIntegrationFixture.REPOSITORY;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionRequestsFixture.ACCOUNT;
@@ -119,11 +138,13 @@ import static io.github.shiftinglabs.shifting.app.companion.CompanionRequestsFix
 import static io.github.shiftinglabs.shifting.app.companion.CompanionRequestsFixture.NOW;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionRequestsFixture.PHONE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -153,6 +174,8 @@ class TestCompanionCommandIntegration
     private CompanionRequestStore requestStore;
     @Autowired
     private AgentTaskService tasks;
+    @Autowired
+    private AgentTaskStore taskStore;
     @Autowired
     private AgentTurnStore turns;
     @Autowired
@@ -357,6 +380,69 @@ class TestCompanionCommandIntegration
         assertThat(decisions.recent()).filteredOn(decision -> decision.card().startsWith("pick:work:w4")).singleElement()
                 .satisfies(decision -> assertThat(decision.card()).isEqualTo("pick:work:w41"));
         assertThat(appSettings.get("picks.settings")).isEqualTo(learned);
+    }
+
+    @Test
+    void aStuckTurnThatEndedLeavesTheTurnItsTaskWentOnWith()
+            throws Exception
+    {
+        settings.saveDevelopmentAutomation(DevelopmentAutomation.DEFAULT);
+        try {
+            for (String option : ImmutableList.of("stop", "restart")) {
+                driver.reportNextTurn(new DevelopmentResultReport(true, Optional.empty()));
+                driver.holdNextTurn();
+                CompanionRequest started = completed(accept(signed(new StartTask(WORKSPACE, "Change the fixture, " + option))).path("requestID").asText());
+                TaskId taskId = TaskId.valueOf(started.result().orElseThrow().id());
+                AgentTurn stuck = awaitRunning(taskId);
+                Files.writeString(tasks.get(taskId).taskWorktree().orElseThrow().canonicalWorktree().resolve("CHANGED.md"), "Changed\n");
+
+                CompanionHomeReader home = mock(CompanionHomeReader.class);
+                Act act = option.equals("stop") ? new StopTurn(taskId.toString(), stuck.id().toString())
+                        : new Restart(taskId.toString(), stuck.id().toString(), "Continue where you left off.");
+                when(home.offered("notice:stuck")).thenReturn(Optional.of(ImmutableList.of(new Option(option, option, option, Optional.empty(), false, Optional.of(act)))));
+                CompanionHomeActions actions = new CompanionHomeActions(home, mock(AgentApprovalStore.class), mock(AgentApprovalService.class), taskStore, turnService,
+                        agenda, mock(ItemTaskStarter.class), mock(AgentReviewService.class), mock(ReviewFindingService.class), mock(ReviewFixService.class),
+                        mock(AssistantFindings.class), mock(PullRequestService.class), decisions, mock(CardThreads.class), mock(AssistantService.class),
+                        mock(QueueFixes.class), Clock.systemUTC());
+                // The turn runs as the tap is checked; before it is stopped, it ends and the Mac has gone on to commit its work.
+                AtomicReference<AgentTurn> following = new AtomicReference<>();
+                Runnable goesOn = () -> {
+                    driver.holdNextTurn();
+                    driver.completeHeldTurn();
+                    await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertThat(turns.findActive(taskId)).hasValueSatisfying(turn -> {
+                        assertThat(turn.developmentOrigin()).isPresent();
+                        assertThat(turn.providerTurnReference()).isPresent();
+                    }));
+                    following.set(turns.findActive(taskId).orElseThrow());
+                };
+                assertThatThrownBy(() -> actions.run(new HomeAction("notice:stuck", option, Optional.empty(), ImmutableList.of()), "companion:" + option, goesOn,
+                        _ -> {
+                            throw new AssertionError("Sends no words");
+                        })).as(option).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage("That turn is no longer running");
+                assertThat(turns.require(stuck.id()).state()).isEqualTo(TurnState.COMPLETED);
+                assertThat(turns.findActive(taskId)).hasValueSatisfying(turn -> {
+                    assertThat(turn.id()).isEqualTo(following.get().id());
+                    assertThat(turn.cancellationRequestedAt()).isEmpty();
+                });
+
+                // Nor does anything go on from the ended turn once its task is free again.
+                turnService.cancel(following.get().id());
+                driver.completeHeldTurn();
+                awaitIdle(taskId);
+                await().during(Duration.ofMillis(1500)).atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(turns.list(taskId)).hasSize(2));
+            }
+        }
+        finally {
+            driver.reset();
+            settings.saveDevelopmentAutomation(DevelopmentAutomation.LOCAL_ONLY);
+        }
+    }
+
+    private AgentTurn awaitRunning(TaskId id)
+    {
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertThat(turns.findActive(id)).hasValueSatisfying(
+                turn -> assertThat(turn.providerTurnReference()).isPresent()));
+        return turns.findActive(id).orElseThrow();
     }
 
     private static AgendaItem pick(String id)

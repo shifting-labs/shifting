@@ -101,6 +101,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -453,8 +454,39 @@ class TestCompanionHomeActions
         when(turns.get(TurnId.valueOf(TURN))).thenReturn(turn);
         assertThatThrownBy(() -> run("notice:stuck:1", "stop", Optional.empty())).hasMessage("That turn is no longer running");
         when(turn.state()).thenReturn(TurnState.RUNNING);
+        when(turns.cancelActive(TurnId.valueOf(TURN))).thenReturn(Optional.of(turn));
         run("notice:stuck:1", "stop", Optional.empty());
-        verify(turns).cancel(TurnId.valueOf(TURN));
+        verify(turns).cancelActive(TurnId.valueOf(TURN));
+        verify(turns, never()).cancel(any());
+    }
+
+    @Test
+    void aStuckTurnThatEndsBeforeTheStopIsRefusedAndNeverGoesOn()
+    {
+        offers("notice:stuck:1", option("stop", new StopTurn(TASK, TURN)), option("restart", new Restart(TASK, TURN, "Continue where you left off.")));
+        when(home.logged("notice:stuck:1")).thenReturn(Optional.of(new CompanionHomeReader.Logged("No output for 22 min", "owner/repo#41", ImmutableList.of("Restart", "Stop"))));
+        when(tasks.find(TaskId.valueOf(TASK))).thenReturn(Optional.of(created(TaskId.valueOf(TASK), Optional.of("workspace"), true, "Task", AgentLaneId.CODEX_CLI,
+                RepositoryIdentity.valueOf("owner/repo"), Path.of("/tmp/task-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW)));
+        for (String option : ImmutableList.of("stop", "restart")) {
+            AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+            when(turn.taskId()).thenReturn(TaskId.valueOf(TASK));
+            when(turn.id()).thenReturn(TurnId.valueOf(TURN));
+            when(turn.state()).thenReturn(TurnState.RUNNING);
+            when(turns.get(TurnId.valueOf(TURN))).thenReturn(turn);
+            when(turns.cancelActive(TurnId.valueOf(TURN))).thenReturn(Optional.empty());
+            // It runs as the tap is checked, and has ended by the time it is stopped.
+            Runnable ends = () -> {
+                authorized.incrementAndGet();
+                when(turn.state()).thenReturn(TurnState.COMPLETED);
+            };
+            assertThatThrownBy(() -> actions.run(new HomeAction("notice:stuck:1", option, Optional.empty(), ImmutableList.of()), "companion:key", ends, words))
+                    .isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage("That turn is no longer running");
+        }
+        assertThat(authorized).hasValue(2);
+        // Cancelling an ended turn would stop the turns that follow it, and a restart's words would start one more.
+        verify(turns, after(1500).never()).start(any());
+        verify(turns, never()).cancel(any());
+        verifyNoInteractions(log);
     }
 
     @Test
@@ -471,8 +503,10 @@ class TestCompanionHomeActions
         String words = "Continue where you left off; the last step had no output for 22 min.";
         offers("notice:stuck:1", option("restart", new Restart(TASK, TURN, words)));
 
+        when(turns.cancelActive(TurnId.valueOf(TURN))).thenReturn(Optional.of(turn));
         assertThat(run("notice:stuck:1", "restart", Optional.empty()).message()).isEqualTo("Done restart");
-        verify(turns).cancel(TurnId.valueOf(TURN));
+        verify(turns).cancelActive(TurnId.valueOf(TURN));
+        verify(turns, never()).cancel(any());
         ArgumentCaptor<StartAgentTurnCommand> follow = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
         verify(turns, timeout(5000)).start(follow.capture());
         assertThat(follow.getValue().message()).isEqualTo(words);
