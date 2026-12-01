@@ -32,7 +32,7 @@ release notes.
    [GitHub Releases](https://github.com/shifting-labs/shifting/releases) and drag it
    to Applications. It needs macOS 14+ and includes Java.
 2. Follow the setup guide to connect GitHub or GitLab and, if you like, an agent.
-3. For GitHub, choose **Home → Repos you watch → + Watch** and pick a repository.
+3. For GitHub, choose **Workspaces → New workspace** and pick a repository.
    For GitLab, follow [Set up a GitLab workspace](#set-up-a-gitlab-workspace).
 4. Open **Pull requests**, select a PR, and choose **Changes** in its top bar.
 
@@ -106,19 +106,20 @@ editor. **⌘** means Command, **⌥** Option, **⇧** Shift, and **⌃** Contro
 
 ## Home and workspaces
 
-Home puts what waits on you first. **Up front**, the window at the top, has
-three tabs: **Decide**, **Today**, and **Finished**. Under it are a row with
-**My work**, **Running** while tasks run, **Lately**, and **Growth**, and, with
-the Assistant on, its message box and your running tasks. **Needs attention**,
-**Repos you watch**, and **Circles** follow. A workspace holds a repository’s
+Home puts what waits on you first, one card at a time. The tabs above the card
+are **Decide**, **Today**, **My work**, **Week**, and **Finished**; the card
+keeps its size and place as you switch. With the Assistant on, its message box
+is under the card and your running tasks are under that. **Needs attention**
+follows. The button at the top right opens the [Assistant's
+panel](#assistant), which starts closed. A workspace holds a repository’s
 tasks, PRs, work items, commits, and memory.
 
 - **Decide** shows what waits on you, one card at a time: people first, then
   the agents' cards, then your own pull requests, then **FYI** lines that ask
-  nothing and send no alert. The bar says where the open card stands, such as
-  **1 of 3**, and **Next** along the bottom steps to the card after it. Each
-  card reads from the top: its title, **What it does**, **Why you**, and what is
-  **Suggested**; on a review request, **Review** or **Re-review** starts
+  nothing and send no alert. Beside the tabs is where the open card stands, such
+  as **1 of 3**, with arrows to the previous and next card. The next card shows
+  behind the open one; click it to go there. Each card reads from the top: its
+  title, **What it does**, **Why you**, and what is **Suggested**; on a review request, **Review** or **Re-review** starts
   Shifting's review. A pull request's card puts its repository's avatar beside
   its number and the files, lines and commits it changes under its title;
   **PR description** opens what its author wrote. Click a pull request's title
@@ -145,10 +146,10 @@ tasks, PRs, work items, commits, and memory.
   [Plan the day with Today](#plan-the-day-with-today). **Finished** lists what
   you handled today and decided in the last 24 hours.
 - **My work** sorts your issues, tickets, tasks, and PRs into **In progress**,
-  **In review**, **Needs you**, and **Ready to merge**. Its button shows the
-  lanes as dots with a count; click it to open the board in the Assistant's
-  panel. A task waiting for your approval or answer counts under the
-  Assistant's **Decision** and keeps its lane here with a mark that opens it.
+  **In review**, **Needs you**, and **Ready to merge**. The Assistant's panel
+  lists the same work beside Home. A task waiting for your approval or answer
+  counts under the Assistant's **Decision** and keeps its lane here with a mark
+  that opens it.
   Incoming comments and
   review feedback on your open, non-draft PRs move them to **Needs you** until
   you reply or push an update; opening a PR does not clear that feedback.
@@ -287,8 +288,8 @@ its own. What people ask of you and your own pull requests' next steps wait in
 
 ### Lately, Growth and recaps
 
-- **Lately**, from Home's row, opens on **This week**, or **Last week** on a
-  week's first look. Then it sums up your last 14 days: a short summary, your
+- Home's **Week** tab and **Lately** in the Assistant's panel open on **This
+  week**, or **Last week** on a week's first look. Then it sums up your last 14 days: a short summary, your
   areas with their share, trend and level, and what waits on you. While you
   are new it starts from your first action, with **First steps** under it.
 - Finished work counts as effort from 1 to 14: its size, review rounds, days
@@ -298,7 +299,7 @@ its own. What people ask of you and your own pull requests' next steps wait in
 - Letting a waiting agent go on, by allowing what it asked or answering its
   question, counts as **Unblocked**. Your first step in an area new to you
   counts as **Learned**. Each is effort 1.
-- **Growth**, from Home's row or Lately's header, shows each area's
+- **Growth**, in the Assistant's panel or from Lately's header, shows each area's
   effort week by week. An area is Contributor at 10, Regular at 40, and Go-to
   at 120 once three or more people asked you for reviews there in 90 days.
   Medals mark firsts and levels, and each names the pull request, issue or
@@ -373,9 +374,9 @@ allowance.
 
 On Home, the Assistant sits beside the page, and you write in Home's own
 message box. Each message opens its conversation in a window over Home; with
-**Async** on, it runs in the background instead. **My work**, **Running**,
-**Lately**, and **Growth** under the box pick the panel's view, the pin keeps
-it there, and ⌘J folds or unfolds the panel. The panel's **Assistant** tab
+**Async** on, it runs in the background instead. The button at Home's top right
+or ⌘J opens and closes the panel. **My work**, **Running**, **Lately**, and
+**Growth** at its top pick its view, and the pin keeps it there. The panel's **Assistant** tab
 lists what it did for you this week. Running tasks show as pills under the
 box; click one for its details. What waits on you is in **Decide**, in Home's
 [Up front](#workspaces) window, one card at a time, and each action there waits

@@ -493,7 +493,7 @@ async function latestSummary(): Promise<void> {
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host);
   try {
-    flushSync(() => root.render(<><HomePage onSelectRepo={noOp} onOpenWorkspace={noOp} /><Workspace /></>));
+    flushSync(() => root.render(<><HomePage onSelectRepo={noOp} /><Workspace /></>));
     await settle();
     assert(pending.length === 2, 'Both Homes start their local attention reads');
     assert(host.querySelector('.item-row') === null, 'Restart begins without a renderer PR snapshot');

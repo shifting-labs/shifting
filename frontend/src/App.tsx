@@ -94,7 +94,7 @@ function pageFromRoute(hash: string): AppPage {
 }
 
 /** Whether the user left Home's Assistant dock open; it opens by default. */
-const DOCK_OPEN_KEY = 'shifting.assistant.dock-open';
+const DOCK_OPEN_KEY = 'shifting.home.panel-open';
 const TASK_COMPOSER = 'textarea[aria-label="Describe a task"]';
 // A page's own composer, never one in a layer over the page or the Assistant's.
 const PAGE_COMPOSER = '.app-shell .agt-compose__input';
@@ -143,16 +143,16 @@ function AppContent() {
     catch { return false; }
   });
   const [assistantOpen, setAssistantOpen] = useState(false);
-  // On Home the Assistant is a dock, open until the user closes it, and remembered across launches.
+  // On Home the Assistant is a dock, closed until the user opens it, and remembered across launches.
   const [dockOpen, setDockOpenState] = useState(() => {
-    try { return localStorage.getItem(DOCK_OPEN_KEY) !== 'false'; }
-    catch { return true; }
+    try { return localStorage.getItem(DOCK_OPEN_KEY) === 'true'; }
+    catch { return false; }
   });
   const setDockOpen = useCallback((open: boolean) => {
     setDockOpenState(open);
     try { localStorage.setItem(DOCK_OPEN_KEY, String(open)); } catch { /* preference is optional */ }
   }, []);
-  // A door or card that asked for the dock this visit, which opens it as asking opens the floating box elsewhere.
+  // A button or card that asked for the dock this visit, which opens it as asking opens the floating box elsewhere.
   const [dockAsked, setDockAsked] = useState(false);
   // Asked for over an item opened on Home, the dock comes above the items, as the floating box does elsewhere, until they all close.
   const [dockRaised, setDockRaised] = useState(false);
@@ -166,7 +166,7 @@ function AppContent() {
   const [assistantHasHistory, setAssistantHasHistory] = useState(false);
   const assistantEnabled = setup?.assistantEnabled === true;
   const assistantAvailable = assistantEnabled && availability.development;
-  // Home's doors open views, not the chat, so asking for one shows the dock with the Assistant off too.
+  // Home opens views in the dock, not the chat, so asking for one shows it with the Assistant off too.
   const assistantAccessible = assistantAvailable || notices.length > 0 || dockAsked || assistantEnabled && (assistantHasHistory || assistantOpen);
   const browserTab = browser.tabs.find(tab => tab.id === browser.activeTabId) ?? null;
   const browserOpen = browserTab !== null;
@@ -321,7 +321,9 @@ function AppContent() {
   }, []);
 
   useEffect(() => window.bridge.onAssistantToggle?.(open => {
-    if (!assistantAccessible) return;
+    if (!assistantAccessible && !onHome) return;
+    // On Home the panel also holds My work, Lately and Growth, so it opens without an agent too.
+    if (onHome) setDockAsked(true);
     if (onHome && layers.length > 0 && !dockRaised) { setDockOpen(true); setDockRaised(true); }
     else if (onHome) setDockOpen(open === true || !dockShown);
     else setAssistantOpen(open === true || !assistantShown);
@@ -345,7 +347,7 @@ function AppContent() {
     showDecide(id);
   }), [backToApp, openPage]);
 
-  // Home's doors and composer, and a card's decision mark, open the Assistant where they point. On Home a view opens the dock, and a
+  // Home's panel button and composer, and a card's decision mark, open the Assistant where they point. On Home a view opens the dock, and a
   // conversation its own window over the page, whether the dock is open or not.
   useEffect(() => onOpenAssistant(request => {
     setAssistantDetails(new Set());
@@ -827,9 +829,8 @@ function AppContent() {
               assistantChat={assistantAvailable}
               notices={noticesRead ? notices : null}
               assistantDocked={dockShown}
-              onToggleAssistant={onHome && assistantAccessible ? () => setDockOpen(!dockShown) : undefined}
+              onToggleAssistant={onHome ? () => { setDockAsked(true); setDockOpen(!dockShown); } : undefined}
               onSelectRepo={openPr}
-              onOpenWorkspace={openWorkspace}
               onStartIssue={(workspaceId, issueNumber) => navigateTo(workspaceIssueTaskRoute(workspaceId, issueNumber), 'push')}
             />
           )}

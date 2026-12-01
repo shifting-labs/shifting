@@ -1,12 +1,8 @@
-/* Home's Up front window: Decide, Today and Finished over one body; its cards are the Assistant's own (assistant.css). */
+/* Home's card window: its tabs, then one card frame of a fixed size; its cards are the Assistant's own (assistant.css). */
 .upfront {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--card);
   color: var(--foreground);
   font-size: 14px;
   /* The user found this card's text thin: a half step heavier (500 reads as bold). */
@@ -21,24 +17,22 @@
 .upfront__bar {
   display: flex;
   min-width: 0;
-  min-height: 46px;
-  box-sizing: border-box;
+  min-height: 36px;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
-  padding: 8px 10px 0;
+  gap: 4px 8px;
 }
 
 .upfront__tabs { display: flex; min-width: 0; flex: 0 1 auto; flex-wrap: wrap; gap: 2px; }
 
 .upfront__tab {
   display: inline-flex;
-  height: 30px;
+  height: 32px;
   box-sizing: border-box;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  border: 1px solid transparent;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--muted-foreground);
@@ -48,12 +42,8 @@
   cursor: pointer;
 }
 
-.upfront__tab:hover { background: var(--fill); }
+.upfront__tab:hover { color: var(--foreground); }
 .upfront__tab.is-on { background: var(--accent); color: var(--foreground); }
-.upfront__tab-icon { flex: none; color: var(--muted-foreground); }
-.upfront__tab.is-on.is-decide .upfront__tab-icon { color: var(--warning-text); }
-.upfront__tab.is-on.is-today .upfront__tab-icon { color: var(--foreground); }
-.upfront__tab.is-on.is-finished .upfront__tab-icon { color: var(--success-text); }
 .upfront__tab.is-on .upfront__tab-count { color: inherit; }
 .upfront__tab:not(.is-on) .upfront__tab-count { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .upfront__tab-dot { width: 6px; height: 6px; border-radius: 4px; background: var(--warning); }
@@ -61,7 +51,7 @@
 .upfront__meta { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .upfront__spacer { flex: 1; }
 
-.upfront__why, .upfront__layout, .upfront__scheme {
+.upfront__why {
   display: inline-flex;
   height: 26px;
   align-items: center;
@@ -76,14 +66,51 @@
   cursor: pointer;
 }
 
-.upfront__why:hover, .upfront__layout:hover, .upfront__scheme:hover,
-.upfront__layout[aria-pressed="true"] { background: var(--fill); color: var(--foreground); }
-.upfront__layout, .upfront__scheme { width: 26px; justify-content: center; padding: 0; }
+.upfront__why:hover { background: var(--fill); color: var(--foreground); }
 
-.upfront__body { display: flex; min-width: 0; flex-direction: column; gap: 8px; padding: 12px; container: upfront / inline-size; }
-/* Decide is one sheet: the open card has no box of its own, and the next one closes the window along its bottom edge. */
-.upfront__body.is-decide { padding: 4px 18px 0; }
-.upfront__body.is-decide:not(:has(> .upfront-next)) { padding-bottom: 12px; }
+/*
+ * The next card shows behind the open one, and the edge of the one after it behind that. The room for them above the frame is always
+ * kept, and the frame keeps its size whatever it holds, so nothing moves as cards come and go.
+ */
+.upfront__stack { position: relative; min-width: 0; margin-top: 12px; padding-top: 36px; }
+
+.upfront__beyond, .upfront-next {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--card);
+}
+
+.upfront__beyond { top: 0; right: 32px; left: 32px; height: 40px; }
+
+.upfront__body {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  height: 416px;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+  container: upfront / inline-size;
+}
+
+.upfront__body > :is(.upfront-note, .upfront-quiet):only-child { margin: auto; }
+/* In Decide the open card fills the frame: what it says scrolls, and its actions keep their place at the bottom. */
+.upfront__body.is-decide { overflow: hidden; padding: 8px 10px; }
+.upfront__body.is-decide > * { flex: none; }
+/* The gap keeps what scrolls away from the actions. */
+.upfront__body.is-decide > .is-sheet { min-height: 0; flex: 1 1 0; gap: 8px; }
+.upfront__body.is-decide > .is-sheet > * { flex: none; }
+.upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main) { min-height: 0; flex: 1 1 0; overflow-x: hidden; overflow-y: auto; }
+.upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main) > * { flex: none; }
 /* Where the open card stands in the queue, at the bar's end. */
 .upfront__position { flex: none; padding: 0 4px; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
@@ -223,33 +250,29 @@
 /* Under a card Decide for me answered: Wrong, or that the user marked it so. */
 .upfront-detail__wrong { display: flex; align-items: center; gap: 8px; padding: 0 12px 12px 36px; color: var(--muted-foreground); font-size: 12px; }
 
-/* The next decision, one line along the window's bottom edge; a click steps to it. */
+/* The next decision, one line above the frame; a click steps to it. */
 .upfront-next {
+  top: 8px;
+  right: 16px;
+  left: 16px;
   display: flex;
-  min-width: 0;
-  min-height: 44px;
-  box-sizing: border-box;
-  align-items: center;
+  height: 48px;
+  align-items: flex-start;
   gap: 8px;
-  margin: 0 -18px;
-  padding: 0 32px;
-  border: 0;
-  border-top: 1px solid var(--border);
-  background: transparent;
+  padding: 6px 16px;
   color: var(--muted-foreground);
   font: inherit;
   font-size: 12px;
+  line-height: 16px;
   text-align: left;
   cursor: pointer;
 }
 
-.upfront-next:hover { background: var(--assistant-band); color: var(--foreground); }
-
-.upfront-next__icon { flex: none; color: var(--muted-foreground); }
-.upfront-next__label { flex: none; color: var(--muted-foreground); }
-.upfront-next .assistant-state { flex: none; padding: 0 6px; font-size: 12px; }
-.upfront-next__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.upfront-next__more { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.upfront-next:hover { color: var(--foreground); }
+.upfront-next__label { flex: none; }
+/* Its kind is plain words here; the card itself shows the label. */
+.upfront-next .assistant-state { height: auto; flex: none; padding: 0; border: 0; background: transparent; color: var(--foreground); font-size: 12px; line-height: 16px; }
+.upfront-next__title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* A new decision while Today is open: ten seconds, then Decide. */
 .upfront-back {
@@ -960,7 +983,6 @@
 
 /* A sheet's actions: the Ask box on a row of its own, then the answer first, Hold and Dismiss after it as plain words, and what to open last. */
 .assistant-card.is-sheet > .assistant-actions, .upfront-pick.is-sheet > .upfront-pick__foot { gap: 4px; row-gap: 12px; padding-bottom: 6px; }
-/* The next card's line closes the sheet, so what ends it sits close above that line. */
 .is-sheet > :is(.card-composer, .hold-status) { margin-bottom: 6px; }
 :is(.assistant-actions.is-sheet, .upfront-pick.is-sheet > .upfront-pick__foot) > .upfront-ask { height: 38px; flex: 1 0 100%; border-radius: var(--radius-lg); }
 .assistant-card.is-sheet > .assistant-actions :is(.assistant-button:not(.is-primary), .assistant-text-button),

@@ -469,7 +469,7 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       await mountPreview();
       window.bridge.listWorkspaces = async () => [];
       button('Assign workspace').click();
-      await until(() => document.querySelector('.jira-assignment')?.textContent?.includes('Watch a repository from Home') ?? false);
+      await until(() => document.querySelector('.jira-assignment')?.textContent?.includes('Watch a repository from Workspaces') ?? false);
       assert(assignButton().disabled && select('Workspace').value === '', 'No workspace cannot produce an assignment');
       button('Close workspace assignment').click(); await until(() => document.querySelector('.jira-assignment') === null);
       issue = { ...issue, workspace: { id: 'workspace', name: 'Repository' }, task: { id: 'task', workspaceId: 'workspace' } };

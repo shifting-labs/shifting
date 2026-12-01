@@ -29,12 +29,11 @@ import PickedText from '../agents/PickedText';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { IconButton, SourceIcon } from '../cards/Card';
 import { MyWorkBoard } from '../home/MyWork';
-import { reviewsWaiting } from '../home/AssistantDoors';
 import { showDecide } from '../home/UpFront';
 import { DayRecap, WeekRecap } from '../home/Recaps';
 import TodayList, { PickCard, keptIn, openTarget } from '../home/TodayList';
 import { reloadHandled, type AttentionSource } from '../home/attention';
-import { areaFolder, clockTime } from '../home/today';
+import { areaFolder, clockTime, reviewsWaiting } from '../home/today';
 import type { TodayAgenda } from '../home/useTodayAgenda';
 import { useMyWork, useShownWork } from '../home/useMyWork';
 import type { WorkItem, WorkLane } from '../home/work';
@@ -56,7 +55,7 @@ import {
   newShortcut, takesSuggestion, type AssistantRequest, localDay, type AssistantView, type Pill, type WaitingCard,
 } from './model';
 import AssistantPills, { useWaiting } from './Pills';
-import { DockPills, DockRunningCard, MyWorkList } from './DockViews';
+import { DockPills, DockRunningCard, MyWorkList, PanelPin } from './DockViews';
 import { defaultPanelTab, PANEL_TABS, pickPanelTab, publishPanelDefault, usePanelTabs, type PanelTab } from './panelTabs';
 import { approvePull, closePull, mergePull, type PullAction } from './pullActions';
 import { useAssistant } from './useAssistant';
@@ -99,7 +98,7 @@ function setHash(hash: string) {
  * opens on a new one, and the history or the line to continue goes back to an earlier one. It floats, and nothing paints over a native
  * view, so the app leaves a web page before it opens and the editor hides under any dialog.
  */
-/** Whether a view is one of the panel's tabs, which the dock and Home's row share. */
+/** Whether a view is one of the dock's tabs. */
 const isPanelTab = (view: AssistantView): view is PanelTab => (PANEL_TABS as readonly string[]).includes(view);
 
 export default function AssistantPanel({ open, covered = false, docked = false, raised = false, beneath = false, chatEnabled = true, notices, request, onRequestDone, onScreen,
@@ -131,7 +130,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
 }) {
   const [conversation, setConversation] = useState<string>(() => crypto.randomUUID());
   const [history, setHistory] = useState(false);
-  // The dock shows the panel's tab, which Home's row shares; the floating box opens on its conversation.
+  // The dock shows the panel's tab; the floating box opens on its conversation.
   const { shown: tab } = usePanelTabs();
   const home: AssistantView = docked ? tab : 'conversation';
   const [view, setView] = useState<AssistantView>(home);
@@ -220,7 +219,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     setHistory(request.history === true);
     if (!docked) setView(request.view ?? 'conversation');
     else {
-      // The dock shows only its tabs: a tab asked for is the user's pick, as on Home's row, and decisions wait in Up front's Decide. A
+      // The dock shows only its tabs: a tab asked for is the user's pick, and decisions wait in Up front's Decide. A
       // message, a conversation or the history opens the conversation window, unless sent with Async.
       if (request.view !== undefined && isPanelTab(request.view)) {
         pickPanelTab(request.view);
@@ -866,6 +865,7 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
       <div className="assistant-head__row">
         {docked ? <DockPills open={isPanelTab(view) ? view : null} work={work.length} needsYou={needsWork > 0} />
           : <AssistantPills waiting={waiting} needsYou={needsWork > 0} open={view === 'conversation' || view === 'growth' || view === 'lately' ? null : view} onPick={onPick} />}
+        {docked && <PanelPin />}
         {onDockClose !== undefined && (
           <IconButton label="Close the Assistant (⌘J)" title="Close (⌘J)" onClick={onDockClose}><PanelRightClose size={15} aria-hidden="true" /></IconButton>
         )}

@@ -124,7 +124,7 @@ export function publishPanelDefault(tab: PanelTab): void {
   if (now.fallback !== tab) update({ ...now, fallback: tab });
 }
 
-/** The panel's tabs as Home's row and the dock share them, with how many tasks run and the tab shown. */
+/** The panel's tabs, with how many tasks run and the tab shown. */
 export function usePanelTabs(): Snapshot & { shown: PanelTab } {
   const state = useSyncExternalStore(subscribe, current, current);
   return { ...state, shown: shownPanelTab(state.tabs, state.running, state.fallback) };

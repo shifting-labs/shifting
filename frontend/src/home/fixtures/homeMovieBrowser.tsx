@@ -158,7 +158,7 @@ function render() {
           <AppSidebar page="home" onNavigate={() => {}} canGoBack={false} canGoForward={false} onBack={() => {}} onForward={() => {}} workspace={null}
             workspaceTab="tasks" onWorkspaceTab={() => {}} browserRailVisible={false} onToggleBrowserRail={() => {}} />
           <main className="app-content">
-            <HomePage assistantChat notices={notices} onSelectRepo={() => {}} onOpenWorkspace={() => {}} />
+            <HomePage assistantChat notices={notices} onSelectRepo={() => {}} />
           </main>
         </div>
       </div>

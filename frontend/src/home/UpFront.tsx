@@ -12,18 +12,21 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
-  AlarmClock, ArrowDownUp, ArrowRight, ArrowUpRight, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, CircleMinus, Clock, CornerDownRight, Eye, GitMerge, History, Hourglass, Moon, Scale,
+  AlarmClock, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleHelp, CircleMinus, Clock, CornerDownRight, Eye, GitMerge, Hourglass, Scale,
   Send, Sun, Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
 import type { RunningTask } from '../agents/runningTaskModel';
 import { ApprovalCard, Brief, HoldStatus, NoticeCard, SheetTitle, StatePill, plainLine } from '../assistant/Cards';
+import { LatelyBlock } from '../assistant/Lately';
 import { ResultCard, type CardHost } from '../assistant/ResultCards';
 import { decisionOrder, waitingCards, type WaitingCard } from '../assistant/model';
 import { mergePull } from '../assistant/pullActions';
+import { useLately } from '../assistant/useLately';
+import { IconButton } from '../cards/Card';
 import { RuleSource, type RuleHistory } from '../cards/RuleSource';
 import { AssistantRows } from '../assistant/AssistantRows';
 import { useDigests } from '../assistant/useDigests';
@@ -33,13 +36,14 @@ import type {
 } from '../types';
 import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
-import type { WorkItem } from './work';
+import type { WorkItem, WorkLane } from './work';
 import { ASSISTANT, AskPill, CardComposer, CardThread, pickQuestions, useAsk, useCardThread } from './askInCard';
 import { cardAgents } from './cardAgents';
 import { BACK_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding } from './hold';
+import { MyWorkBoard } from './MyWork';
 import { PickNote, REASONS, pickHistory } from './PickParts';
 import PicksSheet from './PicksSheet';
-import { DayRecap } from './Recaps';
+import { DayRecap, WeekRecap } from './Recaps';
 import { PullDescription, PullSizeLine, RefChips, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
 import { dayText, pickKey, waitedText } from './today';
 import { PickKey, openTarget, pullTask, usePickStep, workState } from './TodayList';
@@ -47,7 +51,7 @@ import { ChoiceMenu } from './AttentionList';
 import type { TodayAgenda } from './useTodayAgenda';
 import '../css/upfront.css';
 
-export type UpFrontTab = 'decide' | 'today' | 'finished';
+export type UpFrontTab = 'decide' | 'today' | 'work' | 'week' | 'finished';
 
 const DECIDE_EVENT = 'shifting:upfront-decide';
 
@@ -58,20 +62,6 @@ let asked: string | null = null;
 export const showDecide = (card?: string): void => {
   asked = card ?? null;
   window.dispatchEvent(new Event(DECIDE_EVENT));
-};
-
-// The window's own light or dark style survives restarts; until the user picks one it follows the app's.
-const SCHEME_KEY = 'shifting.upfront.scheme';
-const DARK_QUERY = '(prefers-color-scheme: dark)';
-const watchAppScheme = (change: () => void) => {
-  const media = matchMedia(DARK_QUERY);
-  media.addEventListener('change', change);
-  return () => media.removeEventListener('change', change);
-};
-const appDark = () => matchMedia(DARK_QUERY).matches;
-const savedScheme = (): 'light' | 'dark' | null => {
-  const value = window.localStorage.getItem(SCHEME_KEY);
-  return value === 'light' || value === 'dark' ? value : null;
 };
 
 // A drafted reply shows in full until the user folds one; the fold then holds for every card and across restarts.
@@ -142,6 +132,15 @@ export function steppedQueue(queue: QueueCard[], passed: readonly string[]): Que
 export function passedAfter(queue: QueueCard[], passed: readonly string[], key: string): string[] {
   const next = [...passed.filter(each => each !== key), key];
   return queue.every(card => next.includes(card.key)) ? [] : next;
+}
+
+/** The card a step back shows and the cards then still passed: the last one passed, or with none passed the queue's last card. */
+export function passedBefore(queue: QueueCard[], passed: readonly string[]): { head: string; passed: string[] } | null {
+  const behind = passed.filter(key => queue.some(card => card.key === key));
+  const last = behind.at(-1);
+  if (last !== undefined) return { head: last, passed: behind.slice(0, -1) };
+  const end = queue.at(-1);
+  return end === undefined || queue.length < 2 ? null : { head: end.key, passed: queue.slice(0, -1).map(card => card.key) };
 }
 
 /** The window's own state between renders: the tab the user picked, the new-decision countdown, and how many decisions they saw. */
@@ -290,21 +289,20 @@ const HOST: CardHost = {
 };
 
 /**
- * Home's Up front window: Decide, Today and Finished, plus the date. Decide shows what waits on the user one item at a time, people first,
- * then the agents' cards, then the user's own pull requests; Today one pick with the next two as lines; Finished what the user handled today
- * and decided in the last day. Every action waits five seconds with Undo before it runs, then stays a moment in the past tense.
+ * Home's card window: its tabs over one card frame of a fixed size, so nothing that arrives moves the card shown or the composer under it.
+ * Decide shows what waits on the user one item at a time, people first, then the agents' cards, then the user's own pull requests, with the
+ * next one behind it; Today one pick with the next two as lines; My work and Week what they say; Finished what the user handled today and
+ * decided in the last day. Every action waits five seconds with Undo before it runs, then stays a moment in the past tense.
  */
-export default function UpFront({ notices, today, recap, rate, work, onOpenPanel, composerFirst = false, onToggleLayout }: {
+export default function UpFront({ notices, today, recap, rate, work, onGrowth }: {
   /** Null until the app's first read, so the decisions already waiting are not taken for new ones. */
   notices: AppNotice[] | null;
   today: TodayAgenda;
   recap: RecapDto | null;
   rate: (worth: boolean | null) => void;
   work: WorkItem[];
-  /** Opens the Assistant panel on a view, such as Lately for the week. */
-  onOpenPanel: (view: 'lately') => void;
-  composerFirst?: boolean;
-  onToggleLayout?: () => void;
+  /** Opens Growth in the panel, from Week. */
+  onGrowth: () => void;
 }) {
   const { cards, tasks, ready } = useDecisionCards(notices);
   const { holds, hold: holdAction, undo, toggle, heldOf, ran } = useHolds();
@@ -318,14 +316,7 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
   const asking = ask.id?.startsWith('pick:') === true;
   const [state, setState] = useState<WindowState>(INITIAL_WINDOW);
   const [sheet, setSheet] = useState(false);
-  const [scheme, setScheme] = useState(savedScheme);
-  const followsDark = useSyncExternalStore(watchAppScheme, appDark);
-  const dark = scheme === null ? followsDark : scheme === 'dark';
-  const flipScheme = () => {
-    const next = dark ? 'light' : 'dark';
-    window.localStorage.setItem(SCHEME_KEY, next);
-    setScheme(next);
-  };
+  const [lane, setLane] = useState<WorkLane | null>(null);
   const finished = [...useFinished(holds), ...submittedReviewRows(cards, Date.now())].sort((left, right) => right.at - left.at);
   const assistantDone = useAssistantFinished();
   const waiting = today.agenda?.waiting ?? NO_WAITING;
@@ -350,6 +341,12 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
     // Past the last card the queue's own first card leads again.
     onScreen.current = next.length === 0 ? natural[0]?.key ?? null : second.key;
     setPassed(next);
+  };
+  const stepBack = () => {
+    const back = passedBefore(queue, passed);
+    if (back === null) return;
+    onScreen.current = back.head;
+    setPassed(back.passed);
   };
   // Where the card on screen stands among the decisions; an FYI card says how many are left to read instead.
   const before = ordered === natural ? 0 : passed.filter(key => natural.some(card => card.key === key && !isFyi(card) && heldOf(card.key) === null)).length;
@@ -447,26 +444,30 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
     return () => window.removeEventListener(DECIDE_EVENT, decide);
   }, []);
 
-  const tabs: { id: UpFrontTab; label: string; icon: LucideIcon; count: string | null; tip: string }[] = [
-    { id: 'decide', label: 'Decide', icon: Scale, count: count > 0 ? String(count) : null, tip: 'What waits on you: people first, then agents, then your own pull requests' },
-    { id: 'today', label: 'Today', icon: Sun, count: picks.length > 0 ? `${done}/${picks.length}` : null, tip: 'Today’s picks: finite, they keep their place' },
-    { id: 'finished', label: 'Finished', icon: History, count: finishedCount > 0 ? String(finishedCount) : null, tip: 'Decisions you made in the last 24 hours, newest first' },
+  const tabs: { id: UpFrontTab; label: string; count: string | null; tip: string }[] = [
+    { id: 'decide', label: 'Decide', count: count > 0 ? String(count) : null, tip: 'What waits on you: people first, then agents, then your own pull requests' },
+    { id: 'today', label: 'Today', count: picks.length > 0 ? `${done}/${picks.length}` : null, tip: 'Today’s picks: finite, they keep their place' },
+    { id: 'work', label: 'My work', count: null, tip: 'Everything you are working on, by where its pull requests stand' },
+    { id: 'week', label: 'Week', count: null, tip: 'This week, then your areas over 14 days' },
+    { id: 'finished', label: 'Finished', count: finishedCount > 0 ? String(finishedCount) : null, tip: 'Decisions you made in the last 24 hours, newest first' },
   ];
+  const [, second] = queue;
+  const next = tab === 'decide' && second !== undefined && (isAgendaCard(second) || 'notice' in second) ? second : undefined;
 
   return (
-    <section className="upfront" aria-label="Up front" style={scheme === null ? undefined : { colorScheme: scheme }}>
+    <section className="upfront" aria-label="Up front">
       <div className="upfront__bar">
         <div className="upfront__tabs" role="tablist" aria-label="Up front">
           {tabs.map(each => (
             <button key={each.id} type="button" role="tab" aria-selected={tab === each.id} className={`upfront__tab is-${each.id}${tab === each.id ? ' is-on' : ''}`}
               title={each.tip} onClick={() => pick(each.id)}>
-              <each.icon size={14} className="upfront__tab-icon" aria-hidden="true" />{each.label}
+              {each.label}
               {each.count !== null && <span className="upfront__tab-count">{each.count}</span>}
               {each.id === 'decide' && tab === 'today' && count > state.seen && <span className="upfront__tab-dot" title="New since you looked" />}
             </button>
           ))}
         </div>
-        {tab !== 'decide' && <span className="upfront__meta">{tab === 'finished' ? 'last 24 hours' : date}</span>}
+        {(tab === 'today' || tab === 'finished') && <span className="upfront__meta">{tab === 'finished' ? 'last 24 hours' : date}</span>}
         <span className="upfront__spacer" />
         {tab === 'decide' && position !== null && (
           <span className="upfront__position" title={`${count > 0 && fyi > 0 ? `${fyi} to read · ` : ''}one at a time · people first`}>{position}</span>
@@ -477,20 +478,24 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
             <CircleHelp size={13} aria-hidden="true" />Why these
           </button>
         )}
-        {onToggleLayout !== undefined && (
-          <button type="button" className="upfront__layout" aria-label="Show composer and Tasks first" aria-pressed={composerFirst}
-            title={composerFirst ? 'Move decision cards back to the top' : 'Show composer and Tasks first'} onClick={onToggleLayout}>
-            <ArrowDownUp size={14} aria-hidden="true" />
-          </button>
-        )}
-        <button type="button" className="upfront__scheme" aria-label="Dark style" aria-pressed={dark}
-          title={dark ? 'Show this window in the light style' : 'Show this window in the dark style'} onClick={flipScheme}>
-          {dark ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />}
-        </button>
+        {next !== undefined && <>
+          <IconButton label="Previous card" title="Previous card" onClick={stepBack}><ChevronLeft size={16} aria-hidden="true" /></IconButton>
+          <IconButton label="Next card" title="Next card" onClick={stepNext}><ChevronRight size={16} aria-hidden="true" /></IconButton>
+        </>}
       </div>
-      <div className={`upfront__body${tab === 'decide' ? ' is-decide' : ''}`} ref={head}>
+      {/* The room above the frame is kept when nothing waits behind, so the frame never moves. */}
+      <div className="upfront__stack">
+      {next !== undefined && queue.length > 2 && <div className="upfront__beyond" aria-hidden="true" />}
+      {next !== undefined && (
+        <button type="button" className="upfront-next" title={`Go to the next one: ${cardVerdict(next)}`} onClick={stepNext}>
+          <span className="upfront-next__label">Next</span>
+          <PeekPill card={next} />
+          <span className="upfront-next__title">{cardVerdict(next)}</span>
+        </button>
+      )}
+      <div className={`upfront__body is-${tab}`} ref={head}>
         {tab === 'decide' && <Decide queue={queue} rows={decisionRows} now={now} settling={state.settling} heldOf={heldOf} onHold={holdCard} onHoldItem={holdItem}
-          onUndo={undo} onToggle={toggle} onNext={stepNext} today={today} />}
+          onUndo={undo} onToggle={toggle} today={today} />}
         {tab === 'today' && <>
           {fyi > 0 && state.back === null && (
             <button type="button" className="upfront-link is-small" title="Results and news that ask nothing of you" onClick={() => pick('decide')}>
@@ -502,9 +507,13 @@ export default function UpFront({ notices, today, recap, rate, work, onOpenPanel
               onStay={() => pick('today')} onGo={() => setState(current => ({ ...current, back: null, tab: null }))} />
           )}
           <Today today={today} picks={picks} tasks={tasks} holds={pickHolds} now={now} hold={hold} undo={undo} heldOf={heldOf} ran={ran} recap={recap} rate={rate} work={work}
-            quiet={count === 0} onWeek={() => onOpenPanel('lately')} />
+            quiet={count === 0} onWeek={() => pick('week')} />
         </>}
+        {tab === 'work' && <MyWorkBoard items={work} lane={lane} onLane={setLane} onOpen={openTarget} onDecision={() => pick('decide')}
+          onAllWork={() => { window.location.hash = '#/work'; }} />}
+        {tab === 'week' && <Week today={today} recap={recap} onGrowth={onGrowth} />}
         {tab === 'finished' && <Finished picks={handledPicks} decisions={finished} assistant={assistantDone} now={now} />}
+      </div>
       </div>
       {sheet && <PicksSheet onClose={() => setSheet(false)} onChanged={today.reload} />}
     </section>
@@ -528,8 +537,19 @@ const cardBy = (notice: AppNotice): string => [notice.title, notice.repository].
 const holdingOf = (held: Held | null, now: number, label: string, onUndo: () => void): Holding | undefined =>
   held === null ? undefined : { label, left: undoSeconds(held, now), onUndo };
 
-/** Decide: recent actions, the open decision (held in place during Undo), then the one after it. */
-function Decide({ queue, rows, now, settling, heldOf, onHold, onHoldItem, onUndo, onToggle, onNext, today }: {
+/** The week so far, or last week on its first look, then the user's areas over 14 days. */
+function Week({ today, recap, onGrowth }: { today: TodayAgenda; recap: RecapDto | null; onGrowth: () => void }) {
+  const lately = useLately();
+  const week = recap?.week ?? recap?.thisWeek ?? null;
+  if (week === null && lately === null) return <div className="upfront-note" role="status">Nothing to show for this week yet.</div>;
+  return <>
+    {week !== null && <WeekRecap week={week} soFar={recap?.week == null} items={today.agenda?.items ?? []} onOpen={openTarget} stories={recap?.stories ?? {}} />}
+    {lately !== null && <LatelyBlock lately={lately} threads={[]} onGrowth={onGrowth} />}
+  </>;
+}
+
+/** Decide: recent actions, then the open decision, held in place during Undo. */
+function Decide({ queue, rows, now, settling, heldOf, onHold, onHoldItem, onUndo, onToggle, today }: {
   queue: QueueCard[];
   rows: Held[];
   now: number;
@@ -539,11 +559,9 @@ function Decide({ queue, rows, now, settling, heldOf, onHold, onHoldItem, onUndo
   onHoldItem: ReturnType<typeof useHolds>['hold'];
   onUndo: (key: string) => void;
   onToggle: (key: string) => void;
-  /** Steps to the card after the open one, which then waits behind the rest. */
-  onNext: () => void;
   today: TodayAgenda;
 }) {
-  const [first, second] = queue;
+  const [first] = queue;
   const held = first === undefined ? null : heldOf(first.key);
   if (first === undefined && rows.length === 0) {
     return <div className="upfront-note" role="status"><Check size={14} aria-hidden="true" />{settling ? 'All decided. Today is next.' : 'Nothing to decide right now.'}</div>;
@@ -556,17 +574,6 @@ function Decide({ queue, rows, now, settling, heldOf, onHold, onHoldItem, onUndo
     )}
     {first !== undefined && !isAgendaCard(first) && 'notice' in first && (
       <DecisionCard key={first.key} card={first} today={today} onHold={onHold} holding={holdingOf(held, now, held?.pending ?? '', () => onUndo(first.key))} />
-    )}
-    {second !== undefined && (isAgendaCard(second) || 'notice' in second) && (
-      <button type="button" className="upfront-next" title={`Go to the next one: ${cardVerdict(second)}`} onClick={onNext}>
-        <CornerDownRight size={14} className="upfront-next__icon" aria-hidden="true" />
-        <span className="upfront-next__label">Next</span>
-        <PeekPill card={second} />
-        <span className="upfront-next__title">{cardVerdict(second)}</span>
-        <span className="upfront__spacer" />
-        {queue.length > 2 && <span className="upfront-next__more">{queue.length - 2} more</span>}
-        <ArrowRight size={14} className="upfront-next__icon" aria-hidden="true" />
-      </button>
     )}
   </>;
 }

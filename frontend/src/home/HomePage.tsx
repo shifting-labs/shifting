@@ -12,24 +12,22 @@
  * limitations under the License.
  */
 import { jiraIssueLocation } from '../jira/contracts';
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import AddRepoModal from '../AddRepoModal';
+import { Button } from '@shifting/ui/slate';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import AttentionList from './AttentionList';
 import HomeComposer from '../assistant/HomeComposer';
 import TaskPills from '../assistant/TaskPills';
 import { openAssistant } from '../assistant/model';
 import { useMedalMoment } from '../assistant/Growth';
 import { useGrowth } from '../assistant/useGrowth';
-import { useLately } from '../assistant/useLately';
 import { useRecap } from '../assistant/useRecap';
 import {
   pullReferenceRoute,
   pullRoute,
   saveHandled,
-  visibleAttention,
   type AttentionItem,
 } from './attention';
-import AssistantDoors from './AssistantDoors';
 import UpFront from './UpFront';
 import { AskContext, askAfter, type Ask, type AskEvent } from './askInCard';
 import type { AppNotice } from '../notices/contracts';
@@ -39,17 +37,11 @@ import { isOwnWork } from './work';
 import { todayKeys } from './today';
 import { useTodayAgenda } from './useTodayAgenda';
 import { useHandled } from './useHandled';
-import WatchedReposGrid from './WatchedReposGrid';
-import CirclesGrid from './CirclesGrid';
-import { useTeams } from '../teams/useTeams';
 import { zoomReference } from '../githubReference';
 import { workspaceAgentTaskRoute } from '../workspaces/model';
 
-const COMPOSER_FIRST_KEY = 'shifting.home.composerFirst';
-
 type Props = {
   onSelectRepo: (owner: string, repo: string, prNumber?: number) => void;
-  onOpenWorkspace: (workspaceId: string) => void;
   onStartIssue?: (workspaceId: string, issueNumber: number) => void;
   /** Shows All my work in place of Home: the same reads, so moving between the two re-reads nothing. */
   allWork?: boolean;
@@ -57,7 +49,7 @@ type Props = {
   assistantChat?: boolean;
   /** Whether the Assistant's dock shows beside Home. */
   assistantDocked?: boolean;
-  /** Folds or unfolds the Assistant's dock; absent while it cannot show. */
+  /** Opens or closes the Assistant's dock. */
   onToggleAssistant?: () => void;
   /** What waits on the user, for the Up front window's Decide; null until the first read. */
   notices?: AppNotice[] | null;
@@ -65,7 +57,6 @@ type Props = {
 
 function HomePage({
   onSelectRepo,
-  onOpenWorkspace,
   onStartIssue,
   allWork = false,
   assistantChat = false,
@@ -73,28 +64,15 @@ function HomePage({
   onToggleAssistant,
   notices = null,
 }: Props) {
-  const { profile, workspaces, loading, workspaceError, addWorkspace, candidates, work, jiraError, attentionError, issueAttentionError } = useMyWork({ ended: allWork });
+  const { profile, workspaceError, candidates, work, jiraError, attentionError, issueAttentionError } = useMyWork({ ended: allWork });
   useEffect(() => publishShownWork(allWork ? null : work), [allWork, work]);
   useEffect(() => () => publishShownWork(null), []);
-  const teams = useTeams();
-  const [showModal, setShowModal] = useState(false);
-  const [savedComposerFirst, setComposerFirst] = useState(() => {
-    try { return window.localStorage.getItem(COMPOSER_FIRST_KEY) === 'true'; }
-    catch { return false; }
-  });
-  const composerFirst = assistantChat && savedComposerFirst;
-  const toggleComposerFirst = () => {
-    const next = !composerFirst;
-    setComposerFirst(next);
-    try { window.localStorage.setItem(COMPOSER_FIRST_KEY, String(next)); }
-    catch { /* The toggle still works for this visit. */ }
-  };
   // The card Home's composer moved into, if any.
   const [askId, setAskId] = useState<string | null>(null);
   const moveAsk = useCallback((event: AskEvent) => setAskId(current => askAfter(current, event)), []);
   const leaveAsk = useCallback(() => moveAsk({ type: 'leave' }), [moveAsk]);
-  const ask = useMemo<Ask>(() => ({ id: askId, move: moveAsk, enter: id => moveAsk({ type: 'enter', id }), leave: leaveAsk, composerFirst,
-    viewer: profile === null ? null : { login: profile.login, avatarUrl: profile.avatarUrl } }), [askId, moveAsk, leaveAsk, composerFirst, profile]);
+  const ask = useMemo<Ask>(() => ({ id: askId, move: moveAsk, enter: id => moveAsk({ type: 'enter', id }), leave: leaveAsk,
+    viewer: profile === null ? null : { login: profile.login, avatarUrl: profile.avatarUrl } }), [askId, moveAsk, leaveAsk, profile]);
   // Esc brings the composer back to Home, unless a layer over Home answers it first.
   useEffect(() => {
     if (askId === null) return;
@@ -109,7 +87,6 @@ function HomePage({
   }, [askId]);
   const handled = useHandled();
   const today = useTodayAgenda();
-  const lately = useLately();
   const { recap, rate } = useRecap(today.agenda);
   const { growth, see } = useGrowth();
   const moment = useMedalMoment(growth, see, medal => openAssistant({ view: 'growth', medal }));
@@ -137,24 +114,24 @@ function HomePage({
     );
   }
 
-  const decisions = <UpFront key="decisions" notices={notices} today={today} recap={recap} rate={rate} work={work}
-    onOpenPanel={view => openAssistant({ view })} composerFirst={composerFirst} onToggleLayout={assistantChat ? toggleComposerFirst : undefined} />;
-  const composer = (
-    <Fragment key="composer">
-      {assistantChat && <HomeComposer away={askId === null ? undefined : leaveAsk} />}
-      <AssistantDoors lately={lately} agenda={today.agenda} work={work} panelOpen={assistantDocked} onTogglePanel={onToggleAssistant} />
-      {assistantChat && <TaskPills />}
-    </Fragment>
-  );
-
+  const panelTip = assistantDocked ? 'Close the panel' : 'Open the panel';
   return (
     <div className="home-page">
-      <main className="home-main">
+      <main className="home-main is-window">
+      <div className="home-top">
+        {onToggleAssistant !== undefined && (
+          <Button variant="ghost" size="icon" type="button" aria-label={panelTip} aria-expanded={assistantDocked} title={`${panelTip} (⌘J)`} onClick={onToggleAssistant}>
+            {assistantDocked ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
+          </Button>
+        )}
+      </div>
       {jiraError && <div className="ws-error" role="alert">{jiraError}</div>}
       <AskContext.Provider value={ask}>
       <div className="mw-home">
         {moment.node}
-        {composerFirst ? [composer, decisions] : [decisions, composer]}
+        <UpFront notices={notices} today={today} recap={recap} rate={rate} work={work} onGrowth={() => openAssistant({ view: 'growth' })} />
+        {assistantChat && <HomeComposer away={askId === null ? undefined : leaveAsk} />}
+        {assistantChat && <TaskPills />}
       </div>
       </AskContext.Provider>
 
@@ -188,27 +165,7 @@ function HomePage({
       />
 
       {workspaceError && <div className="ws-error" role="alert">{workspaceError}</div>}
-      <WatchedReposGrid
-        workspaces={workspaces}
-        loading={loading}
-        onOpenWorkspace={onOpenWorkspace}
-        onWatch={() => setShowModal(true)}
-      />
-      <CirclesGrid
-        key={teams.directories?.[0]?.accountId ?? ''}
-        directories={teams.directories}
-        attention={visibleAttention(candidates, handled, Date.now())}
-      />
-
       </main>
-
-      {showModal && (
-        <AddRepoModal
-          onAdded={addWorkspace}
-          onOpenWorkspace={onOpenWorkspace}
-          onClose={() => setShowModal(false)}
-        />
-      )}
     </div>
   );
 }

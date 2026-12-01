@@ -23,11 +23,11 @@
 
 .mw-spacer { flex: 1; }
 
-/* Home stacks Up front, the Assistant's composer and tabs, and the running tasks. */
+/* Home stacks the card window, the Assistant's composer and the running tasks. */
 .mw-home {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
 }
 
 /* The board: a header row, then four lanes side by side, or stacked in a narrow window. */

@@ -30,7 +30,7 @@ import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AppNotice } from '../../notices/contracts';
 import type {
   AgendaDto, AgendaTargetDto, AgentHistoryPageDto, EventReadDto, AgentPendingApprovalDto, AssistantFinishedDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto,
-  AssistantSummaryDto, AssistantViewDto, Bridge, GrowthDto, LatelyDto, PullRequestDto, RecapDayDto, RecapWeekDto, WaitingDto,
+  AssistantSummaryDto, AssistantViewDto, Bridge, GrowthDto, LatelyDto, PullRequestDto, RecapDayDto, RecapDto, RecapWeekDto, WaitingDto,
 } from '../../types';
 import { HomeGrowth, useMedalMoment } from '../Growth';
 import { useGrowth } from '../useGrowth';
@@ -38,10 +38,9 @@ import { forgetCached } from '../../dataCache';
 import { settingsRoute } from '../../settings/routes';
 import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../../workspaces/model';
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
-import AssistantDoors from '../../home/AssistantDoors';
 import HomePage from '../../home/HomePage';
 import { publishShownWork } from '../../home/useMyWork';
-import { WORK_LANES, type WorkItem } from '../../home/work';
+import type { WorkItem } from '../../home/work';
 import HomeComposer from '../HomeComposer';
 import TaskPills from '../TaskPills';
 import { CONVERSATIONS_EVENT, dayLabel, localDay, type AssistantRequest } from '../model';
@@ -861,7 +860,7 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
   home.host.className = 'home-main';
   const today: TodayAgenda = { agenda: { ...AGENDA, items: [], waiting: [] }, error: null, mark: () => {}, gotIt: () => {}, start: async () => {}, hold: async () => {}, reload: () => {} };
   const renderHome = () => flushSync(() => home.root.render(<div className="mw-home">
-    <UpFront notices={[notice]} today={today} recap={null} rate={() => {}} work={[]} onOpenPanel={() => {}} />
+    <UpFront notices={[notice]} today={today} recap={null} rate={() => {}} work={[]} onGrowth={() => {}} />
   </div>));
   try {
     await settle();
@@ -1966,9 +1965,9 @@ const QUEUE_CHANGES: WaitingDto = { group: 'work', checks: 'passing', fixable: t
  * @param notices additional agent cards in the queue
  */
 function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up', reads = {}, question = true, loading = false, done = [], notices = [], items = AGENDA.items,
-  running = [] }: {
+  running = [], work = [], recap = null, lately = null }: {
   asking?: boolean; waiting?: WaitingDto[]; id?: string; reads?: Record<string, EventReadDto>; question?: boolean; loading?: boolean; done?: AssistantFinishedDto[];
-  notices?: AppNotice[]; items?: AgendaDto['items']; running?: RunningTask[] } = {}): {
+  notices?: AppNotice[]; items?: AgendaDto['items']; running?: RunningTask[]; work?: WorkItem[]; recap?: RecapDto | null; lately?: LatelyDto | null } = {}): {
   host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; held: unknown[][]; wrongs: unknown[];
   redraw: () => void; queue: (next: WaitingDto[]) => void; dispose: () => void } {
   const asked = { ...notice(id, 'QUESTION', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
@@ -1981,7 +1980,7 @@ function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up',
   window.bridge = { ...base, readNoticeDigests: digests({ [asked.id]: digestOf(asked.id, { options: ['Keep it for one more release', 'Remove it'] }) }),
     sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; }, listRunningTasks: async () => running,
     homeDecisions: async () => [], recordHomeDecision: async () => {},
-    fixAgendaItem: async () => AGENDA, gotItPick: async () => AGENDA, commentPr: async () => ({}), assistantFinished: async () => done,
+    ...lately === null ? {} : { getLately: async () => lately }, fixAgendaItem: async () => AGENDA, gotItPick: async () => AGENDA, commentPr: async () => ({}), assistantFinished: async () => done,
     markAssistantDecisionWrong: async (target: unknown) => { wrongs.push(target); } } as unknown as Bridge;
   let today: TodayAgenda = { agenda: loading ? null : { ...AGENDA, items, waiting, reads }, error: null, mark: (...args) => { marks.push(args); }, gotIt: () => {}, start: async () => {},
     hold: async (...args) => {
@@ -1999,7 +1998,7 @@ function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up',
   let ask: Ask = { id: asking ? asked.id : null, move: () => {}, enter: moveTo, leave: () => moveTo(null), viewer: null };
   // Each draw passes a new list, as Home's own redraws do.
   const draw = () => flushSync(() => fixture.root.render(<AskContext.Provider value={ask}><div className="mw-home">
-    <UpFront notices={question ? [asked, ...notices] : [...notices]} today={today} recap={null} rate={() => {}} work={[]} onOpenPanel={() => {}} />
+    <UpFront notices={question ? [asked, ...notices] : [...notices]} today={today} recap={recap} rate={() => {}} work={work} onGrowth={() => {}} />
   </div></AskContext.Provider>));
   draw();
   return { host: fixture.host, asked, words, marks, held, wrongs, redraw: draw, dispose: () => { fixture.dispose(); window.bridge = base; },
@@ -2432,36 +2431,115 @@ async function sendsStraightToACardsAgent(): Promise<void> {
   finally { view.dispose(); }
 }
 
-/** Up front's day/night button turns only that window to the other style, and the next launch opens it the same way. */
-async function keepsUpFrontsChosenStyle(): Promise<void> {
-  localStorage.removeItem('shifting.upfront.scheme');
-  const style = () => {
-    const view = upFrontFixture();
-    const section = element<HTMLElement>('.upfront', view.host, 'Up front shows');
-    return { view, section, toggle: element<HTMLButtonElement>('.upfront__scheme', section, 'Up front has a day/night button') };
+/** Whether something between `node` and `root` already cuts off what runs past it. */
+function hasClippedParent(node: HTMLElement, root: HTMLElement): boolean {
+  for (let parent = node.parentElement; parent !== null && parent !== root; parent = parent.parentElement) {
+    if (getComputedStyle(parent).overflowX !== 'visible') return true;
+  }
+  return false;
+}
+
+/** Work, a week and areas with names as long as real ones. */
+function realLengthViews(): { work: WorkItem[]; recap: RecapDto; lately: LatelyDto } {
+  const repo = 'example-organization/distributed-query-engine';
+  const title = 'Push down aggregations over nested columns when every partition has statistics for the projected fields';
+  const target = { kind: 'PULL' as const, repo, number: 31377, workspaceId: 'ws1', id: null, connectionId: null, cloudId: null };
+  const item = (lane: WorkItem['lane'], at: number): WorkItem => ({ key: `work-${lane}-${at}`, source: 'pr', label: `${repo}#${31377 + at}`, title,
+    updatedAt: '2026-10-16T07:00:00Z', target, task: null, prs: [], lane, decision: null, keys: [`work-${at}`], ended: null, repos: [repo], agents: ['Development'],
+    next: 'Answer the review comments about partitions without statistics, then push the update',
+    running: at === 0 ? { laneId: 'lane', agent: 'Development', text: 'Running the planner tests for nested projections', since: '2026-10-16T07:00:00Z' } : null });
+  const area = (folder: string, share: number): LatelyDto['areas'][number] => ({ key: `${repo}:${folder}`, folder, name: null, share, trend: 'rising',
+    opened: 3, reviewed: 12, merged: 2, level: 'regular', before: 48, added: 12, next: 120 });
+  return {
+    work: (['progress', 'review', 'needs', 'ready'] as const).flatMap(lane => [0, 1, 2, 3].map(at => item(lane, at))),
+    recap: { day: null, week: null, thisWeek: WEEK_RECAP, stories: {} },
+    lately: { summary: 'Reviewed planner rules and statistics for nested columns, and merged two changes to how partitions are read.', cold: false, since: null,
+      areas: [area('core/planner/src/main/java/com/example/planner/iterative/rule', 42), area('plugin/object-storage-connector', 31), area('lib/parquet-reader', 12)] },
   };
-  const first = style();
+}
+
+/**
+ * The frame keeps its place and size whatever it holds: several cards, one or none, and every tab. A card's actions end at the frame's
+ * bottom, and the buttons beside the tabs step through the cards both ways.
+ */
+async function keepsTheCardFrameInPlace(): Promise<void> {
+  const view = upFrontFixture({ question: false, waiting: [QUEUE_REVIEW, QUEUE_MERGE, QUEUE_CHANGES], ...realLengthViews() });
+  const frame = () => element<HTMLElement>('.upfront__body', view.host, 'The window has its frame');
+  const box = () => { const { top, left, width, height } = frame().getBoundingClientRect(); return JSON.stringify([top, left, width, height].map(Math.round)); };
+  const shown = () => view.host.querySelector('.upfront-pick')?.getAttribute('aria-label') ?? null;
+  const foot = () => Math.round(frame().getBoundingClientRect().bottom - element<HTMLElement>('.upfront-pick__foot', view.host, 'The card has its actions').getBoundingClientRect().bottom);
+  /** What runs past the frame's inner edge and is not cut off by something smaller first. */
+  const pastFrame = () => {
+    const edge = frame().getBoundingClientRect().left + frame().clientLeft + frame().clientWidth;
+    return [...frame().querySelectorAll<HTMLElement>('*')].filter(node => node.getClientRects().length > 0 && node.getBoundingClientRect().right > edge + 1
+      && !hasClippedParent(node, frame())).slice(0, 4).map(node => `${node.tagName}.${node.className} +${Math.round(node.getBoundingClientRect().right - edge)}`).join(' | ');
+  };
+  const step = async (label: string) => { element<HTMLButtonElement>(`.upfront__bar [aria-label="${label}"]`, view.host, `The window offers ${label}`).click(); await settle(); };
   try {
     await settle();
-    assert(first.toggle.getAttribute('aria-pressed') === 'false' && getComputedStyle(first.section).backgroundColor === 'oklch(1 0 0)',
-      `It follows the app’s light style until one is picked: ${getComputedStyle(first.section).backgroundColor}`);
-    first.toggle.click();
     await settle();
-    assert(first.toggle.getAttribute('aria-pressed') === 'true' && getComputedStyle(first.section).backgroundColor === 'oklch(0.21 0.006 285.885)'
-      && getComputedStyle(first.view.host).colorScheme !== 'dark', `Only the window turns dark: ${getComputedStyle(first.section).backgroundColor}`);
+    const first = box();
+    const firstFoot = foot();
+    assert(Math.round(frame().getBoundingClientRect().height) === 416, `The frame is 416px tall: ${first}`);
+    assert(frame().scrollWidth <= frame().clientWidth, `Nothing in the frame scrolls sideways: ${frame().scrollWidth}/${frame().clientWidth}`);
+    const next = element<HTMLElement>('.upfront-next', view.host, 'The next card shows behind the open one');
+    assert(next.getBoundingClientRect().top < frame().getBoundingClientRect().top && next.getBoundingClientRect().bottom > frame().getBoundingClientRect().top,
+      'The next card shows above the frame and runs behind it');
+    assert(document.elementFromPoint(next.getBoundingClientRect().left + 60, frame().getBoundingClientRect().top + 6)?.closest('.upfront__body') !== null,
+      'The open card covers the next one');
+    assert(view.host.querySelector('.upfront__beyond') !== null, 'The edge of the third card shows behind that');
+
+    const order = [shown()];
+    for (let at = 0; at < 2; at += 1) {
+      await step('Next card');
+      order.push(shown());
+      assert(box() === first && foot() === firstFoot, `The frame and the actions stay where they are on ${shown()}: ${box()} ${foot()}, were ${first} ${firstFoot}`);
+    }
+    assert(new Set(order).size === 3, `Next goes through every card: ${order.join(', ')}`);
+    await step('Previous card');
+    assert(shown() === order[1], `Previous goes back one card: ${shown()}, expected ${order[1]}`);
+    await step('Previous card');
+    await step('Previous card');
+    assert(shown() === order[2], `Before the first card comes the last: ${shown()}, expected ${order[2]}`);
+
+    for (const tab of ['today', 'work', 'week', 'finished', 'decide']) {
+      element<HTMLButtonElement>(`.upfront__tab.is-${tab}`, view.host, `The window has the ${tab} tab`).click();
+      await settle();
+      assert(box() === first, `The frame keeps its place on ${tab}: ${box()}, was ${first}`);
+      assert(frame().scrollWidth <= frame().clientWidth, `Nothing scrolls sideways on ${tab}: ${frame().scrollWidth}/${frame().clientWidth}`);
+      if (tab === 'work' || tab === 'week') {
+        assert(frame().scrollHeight > frame().clientHeight && frame().textContent?.includes(tab === 'work' ? 'Push down aggregations' : 'planner') === true,
+          `${tab} shows its real-length rows and scrolls inside the frame: ${frame().scrollHeight}/${frame().clientHeight}`);
+        assert(pastFrame() === '', `Nothing on ${tab} runs past the frame: ${pastFrame()}`);
+      }
+    }
+    // Beside the open panel the window is narrow: the tabs wrap, and still nothing runs past the frame.
+    const width = view.host.style.maxWidth;
+    view.host.style.maxWidth = '440px';
+    for (const tab of ['today', 'work', 'week', 'finished', 'decide']) {
+      element<HTMLButtonElement>(`.upfront__tab.is-${tab}`, view.host, `The narrow window has the ${tab} tab`).click();
+      await settle();
+      const window = element<HTMLElement>('.upfront', view.host, 'The narrow window shows');
+      assert(window.scrollWidth <= window.clientWidth && frame().scrollWidth <= frame().clientWidth && Math.round(frame().getBoundingClientRect().height) === 416,
+        `Nothing scrolls sideways on ${tab} in a narrow window: ${window.scrollWidth}/${window.clientWidth} ${frame().scrollWidth}/${frame().clientWidth} ${pastFrame()}`);
+    }
+    const actions = element<HTMLElement>('.upfront-pick__foot', view.host, 'The narrow card has its actions').getBoundingClientRect();
+    const main = element<HTMLElement>('.upfront-pick__main', view.host, 'The narrow card has its text').getBoundingClientRect();
+    assert(actions.bottom <= frame().getBoundingClientRect().bottom && main.height >= 120,
+      `The wrapped actions stay in the frame and leave room to read: ${Math.round(actions.bottom)}/${Math.round(frame().getBoundingClientRect().bottom)} ${Math.round(main.height)}`);
+    view.host.style.maxWidth = width;
+    await settle();
+    assert(box() === first, `Wide again, the frame is back where it was: ${box()}, was ${first}`);
+
+    view.queue([QUEUE_REVIEW]);
+    await settle();
+    assert(box() === first && foot() === firstFoot && view.host.querySelector('.upfront-next') === null && view.host.querySelector('[aria-label="Next card"]') === null,
+      `With one card nothing shows behind it and nothing moves: ${box()} ${foot()}`);
+    view.queue([]);
+    await settle();
+    assert(box() === first, `With nothing to decide the frame stays: ${box()}, was ${first}`);
   }
-  finally { first.view.dispose(); }
-  const again = style();
-  try {
-    await settle();
-    assert(again.toggle.getAttribute('aria-pressed') === 'true' && getComputedStyle(again.section).backgroundColor === 'oklch(0.21 0.006 285.885)',
-      'The dark style is kept for the next launch');
-    again.toggle.click();
-    await settle();
-    assert(getComputedStyle(again.section).backgroundColor === 'oklch(1 0 0)' && localStorage.getItem('shifting.upfront.scheme') === 'light',
-      'A second click turns it back to light and keeps that');
-  }
-  finally { again.view.dispose(); localStorage.removeItem('shifting.upfront.scheme'); }
+  finally { view.dispose(); forgetCached('seed:lately'); }
 }
 
 /** On Home an action waits out its hold in its own card: the footer gives way to what Shifting is about to do, and Undo brings it back. */
@@ -2855,7 +2933,7 @@ async function docksOnHome(): Promise<void> {
     pill(view.host, 'lately')?.click();
     await settle();
     assert(selected(view.host) === 'Lately' && window.localStorage.getItem('shifting.assistant.panel') === '{"pick":"lately","pinned":false}',
-      `A pill is the user's pick, which Home's row shares: ${selected(view.host)} ${window.localStorage.getItem('shifting.assistant.panel')}`);
+      `A pill is the user's pick: ${selected(view.host)} ${window.localStorage.getItem('shifting.assistant.panel')}`);
     // Dragging the edge left widens the dock in steps of 10 px, no wider than 760 px, and the width stays once the drag ends.
     const edge = element<HTMLElement>('.assistant-dock-edge', panel, 'The dock’s edge can be dragged');
     edge.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 600, buttons: 1 }));
@@ -2967,9 +3045,7 @@ async function sendsAsyncFromHome(): Promise<void> {
   } as unknown as Bridge;
   try {
     window.localStorage.removeItem('shifting.assistant.async');
-    window.localStorage.removeItem('shifting.home.composerFirst');
-    const home = <HomePage assistantChat notices={[question]} onSelectRepo={() => {}} onOpenWorkspace={() => {}} />;
-    flushSync(() => fixture.root.render(home));
+    flushSync(() => fixture.root.render(<HomePage assistantChat notices={[question]} onSelectRepo={() => {}} />));
     await settle();
     element<HTMLButtonElement>('.assistant-async', fixture.host, 'Home’s composer has the Async switch').click();
     await settle();
@@ -2999,30 +3075,9 @@ async function sendsAsyncFromHome(): Promise<void> {
     const pillBox = pill.getBoundingClientRect();
     const composer = element('.assistant-home__box', fixture.host, 'Home has a composer box');
     const composerBox = composer.getBoundingClientRect();
-    const toolbar = element('.assistant-doors', fixture.host, 'Home has the Assistant toolbar');
-    const toolbarBox = toolbar.getBoundingClientRect();
-    assert(composerBox.bottom <= toolbarBox.top && toolbarBox.bottom <= pillBox.top, 'The Assistant toolbar sits between the composer and Tasks');
     assert(Math.round(pillBox.height) === 36 && pill.scrollWidth <= pill.clientWidth, `A pill is one 36px line that fits its column: ${pillBox.height} ${pill.scrollWidth}/${pill.clientWidth}`);
     const decisions = element('.upfront', fixture.host, 'Home has the decision area');
-    const layout = element<HTMLButtonElement>('button[aria-label="Show composer and Tasks first"]', decisions);
-    assert(layout.getAttribute('aria-pressed') === 'false' && decisions.getBoundingClientRect().bottom <= composerBox.top,
-      'Decisions appear above the composer by default');
-    const draft = 'Keep this draft while changing the layout';
-    changeInput(input, draft);
-    layout.click();
-    await settle();
-    const movedComposer = composer.getBoundingClientRect();
-    const movedToolbar = toolbar.getBoundingClientRect();
-    const movedPill = pill.getBoundingClientRect();
-    assert(layout.getAttribute('aria-pressed') === 'true' && movedComposer.bottom <= movedToolbar.top && movedToolbar.bottom <= movedPill.top
-      && movedPill.bottom <= decisions.getBoundingClientRect().top,
-      'The composer, toolbar and Tasks move above Decisions');
-    assert(input.isConnected && input.value === draft, 'The composer keeps its draft after moving');
-    layout.click();
-    await settle();
-    assert(layout.getAttribute('aria-pressed') === 'false' && decisions.getBoundingClientRect().bottom <= composer.getBoundingClientRect().top,
-      'The same button restores Decisions to the top');
-    assert(input.isConnected && input.value === draft, 'The composer keeps its draft after restoring the layout');
+    assert(decisions.getBoundingClientRect().bottom <= composerBox.top && composerBox.bottom <= pillBox.top, 'The cards come first, then the composer, then the running tasks');
     pill.click();
     assert(requests.at(-1)?.view === 'running' && requests.at(-1)?.card === 't41', `A pill opens its task in Running: ${JSON.stringify(requests.at(-1))}`);
     element<HTMLButtonElement>('button[aria-label="Conversations"]', fixture.host, 'The history is one click away').click();
@@ -3047,19 +3102,11 @@ async function sendsAsyncFromHome(): Promise<void> {
     const away = element('.ask-away__text', fixture.host);
     assert(away.textContent?.endsWith('above'), 'The return bar points up to the decision at the top');
     changeInput(cardInput, 'What are the options?');
-    flushSync(() => layout.click());
-    assert(away.textContent?.endsWith('below') && decisions.querySelector('.card-composer__leave .lucide-corner-right-up') !== null,
-      'The return bar points down and Leave points up after moving the decision');
-    assert(cardInput.isConnected && cardInput.value === 'What are the options?', 'The question keeps its open composer and draft');
-    flushSync(() => fixture.root.render(null));
-    flushSync(() => fixture.root.render(home));
-    assert(element('button[aria-label="Show composer and Tasks first"]', fixture.host).getAttribute('aria-pressed') === 'true',
-      'Home remembers the preferred layout on the next visit');
+    assert(cardInput.value === 'What are the options?', 'The question keeps what is typed in the card');
   }
   finally {
     window.removeEventListener('shifting:assistant-open', listen);
     window.localStorage.removeItem('shifting.assistant.async');
-    window.localStorage.removeItem('shifting.home.composerFirst');
     fixture.dispose();
     window.bridge = base;
   }
@@ -3131,7 +3178,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant],
     ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
     ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
-    ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard], ['keeps Up front’s chosen style', keepsUpFrontsChosenStyle], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer],
+    ['holds an Up front action in its card', holdsAnUpFrontActionInItsCard], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['centers the send arrow in a card’s composer', centersTheSendArrowInACardsComposer],
     ['sends straight to a card’s agent', sendsStraightToACardsAgent],
     ['counts down sent rows independently', countsDownSentRowsIndependently], ['puts people first in Decide', putsPeopleFirstInDecide], ['opens Decide at an alert’s card', opensDecideAtAnAlertsCard], ['holds agent cards in Decide', holdsAgentCardsInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
@@ -3244,7 +3291,7 @@ const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
 };
 
 export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week' | 'growth' | 'medal' | 'upfront'
-  | 'upfront-today' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'upfront-review'): Promise<void> {
+  | 'upfront-today' | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'upfront-review'): Promise<void> {
   preview?.dispose();
   if (name === 'upfront-review') {
     // Decide with a review at its head: the pull request it read, what is suggested, and its comments, the first open.
@@ -3285,6 +3332,17 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
       element<HTMLButtonElement>('.upfront-pick .rule-source', view.host, 'The card names its rule').click();
       await new Promise(resolve => setTimeout(resolve, 300));
     }
+    return;
+  }
+  if (name === 'upfront-work' || name === 'upfront-week') {
+    // My work and Week with names as long as real ones.
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--background)';
+    const view = upFrontFixture({ waiting: [QUEUE_MERGE, QUEUE_REVIEW], ...realLengthViews() });
+    preview = view;
+    await new Promise(resolve => setTimeout(resolve, 300));
+    element<HTMLButtonElement>(`.upfront__tab.is-${name === 'upfront-work' ? 'work' : 'week'}`, view.host, 'The window has the tab').click();
+    await new Promise(resolve => setTimeout(resolve, 400));
     return;
   }
   if (name === 'upfront-aside') {
@@ -3352,13 +3410,6 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   else if (name === 'home') {
     mounted.dispose();
     const { root, dispose } = createFixtureRoot();
-    const lanes = WORK_LANES.map(lane => lane.id);
-    const items = prs.map((_, index) => ({ key: String(index), lane: lanes[[1, 2, 2, 3, 0][index]] })) as WorkItem[];
-    const lately: LatelyDto = { summary: 'Reviewing storage plugins; two reviews wait on you.', cold: false, since: null, areas: [
-      { key: 'owner/repo:plugin/storage', folder: 'plugin/storage', name: null, share: 42, trend: 'rising', opened: 3, reviewed: 6, merged: 2, level: 'regular',
-        before: 48, added: 12, next: 120 },
-      { key: 'owner/repo:plugin/catalog', folder: 'plugin/catalog', name: null, share: 21, trend: 'steady', opened: 1, reviewed: 3, merged: 1, level: 'contributor',
-        before: 18, added: 5, next: 40 }] };
     // The work under the composer: the task at work as a pill; the requests behind it, answered or failed, fill the history.
     const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
     const said = (id: string, kind: AssistantItemDto['kind'], text: string, ms: number, more: Partial<AssistantItemDto> = {}): AssistantItemDto =>
@@ -3381,7 +3432,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
       listRunningTasks: async () => [RUNNING, { ...RUNNING, id: 'task-1', kind: 'TASK', status: 'WAITING', pullRequestNumber: null }],
     } as unknown as Bridge;
     flushSync(() => root.render(<main className="home-main" style={{ padding: 28, maxWidth: 760 }}><div className="mw-home">
-      <HomeComposer /><AssistantDoors lately={lately} agenda={AGENDA} work={items} /><TaskPills /></div></main>));
+      <HomeComposer /><TaskPills /></div></main>));
     preview = { dispose };
     await new Promise(resolve => setTimeout(resolve, 600));
   }

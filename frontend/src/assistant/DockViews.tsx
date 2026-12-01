@@ -14,18 +14,18 @@
 import { Button } from '@shifting/ui/slate';
 import { useState } from 'react';
 import { ArrowUp, Bot, Check, Circle, CircleCheck, CircleDot, GitBranch, GitPullRequest, GitPullRequestDraft, LoaderCircle, MessageCircleQuestion, MessageSquare,
-  NotebookPen, type LucideIcon } from 'lucide-react';
+  NotebookPen, Pin, type LucideIcon } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { workingTaskType, type RunningTask } from '../agents/runningTaskModel';
 import type { PlanStep } from '../agents/transcript';
-import { SourceIcon } from '../cards/Card';
+import { IconButton, SourceIcon } from '../cards/Card';
 import { RefChips, openRef, repoKey, type RefItem } from '../home/RefChips';
 import { WORK_LANES, WORK_SOURCES, workPrStatus, type WorkItem, type WorkLane } from '../home/work';
 import type { AgendaTargetDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
 import { useNow } from '../useNow';
 import { sendToTask, StatePill, StopButton, TaskSubjectIcon, useLive } from './Cards';
-import { PANEL_TABS, pickPanelTab, usePanelTabs, type PanelTab } from './panelTabs';
+import { PANEL_TABS, pickPanelTab, togglePanelPin, usePanelTabs, type PanelTab } from './panelTabs';
 import '../css/upfront.css';
 
 const LABELS: Record<PanelTab, string> = { mywork: 'My work', running: 'Running', lately: 'Lately', growth: 'Growth' };
@@ -35,7 +35,7 @@ const TITLES: Record<PanelTab, string> = {
 };
 
 /**
- * The dock's pills, the tabs Home's row shares: My work, Running while tasks run or while it is open, Lately and Growth. An empty pill is
+ * The dock's pills, its tabs: My work, Running while tasks run or while it is open, Lately and Growth. An empty pill is
  * dim and opens nothing; My work shows a dot while Needs you holds work.
  */
 export function DockPills({ open, work, needsYou }: { open: PanelTab | null; work: number; needsYou: boolean }) {
@@ -60,6 +60,18 @@ export function DockPills({ open, work, needsYou }: { open: PanelTab | null; wor
         );
       })}
     </div>
+  );
+}
+
+/** Fixes the panel on the tab it shows, so a task that starts or finishes never switches it. */
+export function PanelPin() {
+  const { pinned } = usePanelTabs().tabs;
+  return (
+    <IconButton label={pinned ? 'Unfix the panel tab' : 'Fix the panel tab'} tone={pinned ? 'selected' : undefined} pressed={pinned} onClick={togglePanelPin}
+      title={pinned ? 'Fixed: the panel stays on the tab you pick, even when tasks start or finish. Click to switch back to Auto.'
+        : 'Auto: the panel switches to Running while tasks run, then back to your tab, or to My work or Lately. Click to fix the panel on this tab.'}>
+      <Pin size={14} aria-hidden="true" />
+    </IconButton>
   );
 }
 

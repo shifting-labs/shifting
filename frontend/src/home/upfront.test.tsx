@@ -23,7 +23,7 @@ import { finishedHistory, minutesText } from '../assistant/AssistantRows';
 import { ruleRunHistory } from '../assistant/ResultCards';
 import { pickHistory } from './PickParts';
 import { areaFolder } from './today';
-import { INITIAL_WINDOW, decideGroup, decideQueue, holdChoices, isFyi, nextWindow, passedAfter, pinnedHead, queueHistory, shownTab, steppedQueue, todayHead, upFrontQueue,
+import { INITIAL_WINDOW, decideGroup, decideQueue, holdChoices, isFyi, nextWindow, passedAfter, passedBefore, pinnedHead, queueHistory, shownTab, steppedQueue, todayHead, upFrontQueue,
   type WindowState } from './UpFront';
 
 const notice = (id: string, fields: Partial<AppNotice> = {}): AppNotice => ({
@@ -109,6 +109,16 @@ describe('The whole queue', () => {
     expect(passedAfter(queue, [], 'first')).toEqual(['first']);
     expect(passedAfter(queue, ['first', 'gone'], 'second')).toEqual(['first', 'gone', 'second']);
     expect(passedAfter(queue, ['first', 'second'], 'third')).toEqual([]);
+  });
+
+  it('steps back to the last card passed, and from the first card to the last', () => {
+    const queue = upFrontQueue([decision('first', 1), decision('second', 2), decision('third', 3)], [], () => false);
+    expect(passedBefore(queue, ['first', 'second'])).toEqual({ head: 'second', passed: ['first'] });
+    // A passed card that left the queue cannot come back.
+    expect(passedBefore(queue, ['first', 'gone'])).toEqual({ head: 'first', passed: [] });
+    expect(passedBefore(queue, [])).toEqual({ head: 'third', passed: ['first', 'second'] });
+    expect(passedBefore(queue.slice(0, 1), [])).toBeNull();
+    expect(passedBefore([], [])).toBeNull();
   });
 });
 

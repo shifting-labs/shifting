@@ -215,13 +215,22 @@ async function assistantOverTicket(): Promise<void> {
   });
 }
 
+/** Home's button for the panel, which starts closed. */
+const panelButton = () => document.querySelector<HTMLButtonElement>('.home-top button');
+const dock = () => document.querySelector('.assistant-panel.is-docked');
+
+async function openPanel(): Promise<void> {
+  await until(() => panelButton() !== null, 'Home has its panel button');
+  assert(dock() === null && panelButton()?.getAttribute('aria-expanded') === 'false', 'The panel starts closed');
+  panelButton()?.click();
+  await until(() => dock() !== null && panelButton()?.getAttribute('aria-expanded') === 'true', 'The button opens the panel');
+}
+
 async function myWorkOverHome(): Promise<void> {
   await withApp('#/home', async () => {
-    const pill = () => [...document.querySelectorAll<HTMLButtonElement>('.assistant-doors .assistant-door')].find(item => item.textContent?.startsWith('My work') === true) ?? null;
-    await until(() => pill() !== null, 'Home’s My work door counts the Jira ticket in progress');
-    pill()?.click();
+    await openPanel();
     const card = () => [...document.querySelectorAll<HTMLElement>('.assistant-float .dock-work__row')].find(item => item.textContent?.includes(ticket.title)) ?? null;
-    await until(() => card() !== null, 'The door opens My work in the Assistant, where the ticket is a row');
+    await until(() => card() !== null, 'The panel opens on My work, where the ticket is a row');
     const assistant = element<HTMLElement>('.assistant-float');
     const list = element('.dock-work', assistant);
     // On Home the Assistant docks beside the page and Home's own composer takes the words.
@@ -265,27 +274,21 @@ async function myWorkOverHome(): Promise<void> {
   });
 }
 
-async function doorOpensTheDockWithoutAnAgent(): Promise<void> {
+async function panelOpensWithoutAnAgent(): Promise<void> {
   const none = async () => ({ ...PREVIEW_CATALOG, providers: [] });
   await withApp('#/home', async () => {
-    const door = () => document.querySelector<HTMLButtonElement>('.assistant-doors [data-door="mywork"]');
-    await until(() => door() !== null, 'Home shows its My work door');
-    assert(document.querySelector('.assistant-panel.is-docked') === null && document.querySelector('.assistant-home') === null,
-      'Without an agent Home has no composer and no dock until asked');
-    door()?.click();
-    await until(() => document.querySelector('.assistant-panel.is-docked :is(.dock-work, .dock-empty)') !== null, 'The door opens My work in the dock anyway');
+    await openPanel();
+    assert(document.querySelector('.assistant-home') === null, 'Without an agent Home has no composer');
   }, { getModelSettings: none, refreshModelSettings: none });
 }
 
-async function doorOpensTheDockWithTheAssistantOff(): Promise<void> {
+async function panelOpensWithTheAssistantOff(): Promise<void> {
   await withApp('#/home', async () => {
-    const door = () => document.querySelector<HTMLButtonElement>('.assistant-doors [data-door="mywork"]');
-    await until(() => door() !== null, 'Home shows its My work door');
-    assert(document.querySelector('.assistant-panel.is-docked') === null && document.querySelector('.assistant-home') === null,
-      'With the Assistant off Home has no composer and no dock until asked');
-    door()?.click();
-    await until(() => document.querySelector('.assistant-panel.is-docked :is(.dock-work, .dock-empty)') !== null, 'The door opens My work in the dock anyway');
-    assert(document.querySelector('.assistant-doors__panel') !== null, 'The open dock can be folded again');
+    await openPanel();
+    assert(dock()?.querySelector('[data-pill="growth"]') !== null && dock()?.querySelector('[aria-label="Fix the panel tab"]') !== null,
+      'The open panel has its views and the pin that fixes one');
+    panelButton()?.click();
+    await until(() => dock() === null, 'The same button closes the panel');
     assert(document.querySelector('.assistant-home') === null, 'The Assistant stays off: Home still has no composer');
   }, { getSetupPreferences: async () => ({ step: 'COMPLETE', assistantEnabled: false }) });
 }
@@ -298,9 +301,7 @@ async function myWorkPullReturnsToTheBoard(): Promise<void> {
   const detail = (number: number) => prDetail({ ...pulls.find(pull => pull.number === number), number, author: 'alex', labels: [],
     body: `Related issue: https://github.com/owner/repository/issues/${issue.number}`, ciStatus: 'PASSING', approvalCount: 1 });
   await withApp('#/home', async () => {
-    const ready = () => [...document.querySelectorAll<HTMLButtonElement>('.assistant-doors .assistant-door')].find(item => item.textContent?.startsWith('My work') === true);
-    await until(() => ready() !== undefined, 'Home counts the ready pull requests in My work');
-    ready()?.click();
+    await openPanel();
     const card = () => [...document.querySelectorAll<HTMLElement>('.assistant-float .dock-work__row')].find(item => item.textContent?.includes(pulls[3].title));
     await until(() => document.querySelector('.assistant-float .dock-work') !== null, 'My work opens');
     const assistant = element<HTMLElement>('.assistant-float');
@@ -363,7 +364,7 @@ async function myWorkPullReturnsToTheBoard(): Promise<void> {
 
 async function localWorkAndTasksOverEpic(): Promise<void> {
   await withApp('#/home', async () => {
-    await until(() => document.querySelector('.assistant-doors .assistant-door') !== null, 'Home is ready');
+    await until(() => panelButton() !== null, 'Home is ready');
     const workspace: WorkspaceDto = { id: 'workspace', name: 'Repository', hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' },
       monitoredOwner: 'owner', monitoredRepo: 'repository', selectedOwner: 'owner', selectedRepo: 'repository',
       topology: 'DIRECT', localRepositoryPath: '/managed/repository', defaultBranch: 'master', upstreamDefaultBranch: null, upstreamOwner: null, upstreamRepo: null,
@@ -429,8 +430,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['the Assistant opens above a Jira ticket', assistantOverTicket],
     ['My work opens and starts tickets on top of Home', myWorkOverHome],
     ['My work pull requests return to the retained rows', myWorkPullReturnsToTheBoard],
-    ['a Home door opens the dock without an agent', doorOpensTheDockWithoutAnAgent],
-    ['a Home door opens the dock with the Assistant off', doorOpensTheDockWithTheAssistantOff],
+    ['a Home door opens the dock without an agent', panelOpensWithoutAnAgent],
+    ['a Home door opens the dock with the Assistant off', panelOpensWithTheAssistantOff],
     ['Local Epic cards and task links retain the underlying layers', localWorkAndTasksOverEpic],
   ]);
   return results;
