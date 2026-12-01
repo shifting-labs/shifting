@@ -462,6 +462,7 @@ const bridge: Bridge = {
   listAssistantConversations: invoke('assistant:conversations'),
   getAssistantConversation: invoke('assistant:conversation'),
   sendAssistantMessage: invoke('assistant:send'),
+  cardTalk: invoke('assistant:card-talk'),
   stopAssistant: invoke('assistant:stop'),
   retryAssistant: invoke('assistant:retry'),
   recordAssistantAnswer: invoke('assistant:answered'),
@@ -503,6 +504,7 @@ const bridge: Bridge = {
   resolveTaskDiscussion: invoke('agent:discussions:resolve'),
   retryTaskDiscussion: invoke('agent:discussions:retry'),
   askTaskDiscussionComment: invoke('agent:discussions:ask-comment'),
+  commentTalk: invoke('agent:discussions:comment-talk'),
   draftTaskDiscussionReply: invoke('agent:discussions:draft-reply'),
   listLocalReviewComments: invoke('agent:local-review:list'),
   createLocalReviewComment: invoke('agent:local-review:create'),
@@ -598,6 +600,7 @@ const bridge: Bridge = {
     };
   },
   askAgentReview: invoke('review:ask'),
+  askFindingDeveloper: invoke('review:ask-developer'),
   messageAgentReview: invoke('review:message'),
   resumeAgentReviewQueue: invoke('review:queue:resume'),
   removeAgentReviewQueued: invoke('review:queue:remove'),

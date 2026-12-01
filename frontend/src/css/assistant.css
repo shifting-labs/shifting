@@ -2335,7 +2335,8 @@
 
 .assistant-home :is(.agt-compose__input, .agt-compose__highlights) { padding: 14px 16px 2px; line-height: 20px; }
 .assistant-home .agt-compose__input { min-height: 56px; cursor: text; }
-.assistant-home .agt-compose__row { flex-wrap: wrap; gap: 4px; }
+/* Wrapped, what goes with Send stays beside it on the right. */
+.assistant-home .agt-compose__row { flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 
 /* What the words are about within the card: a line of it, or one of its comments. */
 .home-ask__line { display: flex; min-width: 0; align-items: center; gap: 8px; padding: 8px 10px 0 16px; color: var(--muted-foreground); font-size: 14px; line-height: 20px; }
@@ -2371,6 +2372,7 @@
 .home-ask__about > span { overflow: hidden; text-overflow: ellipsis; }
 .home-ask__about > svg { flex: none; }
 .home-ask__about.is-off { border-style: dashed; }
+.home-ask__fresh { margin: 0; padding: 0 16px 4px; color: var(--muted-foreground); font-size: 14px; line-height: 22px; text-align: right; }
 .home-ask__private { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 0 8px; color: var(--muted-foreground); font-size: 12px; }
 button:is(.home-ask__person, .home-ask__about), .home-ask__quick > button { cursor: pointer; }
 button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:hover { background: color-mix(in oklab, var(--muted) 70%, transparent); color: var(--foreground); }

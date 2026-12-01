@@ -13,8 +13,9 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowUp, CornerDownRight, History, LoaderCircle, Lock, MessageSquare, Plus, SlidersHorizontal, SquarePen, X } from 'lucide-react';
+import { SharePanel, ShareButton, sharedIds } from '../agents/SharedTalk';
 import Composer from '../Composer';
-import { ASSISTANT, askText, namedFirst, useAsk, withoutName } from '../home/askInCard';
+import { ASSISTANT, askText, namedFirst, talkAgentOf, useAsk, withoutName } from '../home/askInCard';
 import { NEW_ASK, askDraft, focusComposer, keepDraft, returnWords, useAskDraft, useShownTarget, type AskTarget } from '../home/askTarget';
 import { usePickedDraft } from '../agents/usePickedDraft';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
@@ -102,6 +103,7 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
   const { enabled, setAlone, write } = ask;
   const draft = useAskDraft(id);
   const [open, setOpen] = useState<'options' | 'history' | null>(null);
+  const [sharing, setSharing] = useState(false);
   const [dictating, setDictating] = useState(false);
   // Home puts the caret here by itself, so only a click offers the quick questions.
   const [clicked, setClicked] = useState(false);
@@ -136,7 +138,11 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
   const picked = agents.find(agent => agent.mention === (named ?? draft.to)) ?? null;
   const first = target?.answerer ?? ASSISTANT;
   const who = picked?.who ?? first;
-  const people = [{ mention: null, who: first, detail: `Ask the ${first.name}` }, ...agents];
+  // On a comment, the agent that answers is one of those to pick.
+  const people = agents.some(agent => agent.who === first) ? agents : [{ mention: null, who: first, detail: `Ask the ${first.name}` }, ...agents];
+  const asked = talkAgentOf(who);
+  const offer = target?.sharing?.offers.find(each => each.to === asked) ?? null;
+  const startsReview = asked === 'REVIEWER' && target?.sharing?.startsReview === true;
   const send = (text: string) => {
     const words = text.trim();
     if (words === '' || target?.busy === true) return;
@@ -149,10 +155,12 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
       return;
     }
     // The card, the words and who they go to are settled here: nothing that changes meanwhile sends them elsewhere.
-    const { line } = draft;
-    keepDraft(id, { text: '', line: '' });
+    const { line, alone } = draft;
+    const shared = alone ? [] : sharedIds(offer);
+    setSharing(false);
+    keepDraft(id, { text: '', line: '', alone: false });
     if (about !== null) ask.enter(id);
-    void target.onSend(askText(words, picked?.mention ?? null, line)).then(sent => { if (!sent) returnWords(id, words, line); });
+    void target.onSend(askText(words, picked?.mention ?? null, line), shared).then(sent => { if (!sent) returnWords(id, words, line, alone); });
   };
   const fresh = () => {
     setOpen(null);
@@ -182,9 +190,10 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
     <div className="assistant-home" data-ask={id}
       onKeyDown={event => {
         if (event.defaultPrevented) return;
-        if (event.key === 'Escape' && open !== null) {
+        if (event.key === 'Escape' && (open !== null || sharing)) {
           event.preventDefault();
           setOpen(null);
+          setSharing(false);
         }
         else if (enabled && newShortcut(event)) {
           event.preventDefault();
@@ -213,6 +222,7 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
             {quick.length > 0 && <div className="home-ask__quick">
               {quick.map(question => <button key={question} type="button" onMouseDown={event => event.preventDefault()} onClick={() => send(question)}>{question}</button>)}
             </div>}
+            {startsReview && <p className="home-ask__fresh" role="status">Starts a new review. The talk is not included.</p>}
             {target !== null && target.error !== null && <p className="assistant-error" role="alert">{target.error}</p>}
           </>}
           onKeyDown={event => {
@@ -237,6 +247,7 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
             ))}
           </div>
           <span className="assistant-spacer" />
+          {offer !== null && <ShareButton offer={offer} off={draft.alone} open={sharing} onToggle={() => setSharing(now => !now)} />}
           {secret && <span className="home-ask__private" title="Only you and the agent you ask see this. Nothing here is posted."><Lock size={14} aria-hidden="true" />Private</span>}
           {about !== null && !secret && (enabled
             ? <button type="button" className="home-ask__about" title={`About ${about.tip}. Remove this to start a new conversation`} onClick={() => { setAlone(true); focusComposer(); }}>
@@ -251,6 +262,8 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
           {enabled && !secret && <IconButton label="Conversations" title="Past conversations" tone={open === 'history' ? 'selected' : undefined} pressed={open === 'history'}
             onClick={() => setOpen(now => now === 'history' ? null : 'history')}><History size={16} aria-hidden="true" /></IconButton>}
         </Composer>
+        {sharing && offer !== null && offer.messages.length > 0
+          && <SharePanel offer={offer} off={draft.alone} onOff={alone => keepDraft(id, { alone })} onClose={() => setSharing(false)} />}
         {open !== null && <button type="button" className="assistant-home__away" tabIndex={-1} aria-label="Close" onClick={() => setOpen(null)} />}
         {open === 'options' && (
           <div ref={reveal} className="assistant-home__history home-ask__options" role="dialog" aria-label="Options">

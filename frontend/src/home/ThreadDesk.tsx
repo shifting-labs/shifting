@@ -17,6 +17,8 @@ import { ArrowUpRight, MessageCircleReply, Send, Undo2 } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { Button } from '@shifting/ui/slate';
 import Avatar from '../Avatar';
+import { sharedIds, useTalkOffer } from '../agents/SharedTalk';
+import { commentSummaryText, isSummaryRequest, type TalkAgent } from '../agents/discussions/contracts';
 import { retryTarget } from '../agents/discussions/DiscussionFooter';
 import { renderMarkdown } from '../agents/markdown';
 import { errorMessage } from '../errorMessage';
@@ -26,8 +28,8 @@ import type { AgentReviewDto } from '../pulls/agent-review/contracts';
 import { threadDiff } from '../pulls/commentDiff';
 import { usePullCommentThreads } from '../pulls/usePullCommentThreads';
 import type { AgendaTargetDto, AgentTaskDto, PullTimelineCommentDto } from '../types';
-import { DEV, REVIEWER, useAsk, type Answerer, type ThreadMessage } from './askInCard';
-import { returnWords, useAskTarget, useShownPlace } from './askTarget';
+import { DEV, REVIEWER, TALK_AGENTS, namedFirst, useAsk, withoutName, type Answerer, type CardAgent, type ThreadMessage } from './askInCard';
+import { keepDraft, returnWords, useAskDraft, useAskTarget, useShownPlace } from './askTarget';
 import { CommentDesk, CommentPlace, PrivateTalk, WordsBox, focusWords, useBetterWords, type CommentDetail } from './CommentDesk';
 import { AI_DRAFT, YOU, pickedWording, withWordsNow, withWording, type CommentWords } from './commentWords';
 import type { CardKind } from './HomeCard';
@@ -36,6 +38,13 @@ import type { StoredThread } from './storedThreads';
 
 const THREAD: CardKind = { label: 'Review thread', icon: MessageCircleReply };
 const STARTERS = ['Is this right?', 'How would you fix it?', 'Help me answer it', 'Make it sound like me'];
+
+/** A question to either of them changes nothing in the code, and is never posted. */
+const COMMENT_AGENTS: CardAgent[] = [
+  { mention: 'dev', who: DEV, detail: 'Ask the dev agent privately' },
+  { mention: 'reviewer', who: REVIEWER, detail: 'Ask the reviewer privately' },
+];
+const MENTIONED: Record<CardAgent['mention'], TalkAgent> = { dev: 'DEVELOPER', reviewer: 'REVIEWER' };
 
 type Host = { workspaceId: string | undefined; review: AgentReviewDto | null; task: AgentTaskDto | null };
 
@@ -71,11 +80,12 @@ function useThreadTalk({ repo, number, workspaceId }: AgendaTargetDto, thread: S
   const keyOf = (comment: PullTimelineCommentDto) => comment.remoteId === null ? [] : [privateThreadKey('review_comment', comment.remoteId)];
   const talks = thread.payload.comments.flatMap(keyOf).flatMap(key => {
     const latest = source?.threads.get(key);
-    return [...source?.earlierThreads?.get(key) ?? [], ...latest === undefined ? [] : [latest]];
+    return [...source?.earlierThreads?.get(key) ?? [], ...source?.talks?.get(key) ?? (latest === undefined ? [] : [latest])];
   });
   const agentOf = (taskId: string): Answerer => taskId === host?.task?.id ? DEV : REVIEWER;
-  const messages = talks.flatMap(talk => talk.messages.flatMap((message): ThreadMessage[] => [
-    { id: message.id, mine: message.author === 'USER', text: message.body, at: message.createdAt, failed: false, ...message.author === 'USER' ? {} : { from: agentOf(talk.taskId) } },
+  const messages = talks.flatMap(talk => talk.messages.filter(message => !isSummaryRequest(message) || message.error !== null).flatMap((message): ThreadMessage[] => [
+    { id: message.id, mine: message.author === 'USER', text: commentSummaryText(message.body) ?? message.body, at: message.createdAt, failed: false, from: agentOf(talk.taskId),
+      ...message.shared === undefined ? {} : { shared: message.shared } },
     ...message.error === null ? [] : [{ id: `${message.id}:error`, mine: false, text: message.error, at: message.createdAt, failed: true, from: agentOf(talk.taskId) }],
   ])).toSorted((left, right) => Date.parse(left.at) - Date.parse(right.at));
   const pending = talks.find(talk => talk.pending);
@@ -84,19 +94,37 @@ function useThreadTalk({ repo, number, workspaceId }: AgendaTargetDto, thread: S
     return message === null ? [] : [{ talk, message }];
   }).at(-1);
   const [key] = about === null ? [] : keyOf(about);
-  const status = key === undefined ? undefined : source?.statusFor?.(key) ?? source;
-  const blocked = source === undefined || key === undefined || status === undefined ? 'An agent cannot read this thread yet'
-    : status.disabledReason ?? status.sendDisabledReason ?? (status.busy && pending === undefined ? status.busyReason : null);
+  const both = source?.agents !== undefined && key !== undefined;
+  const first: TalkAgent = both ? source.agentFor?.(key) ?? source.agents?.[0] ?? 'REVIEWER' : host?.task == null ? 'REVIEWER' : 'DEVELOPER';
+  const blocked = (to: TalkAgent): string | null => {
+    const status = key === undefined ? undefined : source?.statusFor?.(key, both ? to : undefined) ?? source;
+    return status === undefined ? 'An agent cannot read this thread yet'
+      : status.disabledReason ?? status.sendDisabledReason ?? (status.busy && pending === undefined ? status.busyReason : null);
+  };
+  const said = JSON.stringify([key, talks.map(talk => [talk.id, talk.version, talk.pending])]);
+  const offerTo = (to: TalkAgent) => both && source.offer !== undefined ? () => source.offer?.(key, to) ?? Promise.resolve(null) : undefined;
+  const developer = useTalkOffer(offerTo('DEVELOPER'), said);
+  const reviewer = useTalkOffer(offerTo('REVIEWER'), said);
   return {
-    agent: host?.task == null ? REVIEWER : DEV,
+    /** Who answers unless the user picks the other, and whether there is another. */
+    first,
+    both,
+    offers: [developer.offer, reviewer.offer].filter(offer => offer !== null),
     messages,
     waiting: pending === undefined ? null : agentOf(pending.taskId),
     blocked,
     setup: source?.setup,
     retry: source === undefined || stuck === undefined ? undefined : () => source.retry(stuck.talk, stuck.message.id),
-    ask: async (question: string) => {
-      if (source === undefined || key === undefined || blocked !== null) throw new Error(blocked ?? 'An agent cannot read this thread yet');
-      await source.ask(key, question);
+    ask: async (question: string, to: TalkAgent, shared: string[]) => {
+      const reason = blocked(to);
+      if (source === undefined || key === undefined || reason !== null) throw new Error(reason ?? 'An agent cannot read this thread yet');
+      try { await (both ? source.ask(key, question, to, shared) : source.ask(key, question)); }
+      catch (cause) {
+        // What it would have shared may have changed.
+        developer.reread();
+        reviewer.reread();
+        throw cause;
+      }
     },
     fix: source?.fix,
     fixDisabledReason: source?.fixDisabledReason ?? null,
@@ -150,14 +178,24 @@ export function ThreadDesk({ id, target, source, tip, onOpen, thread, head, answ
   const { text } = words.versions[words.at];
   const label = { label: source, tip };
 
-  const question = (asked: string): Promise<boolean> => {
+  const question = (asked: string, to: TalkAgent, shared: string[]): Promise<boolean> => {
     setRefused(null);
-    return talk.ask(withWordsNow(asked, text, talk.messages.map(message => message.text))).then(() => true, (cause: unknown) => {
+    return talk.ask(withWordsNow(asked, text, talk.messages.map(message => message.text)), to, shared).then(() => true, (cause: unknown) => {
       setRefused(errorMessage(cause));
       return false;
     });
   };
-  useAskTarget({ id, about: label, comment: { label: diff?.range ?? 'Whole file' }, answerer: talk.agent, agents: [], quick: [], busy: false, error: refused, onSend: question }, 'comment');
+  const draft = useAskDraft(id);
+  const picked = !talk.both || draft.to === null ? talk.first : MENTIONED[draft.to];
+  const agent = TALK_AGENTS[picked];
+  const blocked = talk.blocked(picked);
+  useAskTarget({ id, about: label, comment: { label: diff?.range ?? 'Whole file' }, answerer: TALK_AGENTS[talk.first], agents: talk.both ? COMMENT_AGENTS : [], quick: [], busy: false,
+    error: refused, sharing: talk.both ? { offers: talk.offers, startsReview: false } : undefined,
+    onSend: (asked, shared) => {
+      // With one agent, a name typed first is the user's own words.
+      const named = talk.both ? namedFirst(asked) : null;
+      return question(named === null ? asked : withoutName(asked), named === null ? talk.first : MENTIONED[named], shared);
+    } }, 'comment');
   const pick = (next: string, by: string) => {
     onWords(pickedWording(words, { by, text: next }, null));
     focusWords();
@@ -214,13 +252,19 @@ export function ThreadDesk({ id, target, source, tip, onOpen, thread, head, answ
         </WordsBox>
         {better.choices}
       </>}
-      talk={<PrivateTalk with={talk.agent} messages={talk.messages} waiting={talk.waiting} starters={STARTERS} disabled={talk.blocked !== null || talk.waiting !== null}
-        tip={`Only you and the ${talk.agent.name.toLowerCase()} see this. Nothing here is posted.`} use={{ text, locked: false, onUse: pick }}
+      talk={<PrivateTalk with={agent} messages={talk.messages} waiting={talk.waiting} starters={STARTERS} disabled={blocked !== null || talk.waiting !== null}
+        tip={talk.both ? 'Only you and the agents you ask see this. Nothing here is posted.' : `Only you and the ${agent.name.toLowerCase()} see this. Nothing here is posted.`}
+        use={{ text, locked: false, onUse: pick }}
         note={talk.retry !== undefined ? <Button variant="outline" size="sm" type="button" onClick={() => {
           setRefused(null);
           void talk.retry?.().catch((cause: unknown) => setRefused(errorMessage(cause)));
-        }}>Ask again</Button> : talk.blocked === null ? undefined : <>{talk.blocked}{talk.setup}</>}
-        onAsk={asked => { void question(asked).then(sent => { if (!sent) returnWords(id, asked); }); }} />}
+        }}>Ask again</Button> : blocked === null ? undefined : <>{blocked}{talk.setup}</>}
+        onAsk={asked => {
+          const { alone } = draft;
+          keepDraft(id, { alone: false });
+          void question(asked, picked, alone ? [] : sharedIds(talk.offers.find(offer => offer.to === picked) ?? null))
+            .then(sent => { if (!sent) returnWords(id, asked, '', alone); });
+        }} />}
       footer={<>
         <Button size="sm" type="button" disabled={text.trim() === ''} title={send.title} onClick={send.run}><Send size={14} aria-hidden="true" />Send reply</Button>
         {talk.fix !== undefined && answered?.actor != null && (

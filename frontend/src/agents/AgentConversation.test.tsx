@@ -530,8 +530,15 @@ describe('generated development request presentation', () => {
     card(missing);
     expect(missing).toContain('Reply to review');
     expect(html([thread(message('ask', reply))])).toContain('Ask about review');
-    // Without its thread the message stays as sent.
-    expect(html([])).toContain('agt-user__bubble');
+    // Without its thread, and where nothing but the words is the user's, only those show.
+    for (const first of [`Private local review comment ${threadId}.`, 'Private review finding f1.', 'Private shared talk s1,s2.']) {
+      const alone = html([], `${first}\nRead it first.\nOnly the user can ask for a push.\n\nUser comment:\n${reply}`);
+      expect(alone).toContain('agt-user__bubble');
+      expect(alone).toContain(reply);
+      expect(alone).not.toContain('Read it first');
+      expect(alone).not.toContain('ask for a push');
+    }
+    expect(html([], 'Private shared talk: yes.\n\nUser comment:\nkeep this')).toContain('Private shared talk: yes.');
     expect(html([thread(message('ask', reply))], reply)).toContain('agt-user__bubble');
   });
 

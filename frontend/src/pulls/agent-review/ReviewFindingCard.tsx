@@ -31,6 +31,8 @@ import { MenuButton, SeverityTile, severityOf } from './parts';
 export type FindingActions = {
   onRequestFix?: (finding: ReviewFindingDto, instruction: string) => Promise<void>;
   onAsk: (finding: ReviewFindingDto, message: string) => Promise<void>;
+  /** Asks the dev agent of the user's own pull request, whose answer joins the finding's talk. */
+  onAskDeveloper?: (finding: ReviewFindingDto, message: string) => Promise<void>;
   /** Resolves the finding privately; with remember, the reason is also kept as the user's rule for the finding's file. */
   onResolve: (finding: ReviewFindingDto, reason: string, remember?: boolean) => Promise<void>;
   onReopen: (finding: ReviewFindingDto) => Promise<void>;

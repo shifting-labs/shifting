@@ -387,7 +387,7 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
       {children}
       <RuleReceipt notice={notice} />
       {!moved && open.length > 0 && notice.reviewId !== null && (liveFindings && shownReview !== null
-        ? <ReviewFindings cardKey={notice.id} review={shownReview} findings={open} onReview={setFull} />
+        ? <ReviewFindings cardKey={notice.id} review={shownReview} findings={open} onReview={setFull} mine={digest?.pull?.mine === true} />
         : <Findings notice={notice} review={shownReview} onReview={setFull} findings={open} own={own} host={host}
           onAsk={askAbout === null ? undefined : suggestions => setAsking(suggestions)} />)}
       {manualComments}

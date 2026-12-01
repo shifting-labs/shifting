@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
+import type { TalkOfferDto } from '../agents/discussions/contracts';
 import type { Answerer, CardAgent } from './askInCard';
 
 /** What Home's one composer asks about: the card on screen, a comment of it, or the conversation shown in its place. */
@@ -33,14 +34,19 @@ export type AskTarget = {
   header?: ReactNode;
   /** Stops the reply being written. */
   onStop?: () => void;
-  /** Whether the words were taken. */
-  onSend: (text: string) => Promise<boolean>;
+  /**
+   * Where both agents can be asked: what words to each would share of the talk with the other, and whether words to the reviewer would
+   * start a new review, which is given none of it.
+   */
+  sharing?: { offers: readonly TalkOfferDto[]; startsReview: boolean };
+  /** Whether the words were taken. `shared` names the messages of the talk with the other agent that go with them. */
+  onSend: (text: string, shared: string[]) => Promise<boolean>;
 };
 
-/** Words not sent yet: the text, the line of the card they are about, and the agent picked for them. */
-export type AskDraft = { text: string; line: string; to: CardAgent['mention'] | null };
+/** Words not sent yet: the text, the line of the card they are about, the agent picked for them, and whether they share nothing. */
+export type AskDraft = { text: string; line: string; to: CardAgent['mention'] | null; alone: boolean };
 
-const EMPTY: AskDraft = { text: '', line: '', to: null };
+const EMPTY: AskDraft = { text: '', line: '', to: null, alone: false };
 
 /** Keeps the words of a conversation not started yet. */
 export const NEW_ASK = 'new';
@@ -100,10 +106,10 @@ export function keepDraft(id: string, change: Partial<AskDraft>): void {
 }
 
 /** Puts back words that were not taken, where they were typed, unless something new was typed there meanwhile; whether it did. */
-export function returnWords(id: string, text: string, line = ''): boolean {
+export function returnWords(id: string, text: string, line = '', alone = false): boolean {
   const now = askDraft(id);
   if (now.text !== '' || now.line !== '') return false;
-  keepDraft(id, { text, line });
+  keepDraft(id, { text, line, alone });
   return true;
 }
 

@@ -861,8 +861,8 @@ function TurnFooter({ turn, durable, models }: {
   );
 }
 
-/** LocalReviewService.prompt: the thread on the first line, the person's message after the fixed instructions. */
-const localReviewPrompt = /^Private (?:local review comment|learning discussion) (\S+)\.\n[\s\S]*?\n\nUser comment:\n([\s\S]*)$/;
+/** Mirrors SentWords: what the message is about on the first line, the person's words after what their agent reads first. */
+const localReviewPrompt = /^Private (?:local review comment|learning discussion|review finding|shared talk) (\S+)\.\n[\s\S]*?\n\nUser comment:\n([\s\S]*)$/;
 
 export function TurnView({ turn, repository, workspaceId, first, open, now, models, durableTurns, durableTurnsLoading = false, activityChoice, previews, agentLabels, onToggle, onToggleActivity, onDecide, onOpenAgent, generatedRequest = false, generatedBranch = null, turnRequest, localReview, discussions, reviewRequests, issueSource, jiraSource, onOpenReview, onOpenDiscussion, onSelectPassage, discussionBusy = false, focusedDiscussion, onHoverDiscussion, latest = false, children }: {
   localReview?: LocalReviewThreads;
@@ -984,7 +984,7 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
                     <div className="agt-user__attribution">Shifting · Review request</div>
                   )}
                   {files}
-                  <div><PickedText text={user.text} plain={part => linkIssueNumbers(part, repository)} /></div>
+                  <div><PickedText text={sent?.[2] ?? user.text} plain={part => linkIssueNumbers(part, repository)} /></div>
                   {user.delivery !== 'TURN' && (
                     <div className="agt-muted agt-small agt-user__delivery">
                       <Glyph icon={user.delivery === 'STEER' ? CornerDownRight : ListPlus} />

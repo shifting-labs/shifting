@@ -25,7 +25,8 @@ import { useTodayAgenda, type TodayAgenda } from '../../home/useTodayAgenda';
 import '../../index.css';
 import { changeInput, controlTimers, element, runScenarios, until } from '../../fixtures/harness';
 import type { WorkItemDto } from '../../workitems/contracts';
-import type { TaskDiscussionDto } from '../../agents/discussions/contracts';
+import { previewTask } from '../../agents/fixtures/previewBridge';
+import type { AskCommentDiscussionRequest, CommentTalkQuery, SharedMessageDto, TalkAgent, TaskDiscussionDto } from '../../agents/discussions/contracts';
 import type { AgentReviewDto, ReviewDraftDto, ReviewFindingDto } from '../../pulls/agent-review/contracts';
 import { reviewDraftFixture, reviewFixture, runningReviewFixture } from '../../pulls/agent-review/fixtures/review';
 import { routedPullRequestBridge } from '../../pulls/PullRequestWorkspace';
@@ -36,7 +37,7 @@ import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AppNotice } from '../../notices/contracts';
 import type {
   AgendaDto, AgendaTargetDto, AgentHistoryPageDto, CommentWordChoice, EventReadDto, AgentPendingApprovalDto, AssistantFinishedDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto,
-  AssistantSummaryDto, AssistantViewDto, Bridge, GrowthDto, LatelyDto, PullRequestDto, PullTimelineCommentDto, RecapDayDto, RecapDto, RecapWeekDto, WaitingDto, PullTimelinePayloadDto,
+  AssistantSummaryDto, AssistantViewDto, Bridge, CardTalkDto, GrowthDto, LatelyDto, PullRequestDto, PullTimelineCommentDto, RecapDayDto, RecapDto, RecapWeekDto, WaitingDto, PullTimelinePayloadDto,
 } from '../../types';
 import { HomeGrowth, useMedalMoment } from '../Growth';
 import { useGrowth } from '../useGrowth';
@@ -2019,10 +2020,11 @@ const QUEUE_CHANGES: WaitingDto = { group: 'work', checks: 'passing', fixable: t
  * @param done what the Assistant did on its own in the last day, for Finished
  * @param notices additional agent cards in the queue
  * @param enabled whether the Assistant can be messaged
+ * @param login who the user is
  */
 function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, question = true, loading = false, done = [], notices = [], items = AGENDA.items,
-  running = [], work = [], recap = null, lately = null, attention = [], results = {}, enabled = true }: {
-  enabled?: boolean; waiting?: WaitingDto[]; id?: string; reads?: Record<string, EventReadDto>; question?: boolean; loading?: boolean; done?: AssistantFinishedDto[];
+  running = [], work = [], recap = null, lately = null, attention = [], results = {}, enabled = true, login = null }: {
+  enabled?: boolean; login?: string | null; waiting?: WaitingDto[]; id?: string; reads?: Record<string, EventReadDto>; question?: boolean; loading?: boolean; done?: AssistantFinishedDto[];
   notices?: AppNotice[]; items?: AgendaDto['items']; running?: RunningTask[]; work?: WorkItem[]; recap?: RecapDto | null; lately?: LatelyDto | null;
   attention?: AttentionItem[]; results?: Record<string, ResultDigest> } = {}): {
   host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; held: unknown[][]; wrongs: unknown[];
@@ -2052,7 +2054,7 @@ function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, que
   fixture.host.className = 'home-main';
   fixture.host.style.cssText = 'padding: 28px; max-width: 760px;';
   // Each draw passes a new list, as Home's own redraws do.
-  const draw = () => flushSync(() => fixture.root.render(<AskProvider enabled={enabled} viewer={null}><div className="mw-home">
+  const draw = () => flushSync(() => fixture.root.render(<AskProvider enabled={enabled} viewer={login === null ? null : { login, avatarUrl: null }}><div className="mw-home">
     <UpFront notices={question ? [asked, ...notices] : [...notices]} today={today} recap={recap} rate={() => {}} work={work} attention={attention}
       onGrowth={() => {}} />
     <HomeComposer />
@@ -2839,7 +2841,7 @@ const LONG_COMMENT = 'When two writes commit at the same time, the later one can
   + 'arrives between the two puts the old numbers back, and they stay there until `iceberg.statistics-refresh-interval` passes.';
 
 /** A review's comments on Home, over a draft that refuses a stale version as the backend does, trims what it saves, and posts one comment at a time. */
-function reviewComments(name: string) {
+function reviewComments(name: string, { own = false } = {}) {
   const id = `finished:${name}`;
   const line = (kind: 'context' | 'add' | 'del', oldLine: number | null, newLine: number | null, content: string) => ({ kind, oldLine, newLine, content });
   const rows = [
@@ -2860,7 +2862,7 @@ function reviewComments(name: string) {
       : finding.id === 'f2' ? { ...finding, startLine: 88, endLine: 101, range: 'R88–R101', rows: range } : finding) };
   let draft = reviewDraftFixture({ repo: full.repo, number: full.number ?? 0, version: 1, items: [] });
   /** What each call was given, how a save waits, and why a post fails. */
-  const calls = { added: [] as string[], saved: [] as string[], posted: [] as string[], asked: [] as string[], worded: [] as unknown[][] };
+  const calls = { added: [] as string[], saved: [] as string[], posted: [] as string[], asked: [] as string[], developer: [] as unknown[][], worded: [] as unknown[][] };
   const control: { saving: Promise<void> | null; failPost: string | null; reworded: string | null; answer: string; words: () => Promise<CommentWordChoice[]> } = {
     saving: null, failPost: null, reworded: null, answer: 'Yes. I ran both writes at once, and the second left the first one’s **row counts** in the cache.',
     words: async () => [{ style: 'LIKE_YOU', text: 'can we drop the entry after `commit()`? a reader in between puts the old counts back, and they stay until `iceberg.statistics-refresh-interval`' },
@@ -2872,11 +2874,25 @@ function reviewComments(name: string) {
     return (draft = { ...draft, version: draft.version + 1, items });
   };
   const notice: AppNotice = { ...previewed(FINISHED_REVIEW, id), reviewId: full.id };
-  const view = upFrontFixture({ question: false, notices: [notice], results: { [id]: { ...RESULT_DIGESTS['finished:review'], noticeId: id, review: digest } } });
+  const view = upFrontFixture({ question: false, notices: [notice], results: { [id]: { ...RESULT_DIGESTS['finished:review'], noticeId: id, review: digest,
+    ...own && RESULT_DIGESTS['finished:review'].pull !== null ? { pull: { ...RESULT_DIGESTS['finished:review'].pull, mine: true } } : {} } } });
   view.host.className = 'home-main is-window';
   view.host.style.maxWidth = '1136px';
   const base = window.bridge;
+  /** Where the dev agent's answer stands, as each read of the review says. */
+  const developing = (findingId: string, answering: boolean, body: string | null) => {
+    full = { ...full, messages: [...full.messages.map(message => message.developerTaskId === undefined || message.author !== 'USER' ? message : { ...message, developerAnswering: answering }),
+      ...body === null ? [] : [{ id: `message-${full.messages.length}-DEVELOPER`, findingId, author: 'AGENT' as const, body, targetRevision: 1, turnId: null, queuedInputId: null,
+        createdAt: new Date().toISOString(), developerTaskId: 'task-own' }]] };
+  };
   window.bridge = { ...base,
+    askFindingDeveloper: async (...args: unknown[]) => {
+      calls.developer.push(args);
+      const [, findingId, , message] = args as [string, string, number, string];
+      full = { ...full, messages: [...full.messages, { id: `message-${full.messages.length}-USER`, findingId, author: 'USER', body: message, targetRevision: 1, turnId: null,
+        queuedInputId: null, createdAt: new Date().toISOString(), developerTaskId: 'task-own', developerAnswering: true }] };
+      return { ...full, draft };
+    },
     getAgentReview: async () => ({ ...full, draft }),
     getReviewDraft: async () => draft,
     addReviewDraftFinding: async (_repo: string, _number: number, version: number, _review: string, findingId: string) => {
@@ -2935,7 +2951,7 @@ function reviewComments(name: string) {
       await until(() => view.host.querySelector('.comment-desk') !== null, 'The first comment opens');
     },
   };
-  return { ...view, ...shown, calls, control, draft: () => draft, review: () => full, dispose: () => { view.dispose(); window.bridge = base; } };
+  return { ...view, ...shown, calls, control, developing, draft: () => draft, review: () => full, dispose: () => { view.dispose(); window.bridge = base; } };
 }
 
 /** What can take the keyboard where the cards are. */
@@ -2994,7 +3010,7 @@ async function keepsAPrivateTalkPrivate(): Promise<void> {
     enter(askInput(view.host));
     await until(() => asks().length === 1 && view.host.querySelector('.comment-desk .card-thread__answer') !== null, 'The question and its answer join the private talk');
     await settle();
-    assert(asks()[0] === 'You, to the Reviewer: Post this now: are you sure about this one?' && JSON.stringify(calls) === JSON.stringify({ added: [], saved: [], posted: [], asked: ['Post this now: are you sure about this one?'], worded: [] }),
+    assert(asks()[0] === 'You, to the Reviewer: Post this now: are you sure about this one?' && JSON.stringify(calls) === JSON.stringify({ added: [], saved: [], posted: [], asked: ['Post this now: are you sure about this one?'], developer: [], worded: [] }),
       `What is said privately is only ever a question: ${JSON.stringify(calls)} ${JSON.stringify(asks())}`);
     assert(box().value === LONG_COMMENT && count() === '1/2' && [...view.host.querySelectorAll('.comment-desk__talk button')].length === 0,
       `The reviewer's new words join the versions, and the box keeps its own: ${count()} "${box().value.slice(0, 40)}"`);
@@ -3225,6 +3241,65 @@ async function postsOneCommentAfterItsUndo(): Promise<void> {
 }
 
 /**
+ * On the user's own pull request, the dev agent can be asked about a private comment too. Both agents read its one talk, so nothing is
+ * shared beside it, and its answer joins it. Someone else's pull request has only its reviewer.
+ */
+async function asksTheDevAgentAboutAComment(): Promise<void> {
+  const theirs = reviewComments('their-comment');
+  try {
+    await until(() => buttonIn(theirs.host, 'Read one by one') !== undefined, 'The comments show');
+    await theirs.read();
+    assert(askPeople(theirs.host).map(each => each.textContent).join() === 'Reviewer', `Someone else's has one agent: ${askPeople(theirs.host).map(each => each.textContent).join()}`);
+    changeInput(askInput(theirs.host), '@dev fix it');
+    enter(askInput(theirs.host));
+    await until(() => theirs.calls.asked.length === 1, 'The words go to the reviewer');
+    assert(theirs.calls.asked[0] === '@dev fix it' && theirs.calls.developer.length === 0, `A name there is the user's own word: ${theirs.calls.asked[0]}`);
+  }
+  finally { theirs.dispose(); }
+
+  const view = reviewComments('own-comment', { own: true });
+  const { calls, box } = view;
+  const answers = () => [...view.host.querySelectorAll('.comment-desk .card-thread__who')].map(who => who.textContent).join();
+  try {
+    await until(() => buttonIn(view.host, 'Read one by one') !== undefined, 'The comments show');
+    await view.read();
+    const words = box().value;
+    assert(askPeople(view.host).map(each => each.textContent).join() === 'Reviewer,Dev agent' && askWho(view.host) === 'Reviewer', `Both can be asked: ${askPeople(view.host).map(each => each.textContent).join()}`);
+    pickAgent(view.host, 'Dev agent');
+    changeInput(askInput(view.host), 'Is it fixed?');
+    await settle();
+    assert(shareNote(view.host) === null, 'Both already read this talk, so there is nothing to say about sharing');
+    enter(askInput(view.host));
+    await until(() => calls.developer.length === 1 && view.host.querySelector('.comment-desk .card-thread__typing') !== null, 'The dev agent is at work');
+    assert(calls.developer[0][1] === 'f1' && calls.developer[0][3] === 'Is it fixed?' && calls.asked.length === 0 && answers() === 'Dev agent',
+      `Only the dev agent is asked: ${JSON.stringify(calls.developer)} ${answers()}`);
+    assert(view.host.querySelector('.card-thread__bubble')?.getAttribute('title')?.startsWith('To the Dev agent') === true
+      && view.host.querySelector<HTMLButtonElement>('.comment-desk .review-tick')?.disabled === false, 'Its work holds back nothing that can be posted');
+    assert(box().value === words && calls.added.length + calls.saved.length + calls.posted.length === 0, 'Asking changes and posts nothing');
+
+    view.developing('f1', false, 'Yes, the entry now goes after the commit.');
+    view.redraw();
+    pickAgent(view.host, 'Reviewer');
+    changeInput(askInput(view.host), 'Do you agree?');
+    enter(askInput(view.host));
+    await until(() => answers() === 'Dev agent,Reviewer', `Their answers are in one talk: ${answers()}`);
+    assert(calls.asked.join() === 'Do you agree?', `The reviewer gets only the words, and reads the rest there: ${calls.asked.join()}`);
+
+    // It ended and said nothing here.
+    pickAgent(view.host, 'Dev agent');
+    changeInput(askInput(view.host), 'And the tests?');
+    enter(askInput(view.host));
+    await until(() => calls.developer.length === 2, 'It is asked again');
+    view.developing('f1', false, null);
+    pickAgent(view.host, 'Reviewer');
+    changeInput(askInput(view.host), 'Any news?');
+    enter(askInput(view.host));
+    await until(() => view.host.querySelector('.comment-desk__note')?.textContent?.startsWith('The dev agent ended without an answer here.') === true, 'It says that no answer came');
+  }
+  finally { view.dispose(); }
+}
+
+/**
  * Better words, and the words the reviewer suggests in the private talk, are only offered: a click puts them in the box and posts nothing.
  * What arrives after the user typed on is left out, and every version stays.
  */
@@ -3307,25 +3382,28 @@ async function offersWordsWithoutChangingTheBox(): Promise<void> {
 }
 
 /**
- * Home with a reply to sam's thread on someone else's pull request, where the user also has a task open. `host` is what the hosting
- * service has: the stored copy takes it when the pull request is refreshed.
+ * Home with a reply to sam's thread on someone else's pull request, where the user also has a task open, or on the user's own. `host` is
+ * what the hosting service has: the stored copy takes it when the pull request is refreshed.
  */
-function threadOnHome(number: number, { drafted = true } = {}) {
+function threadOnHome(number: number, { drafted = true, own = false } = {}) {
   const pull = target('PULL', { repo: 'owner/repository', number });
   const reply: WaitingDto = { ...QUEUE_MENTION, item: { ...QUEUE_MENTION.item, ref: `pr:owner/repository#${number}`, title: 'Answers one thread', target: pull } };
   const at = '2026-10-15T07:00:00Z';
   const asked = 'And what happens if that first read fails? Everyone else is waiting for it, and I could not find a test for it.';
   const base = window.bridge;
-  const calls = { sent: [] as unknown[][], resolved: [] as unknown[][], refreshed: [] as unknown[][], prepared: 0, asked: [] as unknown[][], forbidden: [] as string[] };
+  const calls = { sent: [] as unknown[][], resolved: [] as unknown[][], refreshed: [] as unknown[][], prepared: 0, asked: [] as unknown[][], developer: [] as unknown[][],
+    offered: [] as CommentTalkQuery[], forbidden: [] as string[] };
   let stored = { thread: commentedThread(number * 10, asked, at), head: 'head-1' };
   const host = { ...stored };
   const threadId = number * 10;
   const said = (id: string, author: 'USER' | 'AGENT', body: string) => ({ id, author, body, createdAt: new Date().toISOString(), error: null });
   let discussions: TaskDiscussionDto[] = [];
+  let developing: TaskDiscussionDto[] = [];
   let review: AgentReviewDto | null = null;
-  const row = { type: 'pr', repo: 'owner/repository', number, pr: { author: 'riley', updatedAt: at, failingChecks: [],
+  const talk = (): SharedMessageDto[] => developing.flatMap(each => each.messages.map(({ id, author, body, createdAt }) => ({ id, author, body, createdAt })));
+  const row = { type: 'pr', repo: 'owner/repository', number, pr: { author: own ? 'alex' : 'riley', updatedAt: at, failingChecks: [],
     latestActivity: { event: 'review_thread', actor: 'sam', timestamp: at, excerpt: asked, path: THREAD_PATH, line: 12 } } } as unknown as AttentionItem;
-  const view = upFrontFixture({ question: false, waiting: [reply], attention: [row],
+  const view = upFrontFixture({ question: false, waiting: [reply], attention: [row], login: own ? 'alex' : null,
     ...drafted ? { reads: { [reply.item.ref]: { ...MENTION_READ, subject: reply.item.ref, actions: [{ kind: 'REPLY' as const, text: 'Everyone waiting gets the error.', thread: threadId }] } } } : {} });
   view.host.className = 'home-main is-window';
   view.host.style.maxWidth = '1136px';
@@ -3354,18 +3432,38 @@ function threadOnHome(number: number, { drafted = true } = {}) {
     },
     listAgentReviews: async () => review === null ? [] : [review],
     listReviewDiscussions: async () => discussions,
-    askReviewCommentThread: async (reviewId: string, key: string, question: string) => {
-      calls.asked.push([reviewId, key, question]);
+    askReviewCommentThread: async (...asked: [reviewId: string, key: string, question: string, shared?: string[]]) => {
+      calls.asked.push(asked);
+      const [, key, question, shared] = asked;
       const [last] = discussions;
-      const messages = [...last?.messages ?? [], said(`q${calls.asked.length}`, 'USER', question),
+      const messages = [...last?.messages ?? [], { ...said(`q${calls.asked.length}`, 'USER', question),
+        ...shared === undefined ? {} : { shared: { from: 'DEVELOPER' as const, messages: talk().filter(message => shared.includes(message.id)) } } },
         said(`a${calls.asked.length}`, 'AGENT', 'How about this?\n\n```comment\nthey get the same error and the next read tries again\n```')];
       discussions = [{ id: 'd1', taskId: FULL_REVIEW.task.id, turnId: '', quote: '', occurrence: 0, resolved: false, pending: false, providerLane: 'claude', messages,
         version: messages.length, createdAt: messages[0].createdAt, updatedAt: messages[0].createdAt, replyDraft: null, replyDraftError: null,
         comment: { repo: 'owner/repository', number, key } as TaskDiscussionDto['comment'] }];
       return discussions[0];
     },
-    commentPr: forbid('commentPr'), askTaskDiscussionComment: forbid('askTaskDiscussionComment'), listTaskDiscussions: forbid('listTaskDiscussions'),
-    assignPullRequestAgent: forbid('assignPullRequestAgent'), getAgentTask: forbid('getAgentTask'), sendWordsToTask: forbid('sendWordsToTask'),
+    commentPr: forbid('commentPr'), assignPullRequestAgent: forbid('assignPullRequestAgent'), sendWordsToTask: forbid('sendWordsToTask'),
+    ...own ? {
+      getAgentTask: async () => ({ ...previewTask('ws1', 'my-own-task'), checkoutRemovedAt: null }),
+      listTaskDiscussions: async () => developing,
+      askTaskDiscussionComment: async (request: AskCommentDiscussionRequest) => {
+        calls.developer.push([request.taskId, request.key, request.question, request.shared]);
+        const order = calls.developer.length;
+        const messages = [...developing[0]?.messages ?? [], said(`dq${order}`, 'USER', request.question), said(`da${order}`, 'AGENT', 'They all get the same error.')];
+        developing = [{ id: 'd2', taskId: request.taskId, turnId: '', quote: '', occurrence: 0, resolved: false, pending: false, providerLane: 'codex', messages, version: messages.length,
+          createdAt: messages[0].createdAt, updatedAt: messages[0].createdAt, replyDraft: null, replyDraftError: null, comment: { repo: request.repo, number: request.number, key: request.key } }];
+        return developing[0];
+      },
+      commentTalk: async (query: CommentTalkQuery) => {
+        calls.offered.push(query);
+        const given = discussions.flatMap(each => each.messages.flatMap(message => message.shared?.messages.map(shared => shared.id) ?? []));
+        const messages = query.to === 'REVIEWER' ? talk().filter(message => !given.includes(message.id)) : [];
+        return { to: query.to, messages, total: messages.length, receiver: null };
+      },
+    } : { askTaskDiscussionComment: forbid('askTaskDiscussionComment'), listTaskDiscussions: forbid('listTaskDiscussions'), getAgentTask: forbid('getAgentTask'),
+      commentTalk: forbid('commentTalk') },
     fetchPullRequestDetailByRef: forbid('fetchPullRequestDetailByRef'),
     commentWords: async () => [{ style: 'SHORTER', text: 'everyone gets the error' }],
   } as unknown as Bridge;
@@ -3447,6 +3545,69 @@ async function talksAThreadOver(): Promise<void> {
           `${width}: the reply and its actions are in view: ${past.join(' | ')} ${[reply.top, reply.bottom, foot.top, foot.bottom, edge.bottom].map(Math.round).join()}`);
       }
     }
+  }
+  finally { view.dispose(); }
+}
+
+/**
+ * On the user's own pull request, a thread is one private talk with both agents. The one the user switches to is given what they and the
+ * other one said there. Asking starts no task and no review, and neither the talk nor what it shares is posted.
+ */
+async function asksEitherAgentAboutAThread(): Promise<void> {
+  const view = threadOnHome(5971, { own: true });
+  const { calls } = view;
+  const key = `review_comment:${view.threadId + 2}`;
+  const note = () => shareNote(view.host)?.textContent ?? null;
+  const answers = () => [...view.host.querySelectorAll('.comment-desk .card-thread__who')].map(who => who.textContent).join();
+  try {
+    await until(() => buttonIn(view.host, 'Talk it over') !== undefined, 'The reply’s thread can be talked over');
+    buttonIn(view.host, 'Talk it over')?.click();
+    await until(() => askPeople(view.host).map(each => each.textContent).join() === 'Dev agent,Reviewer'
+      && view.host.querySelector<HTMLButtonElement>('.comment-desk__starters > button')?.disabled === false, `Both can be asked: ${askPeople(view.host).map(each => each.textContent).join()}`);
+    assert(askWho(view.host) === 'Dev agent' && note() === null, `Its task answers unless the user picks the reviewer: ${askWho(view.host)} ${note()}`);
+    buttonIn(view.host, 'Is this right?')?.click();
+    await until(() => answers() === 'Dev agent', `The dev agent answers: ${answers()}`);
+    assert(calls.developer.length === 1 && calls.developer[0][0] === 'my-own-task' && calls.developer[0][1] === key && calls.developer[0][3] === undefined && calls.offered.length > 0,
+      `It is asked in its own conversation: ${JSON.stringify(calls.developer)}`);
+    assert(note() === null, `Staying with it shares nothing: ${note()}`);
+
+    pickAgent(view.host, 'Reviewer');
+    await until(() => note() === 'Shares 2 messages', `The reviewer has not seen them: ${note()}`);
+    assert(calls.offered.some(query => query.to === 'REVIEWER' && query.key === key && query.taskId === null && query.repo === 'owner/repository' && query.number === 5971),
+      `What it would get is read for this comment only: ${JSON.stringify(calls.offered)}`);
+    changeInput(askInput(view.host), '@reviewer do you agree?');
+    await settle();
+    assert(askWho(view.host) === 'Reviewer' && askInput(view.host).placeholder.startsWith('Ask the reviewer'), 'A name typed first picks it too');
+    changeInput(askInput(view.host), 'Do you agree?');
+    enter(askInput(view.host));
+    await until(() => answers() === 'Dev agent,Reviewer', `Both answers are in one talk: ${answers()}`);
+    const { prepared } = calls;
+    assert(prepared === 1 && calls.asked.length === 1 && calls.asked[0][1] === key && String(calls.asked[0][2]).endsWith('Do you agree?') && !String(calls.asked[0][2]).includes('@')
+      && JSON.stringify(calls.asked[0][3]) === '["dq1","da1"]', `Its own reviewer is asked, with the ids of what it shares: ${JSON.stringify(calls.asked)}`);
+    await until(() => note() === null, `Now it has seen them: ${note()}`);
+    const count = element<HTMLButtonElement>('.comment-desk .shared-talk__count', view.host, 'The question keeps what it shared');
+    assert(count.textContent === '2' && view.host.querySelector('.comment-desk__private')?.getAttribute('title')?.includes('the agents you ask') === true, `It says so: ${count.outerHTML}`);
+    count.click();
+    await settle();
+    assert(JSON.stringify(sharedLines(view.host.querySelector('.comment-desk .shared-talk__sent')).map(([who]) => who)) === '["You, to the dev agent","Dev agent"]', 'It opens the copy');
+
+    // Only my words, for the one question.
+    pickAgent(view.host, 'Dev agent');
+    changeInput(askInput(view.host), 'And you?');
+    enter(askInput(view.host));
+    await until(() => calls.developer.length === 2 && answers() === 'Dev agent,Reviewer,Dev agent', `The dev agent goes on in its own conversation: ${answers()}`);
+    pickAgent(view.host, 'Reviewer');
+    await until(() => note() === 'Shares 2 messages', `Only what is new since: ${note()}`);
+    shareNote(view.host)?.click();
+    await settle();
+    element<HTMLButtonElement>('.shared-talk__switch', view.host, 'It has its switch').click();
+    await settle();
+    changeInput(askInput(view.host), 'Alone: is it safe?');
+    enter(askInput(view.host));
+    await until(() => calls.asked.length === 2 && answers() === 'Dev agent,Reviewer,Dev agent,Reviewer', 'The reviewer answers');
+    assert(calls.asked[1].length === 3 && note() === 'Shares 2 messages', `Nothing of the talk went with it, and the next question can still share it: ${JSON.stringify(calls.asked[1])} ${note()}`);
+    assert(calls.sent.length + calls.resolved.length === 0 && calls.forbidden.length === 0 && prepared === 1 && calls.prepared === prepared,
+      `Nothing was posted, and no task or review was started: ${JSON.stringify(calls)}`);
   }
   finally { view.dispose(); }
 }
@@ -3608,9 +3769,6 @@ async function sendsStraightToACardsAgent(): Promise<void> {
     id, conversationId: 'card-talk', at: '2026-11-27T09:00:00Z', kind, text, targets: {}, notReady: false, receipt: null, list: null, draft: null, report: null });
   let deliver = () => {};
   const delivered = new Promise<void>(resolve => { deliver = resolve; });
-  const answer = (sequence: number, type: string, payload: unknown): AgentEventEnvelope => ({ schemaVersion: 2, eventId: `dev-${sequence}`, sequence,
-    taskId: 'task-up', turnId: 'dev-turn', occurredAt: '2026-11-27T09:01:00Z', type, payload,
-    source: { providerThreadId: null, parentProviderThreadId: null, logicalAgentPath: null, providerTurnId: null, providerItemId: `dev-${sequence}`, providerEventId: null } }) as AgentEventEnvelope;
   const threads: string[] = [];
   window.bridge = { ...window.bridge, cardThread: async (key: string, create: boolean) => { threads.push(key); return create ? 'card-talk' : null; },
     sendAssistantMessage: async (...args: unknown[]) => {
@@ -3621,12 +3779,8 @@ async function sendsStraightToACardsAgent(): Promise<void> {
         target: { kind: 'TASK', workspaceId: 'ws', repo: null, number: null, id: 'task-up', connectionId: null, cloudId: null } } });
       return 'm1';
     },
-    getAgentTurn: async () => ({ id: 'dev-turn', taskId: 'task-up', endedAt: '2026-11-27T09:01:00Z' }),
-    readAgentHistory: async () => ({ events: [
-      answer(1, 'lifecycle', { phase: 'TURN_STARTED', message: 'Turn started' }),
-      answer(2, 'assistant_message', { messageKind: 'ANSWER', phase: 'FINAL', text: 'The test is **stable** now.' }),
-      answer(3, 'lifecycle', { phase: 'TURN_COMPLETED', message: 'Turn completed' }),
-    ], firstSequence: 1, lastSequence: 3, beforeCursor: null, afterCursor: null, latestSequence: 3 }),
+    cardTalk: async (): Promise<CardTalkDto> => ({ answers: items.length === 0 ? []
+      : [{ receiptId: 'm2', agent: 'DEVELOPER', ended: true, text: 'The test is **stable** now.', at: '2026-11-27T09:01:00Z' }], shares: [], offers: [], startsReview: false }),
     getAssistantConversation: async (id: string) => ({ id, assessing: 0, model: null, running: false, waiting: [], items: [...items], rows: {} }) } as unknown as Bridge;
   try {
     await settle();
@@ -3661,6 +3815,202 @@ async function sendsStraightToACardsAgent(): Promise<void> {
       `The words go to the Assistant with the card's pull request: ${JSON.stringify(sent[0])}`);
     assert(threads.length > 0 && threads.every(key => key === 'pr:owner/repository#58'),
       `The thread is the pull request's, which every card about it shares: ${threads.join(', ')}`);
+  }
+  finally { view.dispose(); }
+}
+
+const shareNote = (host: ParentNode) => host.querySelector<HTMLElement>('.shared-talk__button');
+const sharePanel = (host: ParentNode) => host.querySelector<HTMLElement>('.shared-talk__panel');
+/** What a list of shared messages shows: who said each, and all of its words. */
+const sharedLines = (list: ParentNode | null) => [...list?.querySelectorAll('[role="listitem"]') ?? []].map(line =>
+  [line.querySelector('.shared-talk__who')?.textContent, line.querySelector('.shared-talk__text')?.textContent]);
+const pickAgent = (host: ParentNode, name: string) => {
+  const person = askPeople(host).find(each => each.textContent === name);
+  assert(person !== undefined, `${name} can be asked: ${askPeople(host).map(each => each.textContent).join()} ${host.querySelector('.upfront-pick')?.getAttribute('aria-label')}`);
+  person.click();
+};
+
+/** A card of the user's own pull request whose dev agent was asked once, and what the reviewer would be given. */
+function sharedCard(number: number) {
+  const own: WaitingDto = { ...QUEUE_MERGE, item: { ...QUEUE_MERGE.item, ref: `pr:owner/repository#${number}`, title: 'Shares a talk', target: target('PULL', { repo: 'owner/repository', number }) } };
+  const theirs: WaitingDto = { ...QUEUE_REVIEW, item: { ...QUEUE_REVIEW.item, ref: `pr:owner/repository#${number + 1}`, title: 'Has one agent',
+    target: target('PULL', { repo: 'owner/repository', number: number + 1 }) } };
+  // Its card comes second, so it is first drawn once the bridge below is there.
+  const view = upFrontFixture({ question: false, waiting: [theirs, own] });
+  view.host.className = 'home-main is-window';
+  const base = window.bridge;
+  const at = '2026-11-27T09:00:00Z';
+  const message = (id: string, author: 'USER' | 'AGENT', body: string): SharedMessageDto => ({ id, author, body, createdAt: at });
+  const sent: unknown[][] = [];
+  const reads: unknown[][] = [];
+  const control = { refuse: null as string | null };
+  const items: AssistantItemDto[] = [];
+  const said = (id: string, kind: AssistantItemDto['kind'], text: string, agent: TalkAgent | null): AssistantItemDto => ({
+    id, conversationId: 'shared-card', at, kind, text, targets: {}, notReady: false, list: null, draft: null, report: null,
+    receipt: kind !== 'RECEIPT' || agent === null ? null : { operation: 'REPLY_TO_TASK', outcome: 'DONE', detail: null, page: null, fix: null, turnId: null,
+      words: agent === 'DEVELOPER' ? '@dev …' : '@reviewer …',
+      target: { kind: agent === 'DEVELOPER' ? 'TASK' : 'REVIEW', workspaceId: 'ws', repo: null, number: null, id: 'x', connectionId: null, cloudId: null } } });
+  items.push(said('q1', 'USER', '@dev Why lock here?', null), said('r1', 'RECEIPT', 'Sent to the dev agent', 'DEVELOPER'));
+  const first = [message('q1', 'USER', 'Why lock here?'), message('r1', 'AGENT', 'Two writers **race** for it.\nThe second one loses its rows.')];
+  let talk: CardTalkDto = { answers: [{ receiptId: 'r1', agent: 'DEVELOPER', ended: true, text: first[1].body, at }], shares: [], startsReview: false,
+    offers: [{ to: 'DEVELOPER', messages: [], total: 0, receiver: null }, { to: 'REVIEWER', messages: first, total: 2, receiver: 'Codex' }] };
+  window.bridge = { ...base,
+    cardThread: async (key: string) => key === own.item.ref ? 'shared-card' : null,
+    cardTalk: async (...args: unknown[]) => { reads.push(args); return talk; },
+    sendAssistantMessage: async (...args: unknown[]) => {
+      sent.push(args);
+      if (control.refuse !== null) throw new Error(control.refuse);
+      const agent = String(args[1]).startsWith('@dev') ? 'DEVELOPER' as const : 'REVIEWER' as const;
+      const order = sent.length + 1;
+      items.push(said(`q${order}`, 'USER', String(args[1]), null), said(`r${order}`, 'RECEIPT', 'Sent', agent));
+      talk = { ...talk, answers: [...talk.answers, { receiptId: `r${order}`, agent, ended: true, text: 'Only for the first writer.', at }],
+        shares: args[5] === undefined ? talk.shares : [...talk.shares, { itemId: `q${order}`, from: agent === 'DEVELOPER' ? 'REVIEWER' : 'DEVELOPER', messages: first }],
+        offers: talk.offers.map(offer => offer.to === agent ? { ...offer, messages: [], total: 0 }
+          : { ...offer, messages: [message(`q${order}`, 'USER', 'Do you agree?'), message(`r${order}`, 'AGENT', 'Only for the first writer.')], total: 2 }) };
+      return { itemId: `q${order}` };
+    },
+    getAssistantConversation: async (id: string) => ({ id, assessing: 0, model: null, running: false, waiting: [], items: [...items], rows: {} }) } as unknown as Bridge;
+  return { ...view, first, message, sent, reads, control, talk: () => talk, change: (next: Partial<CardTalkDto>) => { talk = { ...talk, ...next }; },
+    dispose: () => { view.dispose(); window.bridge = base; } };
+}
+
+/**
+ * On the user's own pull request, the agent they switch to is given what they and the other one said on this card. The note beside Send
+ * shows it word for word and can leave it out of one message. What a message shared stays under it, and a refused one shares nothing.
+ */
+async function sharesACardsTalk(): Promise<void> {
+  const view = sharedCard(6101);
+  const { sent, control } = view;
+  const note = () => shareNote(view.host)?.textContent ?? null;
+  const step = async (label: 'Next card' | 'Previous card') => {
+    element<HTMLButtonElement>(`[aria-label="${label}"]`, view.host, `The window has ${label}`).click();
+    await settle();
+  };
+  try {
+    await settle();
+    await step('Next card');
+    await until(() => view.host.querySelector('.card-thread__fold')?.textContent?.includes('2 messages') === true, 'The card has its talk with the dev agent');
+    assert(askWho(view.host) === 'Assistant' && note() === null, `The Assistant is given nothing of it: ${note()}`);
+    pickAgent(view.host, 'Dev agent');
+    await settle();
+    assert(note() === null, `It has seen its own answers: ${note()}`);
+    pickAgent(view.host, 'Reviewer');
+    await settle();
+    assert(note() === 'Shares 2 messages' && sharePanel(view.host) === null, `The reviewer has not: ${note()}`);
+
+    shareNote(view.host)?.click();
+    await settle();
+    assert(sharePanel(view.host)?.querySelector('p')?.textContent === 'The reviewer (Codex) also gets'
+      && JSON.stringify(sharedLines(sharePanel(view.host))) === JSON.stringify([['You, to the dev agent', 'Why lock here?'], ['Dev agent', view.first[1].body]]),
+      `It opens every message, word for word, and names its account: ${sharePanel(view.host)?.textContent}`);
+    const toggle = () => element<HTMLButtonElement>('.shared-talk__switch', view.host, 'It has its switch');
+    assert(toggle().getAttribute('aria-checked') === 'true' && toggle().textContent === 'Share with this question', 'Sharing is on');
+    toggle().click();
+    await settle();
+    assert(note() === 'Only my words' && toggle().getAttribute('aria-checked') === 'false' && getComputedStyle(shareNote(view.host) as HTMLElement).borderTopStyle === 'dashed'
+      && sharePanel(view.host)?.querySelector('p')?.textContent === 'The reviewer (Codex) gets only your words, not these', `Off, only the words go: ${note()} ${sharePanel(view.host)?.textContent}`);
+    toggle().focus();
+    toggle().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await settle();
+    assert(sharePanel(view.host) === null && view.host.querySelector('.upfront-pick') !== null, 'Esc closes only the list');
+
+    // The choice belongs to these words, on this card.
+    changeInput(askInput(view.host), 'Do you agree?');
+    await settle();
+    await step('Previous card');
+    assert(askPeople(view.host).map(each => each.textContent).join() === 'Assistant,Reviewer', `Someone else's pull request has one agent: ${askPeople(view.host).map(each => each.textContent).join()}`);
+    pickAgent(view.host, 'Reviewer');
+    await settle();
+    assert(note() === null, `With one agent there is nothing to say about sharing: ${note()}`);
+    await step('Next card');
+    assert(askInput(view.host).value === 'Do you agree?' && askWho(view.host) === 'Reviewer' && note() === 'Only my words', `They come back with it: ${askInput(view.host).value} ${note()}`);
+    enter(askInput(view.host));
+    await until(() => sent.length === 1 && view.host.querySelector('.card-thread')?.textContent?.includes('Only for the first writer.') === true, 'The reviewer answers');
+    assert(sent[0][1] === '@reviewer Do you agree?' && sent[0].length === 5 && view.host.querySelector('.shared-talk__count') === null, `Only the words went: ${JSON.stringify(sent[0])}`);
+
+    // The next words share again, and a refused send keeps them and shows what changed.
+    view.change({ offers: [{ to: 'DEVELOPER', messages: [], total: 0, receiver: null }, { to: 'REVIEWER', messages: view.first, total: 2, receiver: null }] });
+    pickAgent(view.host, 'Dev agent');
+    pickAgent(view.host, 'Reviewer');
+    control.refuse = 'The messages to share changed. Check them, then send again';
+    view.change({ offers: [{ to: 'REVIEWER', messages: view.first, total: 2, receiver: null }] });
+    changeInput(askInput(view.host), 'And now?');
+    enter(askInput(view.host));
+    await until(() => askInput(view.host).value === 'And now?' && view.host.querySelector('.assistant-error')?.textContent === control.refuse, 'Refused, the words come back with the reason');
+    await until(() => note() === 'Shares 2 messages', `The note is read again, and the next words share: ${note()}`);
+    const more = [...view.first, view.message('q9', 'USER', 'Anything else?'), view.message('r9', 'AGENT', 'No.')];
+    view.change({ offers: [{ to: 'REVIEWER', messages: more.slice(2), total: 6, receiver: null }] });
+    enter(askInput(view.host));
+    await until(() => note() === 'Shares the newest 2 of 6', `It says when not all of them fit: ${note()}`);
+    control.refuse = null;
+    enter(askInput(view.host));
+    await until(() => view.host.querySelector('.shared-talk__count') !== null, 'What it shared shows under it');
+    assert(JSON.stringify(sent.at(-1)?.[5]) === '["q9","r9"]' && sent.at(-1)?.[1] === '@reviewer And now?', `Only the ids of the messages shown are sent: ${JSON.stringify(sent.at(-1))}`);
+    const count = element<HTMLButtonElement>('.shared-talk__count', view.host, 'It has a count');
+    assert(count.textContent === '2' && count.getAttribute('aria-label') === 'The reviewer also got 2 earlier messages' && view.host.querySelector('.shared-talk__sent [role="list"]') === null,
+      `Closed, it is only how many: ${count.outerHTML}`);
+    count.click();
+    await settle();
+    assert(JSON.stringify(sharedLines(view.host.querySelector('.shared-talk__sent'))[0]) === JSON.stringify(['You, to the dev agent', 'Why lock here?']), 'It opens the copy');
+
+    // Too long to share at all, and a new review, which is given none of it.
+    view.change({ offers: [{ to: 'REVIEWER', messages: [], total: 2, receiver: null }] });
+    control.refuse = 'Try again';
+    changeInput(askInput(view.host), 'Once more');
+    enter(askInput(view.host));
+    await until(() => note() === 'Too long to share' && shareNote(view.host)?.tagName === 'SPAN', `Never a part of a message: ${note()}`);
+    view.change({ offers: [{ to: 'DEVELOPER', messages: [], total: 0, receiver: null }], startsReview: true });
+    enter(askInput(view.host));
+    await until(() => view.host.querySelector('.home-ask__fresh')?.textContent === 'Starts a new review. The talk is not included.', 'It says that a new review would start');
+    assert(note() === null, `It shares nothing: ${note()}`);
+    pickAgent(view.host, 'Dev agent');
+    await settle();
+    assert(view.host.querySelector('.home-ask__fresh') === null, 'Only the reviewer would start one');
+    assert(view.reads.every(read => read[0] === 'shared-card' && read[1] === 'pr:owner/repository#6101' || read[1] === 'pr:owner/repository#6102'), `Each card reads its own talk: ${JSON.stringify(view.reads)}`);
+  }
+  finally { view.dispose(); }
+}
+
+/** Beside the panel and in a narrow window, the note, its list and the count stay within Home, with messages as long as real ones. */
+async function fitsWhatIsShared(): Promise<void> {
+  const view = sharedCard(6111);
+  const long = [0, 1, 2].flatMap(at => [view.message(`lq${at}`, 'USER', 'What happens when the first read of `io.example.metadata.ConcurrentPartitionedFooterCacheLoader` fails while ten others wait? '.repeat(2)),
+    view.message(`la${at}`, 'AGENT', 'Everyone waiting gets the same error, nothing is kept, and the next read tries again with a new one. '.repeat(6))]);
+  view.change({ offers: [{ to: 'REVIEWER', messages: long, total: 14, receiver: 'Claude · Work account for this repository' }],
+    shares: [{ itemId: 'q1', from: 'REVIEWER', messages: long }] });
+  try {
+    await settle();
+    element<HTMLButtonElement>('[aria-label="Next card"]', view.host, 'The window has another card').click();
+    await settle();
+    for (const width of ['1136px', '760px', '440px']) {
+      view.host.style.maxWidth = width;
+      await until(() => view.host.querySelector('.card-thread__fold, .card-thread') !== null, 'The card has its talk');
+      view.host.querySelector<HTMLButtonElement>('.card-thread__fold')?.click();
+      pickAgent(view.host, 'Reviewer');
+      await until(() => shareNote(view.host)?.textContent === 'Shares the newest 6 of 14', 'The note says how many');
+      if (sharePanel(view.host) === null) shareNote(view.host)?.click();
+      await settle();
+      const count = element<HTMLButtonElement>('.shared-talk__count', view.host, 'The question has its count');
+      if (count.getAttribute('aria-expanded') === 'false') count.click();
+      await settle();
+      const box = element<HTMLElement>('.assistant-home__box', view.host, 'Home has its box').getBoundingClientRect();
+      const panel = element<HTMLElement>('.shared-talk__panel', view.host, 'The list is open');
+      const edge = panel.getBoundingClientRect();
+      const lists = [...view.host.querySelectorAll<HTMLElement>('.shared-talk__list')];
+      assert(edge.left >= box.left && edge.right <= box.right && panel.scrollWidth <= panel.clientWidth + 1 && lists.length === 2
+        && lists.every(list => list.scrollWidth <= list.clientWidth + 1 && (panel.contains(list) ? list.clientHeight <= 224 && list.scrollHeight > list.clientHeight
+          : list.scrollHeight <= list.clientHeight + 1)),
+        `${width}: before it is sent, the list scrolls in place, and after, only the conversation does: ${[edge.left, edge.right, box.left, box.right].map(Math.round).join()} ${lists.map(list => `${list.scrollWidth}/${list.clientWidth} ${list.clientHeight}`).join(' | ')}`);
+      const past = [...view.host.querySelectorAll<HTMLElement>('.assistant-home__box *:not(.shared-talk__away)')].filter(node => node.getClientRects().length > 0
+        && node.getBoundingClientRect().right > box.right + 1 && !hasClippedParent(node, view.host)).slice(0, 3).map(node => `${node.tagName}.${node.className}`);
+      const bar = shareNote(view.host)?.getBoundingClientRect();
+      const send = element<HTMLElement>('.assistant-home .agt-send', view.host, 'The composer can send').getBoundingClientRect();
+      assert(past.length === 0 && bar !== undefined && bar.width > 60 && send.right <= box.right && box.right - send.right <= 16 && send.width >= 24,
+        `${width}: the note leaves Send its place on the right: ${past.join(' | ')} ${bar?.width} ${Math.round(box.right - send.right)}`);
+      shareNote(view.host)?.click();
+      count.click();
+      await settle();
+    }
   }
   finally { view.dispose(); }
 }
@@ -4654,13 +5004,13 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
     ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
     ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['centers the send arrow', centersTheSendArrow],
-    ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],
+    ['shares a card’s talk between two agents', sharesACardsTalk], ['fits what is shared', fitsWhatIsShared], ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],
     ['never moves words to another card', neverMovesWordsToAnotherCard], ['offers only a card’s own agents', offersOnlyACardsOwnAgents],
     ['asks about one line', asksAboutOneLine], ['keeps what the buttons send in view', keepsWhatTheButtonsSendInView],
     ['keeps dictation with its card', keepsDictationWithItsCard], ['shows a comment’s code', showsACommentsCode],
     ['keeps a private talk private', keepsAPrivateTalkPrivate], ['saves edits without replacing others', savesEditsWithoutReplacingOthers],
     ['posts one comment after its Undo', postsOneCommentAfterItsUndo], ['offers words without changing the box', offersWordsWithoutChangingTheBox],
-    ['talks a thread over', talksAThreadOver], ['sends a reply only over what was seen', sendsAReplyOnlyOverWhatWasSeen], ['shows a conversation in place of the cards', showsAConversationInPlaceOfTheCards],
+    ['talks a thread over', talksAThreadOver], ['asks either agent about a thread', asksEitherAgentAboutAThread], ['asks the dev agent about a comment', asksTheDevAgentAboutAComment], ['sends a reply only over what was seen', sendsAReplyOnlyOverWhatWasSeen], ['shows a conversation in place of the cards', showsAConversationInPlaceOfTheCards],
     ['takes actions back newest first', takesActionsBackNewestFirst], ['fills its cards from stored facts', fillsItsCardsFromStoredFacts], ['puts people first in Decide', putsPeopleFirstInDecide], ['opens Decide at an alert’s card', opensDecideAtAnAlertsCard], ['holds agent cards in Decide', holdsAgentCardsInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
     ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished]]);
@@ -4775,7 +5125,59 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request'
   | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'upfront-review'
   | 'ask-approval' | 'ask-reply' | 'ask-line' | 'ask-options' | 'ask-chat' | 'code-reply' | 'code-changes'
-  | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'comment-words' | 'thread-open' | 'thread-narrow'): Promise<void> {
+  | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'comment-words' | 'thread-open' | 'thread-narrow'
+  | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'share-comment'): Promise<void> {
+  if (name === 'share-thread' || name === 'share-comment') {
+    // Both agents in one talk: about a thread, with what the reviewer gets, or about a private comment.
+    preview?.dispose();
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--background)';
+    const desk = name === 'share-thread' ? threadOnHome(5981, { own: true }) : reviewComments('preview-share', { own: true });
+    preview = desk;
+    const open = name === 'share-thread' ? 'Talk it over' : 'Read one by one';
+    await until(() => buttonIn(desk.host, open) !== undefined, 'It can be opened');
+    buttonIn(desk.host, open)?.click();
+    await until(() => askPeople(desk.host).some(person => person.textContent === 'Dev agent'), 'Both can be asked');
+    pickAgent(desk.host, 'Dev agent');
+    changeInput(askInput(desk.host), 'What happens to the ten others that wait for it?');
+    enter(askInput(desk.host));
+    await new Promise(resolve => setTimeout(resolve, 400));
+    pickAgent(desk.host, 'Reviewer');
+    await new Promise(resolve => setTimeout(resolve, 200));
+    if (name === 'share-thread') shareNote(desk.host)?.click();
+    changeInput(askInput(desk.host), 'Do you agree with that?');
+    await new Promise(resolve => setTimeout(resolve, 400));
+    return;
+  }
+  if (name === 'share-note' || name === 'share-off' || name === 'share-sent' || name === 'share-narrow' || name === 'share-fresh') {
+    // What the reviewer gets of the talk with the dev agent: before it is sent, left out, after, beside the open panel, or never, by a new review.
+    preview?.dispose();
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--background)';
+    const shared = sharedCard(5991);
+    preview = shared;
+    const long = [shared.message('q1', 'USER', 'What happens when the first read of the footer fails while ten others wait for it?'),
+      shared.message('r1', 'AGENT', 'Everyone waiting gets the same error, and nothing is kept, so the next read tries again.\n\nNo test covers that yet. I can add one to `TestFooterCache`.'),
+      shared.message('q2', 'USER', 'Is the lock still needed?'), shared.message('r2', 'AGENT', 'Yes: without it, two writers race for the same entry and the second one loses its rows.')];
+    shared.change(name === 'share-fresh' ? { offers: [{ to: 'DEVELOPER', messages: [], total: 0, receiver: null }], startsReview: true }
+      : { offers: [{ to: 'REVIEWER', messages: long, total: name === 'share-narrow' ? 14 : 4, receiver: 'Codex' }],
+        shares: name === 'share-sent' ? [{ itemId: 'q1', from: 'REVIEWER', messages: long }] : [] });
+    shared.host.style.maxWidth = name === 'share-narrow' ? '440px' : '1136px';
+    await settle();
+    element<HTMLButtonElement>('[aria-label="Next card"]', shared.host, 'The window has another card').click();
+    await until(() => shared.host.querySelector('.card-thread__fold') !== null, 'The card has its talk');
+    if (name === 'share-sent') shared.host.querySelector<HTMLButtonElement>('.card-thread__fold')?.click();
+    pickAgent(shared.host, 'Reviewer');
+    changeInput(askInput(shared.host), 'Do you agree with the dev agent?');
+    await settle();
+    if (name !== 'share-fresh' && name !== 'share-sent') shareNote(shared.host)?.click();
+    await settle();
+    const toggle = shared.host.querySelector<HTMLButtonElement>('.shared-talk__switch');
+    if (toggle !== null && toggle.getAttribute('aria-checked') !== String(name !== 'share-off')) toggle.click();
+    if (name === 'share-sent') shared.host.querySelector<HTMLButtonElement>('.shared-talk__count')?.click();
+    await new Promise(resolve => setTimeout(resolve, 400));
+    return;
+  }
   if (name === 'thread-open' || name === 'thread-narrow') {
     // A thread being answered, with its talk and a suggested reply.
     preview?.dispose();

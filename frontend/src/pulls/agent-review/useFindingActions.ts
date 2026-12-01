@@ -97,6 +97,16 @@ export function useFindingActions({
   };
   const refreshDraft = async () => showDraft(await readDraft());
 
+  const ask = (call: 'askAgentReview' | 'askFindingDeveloper', finding: ReviewFindingDto, message: string) => guard(async () => {
+    // A retry keeps the question's key, so an answer lost on the way back cannot ask an agent twice.
+    const identity = `${call}:${finding.id}:${finding.revision}:${message}`;
+    const idempotencyKey = askKeys.current.get(identity) ?? `review-ask:${crypto.randomUUID()}`;
+    askKeys.current.set(identity, idempotencyKey);
+    onReviewChange(await window.bridge[call](review.id, finding.id, finding.revision, message, idempotencyKey));
+    askKeys.current.delete(identity);
+    recordReviewAttentionAction(review, 'prompt');
+  }, true);
+
   const actions: FindingActions = {
     onRequestFix: review.sourceTaskId == null ? undefined : (finding, instruction) => guard(async () => {
       const sourceTaskId = review.sourceTaskId;
@@ -105,15 +115,8 @@ export function useFindingActions({
       await requestTaskFix(window.bridge, fixKeys.current, `${finding.id}:${finding.revision}:${message}`, sourceTaskId, review.workspaceId, message);
       recordReviewAttentionAction(review, 'prompt');
     }, true),
-    onAsk: (finding, message) => guard(async () => {
-      // A retry keeps the question's key, so an answer lost on the way back cannot ask the reviewer twice.
-      const identity = `${finding.id}:${finding.revision}:${message}`;
-      const idempotencyKey = askKeys.current.get(identity) ?? `review-ask:${crypto.randomUUID()}`;
-      askKeys.current.set(identity, idempotencyKey);
-      onReviewChange(await window.bridge.askAgentReview(review.id, finding.id, finding.revision, message, idempotencyKey));
-      askKeys.current.delete(identity);
-      recordReviewAttentionAction(review, 'prompt');
-    }, true),
+    onAsk: (finding, message) => ask('askAgentReview', finding, message),
+    onAskDeveloper: (finding, message) => ask('askFindingDeveloper', finding, message),
     onResolve: (finding, reason, remember = false) => guard(async () => {
       onReviewChange(await window.bridge.resolveAgentReviewFinding(review.id, finding.id, finding.version, reason, remember));
       recordReviewAttentionAction(review, 'update');

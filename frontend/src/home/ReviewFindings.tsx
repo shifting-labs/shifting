@@ -25,7 +25,7 @@ import { findingLines, type AgentReviewDto, type ReviewFindingDto } from '../pul
 import { findingReviewText, mergeReviewFindings, messagesFor } from '../pulls/agent-review/model';
 import { severityOf } from '../pulls/agent-review/parts';
 import { useFindingActions } from '../pulls/agent-review/useFindingActions';
-import { REVIEWER, useAsk } from './askInCard';
+import { DEV, REVIEWER, namedFirst, useAsk, withoutName, type CardAgent } from './askInCard';
 import { focusComposer, returnWords, useAskTarget, useShownPlace } from './askTarget';
 import { ReviewTick } from './CommentDesk';
 import { useHoldScope } from './hold';
@@ -64,12 +64,16 @@ function openInChanges(review: AgentReviewDto, finding: ReviewFindingDto): void 
  * A review card's comments on Home, a row each with the words that post, where they are, and whether they go out with the user's review. A
  * row opens its comment in the window, where Home's composer asks its reviewer about it, privately.
  */
-export function ReviewFindings({ cardKey, review, findings, onReview }: {
+const DEVELOPER: CardAgent[] = [{ mention: 'dev', who: DEV, detail: 'Ask the dev agent. It reads this talk, and answers here.' }];
+
+export function ReviewFindings({ cardKey, review, findings, onReview, mine: own = false }: {
   cardKey: string;
   review: AgentReviewDto;
   /** The open findings the card shows, the most severe first. */
   findings: { id: string }[];
   onReview: (review: AgentReviewDto) => void;
+  /** The pull request is the user's own, so its dev agent can be asked too. Both agents already read a comment's one talk. */
+  mine?: boolean;
 }) {
   const ask = useAsk();
   const scope = useHoldScope();
@@ -84,12 +88,16 @@ export function ReviewFindings({ cardKey, review, findings, onReview }: {
   const shown = asked === undefined || listed.includes(asked) ? listed : [...listed, asked];
   const edits = useSavedEdits({ review, findings: shown, busy, onEditDraft: actions.onEditDraft });
   const at = asked === undefined ? -1 : shown.indexOf(asked);
-  // Asking about a comment goes straight to the reviewer, whose answer joins the comment's private thread. It has no way to post.
+  // Asking about a comment goes straight to its agent, whose answer joins the comment's private thread. It has no way to post.
   const [refused, setRefused] = useState<{ finding: string; why: string } | null>(null);
-  const askReviewer = (finding: ReviewFindingDto, text: string): Promise<boolean> => {
+  const agents = own && review.number !== null ? DEVELOPER : [];
+  const askAgent = (finding: ReviewFindingDto, asked: string): Promise<boolean> => {
     setRefused(null);
+    // With one agent, a name typed first is the user's own words.
+    const developer = agents.length > 0 && namedFirst(asked) === 'dev' ? actions.onAskDeveloper : undefined;
+    const text = developer === undefined ? asked : withoutName(asked);
     const known = [findingReviewText(finding), ...messagesFor(review, finding.id).map(message => message.body)];
-    return actions.onAsk(finding, withWordsNow(text, boxText(review, finding), known)).then(() => true, (failure: unknown) => {
+    return (developer ?? actions.onAsk)(finding, withWordsNow(text, boxText(review, finding), known)).then(() => true, (failure: unknown) => {
       setRefused({ finding: finding.id, why: errorMessage(failure) });
       return false;
     });
@@ -100,8 +108,8 @@ export function ReviewFindings({ cardKey, review, findings, onReview }: {
     id: idOf(asked),
     about: source,
     comment: { label: diff === null ? 'Whole change' : diff.range },
-    answerer: REVIEWER, agents: [], quick: [], busy: false, error: refused?.finding === asked.id ? refused.why : null,
-    onSend: text => askReviewer(asked, text),
+    answerer: REVIEWER, agents, quick: [], busy: false, error: refused?.finding === asked.id ? refused.why : null,
+    onSend: text => askAgent(asked, text),
   }, 'comment');
   const open = (finding: ReviewFindingDto) => {
     ask.enter(idOf(finding));
@@ -166,7 +174,7 @@ export function ReviewFindings({ cardKey, review, findings, onReview }: {
           problem={edits.problem?.finding.id === asked.id ? edits.problem : null} retry={edits.retry} onBack={ask.leave}
           onOpen={() => openPull(review)}
           onMove={step => { const next = shown[at + step]; if (next !== undefined) ask.move({ type: 'header', card: cardKey, finding: next.id }); }}
-          onAsk={question => { void askReviewer(asked, question).then(sent => { if (!sent) returnWords(idOf(asked), question); }); }} />, place)}
+          onAsk={question => { void askAgent(asked, question).then(sent => { if (!sent) returnWords(idOf(asked), question); }); }} />, place)}
     </div>
   );
 }

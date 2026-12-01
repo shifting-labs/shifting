@@ -2128,6 +2128,12 @@ export async function runPrivateThreads(answeredBy: 'task' | 'review' | 'history
       assert(host.textContent?.includes('Why did we keep the original cache?')
         && host.textContent?.includes('The original cache avoids duplicate owner lookups.'),
       'Opening a retained private thread must show its original question and answer');
+      if (answeredBy === 'closed-history' && !taskPanel) {
+        const people = [...host.querySelectorAll<HTMLButtonElement>('.pr-private-people [aria-pressed]')];
+        assert(people.map(person => `${person.textContent}:${person.getAttribute('aria-pressed')}`).join() === 'Dev agent:true,Reviewer:false' && asks[0].disabled === false
+          && host.textContent?.includes('read-only') !== true, `The ended review stays readable, and the task's agent can go on: ${people.map(person => person.outerHTML).join()}`);
+        return 'The pull-request page keeps a closed review’s answers, and asks the task’s agent next';
+      }
       if (answeredBy === 'closed-history') {
         assert(asks[0].disabled && host.querySelector('[aria-label="Private question to the agent"]') === null
           && host.textContent?.includes('read-only'), 'A closed review’s retained history must open without offering a follow-up');
@@ -2135,8 +2141,10 @@ export async function runPrivateThreads(answeredBy: 'task' | 'review' | 'history
       }
     }
     const field = host.querySelector<HTMLTextAreaElement>('[aria-label="Private question to the agent"]');
-    assert(field !== null && host.textContent?.includes('on carol’s comment · only the agent sees this') === true,
-      'Ask agent must bring carol’s private thread forward');
+    const both = host.querySelector('.pr-private-people') !== null;
+    assert(field !== null && both === !taskPanel
+      && host.textContent?.includes(`on carol’s comment · only the ${both ? 'agents see' : 'agent sees'} this`) === true,
+      `Ask agent must bring carol’s private thread forward, with both agents on the user’s own pull request: ${both}`);
     if (retained) { changeInput(field, 'Which lookup does it avoid?'); await settle(); }
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
     await settle();

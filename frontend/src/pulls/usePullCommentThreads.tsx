@@ -18,11 +18,11 @@ import AddRepoModal from '../AddRepoModal';
 import { useAgentAvailability } from '../agents/availability';
 import { useTaskDiscussions } from '../agents/discussions/useTaskDiscussions';
 import { commentFixPrompt, requestTaskFix } from '../agents/taskFix';
-import { providerAvailable } from '../settings/model';
 import { settingsRoute } from '../settings/routes';
 import type { AgentTaskDto, PullRequestDto } from '../types';
 import type { AgentReviewDto } from './agent-review/contracts';
 import { privateThreadSource, reviewThreadBridge, type PrivateThreadSource } from './PrivateThread';
+import { prepareReviewer } from './prepareReviewer';
 import { useReviewCommentHistory } from './useReviewCommentHistory';
 
 function WatchCommentRepository({ repo, onWatched }: { repo: string; onWatched: () => void }) {
@@ -81,6 +81,8 @@ export function usePullCommentThreads({ pr, fixable, workspaceId, review, task, 
   const preparedSource: PrivateThreadSource | undefined = pr === null || scope === null || source === undefined
     || (task === null && (review?.replay !== undefined || review?.number === null)) ? undefined : {
     ...source,
+    agent: task !== null ? 'DEVELOPER' : 'REVIEWER',
+    taskId: host?.taskId ?? null,
     busy: source.busy || preparingScope === scope,
     busyReason: preparingScope === scope ? 'Preparing PR context…' : source.busyReason,
     sendDisabledReason,
@@ -103,23 +105,17 @@ export function usePullCommentThreads({ pr, fixable, workspaceId, review, task, 
       await requestTaskFix(window.bridge, fixKeys.current, message, target.taskId, target.workspaceId, message);
       return target;
     },
-    ask: async (key, question) => {
+    ask: async (key, question, to, shared = []) => {
       if (sendDisabledReason !== null) throw new Error(sendDisabledReason);
       if (preparing.current.has(scope)) throw new Error('Preparing PR context…');
-      if (host !== null) return source.ask(key, question);
+      if (host !== null) return source.ask(key, question, to, shared);
       if (workspaceId === undefined) throw new Error('Watch this repository to ask the agent.');
       preparing.current.add(scope);
       setPreparingScope(scope);
       try {
-        // Check before preparing: a task retains its model choice, including after a failed first question.
-        const settings = await window.bridge.getModelSettings(workspaceId);
-        const model = settings.agents.find(candidate => candidate.type === 'REVIEW');
-        const provider = settings.providers.find(candidate => candidate.id === model?.configId);
-        if (!model?.model || provider === undefined) throw new Error('Choose a Review model in Model settings to ask the agent.');
-        if (!providerAvailable(provider.readiness)) throw new Error(provider.diagnostic || `Sign in to ${provider.label} in Model settings.`);
-        const prepared = await window.bridge.prepareReviewWorktree(workspaceId, pr.repo, pr.number);
+        const prepared = await prepareReviewer(workspaceId, pr.repo, pr.number);
         if (current.current === scope) onReviewChange(prepared);
-        await window.bridge.askReviewCommentThread(prepared.id, key, question);
+        await window.bridge.askReviewCommentThread(prepared.id, key, question, ...shared.length === 0 ? [] : [shared]);
         if (current.current === scope) await discussions.refresh();
       }
       finally {
@@ -128,5 +124,12 @@ export function usePullCommentThreads({ pr, fixable, workspaceId, review, task, 
       }
     },
   };
-  return useReviewCommentHistory(preparedSource, pr, workspaceId, active);
+  // Only the user's own pull request: its first question to the dev agent makes the task, as its page's button does.
+  const startDeveloper = !fixable || task !== null || loading || pr === null || workspaceId === undefined ? undefined
+    : async (key: string, question: string, shared: string[]) => {
+      const { taskId, workspaceId: owner } = await window.bridge.assignPullRequestAgent(workspaceId, pr.repo, pr.number, false);
+      await window.bridge.askTaskDiscussionComment({ taskId, workspaceId: owner, repo: pr.repo, number: pr.number, key, question, ...shared.length === 0 ? {} : { shared } });
+      if (current.current === scope) onReload();
+    };
+  return useReviewCommentHistory(preparedSource, pr, workspaceId, active, startDeveloper);
 }

@@ -1,0 +1,125 @@
+/* What a question shares of the talk with the other agent: beside Send, and under the question once it is sent. */
+.shared-talk__button {
+  display: inline-flex;
+  height: 28px;
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.shared-talk__button.is-off { border-style: dashed; }
+.shared-talk__button > svg, .shared-talk__count > svg { flex: none; }
+button.shared-talk__button, .shared-talk__count { cursor: pointer; }
+button.shared-talk__button:hover, .shared-talk__count:hover { background: color-mix(in oklab, var(--muted) 70%, transparent); color: var(--foreground); }
+
+.shared-talk__away { position: fixed; z-index: 5; inset: 0; padding: 0; border: 0; background: transparent; cursor: default; }
+
+/* Under the box it belongs to, which is the nearest one with a position. */
+.shared-talk__panel {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 6px);
+  right: 12px;
+  display: flex;
+  width: min(400px, calc(100% - 24px));
+  box-sizing: border-box;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--popover);
+  box-shadow: var(--shadow-xl);
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 22px;
+  text-align: left;
+}
+
+.shared-talk__panel > p { margin: 0; padding: 10px 12px 4px; color: var(--muted-foreground); }
+.shared-talk__list { display: flex; min-width: 0; flex-direction: column; gap: 10px; overflow-y: auto; }
+.shared-talk__panel > .shared-talk__list { max-height: min(220px, 40vh); padding: 6px 12px 12px; }
+.shared-talk__panel.is-off > .shared-talk__list { opacity: 0.5; }
+.shared-talk__list > div { display: flex; min-width: 0; flex-direction: column; }
+.shared-talk__who { color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.shared-talk__text { overflow-wrap: anywhere; white-space: pre-wrap; }
+.shared-talk__foot { padding: 4px; border-top: 1px solid var(--border); }
+.shared-talk__switch {
+  display: flex;
+  width: 100%;
+  height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+  font: inherit;
+}
+.shared-talk__switch:hover { background: color-mix(in oklab, var(--muted) 70%, transparent); }
+.shared-talk__track { position: relative; width: 22px; height: 12px; flex: none; border-radius: 9999px; background: var(--muted-foreground); transition: background 120ms ease; }
+.shared-talk__track > span { position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--background); transition: left 120ms ease; }
+.shared-talk__switch[aria-checked="true"] > .shared-talk__track { background: var(--info); }
+.shared-talk__switch[aria-checked="true"] > .shared-talk__track > span { left: 12px; }
+
+.shared-talk__sent { display: flex; min-width: 0; max-width: 100%; flex-direction: column; align-items: flex-start; gap: 6px; }
+.card-thread__asked > .shared-talk__sent { align-items: flex-end; }
+.shared-talk__count {
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+/* Open, the copy is part of its conversation, which is the one thing that scrolls. */
+.shared-talk__sent > .shared-talk__list {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  line-height: 22px;
+  text-align: left;
+}
+
+/* On a pull request's page the thread's card cuts off what runs past it, so the list opens in place. */
+.pr-private-people { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding-bottom: 6px; }
+.pr-private-people > [role="group"] { display: flex; flex-wrap: wrap; gap: 2px; }
+.pr-private-people > [role="group"] > button {
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+}
+.pr-private-people > [role="group"] > button:hover { background: color-mix(in oklab, var(--muted) 70%, transparent); color: var(--foreground); }
+.pr-private-people > [role="group"] > button[aria-pressed="true"] { background: var(--muted); color: var(--foreground); }
+.pr-private-people > .shared-talk__away { display: none; }
+.pr-private-people > .shared-talk__panel { position: static; width: 100%; box-shadow: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .shared-talk__track, .shared-talk__track > span { transition: none; }
+}

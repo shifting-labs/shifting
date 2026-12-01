@@ -697,8 +697,8 @@ function DecisionCard({ card, today, onHold, onPart, failed }: {
   const onScreen = pullKey === undefined ? `task:${notice.taskId}` : `pr:${pullKey.toLowerCase()}`;
   const pullRef = pullKey === undefined ? undefined : `pr:${notice.workspaceId ? `${notice.workspaceId}:` : ''}${pullKey}`;
   const ask = useCardAsk({ id: card.key, itemRef: onScreen, visible: notice.id,
-    // A task's pull request is the user's own; a review's may be anyone's.
-    agents: cardAgents(onScreen, notice.reviewId === null),
+    // A task's pull request is the user's own; a review's may be anyone's, as its digest says.
+    agents: cardAgents(onScreen, notice.reviewId === null || card.digest?.pull?.mine === true),
     about: { label: pull?.target.number != null ? `#${pull.target.number}` : notice.kind === 'QUESTION' ? 'this question' : notice.kind === 'APPROVAL' ? 'this approval' : 'this task',
       tip: [pull?.key ?? notice.repository.slice(notice.repository.lastIndexOf('/') + 1), notice.pullRequestTitle ?? notice.title].join(' · ') } });
   const hold = onHold(card, refs);

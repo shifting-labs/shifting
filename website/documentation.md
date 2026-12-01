@@ -404,7 +404,8 @@ card's place. **All comments** or **Esc** goes back.
 - **The right side is your private talk with the reviewer.** It is never
   posted. Ask in the message box as often as you like. Talking never changes
   the words on the left. If the reviewer rewords the comment, that becomes one
-  more version.
+  more version. On your own pull request, you can ask the **Dev agent** there
+  too. Both agents read the whole talk.
 
 **Better words** offers other ways to say it: **Like you**, based on review
 comments you typed in this repository, **Shorter**, and **Clearer**. Click one
@@ -435,8 +436,9 @@ opens the thread with an empty reply.
   same reply as on the small card, with its earlier versions and **Better
   words**.
 - **The right side** is your private talk, which is never posted. On someone
-  else's pull request only its reviewer answers. On your own, the agent of its
-  task answers when it has one, and **Fix with agent** asks for the change.
+  else's pull request only its reviewer answers. On your own, choose the
+  **Reviewer** or the **Dev agent**, which can
+  [share the talk](#share-a-talk). **Fix with agent** asks for the change.
   Your question takes along your reply as it is now, so the agent can reword it.
 
 **Send reply** and **Resolve** wait five seconds with **Undo**. Before a reply
@@ -469,7 +471,35 @@ the box can run new conversations in the background, and opens **Rules** and
 the Assistant's settings. Commands such as `/contribute` are offered in a new
 conversation.
 
-With the Assistant off, you can still ask a reviewer about its comments.
+With the Assistant off, you can still ask about comments and threads privately.
+
+<a id="share-a-talk"></a>
+
+### Share a talk between two agents
+
+On your own pull request, you can talk about a card or a review thread with
+both its **Reviewer** and its **Dev agent**. When you switch, the agent you ask
+next gets what you and the other one said there, and nothing else.
+
+- Before you send, **Shares 2 messages** opens them, word for word. Turn off
+  **Share with this question** to send **Only my words**. You can still share
+  them with a later question. If the agent runs on another account, the list
+  names it.
+- An agent gets each message once. If you stay with the same agent, there is
+  nothing new to share.
+- Only whole questions with finished answers are shared, and none is ever cut.
+  If not all of them fit, it says so, such as **Shares the newest 6 of 9**.
+- After you send, the small number under your question opens what was shared.
+
+Shared messages are for reference, and are marked as not checked. Sharing
+posts nothing. The reviewer still checks the code itself, and its reviews never
+read them. They can't make the dev agent edit, commit, push or post: only your
+own words can. If your message would start a new review, the talk isn't
+included, and the message box says so.
+
+On someone else's pull request, Home only offers the reviewer. If you already
+started a development task there, the private threads on the pull request's
+page offer both agents.
 
 You can also ask it to:
 
@@ -882,6 +912,8 @@ If a review could not finish, use **Try again**.
 ## Ask from a review card
 
 1. On someone else’s review comment, choose **Ask agent** and ask about it.
+   Where the pull request has both agents, choose who to ask. They can
+   [share the talk](#share-a-talk).
 2. **Draft with agent** writes a reply that stays private until you choose
    **Comment**.
 

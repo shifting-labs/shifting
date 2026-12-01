@@ -127,8 +127,10 @@ export type ReviewMessageDto = {
   queuedInputId: string | null;
   messageEventId?: string | null;
   createdAt: string;
-  /** The development task whose agent wrote this reply on a finding; absent for you and for the reviewer. */
+  /** The development task whose agent wrote this reply on a finding, or that your question went to; absent between you and the reviewer. */
   developerTaskId?: string | null;
+  /** The development agent you asked still works on it or has it waiting. */
+  developerAnswering?: boolean;
 };
 
 export type ReviewModelSelection = { laneId: string; model: string; effort: string | null; serviceTier: string | null };
@@ -460,6 +462,7 @@ function parseMessage(value: unknown): ReviewMessageDto {
     messageEventId: optionalText(message.messageEventId),
     createdAt: text(message.createdAt, 'message time'),
     developerTaskId: optionalText(message.developerTaskId),
+    ...message.developerAnswering === true ? { developerAnswering: true } : {},
   };
 }
 

@@ -47,8 +47,13 @@ export function findingStanding(review: AgentReviewDto, finding: ReviewFindingDt
   const responding = review.state === 'OPEN' && (review.activeTurn?.state === 'ACCEPTED' || review.activeTurn?.state === 'RUNNING')
     && asked.some(message => message.turnId === review.activeTurn?.id && !queued(review, message));
   const waits = review.state === 'OPEN' && asked.some(message => queued(review, message));
+  const developer = asked.filter(message => message.developerTaskId != null).at(-1);
+  const developing = developer?.developerAnswering === true;
+  // Its turn ended, and nothing of it is here.
+  const unanswered = developer !== undefined && !developing
+    && !messages.some(message => message.author === 'AGENT' && message.developerTaskId === developer.developerTaskId && Date.parse(message.createdAt) >= Date.parse(developer.createdAt));
   return {
-    item, posted, sending, messages, responding, waits,
+    item, posted, sending, messages, responding, waits, developing, unanswered,
     included: publication.kind === 'draft' || publication.kind === 'inReviewText',
     publishable: publication.kind === 'publishable',
     blocked: publication.kind === 'blocked' ? publication.reason : null,
@@ -151,7 +156,7 @@ export function FindingDesk({ review, finding, position, count, problem, retry, 
 }) {
   const scope = useHoldScope();
   const key = wordsKey(review, finding);
-  const { item, posted, sending, messages, responding, waits, included, publishable, blocked, uncertain } = findingStanding(review, finding);
+  const { item, posted, sending, messages, responding, waits, developing, unanswered, included, publishable, blocked, uncertain } = findingStanding(review, finding);
   const post = scope?.part?.(finding.id);
   const holding = post?.phase === 'held' || post?.phase === 'running';
   const edited = useCommentWords(key, { by: REVIEWER.name, text: findingReviewText(finding) }, item?.body ?? null);
@@ -205,8 +210,9 @@ export function FindingDesk({ review, finding, position, count, problem, retry, 
   const severity = finding.severity === null ? null : severityOf(finding.severity);
   const range = diff === null ? 'the whole change' : `${diff.range[0].toLowerCase()}${diff.range.slice(1)}`;
   const talk: ThreadMessage[] = messages.map(message => ({ id: message.id, mine: message.author === 'USER', text: message.body, at: message.createdAt, failed: false,
-    ...message.author === 'USER' ? {} : { from: message.developerTaskId != null ? DEV : REVIEWER } }));
-  const paused = waits && review.queuePause !== null ? `${review.queuePause} Resume it in the reviewer’s conversation.` : undefined;
+    from: message.developerTaskId != null ? DEV : REVIEWER }));
+  const paused = waits && review.queuePause !== null ? `${review.queuePause} Resume it in the reviewer’s conversation.`
+    : unanswered ? 'The dev agent ended without an answer here. Ask it again, or read its task.' : undefined;
   const hasEvidence = finding.walkthrough != null || finding.evidence.length > 0 || finding.memories.length > 0;
   const trouble = error ?? (post?.phase === 'failed' ? `It was not posted: ${post.failed ?? 'try again'}` : null);
 
@@ -261,7 +267,7 @@ export function FindingDesk({ review, finding, position, count, problem, retry, 
         {included && lines !== null && text.trim() === '' && <p className="comment-desk__note" role="status">Your review keeps the last words. Write something, or leave it out.</p>}
         {uncertain && <p className="comment-desk__note" role="alert">Its delivery was not confirmed. Check the pull request, then confirm it in Submit review. It is not sent again by itself.</p>}
       </>}
-      talk={<PrivateTalk with={REVIEWER} messages={talk} waiting={responding || waits && paused === undefined ? REVIEWER : null} starters={STARTERS}
+      talk={<PrivateTalk with={REVIEWER} messages={talk} waiting={responding || waits && review.queuePause === null ? REVIEWER : developing ? DEV : null} starters={STARTERS}
         disabled={waitingReason !== null || review.state === 'CLOSED'} note={paused} use={{ text, locked: why !== undefined, onUse: pick }} onAsk={onAsk}
         tip={review.sourceTaskId == null ? 'Only you and the reviewer see this. Nothing here is posted.'
           : 'You, the reviewer and the dev agent can all read this talk. Nothing here is posted.'} />}

@@ -15,13 +15,13 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { Asterisk, Bot, ChevronRight, LoaderCircle, MessagesSquare, Sparkles, type LucideIcon } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { Button } from '@shifting/ui/slate';
+import { SharedCount } from '../agents/SharedTalk';
+import type { TalkAgent, TalkShareDto } from '../agents/discussions/contracts';
 import { renderMarkdown } from '../agents/markdown';
-import { readRecentAgentHistory } from '../agents/model';
-import { projectTranscript } from '../agents/transcript';
 import { plainLine } from '../assistant/Cards';
 import { errorMessage } from '../errorMessage';
 import { pollVisible } from '../ide/pollVisible';
-import type { AssistantItemDto, AssistantViewDto } from '../types';
+import type { AssistantItemDto, AssistantViewDto, CardTalkDto } from '../types';
 import { NEW_ASK, focusComposer, keepDraft, useAskTarget } from './askTarget';
 import { suggestedWords, withCodeKept } from './commentWords';
 
@@ -171,91 +171,72 @@ export const askedWords = (text: string): { to: Answerer; line: string; words: s
 /** The questions a pick offers before anything is typed. */
 export const PICK_QUESTIONS = ['What’s this item?', 'Why does it need me?', 'Why do you recommend it?'];
 
+/** The agents that share a talk, as a conversation shows them. */
+export const TALK_AGENTS: Record<TalkAgent, Answerer> = { DEVELOPER: DEV, REVIEWER };
+export const talkAgentOf = (who: Answerer): TalkAgent | null => who === DEV ? 'DEVELOPER' : who === REVIEWER ? 'REVIEWER' : null;
+
 /** `from` is the agent that answered, where it was not the card's own answerer. */
-export type ThreadMessage = { id: string; mine: boolean; text: string; at: string; failed: boolean; from?: Answerer };
+export type ThreadMessage = { id: string; mine: boolean; text: string; at: string; failed: boolean; from?: Answerer;
+  /** What the user's words shared of the talk with the other agent. */
+  shared?: TalkShareDto };
 
 /** A pick's questions until its thread has its first question. */
 export const pickQuestions = (thread: { messages: ThreadMessage[]; running: boolean }): string[] =>
   thread.messages.length === 0 && !thread.running ? PICK_QUESTIONS : [];
 
-/**
- * The turn that words sent straight to an agent began, under its receipt's id. The dev agent's receipt names the turn. The reviewer's
- * names only the review, where its words may wait behind a turn at work, so that turn is found by the words.
- */
-type AgentTurn = { receipt: string } & ({ taskId: string; turnId: string } | { reviewId: string; words: string; since: string });
-
-const agentOf = (turn: AgentTurn): Answerer => 'turnId' in turn ? DEV : REVIEWER;
-
-/** What the agent said in such a turn once it ended; no text when its answer is out of the history's reach. */
-export type AgentAnswer = { ended: boolean; text: string | null; at: string | null };
-
-function agentTurn(item: AssistantItemDto): AgentTurn | null {
+/** The agent that words went straight to, where its answer takes their receipt's place. A review that they started answers as a card of its own. */
+function sentTo(item: AssistantItemDto): TalkAgent | null {
   const receipt = item.kind === 'RECEIPT' ? item.receipt : null;
-  const target = receipt?.target;
-  if (receipt == null || target?.id == null) return null;
-  const who = addressee(receipt.words ?? '', ASSISTANT);
-  if (who === DEV && target.kind === 'TASK' && receipt.turnId != null) return { receipt: item.id, taskId: target.id, turnId: receipt.turnId };
-  // Words that started a review are its focus: the review itself answers them, as a card of its own.
-  return who === REVIEWER && target.kind === 'REVIEW' && receipt.operation === 'REPLY_TO_TASK'
-    ? { receipt: item.id, reviewId: target.id, words: withoutName(receipt.words ?? '').trim(), since: item.at } : null;
+  const named = receipt == null ? null : namedFirst(receipt.words ?? '');
+  return named === 'dev' && receipt?.target?.kind === 'TASK' ? 'DEVELOPER'
+    : named === 'reviewer' && receipt?.target?.kind === 'REVIEW' && receipt.operation === 'REPLY_TO_TASK' ? 'REVIEWER' : null;
 }
+
+type Said = Pick<CardTalkDto, 'answers' | 'shares'>;
 
 /**
  * The messages a card's thread shows: the user's words and the answers, in order. A receipt answers only words no reply answered, and
  * while the Assistant is still answering, its reply may yet come. Words sent straight to an agent show that agent's own answer, not the
- * receipt that they were sent: nothing until its turn ends, and the receipt only where the answer cannot be read.
+ * receipt that they were sent: nothing until its turn ends, and the receipt only where the answer cannot be read. `complete` says that
+ * the talk was read with all of these items, so one without an answer, such as a deleted task's, will not get one.
  */
-export function threadMessages(items: AssistantItemDto[], running = false, answers: Record<string, AgentAnswer> = {}): ThreadMessage[] {
+export function threadMessages(items: AssistantItemDto[], running = false, { answers, shares }: Said = { answers: [], shares: [] }, complete = false): ThreadMessage[] {
   const said = items.filter(item => item.kind === 'USER' || item.kind === 'REPLY' || item.kind === 'FAILURE' || item.kind === 'RECEIPT');
   return said.filter((item, index) => {
     if (item.kind !== 'RECEIPT') return true;
     const next = said.slice(index + 1).find(each => each.kind !== 'RECEIPT');
     return next === undefined ? !running : next.kind === 'USER';
   })
-    .flatMap(item => {
-      const turn = agentTurn(item);
-      const answer = turn === null ? undefined : answers[turn.receipt];
-      if (turn !== null && answer?.text != null) return [{ id: item.id, mine: false, text: answer.text, at: answer.at ?? item.at, failed: false, from: agentOf(turn) }];
-      return turn !== null && answer?.ended !== true ? [] : [{ id: item.id, mine: item.kind === 'USER', text: item.text, at: item.at, failed: item.kind === 'FAILURE' }];
+    .flatMap((item): ThreadMessage[] => {
+      const answer = sentTo(item) === null ? undefined : answers.find(each => each.receiptId === item.id);
+      if (answer != null && answer.ended && answer.text !== null && answer.text !== '') {
+        return [{ id: item.id, mine: false, text: answer.text, at: answer.at ?? item.at, failed: false, from: TALK_AGENTS[answer.agent] }];
+      }
+      if (sentTo(item) !== null && !(answer?.ended ?? complete)) return [];
+      const share = shares.find(each => each.itemId === item.id);
+      return [{ id: item.id, mine: item.kind === 'USER', text: item.text, at: item.at, failed: item.kind === 'FAILURE',
+        ...share === undefined ? {} : { shared: { from: share.from, messages: share.messages } } }];
     });
 }
 
-/** The reviewer's turn starts just before its receipt is written. */
-const SENT_SLACK_MS = 60_000;
+const NO_TALK: CardTalkDto = { answers: [], shares: [], offers: [], startsReview: false };
 
-/** Where an agent's turn stands, and what it said once it ended. */
-export async function readAnswer(turn: AgentTurn): Promise<AgentAnswer> {
-  if ('turnId' in turn) {
-    const { endedAt } = await window.bridge.getAgentTurn(turn.turnId);
-    const read = endedAt === null ? undefined : projectTranscript((await window.bridge.readAgentHistory(turn.taskId)).events).find(each => each.turnId === turn.turnId);
-    return { ended: endedAt !== null, text: read?.answer?.text ?? null, at: endedAt };
-  }
-  const review = await window.bridge.getAgentReview(turn.reviewId);
-  // At work, the reviewer is on these words or on what they wait behind; its history is read once it rests.
-  if (review.activeTurn !== null) return { ended: false, text: null, at: null };
-  const { page, earlier } = await readRecentAgentHistory(window.bridge, review.task.id);
-  const from = Date.parse(turn.since) - SENT_SLACK_MS;
-  const read = projectTranscript([...earlier, page].flatMap(each => each.events))
-    .find(each => each.startedAt !== null && Date.parse(each.startedAt) >= from && each.users.some(user => user.text.trim() === turn.words));
-  // Not found with nothing queued, the turn is older than the history read here.
-  if (read === undefined) return { ended: review.queuedInputIds.length === 0, text: null, at: null };
-  return { ended: read.endedAt !== null, text: read.answer?.text ?? null, at: read.endedAt };
-}
-
-/** Follows the agents' turns until each ends, then keeps its answer, read from the agent's own transcript. */
-function useAgentAnswers(turns: AgentTurn[]): Record<string, AgentAnswer> {
-  const [answers, setAnswers] = useState<Record<string, AgentAnswer>>({});
-  const open = JSON.stringify(turns.filter(turn => answers[turn.receipt]?.ended !== true));
-  useEffect(() => open === '[]' ? undefined : pollVisible(async () => {
-    for (const turn of JSON.parse(open) as AgentTurn[]) {
-      try {
-        const answer = await readAnswer(turn);
-        setAnswers(current => ({ ...current, [turn.receipt]: answer }));
-      }
-      catch { /* The thread waits for a read that answers. */ }
+/** What became of the words sent straight to a card's agents, read when there are new ones and until each has its answer. */
+function useCardTalk(conversation: string | null, onScreen: string, items: readonly AssistantItemDto[]): { talk: CardTalkDto; complete: boolean; reread: () => void } {
+  const card = JSON.stringify([conversation, onScreen]);
+  const sent = items.flatMap(item => sentTo(item) === null ? [] : [item.id]).join();
+  const [read, setRead] = useState<{ card: string; sent: string | null; talk: CardTalkDto } | null>(null);
+  // What another card's agents said never shows here.
+  const known = read?.card === card ? read : null;
+  const settled = known?.sent === sent && known.talk.answers.every(answer => answer.ended);
+  useEffect(() => conversation === null || sent === '' || settled ? undefined : pollVisible(async () => {
+    try {
+      const talk = await window.bridge.cardTalk(conversation, onScreen);
+      setRead({ card, sent, talk });
     }
-  }, 3000), [open]);
-  return answers;
+    catch { /* The thread waits for a read that answers. */ }
+  }, 3000), [conversation, onScreen, card, sent, settled]);
+  return { talk: known?.talk ?? NO_TALK, complete: known?.sent === sent, reread: () => setRead(now => now === null ? null : { ...now, sent: null }) };
 }
 
 /**
@@ -284,32 +265,37 @@ export function useCardThread(key: string, active: boolean) {
   useEffect(() => { void load(); }, [load]);
   const running = view?.running === true;
   useEffect(() => id !== null && (running || active) ? pollVisible(load, running ? 1000 : 5000) : undefined, [id, load, running, active]);
-  const send = useCallback(async (text: string, visible: string[], onScreen: string | null): Promise<boolean> => {
+  const { talk, complete, reread } = useCardTalk(id, key, view?.items ?? []);
+  const rereadTalk = useRef(reread);
+  useEffect(() => { rereadTalk.current = reread; });
+  const send = useCallback(async (text: string, visible: string[], onScreen: string | null, shared: string[]): Promise<boolean> => {
     setSending({ text, at: new Date().toISOString() });
     setError(null);
     try {
       const conversation = id ?? await window.bridge.cardThread(key, true);
       if (conversation === null) return false;
       if (id === null) setId(conversation);
-      await window.bridge.sendAssistantMessage(conversation, text, visible, onScreen, crypto.randomUUID());
+      await window.bridge.sendAssistantMessage(conversation, text, visible, onScreen, crypto.randomUUID(), ...shared.length === 0 ? [] : [shared]);
       setView(await window.bridge.getAssistantConversation(conversation));
       return true;
     }
     catch (cause) {
       setError(errorMessage(cause));
+      // What it would have shared may have changed.
+      rereadTalk.current();
       return false;
     }
     finally { setSending(null); }
   }, [id, key]);
-  const turns = (view?.items ?? []).flatMap(item => agentTurn(item) ?? []);
-  const answers = useAgentAnswers(turns);
-  const messages = view === null ? [] : threadMessages(view.items, running, answers);
-  const working = turns.find(turn => answers[turn.receipt]?.ended === false);
+  const messages = view === null ? [] : threadMessages(view.items, running, talk, complete);
+  const working = talk.answers.find(answer => !answer.ended);
   return {
     messages: sending === null ? messages : [...messages, { id: 'sending', mine: true, text: sending.text, at: sending.at, failed: false }],
     running: running || sending !== null,
     /** Who the thread waits on: whom the words on their way name, the Assistant while it answers, or the agent at work. */
-    waiting: sending !== null ? addressee(sending.text, ASSISTANT) : running ? ASSISTANT : working !== undefined ? agentOf(working) : null,
+    waiting: sending !== null ? addressee(sending.text, ASSISTANT) : running ? ASSISTANT : working !== undefined ? TALK_AGENTS[working.agent] : null,
+    /** A new review is only worth a word where there is a talk to leave out of it. */
+    sharing: { offers: talk.offers, startsReview: talk.startsReview && talk.answers.some(answer => answer.agent === 'DEVELOPER') },
     error,
     send,
   };
@@ -353,7 +339,7 @@ export function CardThread({ messages, waiting, only, label = 'Conversation', us
   messages: ThreadMessage[];
   /** Who is answering now, if anyone. */
   waiting: Answerer | null;
-  /** The one agent every word goes to as it is, so a name in it is the user's own. */
+  /** Every word goes to an agent as it is, so a name in it is the user's own: this one, unless a message says which. */
   only?: Answerer;
   label?: string;
   /** Offers the words an agent suggests for the comment in the box, which holds `text`. Nothing is posted. */
@@ -386,11 +372,12 @@ export function CardThread({ messages, waiting, only, label = 'Conversation', us
             })}
           </Said>;
         }
-        const { to, line, words } = only === undefined ? askedWords(message.text) : { to: only, ...quotedFirst(message.text) };
+        const { to, line, words } = only === undefined ? askedWords(message.text) : { to: message.from ?? only, ...quotedFirst(message.text) };
         return (
           <div key={message.id} className="card-thread__asked">
             {line !== '' && <span className="card-thread__quoted" title={line}>{line}</span>}
             <span className="card-thread__bubble" title={`To the ${to.name} · ${when}`}><span className="sr-only">You, to the {to.name}: </span>{words}</span>
+            {message.shared !== undefined && <SharedCount share={message.shared} />}
           </div>
         );
       })}
@@ -418,7 +405,8 @@ export function useCardAsk({ id, itemRef, about, agents, visible, quick = false 
   const active = ask.id === id;
   const thread = useCardThread(itemRef, active);
   useAskTarget({ id, about, answerer: ASSISTANT, agents, quick: quick ? pickQuestions(thread) : [], busy: thread.running,
-    error: thread.error, onSend: text => thread.send(text, [visible], itemRef) });
+    sharing: agents.length > 1 ? thread.sharing : undefined,
+    error: thread.error, onSend: (text, shared) => thread.send(text, [visible], itemRef, shared) });
   return {
     active,
     line: active ? null : <ThreadLine id={id} messages={thread.messages} waiting={thread.waiting} />,

@@ -13,13 +13,12 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ShieldAlert } from 'lucide-react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ActionBar, CardRow } from '../assistant/Cards';
-import type { AgentEventEnvelope } from '../agents/events';
 import type { AssistantItemDto } from '../types';
 import { HoldContext, type HoldScope } from './hold';
 import {
-  ASSISTANT, CardThread, DEV, PICK_QUESTIONS, REVIEWER, ThreadLine, askAfter, askText, askedWords, namedFirst, pickQuestions, readAnswer, threadMessages, type CardAsk, type ThreadMessage,
+  ASSISTANT, CardThread, DEV, PICK_QUESTIONS, REVIEWER, ThreadLine, askAfter, askText, askedWords, namedFirst, pickQuestions, threadMessages, type CardAsk, type ThreadMessage,
 } from './askInCard';
 import { cardAgents } from './cardAgents';
 
@@ -77,6 +76,10 @@ const item = (id: string, kind: AssistantItemDto['kind'], text: string): Assista
   id, conversationId: 'c', at: '2026-11-24T08:00:00Z', kind, text, targets: {}, notReady: false, receipt: null, list: null, draft: null, report: null,
 });
 
+/** What became of the words under receipt 2. */
+const said = (agent: 'DEVELOPER' | 'REVIEWER', ended: boolean, text: string | null) =>
+  ({ answers: [{ receiptId: '2', agent, ended, text, at: ended ? '2026-11-24T08:05:00Z' : null }], shares: [] });
+
 const messages: ThreadMessage[] = threadMessages([
   item('1', 'USER', 'Which tables does it touch?'), item('2', 'RECEIPT', 'Opened the task'), item('3', 'REPLY', 'The **four** in [#7](pr:owner/repo#7) written this month.'),
 ]);
@@ -98,10 +101,13 @@ describe('A card’s thread', () => {
     const sent = [item('1', 'USER', '@dev Are the comments reasonable?'), { ...item('2', 'RECEIPT', 'Started the dev agent: “Share metadata”'), receipt }];
     // The note that the words were sent is not an answer: the thread shows who is at work, then what it said.
     expect(threadMessages(sent).map(message => message.text)).toEqual(['@dev Are the comments reasonable?']);
-    expect(threadMessages(sent, false, { 2: { ended: false, text: null, at: null } }).map(message => message.text)).toEqual(['@dev Are the comments reasonable?']);
-    expect(threadMessages(sent, false, { 2: { ended: true, text: null, at: null } }).map(message => message.text))
+    expect(threadMessages(sent, false, said('DEVELOPER', false, null)).map(message => message.text)).toEqual(['@dev Are the comments reasonable?']);
+    // One the backend knows nothing of anymore, such as a deleted task's, never gets an answer.
+    expect(threadMessages(sent, false, { answers: [], shares: [] }, true).map(message => message.text))
       .toEqual(['@dev Are the comments reasonable?', 'Started the dev agent: “Share metadata”']);
-    const answered = threadMessages(sent, false, { 2: { ended: true, text: 'Both are **reasonable**.', at: '2026-11-24T08:05:00Z' } });
+    expect(threadMessages(sent, false, said('DEVELOPER', true, null)).map(message => message.text))
+      .toEqual(['@dev Are the comments reasonable?', 'Started the dev agent: “Share metadata”']);
+    const answered = threadMessages(sent, false, said('DEVELOPER', true, 'Both are **reasonable**.'));
     expect(answered.map(message => [message.mine, message.text, message.from?.name])).toEqual([[true, '@dev Are the comments reasonable?', undefined], [false, 'Both are **reasonable**.', 'Dev agent']]);
     const html = renderToStaticMarkup(<CardThread messages={answered} waiting={DEV} />);
     expect(html.match(/card-thread__mark is-dev/g)).toHaveLength(2);
@@ -117,42 +123,24 @@ describe('A card’s thread', () => {
     const receipt = { operation: 'REPLY_TO_TASK', outcome: 'DONE', detail: null, page: null, fix: null, words: '@reviewer Is the lock needed?', turnId: null, target } as const;
     const sent = [item('1', 'USER', '@reviewer Is the lock needed?'), { ...item('2', 'RECEIPT', 'Sent to the reviewer'), receipt }];
     expect(threadMessages(sent).map(message => message.text)).toEqual(['@reviewer Is the lock needed?']);
-    expect(threadMessages(sent, false, { 2: { ended: true, text: 'No, the caller **holds** it.', at: '2026-11-24T08:05:00Z' } }).map(message => [message.text, message.from?.name]))
+    expect(threadMessages(sent, false, said('REVIEWER', true, 'No, the caller **holds** it.')).map(message => [message.text, message.from?.name]))
       .toEqual([['@reviewer Is the lock needed?', undefined], ['No, the caller **holds** it.', 'Reviewer']]);
     // Words that started the review are answered by the review, so their note stays.
     const started = [sent[0], { ...item('2', 'RECEIPT', 'Started a review of owner/repo#7 with your words as its focus'), receipt: { ...receipt, operation: 'START_TASK' } as const }];
     expect(threadMessages(started).map(message => message.text)).toEqual(['@reviewer Is the lock needed?', 'Started a review of owner/repo#7 with your words as its focus']);
   });
 
-  it('finds the reviewer’s turn by the words sent, once the reviewer rests', async () => {
-    const event = (sequence: number, turnId: string, at: string, type: string, payload: unknown): AgentEventEnvelope => ({ schemaVersion: 2, eventId: `e${sequence}`, sequence,
-      taskId: 'review-task', turnId, occurredAt: at, type, payload,
-      source: { providerThreadId: null, parentProviderThreadId: null, logicalAgentPath: null, providerTurnId: null, providerItemId: `e${sequence}`, providerEventId: null } }) as AgentEventEnvelope;
-    const turn = (first: number, turnId: string, at: string, answer: string) => [
-      event(first, turnId, at, 'lifecycle', { phase: 'TURN_STARTED', message: 'Turn started' }),
-      event(first + 1, turnId, at, 'user_message', { text: 'Is the lock needed?', attachments: [], deliveryKind: 'TURN' }),
-      event(first + 2, turnId, at, 'assistant_message', { messageKind: 'ANSWER', phase: 'FINAL', text: answer }),
-      event(first + 3, turnId, at, 'lifecycle', { phase: 'TURN_COMPLETED', message: 'Turn completed' }),
-    ];
-    // The same words asked an hour before this send are another turn's.
-    let events = [...turn(1, 'before', '2026-11-24T07:00:00Z', 'It was then.'), ...turn(5, 'asked', '2026-11-24T08:00:01Z', 'No, the caller holds it.')];
-    const review = { task: { id: 'review-task' }, activeTurn: null as { id: string } | null, queuedInputIds: [] as string[] };
-    vi.stubGlobal('window', { bridge: { getAgentReview: async () => review,
-      readAgentHistory: async () => ({ events, firstSequence: 1, lastSequence: events.length, beforeCursor: null, afterCursor: null, latestSequence: events.length }) } });
-    try {
-      const sent = { receipt: '2', reviewId: 'review-1', words: 'Is the lock needed?', since: '2026-11-24T08:00:02Z' };
-      expect(await readAnswer(sent)).toEqual({ ended: true, text: 'No, the caller holds it.', at: '2026-11-24T08:00:01Z' });
-      review.activeTurn = { id: 'asked' };
-      expect(await readAnswer(sent)).toEqual({ ended: false, text: null, at: null });
-      // Behind a turn that has ended, the words still wait in the queue; with nothing queued, their turn is out of reach.
-      review.activeTurn = null;
-      events = events.slice(0, 4);
-      review.queuedInputIds = ['queued-1'];
-      expect((await readAnswer(sent)).ended).toBe(false);
-      review.queuedInputIds = [];
-      expect(await readAnswer(sent)).toEqual({ ended: true, text: null, at: null });
-    }
-    finally { vi.unstubAllGlobals(); }
+  it('shows what the user’s words shared, which opens word for word', () => {
+    const shared = { from: 'DEVELOPER' as const, messages: [
+      { id: 'q', author: 'USER' as const, body: 'Why lock **here**?', createdAt: '2026-11-24T07:00:00Z' },
+      { id: 'a', author: 'AGENT' as const, body: 'Two writers race.', createdAt: '2026-11-24T07:01:00Z' }] };
+    const asked = threadMessages([item('1', 'USER', '@reviewer Do you agree?')], false, { answers: [], shares: [{ itemId: '1', ...shared }] });
+    expect(asked[0].shared).toEqual(shared);
+    const html = renderToStaticMarkup(<CardThread messages={asked} waiting={null} />);
+    expect(html).toContain('aria-label="The reviewer also got 2 earlier messages"');
+    // Closed, it is only a count.
+    expect(html).not.toContain('Two writers race.');
+    expect(renderToStaticMarkup(<CardThread messages={threadMessages([item('1', 'USER', '@reviewer Hi')])} waiting={null} />)).not.toContain('also got');
   });
 
   it('folds to one line with the count and the last message, or who is at work', () => {
