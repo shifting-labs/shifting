@@ -16,6 +16,7 @@ import { ArrowLeft, ArrowRight, ExternalLink, Globe, Maximize2, Minimize2, Panel
 import { WindowControls } from './AppSidebar';
 import { readBrowserDisplayMode } from './browserPreferences';
 import type { InAppBrowserTab } from './types';
+import NewWebPage from './NewWebPage';
 import WebAddressForm from './WebAddressForm';
 import FindBar from './FindBar';
 import { useFocusBreakSurface } from './focus/background';
@@ -153,9 +154,7 @@ export default function InAppBrowser({ tab, fullScreen, railExpanded, error, onE
       <FindBar key={`${tab.id}:${tab.url}`} browserTabId={tab.id} />
       {error && <div className="inapp-browser__error" role="alert">{error}</div>}
       <div className="inapp-browser__slot" ref={slotRef}>
-        {!tab.url && <div className="inapp-browser__start">
-          <Globe size={30} aria-hidden="true" /><h1>New page</h1><p>Search Google or enter a web address above.</p>
-        </div>}
+        {!tab.url && <NewWebPage key={tab.id} tabId={tab.id} run={run} />}
         {tab.error && <div className="inapp-browser__start" role="alert">
           <Globe size={30} /><h1>Unable to display this page</h1><p>{tab.error}</p>
           <button type="button" className="sh-button" onClick={() => run(window.bridge.inAppReload(tab.id))}>Try again</button>

@@ -161,6 +161,12 @@
 .inapp-browser__start p { font-size: var(--font-size-sm); line-height: 1.7; margin-top: 20px; overflow-wrap: anywhere; }
 .inapp-browser__start .web-address__error { text-align: left; }
 .inapp-browser__slot .inapp-browser__start { margin: 10vh auto; }
+.web-recent { height: 100%; overflow-y: auto; }
+.web-recent__content { max-width: 720px; margin: 0 auto; padding: 32px 24px; }
+.web-recent__head { display: flex; align-items: center; justify-content: space-between; }
+.web-recent__head h1 { margin: 0; color: var(--text-1); font-size: 15px; font-weight: 500; }
+.item-row__meta > .web-recent__host { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.web-recent__more { margin-top: 8px; }
 @media (max-width: 1120px) {
   .inapp-browser__popout { border: 0; }
   .inapp-browser__popout .inapp-browser__action-label { display: none; }

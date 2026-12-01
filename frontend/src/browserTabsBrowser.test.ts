@@ -89,6 +89,8 @@ it('protects real page drafts, searches native page content and creates empty pa
           await find({ forward: true, findNext: false });
           await tabs.navigate(id, 'https://fixture.test/draft');
           tabs.stopFind(id);
+          await until(() => tabs.recentPages().length > 0, 'the open page to count as visited');
+          assert.deepEqual(tabs.recentPages().map(({ url, title }) => ({ url, title })), [{ url: 'https://fixture.test/draft', title: 'Draft page' }]);
 
           await contents.executeJavaScript(
             "document.querySelector('#draft').value = 'Keep this unfinished draft'; "
@@ -118,7 +120,7 @@ it('protects real page drafts, searches native page content and creates empty pa
           assert.equal(prompts, 3);
           assert.equal(tabs.getState().activeTabId, null);
           assert.equal(tabs.getState().tabs[0].id, first);
-          process.stdout.write(JSON.stringify({ drafts: true, find: true, newPages: true }) + '\\n');
+          process.stdout.write(JSON.stringify({ drafts: true, find: true, newPages: true, recent: true }) + '\\n');
           tabs.releaseWindow();
           app.exit(0);
         }
@@ -131,7 +133,7 @@ it('protects real page drafts, searches native page content and creates empty pa
     const command = process.platform === 'linux' && !process.env.DISPLAY ? 'xvfb-run' : executable;
     const args = command === executable ? [script] : ['-a', executable, script];
     const result = await promisify(execFile)(command, args, { env: environment, timeout, killSignal: 'SIGKILL' });
-    expect(JSON.parse(result.stdout.trim())).toEqual({ drafts: true, find: true, newPages: true });
+    expect(JSON.parse(result.stdout.trim())).toEqual({ drafts: true, find: true, newPages: true, recent: true });
   }
   finally { await rm(directory, { recursive: true, force: true }); }
 }, deadline(40_000));

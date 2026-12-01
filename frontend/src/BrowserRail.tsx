@@ -28,7 +28,7 @@ type Props = {
   onRename: (id: string, name: string) => void;
 };
 
-function PageIcon({ tab }: { tab: InAppBrowserTab }) {
+export function PageIcon({ tab }: { tab: { favicon: string | null; loading?: boolean } }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   return (
     <span className="browser-rail__icon" aria-hidden="true">

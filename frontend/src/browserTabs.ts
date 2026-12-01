@@ -13,13 +13,18 @@
  */
 import { app, BrowserWindow, dialog, ipcMain, WebContentsView, type IpcMainInvokeEvent, type Rectangle, type Session, type WebContents } from 'electron';
 import fs from 'node:fs';
+import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { InAppBrowserState, InAppBrowserTab } from './types';
-import { normalizeWebAddress } from './webAddress';
+import type { InAppBrowserState, InAppBrowserTab, RecentWebPage } from './types';
+import { RecentWebPages, writePrivateJson } from './recentWebPages';
+import { faviconUrl, normalizeWebAddress } from './webAddress';
 import { labPage, resolveLabPage } from '@shifting/lab/main';
 
-type Tab = { state: InAppBrowserTab; view: WebContentsView | null; loadVersion: number; committedUrl: string; closing: boolean };
+type Tab = { state: InAppBrowserTab; view: WebContentsView | null; loadVersion: number; committedUrl: string; closing: boolean; visit?: NodeJS.Timeout };
 type PinnedTab = Pick<InAppBrowserTab, 'id' | 'url' | 'title' | 'name' | 'favicon'>;
+
+/** How long a page stays open before it counts as visited. */
+const VISIT_MS = 2_000;
 
 const LOCAL_NETWORK_PERMISSIONS = new Set(['local-network-access', 'local-network', 'loopback-network']);
 
@@ -102,12 +107,6 @@ export function browserPreferences(): Electron.WebPreferences {
   };
 }
 
-function faviconUrl(value: unknown): string | null {
-  if (typeof value !== 'string' || !/^https?:/i.test(value)) return null;
-  try { return normalizeWebAddress(value); }
-  catch { return null; }
-}
-
 function restoredTabs(value: unknown): PinnedTab[] {
   if (!Array.isArray(value)) return [];
   const ids = new Set<string>();
@@ -152,6 +151,7 @@ export class BrowserTabs {
   private activeTabId: string | null = null;
   private surface: { id: string; bounds: Rectangle; allowFocusRestore: boolean } | null = null;
   private attached: WebContentsView | null = null;
+  private readonly recent = new RecentWebPages(() => path.join(path.dirname(this.storagePath()), 'browser-recent.json'));
 
   /** `claim` takes a link a page opens before any tab does, for links that act in Shifting rather than load a page. */
   constructor(private readonly window: () => BrowserWindow | null, private readonly storagePath: () => string, private readonly onPresent: () => void = () => {},
@@ -160,6 +160,14 @@ export class BrowserTabs {
   getState(): InAppBrowserState {
     this.restore();
     return { tabs: [...this.tabs.values()].map(tab => ({ ...tab.state })), activeTabId: this.activeTabId };
+  }
+
+  recentPages(): RecentWebPage[] {
+    return this.recent.list();
+  }
+
+  clearRecentPages(): void {
+    this.recent.clear();
   }
 
   open(address: unknown): void {
@@ -184,6 +192,7 @@ export class BrowserTabs {
       this.createView(tab);
       void this.load(tab, tab.state.url);
     }
+    this.visit(tab);
     this.emit();
   }
 
@@ -349,10 +358,18 @@ export class BrowserTabs {
   private save(): void {
     const saved = [...this.tabs.values()].filter(tab => tab.state.pinned)
       .map(({ state: { id, url, title, name, favicon }, committedUrl }) => ({ id, url: committedUrl || url, title, name, favicon }));
-    const file = this.storagePath();
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify(saved), { mode: 0o600 });
-    fs.chmodSync(`${file}.tmp`, 0o600);
-    fs.renameSync(`${file}.tmp`, file);
+    writePrivateJson(this.storagePath(), saved);
+  }
+
+  /** Only a page that loaded and stayed in view counts as visited, so a background page or a passing redirect never does. */
+  private visit(tab: Tab): void {
+    tab.visit ??= setTimeout(() => {
+      tab.visit = undefined;
+      const contents = tab.view?.webContents;
+      if (this.tabs.get(tab.state.id) !== tab || this.activeTabId !== tab.state.id || tab.state.error !== null
+        || !contents || contents.isDestroyed() || contents.isLoadingMainFrame()) return;
+      this.recent.add({ url: contents.getURL(), title: tab.state.title, favicon: tab.state.favicon });
+    }, VISIT_MS);
   }
 
   private requireTab(id: string): Tab {
@@ -422,6 +439,7 @@ export class BrowserTabs {
         try { this.save(); }
         catch (error) { console.warn('Unable to save pinned browser page', error); }
       }
+      this.visit(tab);
       this.emit();
     };
     contents.on('did-start-navigation', (_event, url, inPlace, mainFrame) => {
@@ -435,6 +453,9 @@ export class BrowserTabs {
     });
     const committed = () => {
       if (!current() || contents.isDestroyed()) return;
+      // Each new address must stay open on its own, not on the time the one before it spent.
+      clearTimeout(tab.visit);
+      tab.visit = undefined;
       const url = contents.getURL();
       if (/^https?:/i.test(url)) {
         tab.committedUrl = url;
@@ -554,6 +575,8 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
     }
   };
   ipcMain.handle('inapp:state', event => { trusted(event); return tabs.getState(); });
+  ipcMain.handle('inapp:recent', event => { trusted(event); return tabs.recentPages(); });
+  ipcMain.handle('inapp:recent:clear', event => { trusted(event); tabs.clearRecentPages(); });
   ipcMain.handle('inapp:open', (event, url: unknown) => { trusted(event); tabs.open(url); });
   ipcMain.handle('inapp:new', event => { trusted(event); tabs.newPage(); });
   ipcMain.handle('inapp:select', (event, id: string) => { trusted(event); tabs.select(id); });

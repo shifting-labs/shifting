@@ -13,7 +13,7 @@
  */
 import { flushSync } from 'react-dom';
 import InAppBrowser from '../InAppBrowser';
-import type { Bridge, FindResult, InAppBrowserTab } from '../types';
+import type { Bridge, FindResult, InAppBrowserTab, RecentWebPage } from '../types';
 import { assert, button, changeInput, element, runScenarios, settle, until } from './harness';
 import { createFixtureRoot } from './reactFixture';
 import '../index.css';
@@ -24,7 +24,7 @@ const page: InAppBrowserTab = {
 };
 type Bounds = Parameters<Bridge['mountInAppBrowser']>[1];
 
-function mount(initial: InAppBrowserTab) {
+function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = []) {
   const fixture = createFixtureRoot();
   let tab = initial;
   let back = 0;
@@ -34,6 +34,7 @@ function mount(initial: InAppBrowserTab) {
   const searches: Parameters<Bridge['findInPage']>[] = [];
   const stopped: (string | undefined)[] = [];
   const navigated: [string, string][] = [];
+  const actions: string[] = [];
   const onBack = () => { back++; };
   const onError = (message: string | null) => { if (message !== null) throw new Error(message); };
   const render = (next: InAppBrowserTab) => {
@@ -49,12 +50,16 @@ function mount(initial: InAppBrowserTab) {
     findInPage: async (...args) => { searches.push(args); },
     stopFindInPage: async id => { stopped.push(id); },
     inAppNavigate: async (id, url) => { navigated.push([id, url]); render({ ...tab, url, title: 'Docs' }); },
+    getRecentWebPages: async () => recent,
+    clearRecentWebPages: async () => { actions.push('clear'); },
+    openInAppBrowser: async url => { actions.push(`open ${url}`); },
+    closeInAppBrowserTab: async id => { actions.push(`close ${id}`); },
   } satisfies Partial<Bridge>;
   window.bridge = bridge as unknown as Bridge;
   window.localStorage.setItem('shifting.browser-display-mode', 'fullscreen');
   render(tab);
   return {
-    render, dispose: fixture.dispose, searches, stopped, navigated,
+    render, dispose: fixture.dispose, searches, stopped, navigated, actions,
     requestFind: (id: string) => findRequested(id),
     found: (result: FindResult) => found(result),
     bounds: () => bounds,
@@ -149,7 +154,37 @@ async function blankPage() {
   finally { browser.dispose(); }
 }
 
+async function recentPages() {
+  const recent = Array.from({ length: 10 }, (_, index): RecentWebPage => ({
+    url: `https://www.example.com/page/${index}`, title: index === 1 ? '' : `Page ${index} ${'with a long title '.repeat(12)}`, favicon: null,
+    visitedAt: new Date(Date.now() - index * 7 * 3_600_000).toISOString(),
+  }));
+  const browser = mount({ ...page, id: 'new', url: '', title: 'New page' }, recent);
+  try {
+    const rows = () => [...document.querySelectorAll<HTMLElement>('.web-recent .item-row')];
+    await until(() => rows().length > 0, 'A new page lists the pages opened lately');
+    assert(document.activeElement === element('[aria-label="Web address"]'), 'The list leaves the address field focused');
+    assert(rows().length === 8, 'A long list starts folded');
+    assert(rows()[1].querySelector('.item-row__title')?.textContent === recent[1].url, 'A page without a title goes by its address');
+    assert(getComputedStyle(button('Clear')).backgroundColor === 'rgba(0, 0, 0, 0)', 'Clear is drawn by the base styles every page loads');
+    assert(rows()[2].querySelector('.card-age')?.textContent === '14h', 'Each page says how long ago it was open');
+    const list = element('.web-recent');
+    button('Show 2 more').click();
+    await settle();
+    assert(rows().length === 10 && button('Show less').getAttribute('aria-expanded') === 'true', 'The rest unfolds');
+    assert(list.scrollWidth === list.clientWidth && list.getBoundingClientRect().bottom <= window.innerHeight, 'Long titles and lists stay inside the page');
+    key(rows()[9], 'Enter');
+    await until(() => browser.actions.length === 2, 'Choosing a page opens it and closes the empty one');
+    assert(browser.actions.join() === 'open https://www.example.com/page/9,close new', 'The empty page closes only after the chosen one opens');
+    button('Clear').click();
+    await until(() => document.querySelector('.web-recent') === null, 'Clear empties the list');
+    assert(browser.actions[2] === 'clear' && (element('.inapp-browser__start').textContent?.includes('New page') ?? false), 'A cleared list returns the start prompt');
+  }
+  finally { browser.dispose(); }
+}
+
 export const run = () => runScenarios([
   ['Browser Find targets its page, stays above the native surface, and handles Escape and tab changes', browserFind],
   ['New pages focus the address field, search plain words, and enable page controls after navigation', blankPage],
+  ['New pages list the pages opened lately, fold a long list, reopen a chosen page and clear', recentPages],
 ]);

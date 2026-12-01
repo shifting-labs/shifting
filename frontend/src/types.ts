@@ -674,6 +674,9 @@ export type InAppBrowserTab = InAppNavState & {
   error: string | null;
 };
 
+/** A web page opened in the last three days. */
+export type RecentWebPage = Pick<InAppBrowserTab, 'url' | 'title' | 'favicon'> & { visitedAt: string };
+
 export type InAppBrowserState = {
   tabs: InAppBrowserTab[];
   activeTabId: string | null;
@@ -2413,6 +2416,8 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   newInAppBrowserPage: () => Promise<void>;
   openExternal: (url: string) => Promise<void>;
   getInAppBrowserState: () => Promise<InAppBrowserState>;
+  getRecentWebPages: () => Promise<RecentWebPage[]>;
+  clearRecentWebPages: () => Promise<void>;
   onInAppBrowserState: (callback: (state: InAppBrowserState) => void) => () => void;
   onInAppBrowserFind: (callback: (id: string) => void) => () => void;
   selectInAppBrowserTab: (id: string) => Promise<void>;

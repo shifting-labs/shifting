@@ -812,6 +812,11 @@ Choose **New page** in the Web pages column and enter an address, or type
 words to search Google. **Pin** keeps a page after restart, and **⌘F** finds
 text on it. **Back to app** keeps the page open.
 
+**New page** also lists the pages you viewed in the last 3 days. Choose one to
+go back to it; a site you are still signed in to opens signed in. The list
+stays on this Mac and leaves out sign-in pages and addresses that carry a
+one-time code or token. **Clear** empties it.
+
 Sites that support passkeys, such as GitHub, can sign you in with Touch ID.
 The browser keeps its own passkeys on this Mac, so a passkey saved in iCloud
 Keychain, a password manager, or on your phone isn't offered here. Sign in

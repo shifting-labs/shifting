@@ -98,7 +98,7 @@ beforeEach(() => {
   window = { webContents: sender, contentView, isDestroyed: () => false, getContentBounds: () => ({ x: 0, y: 0, width: 1000, height: 800 }) } as unknown as BrowserWindow;
   tabs = new BrowserTabs(() => window, () => file);
 });
-afterEach(() => { tabs.releaseWindow(); fs.rmSync(directory, { recursive: true, force: true }); });
+afterEach(() => { vi.useRealTimers(); tabs.releaseWindow(); fs.rmSync(directory, { recursive: true, force: true }); });
 function open(url: string): string {
   tabs.open(url);
   return tabs.getState().activeTabId as string;
@@ -656,6 +656,48 @@ it('persists committed same-title URLs and restores only pins, lazily, with priv
   tabs.pin(first, false);
   tabs.releaseWindow();
   expect(tabs.getState().tabs).toEqual([]);
+});
+
+it('lists a page once it stays in view, never the redirects before it or a page in the background', () => {
+  vi.useFakeTimers();
+  const visited = () => tabs.recentPages().map(page => page.url);
+  const go = (index: number, url: string) => {
+    view(index).webContents.url = url;
+    view(index).webContents.emit('did-navigate');
+  };
+  const first = open('https://example.com/start');
+  vi.advanceTimersByTime(1_500);
+  go(0, 'https://example.com/redirect');
+  vi.advanceTimersByTime(1_500);
+  go(0, 'https://example.com/home');
+  view(0).webContents.title = 'Home';
+  view(0).webContents.emit('page-title-updated');
+  vi.advanceTimersByTime(1_500);
+  expect(visited()).toEqual([]);
+  vi.advanceTimersByTime(500);
+  expect(tabs.recentPages()).toEqual([expect.objectContaining({ url: 'https://example.com/home', title: 'Home', favicon: 'https://example.com/favicon.ico' })]);
+
+  const second = open('https://example.com/second');
+  go(0, 'https://example.com/background');
+  vi.advanceTimersByTime(2_000);
+  expect(visited()).toEqual(['https://example.com/second', 'https://example.com/home']);
+  tabs.select(first);
+  vi.advanceTimersByTime(2_000);
+  expect(visited()).toEqual(['https://example.com/background', 'https://example.com/second', 'https://example.com/home']);
+  tabs.select(second);
+  tabs.hide();
+  vi.advanceTimersByTime(2_000);
+  expect(visited()[0]).toBe('https://example.com/background');
+
+  open('https://example.com/unreachable');
+  view(2).webContents.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://example.com/unreachable', true);
+  vi.advanceTimersByTime(2_000);
+  expect(visited()).toHaveLength(3);
+  tabs.newPage();
+  vi.advanceTimersByTime(2_000);
+  expect(visited()).toHaveLength(3);
+  tabs.clearRecentPages();
+  expect(visited()).toEqual([]);
 });
 
 it('keeps a renamed page named while its own title changes, and restores the name', () => {

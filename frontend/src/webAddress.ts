@@ -29,6 +29,12 @@ export function normalizeWebAddress(value: unknown): string {
   return url.href;
 }
 
+export function faviconUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || !/^https?:/i.test(value)) return null;
+  try { return normalizeWebAddress(value); }
+  catch { return null; }
+}
+
 /** Address-bar text: spaced words or a bare word search Google, like a browser's address bar; anything else must be an address. */
 export function typedWebAddress(value: string): string {
   const text = value.trim();
