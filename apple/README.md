@@ -324,7 +324,8 @@ polling and the Mac's periodic sync remain necessary. See Apple's
 and [background-delivery limits](https://developer.apple.com/documentation/usernotifications/pushing-background-updates-to-your-app).
 These silent updates show nothing. Decisions, results, and stopped tasks instead
 raise a visible alert through a separate subscription on its own record type,
-filtered by the kinds chosen in **Settings → Notifications**. The alert reads
+set up even when the document one fails, and filtered by the kinds chosen in
+**Settings → Notifications**. The alert reads
 "‹Mac› · ‹kind›" and opens the Assistant's Home at its card when tapped.
 
 The app embeds two notification extensions: a service extension that adds the

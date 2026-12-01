@@ -20,6 +20,7 @@ import ShiftingSync
 protocol CompanionCloud: Sendable {
   func accountScope() async throws -> String
   func ensureChangeSubscription(accountScope: String) async throws
+  func ensureAlertSubscription(accountScope: String) async throws
   func document(for key: String, accountScope: String) async throws -> CloudDocument?
   /// Several documents in one request, by key; a missing one is absent.
   func documents(for keys: [String], accountScope: String) async throws -> [String: CloudDocument]
@@ -38,6 +39,9 @@ extension CompanionCloud {
     nil
   }
 
+  /// Test transports send no alerts.
+  func ensureAlertSubscription(accountScope _: String) async throws {}
+
   /// Test transports have no presence marks; status then shows its own publication time.
   func presence(macID _: UUID, accountScope _: String) async throws -> MacPresence? {
     nil
@@ -55,6 +59,9 @@ extension CompanionCloud {
 extension CloudKitConnection: CompanionCloud {
   func ensureChangeSubscription(accountScope: String) async throws {
     try await ensureChangeSubscription(accountScope: accountScope, client: .phone)
+  }
+
+  func ensureAlertSubscription(accountScope: String) async throws {
     try await ensureChangeSubscription(accountScope: accountScope, client: .phoneAlerts)
   }
 }
@@ -493,7 +500,9 @@ final class CompanionSyncService {
       }
       if !receiveOnly {
         // After the Macs, so what changed shows first; polling still works if notification registration is unavailable.
+        // Each on its own, so a failed one never leaves this iPhone without alerts.
         try? await cloud.ensureChangeSubscription(accountScope: scope)
+        try? await cloud.ensureAlertSubscription(accountScope: scope)
         try checkGeneration(current)
       }
       let receiptsComplete = await outbox.refresh(via: cloud)

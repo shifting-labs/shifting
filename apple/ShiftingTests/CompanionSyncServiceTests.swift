@@ -1313,6 +1313,23 @@ struct CompanionSyncServiceTests {
     #expect(await fixture.cloud.sweeps == 1)
   }
 
+  /// A failed change subscription, as when iCloud is busy, leaves decisions and results alerting.
+  @Test func aFailedChangeSubscriptionStillSetsUpAlertsAndAnAlertFailureEndsNothing() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await fixture.cloud.failSubscriptions(changes: true)
+    #expect(await service.refresh(store: store) == .newData)
+    #expect(await fixture.cloud.subscriptionCounts == [1, 1])
+    await fixture.cloud.failSubscriptions(alerts: true)
+    #expect(await service.refresh(store: store) == .noData)
+    #expect(await fixture.cloud.subscriptionCounts == [2, 2])
+    #expect(service.message == nil && service.lastSyncedAt != nil)
+  }
+
   @Test func lateAccountCompletionDoesNotRepopulateTheOldAccount() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
@@ -2062,8 +2079,30 @@ private actor TestCompanionCloud: CompanionCloud {
     self.scope = scope
   }
 
-  func ensureChangeSubscription(accountScope _: String) {
+  private var alertSubscriptionCount = 0
+  private var failingSubscriptions = (changes: false, alerts: false)
+
+  /// How often the change subscription and the alert subscription were checked.
+  var subscriptionCounts: [Int] {
+    [subscriptionCount, alertSubscriptionCount]
+  }
+
+  func failSubscriptions(changes: Bool = false, alerts: Bool = false) {
+    failingSubscriptions = (changes, alerts)
+  }
+
+  func ensureChangeSubscription(accountScope _: String) throws {
     subscriptionCount += 1
+    if failingSubscriptions.changes {
+      throw CloudKitConnectionError.connectionFailed
+    }
+  }
+
+  func ensureAlertSubscription(accountScope _: String) throws {
+    alertSubscriptionCount += 1
+    if failingSubscriptions.alerts {
+      throw CloudKitConnectionError.connectionFailed
+    }
   }
 
   func setPresence(_ value: MacPresence?) {
