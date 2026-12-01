@@ -293,12 +293,6 @@ struct HomeActions {
     }
   }
 
-  /// A queued or failed line's Retry: the same action, held again.
-  func retry(_ card: HomeModel.Card, option: String, present: String, past: String, icon: String, hue: Hue) {
-    hold(HomeHold(key: card.id, mac: card.mac.id, subject: .card(card.card), option: option, control: "retry", present: present, past: past, icon: icon, hue: hue,
-                  text: card.answer?.homeText, findings: nil, startedAt: .now))
-  }
-
   /// A pick's Merge, with this iPhone's own sign-in, after reading the pull request again as its page does; without a sign-in or a
   /// fresh read, it opens the pull request, where the user merges it.
   private func merge(_ pick: HomePick, mac: MacBadge) async {
@@ -397,21 +391,6 @@ struct HomeActions {
     }
     guard let answer = item.answer else { return }
     if await !(sync.withdraw(answer.id)) {
-      overlays.show(toast: String(localized: "Couldn’t take it back. \(item.mac.name) may already have it."))
-    }
-  }
-
-  /// A failed answer's ✕: one its Mac answered is set aside for good, and one that never arrived is taken back, so its card reads
-  /// as unanswered again.
-  func clear(_ item: HomeModel.Card) async {
-    if store.isPreview {
-      memory.previewPhases[item.id] = nil
-      return
-    }
-    guard let answer = item.answer else { return }
-    if answer.receipt != nil {
-      store.clearAnswer(answer.id)
-    } else if await !(sync.withdraw(answer.id)) {
       overlays.show(toast: String(localized: "Couldn’t take it back. \(item.mac.name) may already have it."))
     }
   }
