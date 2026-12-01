@@ -719,15 +719,26 @@ struct OwnWordsField: View {
   @FocusState private var focused: Bool
 
   var body: some View {
-    if talk.target == target {
-      TalkPanel(verb: "Answering", now: "Answer")
-    } else if open {
+    let talking = talk.target == target
+    if open || talking {
       VStack(spacing: 8) {
-        TextField("Your answer", text: $text.sendingOnReturn(submit), axis: .vertical).lineLimit(2 ... 5)
-          .shFont(16, 21, relativeTo: .callout).focused($focused).submitLabel(.send)
-          .measuredOnce()
+        if talking {
+          TalkPanel(verb: "Answering", now: "Answer")
+        } else {
+          TextField("Your answer", text: $text.sendingOnReturn(submit), axis: .vertical).lineLimit(2 ... 5)
+            .shFont(16, 21, relativeTo: .callout).focused($focused).submitLabel(.send)
+            .measuredOnce()
+        }
+        // Stays while it talks: without the button nothing sees the finger lift.
         HStack {
-          Button("Cancel") { open = false }.buttonStyle(SHButtonStyle(fill: false))
+          Button("Cancel") {
+            // Its words would still send after the countdown.
+            if talking {
+              talk.end()
+            }
+            open = false
+          }
+          .buttonStyle(SHButtonStyle(fill: false))
           HoldToTalkButton(target: target) { words in
             text = words
             submit()
@@ -735,7 +746,9 @@ struct OwnWordsField: View {
             text = words
             focused = true
           }
-          SendButton(text: text, label: "Answer", action: submit)
+          if !talking {
+            SendButton(text: text, label: "Answer", action: submit)
+          }
         }
       }
       .onOpen { focused = true }

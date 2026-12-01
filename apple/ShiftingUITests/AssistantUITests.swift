@@ -102,6 +102,29 @@ final class AssistantUITests: XCTestCase {
     }
   }
 
+  /// Answering a question in your own words by voice: letting go ends the recording, though the keyboard closes and moves the
+  /// button from under a finger that itself moves a little. Cancel takes back the words waiting to send.
+  @MainActor
+  func testAnsweringInYourOwnWordsByVoice() {
+    continueAfterFailure = false
+    let app = launch(["--ui-sample", "--ui-task", "waitQuestion", "--ui-voice", "ready", "-talkDelay", "<integer>0</integer>"])
+    let context = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch
+    XCTAssertTrue(context.waitForExistence(timeout: 10))
+    context.tapWhenStill()
+    let open = app.buttons["Answer in your own words"].firstMatch
+    open.tapWhenStill()
+    let talk = app.buttons["holdToTalk"].firstMatch
+    XCTAssertTrue(talk.waitForExistence(timeout: 5))
+    let finger = talk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
+    let words = app.staticTexts["What needs me"]
+    XCTAssertTrue(words.waitForExistence(timeout: 10))
+    XCTAssertTrue(talk.exists)
+    app.buttons["Cancel"].firstMatch.tap()
+    XCTAssertTrue(open.waitForExistence(timeout: 5))
+    XCTAssertFalse(words.exists)
+  }
+
   /// "+" opens the shortcuts; /contribute fills the composer and lists the Mac's repositories, a pick puts in its tag, and the
   /// send button appears beside the text, for a keyboard without a send key.
   @MainActor
