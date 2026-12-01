@@ -77,18 +77,18 @@ struct FinishedRowChecks {
       (subject(.note), false),
     ]
     for (subject, opens) in cases {
-      #expect(feed.canOpen(subject, on: macs[0]) == opens, "\(subject)")
+      #expect(feed.link(subject, on: macs[0]).opens == opens, "\(subject)")
       if !subject.opensSheet {
         let actions = actions(store)
         actions.open(subject, mac: feed.mac(macs[0]))
         #expect(actions.shell.assistantPath.isEmpty != opens, "\(subject)")
       }
     }
-    #expect(!feed.canOpen(subject(.pullRequest, number: 41), on: UUID()))
+    #expect(!feed.link(subject(.pullRequest, number: 41), on: UUID()).opens)
   }
 
   /// A row links what it was about, finished, set for tomorrow or asked for less of, in the state its Mac gives, and the link opens on
-  /// the row's own Mac. An item this iPhone can't open has no link.
+  /// the row's own Mac, or in the browser where that Mac watches no repository. An item this iPhone can't open has no link.
   func aRowLinksItsItemOnItsOwnMac() throws {
     let store = try store()
     let feed = Feed(store: store, sync: sync)
@@ -113,5 +113,27 @@ struct FinishedRowChecks {
       }
     }
     #expect(detail(.done, subject(.pullRequest, state: .merged, in: "unwatched", number: 41), macs[0], actions(store)).links.isEmpty)
+
+    // Where its Mac watches no repository, the link opens its own page outside the app, once.
+    let page = "https://github.com/owner/repo/pull/41"
+    let outside = HomeSubject(kind: .pullRequest, state: .merged, ref: "owner/repo#41", title: "Retry storage reads", author: nil, workspaceID: nil, number: 41,
+                              taskID: nil, workItemID: nil, ticket: nil, url: page)
+    let actions = actions(store)
+    var opened: [String] = []
+    actions.shell.openOutside = { opened.append($0.absoluteString) }
+    let link = detail(.done, outside, macs[0], actions).links.first
+    #expect(link == outside)
+    if let link {
+      actions.open(link, mac: feed.mac(macs[0]))
+    }
+    #expect(opened == [page] && actions.shell.assistantPath.isEmpty)
+
+    // Its Mac's newest list decides, so a repository it no longer has leaves no link that does nothing, though the store still has it.
+    let listed = subject(.pullRequest, state: .merged, number: 41)
+    #expect(detail(.done, listed, macs[0], self.actions(store)).links == [listed])
+    sync.reads.adopt(ReadViewState(data: .catalog(ReadCatalog(version: 1, generatedAt: 1, workspaces: [], circles: [], truncated: false,
+                                                              mac: ReadMacFacts(model: nil, version: "1.0.0"))), generatedAt: .now), query: .catalog, macID: macs[0])
+    #expect(detail(.done, listed, macs[0], self.actions(store)).links.isEmpty)
+    #expect(detail(.done, listed, macs[1], self.actions(store)).links == [listed])
   }
 }
