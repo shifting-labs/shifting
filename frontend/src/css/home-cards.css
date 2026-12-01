@@ -73,8 +73,8 @@
 .comment-excerpt .pull-diff-code > tbody > tr.is-gap > td { padding: 3px 12px 3px 94px; background: transparent; color: var(--muted-foreground); font-family: var(--font-sans); font-size: 12px; }
 .comment-excerpt .pull-diff-code tr.is-gap:hover > td { background: var(--accent); color: var(--accent-foreground); }
 /* Over a reply, which keeps its place above the actions, the code leaves room for the words. */
-.upfront-pick__main:has(+ .home-reply) > .comment-excerpt { max-height: 78px; }
-.is-sheet > .home-reply > textarea { max-height: 88px; overflow-y: auto; }
+.upfront-pick__main:has(+ .home-reply) > .comment-excerpt { max-height: 60px; }
+.is-sheet > .home-reply > textarea { min-height: 22px; max-height: 88px; overflow-y: auto; }
 
 /* The user's own reply, across from the words it answers. */
 .home-reply {
@@ -330,7 +330,14 @@
 .comment-desk__private > svg { flex: none; color: var(--muted-foreground); }
 .comment-desk__never { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
 
-/* The code gives way to the words, which always keep their room. Cut at half a line, long words show that there are more. */
+/*
+ * The code gives way to the words, which always keep their room. They end at half a line, so long words show that there are more. The
+ * :where() keeps these equally strong, so the last one that fits decides.
+ */
+.comment-desk__words { --words-room: calc(var(--desk-height) - 283px); }
+.comment-desk__words:where(:has(> .comment-excerpt:not(.is-missing), > .comment-desk__evidence)) { --words-room: clamp(88px, var(--desk-height) - 333px, 176px); }
+.comment-desk__words:where(:has(> .comment-thread)) { --words-room: clamp(44px, var(--desk-height) - 448px, 88px); }
+.comment-desk__words:where(:has(> .comment-choices)) { --words-room: 88px; }
 .comment-desk .comment-excerpt { max-height: none; }
 .comment-desk__words > :is(.comment-excerpt:not(.is-missing), .comment-desk__evidence) { flex: 0 1 auto; }
 
@@ -371,7 +378,7 @@
   display: block;
   width: 100%;
   min-height: 22px;
-  max-height: calc(var(--desk-height) - 272px);
+  max-height: calc(round(down, var(--words-room), 22px) + 11px);
   box-sizing: border-box;
   padding: 0;
   overflow-y: auto;
@@ -387,19 +394,18 @@
   resize: none;
 }
 
-:is(.comment-excerpt:not(.is-missing), .comment-desk__evidence) ~ .comment-words > textarea { max-height: clamp(99px, var(--desk-height) - 322px, 187px); }
 .comment-words__row { display: flex; align-items: center; gap: 2px; margin: -2px -6px -4px; }
 .comment-words__count { color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
 
 /* What people wrote in a thread, the newest in view. Its code and the reply keep their places around it. */
-.comment-thread { display: flex; min-height: 72px; flex-direction: column; gap: 10px; overflow-x: hidden; overflow-y: auto; }
+.comment-thread { position: relative; display: flex; min-height: 72px; flex-direction: column; gap: 10px; overflow-x: hidden; overflow-y: auto; }
 .comment-desk__words > .comment-thread { flex: 1 1 72px; }
+.comment-desk__words:has(> .comment-thread) > .comment-excerpt { max-height: 112px; }
 .comment-thread:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .comment-thread__count { margin-bottom: -6px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 .comment-thread__post { display: flex; min-width: 0; flex: none; align-items: flex-start; gap: 10px; }
 .comment-thread__post > div { min-width: 0; padding-top: 2px; }
 .comment-thread__who { display: block; color: var(--muted-foreground); line-height: 20px; overflow-wrap: anywhere; }
-.comment-thread ~ .comment-words > textarea { max-height: clamp(55px, var(--desk-height) - 437px, 99px); }
 .comment-desk__note.is-new { color: var(--foreground); }
 
 .comment-desk__foot > .pr-ask-agent {
@@ -417,7 +423,6 @@
 /* Other words to pick. The code makes room for them, and the comment stays in view above. */
 .comment-choices { display: flex; min-height: 96px; flex-direction: column; gap: 6px; margin: -3px; padding: 3px; overflow-x: hidden; overflow-y: auto; }
 .comment-desk__words > .comment-choices { flex: 0 1 auto; }
-.comment-words:has(+ .comment-choices) > textarea { max-height: 99px; }
 
 .comment-choices > button {
   display: flex;
@@ -495,8 +500,9 @@
   .comment-desk__words { flex: 0 1 auto; }
   .comment-desk__place { flex-wrap: wrap; gap: 4px 12px; }
   .comment-desk__place :is(code, .comment-desk__file) { max-width: 100%; }
-  .comment-desk .comment-words > textarea { max-height: 99px; }
-  .comment-desk__talk { min-height: 120px; padding: 10px 0 0; border-top: 1px solid var(--border); border-left: 0; }
+  .comment-desk__words { --words-room: clamp(44px, var(--desk-height) - 512px, 88px); }
+  .comment-desk__words:where(:has(> .comment-thread)) { --words-room: 44px; }
+  .comment-desk__talk { min-height: 96px; padding: 10px 0 0; border-top: 1px solid var(--border); border-left: 0; }
   /* The file's name opens them too. */
   .comment-desk__changes { display: none; }
 }

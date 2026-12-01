@@ -216,7 +216,9 @@ async function* home(): AsyncGenerator<number> {
   await until(() => host.querySelector('.upfront-pick .sheet__more') !== null, 'The card folds its pull request’s description under the reply');
   const fold = host.querySelector<HTMLDetailsElement>('.upfront-pick .sheet__more');
   assert(fold !== null, 'The card folds its pull request’s description');
+  assert(fold.querySelector('.sheet__described') === null, 'A closed description draws nothing, so its links reach no host');
   fold.open = true;
+  await until(() => fold.querySelector('.sheet__described') !== null, 'It is drawn once it is opened');
   const described = fold.querySelector<HTMLElement>('.sheet__described');
   assert(described?.textContent?.includes('caches them') === true, 'The opened fold shows the description');
   await wait(300);

@@ -109,7 +109,7 @@
 .upfront__desk { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; }
 /* Narrow, the talk goes under the words, which takes more height. */
 @container upfront-stack (max-width: 690px) {
-  .upfront__body.is-desk { --desk-height: clamp(416px, 100vh - 300px, 632px); }
+  .upfront__body.is-desk { --desk-height: clamp(560px, 100vh - 300px, 632px); }
 }
 /* In Decide the open card fills the frame: what it says scrolls, and its actions keep their place at the bottom. So does a conversation. */
 .upfront__body:is(.is-decide, .is-chat) { overflow: hidden; padding: 24px; }

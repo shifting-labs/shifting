@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { AI_DRAFT, YOU, alsoWorded, parseWords, pickedWording, suggestedWords, whoseWords, withWording, withWordsNow, type CommentWords } from './commentWords';
+import { AI_DRAFT, YOU, alsoWorded, parseWords, pickedWording, suggestedWords, whoseWords, withCodeKept, withWording, withWordsNow, type CommentWords } from './commentWords';
 
 const theirs: CommentWords = { versions: [{ by: 'Reviewer', text: 'Could we keep the group?' }], at: 0, base: null };
 
@@ -60,6 +60,16 @@ describe('A comment’s words', () => {
     for (const plain of ['No words here.', '```java\ncomment();\n```', '```comment\n```', '```comment\n \n```', 'Use ```comment for it', '```comments\nnot these\n```']) {
       expect(suggestedWords(plain)).toEqual({ said: plain, words: [] });
     }
+  });
+
+  it('keep their code when only words are suggested', () => {
+    const code = '```suggestion\n    return groups;\n```';
+    expect(withCodeKept('why not return them?', `Please return all of them here.\n\n${code}`)).toBe(`why not return them?\n${code}`);
+    expect(withCodeKept('both?', `First\n${code}\nthen\n~~~java\ncall();\n~~~`)).toBe(`both?\n${code}\n~~~java\ncall();\n~~~`);
+    // Suggested words with code of their own, and a comment without any, are taken as they are.
+    const own = 'like this?\n```suggestion\nreturn ALL;\n```';
+    expect(withCodeKept(own, `Please return all of them.\n${code}`)).toBe(own);
+    expect(withCodeKept('why not?', 'Use `groups` here')).toBe('why not?');
   });
 
   it('lead a question only while the talk does not have them', () => {

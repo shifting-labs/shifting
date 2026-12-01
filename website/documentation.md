@@ -411,7 +411,8 @@ comments you typed in this repository, **Shorter**, and **Clearer**. Click one
 to put it in the box, or **Keep mine**. **Like you** needs comments you typed,
 and a version that changes a code name, link, mention, or code block isn't
 offered. You can also ask the reviewer for other words, then click **Use**
-beside its suggestion. None of this posts anything.
+beside its suggestion. If it suggests only words, your comment keeps its code
+blocks. None of this posts anything.
 
 **Add to my review** sends the comment with the rest of your review. Edits you
 make after that save by themselves. If those words were changed somewhere else
@@ -419,7 +420,9 @@ first, Shifting shows you the other ones and you choose which to keep.
 
 **Post now** posts only this comment, after five seconds in which you can
 **Undo**. You can close the comment meanwhile, but leaving Home cancels the
-post. **Resolve** closes a comment without posting anything.
+post. If it can't be posted, the comment is left out again and you can try
+again. If nobody knows whether it was posted, it stays until you check.
+**Resolve** closes a comment without posting anything.
 
 ### Reply in a review thread
 

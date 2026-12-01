@@ -146,13 +146,17 @@ export function useFindingActions({
       // consume the same draft item and cannot both send it.
       let draft = await readDraft();
       let published: ReviewDraftDto;
+      let added = false;
       try {
         const existing = draftItemFor(draft, finding.id);
         const shownBody = draftItemFor(review.draft, finding.id)?.body ?? findingReviewText(finding);
         if (existing !== null && existing.body !== body && existing.body !== shownBody) {
           throw new Error('The saved comment changed. Review the saved text before posting.');
         }
-        if (existing === null) draft = await bridge.addReviewDraftFinding(review.repo, number(), draft.version, review.id, finding.id);
+        if (existing === null) {
+          draft = await bridge.addReviewDraftFinding(review.repo, number(), draft.version, review.id, finding.id);
+          added = true;
+        }
         const item = draftItemFor(draft, finding.id);
         if (item === null) throw new Error('The comment could not be prepared for sending');
         if (body !== item.body) {
@@ -162,7 +166,12 @@ export function useFindingActions({
       }
       catch (failure) {
         // A failed request can still save an uncertain delivery; preserve the send error if reloading also fails.
-        await refreshDraft().catch(() => showDraft(draft));
+        const left = await readDraft().catch(() => draft);
+        const item = draftItemFor(left, finding.id);
+        // It joined the review only to be posted. Left there, it would go out with the review, which the user never asked for. One whose
+        // delivery is unsure stays for the user to settle, and a change made meanwhile refuses this one.
+        const out = added && item !== null && !item.published && item.publication == null;
+        showDraft(out ? await bridge.removeReviewDraftComment(review.repo, number(), left.version, item.id).catch(() => left) : left);
         throw failure;
       }
       showDraft(published);

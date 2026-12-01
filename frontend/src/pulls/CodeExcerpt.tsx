@@ -106,20 +106,33 @@ export default function CodeExcerpt({ path, lines, caption, fold }: {
   );
 }
 
+/** What stays in view above the comment's first line: one line, however tall that line is once it wraps. */
+const LINE_ABOVE = 18;
+
 /** A comment in its diff. A long range folds its middle, and the box scrolls in place from the comment's first line. */
 export function CommentExcerpt({ diff }: { diff: CommentDiff }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const { path, range, rows } = diff;
+  // Once the user moves the code, its place is theirs. Until then its first line stays in view, also when the words beside it grow.
+  const moved = useRef(false);
+  const take = () => { moved.current = true; };
   useLayoutEffect(() => {
-    const row = box.current?.querySelector<HTMLElement>('tr.is-covered');
-    if (box.current !== null && row != null) box.current.scrollTop = Math.max(0, row.offsetTop - row.offsetHeight);
+    const shown = box.current;
+    const row = shown?.querySelector<HTMLElement>('tr.is-covered');
+    moved.current = false;
+    if (shown === null || row == null) return;
+    const show = () => { if (!moved.current) shown.scrollTop = Math.max(0, row.offsetTop - LINE_ABOVE); };
+    show();
+    const sized = new ResizeObserver(show);
+    sized.observe(shown);
+    return () => sized.disconnect();
   }, [path, range]);
   if (rows.length === 0) return <p className="comment-excerpt is-missing">No diff available</p>;
   const first = rows.findIndex(row => row.covered);
   const end = rows.findLastIndex(row => row.covered) + 1;
   return (
-    <div ref={box} className="comment-excerpt" role="group" aria-label={`Code: ${range}`} tabIndex={0}>
+    <div ref={box} className="comment-excerpt" role="group" aria-label={`Code: ${range}`} tabIndex={0} onWheel={take} onPointerDown={take} onKeyDown={take}>
       <CodeExcerpt path={path} lines={rows.map(row => ({ lineNumber: row.newLine, oldLine: row.oldLine, prefix: PREFIXES[row.kind], text: row.content, covered: row.covered }))}
         fold={!open && end - first > MAX_RANGE ? { from: first + FIRST_SHOWN, to: end - LAST_SHOWN, onOpen: () => setOpen(true) } : undefined} />
     </div>

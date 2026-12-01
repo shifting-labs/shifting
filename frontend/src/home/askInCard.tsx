@@ -23,7 +23,7 @@ import { errorMessage } from '../errorMessage';
 import { pollVisible } from '../ide/pollVisible';
 import type { AssistantItemDto, AssistantViewDto } from '../types';
 import { NEW_ASK, focusComposer, keepDraft, useAskTarget } from './askTarget';
-import { suggestedWords } from './commentWords';
+import { suggestedWords, withCodeKept } from './commentWords';
 
 /**
  * Asking on Home: its one composer asks about the card on screen. The card's conversation takes its middle's place once something is
@@ -374,12 +374,13 @@ export function CardThread({ messages, waiting, only, label = 'Conversation', us
           return <Said key={message.id} who={who}>
             {said !== '' && <div className={`card-thread__text${message.failed ? ' is-failed' : ''}`} title={when}>{message.failed ? said : renderMarkdown(said)}</div>}
             {use !== undefined && words.map((each, index) => {
-              const used = each === use.text.trim();
+              const next = withCodeKept(each, use.text);
+              const used = next.trim() === use.text.trim();
               return (
                 <div key={index} className="card-thread__words">
                   <p>{each}</p>
-                  <Button variant="ghost" size="sm" type="button" disabled={use.locked || used} title="Puts these words in the box. Nothing is posted."
-                    onClick={() => use.onUse(each, who.name)}>{used ? 'Used' : 'Use'}</Button>
+                  <Button variant="ghost" size="sm" type="button" disabled={use.locked || used} title={`Puts these words in the box${next === each ? '' : ' and keeps its code'}. Nothing is posted.`}
+                    onClick={() => use.onUse(next, who.name)}>{used ? 'Used' : 'Use'}</Button>
                 </div>
               );
             })}

@@ -2897,6 +2897,11 @@ function reviewComments(name: string) {
       const item = draft.items.find(each => each.id === itemId);
       if (item === undefined || item.published) throw new Error('This comment cannot be posted');
       if (control.failPost !== null && item.findingId === 'f2') throw new Error(control.failPost);
+      if (control.failPost !== null && item.findingId === 'f4') {
+        change(version, draft.items.map(each => each.id === itemId ? { ...each, publication: { state: 'UNCERTAIN', remoteCommentId: null, remoteReviewId: null, url: null,
+          at: '2026-10-15T08:00:00Z' } } : each));
+        throw new Error('GitHub did not confirm it');
+      }
       const next = change(version, draft.items.map(each => each.id === itemId ? { ...each, published: true } : each));
       calls.posted.push(item.body);
       // A posted comment is resolved, so it leaves the list.
@@ -3101,6 +3106,7 @@ async function savesEditsWithoutReplacingOthers(): Promise<void> {
     await view.read();
     assert(box().value === 'Typed just before leaving' && alerts().length === 0, `The comment is as it was left: ${box().value}`);
 
+    const shownCode = () => element<HTMLElement>('.comment-desk .comment-excerpt', view.host, 'The comment has its code');
     for (const width of ['1136px', '760px', '440px']) {
       view.host.style.maxWidth = width;
       for (const text of [LONG_COMMENT, `${LONG_COMMENT}\n\n`.repeat(4)]) {
@@ -3114,10 +3120,23 @@ async function savesEditsWithoutReplacingOthers(): Promise<void> {
         const words = element<HTMLElement>('.comment-words', view.host, 'The words have their box').getBoundingClientRect();
         const foot = element<HTMLElement>('.comment-desk__foot', view.host, 'The comment has its actions').getBoundingClientRect();
         const talk = element<HTMLElement>('.comment-desk__talk', view.host, 'The talk has its place').getBoundingClientRect();
+        const code = element<HTMLElement>('.comment-desk .comment-excerpt', view.host, 'The comment has its code').getBoundingClientRect();
+        const covered = element<HTMLElement>('.comment-desk tr.is-covered', view.host, 'Its lines are marked').getBoundingClientRect();
+        assert(code.height >= 58 && code.bottom <= words.top + 1 && covered.top >= code.top - 1 && covered.top < code.bottom - 10,
+          `${width}: the words never cover the code, and its first line is in view: ${[code.top, code.bottom, words.top, covered.top].map(Math.round).join()}`);
+        assert(box().scrollHeight <= box().clientHeight + 1 || box().clientHeight % 22 === 11, `${width}: words that go on are cut at half a line: ${box().clientHeight}`);
         assert(words.height >= 90 && words.top > edge.top && words.bottom <= foot.top + 1 && foot.bottom <= edge.bottom && talk.height >= 96 && talk.bottom <= foot.top + 1,
           `${width}: the words, the talk and the actions are all in view: ${[words.top, words.bottom, talk.top, talk.bottom, foot.top, foot.bottom, edge.bottom].map(Math.round).join()}`);
       }
     }
+    // Code the user moved stays where they left it.
+    shownCode().dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
+    shownCode().scrollTop = 0;
+    changeInput(box(), 'Shorter');
+    await settle();
+    changeInput(box(), `${LONG_COMMENT}\n\n`.repeat(4));
+    await settle();
+    assert(shownCode().scrollTop === 0, `The code stays where the user moved it: ${shownCode().scrollTop}`);
   }
   finally { view.dispose(); }
 }
@@ -3185,6 +3204,18 @@ async function postsOneCommentAfterItsUndo(): Promise<void> {
       `The card says what failed: ${view.host.querySelector('.upfront__body')?.textContent}`);
     view.row(1).querySelector<HTMLButtonElement>('.comment-row__open')?.click();
     await until(() => view.host.querySelector('.comment-desk__error')?.textContent?.includes('The pull request is locked') === true, 'So does the comment');
+    assert(view.draft().items.every(item => item.findingId !== 'f2') && view.host.querySelector('.comment-desk .review-tick')?.textContent === 'Left out'
+      && buttonIn(view.host, 'Post now')?.disabled === false, 'It is not left in the review, where it would go out with it, and it can be posted again');
+
+    // One whose delivery is unsure stays, for the user to settle.
+    element<HTMLButtonElement>('[aria-label="Next comment"]', view.host, 'There is another comment').click();
+    await until(() => view.host.querySelector('.comment-desk__range')?.textContent === 'Line 12', 'The third comment opens');
+    buttonIn(view.host, 'Post now')?.click();
+    await until(() => status() === 'Posts in 5 seconds', 'It waits');
+    assert(timers.tick() > 0, 'Its time comes');
+    await until(() => view.host.querySelector('.comment-desk__note[role="alert"]')?.textContent?.startsWith('Its delivery was not confirmed.') === true, 'It says that nobody knows');
+    assert(view.draft().items.some(item => item.findingId === 'f4' && item.publication?.state === 'UNCERTAIN') && buttonIn(view.host, 'Post now') === undefined,
+      'It stays as it is, and cannot be posted twice');
   }
   finally {
     view.dispose();
@@ -3262,6 +3293,13 @@ async function offersWordsWithoutChangingTheBox(): Promise<void> {
     buttonIn(offer, 'Use')?.click();
     await settle();
     assert(count() === '4/4' && box().value === 'can we drop it once `commit()` returns?', `Used again, they are the same version: ${count()}`);
+    changeInput(box(), 'Please return the version.\n\n```suggestion\n    return version;\n```');
+    await settle();
+    assert(buttonIn(offer, 'Use')?.title === 'Puts these words in the box and keeps its code. Nothing is posted.', `It says that the code stays: ${buttonIn(offer, 'Use')?.title}`);
+    buttonIn(offer, 'Use')?.click();
+    await settle();
+    assert(box().value === 'can we drop it once `commit()` returns?\n```suggestion\n    return version;\n```' && buttonIn(offer, 'Used')?.disabled === true,
+      `Words alone never drop the code a comment suggests: ${JSON.stringify(box().value)}`);
     await new Promise(resolve => setTimeout(resolve, 700));
     assert(sent() === 0, `None of it was saved to the review or posted: ${JSON.stringify(calls)}`);
   }
@@ -3363,6 +3401,9 @@ async function talksAThreadOver(): Promise<void> {
       && view.host.querySelector('.comment-desk__place')?.textContent === 'ConcurrentPartitionedFooterCacheLoader.javaRemoved line 86 to line 90Hide code'
       && view.host.querySelectorAll('.comment-desk tr.is-covered').length === 6, `In order, over its code: ${JSON.stringify(posts)} ${view.host.querySelector('.comment-desk__place')?.textContent}`);
     assert(view.host.querySelector('.comment-thread__count')?.textContent === '3 comments, the newest at the bottom', 'It says how many there are, where not all of them fit');
+    const list = element<HTMLElement>('.comment-thread', view.host, 'The thread has its comments').getBoundingClientRect();
+    const newest = element<HTMLElement>('.comment-thread__post:last-child', view.host, 'It has a newest one').getBoundingClientRect();
+    assert(newest.top >= list.top - 1 && newest.top < list.bottom - 20, `The newest one is in view from its start, with its author: ${Math.round(newest.top - list.top)} of ${Math.round(list.height)}`);
     const label = () => view.host.querySelector('.comment-words > label')?.textContent;
     assert(box().value === 'Everyone gets the error.' && label() === 'Your reply to samYour words' && view.host.querySelector('.comment-words__count')?.textContent === '2/2',
       `The reply is the one from the small card, with the draft before it: ${label()} "${box().value}"`);

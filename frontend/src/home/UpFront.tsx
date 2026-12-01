@@ -1255,7 +1255,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
           <label htmlFor={`reply:${card.key}`} className={by === YOU ? undefined : 'is-ai'}>
             {by !== YOU && <Sparkles size={14} aria-hidden="true" />}{by === YOU ? 'Your reply' : whoseWords(by)} · not posted
           </label>
-          <textarea id={`reply:${card.key}`} value={reply} rows={2} title="Edit it before you send"
+          <textarea id={`reply:${card.key}`} value={reply} rows={1} title="Edit it before you send"
             onChange={event => keepWords(replyKey, withWording(words, { by: YOU, text: event.target.value }, null))} />
         </div>
       )}

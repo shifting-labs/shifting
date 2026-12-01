@@ -204,16 +204,20 @@ export function PullDescription({ target }: { target: AgendaTargetDto }) {
 function StoredDescription({ repo, number, workspaceId, accountId }: { repo: string; number: number; workspaceId?: string; accountId?: number }) {
   const pull = useStoredPullRequest(repo, number, workspaceId, accountId);
   const brief = useStoredBrief(repo, number, workspaceId, accountId, pull?.updatedAt);
+  // Text that links to code reads it from the host, so only the user's click may draw it.
+  const [open, setOpen] = useState(false);
   if (brief == null || brief.body.trim() === '') return null;
   const body = <MarkdownBody body={brief.body} repository={repo} />;
   return (
-    <details className="sheet__more">
+    <details className="sheet__more" onToggle={event => setOpen(event.currentTarget.open)}>
       <summary><ChevronRight size={12} aria-hidden="true" />PR description</summary>
-      <article className="pr-card pr-description sheet__described">
-        <CardHeader actor={pull?.author ?? 'Unknown author'} avatarUrl={pull?.authorAvatarUrl} timestamp={pull?.createdAt ?? null} />
-        {workspaceId !== undefined ? <WorkspacePullRequestScope workspaceId={workspaceId}>{body}</WorkspacePullRequestScope>
-          : <AccountPullRequestScope accountId={accountId}>{body}</AccountPullRequestScope>}
-      </article>
+      {open && (
+        <article className="pr-card pr-description sheet__described">
+          <CardHeader actor={pull?.author ?? 'Unknown author'} avatarUrl={pull?.authorAvatarUrl} timestamp={pull?.createdAt ?? null} />
+          {workspaceId !== undefined ? <WorkspacePullRequestScope workspaceId={workspaceId}>{body}</WorkspacePullRequestScope>
+            : <AccountPullRequestScope accountId={accountId}>{body}</AccountPullRequestScope>}
+        </article>
+      )}
     </details>
   );
 }

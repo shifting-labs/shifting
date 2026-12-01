@@ -174,9 +174,12 @@ export function ThreadDesk({ id, target, source, tip, onOpen, thread, head, answ
     started.current = true;
     if (empty) focusWords();
   }, [shown, empty]);
-  // The newest words show first, and what people wrote before them is above.
+  // The newest comment shows from its start, and what people wrote before it is above.
   const posts = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { if (posts.current !== null) posts.current.scrollTop = posts.current.scrollHeight; }, [payload.comments.length, place, detail]);
+  useLayoutEffect(() => {
+    const newest = posts.current?.lastElementChild;
+    if (posts.current !== null && newest instanceof HTMLElement) posts.current.scrollTop = newest.offsetTop;
+  }, [payload.comments.length, place, detail]);
   if (place === null) return null;
   const held = resolving.phase === 'held';
   const resolveWord = payload.resolved ? 'Reopen' : 'Resolve';

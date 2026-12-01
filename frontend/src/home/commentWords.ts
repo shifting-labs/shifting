@@ -122,6 +122,14 @@ export function suggestedWords(answer: string): { said: string; words: string[] 
   return { said: words.length === 0 ? answer : said.trim(), words };
 }
 
+const BLOCK = /^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\1[`~]*[ \t]*$/gm;
+
+/** Suggested words for the comment in the box. Words alone replace only its words, so its code blocks, such as a suggestion, stay under them. */
+export function withCodeKept(words: string, now: string): string {
+  const kept = [...now.matchAll(BLOCK)].map(block => block[0]);
+  return kept.length === 0 || words.search(BLOCK) >= 0 ? words : [words, ...kept].join('\n');
+}
+
 /** A question led by the words in the box, unless the talk has them already: an agent can only reword what it was given. */
 export function withWordsNow(question: string, now: string, known: readonly string[]): string {
   const words = now.trim();
