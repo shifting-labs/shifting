@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
 import type { RunningTask } from '../agents/runningTaskModel';
-import { ApprovalCard, Brief, HoldStatus, NoticeCard, StatePill, plainLine } from '../assistant/Cards';
+import { ApprovalCard, Brief, HoldStatus, NoticeCard, SheetTitle, StatePill, plainLine } from '../assistant/Cards';
 import { ResultCard, type CardHost } from '../assistant/ResultCards';
 import { decisionOrder, waitingCards, type WaitingCard } from '../assistant/model';
 import { mergePull } from '../assistant/pullActions';
@@ -609,6 +609,7 @@ function DecisionCard({ card, today, onHold, holding }: {
     hold, refs: <RefChips refs={refs} onOpen={openRef} />, fyi: card.lane === 'fyi', holding,
     // A review's card leads with the pull request it read; its verdict follows as what is suggested.
     brief: { title: notice.reviewId !== null && card.lane !== undefined ? notice.pullRequestTitle ?? undefined : undefined,
+      open: pull === undefined ? undefined : () => openRef(pull),
       about: pull === undefined ? undefined : <>{aboutOf(read)}<PullDescription target={pull.target} /></>, why: read?.why ?? item?.why ?? '' },
     holdButton: <QueueHold itemRef={`notice:${notice.id}`} pullRef={pullRef} canPush={pullRef !== undefined} checks={null} today={today} hold={hold}
       buttonClass="assistant-button" />,
@@ -1072,19 +1073,20 @@ function QueueItemCard({ card, today, now, hold, holding }: {
       : step.opensReview ? 'Open the review Shifting ran for it.'
         : `${SUGGESTED[item.action]}${item.action === 'merge' && checks === 'passing' ? ' Its checks pass.' : ''}`;
   const [opens] = refs;
+  const open = () => openRef(opens);
   return (
     <div className={`upfront-pick is-sheet${step.working ? ' is-working' : ''}${active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
       <div className="upfront-pick__main">
         <div className="upfront-pick__line">
           <QueueTag card={card} />
           {card.entry.chore && <ChoreMark action={item.action} />}
-          <span className="upfront-pick__key" title={key}><PickKey target={item.target} text={key} /></span>
+          <button type="button" className="upfront-pick__key pick-number" title={`${key} · Open it here`} onClick={open}><PickKey target={item.target} text={key} /></button>
           {history !== null && <RuleSource history={history} />}
           <span className="upfront__spacer" />
           {waited !== null && <span className="upfront-pick__wait" title={`Waited ${waited} for you`}><Hourglass size={12} aria-hidden="true" />{waited}</span>}
           <SizeMark size={item.size} />
         </div>
-        <h3 className="sheet__title">{item.title}</h3>
+        <SheetTitle title={item.title} onOpen={open} />
         <PullSizeLine target={item.target} />
         <dl className="sheet__brief">
           <Brief label="What it does">{aboutOf(read) !== '' && <span className="upfront-pick__about">{aboutOf(read)}</span>}<PullDescription target={item.target} /></Brief>
@@ -1138,9 +1140,7 @@ function QueueItemCard({ card, today, now, hold, holding }: {
         <button type="button" className="upfront-button" title="Not interested: it stays out for a year"
           onClick={() => held(NOT_INTERESTED, async () => today.mark(item.ref, 'LESS'))}><CircleMinus size={14} aria-hidden="true" />Dismiss</button>
         <span className="upfront__spacer" />
-        {opens !== undefined && (
-          <button type="button" className="upfront-button" title="Open it here" onClick={() => openRef(opens)}>Open<ArrowUpRight size={13} aria-hidden="true" /></button>
-        )}
+        <button type="button" className="upfront-button" title="Open it here" onClick={open}>Open<ArrowUpRight size={13} aria-hidden="true" /></button>
       </div>}
     </div>
   );

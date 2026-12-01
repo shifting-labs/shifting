@@ -936,6 +936,12 @@
 .is-sheet .sheet__title { margin: 0; font-size: 14px; font-weight: inherit; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }
 /* With no title to lead with, the verdict does: a whole sentence, so it keeps the size of the sheet's text. */
 .is-sheet .sheet__title.assistant-card__verdict { font-size: 13.5px; line-height: 20px; }
+/* The title and the number open what the card is about; only their words do, so the empty space beside a short title does nothing. */
+.sheet__title > .pick-open { width: auto; max-width: 100%; }
+.sheet__title > .pick-open:hover { text-decoration: underline; }
+.is-sheet .upfront-pick__key.pick-number { color: var(--fg-muted); }
+/* The source is cut off where it ends, so it takes room for its number's focus ring without moving. */
+.is-sheet .assistant-card__source:has(> .pick-number) { margin: -4px; padding: 4px; }
 /* The brief is a container of its own, so an opened description can take its whole width whatever the window holds beside it. */
 .sheet__brief { display: flex; min-width: 0; flex-direction: column; gap: 10px; margin: 4px 0 0; container: sheet / inline-size; --sheet-label: 112px; --sheet-gap: 20px; }
 .sheet__row { display: grid; min-width: 0; grid-template-columns: var(--sheet-label) minmax(0, 1fr); column-gap: var(--sheet-gap); }

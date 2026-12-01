@@ -121,8 +121,9 @@ tasks, PRs, work items, commits, and memory.
   **Suggested**; on a review request, **Review** or **Re-review** starts
   Shifting's review. A pull request's card puts its repository's avatar beside
   its number and the files, lines and commits it changes under its title;
-  **PR description** opens what its author wrote. An agent's card shows the
-  agent's logo.
+  **PR description** opens what its author wrote. Click a pull request's title
+  or number to open it here, even while you ask about the card or a step waits.
+  An agent's card shows the agent's logo.
   A review's card lists its comments, the first one open. Tick a comment to put
   it **In my review**; one left unticked says **Left out** and stays behind.
   **Post comment** posts that one comment by itself, **Resolve** closes it

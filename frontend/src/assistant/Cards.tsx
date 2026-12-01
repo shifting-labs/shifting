@@ -47,6 +47,7 @@ import { firstSentence, type ResultDigest } from './results';
 import { clearLater, clearingTitle, receiptOf, settle, undoClear, useSettled, type Receipt } from './settled';
 
 const STEP_POLL_MS = 2000;
+const OPEN_HERE = 'Open it here';
 
 export const heading = (notice: AppNotice): string => notice.pullRequestTitle ?? notice.title;
 
@@ -139,11 +140,15 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
   const ask = scope?.ask;
   const holding = scope?.holding;
   const footer = actions ?? (scope?.holdButton === undefined ? undefined : <ActionRow />);
-  // A sheet that leads with the pull request's title names it in this line by its number alone.
+  // A sheet that leads with the pull request's title names it in this line by its number alone, which opens it as the title does.
   const from = scope?.brief?.title === undefined ? source : source.replace(` ${scope.brief.title}`, '');
+  const open = scope?.brief?.title === undefined ? undefined : scope.brief.open;
+  const number = open === undefined ? undefined : /^PR #\d+/.exec(from)?.[0];
   const line = (
     <div className="assistant-card__line">
-      {state}{subject}<span className="assistant-card__source" title={source}>{from}</span>
+      {state}{subject}<span className="assistant-card__source" title={source}>
+        {number !== undefined && <button type="button" className="pick-number" title={OPEN_HERE} onClick={open}>{number}</button>}{from.slice(number?.length ?? 0)}
+      </span>
       {agent !== undefined && providerBrand(agent) !== null
         && <span className="assistant-card__agent" role="img" aria-label={laneLabel(agent)} title={laneLabel(agent)}><ProviderIcon id={agent} size={13} /></span>}
       {rule !== undefined && <RuleSource history={rule} />}
@@ -160,7 +165,7 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
         data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
         <div className="assistant-card__main">
           {line}
-          {title === undefined ? <h3 className="sheet__title assistant-card__verdict" title={tip}>{plainLine(verdict)}</h3> : <h3 className="sheet__title">{title}</h3>}
+          {title === undefined ? <h3 className="sheet__title assistant-card__verdict" title={tip}>{plainLine(verdict)}</h3> : <SheetTitle title={title} onOpen={open} />}
           {(brief?.about != null || why !== '' || title !== undefined) && <dl className="sheet__brief">
             {brief?.about != null && <Brief label="What it does">{brief.about}</Brief>}
             {why !== '' && <Brief label="Why you">{why}</Brief>}
@@ -192,6 +197,12 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
       {ask?.active === true ? ask.composer : holding !== undefined ? <HoldStatus {...holding} /> : footer}
     </div>
   );
+}
+
+/** The title a sheet leads with; a click on its words opens what the card is about, whatever its footer shows. */
+export function SheetTitle({ title, onOpen }: { title: string; onOpen?: () => void }) {
+  return <h3 className="sheet__title">{onOpen === undefined ? title
+    : <button type="button" className="pick-open" title={OPEN_HERE} onClick={onOpen}>{title}</button>}</h3>;
 }
 
 /**

@@ -271,6 +271,22 @@ const headers = (host: HTMLElement) => [...host.querySelectorAll('.assistant-bod
   .map(each => [...each.querySelectorAll('.assistant-section__label, .assistant-section__meta')].map(part => part.textContent).join(' · '));
 const buttonIn = (node: ParentNode | null | undefined, text: string) => [...(node?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(button => button.textContent === text);
 
+/** Clicks a sheet's number, then its title, and says what each opened; only the title's words take the click, not the whole row. */
+function opensFromSheet(card: HTMLElement): string {
+  const title = element<HTMLElement>('.sheet__title > .pick-open', card, 'The title is a button');
+  const row = title.parentElement?.getBoundingClientRect().width ?? 0;
+  assert(title.getBoundingClientRect().width < row, `The title takes a click on its words alone: ${title.getBoundingClientRect().width} of ${row}`);
+  const opened: unknown[] = [];
+  const listener = (event: Event) => { opened.push((event as CustomEvent).detail); };
+  window.addEventListener('shifting:zoom-reference', listener);
+  try {
+    element<HTMLElement>('.pick-number', card, 'The number is a button').click();
+    title.click();
+  }
+  finally { window.removeEventListener('shifting:zoom-reference', listener); }
+  return JSON.stringify(opened);
+}
+
 async function floatsOverThePage(): Promise<void> {
   const view = mount();
   try {
@@ -918,6 +934,9 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
     await until(() => buttonIn(home.host, 'Submit review (1)') !== undefined && home.host.querySelector('.fc') !== null && buttonIn(home.host, 'Post comment') !== undefined,
       'Home opens the waiting review with its comment cards, each one able to post');
     homeReview = home.host.innerHTML;
+    const reviewed = { kind: 'pull', repo: 'acme/warehouse', number: 42, workspaceId: notice.workspaceId };
+    const fromReview = opensFromSheet(element<HTMLElement>('.assistant-card.is-sheet', home.host, 'Home draws the review as a sheet'));
+    assert(fromReview === JSON.stringify([reviewed, reviewed]), `The review card's number and title each open its pull request: ${fromReview}`);
     assert(draft.items.map(item => item.id).join() === 'item-f4' && buttonIn(home.host, 'Submit review (1)') !== undefined,
       'Home starts with the existing saved agent draft in the count');
     // A finding on Home is added from its Summary; the Assistant's card adds to the same draft.
@@ -1976,7 +1995,8 @@ function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up',
   const fixture = createFixtureRoot('main');
   fixture.host.className = 'home-main';
   fixture.host.style.cssText = 'padding: 28px; max-width: 760px;';
-  const ask: Ask = { id: asking ? asked.id : null, move: () => {}, enter: () => {}, leave: () => {}, viewer: null };
+  const moveTo = (to: string | null) => { ask = { ...ask, id: to }; draw(); };
+  let ask: Ask = { id: asking ? asked.id : null, move: () => {}, enter: moveTo, leave: () => moveTo(null), viewer: null };
   // Each draw passes a new list, as Home's own redraws do.
   const draw = () => flushSync(() => fixture.root.render(<AskContext.Provider value={ask}><div className="mw-home">
     <UpFront notices={question ? [asked, ...notices] : [...notices]} today={today} recap={null} rate={() => {}} work={[]} onOpenPanel={() => {}} />
@@ -2533,8 +2553,20 @@ async function countsDownSentRowsIndependently(): Promise<void> {
     await settle();
     await settle();
     const review = element<HTMLElement>('.upfront-pick[aria-label="Add metadata cache"]', view.host, 'Decide shows the review first');
+    const pull = { kind: 'pull', repo: 'owner/repository', number: 31377, workspaceId: 'ws1' };
+    const atRest = opensFromSheet(review);
+    assert(atRest === JSON.stringify([pull, pull]), `The number and the title each open the pull request: ${atRest}`);
+    element<HTMLElement>('.upfront-ask', review, 'The card has its Ask box').click();
+    await settle();
+    const asking = opensFromSheet(review);
+    assert(buttonIn(review, 'Open') === undefined && asking === atRest, `They still do while the composer takes the footer: ${review.textContent} ${asking}`);
+    review.querySelector('textarea')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
     buttonIn(review, 'Review')?.click();
     await settle();
+    const waiting = opensFromSheet(review);
+    assert(buttonIn(review, 'Undo 5s') !== undefined && buttonIn(review, 'Open') === undefined && waiting === atRest,
+      `They still do while the review waits with Undo: ${review.textContent} ${waiting}`);
     skipped = HOLD_MS;
     assert(timers.tick() > 0, 'Review starts after its Undo window');
     await until(() => rows().length === 1, 'Review stays above the next decision as a thin row');
@@ -3222,6 +3254,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     view.host.className = 'home-main';
     view.host.innerHTML = homeReview;
     preview = view;
+    await new Promise(resolve => setTimeout(resolve, 300));
     return;
   }
   if (name === 'upfront-finished') {
