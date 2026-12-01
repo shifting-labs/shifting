@@ -314,6 +314,16 @@ public class PullRequestService
         return findStoredDetail(route).map(PullRequestBrief::of);
     }
 
+    /** The review threads a detail read stored, each with the code it was left on, without contacting the provider. */
+    public List<PullRequestDetail.ActivityItem> findStoredReviewThreads(PullRequestRead route)
+    {
+        return findStoredDetail(route)
+                .map(detail -> PullRequestDetailMapper.toActivityItems(detail.timeline().stream()
+                        .filter(event -> "review_thread".equals(event.event()))
+                        .collect(toImmutableList())))
+                .orElse(ImmutableList.of());
+    }
+
     /** Reads cached avatar URLs without loading full details or contacting the provider. */
     public Map<Long, String> findCachedAuthorAvatarUrls(Set<Long> prIds)
     {

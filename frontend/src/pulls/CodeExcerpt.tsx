@@ -12,13 +12,24 @@
  * limitations under the License.
  */
 import hljs from './highlight';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { CommentDiff } from './commentDiff';
 
 export type ReviewCommentLine = {
   lineNumber: number | null;
   prefix: ' ' | '+' | '-';
   text: string;
+  /** Set for a comment in its diff, which shows both numbers: the number before the change, and whether the comment covers the line. */
+  oldLine?: number | null;
+  covered?: boolean;
 };
+
+/** A comment's range past this many rows shows its first and last ones until the user opens the rest. */
+const MAX_RANGE = 10;
+const FIRST_SHOWN = 4;
+const LAST_SHOWN = 2;
+const PREFIXES = { add: '+', del: '-', context: ' ' } as const;
+const SPOKEN = { '+': 'Added', '-': 'Removed', ' ': 'Unchanged' } as const;
 
 /** highlight.js's own aliases name a grammar by file extension (java, ts, py, sh, yml…); anything else stays plain. */
 export function codeLanguage(path: string | null): string | null {
@@ -52,21 +63,65 @@ export function SourceCode({ text, language }: { text: string; language: string 
     : <code className="hljs" dangerouslySetInnerHTML={{ __html: highlightedHtml(text || ' ', language) }} />;
 }
 
-/** Commented lines drawn as Changes draws them: its gutter, marker, tint and keyword colors. */
-export default function CodeExcerpt({ path, lines, caption }: { path: string | null; lines: readonly ReviewCommentLine[]; caption?: ReactNode }) {
+/**
+ * Commented lines drawn as Changes draws them: its gutter, marker, tint and keyword colors. A comment in its diff has both numbers, and
+ * those of the lines it covers are marked, so what was added or removed still shows.
+ */
+export default function CodeExcerpt({ path, lines, caption, fold }: {
+  path: string | null;
+  lines: readonly ReviewCommentLine[];
+  caption?: ReactNode;
+  /** Lines folded behind a button that says how many. */
+  fold?: { from: number; to: number; onOpen: () => void };
+}) {
   const language = codeLanguage(path);
+  const diff = lines.some(line => line.oldLine !== undefined);
+  const columns = diff ? 3 : 2;
   return (
-    <table className="pull-diff-code is-excerpt">
-      <colgroup><col className="pull-diff-code__line-column" /><col /></colgroup>
+    <table className={`pull-diff-code is-excerpt${diff ? ' is-comment' : ''}`}>
+      <colgroup>{diff && <col className="pull-diff-code__line-column" />}<col className="pull-diff-code__line-column" /><col /></colgroup>
       <tbody>
-        {caption && <tr className="is-hunk"><td colSpan={2}>{caption}</td></tr>}
-        {lines.map((line, index) => (
-          <tr key={line.lineNumber ?? `index:${index}`} className={line.prefix === '+' ? 'is-add' : line.prefix === '-' ? 'is-del' : 'is-context'}>
-            <td className="is-line">{line.lineNumber}</td>
-            <td className="is-source"><span>{line.prefix === '+' ? '+' : line.prefix === '-' ? '−' : ' '}</span><SourceCode text={line.text} language={language} /></td>
-          </tr>
-        ))}
+        {caption && <tr className="is-hunk"><td colSpan={columns}>{caption}</td></tr>}
+        {lines.map((line, index) => {
+          if (fold !== undefined && index >= fold.from && index < fold.to) {
+            return index === fold.from && (
+              <tr key="fold" className="is-gap"><td colSpan={columns}><button type="button" onClick={fold.onOpen}>Show {fold.to - fold.from} more lines</button></td></tr>
+            );
+          }
+          const kind = line.prefix === '+' ? 'is-add' : line.prefix === '-' ? 'is-del' : 'is-context';
+          return (
+            <tr key={diff ? index : line.lineNumber ?? `index:${index}`} className={`${kind}${line.covered === true ? ' is-covered' : ''}`}>
+              {diff && <td className="is-line">{line.oldLine}</td>}
+              <td className="is-line">{line.lineNumber}</td>
+              <td className="is-source">
+                <span>{line.prefix === '+' ? '+' : line.prefix === '-' ? '−' : ' '}</span>
+                {diff && <span className="sr-only">{SPOKEN[line.prefix]}{line.covered === true ? ', in this comment' : ''}: </span>}
+                <SourceCode text={line.text} language={language} />
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
+  );
+}
+
+/** A comment in its diff. A long range folds its middle, and the box scrolls in place from the comment's first line. */
+export function CommentExcerpt({ diff }: { diff: CommentDiff }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const { path, range, rows } = diff;
+  useLayoutEffect(() => {
+    const row = box.current?.querySelector<HTMLElement>('tr.is-covered');
+    if (box.current !== null && row != null) box.current.scrollTop = Math.max(0, row.offsetTop - row.offsetHeight);
+  }, [path, range]);
+  if (rows.length === 0) return <p className="comment-excerpt is-missing">No diff available</p>;
+  const first = rows.findIndex(row => row.covered);
+  const end = rows.findLastIndex(row => row.covered) + 1;
+  return (
+    <div ref={box} className="comment-excerpt" role="group" aria-label={`Code: ${range}`} tabIndex={0}>
+      <CodeExcerpt path={path} lines={rows.map(row => ({ lineNumber: row.newLine, oldLine: row.oldLine, prefix: PREFIXES[row.kind], text: row.content, covered: row.covered }))}
+        fold={!open && end - first > MAX_RANGE ? { from: first + FIRST_SHOWN, to: end - LAST_SHOWN, onOpen: () => setOpen(true) } : undefined} />
+    </div>
   );
 }

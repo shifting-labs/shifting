@@ -76,10 +76,12 @@ export function AskLine({ label, onAsk }: { label: string; onAsk: () => void }) 
 }
 
 /** What a person said, as a bubble beside their picture, under who said it and where. */
-export function Quote({ login, avatarUrl, where, text, onAsk }: {
+export function Quote({ login, avatarUrl, where, range = null, text, onAsk }: {
   login: string;
   avatarUrl?: string | null;
   where: string | null;
+  /** The lines they are about, when their diff says. */
+  range?: string | null;
   text: string;
   /** Asks about these words. */
   onAsk?: (line: string) => void;
@@ -88,8 +90,10 @@ export function Quote({ login, avatarUrl, where, text, onAsk }: {
     <div className="home-quote">
       <Avatar login={login} avatarUrl={avatarUrl ?? null} size={24} />
       <div className="home-quote__said">
-        <span className="home-quote__who" title={where === null ? login : `${login} on ${where}`}>
-          {login}{where !== null && <> on <code>{where.slice(where.lastIndexOf('/') + 1)}</code></>}
+        <span className="home-quote__who" title={where === null ? login : `${login} on ${where}${range === null ? '' : `, ${range}`}`}>
+          {where === null ? login : <>
+            <span>{`${login} on `}</span><code>{where.slice(where.lastIndexOf('/') + 1)}</code>{range !== null && <span>{`, ${range}`}</span>}
+          </>}
         </span>
         <p className="home-quote__text">{text}</p>
       </div>

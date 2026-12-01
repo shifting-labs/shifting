@@ -128,7 +128,7 @@ function RefChip({ item, onOpen, compact }: { item: RefItem; onOpen: (ref: RefIt
 /** What a stored pull request's last detail read kept beyond its row; undefined while reading, null when no detail read stored it. */
 type Brief = { body: string; changedFiles: number | null; commits: number | null };
 
-const routeOf = (workspaceId?: string, accountId?: number): PullRequestRoute | undefined => accountId !== undefined ? { accountId } : workspaceId;
+export const routeOf = (workspaceId?: string, accountId?: number): PullRequestRoute | undefined => accountId !== undefined ? { accountId } : workspaceId;
 
 /** Reads the brief from what is stored, so a card never reaches the host or marks the pull request viewed; a newer row reads it again. */
 function useStoredBrief(repo: string, number: number, workspaceId: string | undefined, accountId: number | undefined, updatedAt: string | undefined) {

@@ -96,6 +96,7 @@ const bridge: Bridge = {
   saveWeeklyReport: invoke('calendar:report:save'),
   makeStory: invoke('stories:make'),
   findStoredPullRequestDescription: invoke('prs:stored:description'),
+  findStoredReviewThreads: invoke('prs:stored:threads'),
   setPrMonitored: invoke('prs:monitor'),
   setPrAttentionHandled: invoke('prs:attention:handled'),
   getAttentionMarks: invoke('attention:marks'),

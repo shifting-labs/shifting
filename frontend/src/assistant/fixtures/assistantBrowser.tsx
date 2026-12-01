@@ -17,6 +17,8 @@ import { createFixtureRoot } from '../../fixtures/reactFixture';
 import UpFront, { showDecide } from '../../home/UpFront';
 import { AskProvider } from '../../home/askInCard';
 import { NEW_ASK, keepDraft } from '../../home/askTarget';
+import type { StoredThread } from '../../home/storedThreads';
+import { EMPTY_TIMELINE_PAYLOAD } from '../../pulls/model';
 import { HOLD_MS, forgetKept, LINGER_MS } from '../../home/hold';
 import { useTodayAgenda, type TodayAgenda } from '../../home/useTodayAgenda';
 import '../../index.css';
@@ -32,7 +34,7 @@ import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AppNotice } from '../../notices/contracts';
 import type {
   AgendaDto, AgendaTargetDto, AgentHistoryPageDto, EventReadDto, AgentPendingApprovalDto, AssistantFinishedDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto,
-  AssistantSummaryDto, AssistantViewDto, Bridge, GrowthDto, LatelyDto, PullRequestDto, RecapDayDto, RecapDto, RecapWeekDto, WaitingDto,
+  AssistantSummaryDto, AssistantViewDto, Bridge, GrowthDto, LatelyDto, PullRequestDto, RecapDayDto, RecapDto, RecapWeekDto, WaitingDto, PullTimelinePayloadDto,
 } from '../../types';
 import { HomeGrowth, useMedalMoment } from '../Growth';
 import { useGrowth } from '../useGrowth';
@@ -2663,8 +2665,8 @@ async function keepsWhatTheButtonsSendInView(): Promise<void> {
     if (!(node instanceof HTMLElement) || node.offsetHeight === 0) return false;
     const frame = element<HTMLElement>('.upfront__body', view.host, 'The window has its frame').getBoundingClientRect();
     const box = node.getBoundingClientRect();
-    const main = node.closest('.assistant-card__main, .upfront-pick__main')?.getBoundingClientRect();
-    return box.top >= frame.top && main !== undefined && box.top < main.bottom && box.bottom > main.top;
+    const main = node.closest('.assistant-card__main, .upfront-pick__main')?.getBoundingClientRect() ?? frame;
+    return box.top >= frame.top && box.top < main.bottom && box.bottom > main.top;
   };
   const ask = async (text: string) => {
     changeInput(askInput(view.host), text);
@@ -2718,6 +2720,110 @@ async function keepsWhatTheButtonsSendInView(): Promise<void> {
     keepDraft('question:keeps-answer', { text: '', line: '' });
   }
   finally { view.dispose(); }
+}
+
+/** A review thread with code, paths and words as long as real ones: sam's question about removed and added lines, and the user's own answer. */
+const THREAD_PATH = 'core/storage-engine/src/main/java/com/example/storage/footer/cache/ConcurrentPartitionedFooterCacheLoader.java';
+const commentedThread = (id: number, asked: string, at: string, more: Partial<PullTimelinePayloadDto> = {}): StoredThread => {
+  const said = (remoteId: number, actor: string, timestamp: string, body: string) =>
+    ({ remoteId, actor, actorAvatarUrl: null, actorBot: false, timestamp, body, htmlUrl: null, reviewId: null, inReplyToId: null, reactions: [] });
+  return { actor: 'sam', eventType: 'review_thread', timestamp: at, body: null, remoteId: id, payload: { ...EMPTY_TIMELINE_PAYLOAD, path: THREAD_PATH, side: 'RIGHT',
+    startSide: 'LEFT', originalStartLine: 86, originalLine: 90,
+    diffHunk: ['@@ -84,4 +84,9 @@ class FooterCache', ' Footer get(Path file)', ' {', '-    return load(file);',
+      '+    Footer footer = footersByFileAndModificationTime.getOrDefault(new FileAndModificationTime(file, lastModifiedTimeOf(file)), MISSING_FOOTER);',
+      '+    if (footer == null) {', '+        footer = load(file);', '+        cache.put(file, footer);', '+    }'].join('\n'),
+    comments: [said(id, 'sam', '2026-10-14T08:00:00Z', 'Does this hold when the cache is empty?'), said(id + 1, 'you', '2026-10-14T09:00:00Z', 'yes, the first reader fills it'),
+      said(id + 2, 'sam', at, asked)], ...more } };
+};
+
+/**
+ * A comment on code shows its diff, from what is stored. A reply in a thread quotes that thread over its own code, even when the newest
+ * words on the pull request are in another one, and no code shows for words that more than one thread could hold.
+ */
+/** A reply to one thread of a pull request, then changes asked for on another; a card keeps its edited reply, so each use takes its own numbers. */
+function commentedCards(first = 5701, second = first + 1) {
+  const pull = (number: number) => target('PULL', { repo: 'owner/repository', number });
+  const reply: WaitingDto = { ...QUEUE_MENTION, item: { ...QUEUE_MENTION.item, ref: `pr:owner/repository#${first}`, title: 'Answers one thread', target: pull(first) } };
+  const changes: WaitingDto = { ...QUEUE_CHANGES, item: { ...QUEUE_CHANGES.item, ref: `pr:owner/repository#${second}`, title: 'Changes one place', target: pull(second) } };
+  const at = '2026-10-15T08:00:00Z';
+  const row = (number: number, excerpt: string, path: string) => ({ type: 'pr', repo: 'owner/repository', number, pr: { author: 'you', updatedAt: at, failingChecks: [],
+    latestActivity: { event: 'review_thread', actor: 'sam', timestamp: at, excerpt, path, line: 12 } } }) as unknown as AttentionItem;
+  const asked = 'And what happens if that first read fails? '.repeat(12).trim();
+  const threads: Record<number, StoredThread[]> = {
+    [first]: [commentedThread(40, asked, '2026-10-15T07:00:00Z'), commentedThread(60, 'Newer words in another thread', at, { path: 'Other.java' })],
+    [second]: [commentedThread(80, 'Please round both to a whole second.', at, { startSide: null })],
+  };
+  const reads: unknown[][] = [];
+  const view = upFrontFixture({ question: false, waiting: [reply, changes],
+    reads: { [reply.item.ref]: { ...MENTION_READ, subject: reply.item.ref, actions: [{ kind: 'REPLY', text: 'Everyone waiting gets the error.', thread: 40 }] } },
+    attention: [row(first, 'Newer words in another thread', 'Other.java'), row(second, 'Please round both to a whole second.', THREAD_PATH)] });
+  const base = window.bridge;
+  window.bridge = { ...base, findStoredReviewThreads: async (...args: unknown[]) => { reads.push(args); return threads[args[1] as number]; },
+    fetchPullRequestDetailByRef: async () => { throw new Error('A card never opens its pull request'); } } as unknown as Bridge;
+  view.queue([reply, changes]);
+  return { view, at, asked, changes, threads, reads, dispose: () => { view.dispose(); window.bridge = base; } };
+}
+
+async function showsACommentsCode(): Promise<void> {
+  const { view, at, asked, changes, threads, reads, dispose } = commentedCards();
+  const card = () => element<HTMLElement>('.upfront-pick', view.host, 'A card shows');
+  const code = () => element<HTMLElement>('.comment-excerpt', card(), 'The comment shows its code');
+  try {
+    await until(() => view.host.querySelector('.comment-excerpt') !== null, 'The reply shows its thread’s code');
+    await settle();
+    const who = () => card().querySelector('.home-quote__who');
+    assert(card().querySelector('.home-quote__text')?.textContent === asked && !card().textContent?.includes('Newer words in another thread'),
+      `The reply quotes only the thread it answers: ${card().querySelector('.home-quote__text')?.textContent?.slice(0, 80)}`);
+    assert(who()?.textContent === 'sam on ConcurrentPartitionedFooterCacheLoader.java, removed line 86 to line 90' && who()?.getAttribute('title')?.includes(THREAD_PATH) === true,
+      `It says where the words are, the whole path on hover: ${who()?.textContent}`);
+    const range = who()?.lastElementChild;
+    assert(range?.textContent === ', removed line 86 to line 90' && range.getBoundingClientRect().right <= (who()?.getBoundingClientRect().right ?? 0) + 1,
+      `The long file name is cut short before its lines: ${range?.getBoundingClientRect().right} ${who()?.getBoundingClientRect().right}`);
+    const marked = [...code().querySelectorAll('tr.is-covered')].map(line => [...line.querySelectorAll('.is-line')].map(cell => cell.textContent).join('|')).join();
+    assert(marked === '86|,|86,|87,|88,|89,|90', `The covered lines are marked on both sides: ${marked}`);
+    const number = element<HTMLElement>('tr.is-add.is-covered > .is-line', code(), 'A covered added line has its number');
+    const source = element<HTMLElement>('tr.is-add.is-covered > .is-source', code(), 'and its code');
+    assert(getComputedStyle(number).backgroundColor !== getComputedStyle(source).backgroundColor && getComputedStyle(source).backgroundColor !== 'rgba(0, 0, 0, 0)'
+      && getComputedStyle(number).fontSize === '12px' && getComputedStyle(source).fontSize === '12px', 'Only the numbers are marked, so the added lines keep their color, at 12px');
+    const first = element<HTMLElement>('tr.is-covered', code(), 'The range starts in view').getBoundingClientRect();
+    assert(first.top >= code().getBoundingClientRect().top - 1 && first.bottom <= code().getBoundingClientRect().bottom + 1, `The box starts at the comment's first line: ${first.top}`);
+
+    const check = (what: string) => {
+      const frame = element<HTMLElement>('.upfront__body', view.host, 'The window has its frame');
+      const edge = frame.getBoundingClientRect().right;
+      const past = [...frame.querySelectorAll<HTMLElement>('*')].filter(node => node.getClientRects().length > 0 && node.getBoundingClientRect().right > edge + 1
+        && !hasClippedParent(node, frame)).slice(0, 3).map(node => `${node.tagName}.${node.className}`);
+      assert(past.length === 0 && code().scrollWidth <= code().clientWidth + 1 && frame.scrollWidth <= frame.clientWidth + 1 && Math.round(frame.getBoundingClientRect().height) === 416,
+        `${what}: long paths and code wrap or are cut short inside the frame: ${past.join(' | ')} ${code().scrollWidth}/${code().clientWidth}`);
+    };
+    check('Wide');
+    view.host.style.maxWidth = '440px';
+    await settle();
+    check('Narrow');
+    view.host.style.maxWidth = '760px';
+    await settle();
+    const writing = element<HTMLTextAreaElement>('.home-reply textarea', card(), 'The reply can be edited');
+    for (const text of ['Everyone waiting gets the error.', 'Everyone waiting gets the same error, nothing is kept, and the next read tries again. '.repeat(9)]) {
+      changeInput(writing, text);
+      await settle();
+      const box = element<HTMLElement>('.home-reply', card(), 'The reply has its box').getBoundingClientRect();
+      const main = element<HTMLElement>('.upfront-pick__main', card(), 'The card has its middle').getBoundingClientRect();
+      const foot = element<HTMLElement>('.upfront-pick__foot', card(), 'The card has its actions').getBoundingClientRect();
+      assert(box.top >= main.bottom && box.bottom <= foot.top && main.height >= 80, `The whole reply box stays between what scrolls and its actions, and leaves room to read: `
+        + `${Math.round(main.bottom)} ${Math.round(box.top)}–${Math.round(box.bottom)} ${Math.round(foot.top)}, ${Math.round(main.height)} to read`);
+    }
+
+    element<HTMLButtonElement>('[aria-label="Next card"]', view.host, 'The window has a next card').click();
+    await until(() => card().getAttribute('aria-label') === 'Changes one place' && view.host.querySelector('.comment-excerpt') !== null, 'The changes asked for show their code');
+    assert(who()?.textContent === 'sam on ConcurrentPartitionedFooterCacheLoader.java, ends on line 90' && code().querySelectorAll('tr.is-covered').length === 1,
+      `Where the start's side is not stored, only the last line is marked: ${who()?.textContent}`);
+    // A submitted review posts its comments at one instant: with two that fit, no code is better than the wrong one.
+    threads[5702] = [...threads[5702], commentedThread(90, 'Another comment of the same review', at)];
+    view.queue([{ ...changes, item: { ...changes.item, target: { ...changes.item.target, workspaceId: 'again' } } }]);
+    await until(() => view.host.querySelector('.comment-excerpt') === null && card().querySelector('.home-quote__text') !== null, 'With two threads that fit, the words show without code');
+    assert(reads.every(args => args[0] === 'owner/repository') && reads.length >= 2, `The threads come from what is stored: ${JSON.stringify(reads)}`);
+  }
+  finally { dispose(); }
 }
 
 /** Words being spoken stay with their card: it keeps its place until they arrive, and moving on drops them instead of passing them on. */
@@ -3176,7 +3282,7 @@ async function fillsItsCardsFromStoredFacts(): Promise<void> {
       const kind = card.querySelector('.home-head__kind')?.textContent ?? '';
       if (kind === 'Review request') await until(() => card.textContent?.includes('+612') === true && card.textContent.includes('14files'), 'The stored size arrives');
       if (kind === 'Ready to merge') await until(() => card.textContent?.includes('No conflicts') === true, 'The stored merge facts arrive');
-      seen.set(kind, card.querySelector('.upfront-pick__main')?.textContent ?? '');
+      seen.set(kind, [...card.querySelectorAll('.upfront-pick__main, .home-reply')].map(part => part.textContent).join(' '));
       const dismiss = buttonIn(card, 'Dismiss');
       const { reason } = [QUEUE_REVIEW, QUEUE_MENTION, QUEUE_CHANGES].find(each => each.item.title === card.getAttribute('aria-label'))?.item ?? { reason: null };
       assert((dismiss !== undefined) === (reason === 'asked'), `Only a card that can come back offers Dismiss: ${kind} ${reason} ${dismiss?.title}`);
@@ -3832,7 +3938,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],
     ['never moves words to another card', neverMovesWordsToAnotherCard], ['offers only a card’s own agents', offersOnlyACardsOwnAgents],
     ['asks about one line', asksAboutOneLine], ['keeps what the buttons send in view', keepsWhatTheButtonsSendInView],
-    ['keeps dictation with its card', keepsDictationWithItsCard], ['shows a conversation in place of the cards', showsAConversationInPlaceOfTheCards],
+    ['keeps dictation with its card', keepsDictationWithItsCard], ['shows a comment’s code', showsACommentsCode], ['shows a conversation in place of the cards', showsAConversationInPlaceOfTheCards],
     ['takes actions back newest first', takesActionsBackNewestFirst], ['fills its cards from stored facts', fillsItsCardsFromStoredFacts], ['puts people first in Decide', putsPeopleFirstInDecide], ['opens Decide at an alert’s card', opensDecideAtAnAlertsCard], ['holds agent cards in Decide', holdsAgentCardsInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
     ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished]]);
@@ -3946,7 +4052,19 @@ const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
 export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week' | 'growth' | 'medal' | 'upfront'
   | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request'
   | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'upfront-review'
-  | 'ask-approval' | 'ask-reply' | 'ask-line' | 'ask-options' | 'ask-chat'): Promise<void> {
+  | 'ask-approval' | 'ask-reply' | 'ask-line' | 'ask-options' | 'ask-chat' | 'code-reply' | 'code-changes'): Promise<void> {
+  if (name === 'code-reply' || name === 'code-changes') {
+    // A comment's code over its words, with a path and lines as long as real ones: in the reply's own thread, or in what must change.
+    preview?.dispose();
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--background)';
+    const cards = commentedCards(name === 'code-reply' ? 5801 : 5811);
+    preview = { ...cards.view, dispose: cards.dispose };
+    await new Promise(resolve => setTimeout(resolve, 400));
+    if (name === 'code-changes') element<HTMLButtonElement>('[aria-label="Next card"]', cards.view.host, 'The window has a next card').click();
+    await new Promise(resolve => setTimeout(resolve, 400));
+    return;
+  }
   if (name === 'ask-approval' || name === 'ask-reply' || name === 'ask-line' || name === 'ask-options') {
     // Asking about a card: its conversation over the actions, beside what they send or allow; a line of it in the composer; or the options.
     await showViewPreview(name === 'ask-approval' ? 'upfront-approval' : name === 'ask-reply' ? 'upfront-reply' : 'upfront-checks');

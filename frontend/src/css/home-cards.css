@@ -18,6 +18,8 @@
 .home-head__tile.is-bad { background: var(--destructive-subtle); color: var(--destructive); }
 .home-head__tile.is-good { background: color-mix(in oklab, var(--success-text) 10%, transparent); color: var(--success-text); }
 .home-head__kind { flex: none; }
+/* A long rule name is cut short first, so the header never runs past the card. */
+.home-head > .rule-source { min-width: 0; flex: 0 2 auto; }
 .home-head .home-head__source { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
 
 .home-summary { display: flex; flex-direction: column; gap: 4px; }
@@ -37,8 +39,10 @@
 
 .home-quote { display: flex; max-width: 84%; align-items: flex-end; gap: 10px; }
 .home-quote__said { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
-.home-quote__who { overflow: hidden; color: var(--muted-foreground); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
-.home-quote__who > code { font-family: var(--font-mono); font-size: 12px; }
+/* A long file name is cut short before the lines it names. */
+.home-quote__who { display: flex; min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: 12px; line-height: 16px; white-space: pre; }
+.home-quote__who > span { flex: none; }
+.home-quote__who > code { min-width: 0; overflow: hidden; font-family: var(--font-mono); font-size: 12px; text-overflow: ellipsis; }
 
 .home-quote__text {
   margin: 0;
@@ -50,6 +54,27 @@
   text-wrap: pretty;
   white-space: pre-line;
 }
+
+/* Long words scroll in their bubble, so a reply under them stays in view. */
+.home-quote__text { max-height: 110px; overflow-y: auto; }
+
+/* A comment in its diff: both numbers, marked where the comment covers the line. Long lines wrap, and it scrolls in place. */
+.comment-excerpt { min-height: 60px; max-height: 148px; box-sizing: border-box; overflow-x: hidden; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-md); position: relative; }
+.comment-excerpt:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.comment-excerpt.is-missing { min-height: 0; margin: 0; padding: 8px 12px; color: var(--muted-foreground); line-height: 20px; }
+.comment-excerpt > .pull-diff-code { margin: 0; border: 0; font-size: 12px; line-height: 18px; }
+.comment-excerpt .pull-diff-code__line-column { width: 38px; }
+.comment-excerpt .pull-diff-code > tbody > tr > td { height: 18px; padding: 0 12px 0 0; }
+.comment-excerpt .pull-diff-code > tbody > tr > .is-line { width: 38px; min-width: 0; padding: 0 8px 0 0; border: 0; background: transparent; font-size: 12px; }
+.comment-excerpt .pull-diff-code > tbody > tr:is(.is-add, .is-del) > .is-line { color: inherit; }
+.comment-excerpt .pull-diff-code > tbody > tr.is-add > td { background: color-mix(in oklab, var(--success-text) 12%, transparent); }
+.comment-excerpt .pull-diff-code > tbody > tr.is-del > td { background: color-mix(in oklab, var(--destructive) 10%, transparent); }
+.comment-excerpt .pull-diff-code > tbody > tr.is-covered > .is-line { background: color-mix(in oklab, var(--warning) 35%, var(--card)); color: var(--card-foreground); }
+.comment-excerpt .pull-diff-code > tbody > tr.is-gap > td { padding: 3px 12px 3px 94px; background: transparent; color: var(--muted-foreground); font-family: var(--font-sans); font-size: 12px; }
+.comment-excerpt .pull-diff-code tr.is-gap:hover > td { background: var(--accent); color: var(--accent-foreground); }
+/* Over a reply, which keeps its place above the actions, the code leaves room for the words. */
+.upfront-pick__main:has(+ .home-reply) > .comment-excerpt { max-height: 78px; }
+.is-sheet > .home-reply > textarea { max-height: 88px; overflow-y: auto; }
 
 /* The user's own reply, across from the words it answers. */
 .home-reply {

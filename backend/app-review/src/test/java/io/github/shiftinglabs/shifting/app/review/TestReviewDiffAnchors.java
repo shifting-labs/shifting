@@ -192,6 +192,48 @@ class TestReviewDiffAnchors
         assertThat(anchors.remap(new ReviewAnchor("src/Gone.java", "RIGHT", 1, 1, ImmutableList.of("one"), ImmutableList.of()))).isEmpty();
     }
 
+    @Test
+    void rowsShowACommentInItsDiffWithBothNumbers()
+    {
+        ReviewDiffAnchors anchors = ReviewDiffAnchors.of(ImmutableList.of(file("src/Filter.java", "@@ -138,4 +138,7 @@",
+                " boolean shouldRead()", " {", "-    return matches();", "+    Statistics statistics = statistics();", "+    if (statistics.isEmpty()) {",
+                "+        return false;", "+    }", " }", "@@ -300,1 +303,2 @@", " other", "+    if (statistics.isEmpty()) {")));
+        ReviewAnchor comment = new ReviewAnchor("src/Filter.java", "RIGHT", 141, 143,
+                ImmutableList.of("    if (statistics.isEmpty()) {", "        return false;", "    }"), ImmutableList.of(141, 142, 143));
+
+        assertThat(numbered(anchors.rows(comment, 0))).containsExactly("- +141", "- +142", "- +143");
+        // The rows around it come from its own hunk, and a deleted row has no new number.
+        assertThat(numbered(anchors.rows(comment, 2))).containsExactly("140 -", "- +140", "- +141", "- +142", "- +143", "141 144");
+        assertThat(numbered(anchors.rows(comment, 8))).containsExactly("138 138", "139 139", "140 -", "- +140", "- +141", "- +142", "- +143", "141 144");
+
+        ReviewAnchor removed = new ReviewAnchor("src/Filter.java", "LEFT", 140, 140, ImmutableList.of("    return matches();"), ImmutableList.of());
+        assertThat(numbered(anchors.rows(removed, 1))).containsExactly("139 139", "140 -", "- +140");
+        // A range on one side keeps what the change put between its lines.
+        ReviewAnchor across = new ReviewAnchor("src/Alpha.java", "RIGHT", 11, 12, ImmutableList.of("ten", "twelve"), ImmutableList.of());
+        assertThat(numbered(ReviewDiffAnchors.of(diff()).rows(across, 0))).containsExactly("10 11", "11 -", "12 12");
+    }
+
+    @Test
+    void rowsAreEmptyUnlessTheDiffHoldsTheExactLines()
+    {
+        ReviewDiffAnchors anchors = ReviewDiffAnchors.of(diff());
+
+        // The same numbers with other text are another version of the file.
+        assertThat(anchors.rows(new ReviewAnchor("src/Alpha.java", "RIGHT", 2, 2, ImmutableList.of("older two"), ImmutableList.of(2)), 8)).isEmpty();
+        assertThat(anchors.rows(new ReviewAnchor("src/Alpha.java", "LEFT", 2, 2, ImmutableList.of("two"), ImmutableList.of()), 8)).isEmpty();
+        assertThat(anchors.rows(new ReviewAnchor("src/Gone.java", "RIGHT", 1, 1, ImmutableList.of("one"), ImmutableList.of()), 8)).isEmpty();
+        assertThat(anchors.rows(new ReviewAnchor("assets/logo.png", "RIGHT", 1, 1, ImmutableList.of("one"), ImmutableList.of()), 8)).isEmpty();
+    }
+
+    /** Each row as its old and new numbers, the new one signed where the row was added. */
+    private static List<String> numbered(List<ReviewDiffAnchors.Line> rows)
+    {
+        return rows.stream()
+                .map(row -> (row.oldLine().isPresent() ? row.oldLine().getAsInt() : "-") + " "
+                        + (row.side().equals("LEFT") ? "-" : (row.kind() == '+' ? "+" : "") + row.line()))
+                .collect(toImmutableList());
+    }
+
     private static List<DiffFile> diff()
     {
         return ImmutableList.of(ALPHA, BINARY, UNCHANGED, BRAVO);

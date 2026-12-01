@@ -586,13 +586,29 @@ class TestSqlitePrDetailStore
     }
 
     @Test
+    void keepsWhereAReviewThreadStartsAndReadsThreadsStoredWithoutIt()
+    {
+        PrTimelinePayload payload = PrTimelinePayload.builder().path("Cache.java").diffHunk("@@ -85,2 +85,2 @@").originalStartLine(86).originalLine(90)
+                .side("RIGHT").startSide("LEFT").build();
+        PrTimelineEvent thread = new PrTimelineEvent(40L, "review_thread", "sam", NOW, null, payload, Optional.empty());
+        store.saveCached(prId, detail(ImmutableList.of(thread)));
+        assertThat(store.find(prId).orElseThrow().timeline()).containsExactly(thread);
+
+        // A thread stored before the start side was read has no such field.
+        assertThat(entities.createNativeQuery("UPDATE pr_timeline SET payload = json_remove(payload, '$.startSide')").executeUpdate()).isEqualTo(1);
+        entities.clear();
+        assertThat(store.find(prId).orElseThrow().timeline()).singleElement()
+                .satisfies(stored -> assertThat(stored.payload()).isEqualTo(payload.toBuilder().startSide(null).build()));
+    }
+
+    @Test
     void roundTripsTheTypedTimelinePayloadAndUnavailableSections()
     {
         PrTimelinePayload payload = new PrTimelinePayload(
                 "https://avatars/bot", true, true, null, "https://github/event", "reviewer", "assignee", "docs", "d4c5f9",
                 null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, false, false,
-                ImmutableList.of(new PrReaction("+1", 2, true)), ImmutableList.of());
+                ImmutableList.of(new PrReaction("+1", 2, true)), ImmutableList.of(), null);
         payload = PrTimelinePayload.builder(payload).mergeQueueRemoval(new PrMergeQueueRemoval(
                 Optional.of("failed_checks"), Optional.of("https://github.com/owner/repo/commit/queue"),
                 ImmutableList.of(new PrMergeQueueRemoval.FailedCheck("integration", Optional.of("https://github.com/owner/repo/actions/runs/1/job/2"))))).build();
@@ -706,7 +722,7 @@ class TestSqlitePrDetailStore
                         null, false, null, null, null, null, null, null, null,
                         null, null, "c0ffee", null, null, null, null, null, null, null,
                         null, null, null, null, null, null, false, false,
-                        ImmutableList.of(), ImmutableList.of()),
+                        ImmutableList.of(), ImmutableList.of(), null),
                 Optional.empty());
         store.saveCached(prId, detail(ImmutableList.of(comment, commit)));
         Map<String, Long> rowIds = timeline.findByPrIdOrderByTimestampAscIdAsc(prId).stream()

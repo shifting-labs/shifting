@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -83,12 +84,9 @@ public final class ReviewDiffAnchors
                 String text = raw.substring(1);
                 Line line;
                 switch (kind) {
-                    case '+' -> line = new Line("A" + next++, file.filename(), "RIGHT", newLine++, text, kind, hunks.size());
-                    case '-' -> line = new Line("A" + next++, file.filename(), "LEFT", oldLine++, text, kind, hunks.size());
-                    case ' ' -> {
-                        line = new Line("A" + next++, file.filename(), "RIGHT", newLine++, text, kind, hunks.size());
-                        oldLine++;
-                    }
+                    case '+' -> line = new Line("A" + next++, file.filename(), "RIGHT", newLine++, OptionalInt.empty(), text, kind, hunks.size());
+                    case '-' -> line = new Line("A" + next++, file.filename(), "LEFT", oldLine, OptionalInt.of(oldLine++), text, kind, hunks.size());
+                    case ' ' -> line = new Line("A" + next++, file.filename(), "RIGHT", newLine++, OptionalInt.of(oldLine++), text, kind, hunks.size());
                     default -> {
                         continue;
                     }
@@ -185,8 +183,33 @@ public final class ReviewDiffAnchors
         return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
     }
 
-    /** One commentable diff line and its anchor identifier. */
-    public record Line(String id, String path, String side, int line, String text, char kind, int hunk) {}
+    /**
+     * The rows a comment's lines sit among, in the diff's order: its first line to its last with everything between, and up to
+     * {@code around} rows before and after in the same hunk. Empty when this diff does not hold the comment's exact lines.
+     */
+    public List<Line> rows(ReviewAnchor anchor, int around)
+    {
+        requireNonNull(anchor, "anchor is null");
+        for (Hunk hunk : hunks(anchor.path())) {
+            List<Line> covered = hunk.lines().stream()
+                    .filter(line -> line.side().equals(anchor.side()) && line.line() >= anchor.startLine() && line.line() <= anchor.endLine())
+                    .collect(toImmutableList());
+            if (!covered.isEmpty() && covered.stream().map(Line::text).collect(toImmutableList()).equals(anchor.excerpt())) {
+                int first = hunk.lines().indexOf(covered.getFirst());
+                int last = hunk.lines().indexOf(covered.getLast());
+                return hunk.lines().subList(Math.max(0, first - around), Math.min(hunk.lines().size(), last + 1 + around));
+            }
+        }
+        return ImmutableList.of();
+    }
+
+    /**
+     * One commentable diff line and its anchor identifier.
+     *
+     * @param line its number on its own side
+     * @param oldLine its number before the change; empty for an added line
+     */
+    public record Line(String id, String path, String side, int line, OptionalInt oldLine, String text, char kind, int hunk) {}
 
     public record Hunk(String path, String header, List<Line> lines)
     {

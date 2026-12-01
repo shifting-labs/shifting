@@ -341,6 +341,8 @@ export type PullTimelinePayloadDto = {
   startLine: number | null;
   originalStartLine: number | null;
   side: string | null;
+  /** The side a range starts on, which can differ from the side it ends on; null for one line, and for a range stored without it. */
+  startSide?: string | null;
   resolved: boolean;
   outdated: boolean;
   reactions: PullReactionDto[];
@@ -2217,6 +2219,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge
   /** A stored pull request's description and how many files and commits it has, without reaching the host; null until a detail read stored it. */
   findStoredPullRequestDescription: (repo: string, number: number, route?: PullRequestRoute)
     => Promise<{ body: string | null; changedFiles?: number | null; commits?: number | null }>;
+  /** The review threads a detail read stored, without reaching the host or marking the PR viewed; empty until one did. */
+  findStoredReviewThreads: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDetailDto['recentActivity']>;
   setPrMonitored: (prId: number, monitored: boolean, route?: PullRequestRoute) => Promise<PullRequestDto>;
   setPrAttentionHandled: (handled: import('./home/attention').Handled) => Promise<void>;
   /** The Needs attention marks every build and the assistant share. */

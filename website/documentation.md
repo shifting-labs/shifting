@@ -124,7 +124,10 @@ tasks, PRs, work items, commits, and memory.
   it here. Below that, each kind shows its own facts. A review request shows the
   files, lines and commits it changes, with **PR description** for what its
   author wrote; a failed check shows the newest commits and the checks that
-  failed; an approval shows the command and a ring with the time left. A fact
+  failed; an approval shows the command and a ring with the time left. A
+  comment on code shows its diff as it was when the comment was made, with the
+  line numbers it covers marked. If Shifting can't tell where a comment's lines
+  start, it marks only the last one; if no diff is stored, it says so. A fact
   Shifting hasn't stored is left out. The main button comes first, and **Open**
   comes last. On a review request, **Review** or **Re-review** starts
   Shifting's review. On a question, click an answer, then **Send answer** or

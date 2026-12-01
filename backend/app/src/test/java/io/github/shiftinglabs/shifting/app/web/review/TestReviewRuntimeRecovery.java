@@ -64,6 +64,7 @@ import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.web.GlobalExceptionHandler;
 import io.github.shiftinglabs.shifting.app.web.PullRequestRouteResolver;
 import io.github.shiftinglabs.shifting.app.web.agent.AgentStreamRegistry;
+import io.github.shiftinglabs.shifting.core.domain.DiffFile;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
 import io.github.shiftinglabs.shifting.core.hosting.HostingInstance;
 import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
@@ -222,6 +223,41 @@ class TestReviewRuntimeRecovery
         assertThat(json.at("/findings/0/evidence")).isEqualTo(expectedEvidence);
         assertThat(json.at("/runs/0").properties()).extracting(Map.Entry::getKey)
                 .doesNotContain("diff", "operations", "completionRepairUsed", "version", "updatedAt", "reviewId", "summary");
+    }
+
+    @Test
+    void anOpenedReviewShowsAFindingInTheDiffItWasValidatedAgainst()
+            throws Exception
+    {
+        List<DiffFile> reviewed = ImmutableList.of(
+                new DiffFile("src/App.java", "modified", 1, 1, "@@ -10,3 +10,3 @@\n before\n-return old;\n+return value;\n after"));
+        List<DiffFile> later = ImmutableList.of(
+                new DiffFile("src/App.java", "modified", 1, 1, "@@ -10,3 +10,3 @@\n rewritten\n-return old;\n+return value;\n after"));
+        ReviewAnchor anchor = new ReviewAnchor("src/App.java", "RIGHT", 11, 11, ImmutableList.of("return value;"), ImmutableList.of(11));
+        ReviewFinding finding = new ReviewFinding("finding-1", REVIEW_ID, "run-1", 1, "Title", "Body", Optional.empty(), Optional.empty(), Optional.of(anchor),
+                ImmutableList.of(), 1, ReviewFinding.State.OPEN, Optional.empty(), "reviewed", true, 0, NOW, NOW, ImmutableList.of(), ReviewFinding.Origin.AUTOMATIC,
+                Optional.empty());
+        // The later run holds the same line at the same place, among other code.
+        AgentReviewProjection projection = projection(ImmutableList.of(diffRun("run-1", 1, "reviewed", reviewed), diffRun("run-2", 2, "later", later)), ImmutableList.of(finding));
+
+        assertThat(mapper.readTree(mapper.writeValueAsString(ReviewHttpModels.review(projection))).at("/findings/0/rows")).isEqualTo(mapper.readTree("""
+                [{"kind":"context","oldLine":10,"newLine":10,"content":"before"},
+                 {"kind":"del","oldLine":11,"newLine":null,"content":"return old;"},
+                 {"kind":"add","oldLine":null,"newLine":11,"content":"return value;"},
+                 {"kind":"context","oldLine":12,"newLine":12,"content":"after"}]
+                """));
+        // The workspace's list is read every few seconds and shows no code.
+        assertThat(mapper.readTree(mapper.writeValueAsString(ReviewHttpModels.listed(projection))).at("/findings/0/rows")).isEmpty();
+        // No run holds the head it was validated against, so no code shows rather than another version's.
+        AgentReviewProjection gone = projection(ImmutableList.of(diffRun("run-2", 2, "later", later)), ImmutableList.of(finding));
+        assertThat(mapper.readTree(mapper.writeValueAsString(ReviewHttpModels.review(gone))).at("/findings/0/rows")).isEmpty();
+    }
+
+    private static ReviewRun diffRun(String id, int ordinal, String head, List<DiffFile> diff)
+    {
+        return new ReviewRun(id, REVIEW_ID, ordinal, ReviewRun.Scope.FULL, "main", "base", "merge-base", head, Optional.empty(), Optional.empty(),
+                ImmutableList.of(), diff, ImmutableList.of(), ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(), ImmutableList.of(), false,
+                ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.empty());
     }
 
     @Test

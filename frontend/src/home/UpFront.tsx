@@ -40,6 +40,9 @@ import type { WorkItem, WorkLane } from './work';
 import type { AttentionItem } from './attention';
 import { AskBack, useAsk, useCardAsk } from './askInCard';
 import { NEW_ASK, showConversationIn } from './askTarget';
+import { CommentExcerpt } from '../pulls/CodeExcerpt';
+import { threadDiff } from '../pulls/commentDiff';
+import { answeredIn, threadOfComment, threadOfWords, useStoredThreads } from './storedThreads';
 import { cardAgents } from './cardAgents';
 import { AiSummary, CardHead, CommitsAndChecks, Quote, type CardKind } from './HomeCard';
 import { BACK_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, useKept, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding } from './hold';
@@ -1142,23 +1145,24 @@ function QueueItemCard({ card, today, now, hold, failed, attention }: {
   const row = repo === null || number === null ? undefined
     : attention.find(each => each.type === 'pr' && each.number === number && each.repo.toLowerCase() === repo.toLowerCase())?.pr ?? undefined;
   const said = row?.latestActivity ?? null;
-  const quoted = said?.excerpt != null && said.actor !== null && said.actor.toLowerCase() !== viewer?.login.toLowerCase() ? { login: said.actor, text: said.excerpt,
+  const newest = said?.excerpt != null && said.actor !== null && said.actor.toLowerCase() !== viewer?.login.toLowerCase() ? { login: said.actor, text: said.excerpt,
     avatarUrl: said.actor === row?.author ? row.authorAvatarUrl : null, where: said.path == null ? null : said.line == null ? said.path : `${said.path}:${said.line}` } : null;
-  const quote = quoted !== null && <Quote {...quoted} onAsk={ask.quote} />;
+  // A reply in a review thread answers that thread, wherever the newest words are, so it quotes only that thread, over its code. Until
+  // the thread is found, the card says why it is here instead: other words over this reply would be answered by mistake.
+  const threads = useStoredThreads(item.target, replyIn !== null || newest?.where != null, read?.newest ?? row?.updatedAt);
+  const thread = replyIn !== null ? threadOfComment(threads, replyIn) : said !== null && newest !== null ? threadOfWords(threads, said) : null;
+  const answered = replyIn !== null && thread !== null ? answeredIn(thread, viewer?.login) : null;
+  const words = replyIn === null ? newest
+    : answered?.actor == null ? null : { login: answered.actor, text: answered.body ?? '', avatarUrl: answered.actorAvatarUrl, where: null };
+  const diff = thread === null ? null : threadDiff(thread.payload);
+  const quoted = words === null || thread === null ? words : { ...words, where: thread.payload.path,
+    range: `${diff === null ? 'the whole file' : `${diff.range[0].toLowerCase()}${diff.range.slice(1)}`}${thread.payload.outdated ? ' · outdated' : ''}` };
+  const quote = quoted !== null && <>{diff !== null && <CommentExcerpt diff={diff} />}<Quote {...quoted} onAsk={ask.quote} /></>;
   const about = aboutOf(read);
   const summary = about !== '' && <AiSummary>{about}</AiSummary>;
   const reason = why !== '' && <p className="home-why">{why}</p>;
   const body = card.fyi ? <>{summary}{reason}</>
-    : draft !== null ? <>
-      {quote || reason}
-      <div className="home-reply">
-        <label htmlFor={`reply:${card.key}`} className={reply === draft ? 'is-ai' : undefined}>
-          {reply === draft && <Sparkles size={14} aria-hidden="true" />}{reply === draft ? 'AI draft' : 'Your reply'} · not posted
-        </label>
-        <textarea id={`reply:${card.key}`} value={reply} rows={2} title="Edit it before you send" onChange={event => setReply(event.target.value)} />
-      </div>
-      {summary}<PullDescription target={item.target} />
-    </>
+    : draft !== null ? <>{quote || reason}{summary}<PullDescription target={item.target} /></>
       : card.group === 'people' ? <>{item.action === 'review' || item.action === 're_review' ? summary : quote || summary}<PullNumbers target={item.target} />{reason}
         <PullDescription target={item.target} /></>
         : item.action === 'rerun' ? <><CommitsAndChecks commits={row?.commitsSinceReview ?? []} checks={row?.failingChecks ?? []} onAsk={ask.quote} />{reason}</>
@@ -1175,12 +1179,20 @@ function QueueItemCard({ card, today, now, hold, failed, attention }: {
         {history !== null && <RuleSource history={history} />}
       </CardHead>
       <SheetTitle title={item.title} onOpen={open} />
-      {/* The conversation never hides the reply that Send reply posts. */}
-      <div className="upfront-pick__main" hidden={ask.active && draft === null}>
+      <div className="upfront-pick__main" hidden={ask.active}>
         {body}
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
         {ask.line}
       </div>
+      {/* What Send reply posts is always in view: only what is above it scrolls, and the conversation goes under it. */}
+      {draft !== null && (
+        <div className="home-reply">
+          <label htmlFor={`reply:${card.key}`} className={reply === draft ? 'is-ai' : undefined}>
+            {reply === draft && <Sparkles size={14} aria-hidden="true" />}{reply === draft ? 'AI draft' : 'Your reply'} · not posted
+          </label>
+          <textarea id={`reply:${card.key}`} value={reply} rows={2} title="Edit it before you send" onChange={event => setReply(event.target.value)} />
+        </div>
+      )}
       {ask.thread}
       {failed !== undefined && <p className="assistant-card__fail" role="alert">{failed}</p>}
       <div className="upfront-pick__foot">

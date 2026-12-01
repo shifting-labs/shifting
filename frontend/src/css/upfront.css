@@ -124,7 +124,6 @@
 .upfront__body.is-decide > .is-sheet > .card-thread { min-height: 0; flex: 1 1 0; }
 .upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main)[hidden] { display: none; }
 .upfront__body.is-decide > .is-sheet.is-asking > :is(.assistant-card__main, .upfront-pick__main) { max-height: 112px; flex: 0 1 auto; }
-.is-sheet.is-asking > .upfront-pick__main > :not(.home-reply, .upfront-pick__refusal),
 .is-sheet.is-asking :is(.home-ring, .home-answer:not(.is-picked)) { display: none; }
 .upfront-pick__main > .card-thread { max-height: 200px; }
 /* The newest action still waiting, with its Undo, or the one that just ran; it takes the place of where the open card stands. */
