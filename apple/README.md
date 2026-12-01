@@ -304,7 +304,12 @@ start a turn. None of these launches the backend or executes commands directly.
 Unsigned and one-shot helper modes remain headless and exit on stdin EOF.
 
 The iPhone owns sync for the app's lifetime. A background notification reads
-status and receipts with a 20-second completion deadline. It never enqueues a
+status and receipts with a 20-second completion deadline. A change starts its
+refresh at least five seconds after the last push refresh ended; that wait counts
+toward the deadline, and changes that come during it share the refresh. One that
+comes while a refresh runs gets another five seconds after it ends if the app
+stays open, and otherwise keeps a refresh hint. An alert, an unlock, or an
+account change ends the wait. A background notification never enqueues a
 command or resends an outbox request, and it loads the private signing key only
 for an alert's wake while the phone is unlocked, to sign the one task read that
 alert's card needs, so a tap shows the whole card. A separate

@@ -51,16 +51,15 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
   /// Alerts whose task reads the running or next push refresh loads once it has read their Macs.
   private var arrivedAlerts: [(macID: UUID, alertID: String)] = []
 
-  lazy var background = CompanionBackgroundRefresh { [weak self] in
+  lazy var background = CompanionBackgroundRefresh { [weak self] end in
     guard let self else { return .noData }
-    // Inside the refresh's 20 seconds, so the wake reports what the refresh found.
-    let deadline = ContinuousClock.now + .seconds(17)
     let result = await sync.refreshAfterCurrent(store: store)
     let alerts = arrivedAlerts
     arrivedAlerts = []
     // A read is signed with this iPhone's key, which opens only while the phone is unlocked; a locked phone's card reads on the tap.
     if UIApplication.shared.isProtectedDataAvailable {
-      await sync.loadAlertReads(alerts, store: store, until: deadline)
+      // Before the wake's time is up, so it reports what the refresh found.
+      await sync.loadAlertReads(alerts, store: store, until: end - .seconds(3))
     }
     return result
   }
@@ -121,7 +120,7 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
       sync.urgentMacID = alert.macID
       arrivedAlerts.append(alert)
     }
-    background.receive(completion: completionHandler)
+    background.receive(isChange: alert == nil, completion: completionHandler)
   }
 
   func applicationProtectedDataDidBecomeAvailable(_: UIApplication) {
