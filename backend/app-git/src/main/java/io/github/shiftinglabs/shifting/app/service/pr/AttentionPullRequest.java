@@ -21,6 +21,7 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * A pull request as Needs attention draws it, with the cached facts its card details: nothing here reads the provider. Its attention
@@ -37,5 +38,7 @@ public record AttentionPullRequest(
         boolean mentioned,
         // What the mention's newest activity says, once read: an alert waits for it, and none is sent when it asks nothing.
         EventRead mentionRead,
+        // The viewer's own open issue that merging this closes, when someone else opened the pull request.
+        Optional<Integer> fixesIssue,
         String workspaceId,
         Long accountId) {}

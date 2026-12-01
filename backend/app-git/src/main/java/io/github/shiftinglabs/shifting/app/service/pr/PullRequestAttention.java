@@ -36,6 +36,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkState;
@@ -51,6 +52,10 @@ final class PullRequestAttention
             "committed", "head_ref_force_pushed", "labeled", "unlabeled", "review_dismissed", "convert_to_draft", "base_ref_changed", "base_ref_force_pushed",
             "automatic_base_change_succeeded", "automatic_base_change_failed", "auto_rebase_enabled", "head_ref_deleted", "head_ref_restored",
             "mentioned", "subscribed", "unsubscribed", "cross-referenced", "referenced");
+
+    // The words both providers act on, then the issue as #1, owner/repo#1 or its address. Nine digits always fit an int.
+    private static final Pattern CLOSES = Pattern.compile(
+            "\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+(?:https?://[^/\\s]+/)?([\\w./-]*?)(?:#|(?:/-)?/issues/)(\\d{1,9})\\b", Pattern.CASE_INSENSITIVE);
 
     private final PrViewStateStore viewStateStore;
 
@@ -71,6 +76,16 @@ final class PullRequestAttention
             case "review_requested", "review_request_removed" -> viewer.equalsIgnoreCase(event.payload().requestedReviewer()) ? Stream.of(event.timestamp()) : Stream.empty();
             default -> QUIET_EVENTS.contains(event.event()) ? Stream.empty() : Stream.of(event.timestamp());
         }).filter(Objects::nonNull).max(Comparator.naturalOrder());
+    }
+
+    /** The first of these issues of the pull request's own repository that its description says merging closes. */
+    static Optional<Integer> closedIssue(String description, String repo, Set<Integer> issues)
+    {
+        return CLOSES.matcher(description).results()
+                .filter(match -> match.group(1).isEmpty() || match.group(1).equalsIgnoreCase(repo))
+                .map(match -> Integer.valueOf(match.group(2)))
+                .filter(issues::contains)
+                .findFirst();
     }
 
     private static boolean bot(String actor, boolean actorBot)

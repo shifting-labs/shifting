@@ -302,12 +302,13 @@ const EVENT_VERBS: Record<string, string> = {
   added_to_merge_queue: 'queued this for merge', removed_from_merge_queue: 'removed this from the merge queue',
 };
 
-/** Where a pull request that only moved stands: merged, closed, a draft, approved, or just open. */
+/** Where a pull request that only moved stands: merged, closed, a draft, fixing the viewer's issue, approved, or just open. */
 function pullRequestState(pr: PullRequestDto): AttentionSummary['tag'] {
   const state = pr.state?.toLowerCase();
   if (state === 'merged') return { label: 'Merged', tone: 'purple' };
   if (state === 'closed') return { label: 'Closed', tone: 'neutral' };
   if (pr.draft) return { label: 'Draft', tone: 'neutral' };
+  if (pr.fixesIssue != null) return { label: `Fixes your #${pr.fixesIssue}`, tone: 'blue' };
   return pr.reviewDecision === 'APPROVED' ? { label: 'Approved', tone: 'green' } : KIND_TAGS.updated;
 }
 
@@ -463,9 +464,9 @@ export type AttentionFilter = 'all' | AttentionSource;
 
 /**
  * Where an item ranks by how it involves the viewer, lowest first: their own pull requests, issues and tasks;
- * what asks them (review requests, @mentions, assignments); pull requests they reviewed or monitor; then circle
- * members' own pull requests and issues. Null keeps it off the list, such as a circle member's comment on someone
- * else's pull request.
+ * what asks them (review requests, @mentions, assignments) or fixes an issue they opened; pull requests they reviewed
+ * or monitor; then circle members' own pull requests and issues. Null keeps it off the list, such as a circle member's
+ * comment on someone else's pull request.
  */
 export function attentionRank(item: AttentionItem, directories: TeamDirectory[], viewerLogin: string | null): number | null {
   if (item.task) return 0;
@@ -478,7 +479,7 @@ export function attentionRank(item: AttentionItem, directories: TeamDirectory[],
   // Approval keeps routine updates in Approved by me; an explicit re-request clears the approval in the backend.
   if (pr?.state === 'open' && pr.handledAction === 'APPROVED') return null;
   // A circle member's ask does not outrank a newer one: the older asks nobody cleared would fill the cards and hide every new request.
-  if (item.kind === 'review' || item.kind === 'assigned' || pr?.mentioned === true) return 1;
+  if (item.kind === 'review' || item.kind === 'assigned' || pr?.mentioned === true || pr?.fixesIssue != null) return 1;
   if (pr !== null && (pr.reviewedAt !== null || pr.handledAction !== null || pr.monitoredAt != null)) return 2;
   return teamAttentionMatch(item, directories) === null ? null : 3;
 }

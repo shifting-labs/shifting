@@ -70,6 +70,7 @@ import io.github.shiftinglabs.shifting.core.store.EventReadStore;
 import io.github.shiftinglabs.shifting.core.store.PrDetailStore;
 import io.github.shiftinglabs.shifting.core.store.PrViewStateStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
+import io.github.shiftinglabs.shifting.core.store.RepositoryIssueStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -104,6 +105,7 @@ import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.github.shiftinglabs.shifting.app.repository.github.GitHubRateLimitException.isRateLimit;
 import static io.github.shiftinglabs.shifting.app.service.pr.PullRequestAttention.activityFingerprints;
 import static io.github.shiftinglabs.shifting.app.service.pr.PullRequestAttention.attentionActivityAt;
+import static io.github.shiftinglabs.shifting.app.service.pr.PullRequestAttention.closedIssue;
 import static io.github.shiftinglabs.shifting.app.service.pr.PullRequestAttention.needsReviewAgain;
 import static io.github.shiftinglabs.shifting.app.service.pr.PullRequestAttention.reviewDecision;
 import static io.github.shiftinglabs.shifting.app.utils.PullRequestRefUtil.parseRef;
@@ -121,7 +123,7 @@ public class PullRequestService
     private static final int MAX_FIRST_WARMS_PER_PASS = 10;
     // Every table the attention list reads, so agent and other unrelated writes leave its version alone. A new read needs its table here.
     private static final List<String> ATTENTION_TABLES =
-            ImmutableList.of("pull_requests", "pr_view_state", "watched_repo_workspaces", "pr_detail", "pr_timeline", "pr_reviews", "pr_check_runs");
+            ImmutableList.of("pull_requests", "pr_view_state", "watched_repo_workspaces", "pr_detail", "pr_timeline", "pr_reviews", "pr_check_runs", "hosting_issue_rows");
     private final Map<DetailKey, DetailWork> detailRefreshes = new ConcurrentHashMap<>();
     private volatile TimelineActivities timelineActivities;
 
@@ -146,6 +148,7 @@ public class PullRequestService
     private final ApplicationContext applicationContext;
     private final WriteVersion writes;
     private final EventReadStore reads;
+    private final RepositoryIssueStore repositoryIssues;
     private final Clock clock;
     @Autowired
     public PullRequestService(
@@ -169,6 +172,7 @@ public class PullRequestService
             WorkspaceIssueService issues,
             WriteVersion writes,
             EventReadStore reads,
+            RepositoryIssueStore repositoryIssues,
             Clock clock)
     {
         this.gitHub = requireNonNull(gitHub, "gitHub is null");
@@ -189,6 +193,7 @@ public class PullRequestService
         this.applicationContext = requireNonNull(applicationContext, "applicationContext is null");
         this.writes = requireNonNull(writes, "writes is null");
         this.reads = requireNonNull(reads, "reads is null");
+        this.repositoryIssues = requireNonNull(repositoryIssues, "repositoryIssues is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.attention = new PullRequestAttention(viewStateStore);
         this.discovery = new PullRequestDiscoverySync(integrations, store, rows, viewStateStore, credentialService, connections, requests,
@@ -229,11 +234,13 @@ public class PullRequestService
         Map<Long, List<PrCommitLine>> commits = findCachedCommitsSinceReview(candidates);
         Map<Long, List<String>> failingChecks = findCachedFailingChecks(candidates);
         Set<Long> mentioned = findMentioned(candidates);
+        Map<Long, Integer> fixedIssues = findFixedIssues(candidates);
         Map<Long, EventRead> mentionReads = findReads(candidates.stream().filter(pr -> mentioned.contains(pr.id())).toList());
         return candidates.stream()
                 .map(pullRequest -> new AttentionPullRequest(pullRequest, heads.get(pullRequest.id()), avatars.get(pullRequest.id()), activities.get(pullRequest.id()),
                         attentionActivities.get(pullRequest.id()), commits.getOrDefault(pullRequest.id(), ImmutableList.of()),
                         failingChecks.getOrDefault(pullRequest.id(), ImmutableList.of()), mentioned.contains(pullRequest.id()), mentionReads.get(pullRequest.id()),
+                        Optional.ofNullable(fixedIssues.get(pullRequest.id())),
                         routes.getOrDefault(pullRequest.id(), none).workspaceId().orElse(null),
                         routes.getOrDefault(pullRequest.id(), none).accountId().stream().boxed().findFirst().orElse(null)))
                 .collect(toImmutableList());
@@ -403,6 +410,28 @@ public class PullRequestService
         Set<PullRequestRef> mentions = discovery.polled(PullRequestDiscovery::mentions);
         return pullRequests.stream().filter(pullRequest -> mentions.contains(parseRef(pullRequest.repo(), pullRequest.number())))
                 .map(PullRequest::id).collect(toImmutableSet());
+    }
+
+    /**
+     * The viewer's own open issue that each open pull request of someone else says it closes. Stored issues and descriptions answer
+     * it, so a link made only in the provider's sidebar, or to an issue in another repository, is not seen.
+     */
+    public Map<Long, Integer> findFixedIssues(List<PullRequest> pullRequests)
+    {
+        Optional<String> login = credentialService.cachedLogin();
+        Map<Long, Set<Integer>> opened = login.map(repositoryIssues::findNumbersOpenedBy).orElseGet(ImmutableMap::of);
+        if (opened.isEmpty()) {
+            return ImmutableMap.of();
+        }
+        Map<Long, PullRequest> open = pullRequests.stream().filter(pr -> "open".equalsIgnoreCase(pr.state()) && !pr.mine(login))
+                .collect(toImmutableMap(PullRequest::id, pr -> pr));
+        Map<Long, Set<Integer>> issues = store.findHostingIdentities(open.keySet()).values().stream()
+                .filter(identity -> opened.containsKey(identity.repositoryId()))
+                .collect(toImmutableMap(HostingPullRequest::id, identity -> opened.get(identity.repositoryId())));
+        ImmutableMap.Builder<Long, Integer> fixed = ImmutableMap.builder();
+        details.findBodies(issues.keySet()).forEach((id, body) -> closedIssue(body, open.get(id).repo(), issues.get(id))
+                .ifPresent(number -> fixed.put(id, number)));
+        return fixed.buildOrThrow();
     }
 
     /** Reads the names of the cached checks failing on each PR whose CI is failing. */

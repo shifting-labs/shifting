@@ -41,6 +41,7 @@ import io.github.shiftinglabs.shifting.persistence.sqlite.entity.PullRequestEnti
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrCheckRunJpaRepository;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrDetailJpaRepository;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrDetailJpaRepository.AuthorAvatar;
+import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrDetailJpaRepository.Description;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrDetailJpaRepository.HeadCommit;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrDetailJpaRepository.RequestedReviewers;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrDetailJpaRepository.StateSummary;
@@ -251,6 +252,17 @@ public class SqlitePrDetailStore
             return ImmutableMap.of();
         }
         return detailRepo.findHeadShas(prIds).stream().collect(toImmutableMap(HeadCommit::prId, HeadCommit::headSha));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, String> findBodies(Set<Long> prIds)
+    {
+        requireNonNull(prIds, "prIds is null");
+        if (prIds.isEmpty()) {
+            return ImmutableMap.of();
+        }
+        return detailRepo.findBodies(prIds).stream().collect(toImmutableMap(Description::prId, Description::body));
     }
 
     @Override

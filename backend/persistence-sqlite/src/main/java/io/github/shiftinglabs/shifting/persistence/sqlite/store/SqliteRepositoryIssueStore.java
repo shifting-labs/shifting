@@ -14,6 +14,8 @@
 package io.github.shiftinglabs.shifting.persistence.sqlite.store;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSetMultimap;
+import com.google.common.collect.Multimaps;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssuePage;
@@ -21,6 +23,7 @@ import io.github.shiftinglabs.shifting.core.store.RepositoryIssueStore;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.RepositoryIssueEntity;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.RepositoryIssueSyncEntity;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.RepositoryIssueRowJpaRepository;
+import io.github.shiftinglabs.shifting.persistence.sqlite.repository.RepositoryIssueRowJpaRepository.IssueNumber;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.RepositoryIssueSyncJpaRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -34,6 +37,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableSetMultimap.toImmutableSetMultimap;
 import static java.util.Objects.requireNonNull;
 import static java.util.function.Function.identity;
 import static java.util.stream.Collectors.toMap;
@@ -76,6 +80,15 @@ public class SqliteRepositoryIssueStore
     public Optional<RepositoryIssue> findByRemoteId(long repositoryId, long issueId)
     {
         return issueRows.findById(RepositoryIssueEntity.key(repositoryId, issueId)).map(RepositoryIssueEntity::toDomain);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Set<Integer>> findNumbersOpenedBy(String login)
+    {
+        ImmutableSetMultimap<Long, Integer> numbers = issueRows.findNumbersByAuthor(requireNonNull(login, "login is null")).stream()
+                .collect(toImmutableSetMultimap(IssueNumber::repositoryId, IssueNumber::number));
+        return Multimaps.asMap(numbers);
     }
 
     @Override

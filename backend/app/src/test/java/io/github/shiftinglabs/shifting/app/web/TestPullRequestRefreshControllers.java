@@ -150,6 +150,7 @@ class TestPullRequestRefreshControllers
                 new PrCommitLine("4f1a2c9", "Map CommitFailedException", Optional.of("alice"), NOW))));
         when(pullRequests.findCachedFailingChecks(candidates)).thenReturn(ImmutableMap.of(13L, ImmutableList.of("ci / test")));
         when(pullRequests.findMentioned(candidates)).thenReturn(ImmutableSet.of(13L));
+        when(pullRequests.findFixedIssues(candidates)).thenReturn(ImmutableMap.of(12L, 5));
         Instant read = Instant.parse("2026-11-19T09:00:00Z");
         when(pullRequests.findReads(ImmutableList.of(candidates.get(1)))).thenReturn(ImmutableMap.of(13L, new EventRead("pr:owner/repo#13", read, read, false,
                 "riley thanked you for the review.", "Only thanks; nothing is asked of you.", ImmutableList.of(), 1, Optional.empty())));
@@ -184,7 +185,9 @@ class TestPullRequestRefreshControllers
                 .andExpect(jsonPath("$[1].failingChecks[0]").value("ci / test"))
                 .andExpect(jsonPath("$[1].mentioned").value(true))
                 .andExpect(jsonPath("$[1].mentionRead.needsYou").value(false))
-                .andExpect(jsonPath("$[0].mentionRead").value(nullValue()));
+                .andExpect(jsonPath("$[0].mentionRead").value(nullValue()))
+                .andExpect(jsonPath("$[0].fixesIssue").value(5))
+                .andExpect(jsonPath("$[1].fixesIssue").value(nullValue()));
 
         verify(pullRequests).listAttentionCandidates();
         verify(pullRequests).findCachedAuthorAvatarUrls(ImmutableSet.of(12L, 13L));
@@ -194,6 +197,7 @@ class TestPullRequestRefreshControllers
         verify(pullRequests).findCachedCommitsSinceReview(candidates);
         verify(pullRequests).findCachedFailingChecks(candidates);
         verify(pullRequests).findMentioned(candidates);
+        verify(pullRequests).findFixedIssues(candidates);
         verify(pullRequests).findReads(ImmutableList.of(candidates.get(1)));
         verify(pullRequests).attentionVersion();
         verify(pullRequests).attentionRoutes(candidates);

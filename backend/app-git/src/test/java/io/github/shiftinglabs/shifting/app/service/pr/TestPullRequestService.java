@@ -107,6 +107,7 @@ import io.github.shiftinglabs.shifting.core.store.PrDetailStore;
 import io.github.shiftinglabs.shifting.core.store.PrDiffStore;
 import io.github.shiftinglabs.shifting.core.store.PrViewStateStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
+import io.github.shiftinglabs.shifting.core.store.RepositoryIssueStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -196,6 +197,7 @@ class TestPullRequestService
     @Mock private GitHubNotificationClient notifications;
     @Mock private AppSettingsStore syncSettings;
     @Mock private WorkspaceIssueService issues;
+    @Mock private RepositoryIssueStore repositoryIssues;
     @Mock private GitHubPullRequestReadClient gitHub;
     @Mock private GitHubPullRequestSummaryClient summaries;
     private GitHubPullRequestDiscovery discovery;
@@ -365,6 +367,9 @@ class TestPullRequestService
         assertThat(viewed).isNotEqualTo(unchanged);
         writeVersion.written(WriteVersion.UNNAMED);
         assertThat(service.attentionVersion()).isNotEqualTo(viewed);
+        String issues = service.attentionVersion();
+        writeVersion.written("hosting_issue_rows");
+        assertThat(service.attentionVersion()).isNotEqualTo(issues);
     }
 
     @ParameterizedTest
@@ -626,6 +631,49 @@ class TestPullRequestService
         verify(detailStore).findHeadShas(ImmutableSet.of(12L, 13L));
         verifyNoMoreInteractions(detailStore);
         verifyNoInteractions(gitHub, writes, repositories, actions, accounts, diffStore, metadata);
+    }
+
+    @Test
+    void findsOpenPullRequestsOfOthersThatCloseAnIssueTheViewerOpened()
+    {
+        when(credentialService.cachedLogin()).thenReturn(Optional.of("me"));
+        when(repositoryIssues.findNumbersOpenedBy("me")).thenReturn(ImmutableMap.of(20L, ImmutableSet.of(5)));
+        PullRequest closes = attentionPullRequest(12, null, null, null, null);
+        PullRequest related = attentionPullRequest(13, null, null, null, null);
+        PullRequest elsewhere = attentionPullRequest(14, null, null, null, null);
+        when(store.findHostingIdentities(ImmutableSet.of(12L, 13L, 14L))).thenReturn(ImmutableMap.of(
+                12L, new HostingPullRequest(12, 20, 12), 13L, new HostingPullRequest(13, 20, 13), 14L, new HostingPullRequest(14, 21, 14)));
+        when(detailStore.findBodies(ImmutableSet.of(12L, 13L))).thenReturn(ImmutableMap.of(12L, "Fixes #5.", 13L, "Related to #5"));
+
+        // The viewer's own pull request and a merged one are left out.
+        PullRequest merged = storedPullRequest("merged", REVIEWED_AT, REVIEWED_AT);
+        PullRequest mine = new PullRequest(
+                15, "owner/repo", 15, "Title", "me", "https://github.com/owner/repo/pull/15", REVIEWED_AT, REVIEWED_AT, PullRequest.Origin.AUTHORED,
+                ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), null, 0, 0, 0, "open", null, null,
+                null, null, null, "feature", null, null, null, null);
+        assertThat(service.findFixedIssues(ImmutableList.of(closes, related, elsewhere, mine, merged))).containsExactlyEntriesOf(ImmutableMap.of(12L, 5));
+
+        when(repositoryIssues.findNumbersOpenedBy("me")).thenReturn(ImmutableMap.of());
+        assertThat(service.findFixedIssues(ImmutableList.of(closes))).isEmpty();
+        verifyNoInteractions(gitHub, summaries, writes, repositories, actions, accounts);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Fixes #5.", "## Description\r\nfixed: #5", "Closes #4, resolves #5", "This RESOLVES Owner/Repo#5",
+            "Close https://github.com/owner/repo/issues/5", "close https://gitlab.example.com/owner/repo/-/issues/5"})
+    void readsTheIssueADescriptionCloses(String description)
+    {
+        assertThat(PullRequestAttention.closedIssue(description, "owner/repo", ImmutableSet.of(5))).contains(5);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "", "#5", "Related to #5", "Part of #5", "Fixes #55", "Prefixes #5", "Fixes other/repo#5", "Fixes https://github.com/other/repo/issues/5",
+            "Fixes https://github.com/owner/repo/pull/5", "Fixes #99999999999999999999"})
+    void readsNoIssueFromOtherReferences(String description)
+    {
+        assertThat(PullRequestAttention.closedIssue(description, "owner/repo", ImmutableSet.of(5))).isEmpty();
     }
 
     @Test
@@ -4288,7 +4336,7 @@ class TestPullRequestService
         return new PullRequestService(gitHub, integrations, repositories, store, snapshots, detailStore, new PullRequestDetailFetcher(
                 integrations,
                 Runnable::run), viewStateStore, recent, credentialService, connections, requests, workspaceHosting, metadata, workspaces, applicationContext,
-                syncSettings, issues, writeVersion, mock(EventReadStore.class), clock);
+                syncSettings, issues, writeVersion, mock(EventReadStore.class), repositoryIssues, clock);
     }
 
     private PullRequestService serviceAt(AtomicReference<Instant> now)

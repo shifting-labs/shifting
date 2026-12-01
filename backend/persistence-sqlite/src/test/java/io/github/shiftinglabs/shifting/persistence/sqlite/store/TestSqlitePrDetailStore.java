@@ -196,6 +196,21 @@ class TestSqlitePrDetailStore
     }
 
     @Test
+    void readsOnlyRequestedCachedDescriptions()
+    {
+        store.saveCached(prId, avatarDetail(null));
+        store.saveCached(prId + 100, avatarDetail(null));
+
+        assertThat(store.findBodies(ImmutableSet.of(prId, prId + 200))).containsExactlyEntriesOf(ImmutableMap.of(prId, "body"));
+        assertThat(store.findBodies(ImmutableSet.of())).isEmpty();
+
+        var detail = details.findById(prId).orElseThrow();
+        detail.setBody(null);
+        details.saveAndFlush(detail);
+        assertThat(store.findBodies(ImmutableSet.of(prId))).isEmpty();
+    }
+
+    @Test
     void readsOnlyRequestedCachedHeadCommits()
     {
         store.saveCached(prId, avatarDetail(null));

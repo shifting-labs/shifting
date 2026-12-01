@@ -32,4 +32,9 @@ public interface RepositoryIssueRowJpaRepository
 
     @Query("select issue.remoteId from RepositoryIssueEntity issue where issue.repositoryId = :repositoryId")
     List<Long> findIdsByRepositoryId(@Param("repositoryId") long repositoryId);
+
+    @Query("select issue.repositoryId as repositoryId, issue.number as number from RepositoryIssueEntity issue where lower(issue.author) = lower(:author)")
+    List<IssueNumber> findNumbersByAuthor(@Param("author") String author);
+
+    record IssueNumber(long repositoryId, int number) {}
 }

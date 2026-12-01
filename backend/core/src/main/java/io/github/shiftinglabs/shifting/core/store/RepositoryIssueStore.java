@@ -21,6 +21,7 @@ import io.github.shiftinglabs.shifting.core.domain.Workspace;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -31,6 +32,9 @@ public interface RepositoryIssueStore
     Optional<RepositoryIssue> find(long repositoryId, int issueNumber);
 
     Optional<RepositoryIssue> findByRemoteId(long repositoryId, long issueId);
+
+    /** The numbers of the stored open issues this login opened, by repository, whatever the letter case of the login. */
+    Map<Long, Set<Integer>> findNumbersOpenedBy(String login);
 
     default Optional<RepositoryIssue> find(WorkspaceStore workspaces, Workspace workspace, int number)
     {

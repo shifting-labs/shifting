@@ -161,10 +161,11 @@ tasks, PRs, work items, commits, and memory.
   Open issues you opened anywhere on GitHub, updated in the last 30 days,
   wait in **In review**.
   **All my work** lists everything, including finished work.
-- **Needs attention** shows review requests, re-reviews, and mentions, five at
-  a time. What came since you last looked is on top with a dot; **more**
-  shows the next ones. A new review request or mention also shows a macOS
-  notification. **Snooze** hides one until the time you pick.
+- **Needs attention** shows review requests, re-reviews, mentions, and open PRs
+  whose description says they fix an issue you opened, five at a time. What
+  came since you last looked is on top with a dot; **more** shows the next
+  ones. A new review request or mention also shows a macOS notification.
+  **Snooze** hides one until the time you pick.
 - **Approved by me**, one line under it, counts the open PRs you approved that
   wait to merge; **Show all** lists them. A new review request brings one back
   for review.

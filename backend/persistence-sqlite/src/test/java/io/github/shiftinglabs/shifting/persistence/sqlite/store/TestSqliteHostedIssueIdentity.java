@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.persistence.sqlite.store;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
@@ -48,6 +49,19 @@ class TestSqliteHostedIssueIdentity
         issues.completeSync(101, ImmutableSet.of(), Instant.EPOCH);
         assertThat(issues.find(101, 7)).isEmpty();
         assertThat(issues.findPage(102, RepoRef.of("group", "repo"), 0, 50).issues()).containsExactly(second);
+    }
+
+    @Test
+    void readsTheNumbersOfAPersonsStoredIssuesByRepository()
+    {
+        RepositoryIssue issue = issue("https://github.com/group/repo/issues/7", "GitHub");
+        issues.saveSyncPage(101, ImmutableList.of(issue));
+        issues.saveSyncPage(102, ImmutableList.of(issue));
+
+        assertThat(issues.findNumbersOpenedBy("ALICE")).isEqualTo(ImmutableMap.of(101L, ImmutableSet.of(7), 102L, ImmutableSet.of(7)));
+        assertThat(issues.findNumbersOpenedBy("bob")).isEmpty();
+        issues.delete(101, 7);
+        assertThat(issues.findNumbersOpenedBy("alice")).isEqualTo(ImmutableMap.of(102L, ImmutableSet.of(7)));
     }
 
     private static RepositoryIssue issue(String url, String title)

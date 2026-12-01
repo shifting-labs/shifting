@@ -294,6 +294,13 @@ describe('attentionRank', () => {
     expect(rank({ author: 'alice', mentioned: true, state: 'merged' })).toBe(1);
   });
 
+  it('ranks a pull request that fixes an issue you opened as an ask, until you approve it', () => {
+    expect(rank({ fixesIssue: 5 })).toBe(1);
+    expect(rank({ fixesIssue: 5, draft: true })).toBeNull();
+    expect(rank({ fixesIssue: 5, handledAction: 'APPROVED', reviewedAt: '2026-08-14T00:00:00Z' })).toBeNull();
+    expect(rank({ fixesIssue: null })).toBeNull();
+  });
+
   it("then pull requests you reviewed or monitor, then circle members' own", () => {
     expect(rank({ handledAction: 'CHANGES_REQUESTED', reviewedAt: '2026-08-14T00:00:00Z', headPushedAt: '2026-08-14T06:00:00Z' })).toBe(2);
     expect(rank({ handledAction: 'COMMENTED', reviewedAt: '2026-08-14T00:00:00Z', state: 'merged' })).toBe(2);
@@ -537,6 +544,7 @@ describe('attentionSummary', () => {
     expect(summary({}).tag).toEqual({ label: 'Open', tone: 'neutral' });
     expect(summary({ event: 'reviewed', state: 'APPROVED' }).tag).toEqual({ label: 'Open', tone: 'neutral' });
     expect(attentionSummary({ ...base, pr: pr({ reviewDecision: 'APPROVED' }) }).tag).toEqual({ label: 'Approved', tone: 'green' });
+    expect(attentionSummary({ ...base, pr: pr({ fixesIssue: 5 }) }).tag).toEqual({ label: 'Fixes your #5', tone: 'blue' });
     expect(attentionSummary({ ...base, pr: pr({ draft: true }) }).tag.label).toBe('Draft');
     expect(attentionSummary({ ...base, pr: pr({ state: 'MERGED' }) }).tag.label).toBe('Merged');
     expect(attentionSummary({ ...base, pr: pr({ state: 'closed' }) }).tag.label).toBe('Closed');

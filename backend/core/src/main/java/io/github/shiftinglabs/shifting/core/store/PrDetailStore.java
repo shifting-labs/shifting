@@ -72,6 +72,9 @@ public interface PrDetailStore
     /** Reads only cached head commits; missing details or head commits have no entry. */
     Map<Long, String> findHeadShas(Set<Long> prIds);
 
+    /** Reads only cached descriptions; missing details or descriptions have no entry. */
+    Map<Long, String> findBodies(Set<Long> prIds);
+
     /** Reads the latest cached remote timeline action for each requested PR, including inline replies. */
     Map<Long, PrActivitySummary> findLatestActivities(Set<Long> prIds);
 
