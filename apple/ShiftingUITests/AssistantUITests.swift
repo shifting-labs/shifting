@@ -125,6 +125,40 @@ final class AssistantUITests: XCTestCase {
     XCTAssertFalse(words.exists)
   }
 
+  /// Cancel in Guide and in Continue takes back the words waiting to send to a task, so none are there when it opens again.
+  @MainActor
+  func testCancelTakesBackWordsForATask() {
+    continueAfterFailure = false
+    for (screen, chat, label) in [("chat", nil, "Guide"), ("drawer", "Flaky date picker, Travel Mac", "Continue this work")] as [(String, String?, String)] {
+      let app = launch(["--ui-sample", "--ui-screen", screen, "--ui-voice", "ready", "-talkDelay", "<integer>0</integer>"])
+      if let chat {
+        app.buttons[chat].firstMatch.tapWhenStill()
+      }
+      let open = app.buttons[label].firstMatch
+      XCTAssertTrue(open.waitForExistence(timeout: 10), label)
+      open.tapWhenStill()
+      let talk = app.buttons["holdToTalk"].firstMatch
+      XCTAssertTrue(talk.waitForExistence(timeout: 5), label)
+      // Under the chat's message, which XCTest calls hittable, a hold talks into the message instead.
+      let message = homeField(app)
+      let page = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+      for _ in 0 ..< 4 where talk.frame.maxY > message.frame.minY - 16 {
+        page.press(forDuration: 0.05, thenDragTo: page.withOffset(CGVector(dx: 0, dy: -100)), withVelocity: .slow, thenHoldForDuration: 0.3)
+      }
+      XCTAssertLessThan(talk.frame.maxY, message.frame.minY, label)
+      let finger = talk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
+      let words = app.staticTexts["What needs me"]
+      XCTAssertTrue(words.waitForExistence(timeout: 10), label)
+      XCTAssertTrue(message.exists, "\(label): the chat's message isn't the one talking")
+      app.buttons["Cancel"].firstMatch.tap()
+      open.tapWhenStill()
+      XCTAssertTrue(talk.waitForExistence(timeout: 5), label)
+      XCTAssertFalse(words.exists, label)
+      app.terminate()
+    }
+  }
+
   /// "+" opens the shortcuts; /contribute fills the composer and lists the Mac's repositories, a pick puts in its tag, and the
   /// send button appears beside the text, for a keyboard without a send key.
   @MainActor

@@ -410,7 +410,14 @@ struct InlineField: View {
           .measuredOnce()
       }
       HStack(spacing: 8) {
-        Button("Cancel", action: close).buttonStyle(SHButtonStyle(kind: .outline, height: 40, fill: false))
+        Button("Cancel") {
+          // Its words would still send after the countdown.
+          if talk.target == task.scopedID {
+            talk.end()
+          }
+          close()
+        }
+        .buttonStyle(SHButtonStyle(kind: .outline, height: 40, fill: false))
         HoldToTalkButton(target: task.scopedID) { value in
           text = value
           send()
