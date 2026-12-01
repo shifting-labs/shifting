@@ -137,6 +137,16 @@ export function useHolds(): {
   return { holds, hold, undo, toggle, heldOf, ran };
 }
 
+/** An action on one part of a card, such as posting one of its comments. It waits with Undo like any other, and its card stays. */
+export type PartHold = {
+  hold: (words: HoldWords, subject: Partial<HoldSubject>, run: () => Promise<void>) => void;
+  undo: () => void;
+  /** Where the action is; null once it is done or undone. */
+  phase: 'held' | 'running' | 'failed' | null;
+  /** Why it failed. */
+  failed?: string;
+};
+
 /** A held pick as Today's card shows it, in place of the card's footer: what it is about to do, the seconds left, and Undo. */
 export type Holding = { label: string; left: number; onUndo: () => void };
 
@@ -156,6 +166,7 @@ export type HoldScope = {
   holdButton?: ReactNode;
   /** Its conversation with Home's composer. */
   ask?: CardAsk;
+  part?: (name: string) => PartHold;
   /** Why the card's last action failed, which brought the card back. */
   failed?: string;
 };

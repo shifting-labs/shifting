@@ -72,7 +72,7 @@
  * The next card shows behind the open one, and the edge of the one after it behind that. The room for them above the frame is always
  * kept, and the frame keeps its size whatever it holds, so nothing moves as cards come and go.
  */
-.upfront__stack { position: relative; min-width: 0; margin-top: 12px; padding-top: 36px; }
+.upfront__stack { position: relative; min-width: 0; margin-top: 12px; padding-top: 36px; container: upfront-stack / inline-size; }
 
 .upfront__beyond, .upfront-next {
   position: absolute;
@@ -103,6 +103,14 @@
 }
 
 .upfront__body > :is(.upfront-note, .upfront-quiet):only-child { margin: auto; }
+/* An open comment takes its card's place, taller where the window has room. The card waits out of sight and out of reach. */
+.upfront__body.is-desk { --desk-height: clamp(416px, 100vh - 300px, 536px); height: var(--desk-height); }
+.upfront__body.is-desk > :not(.upfront__desk) { display: none; }
+.upfront__desk { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; }
+/* Narrow, the talk goes under the words, which takes more height. */
+@container upfront-stack (max-width: 690px) {
+  .upfront__body.is-desk { --desk-height: clamp(416px, 100vh - 300px, 632px); }
+}
 /* In Decide the open card fills the frame: what it says scrolls, and its actions keep their place at the bottom. So does a conversation. */
 .upfront__body:is(.is-decide, .is-chat) { overflow: hidden; padding: 24px; }
 .upfront__body.is-decide > .is-sheet { min-height: 0; flex: 1 1 0; gap: 16px; }
@@ -435,32 +443,6 @@
 .upfront-size > .is-l { width: 9px; height: 9px; }
 .upfront-size > .is-xl { width: 12px; height: 12px; }
 
-/* A comment's Ask box, which puts Home's composer on it. */
-
-.upfront-ask {
-  display: flex;
-  min-width: 0;
-  height: 30px;
-  box-sizing: border-box;
-  flex: 1 1 180px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--background);
-  color: var(--muted-foreground);
-  font: inherit;
-  font-size: 14px;
-  text-align: left;
-  cursor: text;
-}
-
-.upfront-ask > svg { flex: none; color: var(--muted-foreground); }
-.upfront-ask > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.upfront-ask:hover { border-color: var(--muted-foreground); }
-.upfront-ask[aria-pressed="true"] { border-color: var(--foreground); }
-
 .upfront-peek {
   display: flex;
   width: 100%;
@@ -703,28 +685,9 @@
 .your-day__ask { color: var(--muted-foreground); font-size: 12px; }
 .your-day__foot .upfront-button:disabled { border-color: transparent; background: var(--muted); color: var(--foreground); opacity: 1; }
 
-/* A review card's findings: each the review's own private finding card. */
-.upfront-findings { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
-.upfront-findings__head { display: flex; min-width: 0; min-height: 24px; align-items: center; gap: 10px; margin-bottom: 4px; color: var(--muted-foreground); font-size: 12px; }
-.upfront-findings__label { color: var(--muted-foreground); }
-.upfront-findings__all { height: 24px; padding: 0 6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); font: inherit; font-size: 12px; cursor: pointer; }
-.upfront-findings__all:hover { background: var(--fill); color: var(--foreground); }
-.upfront-finding { min-width: 0; }
-/* The comment Home's composer asks about. */
-.upfront-finding.is-asking { border-radius: var(--radius-lg); outline: 1px solid var(--foreground); }
-
-/* A comment on Home: a filled block while it goes out with the review, bare and greyed once left out; its tick says which. */
-.upfront-finding > .fc { border: 0; background: var(--sheet-fill); }
-.upfront-finding > .fc:has(.fc__pick[aria-pressed="false"]) { background: transparent; }
-.upfront-finding > .fc:has(.fc__pick[aria-pressed="false"]) :is(.fc__comment, .fc__line1) { color: var(--muted-foreground); }
-.upfront-finding .fc__head { gap: 8px; padding: 8px 14px 0 16px; }
-.upfront-finding .fc > details:not([open]) > .fc__head { min-height: 36px; padding-bottom: 8px; }
-.upfront-finding .fc__id { display: none; }
-.upfront-finding > .fc.is-narrow :is(.fc__body, .fc__sub) { gap: 10px; padding: 6px 16px 10px; border-top: 0; }
-.upfront-finding > .fc.is-narrow .fc__sub { padding-top: 0; }
-.upfront-finding .fc__body > .cx { order: -1; border: 0; }
-.upfront-finding > .fc.is-narrow .fc__foot { padding: 0 8px 10px; }
-.upfront-finding .fc__foot > .fc__post { margin-right: 8px; }
+/* A review card's comments. */
+.upfront-findings { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.upfront-findings__head { display: flex; min-width: 0; min-height: 32px; align-items: center; gap: 10px; color: var(--muted-foreground); font-size: 12px; }
 
 .fc__pick {
   display: inline-flex;
@@ -760,7 +723,6 @@
 .fc__private > details > summary { cursor: pointer; }
 .fc__private > details > summary::-webkit-details-marker { display: none; }
 .fc__private > details[open] > summary { margin-bottom: 8px; }
-.fc__private .upfront-ask { flex: none; background: var(--background); }
 
 .fc__post { height: 28px; flex: none; padding: 0 12px; border: 1px solid transparent; border-radius: var(--radius-md); background: var(--primary); color: var(--primary-foreground);
   font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }

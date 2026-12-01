@@ -2371,6 +2371,7 @@
 .home-ask__about > span { overflow: hidden; text-overflow: ellipsis; }
 .home-ask__about > svg { flex: none; }
 .home-ask__about.is-off { border-style: dashed; }
+.home-ask__private { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 0 8px; color: var(--muted-foreground); font-size: 12px; }
 button:is(.home-ask__person, .home-ask__about), .home-ask__quick > button { cursor: pointer; }
 button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:hover { background: color-mix(in oklab, var(--muted) 70%, transparent); color: var(--foreground); }
 

@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { ArrowUp, CornerDownRight, History, LoaderCircle, MessageSquare, Plus, SlidersHorizontal, SquarePen, X } from 'lucide-react';
+import { ArrowUp, CornerDownRight, History, LoaderCircle, Lock, MessageSquare, Plus, SlidersHorizontal, SquarePen, X } from 'lucide-react';
 import Composer from '../Composer';
 import { ASSISTANT, askText, namedFirst, useAsk, withoutName } from '../home/askInCard';
 import { NEW_ASK, askDraft, focusComposer, keepDraft, returnWords, useAskDraft, useShownTarget, type AskTarget } from '../home/askTarget';
@@ -123,6 +123,8 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
   useLayoutEffect(() => { if (starting) setAlone(true); }, [starting, setAlone]);
 
   const about = target?.about ?? null;
+  // On an open comment there is only its private talk.
+  const secret = target?.comment !== undefined;
   const picks = usePickedDraft(draft.text, text => keepDraft(id, { text }), input);
   const agents = target?.agents ?? [];
   const suggestions = useTaskSuggestions({ draft: picks.text, onDraftChange: picks.change, inputRef: input, disabled: target?.busy === true, backport: false, artifacts: false,
@@ -154,7 +156,7 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
   };
   const fresh = () => {
     setOpen(null);
-    if (ask.chatting) ask.leave();
+    if (ask.chatting || secret) ask.leave();
     setAlone(true);
     focusComposer();
   };
@@ -203,7 +205,6 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
           value={picks.text} inlineHighlights={picks.highlights} maxLength={16 * 1024} rows={2} busy={target?.busy} onDictating={setDictating}
           onSubmit={() => send(draft.text)} submitEnabled={draft.text.trim() !== '' && target?.busy !== true} showSubmit={stop === undefined}
           header={<>
-            {target?.comment !== undefined && <AskedLine text={target.comment.label} label="Ask about the whole card" onRemove={() => { target.comment?.onLeave(); focusComposer(); }} />}
             {draft.line !== '' && <AskedLine text={draft.line} label="Ask about the whole card" onRemove={() => { keepDraft(id, { line: '' }); focusComposer(); }} />}
             {suggestions.list}
             {target?.header}
@@ -221,11 +222,11 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
             event.preventDefault();
             keepDraft(id, { text: SUGGESTION });
           }}
-          submitLabel={`Send to the ${who.name}`} submitTitle="Send (Enter) · Shift+Enter for a new line" submitContent={<ArrowUp size={16} aria-hidden="true" />}
+          submitLabel={secret ? 'Send privately' : `Send to the ${who.name}`} submitTitle="Send (Enter) · Shift+Enter for a new line" submitContent={<ArrowUp size={16} aria-hidden="true" />}
           trailingActions={stop !== undefined && <button type="button" className="agt-send is-stop" aria-label="Stop this reply" title="Stop this reply" onClick={stop}>
             <span className="agt-stop-square" aria-hidden="true" />
           </button>}>
-          {enabled && <IconButton label="Options" title="Options" tone={open === 'options' ? 'selected' : undefined} pressed={open === 'options'}
+          {enabled && !secret && <IconButton label="Options" title="Options" tone={open === 'options' ? 'selected' : undefined} pressed={open === 'options'}
             onClick={() => setOpen(now => now === 'options' ? null : 'options')}><SlidersHorizontal size={16} aria-hidden="true" /></IconButton>}
           <div className="home-ask__people" role="group" aria-label="Who to ask">
             {people.map(({ mention, who: person, detail }) => (
@@ -236,7 +237,8 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
             ))}
           </div>
           <span className="assistant-spacer" />
-          {about !== null && (enabled
+          {secret && <span className="home-ask__private" title="Only you and the agent you ask see this. Nothing here is posted."><Lock size={14} aria-hidden="true" />Private</span>}
+          {about !== null && !secret && (enabled
             ? <button type="button" className="home-ask__about" title={`About ${about.tip}. Remove this to start a new conversation`} onClick={() => { setAlone(true); focusComposer(); }}>
               <span>About {about.label}</span><X size={14} aria-hidden="true" />
             </button>
@@ -246,7 +248,7 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
               <Plus size={14} aria-hidden="true" /><span>About {left.about.label}</span>
             </button>
           )}
-          {enabled && <IconButton label="Conversations" title="Past conversations" tone={open === 'history' ? 'selected' : undefined} pressed={open === 'history'}
+          {enabled && !secret && <IconButton label="Conversations" title="Past conversations" tone={open === 'history' ? 'selected' : undefined} pressed={open === 'history'}
             onClick={() => setOpen(now => now === 'history' ? null : 'history')}><History size={16} aria-hidden="true" /></IconButton>}
         </Composer>
         {open !== null && <button type="button" className="assistant-home__away" tabIndex={-1} aria-label="Close" onClick={() => setOpen(null)} />}
@@ -288,7 +290,7 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
 /** A menu opened low in a short window scrolls into view. */
 const reveal = (menu: HTMLElement | null) => menu?.scrollIntoView({ block: 'nearest' });
 
-/** What the words are about within the card, over the draft: a line of it, or one of its comments. */
+/** The line of the card that the words are about, over the draft. */
 function AskedLine({ text, label, onRemove }: { text: string; label: string; onRemove: () => void }) {
   return (
     <div className="home-ask__line">

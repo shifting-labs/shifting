@@ -38,6 +38,8 @@
 
 /* Home's window is one column as wide as its card; the panel's button sits at the page's own edge above it. */
 .home-main.is-window > * { max-width: 720px; }
+/* The words to post and the private talk stand side by side. */
+.home-main.is-window:has(.upfront__body.is-desk) > :not(.home-top) { max-width: 1080px; }
 .home-main.is-window > .home-top { display: flex; max-width: none; min-height: 36px; justify-content: flex-end; }
 
 /* Shared card base for Home. */

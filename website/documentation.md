@@ -132,10 +132,9 @@ tasks, PRs, work items, commits, and memory.
   comes last. On a review request, **Review** or **Re-review** starts
   Shifting's review. On a question, click an answer, then **Send answer** or
   press **⌘↵**. An agent's card shows the agent's logo.
-  A review's card lists its comments, the first one open. Tick a comment to put
-  it **In my review**; one left unticked says **Left out** and stays behind.
-  **Post comment** posts that one comment by itself, **Resolve** closes it
-  privately, and the box under **Private thread** asks the reviewer about it.
+  A review's card lists its comments, a row each. Tick a comment to send it
+  with your review, or click it to read it, change it or talk about it. See
+  [Work on a review comment](#work-on-a-review-comment).
   To ask about a card, type in the box under it. See
   [Ask about a card](#ask-about-a-card).
   Every step waits five seconds before it runs. Its card leaves at once, and
@@ -391,6 +390,28 @@ lists what it did for you this week. Running tasks show as pills under the
 box; click one for its details. What waits on you is in **Decide**, in Home's
 [Up front](#workspaces) window, one card at a time, and each action there waits
 five seconds with **Undo**.
+
+### Work on a review comment
+
+Click a comment on a review's card, or **Read one by one**, to open it in the
+card's place. **All comments** or **Esc** goes back.
+
+- **The left side is what can be posted.** It shows the code, **Evidence** for
+  how the reviewer got there, and the comment itself. Change its words there.
+  The arrows below go back to every earlier version, yours and the reviewer's.
+  Shifting keeps them on this Mac for the last 100 comments you edited.
+- **The right side is your private talk with the reviewer.** It is never
+  posted. Ask in the message box as often as you like. Talking never changes
+  the words on the left. If the reviewer rewords the comment, that becomes one
+  more version.
+
+**Add to my review** sends the comment with the rest of your review. Edits you
+make after that save by themselves. If those words were changed somewhere else
+first, Shifting shows you the other ones and you choose which to keep.
+
+**Post now** posts only this comment, after five seconds in which you can
+**Undo**. You can close the comment meanwhile, but leaving Home cancels the
+post. **Resolve** closes a comment without posting anything.
 
 ### Ask about a card
 

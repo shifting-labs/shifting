@@ -31,7 +31,7 @@ import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { IconButton, SourceIcon } from '../cards/Card';
 import { MyWorkBoard } from '../home/MyWork';
 import { ASSISTANT } from '../home/askInCard';
-import { NEW_ASK, conversationAsk, returnWords, shownTarget, useAskTarget, useConversationPlace } from '../home/askTarget';
+import { NEW_ASK, conversationAsk, returnWords, shownTarget, useAskTarget, useShownPlace } from '../home/askTarget';
 import { showDecide } from '../home/UpFront';
 import { DayRecap, WeekRecap } from '../home/Recaps';
 import TodayList, { PickCard, keptIn, openTarget } from '../home/TodayList';
@@ -147,7 +147,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   const [zoomed, setZoomed] = useState(false);
   const [full, setFull] = useState(false);
   // Home can also show it in place of its cards, without the window; this still draws it, so its replies keep all they can do.
-  const place = useConversationPlace();
+  const place = useShownPlace('conversation');
   const carded = docked && place !== null && !zoomed;
   const { view: chat, conversations, error, sending, busy, send, stop, retry, refresh } = useAssistant(open || zoomed || carded, conversation);
   const [draft, setDraft] = useState('');

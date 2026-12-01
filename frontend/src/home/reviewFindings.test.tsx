@@ -27,34 +27,35 @@ describe('A review card’s findings on Home', () => {
       <ReviewFindings cardKey="card" review={current} findings={lined} onReview={() => {}} />
     </AskContext.Provider>);
 
-  it('draws private findings as their own cards under their count, the first open, each with its tick and Home’s Ask box', () => {
+  it('draws a row for each, with its words, where it is, how severe, and a tick for whether it goes out with the review', () => {
     const html = render();
-    expect(html.match(/<article class="fc is-narrow can-fold"/g)).toHaveLength(lined.length);
-    expect(html.match(/<details[^>]* open=""/g)).toHaveLength(1);
-    expect(html).toContain(`<span class="upfront-findings__label">Your comments</span><span title="How many of these comments go out with your review">0 of ${lined.length} in your review</span>`);
-    expect(html).toContain('>Open all</button>');
-    expect(html).toContain('>Fold all</button>');
-    expect(html.match(/aria-pressed="false"[^>]*>(?:<span[^>]*><\/span>)Left out<\/button>/g)).toHaveLength(lined.length);
-    expect(html.match(/>Post comment<\/button>/g)).toHaveLength(lined.length);
-    expect(html).not.toContain('>Add to review<');
-    expect(html.match(/<span>Ask the reviewer about this comment…<\/span>/g)).toHaveLength(lined.length);
-    expect(html).not.toContain('>Ask</button>');
+    expect(html.match(/class="comment-row"/g)).toHaveLength(lined.length);
+    expect(html).toContain(`<span>Your comments</span><span title="How many of these comments go out with your review">0 of ${lined.length} in your review</span>`);
+    expect(html).toContain('>Read one by one</button>');
+    expect(html.match(/aria-pressed="false"[^>]*title="Left out\. Click to add it to your review\."/g)).toHaveLength(lined.length);
+    expect(html.match(/class="comment-desk__level is-critical">Critical</g)).toHaveLength(1);
+    expect(html).toContain('<code title="plugin/catalog/src/main/java/com/example/iceberg/IcebergSortField.java">IcebergSortField.java</code><span>Lines 118–131</span>');
+    expect(html).not.toContain('Post');
   });
 
-  it('uses saved outgoing text from the shared draft and marks the comment being asked about', () => {
+  it('shows the words that post: what the review has, whatever else a comment says', () => {
     const finding = lined[0];
     const lines = findingLines(finding);
     if (lines === null) throw new Error('The first finding needs a code anchor');
-    const draft = reviewDraftFixture({ items: [{ id: 'item-1', source: 'AGENT_FINDING', findingId: finding.id, findingRevision: finding.revision,
+    const item = { id: 'item-1', source: 'AGENT_FINDING' as const, findingId: finding.id, findingRevision: finding.revision,
       commitId: finding.validatedHeadSha, path: lines.path, side: lines.side, line: lines.endLine, startLine: lines.startLine,
-      body: 'Edited in another view', included: true, published: false, publication: null }] });
-    const html = render({ ...review, draft }, `card:${lined[1].id}`);
-    expect(html.match(/aria-pressed="true"[^>]*>.*?In my review<\/button>/g)).toHaveLength(1);
+      body: 'Edited in another view', included: true, published: false, publication: null };
+    const html = render({ ...review, draft: reviewDraftFixture({ items: [item] }) }, `card:${lined[1].id}`);
+    expect(html.match(/aria-pressed="true"[^>]*title="In my review\. Click to leave it out\."/g)).toHaveLength(1);
     expect(html).toContain(`1 of ${lined.length} in your review`);
-    expect(html).toContain('>Remove</button>');
-    expect(html).toContain('Edited in another view');
-    expect(html.match(/class="upfront-finding is-asking"/g)).toHaveLength(1);
-    expect(html.match(/class="upfront-ask" aria-pressed="true"/g)).toHaveLength(1);
+    expect(html).toContain('<span class="comment-row__text">Edited in another view</span>');
+    // On its way or posted, it can be neither left out nor added again.
+    for (const [change, state] of [[{ published: true }, 'Posted'],
+      [{ publication: { state: 'RESERVED' as const, remoteCommentId: null, remoteReviewId: null, url: null, at: review.createdAt } }, 'Sending']] as const) {
+      const sent = render({ ...review, draft: reviewDraftFixture({ items: [{ ...item, ...change }] }) });
+      expect(sent).toContain(`<span>${state}</span>`);
+      expect(sent.match(/class="[^"]*review-tick[^"]*"[^>]*disabled=""|disabled=""[^>]*class="[^"]*review-tick/g)).toHaveLength(1);
+    }
   });
 });
 

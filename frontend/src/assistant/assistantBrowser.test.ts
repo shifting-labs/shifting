@@ -24,8 +24,8 @@ it('floats the Assistant over the page, opens one view per pill, answers decisio
     styles: true,
     width: 1000,
     height: 800,
-    // The 60 scenarios take about 21 s on a developer Mac, past the fixture's 20 s default.
-    timeoutMs: SCREENSHOTS ? 90_000 : 40_000,
+    // The 63 scenarios take about 27 s on a developer Mac, past the fixture's 20 s default.
+    timeoutMs: SCREENSHOTS ? 150_000 : 60_000,
     body: `
       const results = await window.webContents.executeJavaScript('AssistantTests.run()');
       const screenshots = process.env.SHIFTING_ASSISTANT_SCREENSHOTS;
@@ -34,14 +34,14 @@ it('floats the Assistant over the page, opens one view per pill, answers decisio
         const { join } = require('node:path');
         await mkdir(screenshots, { recursive: true });
         // Tall enough for a whole Results view; the scenarios above ran at the usual size.
-        window.setContentSize(1000, 1900);
+        window.setContentSize(1200, 1900);
         window.webContents.debugger.attach('1.3');
         for (const theme of ['light', 'dark']) {
           // A hidden window does not follow the system theme; the page's media query is emulated instead.
           await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
           await window.webContents.executeJavaScript('AssistantTests.showPreview()');
           await writeFile(join(screenshots, 'assistant-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
-          for (const name of ['landing', 'clear', 'decision', 'all', 'finished', 'mywork', 'home', 'recap', 'week', 'growth', 'medal', 'upfront', 'upfront-today', 'upfront-approval', 'upfront-moveup', 'upfront-delivered', 'upfront-stuck', 'upfront-checks', 'upfront-request', 'upfront-work', 'upfront-week', 'upfront-aside', 'upfront-ask', 'upfront-review', 'upfront-queue', 'upfront-reply', 'upfront-history', 'upfront-chore', 'upfront-finished', 'ask-approval', 'ask-reply', 'ask-line', 'ask-options', 'ask-chat', 'code-reply', 'code-changes']) {
+          for (const name of ['landing', 'clear', 'decision', 'all', 'finished', 'mywork', 'home', 'recap', 'week', 'growth', 'medal', 'upfront', 'upfront-today', 'upfront-approval', 'upfront-moveup', 'upfront-delivered', 'upfront-stuck', 'upfront-checks', 'upfront-request', 'upfront-work', 'upfront-week', 'upfront-aside', 'upfront-ask', 'upfront-review', 'upfront-queue', 'upfront-reply', 'upfront-history', 'upfront-chore', 'upfront-finished', 'ask-approval', 'ask-reply', 'ask-line', 'ask-options', 'ask-chat', 'code-reply', 'code-changes', 'comment-list', 'comment-open', 'comment-talk', 'comment-evidence', 'comment-narrow']) {
             await window.webContents.executeJavaScript('AssistantTests.showViewPreview(' + JSON.stringify(name) + ')');
             await writeFile(join(screenshots, 'assistant-view-' + name + '-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
           }
@@ -54,5 +54,5 @@ it('floats the Assistant over the page, opens one view per pill, answers decisio
     `,
   });
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
-  expect(results).toHaveLength(60);
-}, deadline(SCREENSHOTS ? 120_000 : 60_000));
+  expect(results).toHaveLength(63);
+}, deadline(SCREENSHOTS ? 180_000 : 80_000));

@@ -20,8 +20,8 @@ export type AskTarget = {
   id: string;
   /** What the About tag names, and in full; null in a conversation, which is about no card. */
   about: { label: string; tip: string } | null;
-  /** The comment of the card it asks about, and the way back to the whole card. */
-  comment?: { label: string; onLeave: () => void };
+  /** The comment of the card it asks about, which is open in the window. Its talk is private, and nothing else can be started from it. */
+  comment?: { label: string };
   /** Who answers unless one of the agents is picked or named first. */
   answerer: Answerer;
   agents: CardAgent[];
@@ -50,7 +50,9 @@ export const conversationAsk = (conversation: string): string => `conversation:$
 
 // A comment being asked about comes before its card, which is there again once the comment is not.
 const targets: { card: AskTarget | null; comment: AskTarget | null } = { card: null, comment: null };
-let place: HTMLElement | null = null;
+/** Where Home shows a conversation, or an open comment, in place of its cards; whoever has it draws it there. */
+export type ShownPart = 'conversation' | 'comment';
+const places: Record<ShownPart, HTMLElement | null> = { conversation: null, comment: null };
 const drafts = new Map<string, AskDraft>();
 const listeners = new Set<() => void>();
 
@@ -83,6 +85,11 @@ export const shownTarget = (): AskTarget | null => targets.comment ?? targets.ca
 
 export const useShownTarget = (): AskTarget | null => useSyncExternalStore(subscribe, shownTarget, shownTarget);
 
+const openComment = (): string | null => targets.comment?.id ?? null;
+
+/** The comment that is open, for as long as its card has it. */
+export const useOpenComment = (): string | null => useSyncExternalStore(subscribe, openComment, openComment);
+
 export const askDraft = (id: string): AskDraft => drafts.get(id) ?? EMPTY;
 
 export const useAskDraft = (id: string): AskDraft => useSyncExternalStore(subscribe, () => askDraft(id), () => askDraft(id));
@@ -105,12 +112,12 @@ export function focusComposer(): void {
   window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('.assistant-home textarea')?.focus());
 }
 
-/** Where Home shows a conversation as a card, which the Assistant draws it into; null while it shows none. */
-export function showConversationIn(element: HTMLElement | null): void {
-  place = element;
+const shower = (part: ShownPart) => (element: HTMLElement | null): void => {
+  places[part] = element;
   changed();
-}
+};
 
-const shownPlace = (): HTMLElement | null => place;
+export const showConversationIn = shower('conversation');
+export const showCommentIn = shower('comment');
 
-export const useConversationPlace = (): HTMLElement | null => useSyncExternalStore(subscribe, shownPlace, shownPlace);
+export const useShownPlace = (part: ShownPart): HTMLElement | null => useSyncExternalStore(subscribe, () => places[part], () => null);

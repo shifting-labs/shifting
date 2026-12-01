@@ -22,8 +22,10 @@ import '../css/home-cards.css';
 export type CardKind = { label: string; icon: LucideIcon; tone?: 'warning' | 'bad' | 'good' };
 
 /** A card's header: what it is, what it is about, which opens it, then how long it has waited or has left. */
-export function CardHead({ kind, source, tip, onOpen, children, meta }: {
+export function CardHead({ kind, lead, source, tip, onOpen, children, meta }: {
   kind: CardKind;
+  /** What stands between its kind and what it is about, such as which comment of how many. */
+  lead?: ReactNode;
   /** None for a conversation, which is about nothing yet. */
   source?: ReactNode;
   /** The source in full. */
@@ -38,6 +40,7 @@ export function CardHead({ kind, source, tip, onOpen, children, meta }: {
     <header className="home-head">
       <span className={`home-head__tile${kind.tone === undefined ? '' : ` is-${kind.tone}`}`} aria-hidden="true"><Icon size={16} /></span>
       <span className="home-head__kind">{kind.label}</span>
+      {lead}
       {source !== undefined && (onOpen === undefined ? <span className="home-head__source" title={tip}>{source}</span>
         : <button type="button" className="home-head__source pick-number" title={`${tip} · Open it here`} onClick={onOpen}>{source}</button>)}
       {children}

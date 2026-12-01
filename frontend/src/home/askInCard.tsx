@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Asterisk, Bot, ChevronRight, LoaderCircle, MessageCircleQuestion, MessagesSquare, Sparkles, type LucideIcon } from 'lucide-react';
+import { Asterisk, Bot, ChevronRight, LoaderCircle, MessagesSquare, Sparkles, type LucideIcon } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { Button } from '@shifting/ui/slate';
 import { renderMarkdown } from '../agents/markdown';
@@ -312,17 +312,6 @@ export function useCardThread(key: string, active: boolean) {
   };
 }
 
-/** Puts Home's composer on a comment of a review card. */
-export function AskPill({ id, placeholder }: { id: string; placeholder: string }) {
-  const ask = useAsk();
-  return (
-    <button type="button" className="upfront-ask" aria-pressed={ask.id === id} title={`${placeholder} Type it in the box below.`}
-      onClick={() => { ask.enter(id); focusComposer(); }}>
-      <MessageCircleQuestion size={14} aria-hidden="true" /><span>{placeholder}</span>
-    </button>
-  );
-}
-
 /** Leaves a card's conversation for the card, or a conversation shown in their place for the cards. */
 export function AskBack({ label = 'Back to the card' }: { label?: string }) {
   const ask = useAsk();
@@ -357,22 +346,29 @@ function Said({ who, children }: { who: Answerer; children: ReactNode }) {
 }
 
 /** A card's conversation: the user's words across from the answers, each answer under its agent's name. It shows the newest from its start. */
-export function CardThread({ messages, waiting }: { messages: ThreadMessage[]; /** Who is answering now, if anyone. */ waiting: Answerer | null }) {
+export function CardThread({ messages, waiting, only, label = 'Conversation' }: {
+  messages: ThreadMessage[];
+  /** Who is answering now, if anyone. */
+  waiting: Answerer | null;
+  /** The one agent every word goes to as it is, so a name or a quote in it is the user's own. */
+  only?: Answerer;
+  label?: string;
+}) {
   const log = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const newest = log.current?.lastElementChild;
     if (log.current !== null && newest instanceof HTMLElement) log.current.scrollTop = newest.offsetTop;
   }, [messages.length, waiting]);
   return (
-    <div ref={log} className="card-thread" role="log" aria-label="Conversation" tabIndex={0}>
+    <div ref={log} className="card-thread" role="log" aria-label={label} tabIndex={0}>
       {messages.map(message => {
         const when = relativeTime(message.at);
         if (!message.mine) {
-          return <Said key={message.id} who={message.from ?? ASSISTANT}>
+          return <Said key={message.id} who={message.from ?? only ?? ASSISTANT}>
             <div className={`card-thread__text${message.failed ? ' is-failed' : ''}`} title={when}>{message.failed ? message.text : renderMarkdown(message.text)}</div>
           </Said>;
         }
-        const { to, line, words } = askedWords(message.text);
+        const { to, line, words } = only === undefined ? askedWords(message.text) : { to: only, line: '', words: message.text };
         return (
           <div key={message.id} className="card-thread__asked">
             {line !== '' && <span className="card-thread__quoted" title={line}>{line}</span>}

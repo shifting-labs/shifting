@@ -27,6 +27,16 @@ export function recordReviewAttentionAction(review: AgentReviewDto, action: Atte
   if (review.sourceTaskId != null) recordAttentionAction(`task:${review.sourceTaskId}`, action);
 }
 
+/** The last change to each pull request's review draft. */
+const changes = new Map<string, Promise<void>>();
+
+/** Changes to one draft take turns: each names the version it read, so one that overlapped another would be refused. */
+function inTurn(draft: string, change: () => Promise<void>): Promise<void> {
+  const turn = (changes.get(draft) ?? Promise.resolve()).then(change, change);
+  changes.set(draft, turn);
+  return turn;
+}
+
 /**
  * The private and outgoing actions a finding offers, defined once so the Agent review tab and the
  * Changes projection cannot drift.
@@ -67,6 +77,8 @@ export function useFindingActions({
       setBusy(false);
     }
   }, []);
+
+  const change = (action: () => Promise<void>) => guard(() => inTurn(`${review.workspaceId}:${review.repo}#${review.number}`, action), true);
 
   const draftVersion = () => review.draft?.version ?? 0;
   const number = () => {
@@ -110,7 +122,7 @@ export function useFindingActions({
       onReviewChange(await window.bridge.reopenAgentReviewFinding(review.id, finding.id, finding.version));
       recordReviewAttentionAction(review, 'update');
     }),
-    onAddToReview: (finding, body) => guard(async () => {
+    onAddToReview: (finding, body) => change(async () => {
       let draft = await readDraft();
       // The preview may have already staged this finding while the button was still on screen.
       if (draftItemFor(draft, finding.id) !== null) {
@@ -128,8 +140,8 @@ export function useFindingActions({
         await refreshDraft().catch(() => {});
         throw failure;
       }
-    }, true),
-    onPostNow: (finding, body) => guard(async () => {
+    }),
+    onPostNow: (finding, body) => change(async () => {
       // One item, one reservation: the finding is promoted first, so Post now and Submit review
       // consume the same draft item and cannot both send it.
       let draft = await readDraft();
@@ -160,8 +172,8 @@ export function useFindingActions({
       if (current !== null && updated !== null) {
         onReviewChange(mergeReviewFindings((current.draft?.version ?? -1) > published.version ? current : { ...current, draft: published }, updated));
       }
-    }, true),
-    onEditDraft: (finding, body, expectedVersion) => guard(async () => {
+    }),
+    onEditDraft: (finding, body, expectedVersion) => change(async () => {
       const item = draftItemFor(review.draft, finding.id);
       if (item !== null) {
         showDraft(await bridge.editReviewDraftComment(review.repo, number(), expectedVersion, item.id, body, item.included));
@@ -169,8 +181,8 @@ export function useFindingActions({
       else if (finding.path === null && review.draft !== null) {
         showDraft(await bridge.saveReviewDraft(review.repo, number(), expectedVersion, body, review.draft.event));
       }
-    }, true),
-    onRemoveFromReview: finding => guard(async () => {
+    }),
+    onRemoveFromReview: finding => change(async () => {
       const item = draftItemFor(review.draft, finding.id);
       if (item !== null) {
         showDraft(await bridge.removeReviewDraftComment(review.repo, number(), draftVersion(), item.id));
@@ -180,7 +192,7 @@ export function useFindingActions({
         const body = review.draft.body.replace(review.draft.body.includes(text) ? text : finding.body.trim(), '').trim();
         showDraft(await bridge.saveReviewDraft(review.repo, number(), draftVersion(), body, review.draft.event));
       }
-    }, true),
+    }),
     onNavigate,
   };
 

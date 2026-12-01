@@ -39,13 +39,13 @@ import { useNow } from '../useNow';
 import type { WorkItem, WorkLane } from './work';
 import type { AttentionItem } from './attention';
 import { AskBack, useAsk, useCardAsk } from './askInCard';
-import { NEW_ASK, showConversationIn } from './askTarget';
+import { NEW_ASK, showCommentIn, showConversationIn, useOpenComment } from './askTarget';
 import { CommentExcerpt } from '../pulls/CodeExcerpt';
 import { threadDiff } from '../pulls/commentDiff';
 import { answeredIn, threadOfComment, threadOfWords, useStoredThreads } from './storedThreads';
 import { cardAgents } from './cardAgents';
 import { AiSummary, CardHead, CommitsAndChecks, Quote, type CardKind } from './HomeCard';
-import { BACK_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, useKept, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding } from './hold';
+import { BACK_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, useKept, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding, type PartHold } from './hold';
 import { MyWorkBoard } from './MyWork';
 import { PickNote, REASONS, pickHistory } from './PickParts';
 import PicksSheet from './PicksSheet';
@@ -335,6 +335,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   // What the user asks about, or holds words for, stays on screen.
   const engaged = askId ?? (writing === NEW_ASK ? null : writing);
   const asking = chatting || engaged?.startsWith('pick:') === true;
+  const openComment = useOpenComment();
   const [state, setState] = useState<WindowState>(INITIAL_WINDOW);
   const [sheet, setSheet] = useState(false);
   const [lane, setLane] = useState<WorkLane | null>(null);
@@ -355,6 +356,8 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const [passed, setPassed] = useState<readonly string[]>([]);
   const ordered = steppedQueue(natural, passed);
   const queue = deadlineNext(tab === 'decide' ? pinnedHead(ordered, asked ?? onScreen.current) : ordered, passed);
+  // An open comment of the card on screen takes its place, wider and taller.
+  const desk = !chatting && tab === 'decide' && openComment !== null && openComment === askId && queue[0] !== undefined && openComment.startsWith(`${queue[0].key}:`);
   const stepNext = () => {
     const [first, second] = queue;
     if (first === undefined || second === undefined) return;
@@ -381,8 +384,10 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const waitingHold = decisionHolds.filter(each => each.phase === 'held').at(-1);
   const noted = waitingHold ?? shownHolds(decisionHolds, clock).filter(each => each.phase !== 'failed').at(-1);
   const decisionInProgress = decisionHolds.some(each => each.phase === 'held' || each.phase === 'running') || noted !== undefined;
+  // A part of a card, such as a comment being posted, holds under its card's key and its own name.
+  const isPartOf = (card: QueueCard, key: string) => key.startsWith(`${card.key}:`);
   const failedOf = (key: string) => {
-    const held = holds.find(each => each.key === key && each.phase === 'failed');
+    const held = holds.find(each => (each.key === key || each.key.startsWith(`${key}:`)) && each.phase === 'failed');
     return held === undefined ? undefined : `Couldn’t finish “${held.pending.replace(/…$/, '')}”${held.error === null ? '.' : `: ${held.error}`}`;
   };
   // Unknown until the first reads answer: what waits then is not news. People's asks and the user's own pull requests come with the
@@ -429,10 +434,20 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     setState(current => ({ ...current, settling: true }));
   }, [count]);
   const holdCard = useCallback((card: NoticeItem, refs: RefItem[]) => (words: HoldWords, run: () => Promise<void>, subject?: Partial<HoldSubject>) => {
-    const item = refs.find(ref => ref.kind === 'pr')?.key ?? card.notice.repository.slice(card.notice.repository.lastIndexOf('/') + 1);
-    hold(card.key, words, { verdict: cardVerdict(card), itemKey: item, by: cardBy(card.notice), refs, ...subject }, run);
+    hold(card.key, words, { ...holdSubject(card, refs), ...subject }, run);
     settle();
   }, [hold, settle]);
+  // A part's action leaves its card open, so it neither ends the asking nor counts as deciding the card.
+  const holdPart = (card: NoticeItem, refs: RefItem[]) => (name: string): PartHold => {
+    const key = `${card.key}:${name}`;
+    const held = holds.find(each => each.key === key);
+    return {
+      hold: (words, subject, run) => { if (held?.phase !== 'held' && held?.phase !== 'running') holdAction(key, words, { ...holdSubject(card, refs), ...subject }, run); },
+      undo: () => undo(key),
+      phase: held === undefined || held.phase === 'done' ? null : held.phase,
+      failed: held?.phase === 'failed' ? held.error ?? undefined : undefined,
+    };
+  };
   const holdItem = useCallback<typeof holdAction>((key, words, subject, run) => {
     hold(key, words, subject, run);
     settle();
@@ -442,7 +457,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const head = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const send = (event: KeyboardEvent) => {
-      if (!event.metaKey || event.key !== 'Enter' || event.defaultPrevented || tab !== 'decide' || chatting) return;
+      if (!event.metaKey || event.key !== 'Enter' || event.defaultPrevented || tab !== 'decide' || chatting || desk) return;
       if (event.target instanceof HTMLElement && event.target.closest('textarea, input, [contenteditable="true"]') !== null) return;
       const primary = head.current?.querySelector<HTMLButtonElement>('.assistant-button.is-primary:not(:disabled)')
         ?? head.current?.querySelector<HTMLButtonElement>('.assistant-choice.is-picked:not(:disabled)');
@@ -452,7 +467,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     };
     window.addEventListener('keydown', send);
     return () => window.removeEventListener('keydown', send);
-  }, [tab, chatting]);
+  }, [tab, chatting, desk]);
 
   const agenda = today.agenda;
   // A pick the queue holds is answered there; it shows once.
@@ -488,14 +503,16 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   // A card brought back leads: the one Undo took back, or one whose action failed, unless the user is asking about another.
   const undoNewest = () => {
     if (waitingHold === undefined) return;
-    asked = waitingHold.key;
     undo(waitingHold.key);
+    // Its card never left for a part of it.
+    if (natural.some(card => isPartOf(card, waitingHold.key))) return;
+    asked = waitingHold.key;
     pick('decide');
   };
   const failure = decisionHolds.findLast(each => each.phase === 'failed');
   const failureId = failure === undefined ? null : `${failure.key}:${failure.at}`;
   const failureSeen = useRef<string | null>(null);
-  if (failure !== undefined && failureSeen.current !== failureId && engaged === null && !chatting) asked = failure.key;
+  if (failure !== undefined && failureSeen.current !== failureId && engaged === null && !chatting) asked = natural.find(card => isPartOf(card, failure.key))?.key ?? failure.key;
   useEffect(() => { failureSeen.current = failureId; }, [failureId]);
   const [, second] = queue;
   const next = !chatting && tab === 'decide' && second !== undefined && (isAgendaCard(second) || 'notice' in second) ? second : undefined;
@@ -552,9 +569,10 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
           {'notice' in next && next.notice.expiresAt !== undefined && <DeadlineTimer expiresAt={next.notice.expiresAt} />}
         </button>
       )}
-      <div className={`upfront__body is-${chatting ? 'chat' : tab}`} ref={head}>
+      <div className={`upfront__body is-${chatting ? 'chat' : tab}${desk ? ' is-desk' : ''}`} ref={head}>
+        {desk && <div className="upfront__desk" ref={showCommentIn} />}
         {chatting ? <ConversationCard /> : <>
-        {tab === 'decide' && <Decide queue={queue} now={now} settling={state.settling || decisionInProgress} failedOf={failedOf} onHold={holdCard} onHoldItem={holdItem}
+        {tab === 'decide' && <Decide queue={queue} now={now} settling={state.settling || decisionInProgress} failedOf={failedOf} onHold={holdCard} onPart={holdPart} onHoldItem={holdItem}
           today={today} attention={attention} />}
         {tab === 'today' && <>
           {fyi > 0 && state.back === null && (
@@ -596,6 +614,12 @@ const CONVERSATION: CardKind = { label: 'Conversation', icon: MessagesSquare };
 
 const cardBy = (notice: AppNotice): string => [notice.title, notice.repository].filter(part => part !== '').join(' · ');
 
+/** What an action on a card answered, as its row says it. */
+const holdSubject = (card: NoticeItem, refs: RefItem[]): HoldSubject => ({
+  verdict: cardVerdict(card), by: cardBy(card.notice), refs,
+  itemKey: refs.find(ref => ref.kind === 'pr')?.key ?? card.notice.repository.slice(card.notice.repository.lastIndexOf('/') + 1),
+});
+
 /** What a held action's card shows in place of its footer. */
 const holdingOf = (held: Held | null, now: number, label: string, onUndo: () => void): Holding | undefined =>
   held === null ? undefined : { label, left: undoSeconds(held, now), onUndo };
@@ -622,13 +646,14 @@ function Week({ today, recap, onGrowth }: { today: TodayAgenda; recap: RecapDto 
 }
 
 /** Decide: the open decision. */
-function Decide({ queue, now, settling, failedOf, onHold, onHoldItem, today, attention }: {
+function Decide({ queue, now, settling, failedOf, onHold, onPart, onHoldItem, today, attention }: {
   queue: QueueCard[];
   now: number;
   settling: boolean;
   /** Why a card's last action failed. */
   failedOf: (key: string) => string | undefined;
   onHold: (card: NoticeItem, refs: RefItem[]) => HoldScope['hold'];
+  onPart: (card: NoticeItem, refs: RefItem[]) => HoldScope['part'];
   onHoldItem: ReturnType<typeof useHolds>['hold'];
   today: TodayAgenda;
   attention: readonly AttentionItem[];
@@ -640,7 +665,7 @@ function Decide({ queue, now, settling, failedOf, onHold, onHoldItem, today, att
   if (isAgendaCard(first)) {
     return <QueueItemCard key={first.key} card={first} today={today} now={now} hold={onHoldItem} failed={failedOf(first.key)} attention={attention} />;
   }
-  return 'notice' in first ? <DecisionCard key={first.key} card={first} today={today} onHold={onHold} failed={failedOf(first.key)} /> : null;
+  return 'notice' in first ? <DecisionCard key={first.key} card={first} today={today} onHold={onHold} onPart={onPart} failed={failedOf(first.key)} /> : null;
 }
 
 /** The next decision's kind, as its card names it. */
@@ -653,10 +678,11 @@ function PeekKind({ card }: { card: NoticeItem | AgendaCard }) {
 }
 
 /** The open decision: the Assistant's own card for it, inside the window's hold, with what it links to under its verdict. */
-function DecisionCard({ card, today, onHold, failed }: {
+function DecisionCard({ card, today, onHold, onPart, failed }: {
   card: NoticeItem;
   today: TodayAgenda;
   onHold: (card: NoticeItem, refs: RefItem[]) => HoldScope['hold'];
+  onPart: (card: NoticeItem, refs: RefItem[]) => HoldScope['part'];
   failed?: string;
 }) {
   const { notice } = card;
@@ -673,7 +699,7 @@ function DecisionCard({ card, today, onHold, failed }: {
   const hold = onHold(card, refs);
   const open = () => HOST.openNotice(notice.id);
   const scope: HoldScope = {
-    hold, fyi: card.lane === 'fyi', failed,
+    hold, part: onPart(card, refs), fyi: card.lane === 'fyi', failed,
     // The header names the pull request, else the task; a rule's own card links to nothing. A review's card leads with the pull request
     // it read, and its verdict follows.
     brief: { source: pull?.key ?? (refs.length === 0 ? undefined : notice.title), open: pull !== undefined ? () => openRef(pull) : refs.length === 0 ? undefined : open,

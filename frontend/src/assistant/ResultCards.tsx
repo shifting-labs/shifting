@@ -208,15 +208,20 @@ function LinesChip({ pull }: { pull: DigestPull }) {
 }
 
 /** What the review read, ran and found, as chips; on the user's own pull request also its checks and approvals. */
-function ReviewChips({ review, pull }: { review: DigestReview; pull: DigestPull | null }) {
+function ReviewChips({ review, pull, listed = false }: {
+  review: DigestReview;
+  pull: DigestPull | null;
+  /** Its findings show under it with their severity, so only what was read and run does. */
+  listed?: boolean;
+}) {
   const open = openFindings(review);
   const rated = severityCounts(open);
   // Nits and findings about the whole pull request carry no severity; they still count, so the chips add up to the headline.
   const other = open.length - rated.reduce((sum, entry) => sum + entry.count, 0);
   return <>
-    {rated.map(({ severity, count }) => <Chip key={severity} icon={<span className={`assistant-sev-dot is-${severity}`} />}
+    {!listed && rated.map(({ severity, count }) => <Chip key={severity} icon={<span className={`assistant-sev-dot is-${severity}`} />}
       title={`${count} open ${severity}-severity ${count === 1 ? 'finding' : 'findings'}`}>{count} {severity}</Chip>)}
-    {other > 0 && <Chip icon={<span className="assistant-sev-dot is-none" />} title={`${other} open ${other === 1 ? 'finding' : 'findings'} with no severity, such as nits`}>
+    {!listed && other > 0 && <Chip icon={<span className="assistant-sev-dot is-none" />} title={`${other} open ${other === 1 ? 'finding' : 'findings'} with no severity, such as nits`}>
       {rated.length === 0 ? plural(other, 'finding') : `${other} other`}
     </Chip>}
     <FilesChip review={review} />
@@ -376,7 +381,7 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
       evidence={moved ? <>
         <Chip icon={<TriangleAlert size={12} aria-hidden="true" />} tone="warn" title={`Reviewed ${sha(review.reviewedHead)} · now ${sha(review.currentHead)}`}>head moved</Chip>
         {was !== '' && <span className="assistant-dim">Was {was}</span>}
-      </> : <ReviewChips review={review} pull={pull} />}
+      </> : <ReviewChips review={review} pull={pull} listed={liveFindings && shownReview !== null && open.length > 0} />}
       actions={<ActionBar primary={primary} secondary={secondary} asking={asking !== null} onClear={() => clearCard(notice)}
         onAsk={askAbout === null ? undefined : () => setAsking(current => current === null ? askSuggestions(digest) : null)} />}>
       {children}
