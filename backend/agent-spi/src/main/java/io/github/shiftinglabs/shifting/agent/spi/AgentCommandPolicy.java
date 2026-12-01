@@ -37,8 +37,8 @@ public final class AgentCommandPolicy
             access from its host environment into agent tools.
             When a missing login, the network, or the sandbox stops an authorized action, use the
             Shifting tool that does it if one is offered, such as push_task_branch, close_task_pull_request,
-            reply_task_pull_request_threads, update_task_pull_request_title, or replace_task_pull_request;
-            otherwise report what blocked it.
+            reply_task_pull_request_threads, update_task_pull_request_title, replace_task_pull_request, or
+            create_issue; otherwise report what blocked it.
             Never ask the user to run a command by hand, and do not search unrelated files, browser
             profiles, or logs for secrets.
             """.strip(),

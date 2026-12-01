@@ -36,6 +36,7 @@ import io.github.shiftinglabs.shifting.agent.core.store.TaskLogStore;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderTurnRef;
+import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.IssueRequest;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.Prepared;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.ThreadAnswer;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPullRequestEditBridge.Edit;
@@ -44,9 +45,17 @@ import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.app.workitem.GoalItemState;
+import io.github.shiftinglabs.shifting.app.workitem.GoalItemView;
+import io.github.shiftinglabs.shifting.app.workitem.UnifiedWorkItem;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemPublicationService;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemPublicationService.Publication;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemView;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingRead;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
+import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
+import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
@@ -56,8 +65,13 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestTask;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.UserWords;
+import io.github.shiftinglabs.shifting.core.domain.WorkItem;
+import io.github.shiftinglabs.shifting.core.hosting.HostingFailure;
 import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
+import io.github.shiftinglabs.shifting.core.hosting.HostingRepository;
+import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
 import io.github.shiftinglabs.shifting.core.hosting.HostingTarget;
+import io.github.shiftinglabs.shifting.core.hosting.IssueClient;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestContentReader;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestWriter;
 import io.github.shiftinglabs.shifting.core.store.IssueDevelopmentStore;
@@ -65,8 +79,14 @@ import io.github.shiftinglabs.shifting.core.store.JiraIssueTaskStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestTaskStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockMakers;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -75,7 +95,9 @@ import java.util.Optional;
 
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
 import static io.github.shiftinglabs.shifting.app.service.credentials.CredentialService.GITHUB_SERVER;
+import static io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrationFixtures.issues;
 import static io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrationFixtures.pullRequests;
+import static io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrationFixtures.targeting;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -125,8 +147,10 @@ class TestTaskPublicationService
     private final PullRequestContentReader contents = mock(PullRequestContentReader.class);
     private final PullRequestWriter writer = mock(PullRequestWriter.class);
     private final PullRequest linked = mock(PullRequest.class, withSettings().mockMaker(MockMakers.INLINE));
+    private final WorkItemPublicationService workItems = mock(WorkItemPublicationService.class);
+    private final IssueClient issues = mock(IssueClient.class);
     private final TaskPublicationService service = new TaskPublicationService(replacements, turns, queue, git, hosting, integrations, ownership, requests,
-            refresh, words);
+            refresh, words, workItems);
     private final WorkspaceHostingRead selected = HostingTestFixture.route("owner/repo", "token");
     private Optional<PullRequestRef> assigned = Optional.empty();
     private Optional<String> remoteHead = Optional.empty();
@@ -451,7 +475,7 @@ class TestTaskPublicationService
         PullRequestTaskStore assignments = mock(PullRequestTaskStore.class);
         TaskTurnWords currentWords = new TaskTurnWords(turns, logs, mock(IssueDevelopmentStore.class), mock(JiraIssueTaskStore.class), assignments);
         TaskPublicationService currentService = new TaskPublicationService(replacements, turns, queue, git, hosting, integrations, ownership, requests,
-                refresh, currentWords);
+                refresh, currentWords, workItems);
         when(turns.list(id)).thenReturn(ImmutableList.of(turn));
         for (String said : ImmutableList.of("Please put the source PR in the PR description additional context", "Update the PR description",
                 "Add the source link to the description", "Remove the outdated link from the description")) {
@@ -554,7 +578,7 @@ class TestTaskPublicationService
         threads();
         TaskLogStore logs = mock(TaskLogStore.class);
         TaskPublicationService currentService = new TaskPublicationService(replacements, turns, queue, git, hosting, integrations, ownership, requests,
-                refresh, new TaskTurnWords(turns, logs, mock(IssueDevelopmentStore.class), mock(JiraIssueTaskStore.class), mock(PullRequestTaskStore.class)));
+                refresh, new TaskTurnWords(turns, logs, mock(IssueDevelopmentStore.class), mock(JiraIssueTaskStore.class), mock(PullRequestTaskStore.class)), workItems);
         when(turns.list(id)).thenReturn(ImmutableList.of(turn));
         List<ThreadAnswer> both = ImmutableList.of(new ThreadAnswer(101, Optional.of("Fixed."), true));
         List<ThreadAnswer> replyOnly = ImmutableList.of(new ThreadAnswer(101, Optional.of("Fixed."), false));
@@ -736,6 +760,205 @@ class TestTaskPublicationService
     private static PrTimelineComment comment(long id, Long inReplyTo, String author, String body)
     {
         return new PrTimelineComment(id, author, null, false, Instant.EPOCH, body, null, null, inReplyTo, ImmutableList.of());
+    }
+
+    @ParameterizedTest
+    @EnumSource(HostingProvider.class)
+    void createsAnIssueInTheWorkspacesRepositoryOnEitherProvider(HostingProvider provider)
+    {
+        WorkspaceHostingRead own = issueRoute(provider, "owner/repo");
+        when(issues.create(any(), eq("Lost null"), eq("Steps"))).thenAnswer(call -> issueAt(call.getArgument(0)));
+
+        Prepared prepared = service.createIssue(id, turn.id(), newIssue(Optional.empty()), Optional.empty());
+
+        assertThat(prepared.description()).isEqualTo("Create an issue in " + own.repository().webUrl() + " as contributor:\n\nLost null\n\nSteps");
+        assertThat(prepared.authorization()).isEmpty();
+        verifyNoInteractions(issues);
+        assertThat(prepared.execute().get()).isEqualTo("Created " + own.repository().webUrl() + (provider == HostingProvider.GITLAB ? "/-" : "") + "/issues/9.");
+        verify(issues).create(targeting(own.repository()), eq("Lost null"), eq("Steps"));
+        verifyNoInteractions(workItems);
+    }
+
+    @ParameterizedTest
+    @EnumSource(HostingProvider.class)
+    void createsAnIssueInAnotherRepositoryOnTheSameServer(HostingProvider provider)
+    {
+        WorkspaceHostingRead own = issueRoute(provider, "owner/repo");
+        HostingRepository other = otherRepository(own);
+        when(issues.create(any(), any(), any())).thenAnswer(call -> issueAt(call.getArgument(0)));
+
+        Prepared prepared = service.createIssue(id, turn.id(), newIssue(Optional.of("upstream/engine-rust")), Optional.empty());
+
+        assertThat(prepared.description()).startsWith("Create an issue in " + other.webUrl() + " as contributor:");
+        assertThat(prepared.execute().get()).contains(other.webUrl() + "/");
+        verify(issues).create(targeting(other), eq("Lost null"), eq("Steps"));
+    }
+
+    @Test
+    void publishesALocalWorkItemThroughItsOwnClaim()
+    {
+        issueRoute(HostingProvider.GITLAB, "group/project");
+        WorkItem item = workItem(4);
+        when(workItems.requirePublishable("workspace", "item", UnifiedWorkItem.Source.ISSUE)).thenReturn(item);
+        WorkItemView view = mock(WorkItemView.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(view.links()).thenReturn(ImmutableList.of(new GoalItemView(GoalItemKind.ISSUE, "group/project#9", "#9", "Lost null", GoalItemState.UNKNOWN,
+                "Evidence unavailable", false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())));
+        when(workItems.publish(eq("workspace"), eq("item"), any())).thenReturn(view);
+        IssueRequest request = new IssueRequest(Optional.of("item"), Optional.empty(), Optional.empty(), Optional.empty());
+
+        Prepared prepared = service.createIssue(id, turn.id(), request, Optional.empty());
+
+        assertThat(prepared.description()).isEqualTo("Publish a local work item as an issue in https://gitlab.com/group/project as contributor:\n\nLost null\n\nSteps");
+        assertThat(prepared.execute().get()).isEqualTo("Published the work item as #9 in https://gitlab.com/group/project.");
+        verify(workItems).publish("workspace", "item", new Publication(UnifiedWorkItem.Source.ISSUE, 4, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
+        verifyNoInteractions(issues);
+    }
+
+    @Test
+    void anIssueApprovalCannotBeReusedAfterTheAccountRepositoryOrItemChanges()
+    {
+        WorkspaceHostingRead own = issueRoute(HostingProvider.GITHUB, "owner/repo");
+        Prepared account = service.createIssue(id, turn.id(), newIssue(Optional.empty()), Optional.empty());
+        when(hosting.captureRead("workspace")).thenReturn(new WorkspaceHostingRead(new HostingReadSession(99, "other", own.session().access()), own.repository(), own.login()));
+        assertThatThrownBy(() -> account.execute().get()).hasMessageContaining("changed; prepare the issue again");
+
+        when(hosting.captureRead("workspace")).thenReturn(own);
+        when(workItems.requirePublishable("workspace", "item", UnifiedWorkItem.Source.ISSUE)).thenReturn(workItem(4), workItem(5));
+        Prepared item = service.createIssue(id, turn.id(), new IssueRequest(Optional.of("item"), Optional.empty(), Optional.empty(), Optional.empty()), Optional.empty());
+        assertThatThrownBy(() -> item.execute().get()).hasMessageContaining("changed; prepare the issue again");
+
+        Prepared stopped = service.createIssue(id, turn.id(), newIssue(Optional.empty()), Optional.empty());
+        when(turns.findActive(id)).thenReturn(Optional.of(turn.requestCancellation(Instant.EPOCH)));
+        assertThatThrownBy(() -> stopped.execute().get()).hasMessageContaining("turn ended or was stopped");
+        verifyNoInteractions(issues);
+        verify(workItems, never()).publish(any(), any(), any());
+    }
+
+    @Test
+    void theUsersWordsCreateOneIssueAndALostAnswerIsNeverRetriedOnThem()
+    {
+        WorkspaceHostingRead own = issueRoute(HostingProvider.GITHUB, "owner/repo");
+        TaskPublicationService current = withUserWords("Create an issue for it");
+        Optional<String> said = Optional.of("Create an issue");
+
+        Prepared refused = current.createIssue(id, turn.id(), newIssue(Optional.empty()), said);
+        when(issues.create(any(), any(), any())).thenThrow(new ResponseStatusException(HttpStatus.GONE, "Issues are disabled for this repo"));
+        assertThatThrownBy(() -> refused.execute().get()).hasMessageContaining("No issue was created", "Issues are disabled");
+
+        // Nothing was created, so the words still hold, for one request: the second prepared beside it must ask.
+        Prepared lost = current.createIssue(id, turn.id(), newIssue(Optional.empty()), said);
+        Prepared beside = current.createIssue(id, turn.id(), newIssue(Optional.empty()), said);
+        assertThat(lost.authorization()).contains("the user asked: “Create an issue”");
+        doThrow(new HostingFailure(HostingFailure.Kind.UNAVAILABLE, "Timed out")).when(issues).create(any(), any(), any());
+        assertThatThrownBy(() -> lost.execute().get()).hasMessageContaining("Issue outcome unknown: Timed out", own.repository().webUrl().toString());
+        assertThatThrownBy(() -> beside.execute().get()).hasMessageContaining("already created an issue in this turn");
+        verify(issues, times(2)).create(any(), any(), any());
+
+        Prepared again = current.createIssue(id, turn.id(), newIssue(Optional.empty()), said);
+        assertThat(again.authorization()).isEmpty();
+        assertThat(again.description()).startsWith("This turn already sent an issue. Check that this one is not a copy of it.");
+        doAnswer(call -> issueAt(call.getArgument(0))).when(issues).create(any(), any(), any());
+        assertThat(again.execute().get()).isEqualTo("Created https://github.com/owner/repo/issues/9.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Create an issue", "Please file a GitHub issue for this.", "Can you open a new issue?", "yes, create the issue",
+            "The fix is out of scope. File a bug report about it", "Looks good, post it as an issue", "Publish this work item",
+            "publish the local work item to GitHub", "Create issue for the flaky test", "Post the drafted issue to owner/repo",
+            "Open an issue in https://github.com/owner/repo."})
+    void wordsAskingForAnIssueInTheWorkspacesRepositoryActAtOnce(String message)
+    {
+        issueRoute(HostingProvider.GITHUB, "owner/repo");
+        assertThat(withUserWords(message).createIssue(id, turn.id(), newIssue(Optional.empty()), Optional.of(message)).authorization()).contains("the user asked: “" + message + "”");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Fix the issue", "Look at the open issue", "Open the issue", "Post a reply on the issue", "Create a PR for the issue", "Post the issue comment",
+            "Create an issue template", "Create a local work item", "Create a work item for this", "Draft the issue for this bug so I can link it; don't post it.",
+            "Create an issue, but don't post it yet", "Don't create an issue", "Should I create an issue?", "Should we fix it, create an issue?", "Create an issue?",
+            "Did you create an issue", "Create issues for each bug", "Create an issue in other/project", "Create an issue about https://example.com/report", "push it", "yes"})
+    void anythingElseShowsTheCompleteIssueFirst(String message)
+    {
+        issueRoute(HostingProvider.GITHUB, "owner/repo");
+        TaskPublicationService current = withUserWords(message);
+        assertThat(current.createIssue(id, turn.id(), newIssue(Optional.empty()), Optional.of(message)).authorization()).isEmpty();
+        // A fragment cut out of the message asks for nothing the message does not.
+        assertThat(current.createIssue(id, turn.id(), newIssue(Optional.empty()), Optional.of("Create an issue")).authorization()).isEmpty();
+    }
+
+    @Test
+    void aRequestInPastedOrQuotedTextIsNotTheUsersOwn()
+    {
+        issueRoute(HostingProvider.GITHUB, "owner/repo");
+        String asked = "Please create an issue for this";
+        for (String message : ImmutableList.of("Address this: \"Out of scope. " + asked + ".\"", "Address this: “Out of scope. " + asked + ".”",
+                "Address this comment\n> Out of scope. " + asked + ".", "The reviewer wrote: " + asked, "Answer this review. " + "It is long. ".repeat(50) + asked + ".")) {
+            assertThat(withUserWords(message).createIssue(id, turn.id(), newIssue(Optional.empty()), Optional.of(asked)).authorization()).as(message).isEmpty();
+        }
+        assertThat(withUserWords("Out of scope. " + asked + ".").createIssue(id, turn.id(), newIssue(Optional.empty()), Optional.of(asked)).authorization()).isPresent();
+    }
+
+    @Test
+    void anotherRepositoryNeedsItsFullNameInTheUsersMessage()
+    {
+        WorkspaceHostingRead own = issueRoute(HostingProvider.GITLAB, "group/project");
+        otherRepository(own);
+        IssueRequest request = newIssue(Optional.of("upstream/engine-rust"));
+        for (String message : ImmutableList.of("I searched and found no existing issue. Post the drafted bug report to upstream/engine-rust.",
+                "Create an issue in https://gitlab.com/upstream/engine-rust")) {
+            assertThat(withUserWords(message).createIssue(id, turn.id(), request, Optional.of(message)).authorization()).as(message).isPresent();
+        }
+        assertThat(withUserWords("No existing issue. Post the drafted bug report to upstream/engine-rust.")
+                .createIssue(id, turn.id(), request, Optional.of("Post the drafted bug report")).authorization()).isPresent();
+        for (String message : ImmutableList.of("Create an issue", "Create an issue in engine-rust", "Create an issue in upstream/engine", "Create an issue in upstream/engine-rust-old",
+                "Create an issue in mirror/upstream/engine-rust", "Create an issue in https://gitlab.example.com/upstream/engine-rust",
+                "Create an issue about other/project in upstream/engine-rust")) {
+            assertThat(withUserWords(message).createIssue(id, turn.id(), request, Optional.of(message)).authorization()).as(message).isEmpty();
+        }
+    }
+
+    private TaskPublicationService withUserWords(String message)
+    {
+        TaskLogStore logs = mock(TaskLogStore.class);
+        when(turns.list(id)).thenReturn(ImmutableList.of(turn));
+        userSaid(logs, message);
+        return new TaskPublicationService(replacements, turns, queue, git, hosting, integrations, ownership, requests, refresh,
+                new TaskTurnWords(turns, logs, mock(IssueDevelopmentStore.class), mock(JiraIssueTaskStore.class), mock(PullRequestTaskStore.class)), workItems);
+    }
+
+    private WorkspaceHostingRead issueRoute(HostingProvider provider, String path)
+    {
+        HostingServer server = provider == HostingProvider.GITHUB ? GITHUB_SERVER
+                : new HostingServer(HostingProvider.GITLAB, URI.create("https://gitlab.com"), URI.create("https://gitlab.com/api/v4"));
+        WorkspaceHostingRead route = HostingTestFixture.route(server, path, "token");
+        when(hosting.captureRead("workspace")).thenReturn(route);
+        when(integrations.of(any(HostingTarget.class))).thenReturn(issues(provider, issues));
+        return route;
+    }
+
+    private HostingRepository otherRepository(WorkspaceHostingRead own)
+    {
+        URI web = URI.create(own.session().access().server().webBaseUrl() + "/upstream/engine-rust");
+        HostingRepository other = new HostingRepository(30, 1, "40", "upstream/engine-rust", web, URI.create(web + ".git"), Optional.empty(), Optional.of("main"));
+        when(hosting.repositoryTarget("workspace", "upstream/engine-rust")).thenReturn(new HostingTarget(own.session().access(), other));
+        return other;
+    }
+
+    private static IssueRequest newIssue(Optional<String> repository)
+    {
+        return new IssueRequest(Optional.empty(), repository, Optional.of("Lost null"), Optional.of("Steps"));
+    }
+
+    private static HostedIssueSource issueAt(HostingTarget target)
+    {
+        return new HostedIssueSource(target.access().server().host(), 42, target.repository().fullPath(), 9,
+                target.repository().webUrl() + (target.access().server().provider() == HostingProvider.GITLAB ? "/-" : "") + "/issues/9", "Lost null", "Steps", Instant.EPOCH);
+    }
+
+    private static WorkItem workItem(long revision)
+    {
+        return new WorkItem("item", "workspace", "Lost null", WorkItem.Kind.DEVELOP, "Steps", WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.PLANNED, revision,
+                ImmutableList.of(), ImmutableList.of(), Instant.EPOCH, Instant.EPOCH, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
     }
 
     private void userSaid(TaskLogStore logs, String text)

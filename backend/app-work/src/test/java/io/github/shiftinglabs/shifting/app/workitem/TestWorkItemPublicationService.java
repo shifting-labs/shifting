@@ -21,6 +21,7 @@ import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemEvent;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
+import io.github.shiftinglabs.shifting.core.hosting.HostingFailure;
 import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +46,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -115,9 +117,17 @@ class TestWorkItemPublicationService
         assertThatThrownBy(() -> service.publish("workspace", "local", request)).isInstanceOf(ResponseStatusException.class);
         verify(work, never()).publicationRejected(anyString(), anyString(), anyString());
         verify(work, never()).published(anyString(), anyString(), any(), anyString());
+        doThrow(new HostingFailure(HostingFailure.Kind.UNAVAILABLE, "Timed out")).when(issues).create(anyString(), anyString(), anyString());
+        assertThatThrownBy(() -> service.publish("workspace", "local", request)).isInstanceOf(HostingFailure.class);
+        verify(work, never()).publicationRejected(anyString(), anyString(), anyString());
         doThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY)).when(issues).create(anyString(), anyString(), anyString());
         assertThatThrownBy(() -> service.publish("workspace", "local", request)).isInstanceOf(ResponseStatusException.class);
-        verify(work).publicationRejected(eq("workspace"), eq("local"), anyString());
+        // GitHub's answer when the repository has issues turned off.
+        doThrow(new ResponseStatusException(HttpStatus.GONE)).when(issues).create(anyString(), anyString(), anyString());
+        assertThatThrownBy(() -> service.publish("workspace", "local", request)).isInstanceOf(ResponseStatusException.class);
+        doThrow(new HostingFailure(HostingFailure.Kind.FORBIDDEN, "No access")).when(issues).create(anyString(), anyString(), anyString());
+        assertThatThrownBy(() -> service.publish("workspace", "local", request)).isInstanceOf(HostingFailure.class);
+        verify(work, times(3)).publicationRejected(eq("workspace"), eq("local"), anyString());
     }
 
     @Test

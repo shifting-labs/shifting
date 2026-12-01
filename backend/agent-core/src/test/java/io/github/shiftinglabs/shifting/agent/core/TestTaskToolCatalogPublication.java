@@ -23,6 +23,7 @@ import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.agent.spi.ReviewBridge;
 import io.github.shiftinglabs.shifting.agent.spi.SessionAccess;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge;
+import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.IssueRequest;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.ThreadAnswer;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPullRequestReplacementBridge;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,7 @@ import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest.Decision.ALLOW_ONCE;
 import static io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest.Decision.DENY;
 import static io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.CLOSE_TOOL_NAME;
+import static io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.ISSUE_TOOL_NAME;
 import static io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.PUSH_TOOL_NAME;
 import static io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.THREADS_TOOL_NAME;
 import static io.github.shiftinglabs.shifting.agent.spi.TaskPullRequestReplacementBridge.TOOL_NAME;
@@ -58,6 +60,7 @@ class TestTaskToolCatalogPublication
     private final AtomicInteger writes = new AtomicInteger();
     private final List<Optional<String>> quoted = new CopyOnWriteArrayList<>();
     private final List<List<ThreadAnswer>> answered = new CopyOnWriteArrayList<>();
+    private final List<IssueRequest> requested = new CopyOnWriteArrayList<>();
     private final TaskPullRequestReplacementBridge replacement = new TaskPullRequestReplacementBridge((branch, said) -> {
         prepared.incrementAndGet();
         quoted.add(said);
@@ -74,6 +77,10 @@ class TestTaskToolCatalogPublication
             (answers, said) -> {
                 answered.add(answers);
                 return prepared("Reply on thread 11", "Replied on thread 11.", said, "reply and resolve them");
+            },
+            (issue, said) -> {
+                requested.add(issue);
+                return prepared("Create an issue in owner/repo", "Created owner/repo#9.", said, "create an issue");
             });
     private final TaskToolCatalog catalog = TaskToolCatalog.builder()
             .reviews(taskId -> taskId.equals("review") ? Optional.of(new ReviewBridge(ImmutableList.of(), "Review privately")) : Optional.empty())
@@ -86,7 +93,7 @@ class TestTaskToolCatalogPublication
     {
         TaskToolCatalog.SessionTools offered = catalog.forSession("task", ATTENDED, denying());
 
-        assertThat(offered.tools()).extracting(Tool::name).containsExactly(TOOL_NAME, PUSH_TOOL_NAME, CLOSE_TOOL_NAME, THREADS_TOOL_NAME);
+        assertThat(offered.tools()).extracting(Tool::name).containsExactly(TOOL_NAME, PUSH_TOOL_NAME, CLOSE_TOOL_NAME, THREADS_TOOL_NAME, ISSUE_TOOL_NAME);
         // Each write stays with the root agent; a child reports to the root instead.
         assertThat(offered.tools()).noneMatch(Tool::subagents);
         assertThat(offered.instructions()).isEqualTo(TaskPullRequestReplacementBridge.INSTRUCTION + "\n\n" + TaskPublicationBridge.INSTRUCTION)
@@ -107,9 +114,11 @@ class TestTaskToolCatalogPublication
         assertThat(tools.get(CLOSE_TOOL_NAME).call("{\"words\":\"close it\"}")).isEqualTo("Closed PR #7");
         assertThat(tools.get(THREADS_TOOL_NAME).call("{\"threads\":[{\"commentId\":11,\"body\":\"Fixed in abc\",\"resolve\":true},{\"commentId\":12,\"resolve\":true}],"
                 + "\"words\":\"reply and resolve them\"}")).isEqualTo("Replied on thread 11.");
-        assertThat(quoted).containsExactly(Optional.of("replace it as fix-value"), Optional.of("push it"), Optional.of("close it"), Optional.of("reply and resolve them"));
+        assertThat(tools.get(ISSUE_TOOL_NAME).call("{\"title\":\"Lost null\",\"body\":\"Steps\",\"words\":\"create an issue\"}")).isEqualTo("Created owner/repo#9.");
+        assertThat(quoted).containsExactly(Optional.of("replace it as fix-value"), Optional.of("push it"), Optional.of("close it"), Optional.of("reply and resolve them"),
+                Optional.of("create an issue"));
         assertThat(answered).containsExactly(ImmutableList.of(new ThreadAnswer(11, Optional.of("Fixed in abc"), true), new ThreadAnswer(12, Optional.empty(), true)));
-        assertThat(writes).hasValue(4);
+        assertThat(writes).hasValue(5);
     }
 
     @ParameterizedTest
@@ -144,6 +153,7 @@ class TestTaskToolCatalogPublication
 
     @ParameterizedTest
     @CsvSource({"push_task_branch,false,Not approved. Nothing was pushed", "push_task_branch,true,Approval expired. Nothing was pushed",
+            "create_issue,false,Not approved. No issue was created", "create_issue,true,Approval expired. No issue was created",
             "close_task_pull_request,false,Not approved. Nothing was closed", "close_task_pull_request,true,Approval expired. Nothing was closed",
             "replace_task_pull_request,false,Replacement was not approved. No replacement was performed",
             "replace_task_pull_request,true,Replacement approval expired. No replacement was performed"})
@@ -152,7 +162,8 @@ class TestTaskToolCatalogPublication
     {
         Tool tool = tools((request, timeout) -> CompletableFuture.completedFuture(expired ? ProviderApprovalDecision.expired() : ProviderApprovalDecision.deny())).get(name);
 
-        assertThat(tool.call(name.equals(TOOL_NAME) ? "{\"branch\":\"fix-value\"}" : "{}")).startsWith(answer).endsWith("Do not retry without a new user request.");
+        String arguments = name.equals(TOOL_NAME) ? "{\"branch\":\"fix-value\"}" : name.equals(ISSUE_TOOL_NAME) ? "{\"workItemId\":\"item\"}" : "{}";
+        assertThat(tool.call(arguments)).startsWith(answer).endsWith("Do not retry without a new user request.");
         assertThat(writes).hasValue(0);
     }
 
@@ -199,6 +210,33 @@ class TestTaskToolCatalogPublication
         assertThat(prepared).hasValue(0);
     }
 
+    @Test
+    void anIssueTakesItsOwnTextInEitherRepositoryOrASavedWorkItem()
+            throws Exception
+    {
+        Tool tool = tools((request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.allow())).get(ISSUE_TOOL_NAME);
+
+        for (String arguments : ImmutableList.of("{\"title\":\"Lost null\",\"body\":\"Steps\"}",
+                "{\"title\":\"Lost null\",\"body\":\"Steps\",\"repository\":\"group/sub/project\"}", "{\"workItemId\":\"item\"}")) {
+            assertThat(tool.call(arguments)).isEqualTo("Created owner/repo#9.");
+        }
+        assertThat(requested).containsExactly(
+                new IssueRequest(Optional.empty(), Optional.empty(), Optional.of("Lost null"), Optional.of("Steps")),
+                new IssueRequest(Optional.empty(), Optional.of("group/sub/project"), Optional.of("Lost null"), Optional.of("Steps")),
+                new IssueRequest(Optional.of("item"), Optional.empty(), Optional.empty(), Optional.empty()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "[]", "{\"title\":\"Lost null\"}", "{\"body\":\"Steps\"}", "{\"title\":\" \",\"body\":\"Steps\"}", "{\"title\":\"Lost null\",\"body\":7}",
+            "{\"title\":\"Lost null\",\"body\":\"Steps\",\"repository\":\"../project\"}", "{\"title\":\"Lost null\",\"body\":\"Steps\",\"labels\":[\"bug\"]}",
+            "{\"workItemId\":\"item\",\"repository\":\"owner/repo\"}", "{\"workItemId\":\"item\",\"title\":\"Lost null\",\"body\":\"Steps\"}",
+            "{\"workItemId\":\"item\",\"words\":\" \"}"})
+    void invalidIssueInputPreparesNothing(String arguments)
+    {
+        assertThatThrownBy(() -> tools(failing()).get(ISSUE_TOOL_NAME).call(arguments)).as(arguments).isInstanceOf(IllegalArgumentException.class);
+        assertThat(prepared).hasValue(0);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"{}", "[]", "{\"branch\":false}", "{\"branch\":\" \"}", "{\"branch\":\"fix-value\",\"authorized\":true}",
             "{\"branch\":\"fix-value\",\"words\":\" \"}", "{\"branch\":\"fix-value\",\"words\":7}", "{\"words\":\"replace it\"}"})
@@ -223,6 +261,8 @@ class TestTaskToolCatalogPublication
                     throw new IllegalStateException("The task's pull request is not open");
                 }, (answers, said) -> {
                     throw new IllegalStateException();
+                }, (issue, said) -> {
+                    throw new IllegalStateException("Issue outcome unknown: Timed out");
                 })))
                 .build();
         Map<String, Tool> tools = broken.forSession("task", ATTENDED, failing()).tools().stream().collect(toImmutableMap(Tool::name, tool -> tool));
@@ -231,6 +271,7 @@ class TestTaskToolCatalogPublication
         assertThatThrownBy(() -> tools.get(PUSH_TOOL_NAME).call("{}")).hasMessage("Push stopped: IllegalStateException");
         assertThatThrownBy(() -> tools.get(CLOSE_TOOL_NAME).call("{}")).hasMessage("Close stopped: The preview is too long to approve");
         assertThatThrownBy(() -> tools.get(THREADS_TOOL_NAME).call("{}")).hasMessage("Review threads stopped: The task's pull request is not open");
+        assertThatThrownBy(() -> tools.get(ISSUE_TOOL_NAME).call("{\"workItemId\":\"item\"}")).hasMessage("Creating the issue stopped: Issue outcome unknown: Timed out");
     }
 
     @Test
@@ -252,7 +293,7 @@ class TestTaskToolCatalogPublication
         }
         for (AgentPermissionPolicy policy : ImmutableList.of(AgentPermissionPolicy.CI_AUTOFIX, AgentPermissionPolicy.CHERRY_PICK)) {
             assertThat(unresolvable.forSession("task", new AgentPermissionScope(policy, SessionAccess.FULL, false, false), failing()).tools())
-                    .extracting(Tool::name).doesNotContain(TOOL_NAME, PUSH_TOOL_NAME, CLOSE_TOOL_NAME, THREADS_TOOL_NAME);
+                    .extracting(Tool::name).doesNotContain(TOOL_NAME, PUSH_TOOL_NAME, CLOSE_TOOL_NAME, THREADS_TOOL_NAME, ISSUE_TOOL_NAME);
         }
         assertThat(unresolvable.forSession("review", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false), failing()))
                 .isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));

@@ -13,7 +13,9 @@
  */
 package io.github.shiftinglabs.shifting.app.agent;
 
+import com.google.common.base.CharMatcher;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import com.google.common.util.concurrent.Striped;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
@@ -24,6 +26,7 @@ import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.core.store.QueuedInputStore;
+import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.IssueRequest;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.Prepared;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.ThreadAnswer;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPullRequestEditBridge.Edit;
@@ -31,15 +34,22 @@ import io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrations;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.app.workitem.GoalItemView;
+import io.github.shiftinglabs.shifting.app.workitem.UnifiedWorkItem;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemPublicationService;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemPublicationService.Publication;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingRead;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
+import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail.ActivityItem;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestIdentity;
 import io.github.shiftinglabs.shifting.core.domain.UserWords;
+import io.github.shiftinglabs.shifting.core.domain.WorkItem;
+import io.github.shiftinglabs.shifting.core.hosting.HostingTarget;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -51,6 +61,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.Lock;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -62,8 +73,8 @@ import static io.github.shiftinglabs.shifting.app.utils.Locks.withLock;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Pushes a development task's branch; closes, renames, edits, readies or drafts its own pull request; asks for reviews and comments on it; and
- * replies to and resolves its review threads, all with Shifting's credentials, so the task's agent never asks the user to run git or gh. Each
+ * Pushes a development task's branch; closes, renames, edits, readies or drafts its own pull request; asks for reviews and comments on it;
+ * replies to and resolves its review threads; and creates issues, all with Shifting's credentials, so the task's agent never asks the user to run git or gh. Each
  * action is prepared with what it will do, runs at once when the user's own words in the turn ask for it and otherwise after an Allow once, and
  * rechecks the task, the branch and the remote right before it writes.
  */
@@ -80,6 +91,17 @@ public class TaskPublicationService
             + "(?:update|edit|change|set|rewrite|replace|clear)\\s+" + DESCRIPTION_OBJECT
             + "|(?:add|put|include|remove|delete)\\b(?:(?!\\b(?:and|then|but|read|code)\\b)[^.!?;]){0,300}\\b(?:to|in|into|from)\\s+" + DESCRIPTION_OBJECT + ")");
     private static final Pattern EXPLICIT_REFERENCE = Pattern.compile("#\\s*\\d|\\b(?:pr|pull request)\\s*\\d|https?://|[\\w.-]+/[\\w.-]+");
+    private static final String ISSUE_END = "(?=$|[.,!?;:]| (?:to|in|on|at|for|from|about|with|that|and|as|now|upstream|describing|titled)\\b)";
+    // One new issue itself: not "fix the issue", "post a reply on the issue", or "create a work item", which stays private.
+    private static final String NEW_ISSUE = "(?:(?:(?:create|file|post|submit|publish)|open(?: up)?(?= (?:an?|new|another) ))"
+            + "(?: (?:an?|the|this|that|it|as|my|our|new|another|separate|github|gitlab|upstream|public|draft|drafted|prepared|follow-up|tracking))* (?:issue|bug report)"
+            + "|publish(?: (?:the|this|that|my|our|local|saved))* work item)" + ISSUE_END;
+    private static final Pattern ISSUE_REQUEST = Pattern.compile("(?:^|[.,!?;] )(?:(?:yes|yeah|ok|okay|sure|now|then|also) )*(?:"
+            + "(?:can|could|would|will) you (?:please )?" + NEW_ISSUE + "|(?:please )?" + NEW_ISSUE + "[^.!?;]*+(?!\\?))");
+    // A pasted or quoted "please create an issue", such as a reviewer's, is not the user's own request.
+    private static final int TYPED_CHARACTERS = 500;
+    private static final CharMatcher QUOTES = CharMatcher.anyOf("\"“”`>");
+    private static final Pattern REPOSITORY_REFERENCE = Pattern.compile("https?://[^\\s<>()\"'`]+|[\\w.-]+(?:/[\\w.-]+)+");
 
     private final TaskPullRequestReplacementService replacements;
     private final AgentTurnStore turns;
@@ -91,11 +113,14 @@ public class TaskPublicationService
     private final PullRequestService pullRequests;
     private final PullRequestRefreshService refresh;
     private final TaskTurnWords words;
+    private final WorkItemPublicationService workItems;
     private final Striped<Lock> operations = Striped.lock(64);
+    // ponytail: never trimmed; each entry is a turn that created an issue, and only its own later requests read it
+    private final Set<TurnId> issueTurns = ConcurrentHashMap.newKeySet();
 
     public TaskPublicationService(TaskPullRequestReplacementService replacements, AgentTurnStore turns, QueuedInputStore queue, DevelopmentGitInspector git,
             WorkspaceHostingService hosting, HostingIntegrations integrations, TaskPullRequestOwnership ownership, PullRequestService pullRequests,
-            PullRequestRefreshService refresh, TaskTurnWords words)
+            PullRequestRefreshService refresh, TaskTurnWords words, WorkItemPublicationService workItems)
     {
         this.replacements = requireNonNull(replacements, "replacements is null");
         this.turns = requireNonNull(turns, "turns is null");
@@ -107,6 +132,7 @@ public class TaskPublicationService
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.refresh = requireNonNull(refresh, "refresh is null");
         this.words = requireNonNull(words, "words is null");
+        this.workItems = requireNonNull(workItems, "workItems is null");
     }
 
     /** The open, attended development tasks these actions serve, as pull request replacement does. */
@@ -274,6 +300,103 @@ public class TaskPublicationService
             }
             return "Commented on PR #" + pr.number() + ".";
         }), authorization(id, turnId, said, "comment"));
+    }
+
+    /** Creates an issue as the user from the request's own text, or from a saved local work item, which keeps its history. */
+    public Prepared createIssue(TaskId id, TurnId turnId, IssueRequest request, Optional<String> said)
+    {
+        IssuePlan plan = issuePlan(id, turnId, request);
+        boolean another = issueTurns.contains(turnId);
+        String preview = (another ? "This turn already sent an issue. Check that this one is not a copy of it.\n\n" : "")
+                + (plan.item().isPresent() ? "Publish a local work item as an issue in " : "Create an issue in ")
+                + plan.destination().repository().webUrl() + " as " + plan.destination().login() + ":\n\n" + plan.title() + "\n\n" + plan.body();
+        // Words asking for an issue create one; a second in the turn, such as a retry after a lost answer, asks.
+        Optional<String> authorization = another ? Optional.empty() : issueAuthorization(id, turnId, said, plan);
+        return new Prepared(preview, () -> withLock(operations.get(id), () -> createIssueNow(id, turnId, request, plan, authorization.isPresent())), authorization);
+    }
+
+    private String createIssueNow(TaskId id, TurnId turnId, IssueRequest request, IssuePlan prepared, boolean onWords)
+    {
+        // The account, its repository or the item may have changed while an approval card waited.
+        IssuePlan current = issuePlan(id, turnId, request);
+        checkState(current.sends(prepared), "The hosting account, repository or work item changed; prepare the issue again");
+        boolean first = issueTurns.add(turnId);
+        checkState(first || !onWords, "The user's words already created an issue in this turn; prepare another one for the user to allow");
+        HostingTarget target = current.destination().target();
+        try {
+            if (current.item().isEmpty()) {
+                return "Created " + integrations.of(target).issues().create(target, current.title(), current.body()).url() + ".";
+            }
+            WorkItem item = current.item().orElseThrow();
+            // The new issue has no URL here until the issue cache reads it.
+            String label = workItems.publish(current.workspaceId(), item.id(), new Publication(UnifiedWorkItem.Source.ISSUE, item.revision(),
+                            Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())).links().stream()
+                    .filter(link -> link.kind() == GoalItemKind.ISSUE).map(GoalItemView::label).findFirst().orElse("an issue");
+            return "Published the work item as " + label + " in " + target.repository().webUrl() + ".";
+        }
+        catch (RuntimeException failure) {
+            String reason = Optional.ofNullable(failure.getMessage()).orElse("request failed");
+            if (WorkItemPublicationService.refused(failure)) {
+                if (first) {
+                    issueTurns.remove(turnId);
+                }
+                throw new IllegalStateException("No issue was created: " + reason, failure);
+            }
+            // A lost answer may still have created it, so a blind retry could create it twice.
+            throw new IllegalStateException("Issue outcome unknown: " + reason + ". Look for it in " + target.repository().webUrl() + " before trying again.", failure);
+        }
+    }
+
+    private IssuePlan issuePlan(TaskId id, TurnId turnId, IssueRequest request)
+    {
+        String workspaceId = requireTask(id, turnId).workspaceId().orElseThrow(() -> new IllegalStateException("This task has no workspace"));
+        WorkspaceHostingRead own = hosting.captureRead(workspaceId);
+        if (request.workItemId().isPresent()) {
+            WorkItem item = workItems.requirePublishable(workspaceId, request.workItemId().orElseThrow(), UnifiedWorkItem.Source.ISSUE);
+            return new IssuePlan(workspaceId, own, true, item.title(), item.acceptanceCriteria(), Optional.of(item));
+        }
+        WorkspaceHostingRead destination = request.repository().filter(path -> !path.equalsIgnoreCase(own.repository().fullPath()))
+                .map(path -> new WorkspaceHostingRead(own.session(), hosting.repositoryTarget(workspaceId, path).repository(), own.login()))
+                .orElse(own);
+        return new IssuePlan(workspaceId, destination, destination.repository().id() == own.repository().id(),
+                request.title().orElseThrow(), request.body().orElseThrow(), Optional.empty());
+    }
+
+    private Optional<String> issueAuthorization(TaskId id, TurnId turnId, Optional<String> said, IssuePlan plan)
+    {
+        return said.filter(text -> ISSUE_REQUEST.matcher(UserWords.normal(text)).find())
+                .flatMap(_ -> Stream.of("issue", "bug report", "work item")
+                        .map(action -> words.authorize(id, turnId, said, action, plan::askedFor))
+                        .flatMap(Optional::stream).findFirst())
+                .map(quoted -> "the user asked: “" + quoted + "”");
+    }
+
+    /**
+     * What a request would send, and where.
+     *
+     * @param own whether it goes to the workspace's own repository
+     * @param item the local work item it publishes; empty for the request's own text
+     */
+    private record IssuePlan(String workspaceId, WorkspaceHostingRead destination, boolean own, String title, String body, Optional<WorkItem> item)
+    {
+        boolean sends(IssuePlan other)
+        {
+            return destination.session().accountId() == other.destination().session().accountId() && destination.login().equals(other.destination().login())
+                    && destination.repository().equals(other.destination().repository()) && title.equals(other.title()) && body.equals(other.body())
+                    && item.map(WorkItem::revision).equals(other.item().map(WorkItem::revision));
+        }
+
+        /** Whether a message asks for an issue there: it names no other repository, and names this one unless it is the workspace's own. */
+        boolean askedFor(String message)
+        {
+            String text = UserWords.normal(message);
+            Set<String> names = ImmutableSet.of(UserWords.normal(destination.repository().fullPath()), UserWords.normal(destination.repository().webUrl().toString()));
+            List<String> named = REPOSITORY_REFERENCE.matcher(text).results().map(found -> CharMatcher.anyOf(".,;:!?").trimTrailingFrom(found.group())).collect(toImmutableList());
+            return text.length() <= TYPED_CHARACTERS && QUOTES.matchesNoneOf(text) && ISSUE_REQUEST.matcher(text).find()
+                    && names.containsAll(named) && (own || !named.isEmpty())
+                    // "Create an issue, but don't post it yet" asks for a draft.
+                    && Stream.of("post", "publish", "submit").noneMatch(action -> UserWords.saysNot(text, action));
+        }
     }
 
     /** The task's linked pull request as its host has it now, read and written through the workspace's account. */

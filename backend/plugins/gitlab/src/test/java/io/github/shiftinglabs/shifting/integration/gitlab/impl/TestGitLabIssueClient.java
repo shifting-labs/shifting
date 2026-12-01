@@ -131,6 +131,24 @@ class TestGitLabIssueClient
     }
 
     @Test
+    void createsAnIssueAndReportsAForbiddenOneAsRefused()
+            throws IOException
+    {
+        replies.put("POST /gitlab/api/v4/projects/42/issues", new Reply(201, issue("opened"), false));
+
+        var created = client.create(target(), "Fix selection", "### Steps\n1. Read it");
+
+        assertThat(created.url()).isEqualTo(base + "/group/subgroup/repo/-/work_items/7");
+        assertThat(created.number()).isEqualTo(7);
+        assertThat(token.get()).isEqualTo("Bearer selected-token");
+        assertThat(MAPPER.readTree(body.get())).isEqualTo(MAPPER.createObjectNode().put("title", "Fix selection").put("description", "### Steps\n1. Read it"));
+
+        replies.put("POST /gitlab/api/v4/projects/42/issues", new Reply(403, "{}", false));
+        assertThatThrownBy(() -> client.create(target(), "Fix selection", "Steps"))
+                .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(HostingFailure.Kind.FORBIDDEN));
+    }
+
+    @Test
     void commandOnlyCommentSucceedsWithoutInventingANoteIdentity()
     {
         replies.put("POST /gitlab/api/v4/projects/42/issues/7/notes", new Reply(202,

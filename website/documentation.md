@@ -1054,6 +1054,15 @@ title, ready, draft, or comment, or says review and names each reviewer, it
 acts at once; otherwise a card such as **Rename task PR** shows the change and
 asks first. Only a comment can go on a PR someone else opened.
 
+Ask it to create a GitHub or GitLab issue, such as “Create an issue for this
+bug” or “Post the drafted bug report to owner/project”. It can use this
+workspace's repository or another one on the same server; give another
+repository's full path. “Publish this work item” turns a **Local** item into an
+issue here and keeps its history. One request creates one issue. For a second
+issue, or when your message is unclear, long, or quotes someone, a **Create
+issue** card shows the full text and asks for **Allow once**. To keep work private, ask for a local
+work item instead; that needs no approval. Agents don't create Jira tickets.
+
 Every step after Auto-Commit writes to GitHub or GitLab, and repairs use your
 model allowance. The stop square above the composer halts automation and keeps
 your draft. CI watching runs while Shifting is open and resumes after a
@@ -1225,7 +1234,8 @@ Open **Work items**. **Local** items stay on your Mac; **GitHub issues** and
    prepared composer first.
 3. Open the item to follow its tasks and PRs. By default it is done when its PR
    merges, or choose **Mark finished**.
-4. **Push to remote…** publishes it as a GitHub issue or Jira ticket.
+4. **Push to remote…** publishes it as a GitHub or GitLab issue, or a Jira
+   ticket.
 
 **Link work item** in a Local item’s **Context** references other work.
 

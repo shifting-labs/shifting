@@ -165,8 +165,11 @@ New work created by Shifting starts as a private local work item, including agen
 follow-ups, Epic subtasks, and confirmed specification findings. GitHub issues and
 Jira tickets share its workspace view and agent reading tools. Starting development
 keeps the description, source, accepted criteria, and attempts connected. Publishing
-a local item to GitHub or Jira is a separate explicit action and preserves its local
-identity; delivering a pull request does not require publishing the item.
+a local item to GitHub, GitLab or Jira is a separate explicit action and preserves
+its local identity; delivering a pull request does not require publishing the item.
+A user can also ask a task to publish a local item as an issue, or to create an issue
+in its workspace's repository or another one on the same server. Without that
+request, the complete issue waits for their approval.
 
 Epics are Shifting's local planning groups. A user or agent can mark a local work
 item as an Epic and assign related work to it. A GitHub issue or Jira ticket can

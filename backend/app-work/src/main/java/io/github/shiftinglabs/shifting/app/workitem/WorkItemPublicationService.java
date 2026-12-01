@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.workitem;
 
+import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceIssueService;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
@@ -29,16 +30,20 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Clock;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static io.github.shiftinglabs.shifting.app.workspace.WorkspaceException.requireWorkspace;
 import static java.util.Objects.requireNonNull;
 
-/** Only the desktop HTTP action calls this publisher; agent capabilities have no reference to it. */
+/** Publishes a local work item as an issue or a Jira ticket, on the user's click or, as an issue, on a task's authorized create_issue. */
 @Service
 public class WorkItemPublicationService
 {
+    // GitHub answers 410 when the repository has issues turned off.
+    private static final Set<Integer> REFUSED = ImmutableSet.of(400, 401, 403, 404, 410, 422, 429);
+
     private final WorkItemService work;
     private final WorkspaceStore workspaces;
     private final WorkspaceIssueService issues;
@@ -57,11 +62,7 @@ public class WorkItemPublicationService
     public WorkItemView publish(String workspaceId, String id, Publication request)
     {
         Workspace workspace = requireWorkspace(workspaces, workspaceId);
-        WorkItem item = work.requireItem(workspaceId, id);
-        checkArgument(request.source() == UnifiedWorkItem.Source.ISSUE || request.source() == UnifiedWorkItem.Source.JIRA, "Choose an issue or a Jira ticket");
-        checkArgument(item.links().stream().noneMatch(link -> request.source() == UnifiedWorkItem.Source.ISSUE ? link.issueSource().isPresent()
-                : link.jiraSource().isPresent()), "This work already has a source on that provider");
-        checkArgument(item.title().length() <= (request.source() == UnifiedWorkItem.Source.ISSUE ? 256 : 255), "Shorten the title before publishing");
+        WorkItem item = requirePublishable(workspaceId, id, request.source());
         if (request.source() == UnifiedWorkItem.Source.JIRA) {
             checkArgument(jira.publicationTypes(request.connectionId().orElseThrow(), request.cloudId().orElseThrow(), request.project().orElseThrow()).stream()
                     .anyMatch(type -> type.id().equals(request.issueTypeId().orElseThrow())), "Choose an available Jira work type");
@@ -77,20 +78,33 @@ public class WorkItemPublicationService
                     : GoalReferenceReader.jiraLink(jira.publishWorkItem(request.connectionId().orElseThrow(), request.cloudId().orElseThrow(), request.project().orElseThrow(),
                             request.issueTypeId().orElseThrow(), item.title(), item.acceptanceCriteria()), clock.instant());
         }
-        catch (HostingFailure failure) {
-            if (failure.kind() != HostingFailure.Kind.UNAVAILABLE && failure.kind() != HostingFailure.Kind.INVALID_RESPONSE) {
-                work.publicationRejected(workspaceId, id, operation);
-            }
-            throw failure;
-        }
-        catch (ResponseStatusException failure) {
-            int status = failure.getStatusCode().value();
-            if (status == 400 || status == 401 || status == 403 || status == 404 || status == 422 || status == 429) {
+        catch (RuntimeException failure) {
+            if (refused(failure)) {
                 work.publicationRejected(workspaceId, id, operation);
             }
             throw failure;
         }
         return work.published(workspaceId, id, source, operation);
+    }
+
+    /** The local item, when its title fits the destination and it has no source there yet. */
+    public WorkItem requirePublishable(String workspaceId, String id, UnifiedWorkItem.Source source)
+    {
+        WorkItem item = work.requireItem(workspaceId, id);
+        checkArgument(source == UnifiedWorkItem.Source.ISSUE || source == UnifiedWorkItem.Source.JIRA, "Choose an issue or a Jira ticket");
+        checkArgument(item.links().stream().noneMatch(link -> source == UnifiedWorkItem.Source.ISSUE ? link.issueSource().isPresent()
+                : link.jiraSource().isPresent()), "This work already has a source on that provider");
+        checkArgument(item.title().length() <= (source == UnifiedWorkItem.Source.ISSUE ? 256 : 255), "Shorten the title before publishing");
+        return item;
+    }
+
+    /** Whether the provider refused a create, so it made nothing; after any other failure it may have made one whose answer was lost. */
+    public static boolean refused(RuntimeException failure)
+    {
+        if (failure instanceof HostingFailure hosting) {
+            return hosting.kind() != HostingFailure.Kind.UNAVAILABLE && hosting.kind() != HostingFailure.Kind.INVALID_RESPONSE;
+        }
+        return failure instanceof ResponseStatusException response && REFUSED.contains(response.getStatusCode().value());
     }
 
     /** A user reconciles an uncertain outcome by naming the actual remote request. Never retries a remote create. */

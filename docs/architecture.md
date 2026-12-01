@@ -938,10 +938,12 @@ The Assistant reads this context through its context tool: areas, gains,
 growth, and the ledger's activity a page at a time.
 
 Agent work-item access is a task-scoped capability: reads stay within the task's
-workspace and creation always saves locally. The desktop publication action binds a
-previewed revision to an explicit provider destination before sending it. Its durable
-receipt links the remote identity to the existing item. An uncertain outcome blocks
-another create until the user reconciles the existing issue or ticket.
+workspace and creation always saves locally. Publication, from the desktop or
+through a task's issue tool, binds a previewed revision to an explicit provider
+destination before sending it. Its durable receipt links the remote identity to the
+existing item. A refusal, such as a repository with issues turned off, leaves the
+item local; an uncertain outcome blocks another create until the user reconciles
+the existing issue or ticket. Only the desktop publishes Jira tickets.
 
 The backend owns user-configured MCP servers, their connections, and tool discovery.
 SQLite stores each server's repository grants and encrypts its OAuth and bearer
@@ -1096,6 +1098,18 @@ Execution rechecks the linked request and account, and for a description the
 head and complete expected description, before writing through the existing
 request service, then verifies the stored result. Reviews and child agents
 receive no such write authority.
+
+The same turns create issues on the workspace's GitHub or GitLab server through
+its selected account: from text the agent wrote, in the workspace's repository or
+another one on that server, or from a saved local work item, published to the
+workspace's repository through its own receipt. Words authorize one issue a turn.
+They must ask for the issue itself, not as a question, in a short message without
+quoted text, since a pasted request is not the user's. The message must name
+another repository by its full path or link and no repository but the
+destination; anything else shows the complete issue for a one-shot approval.
+Execution rechecks the account, the repository and the item's revision. A refusal
+leaves the words in force. After an unknown outcome the agent is told to look for
+the issue, and another attempt in that turn always asks.
 
 A branch rename records a durable intent outside the checkout before changing Git.
 Recovery reconciles only the recorded old/new branch pair at the recorded commit, under

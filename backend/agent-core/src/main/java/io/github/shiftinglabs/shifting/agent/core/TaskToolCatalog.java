@@ -44,6 +44,7 @@ import io.github.shiftinglabs.shifting.agent.spi.RelatedWorkspaceBridge;
 import io.github.shiftinglabs.shifting.agent.spi.ReviewBridge;
 import io.github.shiftinglabs.shifting.agent.spi.ReviewThreadReply;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge;
+import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.IssueRequest;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.ThreadAnswer;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPullRequestEditBridge;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPullRequestReplacementBridge;
@@ -223,6 +224,16 @@ public final class TaskToolCatalog
             "words", WORDS)));
     private static final String THREADS_ARGUMENTS = "Supply nothing to list the open threads, or threads, each with a commentId and a reply body, resolve or both, "
             + "and optionally the user's words";
+    private static final String ISSUE_DESCRIPTION = "Create an issue on this workspace's GitHub or GitLab server from a title and body, in its own repository or "
+            + "another by full path, or publish a saved local work item as one by workItemId. "
+            + "Runs at once on the user's own words in this turn, else waits for an in-app Allow once / Deny approval; root agent only";
+    private static final String ISSUE_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "title", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", TaskPublicationBridge.MAXIMUM_ISSUE_TITLE_CHARACTERS),
+            "body", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", TaskPublicationBridge.MAXIMUM_ISSUE_BODY_CHARACTERS),
+            "repository", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 300),
+            "workItemId", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 200),
+            "words", WORDS)));
+    private static final String ISSUE_ARGUMENTS = "Give title and body, optionally with repository, or workItemId alone, and optionally the user's words";
     private static final String PULL_REQUEST_EDIT_DESCRIPTION = "Replace this task's existing PR description, checking expectedBody against the current full body. "
             + "Runs on the user's own words in this turn or after an in-app Allow once / Deny preview; root agent only";
     private static final String PULL_REQUEST_EDIT_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
@@ -459,7 +470,7 @@ public final class TaskToolCatalog
                 instructions.add(RelatedWorkspaceBridge.INSTRUCTION);
             });
         }
-        // Only the user's own attended task replaces, pushes or closes its pull request.
+        // Only the user's own attended task replaces, pushes or closes its pull request, or creates issues.
         if (!scope.review() && scope.policy() == AgentPermissionPolicy.AUTO) {
             pullRequestReplacements.resolve(taskId).ifPresent(bridge -> {
                 tools.add(replacementTool(bridge, approvals));
@@ -469,6 +480,7 @@ public final class TaskToolCatalog
                 tools.add(publicationTool(TaskPublicationBridge.PUSH_TOOL_NAME, PUSH_DESCRIPTION, true, bridge.push(), approvals));
                 tools.add(publicationTool(TaskPublicationBridge.CLOSE_TOOL_NAME, CLOSE_DESCRIPTION, false, bridge.close(), approvals));
                 tools.add(threadsTool(taskId, approvals));
+                tools.add(issueTool(taskId, approvals));
                 instructions.add(TaskPublicationBridge.INSTRUCTION);
             });
             pullRequestEdits.resolve(taskId).ifPresent(ignored -> {
@@ -874,6 +886,25 @@ public final class TaskToolCatalog
             }
             catch (RuntimeException failure) {
                 throw new IllegalStateException("Review threads stopped: " + message(failure), failure);
+            }
+        });
+    }
+
+    private Tool issueTool(String taskId, AgentApprovalHandler approvals)
+    {
+        return Tool.withSchema(TaskPublicationBridge.ISSUE_TOOL_NAME, ISSUE_DESCRIPTION, ISSUE_SCHEMA, arguments -> {
+            JsonNode input = input(arguments, ISSUE_ARGUMENTS);
+            Optional<String> words = input.has("workItemId") ? words(input, ISSUE_ARGUMENTS, "workItemId")
+                    : input.has("repository") ? words(input, ISSUE_ARGUMENTS, "title", "body", "repository")
+                    : words(input, ISSUE_ARGUMENTS, "title", "body");
+            IssueRequest request = new IssueRequest(lookupText(input, "workItemId"), lookupText(input, "repository"), lookupText(input, "title"), lookupText(input, "body"));
+            try {
+                TaskPublicationBridge bridge = taskPublications.resolve(taskId).orElseThrow(() -> new IllegalStateException("Creating issues is no longer available"));
+                return authorized(bridge.issue().apply(request, words), approvals, "Create issue", TaskPublicationBridge.ISSUE_TOOL_NAME,
+                        "The issue preview is too long to approve", 64 * 1024, "Approval expired. No issue was created.", "Not approved. No issue was created.");
+            }
+            catch (RuntimeException failure) {
+                throw new IllegalStateException("Creating the issue stopped: " + message(failure), failure);
             }
         });
     }

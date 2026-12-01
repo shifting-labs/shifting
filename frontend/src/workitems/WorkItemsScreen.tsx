@@ -364,7 +364,7 @@ function WorkItemForm({ workspaceId, item, epics = [], onClose, onSaved, headerA
       <form className="pr-overview work-items__form" onSubmit={event => { event.preventDefault(); void save(); }}>
         <div>
           <h1>{item ? 'Edit local work' : 'New local work item'}</h1>
-          <p className="work-items__note"><LockKeyhole size={13} aria-hidden="true" />{item ? 'Changes to this context are saved locally only.' : 'Stays local until you choose Push to remote.'}</p>
+          <p className="work-items__note"><LockKeyhole size={13} aria-hidden="true" />{item ? 'Changes to this context are saved locally only.' : 'Stays local until you publish it.'}</p>
         </div>
         <div className="pr-overview__rule" />
         <label>Title<input autoFocus required maxLength={500} placeholder="What should change?" value={title} onChange={event => setTitle(event.target.value)} /></label>

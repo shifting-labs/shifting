@@ -23,8 +23,10 @@ import io.github.shiftinglabs.shifting.core.hosting.IssueActivity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
@@ -35,7 +37,9 @@ import java.util.stream.IntStream;
 import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -72,6 +76,30 @@ class TestGitHubRepoClient
             assertThat(source.body()).isEqualTo("Description");
             assertThat(source.url()).isEqualTo("https://github.com/owner/repo/issues/7");
         });
+    }
+
+    @Test
+    void createsAnIssueAndKeepsGitHubsReasonWhenIssuesAreTurnedOff()
+    {
+        server.expect(requestTo("https://api.github.test/repos/owner/repo/issues"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("Authorization", "Bearer pat"))
+                .andExpect(content().json("{\"title\":\"Lost null\",\"body\":\"### Steps\\n1. Read it\"}", JsonCompareMode.STRICT))
+                .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body("""
+                        {"id":90,"number":9,"state":"open","title":"Lost null","body":"### Steps\\n1. Read it","updated_at":"2026-09-16T00:00:00Z"}
+                        """));
+        server.expect(requestTo("https://api.github.test/repos/owner/repo/issues"))
+                .andRespond(withStatus(HttpStatus.GONE).contentType(MediaType.APPLICATION_JSON).body("{\"message\":\"Issues has been disabled in this repository.\"}"));
+
+        assertThat(client.publishWorkItem("pat", REPOSITORY, "Lost null", "### Steps\n1. Read it")).satisfies(source -> {
+            assertThat(source.issueId()).isEqualTo(90);
+            assertThat(source.url()).isEqualTo("https://github.com/owner/repo/issues/9");
+        });
+        assertThatThrownBy(() -> client.publishWorkItem("pat", REPOSITORY, "Lost null", "Steps"))
+                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
+                    assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.GONE);
+                    assertThat(failure.getReason()).isEqualTo("Issues has been disabled in this repository.");
+                });
     }
 
     @ParameterizedTest
