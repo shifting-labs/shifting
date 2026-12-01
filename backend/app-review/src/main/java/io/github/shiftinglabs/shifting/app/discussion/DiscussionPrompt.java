@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.discussion;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.github.shiftinglabs.shifting.app.review.CommentWordsService;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionMessage;
 
 /** Only the question and its immediate subject travel in the prompt; saved context is read through the session's tool. */
@@ -79,7 +80,7 @@ final class DiscussionPrompt
                     """;
         }
         else {
-            prompt += "Answer in plain words, normally under 100 words. Give more detail when asked.\n";
+            prompt += "Answer in plain words, normally under 100 words. Give more detail when asked.\n" + CommentWordsService.SUGGEST + "\n";
         }
         return prompt + "\n--- question ---\n\n" + question.strip();
     }

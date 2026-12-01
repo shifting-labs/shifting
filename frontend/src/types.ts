@@ -2170,6 +2170,9 @@ export type RecentDraftRequest = {
   body: string;
 };
 
+/** New words for a comment, by how they say it. `LIKE_YOU` is as the user writes on that repository. */
+export type CommentWordChoice = { style: 'LIKE_YOU' | 'SHORTER' | 'CLEARER'; text: string };
+
 export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge & VoiceBridge & CompanionBridge & {
   readAppUpdate: () => Promise<import('./updates/contracts').AppUpdateState>;
   installAppUpdate: () => Promise<void>;
@@ -2297,6 +2300,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge
   getPrCheckLog: (repo: string, number: number, jobId: number, route?: PullRequestRoute) => Promise<{ text: string; unavailableReason: string | null }>;
   rerunFailedPrChecks: (repo: string, number: number, route?: PullRequestRoute) => Promise<void>;
   betterWords: (text: string, repository?: string, workspaceId?: string) => Promise<string>;
+  /** Other words for a comment on a pull request. They are only returned: nothing is saved or posted. */
+  commentWords: (text: string, repository: string, number: number, workspaceId?: string) => Promise<CommentWordChoice[]>;
   mergePr: (prId: number, repo: string, number: number, strategy: string, headSha: string, route?: PullRequestRoute) => Promise<void>;
   removePrFromMergeQueue: (repo: string, number: number, autoMerge: boolean, route?: PullRequestRoute) => Promise<void>;
 

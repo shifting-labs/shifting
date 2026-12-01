@@ -33,7 +33,7 @@ import type { AgentEventEnvelope } from '../../agents/events';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AppNotice } from '../../notices/contracts';
 import type {
-  AgendaDto, AgendaTargetDto, AgentHistoryPageDto, EventReadDto, AgentPendingApprovalDto, AssistantFinishedDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto,
+  AgendaDto, AgendaTargetDto, AgentHistoryPageDto, CommentWordChoice, EventReadDto, AgentPendingApprovalDto, AssistantFinishedDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto,
   AssistantSummaryDto, AssistantViewDto, Bridge, GrowthDto, LatelyDto, PullRequestDto, RecapDayDto, RecapDto, RecapWeekDto, WaitingDto, PullTimelinePayloadDto,
 } from '../../types';
 import { HomeGrowth, useMedalMoment } from '../Growth';
@@ -956,7 +956,7 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
     open();
     await until(() => home.host.querySelector('.comment-desk') !== null, 'A comment opens from its row');
     assert(askAbout(home.host) === null && askPeople(home.host).length === 1 && askWho(home.host) === 'Reviewer'
-      && askInput(home.host).placeholder === 'Ask the reviewer about this comment' && document.activeElement === askInput(home.host),
+      && askInput(home.host).placeholder === 'Ask the reviewer, or say how to change the words' && document.activeElement === askInput(home.host),
       `Home's composer asks its reviewer about it: ${home.host.querySelector('.assistant-home')?.textContent} "${askInput(home.host).placeholder}"`);
     changeInput(askInput(home.host), 'Are you sure about this one?');
     enter(askInput(home.host));
@@ -2858,8 +2858,13 @@ function reviewComments(name: string) {
       : finding.id === 'f2' ? { ...finding, startLine: 88, endLine: 101, range: 'R88–R101', rows: range } : finding) };
   let draft = reviewDraftFixture({ repo: full.repo, number: full.number ?? 0, version: 1, items: [] });
   /** What each call was given, how a save waits, and why a post fails. */
-  const calls = { added: [] as string[], saved: [] as string[], posted: [] as string[], asked: [] as string[] };
-  const control: { saving: Promise<void> | null; failPost: string | null; reworded: string | null } = { saving: null, failPost: null, reworded: null };
+  const calls = { added: [] as string[], saved: [] as string[], posted: [] as string[], asked: [] as string[], worded: [] as unknown[][] };
+  const control: { saving: Promise<void> | null; failPost: string | null; reworded: string | null; answer: string; words: () => Promise<CommentWordChoice[]> } = {
+    saving: null, failPost: null, reworded: null, answer: 'Yes. I ran both writes at once, and the second left the first one’s **row counts** in the cache.',
+    words: async () => [{ style: 'LIKE_YOU', text: 'can we drop the entry after `commit()`? a reader in between puts the old counts back, and they stay until `iceberg.statistics-refresh-interval`' },
+      { style: 'SHORTER', text: 'drop the entry after `commit()`, not before? (`iceberg.statistics-refresh-interval`)' },
+      { style: 'CLEARER', text: 'Two writes at once can leave old row counts in the cache until `iceberg.statistics-refresh-interval` passes. Could we drop the entry after `commit()` returns?' }],
+  };
   const change = (version: number, items: ReviewDraftDto['items']) => {
     if (version !== draft.version) throw new Error('The review draft changed');
     return (draft = { ...draft, version: draft.version + 1, items });
@@ -2890,17 +2895,25 @@ function reviewComments(name: string) {
       const item = draft.items.find(each => each.id === itemId);
       if (item === undefined || item.published) throw new Error('This comment cannot be posted');
       if (control.failPost !== null && item.findingId === 'f2') throw new Error(control.failPost);
+      const next = change(version, draft.items.map(each => each.id === itemId ? { ...each, published: true } : each));
       calls.posted.push(item.body);
-      return change(version, draft.items.map(each => each.id === itemId ? { ...each, published: true } : each));
+      // A posted comment is resolved, so it leaves the list.
+      full = { ...full, findings: full.findings.map(finding => finding.id === item.findingId
+        ? { ...finding, state: 'RESOLVED', stateReason: 'POSTED', version: finding.version + 1 } : finding) };
+      return next;
     },
     askAgentReview: async (_review: string, findingId: string, _revision: number, message: string) => {
       calls.asked.push(message);
       const said = (author: 'USER' | 'AGENT', body: string) => ({ id: `message-${full.messages.length}-${author}`, findingId, author, body, targetRevision: 1, turnId: 'turn-ask',
         queuedInputId: null, createdAt: new Date().toISOString() });
-      full = { ...full, messages: [...full.messages, said('USER', message), said('AGENT', 'Yes. I ran both writes at once, and the second left the first one’s **row counts** in the cache.')],
+      full = { ...full, messages: [...full.messages, said('USER', message), said('AGENT', control.answer)],
         findings: full.findings.map(finding => finding.id === findingId && control.reworded !== null
           ? { ...finding, body: control.reworded, revision: finding.revision + 1, version: finding.version + 1 } : finding) };
       return { ...full, draft };
+    },
+    commentWords: async (...args: unknown[]) => {
+      calls.worded.push(args);
+      return control.words();
     },
     fetchPullRequestDetailByRef: async () => { throw new Error('A card never opens its pull request'); },
   } as unknown as Bridge;
@@ -2965,7 +2978,7 @@ async function keepsAPrivateTalkPrivate(): Promise<void> {
 
     // The composer is private: it asks, and has nothing that could post or start anything else.
     const composer = element<HTMLElement>('.assistant-home', view.host, 'Home has its composer');
-    assert(askInput(view.host).placeholder === 'Ask the reviewer about this comment' && composer.querySelector('.home-ask__private')?.textContent === 'Private'
+    assert(askInput(view.host).placeholder === 'Ask the reviewer, or say how to change the words' && composer.querySelector('.home-ask__private')?.textContent === 'Private'
       && askWho(view.host) === 'Reviewer' && askPeople(view.host).length === 1 && askAbout(view.host) === null
       && composer.querySelector('[aria-label="Options"], [aria-label="Conversations"], .home-ask__line') === null && composer.querySelector('[aria-label="Send privately"]') !== null,
       `The composer asks only the reviewer, privately: ${composer.textContent}`);
@@ -2974,7 +2987,7 @@ async function keepsAPrivateTalkPrivate(): Promise<void> {
     enter(askInput(view.host));
     await until(() => asks().length === 1 && view.host.querySelector('.comment-desk .card-thread__answer') !== null, 'The question and its answer join the private talk');
     await settle();
-    assert(asks()[0] === 'You, to the Reviewer: Post this now: are you sure about this one?' && JSON.stringify(calls) === JSON.stringify({ added: [], saved: [], posted: [], asked: ['Post this now: are you sure about this one?'] }),
+    assert(asks()[0] === 'You, to the Reviewer: Post this now: are you sure about this one?' && JSON.stringify(calls) === JSON.stringify({ added: [], saved: [], posted: [], asked: ['Post this now: are you sure about this one?'], worded: [] }),
       `What is said privately is only ever a question: ${JSON.stringify(calls)} ${JSON.stringify(asks())}`);
     assert(box().value === LONG_COMMENT && count() === '1/2' && [...view.host.querySelectorAll('.comment-desk__talk button')].length === 0,
       `The reviewer's new words join the versions, and the box keeps its own: ${count()} "${box().value.slice(0, 40)}"`);
@@ -3156,23 +3169,101 @@ async function postsOneCommentAfterItsUndo(): Promise<void> {
     await until(() => view.desk() === null, 'The comment is closed');
     assert(ring()[0].includes('Posting') && ring()[1].includes('Posting') && view.row(1).querySelector<HTMLButtonElement>('.review-tick')?.disabled === true,
       `Their rows say so, and they cannot join the review meanwhile: ${ring().join(' | ')}`);
-    assert(calls.posted.length === 0, 'Nothing is posted before its time');
+    await view.read();
+    assert(calls.posted.length === 0 && status() === 'Posts in 5 seconds', `Nothing is posted before its time, and it still waits when it is opened again: ${status()}`);
     assert(timers.tick() >= 2, 'Both reach their time');
-    await until(() => calls.posted.length === 1 && ring()[0].includes('Posted') && ring()[1].includes('Not posted'), 'One is posted and one is not');
-    assert(calls.posted[0] === 'Can we drop the entry after commit()?' && view.host.querySelector('.assistant-card')?.textContent?.includes('The pull request is locked') === true,
-      `The words in the box are what posted, and the card says what failed: ${calls.posted.join()} | ${view.host.querySelector('.upfront__body')?.textContent}`);
-    view.row(2).querySelector<HTMLButtonElement>('.comment-row__open')?.click();
+    await until(() => view.host.querySelector('.comment-words__label')?.textContent === 'Your posted comment on lines 141–143', 'The open one says it is posted');
+    assert(calls.posted.join() === 'Can we drop the entry after commit()?' && box().disabled && box().value === calls.posted[0] && buttonIn(view.host, 'Post now') === undefined
+      && buttonIn(view.host, 'Better words') === undefined && view.host.querySelector('.comment-desk .review-tick') === null,
+      `The words in the box are what posted, and they cannot be changed, posted again or left out: ${calls.posted.join()} "${box().value}"`);
+    buttonIn(view.host, 'All comments')?.click();
+    await until(() => view.desk() === null && view.host.querySelectorAll('.comment-row').length === 4 && ring()[0].includes('Not posted'),
+      'The posted one leaves the list, and the other one’s row says it is not posted');
+    assert(view.host.querySelector('.assistant-card')?.textContent?.includes('The pull request is locked') === true,
+      `The card says what failed: ${view.host.querySelector('.upfront__body')?.textContent}`);
+    view.row(1).querySelector<HTMLButtonElement>('.comment-row__open')?.click();
     await until(() => view.host.querySelector('.comment-desk__error')?.textContent?.includes('The pull request is locked') === true, 'So does the comment');
-    element<HTMLButtonElement>('[aria-label="Previous comment"]', view.host, 'The posted one is before it').click();
-    await until(() => view.host.querySelector('.comment-words__label')?.textContent === 'Your posted comment on lines 141–143', 'The posted one says so');
-    assert(box().disabled && buttonIn(view.host, 'Post now') === undefined && view.host.querySelector('.comment-desk .review-tick') === null,
-      'It cannot be changed, posted again or left out');
   }
   finally {
     view.dispose();
     timers.restore();
     Date.now = clock;
   }
+}
+
+/**
+ * Better words, and the words the reviewer suggests in the private talk, are only offered: a click puts them in the box and posts nothing.
+ * What arrives after the user typed on is left out, and every version stays.
+ */
+async function offersWordsWithoutChangingTheBox(): Promise<void> {
+  const view = reviewComments('better-words');
+  const { calls, control, box, count } = view;
+  const choices = () => [...view.host.querySelectorAll<HTMLButtonElement>('.comment-choices > button')];
+  const whose = () => view.host.querySelector('.comment-words > label')?.lastElementChild?.textContent;
+  const sent = () => calls.added.length + calls.saved.length + calls.posted.length;
+  try {
+    await until(() => buttonIn(view.host, 'Read one by one') !== undefined, 'The comments show');
+    await view.read();
+    let arrive = () => {};
+    const ready = control.words;
+    control.words = async () => { await new Promise<void>(resolve => { arrive = resolve; }); return ready(); };
+    buttonIn(view.host, 'Better words')?.click();
+    await until(() => buttonIn(view.host, 'Finding words') !== undefined, 'It says that it is at work');
+    assert(box().value === LONG_COMMENT && !box().disabled && JSON.stringify(calls.worded) === JSON.stringify([[LONG_COMMENT, 'acme/warehouse', 42, 'ws1']]),
+      `It sends the words in the box, for their own pull request: ${JSON.stringify(calls.worded)}`);
+    changeInput(box(), 'Can we drop it after commit()?');
+    await settle();
+    arrive();
+    await settle();
+    assert(choices().length === 0 && box().value === 'Can we drop it after commit()?' && buttonIn(view.host, 'Better words')?.disabled === false,
+      `Words for a comment that changed since never show: ${choices().length} "${box().value}"`);
+
+    control.words = async () => { throw new Error('The selected model could not write the comment'); };
+    buttonIn(view.host, 'Better words')?.click();
+    await until(() => view.host.querySelector('.comment-desk__words [role="alert"]')?.textContent === 'The selected model could not write the comment', 'It says why there are none');
+    assert(box().value === 'Can we drop it after commit()?', 'The words stay');
+
+    control.words = ready;
+    buttonIn(view.host, 'Better words')?.click();
+    await until(() => choices().length === 3, 'It offers three');
+    assert(choices().map(each => each.querySelector('.comment-choices__tag')?.textContent).join() === 'Like you,Shorter,Clearer' && box().value === 'Can we drop it after commit()?'
+      && view.host.querySelector('.comment-desk .comment-excerpt') === null && count() === '2/2', `They stand beside the comment, which stays as it is: ${count()} "${box().value}"`);
+    const last = choices()[2].getBoundingClientRect();
+    const foot = element<HTMLElement>('.comment-desk__foot', view.host, 'The comment has its actions').getBoundingClientRect();
+    const words = element<HTMLElement>('.comment-words', view.host, 'The words have their box').getBoundingClientRect();
+    assert(words.bottom <= choices()[0].getBoundingClientRect().top && choices()[0].getBoundingClientRect().bottom <= foot.top && last.right <= words.right + 4,
+      `They are in view under it: ${[words.bottom, choices()[0].getBoundingClientRect().top, foot.top, last.right, words.right].map(Math.round).join()}`);
+    buttonIn(view.host, 'Keep mine')?.click();
+    await until(() => choices().length === 0, 'They can be left');
+    assert(view.host.querySelector('.comment-desk .comment-excerpt') !== null && box().value === 'Can we drop it after commit()?', 'The code comes back and the words stay');
+    buttonIn(view.host, 'Better words')?.click();
+    await until(() => choices().length === 3, 'They can be asked for again');
+    choices()[1].click();
+    await until(() => box().value.startsWith('drop the entry after'), 'A click puts them in the box');
+    await settle();
+    assert(whose() === 'AI draft' && count() === '3/3' && choices().length === 0 && document.activeElement === box(), `As one more version, to edit at once: ${whose()} ${count()}`);
+
+    // The reviewer's own suggestion, in the talk.
+    control.answer = 'How about this?\n\n```comment\ncan we drop it once `commit()` returns?\n```';
+    changeInput(askInput(view.host), 'ok, make it a short question, like I would write it');
+    enter(askInput(view.host));
+    await until(() => view.host.querySelector('.card-thread__words') !== null, 'The answer offers its words');
+    const offer = element<HTMLElement>('.card-thread__words', view.host, 'The words have their place');
+    assert(offer.querySelector('p')?.textContent === 'can we drop it once `commit()` returns?' && view.host.querySelector('.card-thread__text')?.textContent?.trim() === 'How about this?'
+      && box().value.startsWith('drop the entry after'), `They stand apart from what it said, and the box stays: ${offer.textContent} "${box().value}"`);
+    buttonIn(offer, 'Use')?.click();
+    await until(() => box().value === 'can we drop it once `commit()` returns?', 'Use puts them in the box');
+    await settle();
+    assert(whose() === 'Reviewer’s words' && count() === '4/4' && buttonIn(offer, 'Used')?.disabled === true, `It says whose they are, once: ${whose()} ${count()}`);
+    element<HTMLButtonElement>('[aria-label="Earlier words"]', view.host, 'The earlier words are there').click();
+    await settle();
+    buttonIn(offer, 'Use')?.click();
+    await settle();
+    assert(count() === '4/4' && box().value === 'can we drop it once `commit()` returns?', `Used again, they are the same version: ${count()}`);
+    await new Promise(resolve => setTimeout(resolve, 700));
+    assert(sent() === 0, `None of it was saved to the review or posted: ${JSON.stringify(calls)}`);
+  }
+  finally { view.dispose(); }
 }
 
 /** Words being spoken stay with their card: it keeps its place until they arrive, and moving on drops them instead of passing them on. */
@@ -4289,7 +4380,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['asks about one line', asksAboutOneLine], ['keeps what the buttons send in view', keepsWhatTheButtonsSendInView],
     ['keeps dictation with its card', keepsDictationWithItsCard], ['shows a comment’s code', showsACommentsCode],
     ['keeps a private talk private', keepsAPrivateTalkPrivate], ['saves edits without replacing others', savesEditsWithoutReplacingOthers],
-    ['posts one comment after its Undo', postsOneCommentAfterItsUndo], ['shows a conversation in place of the cards', showsAConversationInPlaceOfTheCards],
+    ['posts one comment after its Undo', postsOneCommentAfterItsUndo], ['offers words without changing the box', offersWordsWithoutChangingTheBox], ['shows a conversation in place of the cards', showsAConversationInPlaceOfTheCards],
     ['takes actions back newest first', takesActionsBackNewestFirst], ['fills its cards from stored facts', fillsItsCardsFromStoredFacts], ['puts people first in Decide', putsPeopleFirstInDecide], ['opens Decide at an alert’s card', opensDecideAtAnAlertsCard], ['holds agent cards in Decide', holdsAgentCardsInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
     ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished]]);
@@ -4404,8 +4495,8 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request'
   | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'upfront-review'
   | 'ask-approval' | 'ask-reply' | 'ask-line' | 'ask-options' | 'ask-chat' | 'code-reply' | 'code-changes'
-  | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow'): Promise<void> {
-  if (name === 'comment-list' || name === 'comment-open' || name === 'comment-talk' || name === 'comment-evidence' || name === 'comment-narrow') {
+  | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'comment-words'): Promise<void> {
+  if (name === 'comment-list' || name === 'comment-open' || name === 'comment-talk' || name === 'comment-evidence' || name === 'comment-narrow' || name === 'comment-words') {
     // A review's comments: the list, and one open with its code, its evidence, an edit and a long private talk, or beside the open panel.
     preview?.dispose();
     document.body.style.margin = '0';
@@ -4416,6 +4507,13 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     await until(() => buttonIn(comments.host, 'Read one by one') !== undefined, 'The comments show');
     if (name !== 'comment-list') await comments.read();
     if (name === 'comment-evidence') buttonIn(comments.host, 'Evidence')?.click();
+    if (name === 'comment-words') {
+      comments.control.answer = 'How about this?\n\n```comment\ncan we drop it once `commit()` returns? a reader in between puts the old counts back\n```';
+      changeInput(askInput(comments.host), 'ok, make it a short question, like I would write it');
+      enter(askInput(comments.host));
+      await new Promise(resolve => setTimeout(resolve, 200));
+      buttonIn(comments.host, 'Better words')?.click();
+    }
     if (name === 'comment-talk' || name === 'comment-narrow') {
       comments.control.reworded = 'Two writes at once can leave old row counts in the cache. Could we drop the entry after `commit()`?';
       for (const question of ['Are you sure this can happen when both writes go through the same coordinator?', 'ok, and what would you do about it?']) {

@@ -169,7 +169,7 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
   const settings = (section: 'rules' | 'features') => { window.location.hash = settingsRoute(section); };
   const placeholder = target === null ? background ? 'Describe work to run in the background…' : SUGGESTION
     : about === null ? 'Continue this conversation'
-      : `Ask the ${who === ASSISTANT ? who.name : who.name.toLowerCase()} about ${target.comment === undefined ? about.label : 'this comment'}`;
+      : `Ask the ${who === ASSISTANT ? who.name : who.name.toLowerCase()}${target.comment === undefined ? ` about ${about.label}` : ', or say how to change the words'}`;
   const today = localDay(Date.now());
   const groups = [
     { label: 'Today', items: conversations.filter(each => localDay(each.updatedAt) === today) },

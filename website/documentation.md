@@ -405,6 +405,13 @@ card's place. **All comments** or **Esc** goes back.
   the words on the left. If the reviewer rewords the comment, that becomes one
   more version.
 
+**Better words** offers other ways to say it: **Like you**, based on review
+comments you typed in this repository, **Shorter**, and **Clearer**. Click one
+to put it in the box, or **Keep mine**. **Like you** needs comments you typed,
+and a version that changes a code name, link, mention, or code block isn't
+offered. You can also ask the reviewer for other words, then click **Use**
+beside its suggestion. None of this posts anything.
+
 **Add to my review** sends the comment with the rest of your review. Edits you
 make after that save by themselves. If those words were changed somewhere else
 first, Shifting shows you the other ones and you choose which to keep.

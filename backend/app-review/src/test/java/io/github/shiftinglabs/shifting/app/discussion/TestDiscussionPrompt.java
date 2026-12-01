@@ -57,10 +57,11 @@ class TestDiscussionPrompt
         String summary = DiscussionPrompt.renderComments(false, 3, false, DiscussionPrompt.summaryRequest(3));
         assertThat(summary).startsWith(DiscussionPrompt.COMMENT_PREAMBLE)
                 .contains("Read the source section", "Comment references: c1 through c3.", CommentSummary.SHAPE)
-                .endsWith("Summarize these 3 review comments.");
+                .doesNotContain("```comment").endsWith("Summarize these 3 review comments.");
         String question = DiscussionPrompt.renderComments(true, 1, true, "why rename it?");
         assertThat(question).startsWith(DiscussionPrompt.REVIEW_COMMENT_PREAMBLE)
-                .contains("A full review may not have run", "Read the source section", "Read the discussion section", "Comment references: c1.")
+                .contains("A full review may not have run", "Read the source section", "Read the discussion section", "Comment references: c1.",
+                        "fenced block marked comment (```comment)")
                 .doesNotContain(CommentSummary.SHAPE).endsWith("why rename it?");
     }
 

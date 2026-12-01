@@ -23,13 +23,13 @@ import { draftItemFor, findingPublication, findingReviewText, messagesFor, queue
 import { severityOf } from '../pulls/agent-review/parts';
 import type { FindingActions } from '../pulls/agent-review/ReviewFindingCard';
 import { DEV, REVIEWER, type ThreadMessage } from './askInCard';
-import { CommentDesk, CommentPlace, PrivateTalk, ReviewTick, WordsBox, type CommentDetail } from './CommentDesk';
-import { keepWords, keptWords, useCommentWords, useWordsRevision, withWording, YOU } from './commentWords';
+import { CommentDesk, CommentPlace, PrivateTalk, ReviewTick, WordsBox, focusWords, useBetterWords, type CommentDetail } from './CommentDesk';
+import { AI_DRAFT, keepWords, keptWords, pickedWording, useCommentWords, useWordsRevision, withWording, YOU } from './commentWords';
 import type { CardKind } from './HomeCard';
 import { useHoldScope } from './hold';
 
 const COMMENT: CardKind = { label: 'Review comment', icon: MessageSquareText };
-const STARTERS = ['Are you sure?', 'Show me an example', 'How would you fix it?'];
+const STARTERS = ['Are you sure?', 'Show me an example', 'How would you fix it?', 'Make it sound like me'];
 /** How long typing rests before an edit goes to the user's review. */
 const SAVE_MS = 600;
 
@@ -176,6 +176,13 @@ export function FindingDesk({ review, finding, position, count, problem, retry, 
   const keep = (next: typeof edited) => keepWords(key, next);
   // An edit of a comment in the review begins from the wording the review has.
   const baseFor = (next: string) => item === null || !included || next.trim() === item.body ? null : edited.base ?? item.body;
+  // Only a click puts an agent's words in the box, and nothing is posted.
+  const pick = (next: string, by: string) => {
+    keep(pickedWording(edited, { by, text: next }, baseFor(next)));
+    focusWords();
+  };
+  const better = useBetterWords({ text, locked: why !== undefined, onPick: next => pick(next, AI_DRAFT),
+    load: current => review.number === null ? Promise.resolve([]) : window.bridge.commentWords(current, review.repo, review.number, review.workspaceId) });
   const add = () => attempt(() => actions.onAddToReview(finding, lines === null ? undefined : text.trim()));
   const leaveOut = () => {
     // Out of the review, the words in the box stay as they are.
@@ -219,7 +226,8 @@ export function FindingDesk({ review, finding, position, count, problem, retry, 
         </ReviewTick>
       )}
       words={<>
-        <CommentPlace diff={diff} whole="Whole change" onOpen={lines === null ? undefined : () => actions.onNavigate?.(finding)} detail={detail} onDetail={setDetail}
+        <CommentPlace diff={diff} whole="Whole change" onOpen={lines === null ? undefined : () => actions.onNavigate?.(finding)} detail={better.choosing ? null : detail}
+          onDetail={next => { better.close(); setDetail(next); }}
           level={<>
             {severity !== null && <span className={`comment-desk__level is-${severity.toLowerCase()}`}>{severity}</span>}
             {finding.outdated && <span title="The code changed after this was found. This is the code it was found in.">Outdated</span>}
@@ -233,7 +241,10 @@ export function FindingDesk({ review, finding, position, count, problem, retry, 
           </> : undefined} />
         <WordsBox label={`${posted ? 'Your posted comment' : 'Your comment'} on ${range}`} words={words} locked={why !== undefined} why={why}
           onWrite={next => keep(withWording(edited, { by: YOU, text: next }, baseFor(next)))}
-          onTurn={at => keep({ ...edited, at, base: baseFor(edited.versions[at].text) })} />
+          onTurn={at => keep({ ...edited, at, base: baseFor(edited.versions[at].text) })}>
+          {review.number === null || why !== undefined ? undefined : better.button}
+        </WordsBox>
+        {better.choices}
         {problem?.theirs != null && (
           <div className="comment-desk__conflict" role="alert">
             <span>Your review now has other words for this comment: “{problem.theirs}”</span>
@@ -251,7 +262,7 @@ export function FindingDesk({ review, finding, position, count, problem, retry, 
         {uncertain && <p className="comment-desk__note" role="alert">Its delivery was not confirmed. Check the pull request, then confirm it in Submit review. It is not sent again by itself.</p>}
       </>}
       talk={<PrivateTalk with={REVIEWER} messages={talk} waiting={responding || waits && paused === undefined ? REVIEWER : null} starters={STARTERS}
-        disabled={waitingReason !== null || review.state === 'CLOSED'} note={paused} onAsk={onAsk}
+        disabled={waitingReason !== null || review.state === 'CLOSED'} note={paused} use={{ text, locked: why !== undefined, onUse: pick }} onAsk={onAsk}
         tip={review.sourceTaskId == null ? 'Only you and the reviewer see this. Nothing here is posted.'
           : 'You, the reviewer and the dev agent can all read this talk. Nothing here is posted.'} />}
       footer={form !== null ? (

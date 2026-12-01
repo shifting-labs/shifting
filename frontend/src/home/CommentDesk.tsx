@@ -11,15 +11,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useId, type ReactNode } from 'react';
-import { Check, ChevronLeft, ChevronRight, Lock, Sparkles } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { Check, ChevronLeft, ChevronRight, LoaderCircle, Lock, Sparkles } from 'lucide-react';
 import { Button } from '@shifting/ui/slate';
 import { IconButton } from '../cards/Card';
+import { errorMessage } from '../errorMessage';
 import { CommentExcerpt } from '../pulls/CodeExcerpt';
 import type { CommentDiff } from '../pulls/commentDiff';
+import type { CommentWordChoice } from '../types';
 import { CardThread, type Answerer, type ThreadMessage } from './askInCard';
 import { CardHead, type CardKind } from './HomeCard';
-import { YOU, type CommentWords } from './commentWords';
+import { YOU, whoseWords, type CommentWords } from './commentWords';
 
 /** What an open comment shows besides its words: one at a time, so its words always have room. */
 export type CommentDetail = 'code' | 'evidence' | null;
@@ -107,7 +109,7 @@ export function WordsBox({ label, words, locked, why, onWrite, onTurn, children 
     <div className="comment-words" title={why}>
       <label htmlFor={id}>
         <span className="comment-words__label">{label}</span>
-        <span className={by === YOU ? undefined : 'is-ai'}>{by !== YOU && <Sparkles size={14} aria-hidden="true" />}{by === YOU ? 'Your words' : `${by}’s words`}</span>
+        <span className={by === YOU ? undefined : 'is-ai'}>{by !== YOU && <Sparkles size={14} aria-hidden="true" />}{whoseWords(by)}</span>
       </label>
       <textarea id={id} value={text} rows={1} disabled={locked} onChange={event => onWrite(event.target.value)} />
       {(children !== undefined || versions.length > 1 && !locked) && (
@@ -125,8 +127,68 @@ export function WordsBox({ label, words, locked, why, onWrite, onTurn, children 
   );
 }
 
+const STYLES = {
+  LIKE_YOU: { tag: 'Like you', tip: 'Based on review comments you typed yourself in this repository' },
+  SHORTER: { tag: 'Shorter', tip: 'Puts these words in the box. Nothing is posted.' },
+  CLEARER: { tag: 'Clearer', tip: 'Puts these words in the box. Nothing is posted.' },
+} as const;
+
+/**
+ * Better words for what is in the box. They are offered beside it, and only picking one changes it. What arrives for words the user has
+ * changed since is left out.
+ */
+export function useBetterWords({ text, locked, load, onPick }: {
+  text: string;
+  locked: boolean;
+  load: (text: string) => Promise<CommentWordChoice[]>;
+  onPick: (words: string) => void;
+}): { button: ReactNode; choices: ReactNode; choosing: boolean; close: () => void } {
+  const [asked, setAsked] = useState<{ text: string; choices: CommentWordChoice[] | null; error: string | null } | null>(null);
+  const request = useRef(0);
+  const list = useRef<HTMLDivElement>(null);
+  const now = locked || asked?.text !== text ? null : asked;
+  const choosing = now !== null && now.choices !== null;
+  const working = now !== null && now.choices === null && now.error === null;
+  useEffect(() => { if (choosing) list.current?.scrollIntoView({ block: 'nearest' }); }, [choosing]);
+  const close = () => {
+    request.current += 1;
+    setAsked(null);
+  };
+  const ask = () => {
+    const mine = ++request.current;
+    const answer = (choices: CommentWordChoice[] | null, error: string | null) => { if (request.current === mine) setAsked({ text, choices, error }); };
+    answer(null, null);
+    void load(text).then(choices => answer(choices, null), (cause: unknown) => answer(null, errorMessage(cause)));
+  };
+  return {
+    choosing,
+    close,
+    button: (
+      <Button variant="ghost" size="sm" type="button" aria-expanded={choosing} disabled={locked || working || text.trim() === ''}
+        title="Other ways to say it, one of them the way you write here. Nothing is posted." onClick={choosing ? close : ask}>
+        {working ? <LoaderCircle size={14} className="card-thread__spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
+        {choosing ? 'Keep mine' : working ? 'Finding words' : 'Better words'}
+      </Button>
+    ),
+    choices: choosing ? (
+      <div ref={list} className="comment-choices" role="group" aria-label="Better words">
+        {now.choices?.map(({ style, text: words }) => (
+          <button key={style} type="button" title={STYLES[style].tip} onClick={() => { close(); onPick(words); }}>
+            <span className="comment-choices__text">{words}</span><span className="comment-choices__tag">{STYLES[style].tag}</span>
+          </button>
+        ))}
+      </div>
+    ) : now !== null && now.error !== null ? <p className="comment-desk__error" role="alert">{now.error}</p> : null,
+  };
+}
+
+/** Puts the caret in the words of the open comment. */
+export function focusWords(): void {
+  window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('.comment-desk .comment-words textarea')?.focus());
+}
+
 /** Private talk about the comment, or what to ask first. */
-export function PrivateTalk({ tip, with: agent, messages, waiting, starters, disabled, note, onAsk }: {
+export function PrivateTalk({ tip, with: agent, messages, waiting, starters, disabled, note, use, onAsk }: {
   tip: string;
   with: Answerer;
   messages: ThreadMessage[];
@@ -134,6 +196,7 @@ export function PrivateTalk({ tip, with: agent, messages, waiting, starters, dis
   starters: readonly string[];
   disabled: boolean;
   note?: string;
+  use: ComponentProps<typeof CardThread>['use'];
   onAsk: (question: string) => void;
 }) {
   return <>
@@ -142,7 +205,7 @@ export function PrivateTalk({ tip, with: agent, messages, waiting, starters, dis
       <div className="comment-desk__starters">
         {starters.map(question => <button key={question} type="button" disabled={disabled} onClick={() => onAsk(question)}>{question}</button>)}
       </div>
-    ) : <CardThread messages={messages} waiting={waiting} only={agent} label="Private talk" />}
+    ) : <CardThread messages={messages} waiting={waiting} only={agent} label="Private talk" use={use} />}
     {note !== undefined && <p className="comment-desk__note" role="status">{note}</p>}
   </>;
 }

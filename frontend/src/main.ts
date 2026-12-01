@@ -760,6 +760,9 @@ function registerIpc(): void {
     return response.text;
   });
 
+  ipcMain.handle('agent:comment-words', (_event, text: string, repository: string, number: number, workspaceId?: string) =>
+    backendJson(`${backendBase()}/agent/comment-words`, jsonInit('POST', { text, repository, number, workspaceId })));
+
   // Cherry-pick endpoints sit behind the desktop session filter, and the token
   // stays here: the renderer never sees it, so a page in the embedded GitHub
   // view cannot reach them.

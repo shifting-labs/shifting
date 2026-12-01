@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { YOU, alsoWorded, parseWords, withWording, type CommentWords } from './commentWords';
+import { AI_DRAFT, YOU, alsoWorded, parseWords, pickedWording, suggestedWords, whoseWords, withWording, type CommentWords } from './commentWords';
 
 const theirs: CommentWords = { versions: [{ by: 'Reviewer', text: 'Could we keep the group?' }], at: 0, base: null };
 
@@ -41,6 +41,25 @@ describe('A comment’s words', () => {
     expect(also).toEqual({ versions: [...typed.versions, { by: 'Reviewer', text: 'Reworded after the talk' }], at: 1, base: 'In the review' });
     expect(alsoWorded(also, { by: 'Reviewer', text: 'Reworded after the talk' })).toBe(also);
     expect(alsoWorded(also, { by: 'Reviewer', text: '  ' })).toBe(also);
+  });
+
+  it('show a picked wording again, or add it once', () => {
+    const picked = pickedWording(withWording(theirs, { by: YOU, text: 'keep it?' }, null), { by: AI_DRAFT, text: 'can this stay?' }, 'In the review');
+    expect(picked.versions.map(each => each.text)).toEqual(['Could we keep the group?', 'keep it?', 'can this stay?']);
+    expect([picked.at, picked.base]).toEqual([2, 'In the review']);
+    expect(pickedWording(picked, { by: AI_DRAFT, text: 'keep it?' }, null)).toEqual({ ...picked, at: 1, base: null });
+    expect([YOU, AI_DRAFT, 'Reviewer', 'Dev agent'].map(whoseWords)).toEqual(['Your words', 'AI draft', 'Reviewer’s words', 'Dev agent’s words']);
+  });
+
+  it('are taken from an answer only out of the blocks it marks for them', () => {
+    expect(suggestedWords('How about this?\n\n```comment\ncan we keep the `group`?\n```\n\nOr keep yours.'))
+      .toEqual({ said: 'How about this?\n\n\n\nOr keep yours.', words: ['can we keep the `group`?'] });
+    // A longer fence holds a block of its own, and an answer can offer more than one.
+    const suggestion = 'why not?\n```suggestion\nreturn groups;\n```';
+    expect(suggestedWords(`\`\`\`\`comment\n${suggestion}\n\`\`\`\`\n~~~comment\nkeep it?\n~~~`)).toEqual({ said: '', words: [suggestion, 'keep it?'] });
+    for (const plain of ['No words here.', '```java\ncomment();\n```', '```comment\n```', '```comment\n \n```', 'Use ```comment for it', '```comments\nnot these\n```']) {
+      expect(suggestedWords(plain)).toEqual({ said: plain, words: [] });
+    }
   });
 
   it('are read back as they were kept, and nothing malformed is', () => {

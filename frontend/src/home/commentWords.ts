@@ -23,6 +23,11 @@ export type Wording = { by: string; text: string };
 export type CommentWords = { versions: Wording[]; at: number; base: string | null };
 
 export const YOU = 'You';
+/** Whose the words are that Better words wrote. */
+export const AI_DRAFT = 'AI draft';
+
+/** Whose words are in the box, as it says it. */
+export const whoseWords = (by: string): string => by === YOU ? 'Your words' : by === AI_DRAFT ? by : `${by}’s words`;
 
 const KEY = 'shifting.comment-words';
 /** The comments edited last keep their words on this Mac; older ones are let go. */
@@ -86,6 +91,26 @@ export function withWording({ versions, at }: CommentWords, next: Wording, base:
   const typing = next.by === YOU && versions[at].by === YOU && at === versions.length - 1;
   const changed = typing ? [...versions.slice(0, -1), next] : [...versions, next];
   return { versions: changed, at: changed.length - 1, base };
+}
+
+/** The comment's words with a wording the user picked in its box: the same version again when it is one already. */
+export function pickedWording(current: CommentWords, next: Wording, base: string | null): CommentWords {
+  const at = current.versions.findIndex(each => each.text === next.text);
+  return at >= 0 ? { ...current, at, base } : withWording(current, next, base);
+}
+
+/**
+ * The words an agent suggests for the comment, each in a fenced block it marked "comment", and what it said besides them. Any other
+ * block is part of what it said.
+ */
+export function suggestedWords(answer: string): { said: string; words: string[] } {
+  const words: string[] = [];
+  const said = answer.replace(/^[ \t]*(`{3,}|~{3,})[ \t]*comment[ \t]*\n([\s\S]*?)\n[ \t]*\1[`~]*[ \t]*$/gm, (block, _fence: string, text: string) => {
+    if (text.trim() === '') return block;
+    words.push(text.trim());
+    return '';
+  });
+  return { said: words.length === 0 ? answer : said.trim(), words };
 }
 
 /** A wording that came from elsewhere joins the others without changing the one in the box. */

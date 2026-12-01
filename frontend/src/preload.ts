@@ -164,6 +164,7 @@ const bridge: Bridge = {
   getPrCheckLog: invoke('prs:checks:log'),
   rerunFailedPrChecks: invoke('prs:checks:rerun-failed'),
   betterWords: invoke('agent:better-words'),
+  commentWords: invoke('agent:comment-words'),
   mergePr: invoke('prs:merge'),
   removePrFromMergeQueue: invoke('prs:merge-queue:remove'),
 

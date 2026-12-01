@@ -23,6 +23,7 @@ import { errorMessage } from '../errorMessage';
 import { pollVisible } from '../ide/pollVisible';
 import type { AssistantItemDto, AssistantViewDto } from '../types';
 import { NEW_ASK, focusComposer, keepDraft, useAskTarget } from './askTarget';
+import { suggestedWords } from './commentWords';
 
 /**
  * Asking on Home: its one composer asks about the card on screen. The card's conversation takes its middle's place once something is
@@ -346,13 +347,15 @@ function Said({ who, children }: { who: Answerer; children: ReactNode }) {
 }
 
 /** A card's conversation: the user's words across from the answers, each answer under its agent's name. It shows the newest from its start. */
-export function CardThread({ messages, waiting, only, label = 'Conversation' }: {
+export function CardThread({ messages, waiting, only, label = 'Conversation', use }: {
   messages: ThreadMessage[];
   /** Who is answering now, if anyone. */
   waiting: Answerer | null;
   /** The one agent every word goes to as it is, so a name or a quote in it is the user's own. */
   only?: Answerer;
   label?: string;
+  /** Offers the words an agent suggests for the comment in the box, which holds `text`. Nothing is posted. */
+  use?: { text: string; locked: boolean; onUse: (words: string, by: string) => void };
 }) {
   const log = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -364,8 +367,20 @@ export function CardThread({ messages, waiting, only, label = 'Conversation' }: 
       {messages.map(message => {
         const when = relativeTime(message.at);
         if (!message.mine) {
-          return <Said key={message.id} who={message.from ?? only ?? ASSISTANT}>
-            <div className={`card-thread__text${message.failed ? ' is-failed' : ''}`} title={when}>{message.failed ? message.text : renderMarkdown(message.text)}</div>
+          const who = message.from ?? only ?? ASSISTANT;
+          const { said, words } = use === undefined || message.failed ? { said: message.text, words: [] } : suggestedWords(message.text);
+          return <Said key={message.id} who={who}>
+            {said !== '' && <div className={`card-thread__text${message.failed ? ' is-failed' : ''}`} title={when}>{message.failed ? said : renderMarkdown(said)}</div>}
+            {use !== undefined && words.map((each, index) => {
+              const used = each === use.text.trim();
+              return (
+                <div key={index} className="card-thread__words">
+                  <p>{each}</p>
+                  <Button variant="ghost" size="sm" type="button" disabled={use.locked || used} title="Puts these words in the box. Nothing is posted."
+                    onClick={() => use.onUse(each, who.name)}>{used ? 'Used' : 'Use'}</Button>
+                </div>
+              );
+            })}
           </Said>;
         }
         const { to, line, words } = only === undefined ? askedWords(message.text) : { to: only, line: '', words: message.text };
