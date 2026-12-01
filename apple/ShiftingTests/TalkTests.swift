@@ -43,8 +43,23 @@ struct TalkTests {
     }
   }
 
-  /// Even when the recording fails or ends by itself before the finger lifts.
+  /// Even when the recording fails or ends by itself before the finger lifts. A field that moves from under a still finger, as
+  /// when the keyboard closes, is no slide.
   @Test func slidingAwayDiscardsTheRecording() async throws {
+    let press = TalkPress(clock: clock)
+    #expect(!press.slidAway(to: .zero))
+    press.place(CGRect(x: 100, y: 300, width: 200, height: 44))
+    let still = CGPoint(x: 203, y: 320)
+    let away = [CGPoint(x: 49, y: 320), CGPoint(x: 351, y: 320), CGPoint(x: 200, y: 229), CGPoint(x: 200, y: 395)]
+    #expect(!press.slidAway(to: still) && away.allSatisfy(press.slidAway))
+    press.place(CGRect(x: 100, y: 610, width: 200, height: 44))
+    #expect(!press.slidAway(to: still) && away.allSatisfy(press.slidAway))
+    // The panel above a composer makes the field larger, and so the way out of it longer.
+    press.place(CGRect(x: 20, y: 240, width: 300, height: 104))
+    #expect(!press.slidAway(to: CGPoint(x: 200, y: 180)) && press.slidAway(to: CGPoint(x: 200, y: 169)))
+    press.place(nil)
+    #expect(!press.slidAway(to: .zero))
+
     for ending in [nil, VoiceRecognitionEvent.failed, .transcript("Discard me", isFinal: true)] {
       let driver = VoiceDriverStub()
       let talk = talk(driver)

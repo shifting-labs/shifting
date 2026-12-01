@@ -239,6 +239,9 @@ final class TalkPress {
   private var hold: Task<Void, Never>?
   private var voice: VoiceInputService?
   private var held = false
+  /// Where the field was as the finger went down, and where it is now: a closing keyboard moves it from under a still finger,
+  /// and the panel makes it larger.
+  private var field: (down: CGRect, now: CGRect)?
 
   init(clock: any _Concurrency.Clock<Duration> = ContinuousClock()) {
     self.clock = clock
@@ -269,6 +272,19 @@ final class TalkPress {
     voice?.drop()
   }
 
+  /// The field's place on the screen while the finger is down, else nil.
+  func place(_ frame: CGRect?) {
+    field = frame.map { (down: field?.down ?? $0, now: $0) }
+  }
+
+  /// Whether the finger is 50 points past the field's sides or below it, or 70 above, both where it was and where it is.
+  func slidAway(to point: CGPoint) -> Bool {
+    guard let field else { return false }
+    return ![field.down, field.now].contains { frame in
+      CGRect(x: frame.minX - 50, y: frame.minY - 70, width: frame.width + 100, height: frame.height + 120).contains(point)
+    }
+  }
+
   /// Whether the finger that just lifted, `distance` from where it went down, tapped.
   func tapped(distance: CGFloat) -> Bool {
     release()
@@ -291,20 +307,20 @@ struct TalkHold: ViewModifier {
   let send: (String) -> Void
   let edit: (String) -> Void
   @State private var press = TalkPress()
-  @State private var size = CGSize.zero
   /// Resets when the finger lifts and when a scroll view takes the touch, so neither leaves the microphone on.
   @GestureState private var pressed = false
 
   func body(content: Content) -> some View {
     content
-      .onGeometryChange(for: CGSize.self, of: \.size) { size = $0 }
+      // Only under a finger, so scrolling the other fields costs nothing.
+      .onGeometryChange(for: CGRect?.self, of: { [pressed] in pressed ? $0.frame(in: .global) : nil }, action: { press.place($0) })
       .highPriorityGesture(
-        DragGesture(minimumDistance: 0)
+        // On the screen, not the field, which can move.
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
           .updating($pressed) { _, pressed, _ in pressed = true }
           .onChanged { value in
             if talk.target == target {
-              let point = value.location
-              talk.arm(point.x < -50 || point.x > size.width + 50 || point.y < -70 || point.y > size.height + 50)
+              talk.arm(press.slidAway(to: value.location))
             } else if hypot(value.translation.width, value.translation.height) >= 10 {
               // A finger that moves before the hold begins is a swipe or a scroll, not a press and hold.
               press.release(.moved)
