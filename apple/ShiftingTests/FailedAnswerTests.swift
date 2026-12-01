@@ -151,6 +151,7 @@ struct FailedAnswerTests {
   /// same request again, so it can't be done twice.
   @Test func cancelAndResendWorkForPicksAndCardsHeldAndSavedAfterARestart() async throws {
     try await aCardIsAnsweredOnlyOnce()
+    try await aMessageSentAgainStaysCleared()
     let f = try FailedFixture()
     defer { f.clean() }
     for saved in [false, true] {
@@ -310,6 +311,27 @@ struct FailedAnswerTests {
 // MARK: One answer
 
 private extension FailedAnswerTests {
+  /// A task's failed message that was sent again stays set aside over restarts, with 499 answers cleared since, so it can't be sent a
+  /// third time.
+  func aMessageSentAgainStaysCleared() async throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    let phone = try await f.launch()
+    (0 ..< 100).forEach { _ in phone.store.clearAnswer(UUID()) }
+    let message = RemoteOperation.continueTask(workspaceID: "app", taskID: "00000000-0000-4000-8000-000000000041", expectedTaskVersion: 1, text: "Go on")
+    let id = try phone.sync.outbox.enqueue(message, grant: f.grant, phone: f.phone, now: f.tick())
+    try phone.sync.outbox.adoptLinkReceipt(f.receipt(#require(phone.entry(id)), .rejected, at: f.millis))
+    let failed = try #require(phone.entry(id))
+    #expect(await CardSender(store: phone.store, sync: phone.sync, overlays: phone.overlays).sendAgain(failed))
+    (0 ..< 499).forEach { _ in phone.store.clearAnswer(UUID()) }
+    for _ in 0 ..< 3 {
+      let again = try await f.launch()
+      let entry = try #require(again.entry(id))
+      #expect(await !(CardSender(store: again.store, sync: again.sync, overlays: again.overlays).sendAgain(entry)))
+      #expect(again.store.clearedAnswers.contains(id) && again.sync.outbox.visibleEntries.count == 2)
+    }
+  }
+
   /// A card takes one answer from this iPhone, with its Mac online or asleep: no second in its conversation while the first is saved,
   /// on its way, taken or may have run, nor an action held on Home meanwhile, even as the user leaves. One refused can be given again,
   /// and so can a row's step.
