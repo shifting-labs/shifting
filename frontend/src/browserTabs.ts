@@ -82,6 +82,26 @@ export function limitBrowserPermissions(session: Session): void {
   });
 }
 
+let passkeys = false;
+
+/** The browser's only passkeys are Touch ID ones in the app's own keychain group; pages opened before this have none. */
+export function turnOnPasskeys(keychainAccessGroup: string): void {
+  app.configureWebAuthn({ touchID: { keychainAccessGroup } });
+  passkeys = true;
+}
+
+/**
+ * Every web page shares one profile. Until passkeys are on, Chromium still offers them to sites but never answers the
+ * request, so a sign-in waits forever. Hiding them makes a site ask for a password or another way instead.
+ */
+export function browserPreferences(): Electron.WebPreferences {
+  return {
+    contextIsolation: true, nodeIntegration: false, sandbox: true, partition: 'persist:inapp-browser',
+    // ponytail: hides the API that sites check for first; a site that skips the check still waits.
+    ...(passkeys ? {} : { disableBlinkFeatures: 'WebAuth' }),
+  };
+}
+
 function faviconUrl(value: unknown): string | null {
   if (typeof value !== 'string' || !/^https?:/i.test(value)) return null;
   try { return normalizeWebAddress(value); }
@@ -383,7 +403,7 @@ export class BrowserTabs {
   }
 
   private createView(tab: Tab): void {
-    const view = new WebContentsView({ webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, partition: 'persist:inapp-browser' } });
+    const view = new WebContentsView({ webPreferences: browserPreferences() });
     tab.view = view;
     view.setVisible(false);
     view.setBackgroundColor('#00000000');

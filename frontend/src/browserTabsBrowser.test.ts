@@ -67,6 +67,8 @@ it('protects real page drafts, searches native page content and creates empty pa
           tabs.mount(id, { x: 0, y: 80, width: 900, height: 600 });
           const contents = webContents.getAllWebContents().find(entry => entry.getURL() === 'https://fixture.test/draft');
           assert.ok(contents);
+          // Without Touch ID passkeys, a site that saw this API would wait forever for one.
+          assert.equal(await contents.executeJavaScript('typeof PublicKeyCredential'), 'undefined');
           const messages = [];
           window.webContents.send = (channel, ...args) => { messages.push({ channel, args }); };
           const modifier = process.platform === 'darwin' ? 'meta' : 'control';

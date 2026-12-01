@@ -37,7 +37,7 @@ import { mcpAuthorizationUrl, mcpConnectionAction, mcpServerId, parseMcpServers 
 import { isAssistantShortcut, isNextTaskShortcut } from './assistantShortcut';
 import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigation';
 import { registerGoogleIpc } from '@shifting/google/main';
-import { BrowserTabs, limitBrowserPermissions, registerBrowserTabIpc } from './browserTabs';
+import { BrowserTabs, browserPreferences, limitBrowserPermissions, registerBrowserTabIpc, turnOnPasskeys } from './browserTabs';
 import { registerFocusBreakBackground } from './focusBreakBackground';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -408,7 +408,7 @@ function iconPath(): string | null {
 function configureApplication(): void {
   // Touch ID passkeys need a keychain group that only a release's provisioning profile grants; development builds have none.
   if (process.platform === 'darwin' && typeof __SHIFTING_PASSKEY_KEYCHAIN_GROUP__ === 'string' && __SHIFTING_PASSKEY_KEYCHAIN_GROUP__) {
-    try { app.configureWebAuthn({ touchID: { keychainAccessGroup: __SHIFTING_PASSKEY_KEYCHAIN_GROUP__ } }); }
+    try { turnOnPasskeys(__SHIFTING_PASSKEY_KEYCHAIN_GROUP__); }
     catch (error) { console.warn('Unable to turn on passkeys', error); }
   }
   const icon = iconPath();
@@ -494,11 +494,7 @@ function openPopup(url: string): void {
     width: 1100,
     height: 760,
     backgroundColor: windowBackground(),
-    webPreferences: {
-      contextIsolation: true,
-      nodeIntegration: false,
-      partition: 'persist:inapp-browser',
-    },
+    webPreferences: browserPreferences(),
   });
   limitBrowserPermissions(popup.webContents.session);
   popup.webContents.setWindowOpenHandler(({ url: nested }) => {

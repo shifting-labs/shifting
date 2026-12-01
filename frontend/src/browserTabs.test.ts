@@ -17,10 +17,11 @@ import os from 'node:os';
 import path from 'node:path';
 import type { BrowserWindow } from 'electron';
 import type { EventEmitter } from 'node:events';
-import { BrowserTabs, browserBounds, registerBrowserTabIpc } from './browserTabs';
+import { BrowserTabs, browserBounds, registerBrowserTabIpc, turnOnPasskeys } from './browserTabs';
 
 const electron = vi.hoisted(() => ({
   views: [] as unknown[], handlers: new Map<string, (...args: unknown[]) => unknown>(), appForProtocol: vi.fn(), showMessageBox: vi.fn(), showMessageBoxSync: vi.fn(),
+  configureWebAuthn: vi.fn(),
 }));
 const lab = vi.hoisted(() => ({ resolve: vi.fn() }));
 vi.mock('@shifting/lab/main', async importOriginal => ({
@@ -29,7 +30,7 @@ vi.mock('@shifting/lab/main', async importOriginal => ({
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events');
   return {
-    app: { getApplicationNameForProtocol: electron.appForProtocol },
+    app: { getApplicationNameForProtocol: electron.appForProtocol, configureWebAuthn: electron.configureWebAuthn },
     BrowserWindow: { fromWebContents: (): null => null, getFocusedWindow: (): null => null },
     dialog: { showMessageBox: electron.showMessageBox, showMessageBoxSync: electron.showMessageBoxSync },
     ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => unknown) => electron.handlers.set(channel, handler) },
@@ -61,11 +62,12 @@ vi.mock('electron', async () => {
       setVisible = vi.fn();
       setBounds = vi.fn();
       setBackgroundColor = vi.fn();
-      constructor() { electron.views.push(this); }
+      constructor(readonly options: Electron.WebContentsViewConstructorOptions) { electron.views.push(this); }
     },
   };
 });
 type MockView = {
+  options: Electron.WebContentsViewConstructorOptions;
   webContents: EventEmitter & {
     url: string; title: string; formValue: string; scrollY: number; destroyed: boolean; preventUnload: boolean;
     loadURL: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn>; reload: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn>;
@@ -252,6 +254,20 @@ it('asks which passkey signs in when a site has several', async () => {
   }));
   expect(await choose(2)).toBeUndefined();
   expect(await choose(new Error('No window'))).toBeUndefined();
+});
+
+it('offers sites passkeys only once they are on', () => {
+  const hidden = (index: number) => view(index).options.webPreferences?.disableBlinkFeatures;
+  open('https://example.com/off');
+  expect(hidden(0)).toBe('WebAuth');
+  electron.configureWebAuthn.mockImplementationOnce(() => { throw new Error('Not entitled'); });
+  expect(() => turnOnPasskeys('TEAM.webauthn')).toThrow('Not entitled');
+  open('https://example.com/failed');
+  expect(hidden(1)).toBe('WebAuth');
+  turnOnPasskeys('TEAM.webauthn');
+  expect(electron.configureWebAuthn).toHaveBeenLastCalledWith({ touchID: { keychainAccessGroup: 'TEAM.webauthn' } });
+  open('https://example.com/on');
+  expect(hidden(2)).toBeUndefined();
 });
 
 it('preserves each live page/history across switch, hide and renderer reload; ignores stale layout', () => {
