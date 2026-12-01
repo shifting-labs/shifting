@@ -28,6 +28,7 @@ import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
 import io.github.shiftinglabs.shifting.agent.core.BlobRef;
 import io.github.shiftinglabs.shifting.agent.core.CleanupState;
+import io.github.shiftinglabs.shifting.agent.core.DevelopmentTurnOrigin;
 import io.github.shiftinglabs.shifting.agent.core.EventId;
 import io.github.shiftinglabs.shifting.agent.core.InputDeliveryId;
 import io.github.shiftinglabs.shifting.agent.core.QueuedAgentInput;
@@ -168,6 +169,27 @@ class TestAgentMaintenance
         assertThat(stores.find(running.id()).orElseThrow().state()).isEqualTo(TurnState.INTERRUPTED);
         assertThat(stores.find(taskId).orElseThrow().worktreeMutationClaim()).isEmpty();
         assertThat(interruptionMessages(stores)).singleElement().asString().contains("verified stopped");
+    }
+
+    @Test
+    void interruptsAStoredSummaryTurnTheRestartCutOff()
+    {
+        TaskId taskId = TaskId.random();
+        // Nothing starts a summary turn, so one left running is as a released version stored it.
+        AgentTurn summary = AgentTurn.accepted(TurnId.random(), taskId, "summary-refresh:stored", turnSettings(), NOW)
+                .withDevelopmentOrigin(new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, TurnId.random()))
+                .markDeliveryStarted(NOW.plusSeconds(1)).running(new ProviderTurnRef("provider-turn"), Optional.empty());
+        stores.insert(managedTask(taskId).withDevelopmentContinuation(true, NOW).claimWorktreeMutation(WorktreeMutationClaim.turn(summary.id(), summary.createdAt()), NOW));
+        stores.insert(summary);
+
+        maintenance(NOW.plusSeconds(10)).settleAfterProcessRecovery(ImmutableMap.of(), ImmutableSet.of("launch-1"), true);
+
+        AgentTurn settled = stores.find(summary.id()).orElseThrow();
+        assertThat(settled.state()).isEqualTo(TurnState.INTERRUPTED);
+        assertThat(settled.developmentOrigin()).isEqualTo(summary.developmentOrigin());
+        // The continuation it held stays marked for startup to end once every process is classified.
+        assertThat(stores.find(taskId).orElseThrow().worktreeMutationClaim()).isEmpty();
+        assertThat(stores.find(taskId).orElseThrow().developmentContinuationUnfinished()).isTrue();
     }
 
     @Test

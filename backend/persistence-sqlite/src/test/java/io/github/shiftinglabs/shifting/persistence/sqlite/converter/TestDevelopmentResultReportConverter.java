@@ -14,8 +14,6 @@
 package io.github.shiftinglabs.shifting.persistence.sqlite.converter;
 
 import com.google.common.collect.ImmutableList;
-import io.github.shiftinglabs.shifting.agent.spi.DevelopmentLearningCommit;
-import io.github.shiftinglabs.shifting.agent.spi.DevelopmentLearningSummary;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentQuestion;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
 import io.github.shiftinglabs.shifting.agent.spi.ReviewThreadReply;
@@ -31,17 +29,28 @@ class TestDevelopmentResultReportConverter
     private final DevelopmentResultReportConverter converter = new DevelopmentResultReportConverter();
 
     @Test
-    void retainsLearningSummaryAndAcceptsReadinessWithoutOne()
+    void readsAStoredReportWhoseLearningSummaryNothingUses()
     {
-        DevelopmentLearningSummary summary = new DevelopmentLearningSummary("Explain the change",
-                ImmutableList.of(new DevelopmentLearningCommit("a".repeat(40), "Commit title", "What the commit does")),
-                Optional.empty(), "Read the tests; execution was unavailable", ImmutableList.of("No local test results"));
-        DevelopmentResultReport report = new DevelopmentResultReport(true, Optional.empty(), Optional.of(summary));
-        assertThat(converter.convertToEntityAttribute(converter.convertToDatabaseColumn(report))).isEqualTo(report);
-        DevelopmentResultReport replied = new DevelopmentResultReport(true, Optional.empty(), Optional.empty(),
+        // Rows a released version saved carry the key, as a summary or as null.
+        assertThat(converter.convertToEntityAttribute("""
+                {"readyForDelivery":true,"message":null,"learningSummary":{"purpose":"Explain the change",
+                 "commits":[{"sha":"%s","title":"Commit title","summary":"What the commit does"}],
+                 "combinedResult":null,"evidence":"Read the tests; execution was unavailable","limitations":["No local test results"]},
+                 "reviewReplies":[],"question":null}
+                """.formatted("a".repeat(40)))).isEqualTo(new DevelopmentResultReport(true, Optional.empty()));
+        assertThat(converter.convertToEntityAttribute("""
+                {"readyForDelivery":false,"message":"Waiting for a choice","learningSummary":null,"reviewReplies":[],"question":null}
+                """)).isEqualTo(new DevelopmentResultReport(false, Optional.of("Waiting for a choice")));
+        assertThat(converter.convertToDatabaseColumn(new DevelopmentResultReport(true, Optional.empty()))).doesNotContain("learningSummary");
+    }
+
+    @Test
+    void retainsRepliesAndQuestionsAndAcceptsReadinessAlone()
+    {
+        DevelopmentResultReport replied = new DevelopmentResultReport(true, Optional.empty(),
                 ImmutableList.of(new ReviewThreadReply(11, "Renamed it.", true), new ReviewThreadReply(21, "The order is part of the API.", false)));
         assertThat(converter.convertToEntityAttribute(converter.convertToDatabaseColumn(replied))).isEqualTo(replied);
-        DevelopmentResultReport asked = new DevelopmentResultReport(false, Optional.of("Two callers still read the old setting name."), Optional.empty(), ImmutableList.of(),
+        DevelopmentResultReport asked = new DevelopmentResultReport(false, Optional.of("Two callers still read the old setting name."), ImmutableList.of(),
                 Optional.of(new DevelopmentQuestion("Keep the old setting name?", ImmutableList.of("Keep it", "Remove it"))));
         assertThat(converter.convertToEntityAttribute(converter.convertToDatabaseColumn(asked))).isEqualTo(asked);
         assertThat(converter.convertToEntityAttribute("{\"readyForDelivery\":false,\"message\":\"Waiting for a choice\"}"))

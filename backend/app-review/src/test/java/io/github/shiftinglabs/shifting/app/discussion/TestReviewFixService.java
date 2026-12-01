@@ -192,7 +192,7 @@ class TestReviewFixService
         service.request(task);
         String key = "review-fix:" + task.id() + ":11";
         AgentTurn finished = turn(key).markDeliveryStarted(NOW).running(new ProviderTurnRef("provider-turn"), Optional.empty())
-                .withDevelopmentResult(new DevelopmentResultReport(true, Optional.empty(), Optional.empty(), ImmutableList.of(
+                .withDevelopmentResult(new DevelopmentResultReport(true, Optional.empty(), ImmutableList.of(
                         new ReviewThreadReply(11, "Renamed it.", true), new ReviewThreadReply(21, "A list keeps the order the API promises.", false))))
                 .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW);
         when(turns.findTurnByIdempotencyKey(task.id(), key)).thenReturn(Optional.of(finished));
@@ -483,7 +483,7 @@ class TestReviewFixService
 
     private TurnId answered(ReviewThreadReply... replies)
     {
-        AgentTurn turn = turn("answer").withDevelopmentResult(new DevelopmentResultReport(true, Optional.empty(), Optional.empty(), ImmutableList.copyOf(replies)));
+        AgentTurn turn = turn("answer").withDevelopmentResult(new DevelopmentResultReport(true, Optional.empty(), ImmutableList.copyOf(replies)));
         when(turnStore.find(turn.id())).thenReturn(Optional.of(turn));
         return turn.id();
     }

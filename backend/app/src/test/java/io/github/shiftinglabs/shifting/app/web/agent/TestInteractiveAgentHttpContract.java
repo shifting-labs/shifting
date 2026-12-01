@@ -325,7 +325,7 @@ class TestInteractiveAgentHttpContract
         // Holding delivery asks nothing until the report carries its question.
         assertThat(json.path("developmentResult").path("asks").asBoolean()).isFalse();
         assertThat(json.path("developmentResult").size()).isEqualTo(3);
-        assertThat(objectMapper.valueToTree(InteractiveAgentHttpContract.turn(turn.withDevelopmentResult(new DevelopmentResultReport(false, Optional.empty(), Optional.empty(),
+        assertThat(objectMapper.valueToTree(InteractiveAgentHttpContract.turn(turn.withDevelopmentResult(new DevelopmentResultReport(false, Optional.empty(),
                 ImmutableList.of(), Optional.of(new DevelopmentQuestion("Which behavior?", ImmutableList.of())))))).path("developmentResult").path("asks").asBoolean()).isTrue();
         assertThat(json.path("developmentOrigin").path("kind").asText()).isEqualTo("AUTO_COMMIT");
         assertThat(json.path("developmentOrigin").path("parentUserTurnId").asText()).isEqualTo(turn.developmentOrigin().orElseThrow().parentUserTurnId().toString());

@@ -14,9 +14,7 @@
 package io.github.shiftinglabs.shifting.agent.core;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
-import io.github.shiftinglabs.shifting.agent.spi.DevelopmentLearningSummary;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentQuestion;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultBridge;
 import io.github.shiftinglabs.shifting.agent.spi.ReviewThreadReply;
@@ -30,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TestDevelopmentResultTool
 {
     private final ObjectMapper json = new ObjectMapper();
-    private final DevelopmentResultBridge bridge = new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, false, Optional.empty());
+    private final DevelopmentResultBridge bridge = new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty());
 
     @Test
     void reportsRoundTripWithoutChangingReadiness()
@@ -77,7 +75,7 @@ class TestDevelopmentResultTool
     void reviewRepliesAreAcceptedOnlyWhileReviewFixIsOn()
             throws Exception
     {
-        DevelopmentResultBridge reviewFix = new DevelopmentResultBridge("turn-1", bridge.instruction(), false, true, Optional.empty());
+        DevelopmentResultBridge reviewFix = new DevelopmentResultBridge("turn-1", bridge.instruction(), true, Optional.empty());
         var input = json.readTree("""
                 {"readyForDelivery":true,"reviewReplies":[
                   {"commentId":42,"body":"Renamed it","fixed":true},{"commentId":43,"body":"Kept the name: it is public API.","fixed":false}]}
@@ -98,55 +96,6 @@ class TestDevelopmentResultTool
             assertThatThrownBy(() -> DevelopmentResultTool.parse(json.readTree("{\"readyForDelivery\":true,\"reviewReplies\":[" + reply + "]}"), reviewFix))
                     .isInstanceOf(IllegalArgumentException.class);
         }
-    }
-
-    @Test
-    void refinementSummaryIsBoundedAndScoped()
-            throws Exception
-    {
-        DevelopmentResultBridge refinement = new DevelopmentResultBridge("turn-1", bridge.instruction(), true, false, Optional.empty());
-        var input = json.readTree("""
-                {"readyForDelivery":true,"message":"done","learningSummary":{
-                  "purpose":"purpose","commits":[{"sha":"%s","title":"title","summary":"commit"}]}}
-                """.formatted("a".repeat(40)));
-        var report = DevelopmentResultTool.parse(input, refinement);
-        assertThat(report.learningSummary()).hasValueSatisfying(summary -> {
-            assertThat(summary.combinedResult()).isEmpty();
-            assertThat(summary.evidence()).isEmpty();
-            assertThat(summary.limitations()).isEmpty();
-        });
-        String receipt = DevelopmentResultTool.receipt("turn-1", report);
-        assertThat(receipt).doesNotContain("combinedResult", "evidence", "limitations").contains("purpose", "title", "commit");
-        assertThat(DevelopmentResultTool.readReceipt(receipt, "turn-1")).contains(report);
-        assertThatThrownBy(() -> DevelopmentResultTool.parse(input, bridge)).hasMessageContaining("only accepted during summary refinement");
-        assertThat(DevelopmentResultTool.schema(bridge).toString()).doesNotContain("learningSummary");
-        var summarySchema = json.valueToTree(DevelopmentResultTool.schema(refinement)).at("/properties/learningSummary");
-        assertThat(summarySchema.path("properties").size()).isEqualTo(2);
-        assertThat(summarySchema.path("required")).isEqualTo(json.readTree("[\"purpose\",\"commits\"]"));
-        assertThat(summarySchema.path("additionalProperties").booleanValue()).isFalse();
-
-        var summary = (ObjectNode) input.path("learningSummary");
-        for (String field : ImmutableList.of("unexpected", "combinedResult", "evidence", "limitations")) {
-            summary.put(field, "value");
-            assertThatThrownBy(() -> DevelopmentResultTool.parse(input, refinement)).hasMessage("unknown argument: " + field);
-            summary.remove(field);
-        }
-        summary.put("purpose", "x".repeat(DevelopmentLearningSummary.MAXIMUM_PURPOSE_LENGTH + 1));
-        assertThatThrownBy(() -> DevelopmentResultTool.parse(input, refinement)).hasMessageContaining("purpose is too long");
-        summary.remove("purpose");
-        assertThatThrownBy(() -> DevelopmentResultTool.parse(input, refinement)).hasMessage("purpose is required");
-        summary.put("purpose", "Explain the task's intention");
-        var commits = summary.withArray("commits");
-        commits.add(commits.get(0).deepCopy());
-        assertThatThrownBy(() -> DevelopmentResultTool.parse(input, refinement)).hasMessageContaining("duplicate commit");
-        commits.remove(1);
-        ((ObjectNode) commits.get(0)).put("sha", "short");
-        assertThatThrownBy(() -> DevelopmentResultTool.parse(input, refinement)).hasMessageContaining("full commit identifier");
-        commits.removeAll();
-        for (int index = 0; index < 20; index++) {
-            commits.addObject().put("sha", "%040x".formatted(index)).put("title", "Commit").put("summary", "x".repeat(4000));
-        }
-        assertThatThrownBy(() -> DevelopmentResultTool.parse(input, refinement)).hasMessageContaining("learningSummary text is too long");
     }
 
     @Test

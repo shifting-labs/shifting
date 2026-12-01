@@ -229,7 +229,7 @@ class TestResultDigestService
         TurnId turnId = TurnId.random();
         AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
         when(turn.developmentResult()).thenReturn(Optional.of(new DevelopmentResultReport(false, Optional.of("Two callers still read the old setting name."),
-                Optional.empty(), ImmutableList.of(), Optional.of(new DevelopmentQuestion("Keep the old setting name?", ImmutableList.of("Keep it", "Remove it"))))));
+                ImmutableList.of(), Optional.of(new DevelopmentQuestion("Keep the old setting name?", ImmutableList.of("Keep it", "Remove it"))))));
         when(turns.find(turnId)).thenReturn(Optional.of(turn));
 
         ResultDigest digest = service.digest(request(Optional.empty(), Optional.empty(), Optional.of(turnId.toString())));

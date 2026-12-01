@@ -15,7 +15,6 @@ package io.github.shiftinglabs.shifting.app.agent;
 
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
-import io.github.shiftinglabs.shifting.agent.core.DevelopmentTurnOrigin;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskState;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
@@ -56,8 +55,7 @@ public class DevelopmentResultBridgeResolverImpl
                 .filter(task -> task.interactive() && task.state() == TaskState.OPEN)
                 .filter(task -> reviews.findReviewByTask(taskId).isEmpty())
                 .flatMap(task -> turns.findActive(id)
-                        .filter(turn -> turn.settings().flatMap(AgentTurnSettings::developmentAutomation).filter(DevelopmentAutomation::enabled).isPresent()
-                                || turn.developmentOrigin().filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.REFINE_SUMMARY).isPresent())
+                        .filter(turn -> turn.settings().flatMap(AgentTurnSettings::developmentAutomation).filter(DevelopmentAutomation::enabled).isPresent())
                         .map(turn -> {
                             boolean canRename = turn.developmentOrigin().isEmpty() && naming.getObject().renamable(task);
                             boolean reviewReplies = turn.developmentOrigin().isEmpty()
@@ -65,7 +63,6 @@ public class DevelopmentResultBridgeResolverImpl
                             return new DevelopmentResultBridge(turn.id().toString(),
                                     DevelopmentResultBridge.INSTRUCTION + (canRename ? DevelopmentResultBridge.NAMING_INSTRUCTION : "")
                                             + (reviewReplies ? DevelopmentResultBridge.REVIEW_REPLY_INSTRUCTION : ""),
-                                    turn.developmentOrigin().filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.REFINE_SUMMARY).isPresent(),
                                     reviewReplies,
                                     canRename ? Optional.of((title, suffix) -> naming.getObject().rename(id, turn.id(), title, suffix)) : Optional.empty());
                         }));

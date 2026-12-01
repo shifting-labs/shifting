@@ -66,21 +66,13 @@ reviewers see them in the diff.
 Describe observable behavior and why it changed. Explain each commit's distinct
 contribution and how its approach solves the problem, without a line-by-line
 walkthrough. Keep Review & Learning cards focused in both PR reviews and
-development tasks, including automatic summary refinement. Default writing
-targets:
+development tasks. Default writing targets:
 
-- Purpose: usually 1–2 short sentences stating the problem and intended behavior.
-  Include the overall approach only when it helps explain the intention.
-- Each commit: usually 1–3 short sentences explaining the change, its key design
-  or implementation choice, and why that solves the problem. Use one sentence
-  for a simple mechanical change. Ground the rationale in the code or author
-  context; identify an inferred rationale as such. Do not repeat the title,
-  list every changed symbol or file, or add a heading for each sentence.
-- Summary reports contain only purpose and commit explanations. Put actual bugs,
-  critical issues, and concrete code improvements in anchored Findings. Keep
-  supporting code and test results with the finding they establish; distinguish
-  executed tests, inspected code, and externally reported CI in its evidence.
-  Machine review coverage still belongs in review_finish, not another prose card.
+- Put actual bugs, critical issues, and concrete code improvements in anchored
+  Findings. Keep supporting code and test results with the finding they
+  establish; distinguish executed tests, inspected code, and externally reported
+  CI in its evidence. Machine review coverage still belongs in review_finish,
+  not another prose card.
 - Finding title: a label of a few words that lists the finding in Shifting.
   It is never posted or shown above the comment, so keep it short and keep
   its `Nit:`, `Question:` or `Suggestion:` prefix there.

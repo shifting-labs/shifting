@@ -133,12 +133,6 @@ public final class AgentRuntimeRegistry
         return owner == null ? ImmutableList.of() : ImmutableList.copyOf(owner.turns().values());
     }
 
-    /** A summary refresh the user starts is a new request, like a user turn, so an earlier stop no longer holds the task. */
-    void resumeDevelopment(TaskId taskId)
-    {
-        stoppedDevelopmentTasks.remove(taskId);
-    }
-
     /** Records causal acceptance order after commit; stored turn timestamps may be equal. */
     void recordAcceptedTurn(AgentTurn turn)
     {

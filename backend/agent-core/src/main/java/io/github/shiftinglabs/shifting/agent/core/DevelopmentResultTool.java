@@ -22,8 +22,6 @@ import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
-import io.github.shiftinglabs.shifting.agent.spi.DevelopmentLearningCommit;
-import io.github.shiftinglabs.shifting.agent.spi.DevelopmentLearningSummary;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentQuestion;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultBridge;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
@@ -44,11 +42,9 @@ import static com.google.common.base.Preconditions.checkArgument;
 public final class DevelopmentResultTool
 {
     private static final ObjectMapper MAPPER = new ObjectMapper().registerModule(new Jdk8Module()).setSerializationInclusion(JsonInclude.Include.NON_ABSENT);
-    private static final Set<String> ARGUMENTS = ImmutableSet.of("readyForDelivery", "message", "learningSummary", "reviewReplies", "question");
+    private static final Set<String> ARGUMENTS = ImmutableSet.of("readyForDelivery", "message", "reviewReplies", "question");
     private static final Set<String> REPLY_FIELDS = ImmutableSet.of("commentId", "body", "fixed");
-    private static final Set<String> SUMMARY_FIELDS = ImmutableSet.of("purpose", "commits");
     private static final Set<String> QUESTION_FIELDS = ImmutableSet.of("text", "options");
-    private static final Set<String> COMMIT_FIELDS = ImmutableSet.of("sha", "title", "summary");
     private static final int MAXIMUM_RECEIPT_LENGTH = 512_000;
 
     private DevelopmentResultTool() {}
@@ -58,7 +54,6 @@ public final class DevelopmentResultTool
         object(arguments, ARGUMENTS);
         checkArgument(arguments.path("readyForDelivery").isBoolean(), "readyForDelivery must be a boolean");
         return new DevelopmentResultReport(arguments.get("readyForDelivery").booleanValue(), text(arguments, "message"),
-                arguments.has("learningSummary") ? Optional.of(summary(arguments.get("learningSummary"))) : Optional.empty(),
                 arguments.has("reviewReplies") ? replies(arguments.get("reviewReplies")) : ImmutableList.of(),
                 arguments.has("question") ? Optional.of(question(arguments.get("question"))) : Optional.empty());
     }
@@ -87,19 +82,6 @@ public final class DevelopmentResultTool
                                 + "text is a direct question in plain words, such as Keep the old setting name working for one more release?, "
                                 + "with no commit hash, file path, or tool name. options are short answers to click, your recommendation first, such as Keep it and Remove it; "
                                 + "omit them when the answer needs the user's own words."));
-        if (bridge.learningSummaryAllowed()) {
-            properties.put("learningSummary", ImmutableMap.of(
-                    "type", "object",
-                    "properties", ImmutableMap.of(
-                            "purpose", string(DevelopmentLearningSummary.MAXIMUM_PURPOSE_LENGTH),
-                            "commits", ImmutableMap.of("type", "array", "maxItems", DevelopmentLearningSummary.MAXIMUM_COMMITS,
-                                    "items", ToolSchemas.object(ImmutableMap.of(
-                                            "sha", ImmutableMap.of("type", "string", "pattern", "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"),
-                                            "title", string(DevelopmentLearningCommit.MAXIMUM_TITLE_LENGTH),
-                                            "summary", string(DevelopmentLearningCommit.MAXIMUM_SUMMARY_LENGTH)), "sha", "title", "summary"))),
-                    "required", ImmutableList.of("purpose", "commits"), "additionalProperties", false,
-                    "description", "Explain the task's intention and each actual commit's design and implementation; at most 64000 total text characters."));
-        }
         if (bridge.reviewRepliesAllowed()) {
             properties.put("reviewReplies", ImmutableMap.of(
                     "type", "array", "maxItems", DevelopmentResultReport.MAXIMUM_REVIEW_REPLIES,
@@ -117,9 +99,6 @@ public final class DevelopmentResultTool
     {
         var result = MAPPER.createObjectNode().put("turnId", turnId);
         ObjectNode reported = MAPPER.valueToTree(report);
-        if (reported.get("learningSummary") instanceof ObjectNode summary) {
-            summary.retain(SUMMARY_FIELDS);
-        }
         if (report.reviewReplies().isEmpty()) {
             reported.remove("reviewReplies");
         }
@@ -146,19 +125,6 @@ public final class DevelopmentResultTool
         }
     }
 
-    private static DevelopmentLearningSummary summary(JsonNode value)
-    {
-        object(value, SUMMARY_FIELDS);
-        JsonNode commits = value.path("commits");
-        checkArgument(commits.isArray() && commits.size() <= DevelopmentLearningSummary.MAXIMUM_COMMITS, "commits must be a bounded array");
-        ImmutableList.Builder<DevelopmentLearningCommit> explanations = ImmutableList.builder();
-        commits.forEach(commit -> {
-            object(commit, COMMIT_FIELDS);
-            explanations.add(new DevelopmentLearningCommit(requiredText(commit, "sha"), requiredText(commit, "title"), requiredText(commit, "summary")));
-        });
-        return new DevelopmentLearningSummary(requiredText(value, "purpose"), explanations.build(), Optional.empty(), "", ImmutableList.of());
-    }
-
     private static DevelopmentQuestion question(JsonNode value)
     {
         object(value, QUESTION_FIELDS);
@@ -174,7 +140,6 @@ public final class DevelopmentResultTool
 
     private static void checkAllowed(DevelopmentResultBridge bridge, DevelopmentResultReport report)
     {
-        checkArgument(bridge.learningSummaryAllowed() || report.learningSummary().isEmpty(), "learningSummary is only accepted during summary refinement");
         checkArgument(bridge.reviewRepliesAllowed() || report.reviewReplies().isEmpty(), "reviewReplies are only accepted while Auto-Review fix is on");
     }
 

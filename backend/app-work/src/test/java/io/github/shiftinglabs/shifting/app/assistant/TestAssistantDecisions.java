@@ -218,7 +218,7 @@ class TestAssistantDecisions
         when(earlier.createdAt()).thenReturn(NOW.minusSeconds(300));
         when(earlier.developmentOrigin()).thenReturn(Optional.empty());
         when(earlier.idempotencyKey()).thenReturn("user-earlier");
-        when(earlier.developmentResult()).thenReturn(Optional.of(new DevelopmentResultReport(false, Optional.empty(), Optional.empty(), ImmutableList.of(),
+        when(earlier.developmentResult()).thenReturn(Optional.of(new DevelopmentResultReport(false, Optional.empty(), ImmutableList.of(),
                 Optional.of(new DevelopmentQuestion("Keep the old parser or replace it?", ImmutableList.of("Keep it", "Replace it"))))));
         AgentTurn reply = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
         TurnId replyTurn = TurnId.random();
@@ -395,7 +395,7 @@ class TestAssistantDecisions
     @Test
     void holdsTheQuestionsAlertUntilTheReadEndsAndReadsOnlyTheUsersOwnWords()
     {
-        DevelopmentResultReport asks = new DevelopmentResultReport(false, Optional.empty(), Optional.empty(), ImmutableList.of(),
+        DevelopmentResultReport asks = new DevelopmentResultReport(false, Optional.empty(), ImmutableList.of(),
                 Optional.of(new DevelopmentQuestion("Rebase onto main now?", ImmutableList.of("Rebase now", "Wait"))));
         when(turn.developmentResult()).thenReturn(Optional.of(asks));
         AgentTurn answered = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
@@ -601,7 +601,7 @@ class TestAssistantDecisions
     void comparesAQuestionPickWithTheUsersReplyWhenItIsAnOfferedOption()
     {
         when(turn.createdAt()).thenReturn(NOW.minusSeconds(120));
-        when(turn.developmentResult()).thenReturn(Optional.of(new DevelopmentResultReport(false, Optional.empty(), Optional.empty(), ImmutableList.of(),
+        when(turn.developmentResult()).thenReturn(Optional.of(new DevelopmentResultReport(false, Optional.empty(), ImmutableList.of(),
                 Optional.of(new DevelopmentQuestion("Keep the old parser or replace it?", ImmutableList.of("Keep it", "Replace it"))))));
         AgentTurn reply = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
         TurnId replyTurn = TurnId.random();

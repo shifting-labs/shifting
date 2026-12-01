@@ -93,7 +93,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
-import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -543,7 +542,7 @@ public final class DefaultAgentTurnService
             boolean enabled = switch (origin.kind()) {
                 case AUTO_COMMIT -> automation.autoCommit();
                 case CREATE_DRAFT_PR, PRIVACY_REPAIR -> automation.autoDraftPr();
-                // Only the user starts one, through startSummaryRefresh.
+                // Nothing starts one; the kind names turns a released version stored.
                 case REFINE_SUMMARY -> false;
             };
             checkArgument(enabled, "The accepted automation settings do not allow this follow-up");
@@ -564,56 +563,6 @@ public final class DefaultAgentTurnService
             completion.completeExceptionally(failure);
         }
         return completion;
-    }
-
-    @Override
-    public CompletionStage<DevelopmentTurnCompletion> startSummaryRefresh(TaskId taskId, TurnId sourceTurnId, String message)
-    {
-        requireNonNull(taskId, "taskId is null");
-        requireNonNull(sourceTurnId, "sourceTurnId is null");
-        checkText(message, "message");
-        DevelopmentTurnOrigin origin = new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, sourceTurnId);
-        TurnAcceptance acceptance;
-        CompletableFuture<DevelopmentTurnCompletion> completion;
-        synchronized (runtimeRegistry.taskLock(taskId)) {
-            AgentTask startable = requireStartableTaskWithoutReadiness(taskId);
-            if (startable.developmentDeliveryPending()) {
-                // Settling the refresh settles delivery too, which would drop the retry the next turn owes.
-                throw new AgentConflictException("Earlier delivery is unfinished; send another message to retry it first");
-            }
-            if (turnStore.list(taskId).reversed().stream().filter(turn -> turn.developmentOrigin().isEmpty()).findFirst()
-                    .map(AgentTurn::id).filter(sourceTurnId::equals).isEmpty()) {
-                throw new AgentConflictException("The task has a newer turn to summarize: " + taskId);
-            }
-            AgentTask task = requireReady(startable, turnSettings(startable, ImmutableList.of()));
-            AgentTurnSettings settings = turnStore.require(sourceTurnId).settings().orElseThrow();
-            List<AgentAttachment> attachments = readAttachments(taskId, settings.attachments());
-            runtimeRegistry.resumeDevelopment(taskId);
-            runtimeRegistry.reserveDevelopmentOwner(taskId, sourceTurnId);
-            try {
-                completion = runtimeRegistry.registerDevelopmentTurn(taskId, origin);
-                // Each refresh is a request of its own, so it never reuses an earlier refresh's key.
-                acceptance = acceptTurnLocked(task.withDevelopmentContinuation(true, Instant.now(clock)), "summary-refresh:" + UUID.randomUUID(),
-                        message, attachments, settings, Optional.of(origin));
-            }
-            catch (RuntimeException failure) {
-                runtimeRegistry.releaseDevelopmentOwner(taskId, sourceTurnId);
-                throw failure;
-            }
-        }
-        try {
-            launchAccepted(acceptance);
-        }
-        catch (RuntimeException failure) {
-            completion.completeExceptionally(failure);
-        }
-        return completion;
-    }
-
-    @Override
-    public AgentTask failSummaryRefresh(TaskId taskId, TurnId sourceTurnId, String reason)
-    {
-        return failDevelopmentContinuation(taskId, sourceTurnId, reason, false);
     }
 
     @Override
@@ -746,11 +695,6 @@ public final class DefaultAgentTurnService
             String message = reason.startsWith("Automation stopped.") ? reason : "Automation stopped. " + reason;
             stopped = unitOfWork.execute(() -> {
                 Instant now = Instant.now(clock);
-                runtimeRegistry.latestAcceptedTurn(taskId).map(turnStore::require)
-                        .or(() -> turnStore.list(taskId).reversed().stream().findFirst())
-                        .filter(turn -> turn.developmentOrigin().filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.REFINE_SUMMARY).isPresent())
-                        .filter(turn -> turn.developmentResult().flatMap(DevelopmentResultReport::learningSummary).isPresent())
-                        .ifPresent(turn -> turnStore.update(turn.withoutLearningSummary()));
                 for (QueuedAgentInput input : queueStore.listQueued(taskId)) {
                     if (input.state() == QueuedAgentInput.State.QUEUED) {
                         queueStore.update(input.paused(message, now));

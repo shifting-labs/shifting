@@ -28,33 +28,25 @@ import static java.util.Objects.requireNonNull;
  * @param reviewReplies its answers to the review comments an Auto-Review fix turn asked it to fix
  * @param question the decision a not-ready turn waits on, which cards show instead of the message
  */
-public record DevelopmentResultReport(boolean readyForDelivery, Optional<String> message, Optional<DevelopmentLearningSummary> learningSummary,
-        List<ReviewThreadReply> reviewReplies, Optional<DevelopmentQuestion> question)
+public record DevelopmentResultReport(boolean readyForDelivery, Optional<String> message, List<ReviewThreadReply> reviewReplies, Optional<DevelopmentQuestion> question)
 {
     public static final int MAXIMUM_MESSAGE_LENGTH = 4_000;
     public static final int MAXIMUM_REVIEW_REPLIES = 10;
 
     public DevelopmentResultReport(boolean readyForDelivery, Optional<String> message)
     {
-        this(readyForDelivery, message, Optional.empty());
+        this(readyForDelivery, message, ImmutableList.of());
     }
 
-    public DevelopmentResultReport(boolean readyForDelivery, Optional<String> message, Optional<DevelopmentLearningSummary> learningSummary)
+    public DevelopmentResultReport(boolean readyForDelivery, Optional<String> message, List<ReviewThreadReply> reviewReplies)
     {
-        this(readyForDelivery, message, learningSummary, ImmutableList.of());
-    }
-
-    public DevelopmentResultReport(boolean readyForDelivery, Optional<String> message, Optional<DevelopmentLearningSummary> learningSummary,
-            List<ReviewThreadReply> reviewReplies)
-    {
-        this(readyForDelivery, message, learningSummary, reviewReplies, Optional.empty());
+        this(readyForDelivery, message, reviewReplies, Optional.empty());
     }
 
     public DevelopmentResultReport
     {
         checkOptionalText(message, "message");
         message.ifPresent(value -> checkArgument(value.length() <= MAXIMUM_MESSAGE_LENGTH, "message is too long"));
-        requireNonNull(learningSummary, "learningSummary is null");
         reviewReplies = ImmutableList.copyOf(reviewReplies);
         checkArgument(reviewReplies.size() <= MAXIMUM_REVIEW_REPLIES, "too many review replies");
         requireNonNull(question, "question is null");

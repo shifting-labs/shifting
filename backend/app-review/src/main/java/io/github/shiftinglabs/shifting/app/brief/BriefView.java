@@ -24,7 +24,7 @@ import java.util.Optional;
 import static java.util.Objects.requireNonNull;
 
 /**
- * A pull request's brief as its page shows it.
+ * A brief as its page shows it.
  *
  * @param artifactId the conversation that holds the brief, once its first page was written
  * @param writingSince when the page being written now was asked for; empty when none is
@@ -44,7 +44,7 @@ public record BriefView(Optional<String> artifactId, Optional<Instant> writingSi
     /**
      * One written version.
      *
-     * @param page the saved page, which names the pull request head it was written from
+     * @param page the saved page, which names the head it was written from
      * @param verdict what the page concluded against the user's rules; empty when it was written with none
      */
     public record Version(ArtifactPage page, Optional<ArtifactBrief.Verdict> verdict)

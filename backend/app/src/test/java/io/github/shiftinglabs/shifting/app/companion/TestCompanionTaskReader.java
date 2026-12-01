@@ -182,7 +182,7 @@ class TestCompanionTaskReader
     void continueOffersTheQuestionsAnswersOrElseTheAssistantsSuggestions()
     {
         when(tasks.find(id)).thenReturn(Optional.of(task));
-        AgentTurn asked = turn("asked").withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("Two callers still read the old name."), Optional.empty(),
+        AgentTurn asked = turn("asked").withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("Two callers still read the old name."),
                 ImmutableList.of(), Optional.of(new DevelopmentQuestion("Keep the old name working?", ImmutableList.of("Keep it", "Remove it")))));
         when(turns.findLatestDevelopmentResults(ImmutableSet.of(id))).thenReturn(ImmutableMap.of(id, asked));
         when(turns.find(asked.id())).thenReturn(Optional.of(asked));

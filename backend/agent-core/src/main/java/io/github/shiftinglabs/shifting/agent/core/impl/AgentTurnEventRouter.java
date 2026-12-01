@@ -26,7 +26,6 @@ import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentResultTool;
-import io.github.shiftinglabs.shifting.agent.core.DevelopmentTurnOrigin;
 import io.github.shiftinglabs.shifting.agent.core.EventId;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
@@ -196,12 +195,8 @@ final class AgentTurnEventRouter
 
     private void recordDevelopmentResult(TaskId taskId, AgentTurn turn, AgentEvent.ToolCall call, DevelopmentResultReport report)
     {
-        checkArgument(turn.settings().flatMap(AgentTurnSettings::developmentAutomation).filter(DevelopmentAutomation::enabled).isPresent()
-                        || turn.developmentOrigin().filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.REFINE_SUMMARY).isPresent(),
+        checkArgument(turn.settings().flatMap(AgentTurnSettings::developmentAutomation).filter(DevelopmentAutomation::enabled).isPresent(),
                 "Development reporting is not enabled for this turn");
-        checkArgument(report.learningSummary().isEmpty()
-                        || turn.developmentOrigin().filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.REFINE_SUMMARY).isPresent(),
-                "Learning summaries require a generated refinement turn");
         EventId eventId = EventId.developmentResult(taskId, turn.id(), call.id());
         AgentEventSource caller = AgentEventAdapter.source(call.source());
         AgentEventSource source = new AgentEventSource(caller.providerThreadId(), caller.parentProviderThreadId(), caller.logicalAgentPath(), Optional.empty(),

@@ -708,7 +708,7 @@ class TestSqliteAgentStores
         AgentEventOutboxEntry lifecycle = pendingLifecycle(EventId.random(), task.id(), Optional.empty(), AgentEventPayload.LifecyclePhase.TURN_STARTED, "started", now);
         AgentEventOutboxEntry development = AgentEventOutboxEntry.pendingInline(
                 EventId.random(), task.id(), Optional.empty(), root(),
-                new AgentEventPayload.DevelopmentResult(false, Optional.of("Which implementation should I use?"), Optional.empty()), now);
+                new AgentEventPayload.DevelopmentResult(false, Optional.of("Which implementation should I use?")), now);
 
         outboxStore.insert(lifecycle);
         outboxStore.insert(development);

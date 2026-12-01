@@ -28,8 +28,6 @@ import io.github.shiftinglabs.codej.Usage;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentResultTool;
 import io.github.shiftinglabs.shifting.agent.core.impl.FakeAgent;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
-import io.github.shiftinglabs.shifting.agent.spi.DevelopmentLearningCommit;
-import io.github.shiftinglabs.shifting.agent.spi.DevelopmentLearningSummary;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultBridge;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
 import io.github.shiftinglabs.shifting.app.agent.runtime.CliLane;
@@ -184,22 +182,9 @@ final class ScriptedAgent
             }
             return;
         }
-        Optional<String> reporting = options.tools().stream().filter(tool -> tool.name().equals(DevelopmentResultBridge.TOOL_NAME))
-                .map(tool -> tool.inputSchema()).findFirst();
-        if (reporting.isPresent() && succeeded) {
-            // The tool offers a learning summary only on a turn that may write one.
-            Optional<DevelopmentLearningSummary> learningSummary = reporting.filter(schema -> schema.contains("learningSummary"))
-                    .map(ignored -> new DevelopmentLearningSummary(
-                            "Summarize the delivered development change.",
-                            ImmutableList.of(new DevelopmentLearningCommit(
-                                    E2eGitRepository.git(worktree, "rev-parse", "HEAD"),
-                                    E2eGitRepository.git(worktree, "log", "-1", "--format=%s"),
-                                    E2eGitRepository.git(worktree, "show", "--format=", "--stat", "--no-ext-diff", "HEAD"))),
-                            Optional.empty(),
-                            "",
-                            ImmutableList.of()));
+        if (succeeded && options.tools().stream().anyMatch(tool -> tool.name().equals(DevelopmentResultBridge.TOOL_NAME))) {
             // The report tool's completed root call, named as a provider names a Shifting tool, with the receipt the tool returns for this turn.
-            String receipt = call(turn, DevelopmentResultBridge.TOOL_NAME, arguments(new DevelopmentResultReport(true, Optional.empty(), learningSummary)));
+            String receipt = call(turn, DevelopmentResultBridge.TOOL_NAME, arguments(new DevelopmentResultReport(true, Optional.empty())));
             turn.emit(new AgentEvent.ToolCall(Source.root(), "report-" + UUID.randomUUID(), "shifting/" + DevelopmentResultBridge.TOOL_NAME,
                     AgentEvent.Activity.COMPLETED, Optional.of(DevelopmentResultBridge.TOOL_NAME), Optional.empty(), Optional.of(receipt)));
         }

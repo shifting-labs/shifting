@@ -266,7 +266,7 @@ class TestAgentTurnHttpApi
     void enabledQuestionKeepsTaskOpenAndPausesPreviouslyQueuedWork()
             throws Exception
     {
-        driver.reportNextTurn(new DevelopmentResultReport(false, Optional.of("Which implementation?"), Optional.empty(), ImmutableList.of(),
+        driver.reportNextTurn(new DevelopmentResultReport(false, Optional.of("Which implementation?"), ImmutableList.of(),
                 Optional.of(new DevelopmentQuestion("Which implementation?", ImmutableList.of()))));
         driver.holdNextTurn();
         Map<String, Object> request = new HashMap<>(createTaskBody("codex"));

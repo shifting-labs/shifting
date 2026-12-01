@@ -273,16 +273,6 @@ public record AgentTurn(
         return toBuilder().subagents(Optional.of(requireNonNull(snapshot, "snapshot is null"))).build();
     }
 
-    public AgentTurn withoutLearningSummary()
-    {
-        checkState(state.terminal(), "cannot discard a summary while its turn is active");
-        if (developmentResult.flatMap(DevelopmentResultReport::learningSummary).isEmpty()) {
-            return this;
-        }
-        DevelopmentResultReport report = developmentResult.orElseThrow();
-        return toBuilder().developmentResult(Optional.of(new DevelopmentResultReport(report.readyForDelivery(), report.message()))).build();
-    }
-
     public AgentTurn withMetrics(AgentMetrics updatedMetrics)
     {
         requireNonNull(updatedMetrics, "updatedMetrics is null");

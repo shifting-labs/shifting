@@ -13,8 +13,8 @@
  */
 package io.github.shiftinglabs.shifting.agent.core;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.google.common.collect.ImmutableList;
-import io.github.shiftinglabs.shifting.agent.spi.DevelopmentLearningSummary;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
 import io.github.shiftinglabs.shifting.core.domain.RuleAuthorization;
 
@@ -89,18 +89,22 @@ public sealed interface AgentEventPayload
         }
     }
 
-    /** The root agent's readiness report; execution completion and Git facts remain separate. */
-    record DevelopmentResult(boolean readyForDelivery, Optional<String> message, Optional<DevelopmentLearningSummary> learningSummary)
+    /**
+     * The root agent's readiness report; execution completion and Git facts remain separate. Stored payloads carry a
+     * learningSummary this record does not read, and the outbox reads them with a mapper that refuses unknown keys.
+     */
+    @JsonIgnoreProperties("learningSummary")
+    record DevelopmentResult(boolean readyForDelivery, Optional<String> message)
             implements AgentEventPayload
     {
         public DevelopmentResult(DevelopmentResultReport report)
         {
-            this(report.readyForDelivery(), report.message(), report.learningSummary());
+            this(report.readyForDelivery(), report.message());
         }
 
         public DevelopmentResult
         {
-            new DevelopmentResultReport(readyForDelivery, message, learningSummary);
+            new DevelopmentResultReport(readyForDelivery, message);
         }
     }
 

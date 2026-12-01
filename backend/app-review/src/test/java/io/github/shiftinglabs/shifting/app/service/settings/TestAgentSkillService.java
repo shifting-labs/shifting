@@ -59,10 +59,10 @@ class TestAgentSkillService
         String system = service.instructions();
         assertThat(system).contains("# Shifting agent behavior", "## Pull-request review", "internal\nimplementation details");
         assertThat(system).contains("## Parallel exploration", "only where they help", "Poor fit: reading", "Never: writing", "does not offer subagents explores directly");
-        assertThat(system).contains("only purpose and commit explanations", "design", "implementation", "```suggestion", "RIGHT-side line range");
-        assertThat(system).contains("short, complete sentences", "usually 1–2 short sentences", "usually 1–3 short sentences",
-                "Never pad text", "preserves the reasoning", "including full explanations when asked");
+        assertThat(system).contains("in anchored\n  Findings", "design", "implementation", "```suggestion", "RIGHT-side line range");
+        assertThat(system).contains("short, complete sentences", "Never pad text", "preserves the reasoning", "including full explanations when asked");
         assertThat(system).doesNotContain("60–100", "50–90", "**Problem**", "**Approach**", "**Result**", "- Combined result:", "- Evidence and tests:", "- Limitations");
+        assertThat(system).doesNotContain("summary refinement", "- Purpose:", "- Each commit:", "Summary reports");
         assertThat(system).contains("They\n  may accompany other findings", "The title starts with `Question:` and has no severity")
                 .doesNotContain("when a review has no other finding");
         assertThat(service.list()).isEmpty();

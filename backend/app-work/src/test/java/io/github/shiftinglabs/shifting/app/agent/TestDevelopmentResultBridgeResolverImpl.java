@@ -20,7 +20,6 @@ import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
 import io.github.shiftinglabs.shifting.agent.core.AutomationLevel;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
-import io.github.shiftinglabs.shifting.agent.core.DevelopmentTurnOrigin;
 import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
@@ -110,20 +109,6 @@ class TestDevelopmentResultBridgeResolverImpl
 
         accept(task, Optional.empty());
         assertThat(resolver.resolve(task.id().toString())).isEmpty();
-    }
-
-    @Test
-    void summaryRefinementAloneCanReportLearningWithAutomationOff()
-    {
-        AgentTask task = task(true, Optional.of(LOCAL_ONLY));
-        AgentTurn source = accept(task, Optional.of(LOCAL_ONLY));
-        AgentTurn refinement = accept(task, Optional.of(LOCAL_ONLY))
-                .withDevelopmentOrigin(new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, source.id()));
-        when(turns.findActive(task.id())).thenReturn(Optional.of(refinement));
-        assertThat(resolver.resolve(task.id().toString()).orElseThrow().learningSummaryAllowed()).isTrue();
-        assertThat(resolver.resolve(task.id().toString()).orElseThrow().taskRenamer()).isEmpty();
-        accept(task, Optional.of(AUTOMATION));
-        assertThat(resolver.resolve(task.id().toString()).orElseThrow().learningSummaryAllowed()).isFalse();
     }
 
     @Test

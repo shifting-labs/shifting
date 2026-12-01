@@ -123,7 +123,7 @@ class TestFileTaskLogStore
                 new AgentEventPayload.ApprovalResolved("request-1", AgentEventPayload.ApprovalOutcome.ALLOWED, false),
                 new AgentEventPayload.UsageUpdated(AgentEventPayload.UsageSemantics.FINAL_FOR_INVOCATION, 10, 2, 4, Optional.empty()),
                 new AgentEventPayload.Lifecycle(AgentEventPayload.LifecyclePhase.TURN_COMPLETED, "complete"),
-                new AgentEventPayload.DevelopmentResult(false, Optional.of("Which implementation should I use?"), Optional.empty()),
+                new AgentEventPayload.DevelopmentResult(false, Optional.of("Which implementation should I use?")),
                 new AgentEventPayload.Error("failed", "failure", false));
         ImmutableList.Builder<AgentEventEnvelope> expected = ImmutableList.builder();
         long sequence = 0;
@@ -164,6 +164,23 @@ class TestFileTaskLogStore
         Files.writeString(eventsFile, Files.readString(eventsFile).replace("\"name\":\"OpenAI Docs skill\",", ""));
         AgentEventPayload.CommandActivity older = (AgentEventPayload.CommandActivity) store.readAfter(taskId, 0, 10).getFirst().payload();
         assertThat(older.actions().getFirst().name()).isEmpty();
+    }
+
+    @Test
+    void replaysAReportStoredWithALearningSummary()
+            throws IOException
+    {
+        AgentEventEnvelope report = envelope(1, new AgentEventPayload.DevelopmentResult(true, Optional.of("Summary recorded")));
+        store.append(report);
+
+        // Logs a released version wrote carry the key in every report: null, or the summary of a summary turn.
+        Path eventsFile = resources.require(taskId).eventsFile();
+        String stored = Files.readString(eventsFile);
+        for (String summary : ImmutableList.of("null", "{\"purpose\":\"Explain the change\",\"commits\":[],\"combinedResult\":null,\"evidence\":\"\",\"limitations\":[]}")) {
+            Files.writeString(eventsFile, stored.replace("\"readyForDelivery\":true,", "\"readyForDelivery\":true,\"learningSummary\":" + summary + ","));
+            assertThat(Files.readString(eventsFile)).contains("\"learningSummary\":" + summary);
+            assertThat(store.readAfter(taskId, 0, 10)).containsExactly(report);
+        }
     }
 
     @Test

@@ -20,8 +20,7 @@ import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /** Binds the fixed reporting and publication capability to an accepted Shifting turn. */
-public record DevelopmentResultBridge(String turnId, String instruction, boolean learningSummaryAllowed, boolean reviewRepliesAllowed,
-        Optional<BiFunction<String, Optional<String>, String>> taskRenamer)
+public record DevelopmentResultBridge(String turnId, String instruction, boolean reviewRepliesAllowed, Optional<BiFunction<String, Optional<String>, String>> taskRenamer)
 {
     public static final String TOOL_NAME = "report_development_result";
     public static final String PUBLISH_TOOL_NAME = "create_draft_pull_request";

@@ -1791,7 +1791,7 @@ class TestDevelopmentFollowupCoordinator
 
     private DevelopmentResultReport report(boolean ready)
     {
-        return new DevelopmentResultReport(ready, ready ? Optional.empty() : Optional.of("Which implementation?"), Optional.empty(), reviewReplies);
+        return new DevelopmentResultReport(ready, ready ? Optional.empty() : Optional.of("Which implementation?"), reviewReplies);
     }
 
     private PullRequestIdentity pr(String head, boolean draft)

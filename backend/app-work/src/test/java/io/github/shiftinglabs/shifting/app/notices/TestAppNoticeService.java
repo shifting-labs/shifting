@@ -1032,7 +1032,7 @@ class TestAppNoticeService
     @Test
     void questionsTakePrecedenceOverCompletionAndPausedQueues()
     {
-        AgentTurn asked = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("The change removes a public method."), Optional.empty(),
+        AgentTurn asked = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("The change removes a public method."),
                         ImmutableList.of(), Optional.of(new DevelopmentQuestion("Keep the public API?", ImmutableList.of()))))
                 .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
         AgentTurn summary = AgentTurn.accepted(TurnId.random(), task.id(), "summary", SETTINGS, NOW.plusSeconds(11))
@@ -1081,7 +1081,7 @@ class TestAppNoticeService
     void aQuestionCardAsksTheDecisionNotTheReport()
     {
         AgentTurn asked = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("No code changes. Two callers still read the old setting name."),
-                        Optional.empty(), ImmutableList.of(), Optional.of(new DevelopmentQuestion("Keep the old setting name?", ImmutableList.of("Keep it", "Remove it")))))
+                        ImmutableList.of(), Optional.of(new DevelopmentQuestion("Keep the old setting name?", ImmutableList.of("Keep it", "Remove it")))))
                 .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
         show(task, asked);
         assertThat(service.current()).singleElement().satisfies(notice -> {
