@@ -47,7 +47,7 @@ import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../../workspa
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
 import HomePage from '../../home/HomePage';
 import { publishShownWork } from '../../home/useMyWork';
-import type { AttentionItem } from '../../home/attention';
+import { saveHandled, type AttentionItem } from '../../home/attention';
 import type { WorkItem } from '../../home/work';
 import HomeComposer from '../HomeComposer';
 import RunningLog from '../RunningLog';
@@ -4089,21 +4089,26 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
     await step('Previous card');
     assert(shown() === order[2], `Before the first card comes the last: ${shown()}, expected ${order[2]}`);
 
-    for (const tab of ['today', 'work', 'week', 'decide']) {
+    for (const tab of ['today', 'work', 'updates', 'week', 'decide']) {
       element<HTMLButtonElement>(`.upfront__tab.is-${tab}`, view.host, `The window has the ${tab} tab`).click();
       await settle();
       assert(box() === first, `The frame keeps its place on ${tab}: ${box()}, was ${first}`);
       assert(frame().scrollWidth <= frame().clientWidth, `Nothing scrolls sideways on ${tab}: ${frame().scrollWidth}/${frame().clientWidth}`);
-      if (tab === 'work' || tab === 'week') {
-        assert(frame().scrollHeight > frame().clientHeight && frame().textContent?.includes(tab === 'work' ? 'Push down aggregations' : 'planner') === true,
-          `${tab} shows its real-length rows and scrolls inside the frame: ${frame().scrollHeight}/${frame().clientHeight}`);
+      if (tab === 'work' || tab === 'week' || tab === 'updates') {
+        // Each is one card in the frame: its long parts scroll inside it, and its buttons stay at its foot.
+        const card = element<HTMLElement>(`.home-${tab}`, view.host, `${tab} shows its card`).getBoundingClientRect();
+        const foot = view.host.querySelector(`.home-${tab} > footer`)?.getBoundingClientRect();
+        const bottom = frame().getBoundingClientRect().bottom;
+        assert(frame().scrollHeight <= frame().clientHeight + 1 && card.bottom <= bottom && (foot === undefined || foot.bottom <= bottom - 16),
+          `${tab} fits the frame with its buttons: ${Math.round(card.bottom)} ${Math.round(foot?.bottom ?? 0)} ${Math.round(bottom)}`);
+        assert(tab !== 'work' || frame().textContent?.includes('4 need you, and 4 are ready to merge.') === true, `My work says what waits: ${frame().textContent?.slice(0, 120)}`);
         assert(pastFrame() === '', `Nothing on ${tab} runs past the frame: ${pastFrame()}`);
       }
     }
     // Beside the open panel the window is narrow: the tabs wrap, and still nothing runs past the frame.
     const width = view.host.style.maxWidth;
     view.host.style.maxWidth = '440px';
-    for (const tab of ['today', 'work', 'week', 'decide']) {
+    for (const tab of ['today', 'work', 'updates', 'week', 'decide']) {
       element<HTMLButtonElement>(`.upfront__tab.is-${tab}`, view.host, `The narrow window has the ${tab} tab`).click();
       await settle();
       const window = element<HTMLElement>('.upfront', view.host, 'The narrow window shows');
@@ -4307,6 +4312,146 @@ async function takesActionsBackNewestFirst(): Promise<void> {
     await until(() => view.host.querySelector('.upfront__tab.is-today[aria-selected="true"]') !== null, 'Today takes over once nothing waits');
   }
   finally { view.dispose(); timers.restore(); Date.now = clock; }
+}
+
+/** My work counts the user's work by stage and runs at most four next steps, each after its hold, with Undo in its place until then. */
+async function runsMyWorkSteps(): Promise<void> {
+  const clock = Date.now;
+  let now = clock();
+  Date.now = () => now;
+  const timers = controlTimers(HOLD_MS);
+  const base = window.bridge;
+  askBridge();
+  const fixed: string[] = [];
+  // Decide shows the same pull requests first, from what the app stored.
+  window.bridge = { ...window.bridge, ...storedQueue().reads, listWorkspaces: async () => [], getWorkspace: async () => ({ hostingServer: { provider: 'GITHUB' } }) } as unknown as Bridge;
+  const view = upFrontFixture({ question: false, waiting: [QUEUE_MERGE, QUEUE_CHANGES], work: realLengthViews().work });
+  window.bridge = { ...window.bridge, fixAgendaItem: async (ref: string) => { fixed.push(ref); return AGENDA; } } as unknown as Bridge;
+  try {
+    await settle();
+    await settle();
+    element<HTMLButtonElement>('.upfront__tab.is-work', view.host, 'The window has My work').click();
+    await settle();
+    const card = () => element<HTMLElement>('.home-work', view.host, 'My work shows');
+    assert(card().querySelector('.home-work__line')?.textContent === '4 need you, and 4 are ready to merge.'
+      && JSON.stringify([...card().querySelectorAll('.home-work__count')].map(each => each.textContent)) === '["4","4","4","4"]',
+      `It says what waits, and counts each stage: ${card().textContent?.slice(0, 160)}`);
+    const rows = () => [...card().querySelectorAll<HTMLElement>('.home-work__step')].map(row => [row.querySelector('.home-work__title')?.textContent,
+      row.querySelector('.home-work__why')?.textContent, row.querySelector('button:last-child')?.textContent]);
+    assert(JSON.stringify(rows()) === JSON.stringify([['Retry the commit on conflict', 'Approved, and checks pass', 'Merge'], ['Route reads by client tags', 'sam requested changes', 'Fix it']]),
+      `Its next steps are the user's own pull requests, oldest wait first, with what each needs: ${JSON.stringify(rows())}`);
+    const fix = () => [...card().querySelectorAll<HTMLButtonElement>('.home-work__step > button:last-child')][1];
+    fix().click();
+    await settle();
+    assert(fix().textContent === 'Undo' && rows()[1][1] === 'Starting the fix' && barNote(view.host) === 'Starting the fix', `It waits, with Undo in its place: ${JSON.stringify(rows())}`);
+    fix().click();
+    await settle();
+    assert(fix().textContent === 'Fix it' && fixed.length === 0 && view.host.querySelector('.upfront__tab.is-work')?.getAttribute('aria-selected') === 'true',
+      'Undo takes it back before anything happens, and My work stays');
+    fix().click();
+    await settle();
+    now += HOLD_MS;
+    assert(timers.tick() > 0, 'The hold runs after its Undo window');
+    await until(() => fixed.length === 1 && fix().textContent === 'Fix started', `Then the fix starts, and says so: ${fix().textContent}`);
+    assert(fixed[0] === QUEUE_CHANGES.item.ref && fix().disabled, `It ran once: ${JSON.stringify(fixed)}`);
+  }
+  finally {
+    view.dispose();
+    window.bridge = base;
+    timers.restore();
+    Date.now = clock;
+  }
+}
+
+/** Updates as long as real ones: an approval, a review comment that asks for the user, and older comments. */
+function updateRows(now: number): AttentionItem[] {
+  const at = (ago: number) => new Date(now - ago).toISOString();
+  const pull = (number: number, extra: Partial<PullRequestDto>) => ({ id: number, repo: 'owner/repository', number, title: `Pull request ${number}`, author: 'sam', state: 'open',
+    draft: false, mergeable: true, reviewDecision: null, updatedAt: at(60_000), labels: [], reviewedAt: at(86_400_000), ...extra }) as unknown as PullRequestDto;
+  const said = (event: string, actor: string, ago: number, more: Record<string, unknown> = {}) => ({ event, actor, timestamp: at(ago), state: null, label: null,
+    requestedReviewer: null, excerpt: null, path: null, line: null, ...more });
+  const row = (number: number, title: string, kind: AttentionItem['kind'], extra: Partial<PullRequestDto>): AttentionItem => ({ key: `pr:${number}`, type: 'pr', kind,
+    repo: 'owner/repository', number, title, author: 'sam', authorAvatarUrl: null, createdAt: null, updatedAt: at(60_000), labels: [], body: '', commentCount: 0,
+    workspaceId: 'ws1', pr: pull(number, { title, ...extra }) });
+  return [
+    row(41, 'Read the end of the table log in parallel', 'updated', { latestActivity: said('reviewed', 'sam', 3_600_000, { state: 'APPROVED' }) }),
+    row(42, 'Add safety checks before old files are removed', 'review', { latestActivity: said('review_thread', 'maya', 2 * 3_600_000,
+      { excerpt: 'The check now runs before the file list is read, so a slow list can no longer hide an error.', path: 'core/cleanup/CleanupJob.java', line: 52 }) }),
+    ...[43, 44, 45, 46, 47].map(number => row(number, `Older change ${number}`, 'updated', { latestActivity: said('commented', 'priya', (number - 40) * 3_600_000) })),
+  ];
+}
+
+/**
+ * Updates takes Needs attention's place: what asks something of the user first, with what it asks, the newest in full with its words and
+ * file, a line for each other one, Older updates for more, and each one's menu. Mark all read clears them once its hold ends; Undo keeps them.
+ */
+async function listsUpdates(): Promise<void> {
+  const clock = Date.now;
+  let now = clock();
+  Date.now = () => now;
+  const timers = controlTimers(HOLD_MS);
+  const attention = updateRows(now);
+  window.localStorage.setItem('shifting.attention.looked.home', String(now - 30 * 86_400_000));
+  const base = window.bridge;
+  askBridge();
+  window.bridge = { ...window.bridge, listWorkspaces: async () => [] } as unknown as Bridge;
+  const view = upFrontFixture({ question: false, attention, login: 'alex' });
+  try {
+    await settle();
+    await settle();
+    assert(view.host.querySelector('.upfront__tab.is-updates') !== null, 'The window draws its tabs');
+    const tabs = [...view.host.querySelectorAll('.upfront__tab')].map(tab => tab.textContent?.replace(/\d.*$/, ''));
+    assert(JSON.stringify(tabs) === '["Decide","Today","My work","Updates","Week"]', `Updates sits between My work and Week: ${JSON.stringify(tabs)}`);
+    element<HTMLButtonElement>('.upfront__tab.is-updates', view.host, 'The window has an Updates tab').click();
+    await settle();
+    const card = element<HTMLElement>('.home-updates', view.host, 'Updates shows');
+    assert(card.querySelector('.home-updates__since')?.textContent === 'Since your last visit', 'It says what it lists');
+    const lead = element<HTMLElement>('.home-updates__lead', card, 'The first update shows in full');
+    assert(lead.querySelector('.home-updates__ask')?.textContent === 'Review requested'
+      && lead.querySelector('.home-updates__title')?.textContent === 'maya left a review comment on “Add safety checks before old files are removed”'
+      && lead.querySelector('.home-updates__quote')?.textContent?.startsWith('“The check now runs') === true
+      && lead.querySelector('.home-updates__file')?.textContent === 'CleanupJob.java:52',
+      `What asks something of the user comes first, with what it asks, who did what, their words and the file: ${lead.textContent}`);
+    const texts = () => [...view.host.querySelectorAll('.home-updates__text')].map(each => each.textContent);
+    assert(texts().length === 4 && texts()[0] === 'sam approved “Read the end of the table log in parallel”',
+      `Four more follow, a line each, “this” as the title: ${JSON.stringify(texts())}`);
+    buttonIn(card, 'Older updates')?.click();
+    await settle();
+    assert(texts().length === 6 && buttonIn(card, 'Older updates') === undefined, `Older updates shows the rest: ${texts().length}`);
+    const width = card.scrollWidth <= card.clientWidth;
+    assert(width, 'Nothing in it runs sideways');
+    element<HTMLButtonElement>('.home-updates__row [aria-label="More for this update"]', card, 'Each update has its menu').click();
+    await settle();
+    const offered = [...document.querySelectorAll('.atn-menu .atn-menu__text')].map(each => each.textContent);
+    assert(JSON.stringify(offered) === '["Pin to the sidebar","Snooze for an hour","Snooze until tomorrow","Snooze until next Monday"]',
+      `It pins and snoozes, as Needs attention's rows did; a pull request offers no Start: ${JSON.stringify(offered)}`);
+    [...document.querySelectorAll<HTMLButtonElement>('.atn-menu__item')][1].click();
+    await settle();
+    assert(texts().length === 5 && !texts().includes('sam approved “Read the end of the table log in parallel”'), `A snoozed update leaves: ${JSON.stringify(texts())}`);
+    buttonIn(card, 'Mark all read')?.click();
+    await settle();
+    assert(view.host.querySelector('.home-updates__lead') === null && barNote(view.host) === 'Marking 6 as read' && barUndo(view.host) !== null,
+      `Mark all read takes them away at once and waits with Undo: ${barNote(view.host)}`);
+    barUndo(view.host)?.click();
+    await settle();
+    assert(view.host.querySelector('.upfront__tab.is-updates')?.getAttribute('aria-selected') === 'true' && view.host.querySelector('.home-updates__lead') !== null
+      && texts().length === 5, `Undo brings them back, unmarked, and Updates stays: ${texts().length}`);
+    buttonIn(element<HTMLElement>('.home-updates', view.host), 'Mark all read')?.click();
+    await settle();
+    now += HOLD_MS;
+    assert(timers.tick() > 0, 'The hold runs after its Undo window');
+    await settle();
+    assert(view.host.querySelector('.home-updates__lead') === null && view.host.querySelector('.home-updates')?.textContent?.includes('No updates right now.') === true,
+      'Once it runs, they stay read');
+  }
+  finally {
+    view.dispose();
+    window.bridge = base;
+    timers.restore();
+    Date.now = clock;
+    saveHandled({});
+    window.localStorage.removeItem('shifting.attention.looked.home');
+  }
 }
 
 /** One queue item of each kind, with what the app stored on its pull request. */
@@ -5064,7 +5209,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['suggests what to send next', suggestsWhatToSendNext],
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant],
     ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
-    ['docks on Home', docksOnHome], ['leaves Home its column', leavesHomeItsColumn], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
+    ['lists updates', listsUpdates], ['runs my work steps', runsMyWorkSteps], ['docks on Home', docksOnHome], ['leaves Home its column', leavesHomeItsColumn], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
     ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['centers the send arrow', centersTheSendArrow],
     ['shares a card’s talk between two agents', sharesACardsTalk], ['fits what is shared', fitsWhatIsShared], ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],
     ['never moves words to another card', neverMovesWordsToAnotherCard], ['offers only a card’s own agents', offersOnlyACardsOwnAgents],
@@ -5188,7 +5333,22 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'upfront-review'
   | 'ask-approval' | 'ask-reply' | 'ask-line' | 'ask-options' | 'ask-chat' | 'code-reply' | 'code-changes'
   | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'comment-words' | 'thread-open' | 'thread-narrow'
-  | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'share-comment' | 'dock'): Promise<void> {
+  | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'share-comment' | 'dock' | 'updates'): Promise<void> {
+  if (name === 'updates') {
+    // Updates with the newest in full, on its own.
+    preview?.dispose();
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--background)';
+    window.localStorage.setItem('shifting.attention.looked.home', String(Date.now() - 30 * 86_400_000));
+    askBridge();
+    window.bridge = { ...window.bridge, listWorkspaces: async () => [] } as unknown as Bridge;
+    const view = upFrontFixture({ question: false, attention: updateRows(Date.now()), login: 'alex' });
+    preview = view;
+    await new Promise(resolve => setTimeout(resolve, 400));
+    element<HTMLButtonElement>('.upfront__tab.is-updates', view.host, 'The window has an Updates tab').click();
+    await new Promise(resolve => setTimeout(resolve, 300));
+    return;
+  }
   if (name === 'dock') {
     // Home's panel on Finished: a decision from this Mac, one from the phone that could not finish, and what the Assistant did.
     document.body.style.margin = '0';

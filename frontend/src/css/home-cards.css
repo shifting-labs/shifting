@@ -521,3 +521,99 @@
   .home-ring .home-ring__left { transition: none; }
   .card-thread__spin { animation: none; }
 }
+
+/* Updates (Updates.tsx): the newest in full, then a line each. The list scrolls inside the card, and its buttons stay under it. */
+.upfront__body:is(.is-updates, .is-work, .is-week) { overflow: hidden; padding: 24px; }
+.home-updates { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; font-size: 14px; line-height: 20px; }
+.home-updates__since { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
+.home-updates__body, .home-updates__talk { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 12px; overflow-x: hidden; overflow-y: auto; }
+.home-updates__lead { display: flex; min-width: 0; flex: none; align-items: flex-start; gap: 10px; }
+.home-updates__lead > :not(.home-updates__said) { flex: none; }
+.home-updates__said { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: flex-start; gap: 4px; padding-top: 2px; }
+.home-updates__icon { display: grid; width: 28px; height: 28px; place-items: center; color: var(--muted-foreground); }
+:is(.home-updates__title, .home-updates__text, .home-updates__file, .home-updates__approved) { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.home-updates__title { max-width: 100%; color: var(--foreground); overflow-wrap: anywhere; text-wrap: pretty; }
+:is(.home-updates__title, .home-updates__text, .home-updates__file):hover { text-decoration: underline; }
+.home-updates__quote { display: -webkit-box; margin: 0; overflow: hidden; color: var(--muted-foreground); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.home-updates__file {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-updates__ask { flex: none; color: var(--muted-foreground); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.home-updates__list { display: flex; min-width: 0; flex: none; flex-direction: column; border-top: 1px solid var(--border); }
+.home-updates__row { display: flex; min-width: 0; min-height: 37px; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); }
+.home-updates__row > :not(.home-updates__text) { flex: none; }
+.home-updates__row > svg { color: var(--muted-foreground); }
+.home-updates__text { min-width: 0; flex: 1; overflow: hidden; color: var(--foreground); text-overflow: ellipsis; white-space: nowrap; }
+.home-updates__approved { display: flex; min-width: 0; min-height: 37px; flex: none; align-items: center; gap: 8px; color: var(--muted-foreground); }
+.home-updates__approved:hover { color: var(--foreground); }
+.home-updates__count { font-variant-numeric: tabular-nums; }
+.home-updates__foot { display: flex; min-width: 0; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; }
+
+/* My work (MyWorkCard.tsx): one line, the stages, then at most four next steps; the way to all of it stays under them. */
+.home-work { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; font-size: 14px; line-height: 20px; }
+.home-work__line { margin: 0; color: var(--foreground); text-wrap: pretty; }
+.home-work__body { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; justify-content: space-between; gap: 12px; overflow-x: hidden; overflow-y: auto; }
+.home-work__talk { min-height: 0; flex: 1 1 0; overflow-y: auto; }
+.home-work__stages { display: flex; min-width: 0; flex: none; align-items: center; gap: 8px; }
+.home-work__stage { display: flex; min-width: 0; flex: 1 1 0; flex-direction: column; }
+.home-work__stage + .home-work__stage, .home-work__to + .home-work__stage { padding-left: 16px; }
+.home-work__count { font-size: 24px; line-height: 32px; font-variant-numeric: tabular-nums; }
+.home-work__name { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
+.home-work__to { flex: none; color: var(--muted-foreground); }
+.home-work__steps { display: flex; min-width: 0; flex: none; flex-direction: column; border-top: 1px solid var(--border); }
+.home-work__step { display: flex; min-width: 0; height: 40px; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); }
+.home-work__step:last-child { border-bottom-color: transparent; }
+.home-work__step > button:last-child { width: 84px; flex: none; color: var(--foreground); }
+.home-work__title { min-width: 0; flex: 1; padding: 0; overflow: hidden; border: 0; background: none; color: var(--foreground); font: inherit; text-align: left; text-overflow: ellipsis;
+  white-space: nowrap; cursor: pointer; }
+.home-work__title:hover { text-decoration: underline; }
+.home-work__why { max-width: 40%; flex: none; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
+.home-work__foot { display: flex; min-width: 0; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; }
+
+/* Week (WeekCard.tsx): one line, the areas' shares, the newest medals, then what to learn next. */
+.home-week { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; font-size: 14px; line-height: 20px; }
+.home-week__when { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
+.home-week__line { margin: 0; color: var(--foreground); text-wrap: pretty; }
+.home-week__body { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; justify-content: space-between; gap: 12px; overflow-x: hidden; overflow-y: auto; }
+.home-week__talk { min-height: 0; flex: 1 1 0; overflow-y: auto; }
+.home-week__areas { display: grid; flex: none; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.home-week__area { display: flex; min-width: 0; flex-direction: column; }
+.home-week__percent { font-size: 24px; line-height: 32px; font-variant-numeric: tabular-nums; }
+.home-week__name { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
+.home-week__medals { display: grid; flex: none; gap: 8px; grid-template-columns: repeat(5, minmax(0, 1fr)); padding-top: 14px; border-top: 1px solid var(--border); }
+.home-week__medal { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 4px; }
+.home-week__medal-name { display: flex; max-width: 100%; align-items: center; gap: 6px; }
+.home-week__medal-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-week__new { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--warning); }
+.home-week__more { display: grid; min-height: 84px; place-items: center; padding: 0; border: 0; border-radius: var(--radius-md); background: none; color: var(--muted-foreground);
+  font: inherit; cursor: pointer; }
+.home-week__more:hover { background: color-mix(in oklab, var(--muted) 50%, transparent); color: var(--foreground); }
+.home-week__next { display: flex; min-width: 0; flex: none; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: var(--foreground); font: inherit; text-align: left;
+  cursor: pointer; }
+.home-week__next > svg { flex: none; color: var(--muted-foreground); }
+.home-week__next > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-week__next:hover > span { text-decoration: underline; }
+.home-week__foot { display: flex; min-width: 0; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; }
+
+/* Today's line (DayLine.tsx): gone by, busy, and each pick in the free time it fills, as wide as its time; when each starts under it. */
+.day-line { display: flex; min-width: 0; flex: none; flex-direction: column; gap: 8px; font-size: 14px; line-height: 20px; }
+.day-line__now { color: var(--muted-foreground); }
+.day-line__row { display: flex; min-width: 0; gap: 3px; }
+.day-line__part { display: flex; min-width: 0; flex-basis: 0; flex-shrink: 1; flex-direction: column; gap: 6px; }
+.day-line__bar { display: flex; height: 44px; min-width: 0; box-sizing: border-box; align-items: center; justify-content: space-between; gap: 6px; padding: 0 12px; overflow: hidden;
+  border-radius: var(--radius-md); }
+.day-line__part.is-past > .day-line__bar { border: 1px solid var(--border); }
+.day-line__part.is-busy > .day-line__bar { justify-content: center; background: var(--muted); color: var(--muted-foreground); }
+.day-line__part.is-pick > .day-line__bar { border: 1px solid var(--muted-foreground); }
+.day-line__part.is-pick.is-now > .day-line__bar { border-color: transparent; background: var(--primary); color: var(--primary-foreground); }
+.day-line__part.is-free > .day-line__bar { border: 1px dashed var(--border); }
+.day-line__pick, .day-line__at { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.day-line__tag, .day-line__at { font-size: 12px; line-height: 16px; }
+.day-line__at { overflow: hidden; color: var(--muted-foreground); white-space: nowrap; }

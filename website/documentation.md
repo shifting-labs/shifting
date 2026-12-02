@@ -107,10 +107,10 @@ editor. **⌘** means Command, **⌥** Option, **⇧** Shift, and **⌃** Contro
 ## Home and workspaces
 
 Home puts what waits on you first, one card at a time. The tabs above the card
-are **Decide**, **Today**, **My work**, and **Week**; the card keeps its size
-and place as you switch. With the Assistant on, its message box is under the
-card and your running tasks are under that, one line each. **Needs attention**
-follows. The button at the top right opens the [Assistant's
+are **Decide**, **Today**, **My work**, **Updates**, and **Week**; the card
+keeps its size and place as you switch. With the Assistant on, its message box
+is under the card and your running tasks are under that, one line each. The
+button at the top right opens the [Assistant's
 panel](#assistant), which starts closed, with **My work** and **Finished**. A
 workspace holds a repository’s tasks, PRs, work items, commits, and memory.
 
@@ -157,8 +157,12 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   [Plan the day with Today](#plan-the-day-with-today). **Finished**, in the
   panel, lists what you handled today and decided in the last 24 hours.
 - **My work** sorts your issues, tickets, tasks, and PRs into **In progress**,
-  **In review**, **Needs you**, and **Ready to merge**. The Assistant's panel
-  lists the same work beside Home. A task waiting for your approval or answer
+  **In review**, **Needs you**, and **Ready to merge**. On Home, its card says
+  what waits on you, counts each stage, and lists up to four next steps on your
+  own pull requests: **Merge**, **Mark ready**, **Fix it**, or **Rerun checks**.
+  Each waits five seconds, with **Undo** in its place. **Show all my work** opens
+  **All my work**, and the Assistant's panel lists the same work beside Home. A
+  task waiting for your approval or answer
   counts under the Assistant's **Decision** and keeps its lane here with a mark
   that opens it.
   Incoming comments and
@@ -173,14 +177,18 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   Open issues you opened anywhere on GitHub, updated in the last 30 days,
   wait in **In review**.
   **All my work** lists everything, including finished work.
-- **Needs attention** shows review requests, re-reviews, mentions, and open PRs
-  whose description says they fix an issue you opened, five at a time. What
-  came since you last looked is on top with a dot; **more** shows the next
-  ones. A new review request or mention also shows a macOS notification.
-  **Snooze** hides one until the time you pick.
-- **Approved by me**, one line under it, counts the open PRs you approved that
-  wait to merge; **Show all** lists them. A new review request brings one back
-  for review.
+- **Updates** shows what moved on the items that involve you: review requests,
+  re-reviews, mentions, and open PRs whose description says they fix an issue
+  you opened. What came since your last visit is first, and what asks something
+  of you leads with what it asks, such as **Review requested**. The newest shows
+  in full, with what was said and where. Each one's **…** pins it to the
+  sidebar, snoozes it until the time you pick, or starts development on an
+  issue. **Mark all read** clears them after five seconds, with **Undo**, and
+  one comes back when something new happens on it. A new review request or
+  mention also shows a macOS notification.
+- **Approved by me**, one line at the end of Updates, counts the open PRs you
+  approved that wait to merge; click it to list them. A new review request
+  brings one back for review.
 - Add a workspace as a **Direct clone** or **Personal fork**. **Unwatch** keeps
   local history; **Delete local data** removes it.
 
@@ -243,7 +251,7 @@ one. Task publication creates a merge request through the workspace account.
 GitLab workspaces can be linked as forks and carry backports; each backport opens
 its merge request in the destination workspace's own project.
 
-Home's **My work** and **Needs attention** list merge requests from your GitLab
+Home's **My work** and **Updates** list merge requests from your GitLab
 accounts, and GitLab to-dos arrive as notices. Servers older than GitLab 16.11
 work too; their Epics don't show child items.
 
@@ -270,7 +278,9 @@ its own. What people ask of you and your own pull requests' next steps wait in
   leans toward areas like the ones you came back to after exploring, and away
   from ones you left or asked less of.
 - Up to five picks, fewer on a busy calendar day, and only **Asked of you**
-  picks on a day off.
+  picks on a day off. With a calendar connected, a line under the first pick
+  shows your day: what has gone by, your busy times, and each pick in the free
+  time it fills, in order, with how long you are free now.
 - One pick shows as a card, with the next two as lines; click a line to bring
   it up. The card says why it is here and what is new on it. Its button takes
   the step: **Start** starts suggested work with your saved automation, and on
@@ -299,10 +309,11 @@ its own. What people ask of you and your own pull requests' next steps wait in
 
 ### Lately, Growth and recaps
 
-- Home's **Week** tab opens on **This week**, or **Last week** on a week's
-  first look. Then it sums up your last 14 days: a short summary, your
-  areas with their share, trend and level, and what waits on you. While you
-  are new it starts from your first action, with **First steps** under it.
+- Home's **Week** tab shows **This week**, or **Last week** on a week's first
+  look: where most of your work went, each area's share of what you finished,
+  your newest medals, and what to learn next. **Write weekly report** drafts
+  the week's report, which opens from the Calendar, five seconds after the
+  click, with **Undo**.
 - Finished work counts as effort from 1 to 14: its size, review rounds, days
   open, failed checks fixed, and your first merge in an area. A review counts
   once its pull request merges. Small finishes show as a line; larger ones as a
@@ -310,7 +321,7 @@ its own. What people ask of you and your own pull requests' next steps wait in
 - Letting a waiting agent go on, by allowing what it asked or answering its
   question, counts as **Unblocked**. Your first step in an area new to you
   counts as **Learned**. Each is effort 1.
-- **Growth**, from the header of Week's last 14 days, opens in the panel and shows each area's
+- **Growth**, from Week, opens in the panel and shows each area's
   effort week by week. An area is Contributor at 10, Regular at 40, and Go-to
   at 120 once three or more people asked you for reviews there in 90 days.
   Medals mark firsts and levels, and each names the pull request, issue or

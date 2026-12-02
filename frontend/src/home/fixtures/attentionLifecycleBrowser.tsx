@@ -477,6 +477,7 @@ async function latestSummary(): Promise<void> {
     getModelSettings: async (): Promise<Pick<ModelSettingsDto, 'providers'>> => ({ providers: [] }),
     fetchPrs: async (): ReturnType<Bridge['fetchPrs']> => ({ pullRequests: [], page: 0, pageSize: 50, totalPullRequests: 0, openPullRequests: 0, hasMore: false }),
     onPullRequestsSynced: (callback: () => void) => { synced.push(callback); return noOp; },
+    cardThread: async () => null,
   } as unknown as Bridge;
   for (const key of [...Object.values(ATTENTION_SEED), 'workspace-attention:ws-1']) setCached(key, undefined);
   const approved = approvedItem(61).pr;
@@ -498,7 +499,9 @@ async function latestSummary(): Promise<void> {
     assert(pending.length === 2, 'Both Homes start their local attention reads');
     assert(host.querySelector('.item-row') === null, 'Restart begins without a renderer PR snapshot');
     pending.splice(0).forEach(resolve => resolve([approved])); await settle();
-    host.querySelector<HTMLButtonElement>('.home-main .atn-approved-line')?.click(); await settle();
+    // Home lists them in Updates, with Approved by me folded at its end.
+    host.querySelector<HTMLButtonElement>('.home-main .upfront__tab.is-updates')?.click(); await settle();
+    host.querySelector<HTMLButtonElement>('.home-main .home-updates__approved')?.click(); await settle();
     const column = element<HTMLElement>('.home-main', host, 'Home has its column');
     const first = column.firstElementChild?.getBoundingClientRect();
     const box = column.getBoundingClientRect();
@@ -506,20 +509,20 @@ async function latestSummary(): Promise<void> {
       `Home's column keeps the same gap on both sides, its scrollbar's track included: ${first?.left} ${first?.right} ${box.left} ${box.right}`);
     for (const selector of ['.home-main', '.workspace-attention']) {
       const surface = element<HTMLElement>(selector, host, 'Both Homes must render');
-      assert(surface.querySelector('[aria-label="Approved by me"] .item-row')?.textContent?.includes(approved.title) === true
-        && surface.querySelector('[aria-label="Needs attention"] .item-row') === null,
+      assert(surface.querySelector('[aria-label^="Approved by me"] .item-row')?.textContent?.includes(approved.title) === true
+        && surface.querySelector('[aria-label="Needs attention"] .item-row, .home-updates__lead') === null,
       'The first local response restores approval in both Homes without waiting for background sync');
     }
     synced.forEach(callback => callback()); await settle();
-    assert(pending.length === 2 && host.querySelectorAll('[aria-label="Approved by me"] .item-row').length === 2,
+    assert(pending.length === 2 && host.querySelectorAll('[aria-label^="Approved by me"] .item-row').length === 2,
       'Both Homes keep the stored approval while their next refresh is pending');
     window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', { detail: [newest] }));
     await settle();
     pending.pop()?.([newest]); await settle();
-    assert(host.querySelector('.item-row')?.textContent?.includes(newest.title) === true
+    assert(host.querySelector('.home-main .home-updates')?.textContent?.includes(newest.title) === true
       && host.querySelector('.workspace-attention .item-row')?.textContent?.includes(newest.title) === true, 'The global summary and workspace cache read reach their respective Homes');
     pending.forEach(resolve => resolve([])); await settle();
-    assert(host.querySelector('.item-row')?.textContent?.includes(newest.title) === true
+    assert(host.querySelector('.home-main .home-updates')?.textContent?.includes(newest.title) === true
       && host.querySelector('.workspace-attention .item-row')?.textContent?.includes(newest.title) === true
       && getCached<PullRequestDto[]>(ATTENTION_SEED.prs)?.[0]?.title === newest.title,
     'Older reads completing after a broadcast cannot erase its review request or cache');

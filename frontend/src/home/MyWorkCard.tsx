@@ -1,0 +1,115 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { Button } from '@shifting/ui/slate';
+import { ChevronRight, ListTodo } from 'lucide-react';
+import { Fragment } from 'react';
+import type { AgendaTargetDto, WaitingDto } from '../types';
+import { CardHead } from './HomeCard';
+import { useCardAsk } from './askInCard';
+import { nextStep, type OwnStep } from './ownSteps';
+import { pickKey } from './today';
+import { WORK_LANES, workPrStatus, type WorkItem } from './work';
+
+/** How many next steps the card offers; the rest wait in the panel's My work. */
+const STEPS = 4;
+const ORDER = ['progress', 'review', 'needs', 'ready'] as const;
+
+/** The card's line: what waits on the user, else where the rest stands. */
+export function workSentence(counts: Record<(typeof ORDER)[number], number>): string {
+  const { needs, ready, review, progress } = counts;
+  const readyText = `${ready} ${ready === 1 ? 'is' : 'are'} ready to merge`;
+  if (needs > 0) return ready > 0 ? `${needs} need${needs === 1 ? 's' : ''} you, and ${readyText}.` : `${needs} need${needs === 1 ? 's' : ''} you.`;
+  if (ready > 0) return `Nothing else needs you; ${readyText}.`;
+  return review + progress === 0 ? 'Nothing of yours is open yet.' : `Nothing needs you: ${review} in review, ${progress} in progress.`;
+}
+
+export type StepPhase = 'idle' | 'held' | 'done';
+
+/**
+ * My work: how the user's work stands by stage, then at most four next steps on their own pull requests, each run five seconds after its
+ * click, with Undo in its place until then. All my work lists everything.
+ */
+export default function MyWorkCard({ work, steps, phase, reload, onRun, onUndo, onOpen, onAll }: {
+  work: WorkItem[];
+  /** The user's own pull requests whose next step is theirs, oldest wait first, as Decide queues them. */
+  steps: WaitingDto[];
+  phase: (key: string) => StepPhase;
+  reload: () => void;
+  onRun: (entry: WaitingDto, step: OwnStep) => void;
+  onUndo: (key: string) => void;
+  onOpen: (target: AgendaTargetDto) => void;
+  onAll: () => void;
+}) {
+  const ask = useCardAsk({ id: 'work', itemRef: 'work', visible: 'work', agents: [], about: { label: 'My work', tip: 'Everything you are working on' } });
+  const counts = { progress: 0, review: 0, needs: 0, ready: 0 };
+  for (const item of work) counts[item.lane]++;
+  const statusOf = (entry: WaitingDto): string => {
+    const { repo, number } = entry.item.target;
+    const pr = work.flatMap(item => item.prs).find(each => each.repo.toLowerCase() === repo?.toLowerCase() && each.number === number);
+    return pr === undefined ? entry.item.why : workPrStatus(pr).text;
+  };
+  return (
+    <article className={`home-work${ask.active ? ' is-asking' : ''}`} aria-label="My work">
+      <CardHead kind={{ label: 'My work', icon: ListTodo }} meta={ask.back} />
+      <p className="home-work__line">{workSentence(counts)}</p>
+      {ask.active ? <div className="home-work__talk">{ask.thread}</div> : (
+        <div className="home-work__body">
+          <div className="home-work__stages" role="list" aria-label="Your work by stage">
+            {ORDER.map((lane, index) => (
+              <Fragment key={lane}>
+                {index > 0 && <ChevronRight size={14} className="home-work__to" aria-hidden="true" />}
+                <div role="listitem" className={`home-work__stage is-${lane}`} title={WORK_LANES.find(each => each.id === lane)?.hint}>
+                  <span className="home-work__count">{counts[lane]}</span>
+                  <span className="home-work__name">{WORK_LANES.find(each => each.id === lane)?.name}</span>
+                </div>
+              </Fragment>
+            ))}
+          </div>
+          {steps.length > 0 && (
+            <div className="home-work__steps" role="list" aria-label="Your next steps">
+              {steps.slice(0, STEPS).map(entry => {
+                const key = `wait:${entry.item.ref}`;
+                const short = pickKey(entry.item.target, 'global', entry.item.where);
+                const step = nextStep(entry, short, reload);
+                const now = phase(key);
+                return (
+                  <div key={key} role="listitem" className="home-work__step">
+                    <button type="button" className="home-work__title" title={`${entry.item.title} · ${short}`} onClick={() => onOpen(entry.item.target)}>
+                      {entry.item.title}
+                    </button>
+                    <span className="home-work__why">{now === 'held' && step !== null ? step.words.pending : statusOf(entry)}</span>
+                    {step === null ? (
+                      <Button variant="ghost" size="sm" type="button" title={`Open ${short}`} onClick={() => onOpen(entry.item.target)}>Open</Button>
+                    ) : (
+                      <Button variant="ghost" size="sm" type="button" disabled={now === 'done'} title={now === 'held' ? 'Take it back before anything happens' : step.title}
+                        onClick={() => { if (now === 'held') onUndo(key); else onRun(entry, step); }}>
+                        {now === 'held' ? 'Undo' : now === 'done' ? step.words.done : step.label}
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+      {!ask.active && ask.line}
+      {!ask.active && (
+        <footer className="home-work__foot">
+          <Button size="sm" type="button" title="Everything you work on, finished work too" onClick={onAll}>Show all my work</Button>
+        </footer>
+      )}
+    </article>
+  );
+}

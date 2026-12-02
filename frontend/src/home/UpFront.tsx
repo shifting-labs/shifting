@@ -15,17 +15,14 @@ import { Button } from '@shifting/ui/slate';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   AlarmClock, ArrowUpRight, AtSign, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleHelp, CircleMinus, CircleX, Clock, CornerDownRight, Ellipsis, Eye, EyeOff,
-  FileDiff, GitMerge, GitPullRequest, Hourglass, Info, MessageSquareReply, MessagesSquare, Scale, Send, Sparkles, Sun, Undo2, Wrench,
+  FileDiff, FileText, GitMerge, GitPullRequest, Hourglass, Info, MessageSquareReply, MessagesSquare, Scale, Send, Sparkles, Sun, Undo2, Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
 import type { RunningTask } from '../agents/runningTaskModel';
 import { ApprovalCard, DeadlineTimer, HoldStatus, NoticeCard, SheetTitle, StatePill, plainLine } from '../assistant/Cards';
-import { LatelyBlock } from '../assistant/Lately';
 import { ResultCard, type CardHost } from '../assistant/ResultCards';
 import { decisionOrder, waitingCards, type WaitingCard } from '../assistant/model';
-import { mergePull } from '../assistant/pullActions';
-import { useLately } from '../assistant/useLately';
 import { IconButton } from '../cards/Card';
 import { RuleSource, type RuleHistory } from '../cards/RuleSource';
 import { AssistantRows } from '../assistant/AssistantRows';
@@ -36,7 +33,7 @@ import type {
 } from '../types';
 import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
-import type { WorkItem, WorkLane } from './work';
+import { isOwnWork, type WorkItem } from './work';
 import type { AttentionItem } from './attention';
 import { AskBack, useAsk, useCardAsk } from './askInCard';
 import { NEW_ASK, focusComposer, showCommentIn, showConversationIn, useOpenComment } from './askTarget';
@@ -48,10 +45,14 @@ import { ThreadDesk } from './ThreadDesk';
 import { cardAgents } from './cardAgents';
 import { AiSummary, CardHead, CommitsAndChecks, Quote, type CardKind } from './HomeCard';
 import { BACK_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding, type PartHold } from './hold';
-import { MyWorkBoard } from './MyWork';
+import MyWorkCard from './MyWorkCard';
+import WeekCard from './WeekCard';
+import DayLine from './DayLine';
+import UpdatesCard from './Updates';
+import { fixStep, preparedStep } from './ownSteps';
 import { PickNote, REASONS, pickHistory } from './PickParts';
 import PicksSheet from './PicksSheet';
-import { DayRecap, WeekRecap } from './Recaps';
+import { DayRecap } from './Recaps';
 import { PullDescription, PullNumbers, PullSizeLine, RefChips, StoredMergeFacts, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
 import { dayText, pickKey, waitedText } from './today';
 import { PickKey, openTarget, pullTask, usePickStep, workState } from './TodayList';
@@ -59,7 +60,7 @@ import { ChoiceMenu } from './AttentionList';
 import type { TodayAgenda } from './useTodayAgenda';
 import '../css/upfront.css';
 
-export type UpFrontTab = 'decide' | 'today' | 'work' | 'week';
+export type UpFrontTab = 'decide' | 'today' | 'work' | 'updates' | 'week';
 
 const DECIDE_EVENT = 'shifting:upfront-decide';
 
@@ -299,6 +300,9 @@ function useAssistantFinished(): AssistantFinishedDto[] {
 const NO_NOTICES: AppNotice[] = [];
 const NO_WAITING: WaitingDto[] = [];
 const NO_ATTENTION: readonly AttentionItem[] = [];
+const NO_KEYS: ReadonlySet<string> = new Set();
+const UPDATES_HOLD = 'updates:read:';
+const WEEK_HOLD = 'week:report:';
 
 /** The running tasks and the cards Decide queues, read from the notices and their digests; ready once both reads answered. */
 function useDecisionCards(notices: AppNotice[] | null): { cards: WaitingCard[]; tasks: RunningTask[]; ready: boolean } {
@@ -324,7 +328,7 @@ const HOST: CardHost = {
  * Finished. Every action waits five seconds before it runs: its card leaves Decide at once, and Undo beside the tabs takes
  * back the newest one still waiting. A card whose action failed comes back first and says why.
  */
-export default function UpFront({ notices, today, recap, rate, work, attention = NO_ATTENTION, onGrowth }: {
+export default function UpFront({ notices, today, recap, rate, work, attention = NO_ATTENTION, onGrowth, onOpenUpdate, onStartUpdate }: {
   /** Null until the app's first read, so the decisions already waiting are not taken for new ones. */
   notices: AppNotice[] | null;
   today: TodayAgenda;
@@ -335,10 +339,14 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   attention?: readonly AttentionItem[];
   /** Opens Growth in the panel, from Week. */
   onGrowth: () => void;
+  /** Opens what an update is about; without it, Updates opens nothing. */
+  onOpenUpdate?: (item: AttentionItem) => void;
+  /** Starts development on an issue or ticket from its update. */
+  onStartUpdate?: (item: AttentionItem) => void;
 }) {
   const { cards, tasks, ready } = useDecisionCards(notices);
   const { holds, hold: holdAction, undo, heldOf, ran } = useHolds();
-  const { id: askId, writing, chatting, move: moveAsk, leave: leaveAsk } = useAsk();
+  const { id: askId, writing, chatting, viewer, move: moveAsk, leave: leaveAsk } = useAsk();
   // Resolving the card being asked about ends the asking; a card already waiting out its hold takes no second action.
   const hold = useCallback<typeof holdAction>((key, words, subject, run) => {
     if (heldOf(key) !== null) return;
@@ -351,9 +359,20 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const openComment = useOpenComment();
   const [state, setState] = useState<WindowState>(INITIAL_WINDOW);
   const [sheet, setSheet] = useState(false);
-  const [lane, setLane] = useState<WorkLane | null>(null);
   useRecordDecisions(holds);
+  // A Mark all read waiting out its hold: its updates are gone until it runs or is undone.
+  const [marking, setMarking] = useState<{ key: string; items: ReadonlySet<string> } | null>(null);
+  const markingNow = marking !== null && heldOf(marking.key) !== null ? marking.items : NO_KEYS;
+  const login = viewer?.login ?? null;
+  // Updates leaves out the user's own work, which My work lists, as Needs attention did.
+  const skipUpdate = useCallback((item: AttentionItem) => {
+    const listed = new Set(work.flatMap(each => each.keys));
+    return isOwnWork(item, login) || listed.has(item.key.toLowerCase());
+  }, [work, login]);
   const waiting = today.agenda?.waiting ?? NO_WAITING;
+  // My work's next steps: the user's own pull requests whose move is theirs, as Decide queues them, oldest wait first.
+  const ownWaiting = waiting.filter(entry => entry.group === 'work' && entry.item.status !== 'fyi')
+    .toSorted((left, right) => (left.item.at === null ? Infinity : Date.parse(left.item.at)) - (right.item.at === null ? Infinity : Date.parse(right.item.at)));
   const heldNotices = new Set(today.agenda?.heldNotices);
   // Build the queue before hiding held notices, so an agenda card for the same PR does not take the notice's place.
   const natural = upFrontQueue(cards, waiting, target => pullTask(tasks, target) !== undefined, engaged)
@@ -506,14 +525,16 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     { id: 'decide', label: 'Decide', count: count > 0 ? String(count) : null, tip: 'What waits on you: people first, then agents, then your own pull requests' },
     { id: 'today', label: 'Today', count: picks.length > 0 ? `${done}/${picks.length}` : null, tip: 'Today’s picks: finite, they keep their place' },
     { id: 'work', label: 'My work', count: null, tip: 'Everything you are working on, by where its pull requests stand' },
+    { id: 'updates', label: 'Updates', count: null, tip: 'What moved on the items that involve you, newest since your last visit first' },
     { id: 'week', label: 'Week', count: null, tip: 'This week, then your areas over 14 days' },
   ];
   // A card brought back leads: the one Undo took back, or one whose action failed, unless the user is asking about another.
   const undoNewest = () => {
     if (waitingHold === undefined) return;
     undo(waitingHold.key);
-    // Its card never left for a part of it.
-    if (natural.some(card => isPartOf(card, waitingHold.key))) return;
+    // Its card never left for a part of it; what Updates, Week or My work held comes back where it was.
+    if (waitingHold.key.startsWith(UPDATES_HOLD) || waitingHold.key.startsWith(WEEK_HOLD) || tab === 'work' && waitingHold.key.startsWith('wait:')
+      || natural.some(card => isPartOf(card, waitingHold.key))) return;
     asked = waitingHold.key;
     pick('decide');
   };
@@ -595,9 +616,21 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
           <Today today={today} picks={picks} tasks={tasks} holds={pickHolds} now={now} hold={hold} undo={undo} heldOf={heldOf} ran={ran} recap={recap} rate={rate} work={work}
             quiet={count === 0} onWeek={() => pick('week')} />
         </>}
-        {tab === 'work' && <MyWorkBoard items={work} lane={lane} onLane={setLane} onOpen={openTarget} onDecision={() => pick('decide')}
-          onAllWork={() => { window.location.hash = '#/work'; }} />}
-        {tab === 'week' && <Week today={today} recap={recap} onGrowth={onGrowth} />}
+        {tab === 'work' && <MyWorkCard work={work} steps={ownWaiting} phase={key => ran(key) ? 'done' : heldOf(key) !== null ? 'held' : 'idle'} reload={today.reload}
+          onRun={(entry, step) => {
+            const key = pickKey(entry.item.target, 'global', entry.item.where);
+            hold(`wait:${entry.item.ref}`, step.words, { verdict: entry.item.title, itemKey: pickShort(entry.item, key), by: ['Your pull request', key].join(' · '),
+              refs: pickRefs(entry.item, key) }, step.run);
+          }} onUndo={undo} onOpen={openTarget} onAll={() => { window.location.hash = '#/work'; }} />}
+        {tab === 'updates' && <UpdatesCard attention={attention} skip={skipUpdate} viewerLogin={login} marking={markingNow} onOpen={item => onOpenUpdate?.(item)}
+          onStart={onStartUpdate} onMarkAll={(items, words, run) => {
+            const key = `${UPDATES_HOLD}${Date.now()}`;
+            setMarking({ key, items: new Set(items) });
+            hold(key, words, { verdict: items.length === 1 ? '1 update' : `${items.length} updates`, itemKey: '', by: 'Updates' }, run);
+          }} />}
+        {tab === 'week' && <WeekCard today={today} recap={recap} onGrowth={onGrowth} onOpen={openTarget} onReport={week => hold(`${WEEK_HOLD}${week}`,
+          { pending: 'Starting the report', done: 'Report started', icon: FileText, tone: 'link' }, { verdict: 'Weekly report', itemKey: week, by: 'Week' },
+          async () => { await window.bridge.writeWeeklyReport(week); })} />}
         </>}
       </div>
       </div>
@@ -642,17 +675,6 @@ function ConversationCard() {
       <div className="upfront-chat__place" ref={showConversationIn} />
     </div>
   );
-}
-
-/** The week so far, or last week on its first look, then the user's areas over 14 days. */
-function Week({ today, recap, onGrowth }: { today: TodayAgenda; recap: RecapDto | null; onGrowth: () => void }) {
-  const lately = useLately();
-  const week = recap?.week ?? recap?.thisWeek ?? null;
-  if (week === null && lately === null) return <div className="upfront-note" role="status">Nothing to show for this week yet.</div>;
-  return <>
-    {week !== null && <WeekRecap week={week} soFar={recap?.week == null} items={today.agenda?.items ?? []} onOpen={openTarget} stories={recap?.stories ?? {}} />}
-    {lately !== null && <LatelyBlock lately={lately} threads={[]} onGrowth={onGrowth} />}
-  </>;
 }
 
 /** Decide: the open decision. */
@@ -879,14 +901,15 @@ function Today({ today, picks, tasks, holds, now, hold, undo, heldOf, ran, recap
       {meta !== '' && <span className="upfront-group__meta">{meta}</span>}
     </div>
     {shown !== undefined && <HeldRow key={shown.key} held={shown} onToggle={() => undefined} />}
-    {ordered.slice(0, 3).map((item, index) => {
-      if (index > 0) {
-        const task = pullTask(tasks, item.target);
-        return <PickPeek key={item.ref} item={item} now={now} state={task === undefined ? undefined : workState(task)} onHead={() => setHeadRef(item.ref)} />;
-      }
+    {ordered.slice(0, 1).map(item => {
       const held = heldOf(`pick:${item.ref}`);
       return <PickHead key={item.ref} item={item} today={today} now={now} hold={hold}
         holding={holdingOf(held, now, `${held?.pending ?? ''} · ${item.title}`, () => undo(`pick:${item.ref}`))} />;
+    })}
+    {today.agenda?.calendar != null && open.length > 0 && <DayLine calendar={today.agenda.calendar} picks={open.length} now={new Date(now)} />}
+    {ordered.slice(1, 3).map(item => {
+      const task = pullTask(tasks, item.target);
+      return <PickPeek key={item.ref} item={item} now={now} state={task === undefined ? undefined : workState(task)} onHead={() => setHeadRef(item.ref)} />;
     })}
     {open.length > 3 && <div className="upfront-more"><CornerDownRight size={14} aria-hidden="true" />+{open.length - 3} more today · they move up as you finish</div>}
   </>;
@@ -1183,27 +1206,14 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
     });
   };
   // The prepared step of the user's own pull request, or a reply to send; anything else takes the pick's own step.
+  const own = card.group === 'work' ? preparedStep(card.entry, key, today.reload) : null;
   const prepared: { label: string; icon: LucideIcon; title: string; run: () => void } | null = repo === null || number === null ? null
     : draft !== null ? { label: 'Send reply', icon: Send, title: replyIn === null ? `Post your reply on ${key}` : `Post your reply in its review thread on ${key}`,
       run: sendReply }
       : answering !== null && replyTo !== null ? { label: 'Reply', icon: MessageSquareReply, title: 'Read the whole thread and write your reply here', run: openThread }
-      : card.group === 'work' && item.action === 'merge' ? { label: 'Merge', icon: GitMerge, title: `Merge ${key}, if you may merge there`, run: () => held(
-        { pending: 'Merging', done: 'Merged', icon: GitMerge, tone: 'success' }, async () => {
-          // The head the card was drawn from: a merge that finds newer commits stops and says so.
-          const stored = await window.bridge.fetchPullRequestDetailByRef(repo, number, route);
-          await mergePull(repo, number, stored.headSha, route);
-          today.reload();
-        }) }
-        : card.group === 'work' && item.action === 'mark_ready' ? { label: 'Mark ready', icon: Eye, title: `Mark ${key} ready for review`, run: () => held(
-          { pending: 'Marking ready', done: 'Marked ready', icon: Eye, tone: 'link' }, async () => {
-            await window.bridge.markPrReadyForReview(repo, number, route);
-            today.reload();
-          }) }
-          : null;
-  const fix = () => held({ pending: 'Starting the fix', done: 'Fix started', icon: Wrench, tone: 'link' }, async () => {
-    await window.bridge.fixAgendaItem(item.ref);
-    today.reload();
-  });
+      : own === null ? null : { label: own.label, icon: own.icon, title: own.title, run: () => held(own.words, own.run) };
+  const fixing = fixStep(card.entry, today.reload);
+  const fix = () => held(fixing.words, fixing.run);
   // Failing checks keep Rerun first where the user may rerun them; changes asked for and a conflict make the fix the step.
   const fixFirst = fixable && item.action !== 'rerun';
   const Primary = prepared?.icon ?? (fixFirst ? Wrench : step.icon);

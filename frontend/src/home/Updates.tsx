@@ -1,0 +1,198 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { Button } from '@shifting/ui/slate';
+import { useMemo, useState } from 'react';
+import { Bell, CheckCheck, ChevronDown, ChevronUp, Ellipsis, Pin, Play } from 'lucide-react';
+import Avatar from '../Avatar';
+import { CardAge, SourceIcon } from '../cards/Card';
+import { useTeams } from '../teams/useTeams';
+import { ApprovedRow, ChoiceMenu, useLookedSince } from './AttentionList';
+import { pinTarget } from './AttentionRow';
+import { AskLine, CardHead } from './HomeCard';
+import { useCardAsk } from './askInCard';
+import type { HoldWords } from './hold';
+import { setPinned, usePinnedItems } from './pinned';
+import { useHandled, useSnoozeClock } from './useHandled';
+import { useSnoozedAttention } from './useSnoozedAttention';
+import {
+  approvedPullRequestCards, attentionCards, attentionIsNew, attentionRank, attentionSource, attentionSummary, attentionTime, handledEntry, saveHandled,
+  SNOOZE_OPTIONS, snoozeUntil, visibleAttention, type AttentionItem, type AttentionSummary, type SnoozeId,
+} from './attention';
+
+/** How many updates show under the first one before Older updates. */
+const SHOWN = 4;
+const MORE = 10;
+const SNOOZE_WORDS: Record<SnoozeId, string> = { hour: 'Snooze for an hour', tomorrow: 'Snooze until tomorrow', monday: 'Snooze until next Monday' };
+const THIS = /\bthis(?: pull request| issue| task)?\b|\bthese changes\b/;
+
+/** One update as a sentence: who did what, its title in place of "this"; without a person, the item's key leads. */
+export function updateText(item: AttentionItem, summary: Pick<AttentionSummary, 'actor' | 'verb'>): string {
+  const title = `“${item.title}”`;
+  if (summary.actor === null) return `${item.reference ?? `#${item.number}`} ${summary.verb.charAt(0).toLowerCase()}${summary.verb.slice(1)}: ${title}`;
+  return `${summary.actor.name} ${THIS.test(summary.verb) ? summary.verb.replace(THIS, title) : `${summary.verb} on ${title}`}`;
+}
+
+/** When the update itself happened, which a pull request's or ticket's latest event says; otherwise when the item last moved. */
+const happened = (item: AttentionItem): string => item.pr?.latestActivity?.timestamp ?? item.jira?.latestActivity?.at ?? attentionTime(item);
+
+type Menu = { item: AttentionItem; anchor: DOMRect };
+type Choice = { id: string; label: string; icon: React.ReactNode; run: () => void };
+
+/**
+ * Updates: what moved on the items that involve you, newest news since your last visit first, and until issues reach Decide, what asks
+ * something of you first, with what it asks. The first shows in full; each opens its item, asks about it, or is pinned, snoozed or started
+ * from its menu. Mark all read clears them with the marks Needs attention used, five seconds after the click.
+ */
+export default function UpdatesCard({ attention, skip, viewerLogin, marking, onMarkAll, onOpen, onStart }: {
+  attention: readonly AttentionItem[];
+  /** What the window lists elsewhere, such as the user's own work. */
+  skip: (item: AttentionItem) => boolean;
+  viewerLogin: string | null;
+  /** The keys a Mark all read still holds: they are gone until it runs or is undone. */
+  marking: ReadonlySet<string>;
+  onMarkAll: (keys: string[], words: HoldWords, run: () => Promise<void>) => void;
+  onOpen: (item: AttentionItem) => void;
+  onStart?: (item: AttentionItem) => void;
+}) {
+  const handled = useHandled();
+  const clock = useSnoozeClock(handled);
+  const reminders = useSnoozedAttention([...attention], handled, Math.max(clock, Date.now()));
+  const directories = useTeams().directories;
+  const since = useLookedSince('home');
+  const pinned = usePinnedItems();
+  const [shown, setShown] = useState(SHOWN);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [approvedOpen, setApprovedOpen] = useState(false);
+  const ask = useCardAsk({ id: 'updates', itemRef: 'updates', visible: 'updates', agents: [],
+    about: { label: 'Updates', tip: 'What moved on the items that involve you' } });
+  const { items, more, approved } = useMemo(() => {
+    const at = Math.max(clock, Date.now());
+    const team = { directories: directories ?? [], viewerLogin };
+    const live = visibleAttention(reminders, handled, at).filter(item => !skip(item) && !marking.has(item.key));
+    const listed = attentionCards(live, 'all', shown + 2, team, at, since);
+    // Until issues and tickets reach Decide, what asks something of the user comes first.
+    const asks = (item: AttentionItem) => attentionRank(item, team.directories, viewerLogin) === 1;
+    const ordered = [...listed.filter(asks), ...listed.filter(item => !asks(item))];
+    return { items: ordered.slice(0, shown + 1), more: ordered.length > shown + 1,
+      approved: approvedPullRequestCards(reminders, handled, viewerLogin, at).filter(item => !skip(item)) };
+  }, [clock, directories, viewerLogin, reminders, handled, skip, marking, shown, since]);
+  const fresh = items.some(item => attentionIsNew(item, since));
+  const [lead, ...rest] = items;
+  const startable = (item: AttentionItem) => onStart !== undefined && item.type === 'issue' && item.canStartDevelopment !== false && item.issueState !== 'closed'
+    && (item.jira === undefined || item.jira.status.category !== 'done' && item.jira.task === null);
+
+  const choices = (item: AttentionItem): Choice[] => {
+    const target = pinTarget(item);
+    const reference = item.reference ?? `#${item.number}`;
+    const isPinned = pinned.some(each => each.key === item.key);
+    return [
+      ...target === null ? [] : [{ id: 'pin', label: isPinned ? 'Unpin from the sidebar' : 'Pin to the sidebar', icon: <Pin size={14} aria-hidden="true" />,
+        run: () => setPinned({ key: item.key, title: item.title, reference, target }, !isPinned) }],
+      ...SNOOZE_OPTIONS.map(option => ({ id: `snooze:${option.id}`, label: SNOOZE_WORDS[option.id], icon: option.icon,
+        run: () => saveHandled({ ...handled, [item.key]: handledEntry(item, 'snooze', snoozeUntil(option.id, Date.now()), option.label.toLowerCase()) }) })),
+      ...startable(item) ? [{ id: 'start', label: 'Start development', icon: <Play size={14} aria-hidden="true" />, run: () => onStart?.(item) }] : [],
+    ];
+  };
+  const menuButton = (item: AttentionItem) => (
+    <Button variant="ghost" size="icon-sm" type="button" aria-label="More for this update" title="More" aria-expanded={menu?.item.key === item.key}
+      onClick={event => setMenu({ item, anchor: event.currentTarget.getBoundingClientRect() })}>
+      <Ellipsis size={16} aria-hidden="true" />
+    </Button>
+  );
+  const asked = (text: string) => ask.quote === undefined ? null : <AskLine label="Ask about this update" onAsk={() => ask.quote?.(text)} />;
+  const markAll = () => {
+    const keys = items.map(item => item.key);
+    const marked = items;
+    onMarkAll(keys, { pending: `Marking ${keys.length === 1 ? 'it' : `${keys.length}`} as read`, done: 'Marked as read', icon: CheckCheck, tone: 'muted' },
+      async () => {
+        const now = { ...handled };
+        for (const item of marked) now[item.key] = handledEntry(item, 'ack', null, 'acknowledged');
+        saveHandled(now);
+      });
+  };
+
+  const leadSummary = lead === undefined ? null : attentionSummary(lead, viewerLogin);
+  const leadText = lead === undefined || leadSummary === null ? '' : updateText(lead, leadSummary);
+  const said = leadSummary?.detail?.kind === 'quote' || leadSummary?.detail?.kind === 'text' ? leadSummary.detail : null;
+  const file = said?.kind === 'quote' ? said.file : null;
+  return (
+    <article className={`home-updates${ask.active ? ' is-asking' : ''}`} aria-label="Updates">
+      <CardHead kind={{ label: 'Updates', icon: Bell }} lead={<span className="home-updates__since">{fresh ? 'Since your last visit' : 'Nothing new since your last visit'}</span>}
+        meta={ask.back} />
+      {ask.active ? <div className="home-updates__talk">{ask.thread}</div> : (
+        <div className="home-updates__body">
+          {lead === undefined || leadSummary === null ? <div className="upfront-note" role="status">No updates right now.</div> : <>
+          <div className="home-updates__lead">
+            {leadSummary.actor !== null ? <Avatar login={leadSummary.actor.name} avatarUrl={leadSummary.actor.avatarUrl} size={28} />
+              : <span className="home-updates__icon"><SourceIcon source={attentionSource(lead)} size={16} /></span>}
+            <div className="home-updates__said">
+              {asksYou(lead, viewerLogin, directories ?? []) && <span className="home-updates__ask">{leadSummary.tag.label}</span>}
+              <button type="button" className="home-updates__title" title={leadText} onClick={() => onOpen(lead)}>{leadText}</button>
+              {said !== null && <p className="home-updates__quote">{said.kind === 'quote' ? `“${said.text}”` : said.text}</p>}
+              {file !== null && (
+                <button type="button" className="home-updates__file" title={file} onClick={() => onOpen(lead)}>{file.slice(file.lastIndexOf('/') + 1)}</button>
+              )}
+            </div>
+            <CardAge at={happened(lead)} />
+            {asked(said === null ? leadText : `${leadText}: ${said.text}`)}
+            {menuButton(lead)}
+          </div>
+          <div className="home-updates__list" role="list" aria-label="More updates">
+            {rest.map(item => {
+              const summary = attentionSummary(item, viewerLogin);
+              const text = updateText(item, summary);
+              return (
+                <div key={item.key} role="listitem" className="home-updates__row">
+                  <SourceIcon source={attentionSource(item)} size={14} />
+                  {asksYou(item, viewerLogin, directories ?? []) && <span className="home-updates__ask">{summary.tag.label}</span>}
+                  <button type="button" className="home-updates__text" title={text} onClick={() => onOpen(item)}>{text}</button>
+                  <CardAge at={happened(item)} />
+                  {asked(text)}
+                  {menuButton(item)}
+                </div>
+              );
+            })}
+          </div>
+          </>}
+          {approved.length > 0 && <>
+            <button type="button" className="home-updates__approved" aria-expanded={approvedOpen} onClick={() => setApprovedOpen(open => !open)}
+              title="Pull requests you approved that wait to merge">
+              <span>Approved by me</span><span className="home-updates__count">{approved.length}</span><span className="upfront__spacer" />
+              {approvedOpen ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+            </button>
+            {approvedOpen && <div className="item-list" role="list" aria-label="Approved by me, waiting to merge">
+              {approved.map(item => <ApprovedRow key={item.key} item={item} onOpen={() => onOpen(item)} />)}
+            </div>}
+          </>}
+        </div>
+      )}
+      {!ask.active && ask.line}
+      {!ask.active && lead !== undefined && (
+        <footer className="home-updates__foot">
+          <Button size="sm" type="button" onClick={markAll}>Mark all read</Button>
+          {more && <Button variant="ghost" size="sm" type="button" onClick={() => setShown(count => count + MORE)}>Older updates</Button>}
+        </footer>
+      )}
+      {menu !== null && (
+        <ChoiceMenu anchor={menu.anchor} label="THIS UPDATE" options={choices(menu.item)} onClose={() => setMenu(null)}
+          onPick={choice => { setMenu(null); choice.run(); }} />
+      )}
+    </article>
+  );
+}
+
+/** Whether an update asks something of the user, which leads with what it asks. */
+function asksYou(item: AttentionItem, viewerLogin: string | null, directories: Parameters<typeof attentionRank>[1]): boolean {
+  return attentionRank(item, directories, viewerLogin) === 1;
+}
