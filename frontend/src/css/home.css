@@ -1107,8 +1107,8 @@
 
 .host-mark { flex: none; color: var(--foreground); }
 
-/* The docked Assistant is Home's right column while it shows; its width is the user's (assistant.css). */
-:root[data-assistant-dock="open"] .home-page { padding-right: min(var(--assistant-dock-width), 60vw); }
+/* The docked Assistant is Home's right column while it shows, as wide as the user made it and Home can spare (assistant.css). */
+:root[data-assistant-dock="open"] .home-page { padding-right: min(var(--assistant-dock-width), 60vw, var(--assistant-dock-room, 100vw)); }
 
 /* Home's Needs attention as its design draws it: the head, then one list of rows on the card colour, each row an icon, the title with its
    key, state and Today, then who, where and what happened, and its age. Circles' and the workspace's lists keep the shared rows. */

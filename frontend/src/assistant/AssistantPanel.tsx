@@ -75,6 +75,10 @@ const DOCK_WIDTH_KEY = 'shifting.assistant.dock-width';
 const DOCK_MIN = 420;
 const DOCK_MAX = 760;
 const DOCK_DEFAULT = 540;
+/** What the dock leaves of Home beside it, so the cards keep their width. */
+const HOME_ROOM = 500;
+/** With less room than this beside Home, the dock opens over the page's edge instead. */
+const DOCK_BESIDE = 360;
 
 const dockWidth = (width: number): number => Math.max(DOCK_MIN, Math.min(DOCK_MAX, Math.round(width / 10) * 10));
 
@@ -323,15 +327,28 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     if (node !== null) node.scrollTop = node.scrollHeight;
   }, [zoomed, carded, conversation, items.length, running]);
 
-  // Home makes room for the dock while it shows (home.css).
+  // Home makes room for the dock while it shows (home.css), as much as it can spare and keep its own column. With less than the dock
+  // needs, the dock opens over the page's edge, so the cards are never squeezed. The room changes with the window and the sidebar.
   useEffect(() => {
     if (!docked || !open || covered) return;
     const root = document.documentElement;
-    root.dataset.assistantDock = 'open';
+    const page = document.querySelector<HTMLElement>('.home-page');
+    const place = () => {
+      const room = Math.max(0, Math.round(page?.getBoundingClientRect().width ?? window.innerWidth) - HOME_ROOM);
+      root.dataset.assistantDock = Math.min(width, window.innerWidth * 0.6, room) >= DOCK_BESIDE ? 'open' : 'over';
+      root.style.setProperty('--assistant-dock-room', `${room}px`);
+    };
     root.style.setProperty('--assistant-dock-width', `${width}px`);
+    place();
+    const observer = new ResizeObserver(place);
+    if (page !== null) observer.observe(page);
+    window.addEventListener('resize', place);
     return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', place);
       delete root.dataset.assistantDock;
       root.style.removeProperty('--assistant-dock-width');
+      root.style.removeProperty('--assistant-dock-room');
     };
   }, [docked, open, covered, width]);
 

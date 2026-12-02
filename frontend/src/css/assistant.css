@@ -2057,12 +2057,15 @@
 .assistant-draft__body.assistant-rule__text { min-height: 150px; max-height: 50vh; field-sizing: content; font: 12px/1.6 var(--font-mono); }
 
 /* On Home the Assistant is the right column: full height, no backdrop or shadow, under any layer opened over Home, as wide as the user
-   dragged it. Home makes room while it shows (home.css). */
+   dragged it and Home can spare. Home makes room while it shows (home.css). With too little room it opens over the page's edge instead. */
 .assistant-panel.is-docked {
   z-index: 10;
   left: auto;
-  width: min(var(--assistant-dock-width, 540px), 60vw);
+  width: min(var(--assistant-dock-width, 540px), 60vw, var(--assistant-dock-room, 100vw));
 }
+
+:root[data-assistant-dock="over"] .assistant-panel.is-docked { width: min(var(--assistant-dock-width, 540px), 60vw); }
+:root[data-assistant-dock="over"] .assistant-panel.is-docked .assistant-float { box-shadow: var(--shadow-xl); }
 
 /* Asked for over an item opened on Home, the dock comes above the items, as the floating box does on other pages. */
 .assistant-panel.is-docked.is-raised { z-index: 1102; }

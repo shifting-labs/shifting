@@ -4688,6 +4688,38 @@ async function docksOnHome(): Promise<void> {
   finally { docked = false; view.dispose(); pickPanelTab('mywork'); }
 }
 
+/** Beside Home the dock takes only what Home can spare and keep its cards' column; with less, it opens over the page's edge. */
+async function leavesHomeItsColumn(): Promise<void> {
+  docked = true;
+  const page = document.createElement('div');
+  page.className = 'home-page';
+  page.style.cssText = 'position: fixed; top: 0; left: 0; width: 700px; height: 10px;';
+  document.body.append(page);
+  const view = mount();
+  try {
+    await settle();
+    const root = document.documentElement;
+    const panel = element<HTMLElement>('.assistant-panel.is-docked', view.host, 'The dock shows');
+    const mode = () => root.dataset.assistantDock;
+    const width = () => Math.round(panel.getBoundingClientRect().width);
+    const room = () => getComputedStyle(page).paddingRight;
+    const resize = async (to: number) => {
+      page.style.width = `${to}px`;
+      window.dispatchEvent(new Event('resize'));
+      await settle();
+    };
+    assert(mode() === 'over' && width() === 540 && room() === '0px'
+      && getComputedStyle(element<HTMLElement>('.assistant-float', panel, 'The dock has its body')).boxShadow !== 'none',
+      `With 200px to spare, the dock opens over the page's edge at its own width, with a shadow, and Home keeps its column: ${mode()} ${width()} ${room()}`);
+    await resize(920);
+    assert(mode() === 'open' && width() === 420 && room() === '420px',
+      `With 420px to spare, it sits beside Home at that width: ${mode()} ${width()} ${room()}`);
+    await resize(1200);
+    assert(mode() === 'open' && width() === 540 && room() === '540px', `With more, it keeps the width it was given: ${width()} ${room()}`);
+  }
+  finally { docked = false; view.dispose(); page.remove(); }
+}
+
 /** On Home a message opens its conversation in a window over the page, apart from the dock, which keeps its view. */
 async function opensTheConversationOverHome(): Promise<void> {
   docked = true;
@@ -5032,7 +5064,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['suggests what to send next', suggestsWhatToSendNext],
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant],
     ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
-    ['docks on Home', docksOnHome], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
+    ['docks on Home', docksOnHome], ['leaves Home its column', leavesHomeItsColumn], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
     ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['centers the send arrow', centersTheSendArrow],
     ['shares a card’s talk between two agents', sharesACardsTalk], ['fits what is shared', fitsWhatIsShared], ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],
     ['never moves words to another card', neverMovesWordsToAnotherCard], ['offers only a card’s own agents', offersOnlyACardsOwnAgents],
