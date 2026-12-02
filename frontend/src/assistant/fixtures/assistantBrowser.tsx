@@ -4101,7 +4101,7 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
         const bottom = frame().getBoundingClientRect().bottom;
         assert(frame().scrollHeight <= frame().clientHeight + 1 && card.bottom <= bottom && (foot === undefined || foot.bottom <= bottom - 16),
           `${tab} fits the frame with its buttons: ${Math.round(card.bottom)} ${Math.round(foot?.bottom ?? 0)} ${Math.round(bottom)}`);
-        assert(tab !== 'work' || frame().textContent?.includes('4 need you, and 4 are ready to merge.') === true, `My work says what waits: ${frame().textContent?.slice(0, 120)}`);
+        assert(tab !== 'work' || frame().textContent?.includes('1 needs you, and 1 is ready to merge.') === true, `My work says what its steps wait on: ${frame().textContent?.slice(0, 120)}`);
         assert(pastFrame() === '', `Nothing on ${tab} runs past the frame: ${pastFrame()}`);
       }
     }
@@ -4333,9 +4333,9 @@ async function runsMyWorkSteps(): Promise<void> {
     element<HTMLButtonElement>('.upfront__tab.is-work', view.host, 'The window has My work').click();
     await settle();
     const card = () => element<HTMLElement>('.home-work', view.host, 'My work shows');
-    assert(card().querySelector('.home-work__line')?.textContent === '4 need you, and 4 are ready to merge.'
+    assert(card().querySelector('.home-work__line')?.textContent === '1 needs you, and 1 is ready to merge.'
       && JSON.stringify([...card().querySelectorAll('.home-work__count')].map(each => each.textContent)) === '["4","4","4","4"]',
-      `It says what waits, and counts each stage: ${card().textContent?.slice(0, 160)}`);
+      `It says what its steps wait on, and counts each stage: ${card().textContent?.slice(0, 160)}`);
     const rows = () => [...card().querySelectorAll<HTMLElement>('.home-work__step')].map(row => [row.querySelector('.home-work__title')?.textContent,
       row.querySelector('.home-work__why')?.textContent, row.querySelector('button:last-child')?.textContent]);
     assert(JSON.stringify(rows()) === JSON.stringify([['Retry the commit on conflict', 'Approved, and checks pass', 'Merge'], ['Route reads by client tags', 'sam requested changes', 'Fix it']]),

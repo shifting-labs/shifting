@@ -25,9 +25,14 @@ import { WORK_LANES, workPrStatus, type WorkItem } from './work';
 const STEPS = 4;
 const ORDER = ['progress', 'review', 'needs', 'ready'] as const;
 
-/** The card's line: what waits on the user, else where the rest stands. */
-export function workSentence(counts: Record<(typeof ORDER)[number], number>): string {
-  const { needs, ready, review, progress } = counts;
+/**
+ * The card's line: what its next steps ask, merges as ready and the rest as needing the user, so it says what the list shows; with no
+ * step, where the rest of the work stands.
+ */
+export function workSentence(steps: readonly WaitingDto[], counts: Record<(typeof ORDER)[number], number>): string {
+  const ready = steps.filter(entry => entry.item.action === 'merge').length;
+  const needs = steps.length - ready;
+  const { review, progress } = counts;
   const readyText = `${ready} ${ready === 1 ? 'is' : 'are'} ready to merge`;
   if (needs > 0) return ready > 0 ? `${needs} need${needs === 1 ? 's' : ''} you, and ${readyText}.` : `${needs} need${needs === 1 ? 's' : ''} you.`;
   if (ready > 0) return `Nothing else needs you; ${readyText}.`;
@@ -62,7 +67,7 @@ export default function MyWorkCard({ work, steps, phase, reload, onRun, onUndo, 
   return (
     <article className={`home-work${ask.active ? ' is-asking' : ''}`} aria-label="My work">
       <CardHead kind={{ label: 'My work', icon: ListTodo }} meta={ask.back} />
-      <p className="home-work__line">{workSentence(counts)}</p>
+      <p className="home-work__line">{workSentence(steps, counts)}</p>
       {ask.active ? <div className="home-work__talk">{ask.thread}</div> : (
         <div className="home-work__body">
           <div className="home-work__stages" role="list" aria-label="Your work by stage">

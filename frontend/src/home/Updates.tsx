@@ -40,7 +40,9 @@ const THIS = /\bthis(?: pull request| issue| task)?\b|\bthese changes\b/;
 export function updateText(item: AttentionItem, summary: Pick<AttentionSummary, 'actor' | 'verb'>): string {
   const title = `“${item.title}”`;
   if (summary.actor === null) return `${item.reference ?? `#${item.number}`} ${summary.verb.charAt(0).toLowerCase()}${summary.verb.slice(1)}: ${title}`;
-  return `${summary.actor.name} ${THIS.test(summary.verb) ? summary.verb.replace(THIS, title) : `${summary.verb} on ${title}`}`;
+  // "reviewed" names no object, but reads best taking the title as one: "sam reviewed “title”".
+  const did = THIS.test(summary.verb) ? summary.verb.replace(THIS, title) : summary.verb === 'reviewed' ? `reviewed ${title}` : `${summary.verb} on ${title}`;
+  return `${summary.actor.name} ${did}`;
 }
 
 /** When the update itself happened, which a pull request's or ticket's latest event says; otherwise when the item last moved. */
