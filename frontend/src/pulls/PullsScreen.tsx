@@ -547,8 +547,10 @@ function PullsContent({
   useEffect(() => {
     let knownIds: Set<number> | null = null;
     const updateAttention = (event: Event) => {
-      const rows = (event as CustomEvent<PullRequestDto[]>).detail.filter(pr => scopedRepository === undefined
-        || pr.repo.toLowerCase() === scopedRepository.toLowerCase());
+      // Some senders only say that something changed, without rows: the open detail refreshes itself, and the list waits for the next sync.
+      const sent = (event as CustomEvent<PullRequestDto[] | null | undefined>).detail;
+      if (sent == null) return;
+      const rows = sent.filter(pr => scopedRepository === undefined || pr.repo.toLowerCase() === scopedRepository.toLowerCase());
       const updates = new Map(rows.map(pr => [pr.id, pr]));
       const discovered = knownIds === null || rows.some(pr => !knownIds?.has(pr.id));
       knownIds = new Set(updates.keys());

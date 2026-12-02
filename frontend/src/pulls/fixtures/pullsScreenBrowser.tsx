@@ -1373,6 +1373,17 @@ export async function runCheckStatusSync(): Promise<string> {
     assert(badge()?.includes('Passed') && summary() === '1 passed',
       'The list and selected detail must agree after an attention update');
 
+    // A visit to a workspace's pull request and My work's refresh say only that something changed, with no rows.
+    const thrown: string[] = [];
+    const caught = (event: ErrorEvent) => { thrown.push(event.message); };
+    window.addEventListener('error', caught);
+    const readsBeforeBare = listReads;
+    flushSync(() => window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated')));
+    flushSync(() => window.dispatchEvent(new Event('shifting:pr-attention-updated')));
+    window.removeEventListener('error', caught);
+    await settle();
+    assert(thrown.length === 0 && listReads === readsBeforeBare && badge()?.includes('Passed'), `An update without rows must change nothing: ${thrown.join('; ')}`);
+
     detail = { ...detail, ciStatus: 'PENDING', checkRuns: [{ ...check, status: 'in_progress', conclusion: null, category: 'pending' as const }] };
     assert(detailTimer.tick() === 1, 'Settled checks must schedule a detail poll');
     await until(() => summary() === '1 running', 'A full detail poll must display the rerunning checks');
