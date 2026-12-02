@@ -14,7 +14,7 @@
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
-import UpFront, { showDecide } from '../../home/UpFront';
+import UpFront, { FinishedList, showDecide } from '../../home/UpFront';
 import { AskProvider } from '../../home/askInCard';
 import { NEW_ASK, keepDraft } from '../../home/askTarget';
 import type { StoredThread } from '../../home/storedThreads';
@@ -37,7 +37,7 @@ import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AppNotice } from '../../notices/contracts';
 import type {
   AgendaDto, AgendaTargetDto, AgentHistoryPageDto, CommentWordChoice, EventReadDto, AgentPendingApprovalDto, AssistantFinishedDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto,
-  AssistantSummaryDto, AssistantViewDto, Bridge, CardTalkDto, GrowthDto, LatelyDto, PullRequestDto, PullTimelineCommentDto, RecapDayDto, RecapDto, RecapWeekDto, WaitingDto, PullTimelinePayloadDto,
+  AssistantSummaryDto, AssistantViewDto, Bridge, CardTalkDto, GrowthDto, HomeDecisionDto, LatelyDto, PullRequestDto, PullTimelineCommentDto, RecapDayDto, RecapDto, RecapWeekDto, WaitingDto, PullTimelinePayloadDto,
 } from '../../types';
 import { HomeGrowth, useMedalMoment } from '../Growth';
 import { useGrowth } from '../useGrowth';
@@ -50,7 +50,8 @@ import { publishShownWork } from '../../home/useMyWork';
 import type { AttentionItem } from '../../home/attention';
 import type { WorkItem } from '../../home/work';
 import HomeComposer from '../HomeComposer';
-import TaskPills from '../TaskPills';
+import RunningLog from '../RunningLog';
+import { pickPanelTab } from '../panelTabs';
 import { CONVERSATIONS_EVENT, dayLabel, localDay, onOpenAssistant, type AssistantRequest } from '../model';
 import type { DigestPull, DigestRequest, DigestReview, ResultDigest } from '../results';
 
@@ -268,8 +269,10 @@ function type(host: HTMLElement, text: string): HTMLTextAreaElement {
 const press = (node: Element, key: string, shiftKey = false) =>
   node.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }));
 const enter = (input: HTMLElement) => press(input, 'Enter');
-const pills = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.assistant-pill')].map(pill => pill.textContent);
-const selected = (host: HTMLElement) => host.querySelector('.assistant-pill.is-open')?.textContent;
+// The floating Assistant's pills, or the tabs of Home's panel.
+const pills = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.assistant-pill, .dock-tabs > button')].map(pill => pill.textContent);
+const selected = (host: HTMLElement) => host.querySelector('.assistant-pill.is-open, .dock-tabs > [aria-pressed="true"]')?.textContent;
+const dockTab = (host: HTMLElement, name: string) => host.querySelector<HTMLButtonElement>(`.dock-tabs > [data-tab="${name}"]`);
 const pill = (host: HTMLElement, name: string) => host.querySelector<HTMLButtonElement>(`.assistant-pill[data-pill="${name}"]`);
 const top = (host: HTMLElement) => host.querySelector<HTMLElement>('.assistant-card');
 const cards = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.assistant-card')];
@@ -874,10 +877,11 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
   const home = createFixtureRoot('main');
   home.host.className = 'home-main';
   const today: TodayAgenda = { agenda: { ...AGENDA, items: [], waiting: [] }, error: null, mark: () => {}, gotIt: () => {}, start: async () => {}, hold: async () => {}, reload: () => {} };
+  // Home with its panel on Finished.
   const renderHome = (enabled = true) => flushSync(() => home.root.render(<AskProvider enabled={enabled} viewer={null}><div className="mw-home">
     <UpFront notices={[notice]} today={today} recap={null} rate={() => {}} work={[]} onGrowth={() => {}} />
     <HomeComposer />
-  </div></AskProvider>));
+  </div><FinishedList today={today} notices={[notice]} /></AskProvider>));
   try {
     await settle();
     assert(pill(view.host, 'decision')?.textContent === 'Decision2' && pill(view.host, 'finished')?.textContent === 'Results',
@@ -1066,12 +1070,11 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
     flushSync(() => home.root.render(null));
     forgetCached('seed:digests');
     renderHome();
-    await until(() => home.host.querySelector('.upfront__tab.is-finished .upfront__tab-count')?.textContent === '1',
+    await until(() => home.host.querySelector('.dock-finished [aria-label="Decided in the last 24 hours"] .upfront-list__row') !== null,
       'A fresh Home reads the completed review into Finished');
-    assert(home.host.querySelector('.comment-row') === null, 'A fresh Home keeps the submitted round out of Decide');
-    element<HTMLButtonElement>('.upfront__tab.is-finished', home.host).click();
-    await settle();
-    const homeReceipt = element<HTMLElement>('.upfront-list__row', home.host, 'The submitted review is in Home Finished');
+    assert(home.host.querySelector('.comment-row') === null && home.host.querySelector('.upfront__tab.is-finished') === null,
+      'A fresh Home keeps the submitted round out of Decide, and its card window has no Finished tab');
+    const homeReceipt = element<HTMLElement>('.dock-finished .upfront-list__row', home.host, 'The submitted review is in Home Finished');
     assert(homeReceipt.textContent?.includes('Review submitted'), 'Home Finished identifies the submitted review');
     homeReceipt.click();
     await settle();
@@ -2023,7 +2026,9 @@ const QUEUE_CHANGES: WaitingDto = { group: 'work', checks: 'passing', fixable: t
  * @param login who the user is
  */
 function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, question = true, loading = false, done = [], notices = [], items = AGENDA.items,
-  running = [], work = [], recap = null, lately = null, attention = [], results = {}, enabled = true, login = null }: {
+  running = [], work = [], recap = null, lately = null, attention = [], results = {}, enabled = true, login = null, finished = false }: {
+  /** With the panel's Finished beside the window. */
+  finished?: boolean;
   enabled?: boolean; login?: string | null; waiting?: WaitingDto[]; id?: string; reads?: Record<string, EventReadDto>; question?: boolean; loading?: boolean; done?: AssistantFinishedDto[];
   notices?: AppNotice[]; items?: AgendaDto['items']; running?: RunningTask[]; work?: WorkItem[]; recap?: RecapDto | null; lately?: LatelyDto | null;
   attention?: AttentionItem[]; results?: Record<string, ResultDigest> } = {}): {
@@ -2058,7 +2063,7 @@ function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, que
     <UpFront notices={question ? [asked, ...notices] : [...notices]} today={today} recap={recap} rate={() => {}} work={work} attention={attention}
       onGrowth={() => {}} />
     <HomeComposer />
-  </div></AskProvider>));
+  </div>{finished && <FinishedList today={today} notices={question ? [asked, ...notices] : [...notices]} />}</AskProvider>));
   draw();
   return { host: fixture.host, asked, words, marks, held, wrongs, redraw: draw, dispose: () => { fixture.dispose(); window.bridge = base; },
     queue: next => { today = { ...today, agenda: { ...AGENDA, waiting: next, reads } }; draw(); } };
@@ -2375,11 +2380,9 @@ const ASSISTANT_DONE: AssistantFinishedDto[] = [
  * and Decide for me's answer offers Wrong.
  */
 async function listsWhatTheAssistantDidInFinished(): Promise<void> {
-  const view = upFrontFixture({ question: false, done: ASSISTANT_DONE });
+  const view = upFrontFixture({ question: false, done: ASSISTANT_DONE, finished: true });
   try {
     await settle();
-    await settle();
-    element<HTMLButtonElement>('.upfront__tab.is-finished', view.host, 'The window has a Finished tab').click();
     await settle();
     const list = element<HTMLElement>('[aria-label="Done by the Assistant in the last 24 hours"]', view.host, 'Finished lists the Assistant’s own work');
     const rows = [...list.querySelectorAll<HTMLElement>('.upfront-list__row')];
@@ -4086,7 +4089,7 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
     await step('Previous card');
     assert(shown() === order[2], `Before the first card comes the last: ${shown()}, expected ${order[2]}`);
 
-    for (const tab of ['today', 'work', 'week', 'finished', 'decide']) {
+    for (const tab of ['today', 'work', 'week', 'decide']) {
       element<HTMLButtonElement>(`.upfront__tab.is-${tab}`, view.host, `The window has the ${tab} tab`).click();
       await settle();
       assert(box() === first, `The frame keeps its place on ${tab}: ${box()}, was ${first}`);
@@ -4100,7 +4103,7 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
     // Beside the open panel the window is narrow: the tabs wrap, and still nothing runs past the frame.
     const width = view.host.style.maxWidth;
     view.host.style.maxWidth = '440px';
-    for (const tab of ['today', 'work', 'week', 'finished', 'decide']) {
+    for (const tab of ['today', 'work', 'week', 'decide']) {
       element<HTMLButtonElement>(`.upfront__tab.is-${tab}`, view.host, `The narrow window has the ${tab} tab`).click();
       await settle();
       const window = element<HTMLElement>('.upfront', view.host, 'The narrow window shows');
@@ -4613,25 +4616,36 @@ async function showsGrowthAndLandsNewMedals(): Promise<void> {
   finally { dispose(); }
 }
 
-/** On Home the Assistant docks in the side column's place, with its pills and no composer of its own. */
+/** On Home the Assistant docks in the side column's place, with its two tabs and no composer of its own. */
 async function docksOnHome(): Promise<void> {
   docked = true;
-  window.localStorage.removeItem('shifting.assistant.panel');
+  pickPanelTab('mywork');
   const view = mount();
   try {
     await settle();
     const panel = element<HTMLElement>('.assistant-panel', view.host, 'The Assistant shows');
     assert(panel.classList.contains('is-docked') && panel.querySelector('.assistant-backdrop') === null, 'On Home it docks, with nothing dimmed behind it');
-    assert(panel.querySelector('textarea') === null && panel.querySelector('.assistant-pill') !== null, 'The dock keeps its pills, and Home’s composer answers into it');
-    // Today stays in Up front, and Running shows only while tasks run, so with My work empty the dock opens on Lately.
-    assert(selected(view.host) === 'Lately' && JSON.stringify(pills(view.host)) === '["My work","Lately","Growth"]' && headers(view.host).length === 0,
-      `With My work empty the dock opens on Lately, its pills the panel's tabs, with no section headers: ${selected(view.host)} ${JSON.stringify(pills(view.host))}`);
+    assert(panel.querySelector('textarea') === null && panel.querySelector('.assistant-pill') === null && panel.querySelector('[aria-label="Fix the panel tab"]') === null,
+      'The dock has its tabs, no pills and no pin, and Home’s composer answers into it');
+    // Running is under Home's composer, and Lately is Up front's Week, so the panel has My work and Finished, on My work.
+    assert(selected(view.host) === 'My work' && JSON.stringify(pills(view.host)) === '["My work","Finished"]' && headers(view.host).length === 0,
+      `The dock opens on My work, its tabs My work and Finished, with no section headers: ${selected(view.host)} ${JSON.stringify(pills(view.host))}`);
     const root = document.documentElement;
     assert(root.dataset.assistantDock === 'open' && root.style.getPropertyValue('--assistant-dock-width') === '540px', 'Home makes room for the dock’s 540 px while it shows');
-    pill(view.host, 'lately')?.click();
+    dockTab(view.host, 'finished')?.click();
     await settle();
-    assert(selected(view.host) === 'Lately' && window.localStorage.getItem('shifting.assistant.panel') === '{"pick":"lately","pinned":false}',
-      `A pill is the user's pick: ${selected(view.host)} ${window.localStorage.getItem('shifting.assistant.panel')}`);
+    assert(selected(view.host) === 'Finished' && panel.querySelector('.dock-finished') !== null && headers(view.host).length === 0,
+      `Finished lists what the user handled in the last day: ${selected(view.host)}`);
+    // Growth, from Week or a medal, shows in the panel with no tab pressed; a tab, even the one picked before, brings the panel back.
+    view.render(true, { view: 'growth' });
+    await settle();
+    assert(selected(view.host) === undefined && panel.querySelector('.dock-finished') === null, `Growth shows in place of a tab: ${selected(view.host)}`);
+    dockTab(view.host, 'finished')?.click();
+    await settle();
+    assert(selected(view.host) === 'Finished' && panel.querySelector('.dock-finished') !== null, 'Finished comes back from Growth');
+    dockTab(view.host, 'mywork')?.click();
+    await settle();
+    assert(selected(view.host) === 'My work', 'My work is the other tab');
     // Dragging the edge left widens the dock in steps of 10 px, no wider than 760 px, and the width stays once the drag ends.
     const edge = element<HTMLElement>('.assistant-dock-edge', panel, 'The dock’s edge can be dragged');
     edge.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 600, buttons: 1 }));
@@ -4661,7 +4675,7 @@ async function docksOnHome(): Promise<void> {
     for (const asked of ['decision', 'all'] as const) {
       view.render(true, { view: asked, card: 'approval:a1' });
       await settle();
-      assert(selected(view.host) === 'Lately' && cards(view.host).length === 0 && headers(view.host).length === 0 && view.calls.closed === 0
+      assert(selected(view.host) === 'My work' && cards(view.host).length === 0 && headers(view.host).length === 0 && view.calls.closed === 0
         && view.host.querySelector('.assistant-panel.is-docked') !== null,
         `Asked for ${asked}, the dock stays open on its tab with no decision: ${selected(view.host)} ${cards(view.host).length} ${JSON.stringify(headers(view.host))}`);
     }
@@ -4671,13 +4685,13 @@ async function docksOnHome(): Promise<void> {
     await settle();
     assert(root.dataset.assistantDock === undefined && root.style.getPropertyValue('--assistant-dock-width') === '', 'Closed, it gives the room back');
   }
-  finally { docked = false; view.dispose(); window.localStorage.removeItem('shifting.assistant.panel'); }
+  finally { docked = false; view.dispose(); pickPanelTab('mywork'); }
 }
 
 /** On Home a message opens its conversation in a window over the page, apart from the dock, which keeps its view. */
 async function opensTheConversationOverHome(): Promise<void> {
   docked = true;
-  window.localStorage.removeItem('shifting.assistant.panel');
+  pickPanelTab('mywork');
   const view = mount();
   try {
     await settle();
@@ -4686,7 +4700,7 @@ async function opensTheConversationOverHome(): Promise<void> {
     await settle();
     const card = element<HTMLElement>('.assistant-zoom__card', view.host, 'A message from Home opens the conversation window');
     assert(view.calls.sent.length === 1 && view.calls.sent[0][0] === 'home-1', `It goes to the conversation Home named: ${JSON.stringify(view.calls.sent)}`);
-    assert(before === 'Lately' && selected(view.host) === before && card.closest('.assistant-panel') === null, `The dock keeps its view, under the window: ${before}`);
+    assert(before === 'My work' && selected(view.host) === before && card.closest('.assistant-panel') === null, `The dock keeps its view, under the window: ${before}`);
     const reply = element<HTMLTextAreaElement>('.assistant-zoom__foot textarea', card, 'The window has its reply box');
     assert(reply.placeholder === 'Reply…' && document.activeElement === reply, `The reply box takes focus: ${reply.placeholder}`);
     assert(card.querySelector('.assistant-zoom__title')?.textContent === 'What needs my attention first?' && card.querySelector('.agt-user') !== null,
@@ -4812,7 +4826,7 @@ async function showsAConversationInPlaceOfTheCards(): Promise<void> {
   }
 }
 
-/** In the background, Home's composer sends without opening the conversation; the running tasks show below the panel tabs. */
+/** In the background, Home's composer sends without opening the conversation; the running tasks show under the composer, a line each. */
 async function sendsAsyncFromHome(): Promise<void> {
   const fixture = createFixtureRoot();
   const question = notice('question:home-layout', 'QUESTION', 'home-layout', 'Choose the retry setting');
@@ -4843,7 +4857,11 @@ async function sendsAsyncFromHome(): Promise<void> {
       pullRequest: { number: 41, title: 'Read manifests in parallel', state: 'open', draft: false } }),
     listRunningTasks: async () => [{ id: 't41', workspaceId: 'w1', title: 'Parallelize manifest reads', repository: 'owner/repo', kind: 'TASK', targetId: 't41',
       status: 'RUNNING', startedAt: at(55_000), expiresAt: null, pullRequestNumber: 41, branch: null }],
-    readAgentHistory: async () => ({ events: [], firstSequence: null, lastSequence: null, beforeCursor: null, afterCursor: null, latestSequence: 0 }),
+    // Six steps: five finished, then the one at work.
+    readAgentHistory: async () => ({ events: [1, 2, 3, 4, 5, 6].flatMap(at => {
+      const started = step(at, `sed -n 1,100p Step${at}.java`, 'READ', `Step${at}.java`);
+      return at === 6 ? [started] : [started, { ...started, eventId: `done-${at}`, sequence: at + 100, payload: { ...started.payload, state: 'COMPLETED', exitCode: 0 } } as AgentEventEnvelope];
+    }), firstSequence: null, lastSequence: null, beforeCursor: null, afterCursor: null, latestSequence: 0 }),
     readAgentPendingApprovals: async () => [],
     readNoticeDigests: digests({}),
   } as unknown as Bridge;
@@ -4877,7 +4895,7 @@ async function sendsAsyncFromHome(): Promise<void> {
       `In the background, Send starts its own conversation without opening it: ${JSON.stringify(requests)}`);
     assert(input.placeholder === 'Describe work to run in the background…' && fixture.host.querySelector('.upfront-chat') === null,
       `The box says what Send will do, and the cards stay: ${input.placeholder}`);
-    // The task at work shows as a pill under the composer; the Assistant's latest conversations fill the history.
+    // The task at work shows as a line under the composer; the Assistant's latest conversations fill the history.
     window.dispatchEvent(new CustomEvent(CONVERSATIONS_EVENT, { detail: [
       { id: 'c9', title: 'What needs my attention first?', updatedAt: at(100_000), running: false },
       { id: 'c41', title: '@repo-repo Start #41: parallelize manifest reads', updatedAt: at(55_000), running: false },
@@ -4886,20 +4904,32 @@ async function sendsAsyncFromHome(): Promise<void> {
     ] }));
     await settle();
     await settle();
-    const pills = [...fixture.host.querySelectorAll<HTMLElement>('.task-pills [role="listitem"]')];
-    const pill = pills[0];
-    assert(pills.length === 1 && pill.querySelector('.task-pill__title')?.textContent === 'Parallelize manifest reads'
-      && pill.querySelector('.task-pill__now')?.textContent === 'Working' && /^\d+:\d\d$/.test(pill.querySelector('[role="timer"]')?.textContent ?? '')
-      && pill.querySelector('.task-pill__type .lucide-code-xml') !== null && pill.querySelector('.task-pill__bar') !== null && !pill.classList.contains('is-new'),
-      `The running task's pill shows its development icon, title, step, clock and moving line without a new-task border: ${pill?.outerHTML}`);
-    const pillBox = pill.getBoundingClientRect();
+    const lines = [...fixture.host.querySelectorAll<HTMLButtonElement>('.run-log .run-log__line')];
+    const line = lines[0];
+    await until(() => line?.querySelector('.run-log__now')?.textContent === 'Step6.java', 'The line says what the task does now');
+    assert(lines.length === 1 && line.querySelector('.run-log__title')?.textContent === 'Parallelize manifest reads'
+      && /^\d+:\d\d$/.test(line.querySelector('[role="timer"]')?.textContent ?? '') && line.getAttribute('aria-expanded') === 'false'
+      && line.querySelector('[role="img"]')?.getAttribute('aria-label') === 'Development, running' && fixture.host.querySelector('.run-log__steps') === null,
+      `The running task is one folded line with its type, title, step and clock: ${line?.outerHTML}`);
+    const lineBox = line.getBoundingClientRect();
     const composer = element('.assistant-home__box', fixture.host, 'Home has a composer box');
     const composerBox = composer.getBoundingClientRect();
-    assert(Math.round(pillBox.height) === 36 && pill.scrollWidth <= pill.clientWidth, `A pill is one 36px line that fits its column: ${pillBox.height} ${pill.scrollWidth}/${pill.clientWidth}`);
+    assert(Math.round(lineBox.height) === 40 && line.scrollWidth <= line.clientWidth, `A line is 40px and fits: ${lineBox.height} ${line.scrollWidth}/${line.clientWidth}`);
     const decisions = element('.upfront', fixture.host, 'Home has the decision area');
-    assert(decisions.getBoundingClientRect().bottom <= composerBox.top && composerBox.bottom <= pillBox.top, 'The cards come first, then the composer, then the running tasks');
-    pill.click();
-    assert(requests.at(-1)?.view === 'running' && requests.at(-1)?.card === 't41', `A pill opens its task in Running: ${JSON.stringify(requests.at(-1))}`);
+    assert(decisions.getBoundingClientRect().bottom <= composerBox.top && composerBox.bottom <= lineBox.top, 'The cards come first, then the composer, then the running tasks');
+    line.click();
+    await settle();
+    const steps = [...fixture.host.querySelectorAll<HTMLElement>('.run-log__steps > li')];
+    assert(line.getAttribute('aria-expanded') === 'true' && line.querySelector('.run-log__now')?.textContent === ''
+      && JSON.stringify(steps.map(each => [each.textContent, each.classList.contains('is-live')]))
+        === JSON.stringify([['Step2.java', false], ['Step3.java', false], ['Step4.java', false], ['Step5.java', false], ['Step6.java', true]]),
+      `Open, it lists its five newest steps, the last one at work: ${JSON.stringify(steps.map(each => each.textContent))}`);
+    const asked = requests.length;
+    buttonIn(fixture.host.querySelector('.run-log__open'), 'Open')?.click();
+    assert(requests.length === asked + 1 && requests.at(-1)?.view === 'running' && requests.at(-1)?.card === 't41', `Open shows the task in full: ${JSON.stringify(requests.at(-1))}`);
+    line.click();
+    await settle();
+    assert(fixture.host.querySelector('.run-log__steps') === null, 'A second click folds it');
     element<HTMLButtonElement>('button[aria-label="Conversations"]', fixture.host, 'The history is one click away').click();
     await settle();
     const groups = [...fixture.host.querySelectorAll('.assistant-home__history [role="group"]')].map(group => group.getAttribute('aria-label'));
@@ -5126,7 +5156,26 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'upfront-review'
   | 'ask-approval' | 'ask-reply' | 'ask-line' | 'ask-options' | 'ask-chat' | 'code-reply' | 'code-changes'
   | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'comment-words' | 'thread-open' | 'thread-narrow'
-  | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'share-comment'): Promise<void> {
+  | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'share-comment' | 'dock'): Promise<void> {
+  if (name === 'dock') {
+    // Home's panel on Finished: a decision from this Mac, one from the phone that could not finish, and what the Assistant did.
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--background)';
+    const at = (ago: number) => new Date(Date.now() - ago).toISOString();
+    const decided = (id: string, outcome: string, verdict: string, key: string, ago: number, more: Partial<HomeDecisionDto> = {}): HomeDecisionDto =>
+      ({ id, card: `notice:${id}`, outcome, option: null, tone: 'success', verdict, key, options: [], chosen: null, source: 'MAC', failed: null, detail: null, at: at(ago), ...more });
+    docked = true;
+    pickPanelTab('finished');
+    const view = mount(VIEW, 0, [], [], undefined, undefined, { assistantFinished: async () => ASSISTANT_DONE, homeDecisions: async () => [
+      decided('d1', 'Merged', 'Push down aggregations over nested columns when every partition has statistics for the projected fields', '#31377', 25 * 60_000),
+      decided('d2', 'Reply sent', 'Read the end of the table log in parallel', '#11245', 3_600_000, { source: 'PHONE' }),
+      decided('d3', 'Approved', 'Check access before the query plan is shown', '#104', 2 * 3_600_000, { failed: 'The pull request is locked' }),
+    ] });
+    docked = false;
+    preview = { dispose: () => { view.dispose(); pickPanelTab('mywork'); } };
+    await new Promise(resolve => setTimeout(resolve, 500));
+    return;
+  }
   if (name === 'share-thread' || name === 'share-comment') {
     // Both agents in one talk: about a thread, with what the reviewer gets, or about a private comment.
     preview?.dispose();
@@ -5293,11 +5342,9 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     // Finished with what the Assistant did on its own, Decide for me's answer opened to why and Wrong.
     document.body.style.margin = '0';
     document.body.style.background = 'var(--background)';
-    const view = upFrontFixture({ question: false, done: ASSISTANT_DONE });
+    const view = upFrontFixture({ question: false, done: ASSISTANT_DONE, finished: true });
     preview = view;
     await new Promise(resolve => setTimeout(resolve, 300));
-    element<HTMLButtonElement>('.upfront__tab.is-finished', view.host, 'The window has a Finished tab').click();
-    await new Promise(resolve => setTimeout(resolve, 100));
     element<HTMLElement>('[aria-label="Done by the Assistant in the last 24 hours"] .upfront-list__row', view.host, 'Finished lists the Assistant’s work').click();
     await new Promise(resolve => setTimeout(resolve, 300));
     return;
@@ -5428,7 +5475,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   else if (name === 'home') {
     mounted.dispose();
     const { root, dispose } = createFixtureRoot();
-    // The work under the composer: the task at work as a pill; the requests behind it, answered or failed, fill the history.
+    // The work under the composer: the task at work as a line, opened to its steps; the requests behind it, answered or failed, fill the history.
     const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
     const said = (id: string, kind: AssistantItemDto['kind'], text: string, ms: number, more: Partial<AssistantItemDto> = {}): AssistantItemDto =>
       ({ id, conversationId: '', at: ago(ms), kind, text, targets: {}, notReady: false, receipt: null, list: null, draft: null, report: null, ...more });
@@ -5450,9 +5497,11 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
       listRunningTasks: async () => [RUNNING, { ...RUNNING, id: 'task-1', kind: 'TASK', status: 'WAITING', pullRequestNumber: null }],
     } as unknown as Bridge;
     flushSync(() => root.render(<main className="home-main" style={{ padding: 28, maxWidth: 760 }}><div className="mw-home">
-      <HomeComposer /><TaskPills /></div></main>));
+      <HomeComposer /><RunningLog /></div></main>));
     preview = { dispose };
     await new Promise(resolve => setTimeout(resolve, 600));
+    document.querySelector<HTMLButtonElement>('.run-log__line')?.click();
+    await new Promise(resolve => setTimeout(resolve, 200));
   }
   else mounted.render(true, name === 'landing' || name === 'clear' ? undefined : { view: recap ? 'all' : name });
   // The medal moment turns and sparkles; the picture waits for its card and medals to settle.

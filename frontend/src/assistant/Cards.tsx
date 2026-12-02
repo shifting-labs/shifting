@@ -22,7 +22,7 @@ import { Answers, AskLine, CardHead, DeadlineRing, MoveUp, waitLeft, type CardKi
 import { HOLD_MS, useHoldScope, useKept, type HoldSubject, type HoldWords, type Holding } from '../home/hold';
 import { clock, plural } from '@shifting/ui/displayText';
 import { relativeTime } from '@shifting/ui/relativeTime';
-import { latestStep, PendingApprovalCard, shellCommand, type ApprovalDecider, type TaskStep } from '../agents/AgentConversation';
+import { latestStep, newestSteps, PendingApprovalCard, shellCommand, type ApprovalDecider, type TaskStep } from '../agents/AgentConversation';
 import { DECIDE_FOR_ME } from '../agents/contracts';
 import { useAssistantSuggestion } from '../agents/assistantSuggestion';
 import { approvalDecisions, approvalQuestions } from '../agents/model';
@@ -1048,7 +1048,10 @@ export function OfferLine({ notice, offer, commits }: { notice: AppNotice; offer
   </div>;
 }
 
-type Live = { step: TaskStep | null; turnId: string | null; plan: PlanStep[] | null; output: string[] | null };
+type Live = { step: TaskStep | null; steps: TaskStep[]; turnId: string | null; plan: PlanStep[] | null; output: string[] | null };
+
+/** How many of a task's newest steps its line under Home's composer opens to. */
+const SHOWN_STEPS = 5;
 
 /** The newest command of the current turn and the last lines it printed. */
 function latestOutput(turns: TranscriptTurn[]): string[] | null {
@@ -1058,16 +1061,16 @@ function latestOutput(turns: TranscriptTurn[]): string[] | null {
   return [`$ ${shellCommand(command.command)}`, ...lines];
 }
 
-/** The task's newest step, its current turn, its plan and its latest output, from its latest history page. */
+/** The task's newest step and its few before it, its current turn, its plan and its latest output, from its latest history page. */
 export function useLive(taskId: string): Live {
-  const [live, setLive] = useState<Live>({ step: null, turnId: null, plan: null, output: null });
+  const [live, setLive] = useState<Live>({ step: null, steps: [], turnId: null, plan: null, output: null });
   useEffect(() => pollVisible(async () => {
     try {
       const events: AgentEventEnvelope[] = (await window.bridge.readAgentHistory(taskId)).events;
       // ponytail: latestStep projects the same events again; fold the two into one projection if many tasks run at once.
       const turns = projectTranscript(events);
-      setLive({ step: latestStep(events), turnId: events.findLast(event => event.turnId !== null)?.turnId ?? null, plan: currentPlan(turns)?.steps ?? null,
-        output: latestOutput(turns) });
+      setLive({ step: latestStep(events), steps: newestSteps(turns, events, SHOWN_STEPS), turnId: events.findLast(event => event.turnId !== null)?.turnId ?? null,
+        plan: currentPlan(turns)?.steps ?? null, output: latestOutput(turns) });
     }
     catch { /* The last step stays through a failed read. */ }
   }, STEP_POLL_MS), [taskId]);

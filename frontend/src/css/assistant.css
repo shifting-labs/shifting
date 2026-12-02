@@ -1,8 +1,8 @@
-/* The Assistant's colours, shared by its box, its conversation window, Home's composer and pills, and Today wherever it shows. */
+/* The Assistant's colours, shared by its box, its conversation window, Home's composer and running log, and Today wherever it shows. */
 .assistant-panel,
 .assistant-zoom,
 .assistant-home,
-.task-pills,
+.run-log,
 .home-growth,
 .medal-moment,
 .today,
@@ -28,7 +28,7 @@
 }
 
 /* The Assistant draws its icons a little finer than the app does. */
-:is(.assistant-panel, .assistant-zoom, .assistant-home, .task-pills) svg.lucide { stroke-width: 1.8; }
+:is(.assistant-panel, .assistant-zoom, .assistant-home, .run-log) svg.lucide { stroke-width: 1.8; }
 
 .assistant-backdrop {
   position: absolute;
@@ -2090,7 +2090,7 @@
   gap: 8px;
 }
 
-.assistant-head__row > .assistant-pills { flex: 1; min-width: 0; }
+.assistant-head__row > :is(.assistant-pills, .dock-tabs) { flex: 1; min-width: 0; }
 .assistant-head__row > .card-iconbtn { width: 24px; height: 24px; flex: none; }
 
 /* The dock's left edge: drag it, or use the arrow keys, to size the dock; a line shows where it will move. */
@@ -2135,44 +2135,41 @@
 
 @keyframes assistant-spin { to { transform: rotate(360deg); } }
 
-/* The tasks at work under Home's composer: two to a row, each with its step, its clock and a line moving under it. */
-.task-pills { display: flex; min-width: 0; align-items: flex-start; gap: 12px; }
-.task-pills__label { flex: none; padding-left: 2px; color: var(--muted-foreground); font-size: 14px; line-height: 36px; }
-.task-pills__list { display: grid; min-width: 0; flex: 1; gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-
-.task-pill {
-  position: relative;
+/* The tasks at work under Home's composer: a line each, which opens to its newest steps. */
+.run-log { display: flex; min-width: 0; flex-direction: column; margin-top: 16px; font-size: 14px; line-height: 20px; }
+.run-log__line {
   display: flex;
   width: 100%;
-  height: 36px;
+  height: 40px;
   min-width: 0;
   box-sizing: border-box;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px 0 12px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--card);
-  color: inherit;
+  gap: 10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--foreground);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 300ms ease;
 }
-
-.task-pill:hover { border-color: var(--muted-foreground); }
-.task-pill.is-new { border-color: color-mix(in oklab, var(--foreground) 60%, var(--border)); }
-.task-pill__type { display: flex; flex: none; color: var(--foreground); }
-.task-pill__title { min-width: 0; flex: 0 1 auto; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-.task-pill__now { min-width: 0; flex: 1 1 0; overflow: hidden; color: var(--muted-foreground); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-.task-pill__clock { flex: none; color: var(--muted-foreground); font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
-.task-pill__bar { position: absolute; right: 10px; bottom: 0; left: 10px; height: 2px; overflow: hidden; }
-.task-pill__bar > span { display: block; width: 30%; height: 2px; border-radius: 1px; background: var(--info); animation: task-pill-slide 1.8s ease-in-out infinite; }
-@keyframes task-pill-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.run-log__line:hover { background: color-mix(in oklab, var(--muted) 50%, transparent); }
+.run-log__line > svg { flex: none; color: var(--muted-foreground); }
+.run-log__spin { animation: assistant-spin 1s linear infinite; }
+.run-log__title, .run-log__now, .run-log__steps > li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-log__title { flex: 0 1 auto; }
+.run-log__now { flex: 1 1 0; color: var(--muted-foreground); }
+.run-log__clock { flex: none; color: var(--muted-foreground); font-family: var(--font-mono); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.run-log__open { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; padding: 2px 36px 10px; }
+.run-log__steps { display: flex; width: 100%; min-width: 0; flex-direction: column; gap: 6px; margin: 0; padding: 0; color: var(--muted-foreground); list-style: none; }
+.run-log__steps > li { display: flex; min-width: 0; align-items: center; gap: 10px; }
+.run-log__steps > li > svg { flex: none; }
+.run-log__steps > li.is-live { color: var(--foreground); }
+.run-log__more { margin-left: -10px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .task-pill__bar { display: none; }
+  .run-log__spin { animation: none; }
 }
 
 /* On Home the conversation opens in a window as large as a layer's, under any layer opened from it; full screen fills the window. */
@@ -2301,7 +2298,7 @@
 .assistant-panel,
 .assistant-zoom,
 .assistant-home,
-.task-pills,
+.run-log,
 .home-growth,
 .medal-moment,
 .atn-section.is-home,
@@ -2427,7 +2424,7 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   .assistant-typing > span { animation: none; opacity: 0.6; }
 }
 
-/* The dock's views on Home (DockViews.tsx): My work's lanes as rows, and each running task in full. */
+/* The dock's views on Home (DockViews.tsx): My work's lanes as rows, Finished's groups, and each running task in full. */
 .dock-empty {
   display: grid;
   height: 180px;
@@ -2442,6 +2439,7 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
 }
 
 .dock-work { display: flex; flex: none; flex-direction: column; gap: 6px; }
+.dock-finished { display: flex; min-width: 0; flex: none; flex-direction: column; gap: 6px; }
 .dock-work__lane { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
 .dock-work__lane + .dock-work__lane { margin-top: 8px; }
 .dock-work__head { display: flex; height: 22px; align-items: center; gap: 8px; font-size: 12px; }

@@ -107,12 +107,12 @@ editor. **⌘** means Command, **⌥** Option, **⇧** Shift, and **⌃** Contro
 ## Home and workspaces
 
 Home puts what waits on you first, one card at a time. The tabs above the card
-are **Decide**, **Today**, **My work**, **Week**, and **Finished**; the card
-keeps its size and place as you switch. With the Assistant on, its message box
-is under the card and your running tasks are under that. **Needs attention**
+are **Decide**, **Today**, **My work**, and **Week**; the card keeps its size
+and place as you switch. With the Assistant on, its message box is under the
+card and your running tasks are under that, one line each. **Needs attention**
 follows. The button at the top right opens the [Assistant's
-panel](#assistant), which starts closed. A workspace holds a repository’s
-tasks, PRs, work items, commits, and memory.
+panel](#assistant), which starts closed, with **My work** and **Finished**. A
+workspace holds a repository’s tasks, PRs, work items, commits, and memory.
 
 - **Decide** shows what waits on you, one card at a time: people first, then
   the agents' cards, then your own pull requests, then **FYI** lines that ask
@@ -154,8 +154,8 @@ tasks, PRs, work items, commits, and memory.
   you change it, and nothing is posted until you send it. See
   [Reply in a review thread](#reply-in-a-review-thread).
 - **Today** suggests what to work on; see
-  [Plan the day with Today](#plan-the-day-with-today). **Finished** lists what
-  you handled today and decided in the last 24 hours.
+  [Plan the day with Today](#plan-the-day-with-today). **Finished**, in the
+  panel, lists what you handled today and decided in the last 24 hours.
 - **My work** sorts your issues, tickets, tasks, and PRs into **In progress**,
   **In review**, **Needs you**, and **Ready to merge**. The Assistant's panel
   lists the same work beside Home. A task waiting for your approval or answer
@@ -299,8 +299,8 @@ its own. What people ask of you and your own pull requests' next steps wait in
 
 ### Lately, Growth and recaps
 
-- Home's **Week** tab and **Lately** in the Assistant's panel open on **This
-  week**, or **Last week** on a week's first look. Then it sums up your last 14 days: a short summary, your
+- Home's **Week** tab opens on **This week**, or **Last week** on a week's
+  first look. Then it sums up your last 14 days: a short summary, your
   areas with their share, trend and level, and what waits on you. While you
   are new it starts from your first action, with **First steps** under it.
 - Finished work counts as effort from 1 to 14: its size, review rounds, days
@@ -310,7 +310,7 @@ its own. What people ask of you and your own pull requests' next steps wait in
 - Letting a waiting agent go on, by allowing what it asked or answering its
   question, counts as **Unblocked**. Your first step in an area new to you
   counts as **Learned**. Each is effort 1.
-- **Growth**, in the Assistant's panel or from Lately's header, shows each area's
+- **Growth**, from the header of Week's last 14 days, opens in the panel and shows each area's
   effort week by week. An area is Contributor at 10, Regular at 40, and Go-to
   at 120 once three or more people asked you for reviews there in 90 days.
   Medals mark firsts and levels, and each names the pull request, issue or
@@ -385,10 +385,11 @@ allowance.
 
 On Home, the Assistant sits beside the page, and you write in Home's own
 message box, under the card. The button at Home's top right
-or ⌘J opens and closes the panel. **My work**, **Running**, **Lately**, and
-**Growth** at its top pick its view, and the pin keeps it there. The panel's **Assistant** tab
-lists what it did for you this week. Running tasks show as pills under the
-box; click one for its details. What waits on you is in **Decide**, in Home's
+or ⌘J opens and closes the panel. Its tabs are **My work** and **Finished**.
+Running tasks show under the box, one line each with what the task does now
+and how long it has run. Click a line to see its five newest steps, and
+**Open** for all of it: its plan, **Stop**, a message to the agent, and its
+conversation. What waits on you is in **Decide**, in Home's
 [Up front](#workspaces) window, one card at a time, and each action there waits
 five seconds with **Undo**.
 
@@ -1282,7 +1283,7 @@ what happened, why, what the rule did and your answer so far, with a link to
 **Rules**. A card no rule touched, such as your own pull request in **Decide**,
 names none.
 
-**Finished**, at the top of Home, lists what the Assistant did on its own in the
+**Finished**, in Home's panel, lists what the Assistant did on its own in the
 last day under **The Assistant**: the cards Decide for me answered, and the work
 rules did or prepared. Each row names its rule. Open a row to see why, and
 choose **Wrong** on an answer Decide for me gave so it asks you about that kind

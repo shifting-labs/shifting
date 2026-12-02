@@ -14,64 +14,35 @@
 import { Button } from '@shifting/ui/slate';
 import { useState } from 'react';
 import { ArrowUp, Bot, Check, Circle, CircleCheck, CircleDot, GitBranch, GitPullRequest, GitPullRequestDraft, LoaderCircle, MessageCircleQuestion, MessageSquare,
-  NotebookPen, Pin, type LucideIcon } from 'lucide-react';
+  NotebookPen, type LucideIcon } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { workingTaskType, type RunningTask } from '../agents/runningTaskModel';
 import type { PlanStep } from '../agents/transcript';
-import { IconButton, SourceIcon } from '../cards/Card';
+import { SourceIcon } from '../cards/Card';
 import { RefChips, openRef, repoKey, type RefItem } from '../home/RefChips';
 import { WORK_LANES, WORK_SOURCES, workPrStatus, type WorkItem, type WorkLane } from '../home/work';
 import type { AgendaTargetDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
 import { useNow } from '../useNow';
 import { sendToTask, StatePill, StopButton, TaskSubjectIcon, useLive } from './Cards';
-import { PANEL_TABS, pickPanelTab, togglePanelPin, usePanelTabs, type PanelTab } from './panelTabs';
+import { PANEL_TABS, type PanelTab } from './panelTabs';
 import '../css/upfront.css';
 
-const LABELS: Record<PanelTab, string> = { mywork: 'My work', running: 'Running', lately: 'Lately', growth: 'Growth' };
-const TITLES: Record<PanelTab, string> = {
-  mywork: 'My work', running: 'Agent tasks at work', lately: 'This week, then your areas over 14 days',
-  growth: 'Growth: every area over time, with medals',
-};
+const LABELS: Record<PanelTab, string> = { mywork: 'My work', finished: 'Finished' };
+const TITLES: Record<PanelTab, string> = { mywork: 'Everything you are working on, by where its pull requests stand', finished: 'What you handled in the last 24 hours, newest first' };
 
-/**
- * The dock's pills, its tabs: My work, Running while tasks run or while it is open, Lately and Growth. An empty pill is
- * dim and opens nothing; My work shows a dot while Needs you holds work.
- */
-export function DockPills({ open, work, needsYou }: { open: PanelTab | null; work: number; needsYou: boolean }) {
-  const { running } = usePanelTabs();
+/** The panel's tabs. None is pressed while the panel shows a view it was asked for, such as Growth or a running task. */
+export function DockTabs({ open, needsYou, onPick }: { open: PanelTab | null; needsYou: boolean; onPick: (tab: PanelTab) => void }) {
   return (
-    <div className="assistant-pills" role="group" aria-label="Assistant views">
-      {PANEL_TABS.map(tab => {
-        const none = tab === 'running' ? running === 0 : tab === 'mywork' && work === 0;
-        if (tab === 'running' && none && open !== tab) return null;
-        const count = tab === 'running' && running > 0 ? String(running) : null;
-        return (
-          <button key={tab} type="button" data-pill={tab} aria-disabled={none} aria-pressed={open === tab}
-            aria-label={tab === 'running' ? [LABELS[tab], count].filter(Boolean).join(' ') : undefined}
-            className={`assistant-pill${open === tab ? ' is-open' : ''}${none ? ' is-empty' : ''}`}
-            title={none ? 'Nothing here' : tab === 'mywork' && needsYou ? 'Needs you has work' : TITLES[tab]}
-            onClick={() => { if (!none) pickPanelTab(tab); }}>
-            {tab === 'running' && <LoaderCircle size={13} className="assistant-pill__icon" aria-hidden="true" />}
-            <span className="assistant-pill__label">{LABELS[tab]}</span>
-            {count !== null && <span className="assistant-pill__count">{count}</span>}
-            {tab === 'mywork' && needsYou && <span className="assistant-pill__dot" aria-label="Needs you has work" />}
-          </button>
-        );
-      })}
+    <div className="upfront__tabs dock-tabs" role="group" aria-label="Panel">
+      {PANEL_TABS.map(tab => (
+        <button key={tab} type="button" data-tab={tab} aria-pressed={open === tab} className={`upfront__tab${open === tab ? ' is-on' : ''}`}
+          title={tab === 'mywork' && needsYou ? 'Needs you has work' : TITLES[tab]} onClick={() => onPick(tab)}>
+          {LABELS[tab]}
+          {tab === 'mywork' && needsYou && <span className="upfront__tab-dot" aria-label="Needs you has work" />}
+        </button>
+      ))}
     </div>
-  );
-}
-
-/** Fixes the panel on the tab it shows, so a task that starts or finishes never switches it. */
-export function PanelPin() {
-  const { pinned } = usePanelTabs().tabs;
-  return (
-    <IconButton label={pinned ? 'Unfix the panel tab' : 'Fix the panel tab'} tone={pinned ? 'selected' : undefined} pressed={pinned} onClick={togglePanelPin}
-      title={pinned ? 'Fixed: the panel stays on the tab you pick, even when tasks start or finish. Click to switch back to Auto.'
-        : 'Auto: the panel switches to Running while tasks run, then back to your tab, or to My work or Lately. Click to fix the panel on this tab.'}>
-      <Pin size={14} aria-hidden="true" />
-    </IconButton>
   );
 }
 

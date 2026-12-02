@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import type { RunningTask } from '../agents/runningTaskModel';
 import type { WorkItem } from '../home/work';
 import type { AgentTaskDto } from '../types';
-import { DockPills, DockRunningCard, LANE_ROWS, MyWorkList, stepOf, workRow } from './DockViews';
+import { DockRunningCard, DockTabs, LANE_ROWS, MyWorkList, stepOf, workRow } from './DockViews';
 
 const target = { workspaceId: 'w', repo: 'owner/repo', number: 52, id: null, connectionId: null, cloudId: null };
 const work = (overrides: Partial<WorkItem>): WorkItem => ({
@@ -103,11 +103,11 @@ describe('Running in the dock', () => {
     expect(html).not.toContain('assistant-card__foot');
   });
 
-  it('keeps the pills to the panel’s tabs, Running only while open or at work', () => {
-    const html = renderToStaticMarkup(<DockPills open="mywork" work={3} needsYou />);
-    expect([...html.matchAll(/data-pill="([a-z]+)"/g)].map(match => match[1])).toEqual(['mywork', 'lately', 'growth']);
-    expect(html).toContain('aria-pressed="true" class="assistant-pill is-open"');
+  it('has My work and Finished as the panel’s tabs, with none pressed while it shows another view', () => {
+    const html = renderToStaticMarkup(<DockTabs open="mywork" needsYou onPick={() => {}} />);
+    expect([...html.matchAll(/data-tab="([a-z]+)"/g)].map(match => match[1])).toEqual(['mywork', 'finished']);
+    expect(html).toMatch(/aria-pressed="true" class="upfront__tab is-on" title="[^"]+">My work/);
     expect(html).toContain('aria-label="Needs you has work"');
-    expect(renderToStaticMarkup(<DockPills open="running" work={0} needsYou={false} />)).toContain('data-pill="running" aria-disabled="true"');
+    expect(renderToStaticMarkup(<DockTabs open={null} needsYou={false} onPick={() => {}} />)).not.toContain('aria-pressed="true"');
   });
 });

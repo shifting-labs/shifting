@@ -293,9 +293,19 @@ export type TaskStep = { text: string; startedAt: number; endedAt: number | null
 export function latestStep(events: AgentEventEnvelope[]): TaskStep | null {
   const block = projectTranscript(events).at(-1)?.blocks.findLast((each) => each.kind === 'activity');
   const member = block?.kind === 'activity' ? currentActivity(block.members) ?? block.members.at(-1) : undefined;
+  return member === undefined ? null : taskStep(member, events);
+}
+
+/** The newest steps of the current turn, oldest first, at most `count` of them, each named as `latestStep` names one. */
+export function newestSteps(turns: TranscriptTurn[], events: AgentEventEnvelope[], count: number): TaskStep[] {
+  return (turns.at(-1)?.blocks ?? []).flatMap((block) => block.kind === 'activity' ? block.members : []).slice(-count)
+    .flatMap((member) => taskStep(member, events) ?? []);
+}
+
+function taskStep(member: ActivityMember, events: AgentEventEnvelope[]): TaskStep | null {
   // A member is named for its first event in these events, and its later events share that event's item.
-  const first = member === undefined ? undefined : events.find((event) => event.eventId === member.id);
-  if (member === undefined || first === undefined) return null;
+  const first = events.find((event) => event.eventId === member.id);
+  if (first === undefined) return null;
   const last = events.findLast((event) => itemKey(event) === itemKey(first)) ?? first;
   const times = { startedAt: Date.parse(first.occurredAt), endedAt: memberState(member) === 'running' ? null : Date.parse(last.occurredAt) };
   if (member.kind === 'file') return { text: member.path, ...times };

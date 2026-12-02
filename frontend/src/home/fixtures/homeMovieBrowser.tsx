@@ -246,7 +246,7 @@ async function* home(): AsyncGenerator<number> {
   await wait(300);
   yield 2400;
 
-  yield* act('Start', () => host.querySelector('.task-pills')?.textContent?.includes(START.title) === true, 'The started work runs under the composer');
+  yield* act('Start', () => host.querySelector('.run-log')?.textContent?.includes(START.title) === true, 'The started work runs under the composer');
   assert(sent[3] === START.ref, `Start started the pick: ${sent.join(', ')}`);
   yield 3200;
 }

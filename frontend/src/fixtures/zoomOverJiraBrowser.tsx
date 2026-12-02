@@ -285,8 +285,8 @@ async function panelOpensWithoutAnAgent(): Promise<void> {
 async function panelOpensWithTheAssistantOff(): Promise<void> {
   await withApp('#/home', async () => {
     await openPanel();
-    assert(dock()?.querySelector('[data-pill="growth"]') !== null && dock()?.querySelector('[aria-label="Fix the panel tab"]') !== null,
-      'The open panel has its views and the pin that fixes one');
+    assert(dock()?.querySelector('[data-tab="mywork"]') !== null && dock()?.querySelector('[data-tab="finished"]') !== null,
+      'The open panel has its tabs');
     panelButton()?.click();
     await until(() => dock() === null, 'The same button closes the panel');
     assert(document.querySelector('.assistant-home') === null, 'The Assistant stays off: Home still has no composer');

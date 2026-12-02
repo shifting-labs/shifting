@@ -59,7 +59,7 @@ import { ChoiceMenu } from './AttentionList';
 import type { TodayAgenda } from './useTodayAgenda';
 import '../css/upfront.css';
 
-export type UpFrontTab = 'decide' | 'today' | 'work' | 'week' | 'finished';
+export type UpFrontTab = 'decide' | 'today' | 'work' | 'week';
 
 const DECIDE_EVENT = 'shifting:upfront-decide';
 
@@ -247,18 +247,14 @@ function submittedReviewRows(cards: WaitingCard[], now: number): FinishedDecisio
   });
 }
 
+const DECISIONS_EVENT = 'shifting:home-decisions';
+
 /**
- * The last day's decisions from the Mac's shared log, which the phone's Finished lists too: each action this Home ran goes into it once,
- * picks included so the phone can say where they were handled; Finished itself lists decisions only.
+ * Puts each action this Home ran into the Mac's shared log of the last day's decisions, once, picks included so the phone can say where they
+ * were handled. Finished, in the panel, reads them back.
  */
-function useFinished(holds: Held[]): FinishedDecision[] {
-  const [rows, setRows] = useState<HomeDecisionDto[]>([]);
+function useRecordDecisions(holds: Held[]): void {
   const logged = useRef(new Set<string>());
-  const load = useCallback(async () => {
-    try { setRows(await window.bridge.homeDecisions()); }
-    catch { /* The rows on screen stay until the next read. */ }
-  }, []);
-  useEffect(() => pollVisible(load, 60_000), [load]);
   useEffect(() => {
     const ran = holds.filter(each => (each.phase === 'done' || each.phase === 'failed') && !logged.current.has(`${each.key}:${each.at}`));
     if (ran.length === 0) return;
@@ -267,8 +263,23 @@ function useFinished(holds: Held[]): FinishedDecision[] {
       card: each.key, outcome: each.done, tone: each.tone === 'muted' ? 'neutral' : each.tone === 'link' ? 'info' : 'success', verdict: each.verdict, key: each.itemKey,
       options: each.options ?? [], chosen: each.chosen ?? null, failed: each.error,
       detail: JSON.stringify({ by: each.by, pending: each.pending, recommended: each.recommended ?? null, refs: each.refs ?? [] } satisfies RowDetail),
-    }))).then(load);
-  }, [holds, load]);
+    }))).then(() => window.dispatchEvent(new Event(DECISIONS_EVENT)));
+  }, [holds]);
+}
+
+/** The last day's decisions from the Mac's shared log, which the phone's Finished lists too; Finished lists decisions only, not picks. */
+function useDecisions(): FinishedDecision[] {
+  const [rows, setRows] = useState<HomeDecisionDto[]>([]);
+  const load = useCallback(async () => {
+    try { setRows(await window.bridge.homeDecisions()); }
+    catch { /* The rows on screen stay until the next read. */ }
+  }, []);
+  useEffect(() => pollVisible(load, 60_000), [load]);
+  useEffect(() => {
+    const reload = () => void load();
+    window.addEventListener(DECISIONS_EVENT, reload);
+    return () => window.removeEventListener(DECISIONS_EVENT, reload);
+  }, [load]);
   return useMemo(() => rows.filter(row => !row.card.startsWith('pick:')).map(finishedOf), [rows]);
 }
 
@@ -309,8 +320,8 @@ const HOST: CardHost = {
 /**
  * Home's card window: its tabs over one card frame of a fixed size, so nothing that arrives moves the card shown or the composer under it.
  * Decide shows what waits on the user one item at a time, people first, then the agents' cards, then the user's own pull requests, with the
- * next one behind it; Today one pick with the next two as lines; My work and Week what they say; Finished what the user handled today and
- * decided in the last day. Every action waits five seconds before it runs: its card leaves Decide at once, and Undo beside the tabs takes
+ * next one behind it; Today one pick with the next two as lines; My work and Week what they say. What the user handled lists in the panel's
+ * Finished. Every action waits five seconds before it runs: its card leaves Decide at once, and Undo beside the tabs takes
  * back the newest one still waiting. A card whose action failed comes back first and says why.
  */
 export default function UpFront({ notices, today, recap, rate, work, attention = NO_ATTENTION, onGrowth }: {
@@ -341,8 +352,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const [state, setState] = useState<WindowState>(INITIAL_WINDOW);
   const [sheet, setSheet] = useState(false);
   const [lane, setLane] = useState<WorkLane | null>(null);
-  const finished = [...useFinished(holds), ...submittedReviewRows(cards, Date.now())].sort((left, right) => right.at - left.at);
-  const assistantDone = useAssistantFinished();
+  useRecordDecisions(holds);
   const waiting = today.agenda?.waiting ?? NO_WAITING;
   const heldNotices = new Set(today.agenda?.heldNotices);
   // Build the queue before hiding held notices, so an agenda card for the same PR does not take the notice's place.
@@ -477,9 +487,6 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const picks = (agenda?.items ?? []).filter(item => item.status !== 'fyi' && item.status !== 'seen' && !(item.status === 'open' && queued.has(item.ref)));
   const done = picks.filter(item => item.status === 'done').length;
   const pickHolds = holds.filter(each => each.key.startsWith('pick:'));
-  const handledPicks = picks.filter(item => item.status === 'done' || item.status === 'tomorrow' || item.status === 'less');
-  // Finished counts the decisions, as its tooltip says; today's handled picks show there without counting.
-  const finishedCount = finished.length;
   const date = agenda === null ? dayText(new Date().toISOString().slice(0, 10)) : dayText(agenda.day);
   const pick = (next: UpFrontTab) => {
     setState(current => ({ ...current, tab: next, back: null, settling: false }));
@@ -500,7 +507,6 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     { id: 'today', label: 'Today', count: picks.length > 0 ? `${done}/${picks.length}` : null, tip: 'Today’s picks: finite, they keep their place' },
     { id: 'work', label: 'My work', count: null, tip: 'Everything you are working on, by where its pull requests stand' },
     { id: 'week', label: 'Week', count: null, tip: 'This week, then your areas over 14 days' },
-    { id: 'finished', label: 'Finished', count: finishedCount > 0 ? String(finishedCount) : null, tip: 'Decisions you made in the last 24 hours, newest first' },
   ];
   // A card brought back leads: the one Undo took back, or one whose action failed, unless the user is asking about another.
   const undoNewest = () => {
@@ -532,7 +538,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
             </button>
           ))}
         </div>
-        {!chatting && (tab === 'today' || tab === 'finished') && <span className="upfront__meta">{tab === 'finished' ? 'last 24 hours' : date}</span>}
+        {!chatting && tab === 'today' && <span className="upfront__meta">{date}</span>}
         <span className="upfront__spacer" />
         {noted !== undefined && (
           <span className="upfront__note" role="status">
@@ -592,7 +598,6 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
         {tab === 'work' && <MyWorkBoard items={work} lane={lane} onLane={setLane} onOpen={openTarget} onDecision={() => pick('decide')}
           onAllWork={() => { window.location.hash = '#/work'; }} />}
         {tab === 'week' && <Week today={today} recap={recap} onGrowth={onGrowth} />}
-        {tab === 'finished' && <Finished picks={handledPicks} decisions={finished} assistant={assistantDone} now={now} />}
         </>}
       </div>
       </div>
@@ -1303,6 +1308,16 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
 
 const SHOWN_WORK = 3;
 
+/** Finished in Home's panel: what the user handled in the last day, as Home's card window and the phone's Finished record it. */
+export function FinishedList({ today, notices }: { today: TodayAgenda; notices: AppNotice[] }) {
+  const { cards } = useDecisionCards(notices);
+  const now = useNow(true);
+  const decisions = [...useDecisions(), ...submittedReviewRows(cards, now)].sort((left, right) => right.at - left.at);
+  const assistant = useAssistantFinished();
+  const picks = (today.agenda?.items ?? []).filter(item => item.status === 'done' || item.status === 'tomorrow' || item.status === 'less');
+  return <div className="dock-finished"><Finished picks={picks} decisions={decisions} assistant={assistant} now={now} /></div>;
+}
+
 /**
  * Finished: today's picks the user handled, newest first, then the decisions of the last day, then what the Assistant did on its own; each
  * row opens to what it was.
@@ -1351,9 +1366,9 @@ function Finished({ picks, decisions, assistant, now }: { picks: AgendaItemDto[]
           {all ? 'Show fewer' : `Show all ${work.length}`}{all ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
         </button>
       )}
-      {decisions.length > 0 && <div className="upfront-group"><span className="upfront-group__label">Decisions</span><span className="upfront-group__count">{decisions.length}</span></div>}
     </>}
-    {decisions.length > 0 && (
+    {decisions.length > 0 && <>
+      <div className="upfront-group"><span className="upfront-group__label">Decisions</span><span className="upfront-group__count">{decisions.length}</span></div>
       <div className="upfront-list" role="list" aria-label="Decided in the last 24 hours">
         {decisions.map(row => (
           <div key={row.key} role="listitem" className="upfront-list__item">
@@ -1369,7 +1384,7 @@ function Finished({ picks, decisions, assistant, now }: { picks: AgendaItemDto[]
           </div>
         ))}
       </div>
-    )}
+    </>}
     {assistant.length > 0 && <>
       <div className="upfront-group"><span className="upfront-group__label">The Assistant</span><span className="upfront-group__count">{assistant.length}</span></div>
       <AssistantRows rows={assistant} label="Done by the Assistant in the last 24 hours" now={now} />

@@ -17,7 +17,7 @@ import { useEffect, useMemo } from 'react';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import AttentionList from './AttentionList';
 import HomeComposer from '../assistant/HomeComposer';
-import TaskPills from '../assistant/TaskPills';
+import RunningLog from '../assistant/RunningLog';
 import { openAssistant } from '../assistant/model';
 import { useMedalMoment } from '../assistant/Growth';
 import { useGrowth } from '../assistant/useGrowth';
@@ -115,7 +115,7 @@ function HomePage({
         <UpFront notices={notices} today={today} recap={recap} rate={rate} work={work} attention={candidates}
           onGrowth={() => openAssistant({ view: 'growth' })} />
         <HomeComposer />
-        {assistantChat && <TaskPills />}
+        {assistantChat && <RunningLog />}
       </div>
       </AskProvider>
 
