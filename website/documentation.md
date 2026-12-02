@@ -266,11 +266,11 @@ methods. Do unsupported operations on the GitLab website.
 
 ### Plan the day with Today
 
-**Today**, in Home's Up front window, lists the few things worth doing first,
-each with one reason. Fixed rules pick them from what Shifting already stores,
-so making the list uses no model. It never writes to GitHub or starts work on
-its own. What people ask of you, the issues and Jira tickets assigned to you,
-and your own pull requests' next steps wait in **Decide** instead.
+**Today**, a tab on Home, lists the few things worth doing first, each with
+one reason. Fixed rules pick them from what Shifting already stores, so making
+the list uses no model. It never writes to GitHub or starts work on its own.
+What people ask of you, the issues and Jira tickets assigned to you, and your
+own pull requests' next steps wait in **Decide** instead.
 
 - **Unfinished** comes first: the next ready item of an Epic. Then **Your
   focus**: open pull requests, and open issues nobody has taken, in the areas
@@ -403,9 +403,8 @@ or ⌘J opens and closes the panel. Its tabs are **My work** and **Finished**.
 Running tasks show under the box, one line each with what the task does now
 and how long it has run. Click a line to see its five newest steps, and
 **Open** for all of it: its plan, **Stop**, a message to the agent, and its
-conversation. What waits on you is in **Decide**, in Home's
-[Up front](#workspaces) window, one card at a time, and each action there waits
-five seconds with **Undo**.
+conversation. What waits on you is in **Decide** on [Home](#workspaces), one
+card at a time, and each action there waits five seconds with **Undo**.
 
 ### Work on a review comment
 

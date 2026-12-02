@@ -85,7 +85,6 @@ public class AgendaService
     public static final int EARLIER_DAYS = 14;
     private static final Duration REFILL = Duration.ofMinutes(10);
     private static final int RETAINED_DAYS = 30;
-    private static final int FYI_LINES = 10;
     // A calendar not read yet, which Today shows as not checked.
     private static final String UNREAD = "unavailable";
     private static final Duration BUSY_KEPT = Duration.ofMinutes(10);
@@ -590,16 +589,7 @@ public class AgendaService
         Picks.Context context = new Picks.Context(profile, placed, grown, growth.reviewed(now), picks.get(), day.since(), now, Picks.freeHours(day.calendar()), earlier);
         Picks.Slots slots = Picks.slots(day.calendar(), settings.schedule().workingDay(day.day().getDayOfWeek()), profile.known());
         Set<String> closed = statuses.entrySet().stream().filter(entry -> !entry.getValue().open()).map(Map.Entry::getKey).collect(toImmutableSet());
-        List<Picks.Candidate> candidates = Picks.candidates(snapshot, context);
-        Set<String> fyi = reads.find(candidates.stream().filter(candidate -> candidate.item().reason() == AgendaItem.Reason.ASKED).map(candidate -> candidate.item().ref())
-                .collect(toImmutableSet())).values().stream().filter(read -> !read.needsYou()).map(EventRead::subject).collect(toImmutableSet());
-        List<AgendaItem> picked = Picks.fill(day.items(), closed, Sets.difference(finished, day.finished()),
-                candidates.stream().filter(candidate -> !fyi.contains(candidate.item().ref())).toList(), slots, now);
-        // An ask whose newest activity asks nothing joins the list without a slot, and shows as an FYI line.
-        // ponytail: FYI_LINES new lines a fill, no daily cap; add one if a busy day floods the group
-        Set<String> listed = picked.stream().map(AgendaItem::ref).collect(toImmutableSet());
-        List<AgendaItem> items = Stream.concat(picked.stream(), candidates.stream().map(Picks.Candidate::item)
-                .filter(item -> fyi.contains(item.ref()) && !listed.contains(item.ref())).limit(FYI_LINES)).collect(toImmutableList());
+        List<AgendaItem> items = Picks.fill(day.items(), closed, Sets.difference(finished, day.finished()), Picks.candidates(snapshot, context), slots);
         return day.filled(now, finished, items, day.stepUp().or(() -> Picks.stepUp(snapshot, context, items)));
     }
 

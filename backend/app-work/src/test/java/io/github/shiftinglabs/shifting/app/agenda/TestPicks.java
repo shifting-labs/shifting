@@ -57,7 +57,7 @@ class TestPicks
             new AreaProfile.Area("owner/repo", Optional.of("plugin/catalog"), Optional.empty(), 0.21, AreaProfile.Trend.STEADY,
                     ImmutableMap.of(Activity.Verb.REVIEWED, 3), ImmutableList.of())), ImmutableMap.of());
     // The sample day leaves four slots to picks; what asks something of the user waits in Decide.
-    private static final Picks.Slots DAY = new Picks.Slots(4, false, true);
+    private static final Picks.Slots DAY = new Picks.Slots(4, true);
 
     private final Map<String, RefInfo> refs = new LinkedHashMap<>();
     private final Map<String, String> areas = new LinkedHashMap<>();
@@ -67,7 +67,7 @@ class TestPicks
     {
         List<Picks.Candidate> candidates = Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of()));
 
-        List<AgendaItem> list = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, DAY, NOW);
+        List<AgendaItem> list = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, DAY);
 
         assertThat(list).extracting(AgendaItem::ref, AgendaItem::reason, AgendaItem::action).containsExactly(
                 tuple("work:w22", Reason.UNFINISHED, AgendaItem.Action.START),
@@ -91,7 +91,7 @@ class TestPicks
         AgendaSnapshot snapshot = day();
         Picks.Context context = context(PickSettings.DEFAULT, ImmutableList.of(),
                 ImmutableMap.of(STORAGE, grown(STORAGE, AreaGrowth.Level.REGULAR, NOW, Optional.of(AgendaItem.Size.S))), ImmutableMap.of());
-        List<AgendaItem> list = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), Picks.candidates(snapshot, context), DAY, NOW);
+        List<AgendaItem> list = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), Picks.candidates(snapshot, context), DAY);
 
         // The user usually finishes S work in plugin/storage; #101 and #103 are M but already on the list, so the step up is #104.
         assertThat(Picks.stepUp(snapshot, context, list)).hasValueSatisfying(step -> {
@@ -178,35 +178,35 @@ class TestPicks
     void aShownPickKeepsItsPlaceAndAFinishGetsOneUpNextUnderIt()
     {
         List<Picks.Candidate> candidates = Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of()));
-        List<AgendaItem> first = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, DAY, NOW);
+        List<AgendaItem> first = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, DAY);
 
         // #101 was reviewed: its slot goes to the best pick left, ten points nearer in the same area.
-        List<AgendaItem> next = Picks.fill(first, ImmutableSet.of("pr:owner/repo#101"), ImmutableSet.of("pr:owner/repo#101"), candidates, DAY, NOW);
+        List<AgendaItem> next = Picks.fill(first, ImmutableSet.of("pr:owner/repo#101"), ImmutableSet.of("pr:owner/repo#101"), candidates, DAY);
 
         assertThat(next).extracting(AgendaItem::ref).containsExactly("work:w22", "pr:owner/repo#101", "pr:owner/repo#102", "pr:owner/repo#103", "pr:owner/repo#105");
         assertThat(next.get(2).upNextOf()).contains("pr:owner/repo#101");
         // A second fill gives the same finish no second Up next.
-        assertThat(Picks.fill(next, ImmutableSet.of("pr:owner/repo#101"), ImmutableSet.of("pr:owner/repo#101"), candidates, DAY, NOW)).isEqualTo(next);
+        assertThat(Picks.fill(next, ImmutableSet.of("pr:owner/repo#101"), ImmutableSet.of("pr:owner/repo#101"), candidates, DAY)).isEqualTo(next);
     }
 
     @Test
     void theDaysSizeFollowsTheFreeHours()
     {
-        assertThat(Picks.slots(Optional.empty(), true, true)).isEqualTo(new Picks.Slots(5, false, true));
-        assertThat(Picks.slots(Optional.of(calendar(false, "09:00", "12:00")), true, true)).isEqualTo(new Picks.Slots(3, false, true));
-        assertThat(Picks.slots(Optional.of(calendar(false, "09:00", "10:30")), true, true)).isEqualTo(new Picks.Slots(2, false, false));
-        // Explore needs a profile that knows two areas and 20 actions; a day off or an all-day event keeps only asks.
+        assertThat(Picks.slots(Optional.empty(), true, true)).isEqualTo(new Picks.Slots(5, true));
+        assertThat(Picks.slots(Optional.of(calendar(false, "09:00", "12:00")), true, true)).isEqualTo(new Picks.Slots(3, true));
+        assertThat(Picks.slots(Optional.of(calendar(false, "09:00", "10:30")), true, true)).isEqualTo(new Picks.Slots(2, false));
+        // Explore needs a profile that knows two areas and 20 actions; a day off or an all-day event takes no picks.
         assertThat(Picks.slots(Optional.empty(), true, false).explore()).isFalse();
         assertThat(PROFILE.known()).isTrue();
         assertThat(new AreaProfile(Optional.empty(), ImmutableList.of(withActions(PROFILE.areas().getFirst(), 10), withActions(PROFILE.areas().get(1), 9)), ImmutableMap.of())
                 .known()).isFalse();
         assertThat(new AreaProfile(Optional.empty(), ImmutableList.of(withActions(PROFILE.areas().getFirst(), 40)), ImmutableMap.of()).known()).isFalse();
-        assertThat(Picks.slots(Optional.of(calendar(true, "09:00", "18:00")), true, true).asksOnly()).isTrue();
-        assertThat(Picks.slots(Optional.empty(), false, true).asksOnly()).isTrue();
+        assertThat(Picks.slots(Optional.of(calendar(true, "09:00", "18:00")), true, true)).isEqualTo(new Picks.Slots(0, false));
+        assertThat(Picks.slots(Optional.empty(), false, true)).isEqualTo(new Picks.Slots(0, false));
 
-        List<Picks.Candidate> candidates = Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of()));
         // A day off takes no picks; what waits on the user is in Decide.
-        assertThat(Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, new Picks.Slots(5, true, false), NOW)).isEmpty();
+        List<Picks.Candidate> candidates = Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of()));
+        assertThat(Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, Picks.slots(Optional.empty(), false, true))).isEmpty();
     }
 
     @Test

@@ -58,7 +58,8 @@ import static java.util.stream.Collectors.toCollection;
 
 /**
  * Today's picks by fixed rules, so the list never waits on a model. Each candidate earns points from facts; those over the bar fill the
- * free slots of a list that never reorders, asks first, and a finished pick gets one Up next in its place.
+ * free slots of a list that never reorders, and a finished pick gets one Up next in its place. What asks something of the user waits in
+ * Decide's queue instead.
  */
 final class Picks
 {
@@ -75,7 +76,6 @@ final class Picks
     private static final int BUSIEST_AREAS = 3;
     private static final Duration FADED_AFTER = Duration.ofDays(14);
     private static final Duration FADED_WITHIN = Duration.ofDays(90);
-    private static final int WAITED_DAYS = 4;
     private static final Set<Activity.Verb> REVIEWS = ImmutableSet.of(Activity.Verb.REVIEWED, Activity.Verb.APPROVED, Activity.Verb.CHANGES_REQUESTED);
     private static final Comparator<Candidate> ORDER = Comparator.comparing((Candidate candidate) -> candidate.item().reason())
             .thenComparing(comparingInt(Candidate::points).reversed());
@@ -85,11 +85,8 @@ final class Picks
     /** A pick it could become, with its points. */
     record Candidate(AgendaItem item, int points) {}
 
-    /**
-     * How many picks may be open, and which: only asks on a day off, and an explore pick only when the profile knows enough and two hours
-     * are free.
-     */
-    record Slots(int open, boolean asksOnly, boolean explore) {}
+    /** How many picks may be open, and whether an explore pick may be one: only when the profile knows enough and two hours are free. */
+    record Slots(int open, boolean explore) {}
 
     /**
      * What the rules read besides the day's snapshot.
@@ -116,13 +113,13 @@ final class Picks
         }
     }
 
-    /** Five open picks, three with two to four free hours, two with less, and only asks on a day off or an all-day event. */
+    /** Five open picks, three with two to four free hours, two with less, and none on a day off or an all-day event. */
     static Slots slots(Optional<AgendaCalendar> calendar, boolean workingDay, boolean known)
     {
         boolean dayOff = !workingDay || calendar.filter(AgendaCalendar::used).filter(AgendaCalendar::allDay).isPresent();
         double free = freeHours(calendar);
-        int open = free >= 4 ? 5 : free >= 2 ? 3 : 2;
-        return new Slots(open, dayOff, !dayOff && free >= 2 && known);
+        int open = dayOff ? 0 : free >= 4 ? 5 : free >= 2 ? 3 : 2;
+        return new Slots(open, !dayOff && free >= 2 && known);
     }
 
     /** The free hours the calendar found today; a day without a calendar counts as free. */
@@ -175,7 +172,7 @@ final class Picks
      * @param closed the refs of shown picks that are no longer open: done, tomorrow or less
      * @param newlyFinished the shown picks finished since the last fill
      */
-    static List<AgendaItem> fill(List<AgendaItem> shown, Set<String> closed, Set<String> newlyFinished, List<Candidate> candidates, Slots slots, Instant now)
+    static List<AgendaItem> fill(List<AgendaItem> shown, Set<String> closed, Set<String> newlyFinished, List<Candidate> candidates, Slots slots)
     {
         List<AgendaItem> list = new ArrayList<>(shown);
         Set<String> placed = shown.stream().map(AgendaItem::ref).collect(toImmutableSet());
@@ -196,7 +193,7 @@ final class Picks
             if (open >= slots.open()) {
                 break;
             }
-            // The day's one explore pick may take the last slot from a focus pick, never from an ask or the user's own work.
+            // The day's one explore pick may take the last slot from a focus pick, never from the user's own work.
             if (open + 1 == slots.open() && candidate.item().reason() == Reason.FOCUS && explore.filter(next -> fits(list, closed, next.item(), slots)).isPresent()) {
                 continue;
             }
@@ -222,9 +219,6 @@ final class Picks
     /** Whether one more open pick keeps the caps: two per area, three per repository, one focus pick per author, and one explore pick a day beside familiar ones. */
     private static boolean fits(List<AgendaItem> list, Set<String> closed, AgendaItem item, Slots slots)
     {
-        if (slots.asksOnly() && item.reason() != Reason.ASKED) {
-            return false;
-        }
         List<AgendaItem> open = list.stream().filter(each -> !closed.contains(each.ref())).collect(toImmutableList());
         if (open.size() >= slots.open()) {
             return false;
@@ -490,13 +484,6 @@ final class Picks
     /** The terms every candidate can earn besides its own, then the total. */
     private static Candidate score(AgendaItem item, Terms terms, Context context)
     {
-        Instant now = context.now();
-        if (item.reason() == Reason.ASKED) {
-            item.at().ifPresent(at -> {
-                long days = Math.min(WAITED_DAYS, Duration.between(at, now).toDays());
-                terms.add(10 * (int) Math.max(0, days), "Waiting on you for " + days + (days == 1 ? " day" : " days"));
-            });
-        }
         if (item.size().filter(Size.S::equals).isPresent() && context.freeHours() < 2) {
             terms.add(5, "Small, for a short day");
         }

@@ -267,26 +267,4 @@ describe('the finding card', () => {
       if (state !== 'OPEN') expect(html).toContain('Your saved review is unchanged.');
     }
   });
-
-  it('draws a finding on Home as one row until opened: whether it is in the review as a tick, its code and comment, Home’s Ask box, and posting it', () => {
-    const home = (open: boolean) => renderToStaticMarkup(<ReviewFindingCard review={reviewFixture({ findings: [finding] })} finding={finding} place="home" defaultOpen={open}
-      viewerLogin="reviewer" viewerAvatarUrl={null} actions={actions} ask={<button type="button">Ask pill</button>} />);
-    expect(home(false)).not.toContain('<details open');
-    expect(home(false)).toContain('<span class="fc__line1 is-folded">Guard the empty value.</span>');
-    const html = home(true);
-    expect(html).toContain('class="fc is-narrow can-fold"');
-    // The tick leads the card and says the comment is left out until the user adds it.
-    expect(html).toContain('<summary class="fc__head"><button type="button" class="fc__pick" aria-pressed="false"');
-    expect(html).toContain('Left out</button>');
-    // Its code shows once, in the suggested change.
-    expect(html).toContain('class="md-suggestion"');
-    expect(html).not.toContain('is-excerpt');
-    expect(html).toContain('>Edit</button>');
-    // The Ask box closes the private thread and is there before anything was asked.
-    expect(html).toContain('only you see it</span></span><button type="button">Ask pill</button></div>');
-    expect(html).toContain('<button type="button" class="fc-act">Resolve</button>');
-    expect(html).toContain('>View in Changes<');
-    expect(html).toContain('class="fc__post" title="Posts this comment on GitHub as reviewer">Post comment</button>');
-    expect(html).not.toContain('>Add to review<');
-  });
 });

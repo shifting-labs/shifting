@@ -689,46 +689,6 @@
 .upfront-findings { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
 .upfront-findings__head { display: flex; min-width: 0; min-height: 32px; align-items: center; gap: 10px; color: var(--muted-foreground); font-size: 12px; }
 
-.fc__pick {
-  display: inline-flex;
-  height: 24px;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--success-text);
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.fc__pick:disabled { cursor: default; opacity: 0.6; }
-.fc__pick[aria-pressed="false"] { color: var(--muted-foreground); }
-.fc__box { display: inline-grid; width: 16px; height: 16px; box-sizing: border-box; place-items: center; border: 1.5px solid var(--success); border-radius: 4px;
-  background: var(--success); color: var(--success-foreground); }
-.fc__pick[aria-pressed="false"] > .fc__box { border-color: var(--muted-foreground); background: transparent; }
-
-/* The walkthrough and what the reviewer read, folded under the comment. */
-.fc__more { display: inline-flex; height: 24px; align-items: center; align-self: flex-start; gap: 6px; margin-left: -6px; padding: 0 6px; border: 0; border-radius: var(--radius-sm);
-  background: transparent; color: var(--muted-foreground); font: inherit; font-size: 12px; cursor: pointer; }
-.fc__more:hover { background: var(--fill); color: var(--foreground); }
-.fc__more[aria-expanded="false"] > svg { transform: rotate(-90deg); }
-
-/* The private thread with the reviewer: its messages fold, and the Ask box under them is always there. */
-.fc__private { gap: 8px; }
-.fc__private > details > summary, .fc__private-label { display: flex; min-height: 22px; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 12px; list-style: none; }
-.fc__private > details > summary { cursor: pointer; }
-.fc__private > details > summary::-webkit-details-marker { display: none; }
-.fc__private > details[open] > summary { margin-bottom: 8px; }
-
-.fc__post { height: 28px; flex: none; padding: 0 12px; border: 1px solid transparent; border-radius: var(--radius-md); background: var(--primary); color: var(--primary-foreground);
-  font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
-.fc__post:hover:not(:disabled) { background: color-mix(in oklab, var(--primary) 90%, transparent); }
-.fc__post:disabled { border-color: transparent; background: var(--fill); color: var(--muted-foreground); cursor: default; }
-
 /*
  * A sheet: a Decide card in the window's frame, which is its only box. Its header is in home-cards.css; its title, its middle and its
  * actions follow.
