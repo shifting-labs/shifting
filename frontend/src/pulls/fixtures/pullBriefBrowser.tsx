@@ -15,7 +15,7 @@ import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import { NO_AGENT_CAPABILITIES } from '../../agents/capabilities';
 import type { BriefDto, BriefRulesDto, BriefSubject } from '../../artifacts/contracts';
-import { assert, button, changeInput, element, runScenarios, settle, until } from '../../fixtures/harness';
+import { assert, button, element, runScenarios, settle, until } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import type { AgentPendingApprovalDto, Bridge, ModelSettingsDto } from '../../types';
 import AgentReviewTab from '../agent-review/AgentReviewTab';
@@ -172,22 +172,23 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         assert(host.querySelector('.sm-brief') === null && host.querySelector('.sm-rail:not(.is-left)') !== null, 'Collapsing folds the brief to a rail');
         assert(page.shown.at(-1)?.[0] === null, 'A collapsed brief shows no page');
       }],
-      ['Rules are edited in the page’s place, one a line in two lists', async () => {
+      ['Rules open the Add a rule dialog over the page, on this repository’s pull request rules', async () => {
         const page = await mount('norules');
         await until(() => !button('Rules', host).disabled, 'Load the rules');
         assert(host.querySelector('.sm-verdict') === null, 'No rules, no verdict');
         button('Rules', host).click(); await settle();
-        assert(host.querySelector('.sm-rect') === null && host.querySelectorAll('.sm-rules__list').length === 2, 'The editor replaces the page');
-        const [everywhere, repository] = [...host.querySelectorAll<HTMLElement>('.sm-rules__list')];
-        button('Add a rule', everywhere).click(); await settle();
-        changeInput(element<HTMLInputElement>('input', everywhere), 'No new behaviour without a test'); await settle();
-        button('Add a rule', repository).click(); await settle();
-        changeInput(element<HTMLInputElement>('input', repository), 'Changes under storage/ need a maintainer'); await settle();
-        button('Save', host).click();
-        await until(() => host.querySelector('.sm-rules') === null, 'Return to the page after saving');
-        assert(page.saved.length === 1 && page.saved[0].everywhere === 'No new behaviour without a test' && page.saved[0].repository === 'Changes under storage/ need a maintainer',
-          'Both lists are saved');
-        assert(element('.bb .sm-ibc', host).textContent === '2', 'The bar counts the rules');
+        const dialog = element<HTMLDialogElement>('dialog.setw-dialog', host);
+        assert(dialog.open && host.querySelector('.sm-rect') !== null, 'The dialog opens over the brief, which stays');
+        await until(() => page.shown.at(-1)?.[1] === null, 'The native page steps aside while the dialog is open');
+        assert(element('[role="radio"][aria-checked="true"]', dialog).textContent === 'A pull request is good if…', 'It opens on pull request rules');
+        assert(element<HTMLSelectElement>('select[aria-label="Applies to"]', dialog).value === 'workspace-1', 'For this repository alone');
+        assert(element('[aria-label="What the brief then shows"]', dialog).textContent?.includes('Not good') === true, 'It shows what a rule does to the brief');
+        button('All CI checks pass', dialog).click(); await settle();
+        assert(element<HTMLInputElement>('input[aria-label="Rule"]', dialog).value === 'All CI checks pass', 'A suggestion fills the rule');
+        button('Save rule', dialog).click();
+        await until(() => host.querySelector('dialog.setw-dialog') === null, 'Saving closes the dialog');
+        assert(page.saved.length === 1 && page.saved[0].repository === 'All CI checks pass' && page.saved[0].everywhere === '', 'The rule joins this repository’s list');
+        await until(() => host.querySelector('.bb .sm-ibc')?.textContent === '1', 'The bar counts the rule');
       }],
       ['A failed write says why and keeps what was there', async () => {
         await mount('briefFail');

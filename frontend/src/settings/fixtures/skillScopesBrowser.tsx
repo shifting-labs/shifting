@@ -15,153 +15,160 @@ import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { parseAgentSkillInput } from '../../agents/contracts';
-import type { AgentSkillDto, AgentSkillInput, AgentSkillScope } from '../../types';
-import SkillsPage from '../SkillsPage';
+import type { AgentSkillDto, AgentSkillInput, AgentSkillScope, Bridge } from '../../types';
+import RulesPage from '../RulesPage';
 import { assert, changeInput, settle, element } from '../../fixtures/harness';
 import { errorMessage } from '../../errorMessage';
 
+const FOLLOWER_LABELS: Record<AgentSkillScope, string> = { GLOBAL: 'Every agent', DEVELOPMENT: 'Development', REVIEW: 'Reviews' };
+const ROW_LABELS: Record<AgentSkillScope, string> = { GLOBAL: 'Every agent and the Assistant', DEVELOPMENT: 'Development tasks', REVIEW: 'Reviews' };
+const NO_WORKSPACES: { id: string; repo: string }[] = [];
 
+/** The backend's instruction list, which the Add a rule dialog writes to itself. */
+const store = { skills: [] as AgentSkillDto[], writes: [] as AgentSkillInput[] };
 
-const SCOPE_LABELS: Record<AgentSkillScope, string> = {
-  GLOBAL: 'Global',
-  DEVELOPMENT: 'Development',
-  REVIEW: 'Review',
-};
+function installBridge(initial: AgentSkillDto[]) {
+  store.skills = initial;
+  store.writes = [];
+  const bridge: Partial<Bridge> = {
+    getAssistantPermissions: async () => ({ startTasks: false, answerTasks: false, changeWork: false, markAttention: false, changePullRequests: false,
+      decideForMe: false, todayPicks: true, readAsks: true, quietFinishes: true }),
+    getAgentSkills: async () => store.skills,
+    addAgentSkill: async input => {
+      const skill = parseAgentSkillInput(input);
+      store.writes.push(skill);
+      store.skills = [...store.skills, { ...skill, id: `skill-${store.skills.length}` }];
+      return store.skills;
+    },
+  };
+  Object.defineProperty(window, 'bridge', { value: bridge, configurable: true, writable: true });
+}
 
-/** The shell's own save wiring, so the fixture drives the real controls rather than a stand-in. */
-function Harness({ initial, writes }: { initial: AgentSkillDto[]; writes: AgentSkillInput[] }) {
+/** The shell's own save wiring around the real page. */
+function Harness({ initial }: { initial: AgentSkillDto[] }) {
   const [skills, setSkills] = useState(initial);
-  const save = async (input: AgentSkillInput, id: string | null) => {
+  const save = async (input: AgentSkillInput, id: string) => {
     const skill = parseAgentSkillInput(input);
-    writes.push(skill);
-    setSkills(current => (id === null
-      ? [...current, { ...skill, id: `skill-${current.length}` }]
-      : current.map(existing => (existing.id === id ? { ...skill, id } : existing))));
+    store.writes.push(skill);
+    store.skills = store.skills.map(existing => (existing.id === id ? { ...skill, id } : existing));
+    setSkills(store.skills);
   };
   return (
-    <SkillsPage
-      skills={skills}
-      busy={false}
-      error={null}
-      onSave={save}
-      onToggle={skill => save({ ...skill, enabled: !skill.enabled }, skill.id)}
-      onRemove={skill => setSkills(current => current.filter(existing => existing.id !== skill.id))}
-    />
+    <RulesPage rules={[]} skills={skills} workspaces={NO_WORKSPACES} busy={false} error={null}
+      onCheck={async () => { throw new Error('No rule files here'); }} onRecord={async () => []} onSave={async () => {}} onActivate={async () => {}}
+      onLevel={() => {}} onRemove={() => {}}
+      onSkillSave={save}
+      onSkillToggle={skill => void save({ ...skill, enabled: !skill.enabled }, skill.id)}
+      onSkillRemove={skill => { store.skills = store.skills.filter(existing => existing.id !== skill.id); setSkills(store.skills); }}
+      onAdded={() => { void window.bridge.getAgentSkills().then(setSkills); }} />
   );
 }
 
 function fixture(initial: AgentSkillDto[] = []) {
-  const writes: AgentSkillInput[] = [];
+  installBridge(initial);
   const { host, root, dispose: disposeRoot } = createFixtureRoot();
-  flushSync(() => root.render(<Harness initial={initial} writes={writes} />));
-
-  /** While a dialog is open it owns the controls, so "Add skill" means confirm, not reopen. */
-  const scope_ = (): ParentNode => host.querySelector('.setw-dialog') ?? host;
-
-  const scopeRadios = () => {
-    const group = [...scope_().querySelectorAll('[role="radiogroup"]')]
-      .find(candidate => candidate.getAttribute('aria-label') === 'Skill scope');
-    assert(group !== undefined, 'The dialog must expose a labelled scope control');
+  flushSync(() => root.render(<Harness initial={initial} />));
+  const section = () => element('section[aria-label="How you work"]', host, 'The How you work section is missing');
+  /** While a dialog is open it owns the controls, so "Save rule" means its button. */
+  const scope = (): ParentNode => host.querySelector('.setw-dialog') ?? section();
+  const followers = () => {
+    const group = scope().querySelector('[role="radiogroup"][aria-label="Who follows it"]');
+    assert(group !== null, 'The dialog must expose who follows the instruction');
     return [...group.querySelectorAll('button')];
   };
 
   return {
-    host,
-    writes,
-    rows: () => [...host.querySelectorAll('.setw-row')],
+    rows: () => [...section().querySelectorAll('.setw-row')].map(row => row.textContent ?? ''),
     async click(label: string) {
-      const button = [...scope_().querySelectorAll('button')]
+      const button = [...scope().querySelectorAll('button')]
         .find(item => item.getAttribute('aria-label') === label || item.textContent?.trim() === label);
       assert(button !== undefined && !button.disabled, `Button ${label} must be available`);
       button.click();
       await settle();
     },
-    async fill(selector: string, value: string) {
-      const input = element<HTMLInputElement | HTMLTextAreaElement>(selector, scope_(), `Input ${selector} is missing`);
-      changeInput(input, value);
+    async fill(value: string) {
+      changeInput(element<HTMLTextAreaElement>('textarea[aria-label="Instruction"]', scope(), 'The instruction box is missing'), value);
       await settle();
     },
-    scope(): AgentSkillScope {
-      const chosen = scopeRadios().find(button => button.getAttribute('aria-checked') === 'true');
-      assert(chosen !== undefined, 'A scope must always be chosen');
-      const entry = Object.entries(SCOPE_LABELS).find(([, label]) => label === chosen.textContent?.trim());
-      assert(entry !== undefined, `Unknown scope label ${chosen.textContent}`);
+    follower(): AgentSkillScope {
+      const chosen = followers().find(button => button.getAttribute('aria-checked') === 'true');
+      const entry = Object.entries(FOLLOWER_LABELS).find(([, label]) => label === chosen?.textContent?.trim());
+      assert(entry !== undefined, `One follower must always be chosen: ${chosen?.textContent}`);
       return entry[0] as AgentSkillScope;
     },
-    async select(next: AgentSkillScope) {
-      const button = scopeRadios().find(candidate => candidate.textContent?.trim() === SCOPE_LABELS[next]);
-      assert(button !== undefined, `Scope ${next} must be offered`);
+    async follow(next: AgentSkillScope) {
+      const button = followers().find(candidate => candidate.textContent?.trim() === FOLLOWER_LABELS[next]);
+      assert(button !== undefined, `${next} must be offered`);
       button.click();
       await settle();
     },
     enabled(name: string): boolean {
-      const toggle = [...host.querySelectorAll('button')]
-        .find(item => item.getAttribute('aria-label') === `Enable ${name}`);
+      const toggle = [...section().querySelectorAll('button')].find(item => item.getAttribute('aria-label') === `Enable ${name}`);
       assert(toggle !== undefined, `${name} must have an enable switch`);
       return toggle.getAttribute('aria-checked') === 'true';
     },
+    dialog: () => host.querySelector('.setw-dialog'),
     dispose() { disposeRoot(); },
   };
 }
 
 export async function run(): Promise<{ name: string; error?: string }[]> {
   const results: { name: string; error?: string }[] = [];
-  const check = async (
-    name: string,
-    test: (view: ReturnType<typeof fixture>) => Promise<void>,
-    initial?: AgentSkillDto[],
-  ) => {
+  const check = async (name: string, test: (view: ReturnType<typeof fixture>) => Promise<void>, initial?: AgentSkillDto[]) => {
     const view = fixture(initial);
     try { await settle(); await test(view); results.push({ name }); }
     catch (error) { results.push({ name, error: errorMessage(error) }); }
     finally { view.dispose(); }
   };
 
-  await check('creates each user scope and shows only the saved custom skills', async view => {
-    assert(view.rows().length === 0, 'An empty collection must not contain rows');
-    for (const [scope, label] of [['GLOBAL', 'Global'], ['DEVELOPMENT', 'Development'], ['REVIEW', 'Review']] as const) {
-      await view.click('Add skill');
-      assert(view.scope() === 'GLOBAL', 'A new skill must default to Global');
-      await view.fill('input[aria-label="Skill name"]', `  ${label} preference  `);
-      await view.fill('textarea', `Instructions for ${label}.`);
-      if (scope !== 'GLOBAL') await view.select(scope);
-      await view.click('Add skill');
-      assert(JSON.stringify(view.writes.at(-1)) === JSON.stringify({
-        name: `${label} preference`, instructions: `Instructions for ${label}.`, enabled: true, scope,
-      }), `${label} must reach the save payload complete`);
-      assert(view.rows().some(row => row.textContent?.includes(label)), `${label} must be shown on the saved row`);
+  await check('adds an instruction for each follower from Add a rule and lists who follows it', async view => {
+    assert(view.rows().length === 0, 'No instructions are listed before one is added');
+    for (const scope of ['GLOBAL', 'DEVELOPMENT', 'REVIEW'] as const) {
+      await view.click('Add a rule');
+      assert(view.dialog()?.querySelector('[role="radio"][aria-checked="true"]')?.textContent === 'How you work', 'Add a rule opens on the section’s kind');
+      assert(view.follower() === 'GLOBAL', 'A new instruction is for every agent at first');
+      await view.fill(`  Instructions for ${FOLLOWER_LABELS[scope]}.  `);
+      if (scope !== 'GLOBAL') await view.follow(scope);
+      await view.click('Save rule');
+      assert(view.dialog() === null, 'Saving closes the dialog');
+      assert(JSON.stringify(store.writes.at(-1)) === JSON.stringify({
+        name: `Instructions for ${FOLLOWER_LABELS[scope]}`, instructions: `Instructions for ${FOLLOWER_LABELS[scope]}.`, enabled: true, scope,
+      }), `${scope} reaches the save complete, named from its first line: ${JSON.stringify(store.writes.at(-1))}`);
+      await settle();
+      assert(view.rows().some(row => row.includes(ROW_LABELS[scope])), `The row says who follows it: ${view.rows().join(' | ')}`);
     }
-    assert(view.rows().length === 3, 'Only the three user-created skills should be listed');
+    assert(view.rows().length === 3, 'The three instructions are listed');
   });
 
-  await check('preserves scope through content edits and toggles and allows changing it', async view => {
+  await check('keeps who follows through edits and toggles, renames only a name taken from the text, and removes', async view => {
     await view.click('Edit Review preference');
-    assert(view.scope() === 'REVIEW', 'Edit must start with the saved Review scope');
-    await view.fill('textarea', 'Updated review instructions.');
-    await view.click('Save skill');
-    assert(view.writes.at(-1)?.scope === 'REVIEW' && view.writes.at(-1)?.instructions === 'Updated review instructions.',
-      'Editing content must preserve the saved scope');
+    assert(view.follower() === 'REVIEW', 'Edit starts with the saved follower');
+    await view.fill('Updated review instructions.');
+    await view.click('Save rule');
+    assert(store.writes.at(-1)?.scope === 'REVIEW' && store.writes.at(-1)?.instructions === 'Updated review instructions.'
+      && store.writes.at(-1)?.name === 'Review preference', 'An edit keeps the follower and the name the user gave');
 
     await view.click('Enable Review preference');
-    assert(view.writes.at(-1)?.scope === 'REVIEW' && view.writes.at(-1)?.enabled === false, 'Disabling must preserve the scope');
-    assert(!view.enabled('Review preference'), 'The switch must read as off');
+    assert(store.writes.at(-1)?.scope === 'REVIEW' && store.writes.at(-1)?.enabled === false && !view.enabled('Review preference'), 'Turning it off keeps the follower');
 
     await view.click('Edit Review preference');
-    await view.select('DEVELOPMENT');
-    await view.click('Save skill');
-    assert(view.writes.at(-1)?.scope === 'DEVELOPMENT' && view.writes.at(-1)?.enabled === false,
-      'Changing scope must preserve the disabled state');
-    assert(view.rows().some(row => row.textContent?.includes('Development')), 'The row must reflect its new scope');
+    await view.follow('DEVELOPMENT');
+    await view.click('Save rule');
+    assert(store.writes.at(-1)?.scope === 'DEVELOPMENT' && store.writes.at(-1)?.enabled === false, 'A new follower keeps it off');
+    assert(view.rows().some(row => row.startsWith('Review preferenceDevelopment tasks')), `The row shows the new follower: ${view.rows().join(' | ')}`);
 
-    await view.click('Enable Review preference');
-    assert(view.writes.at(-1)?.scope === 'DEVELOPMENT' && view.writes.at(-1)?.enabled === true,
-      'Enabling must preserve the changed scope');
+    await view.click('Edit Check the tests');
+    await view.fill('Check the tests twice.');
+    await view.click('Save rule');
+    assert(store.writes.at(-1)?.name === 'Check the tests twice', 'A name taken from the instruction follows it');
 
-    // Removal lives in the dialog rather than on the row, but it must still be reachable.
     await view.click('Edit Review preference');
-    await view.click('Remove skill');
-    assert(view.rows().length === 0, 'Removing must drop the skill from the list');
-  }, [{ id: 'review', name: 'Review preference', instructions: 'Original instructions.', enabled: true, scope: 'REVIEW' }]);
+    await view.click('Remove rule');
+    assert(view.dialog() === null && !view.rows().some(row => row.includes('Review preference')), 'Remove drops the instruction');
+  }, [
+    { id: 'review', name: 'Review preference', instructions: 'Original instructions.', enabled: true, scope: 'REVIEW' },
+    { id: 'tests', name: 'Check the tests', instructions: 'Check the tests.', enabled: true, scope: 'GLOBAL' },
+  ]);
 
   return results;
 }

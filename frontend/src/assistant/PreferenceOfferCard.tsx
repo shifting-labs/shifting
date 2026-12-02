@@ -51,7 +51,7 @@ export default function PreferenceOfferCard({ item, answered, onAnswered }: {
         {error !== null && <p className="assistant-draft__error" role="alert"><TriangleAlert size={14} aria-hidden="true" />{error}</p>}
       </div>
       <div className="assistant-draft__actions">
-        <span className="assistant-draft__note" title="Saved in Settings → Skills as a Global skill">Every task and the Assistant follow it</span>
+        <span className="assistant-draft__note" title="Saved in Settings → Rules, under How you work">Every task and the Assistant follow it</span>
         <span className="assistant-spacer" />
         <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={busy} onClick={() => void answer(null)}>Not now</Button>
         <Button size="sm" type="submit" className="assistant-button is-primary" aria-busy={busy} disabled={busy || text.trim() === ''}>

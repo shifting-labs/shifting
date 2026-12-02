@@ -163,13 +163,15 @@ export function AddAction({ label, onClick }: { label: string; onClick: () => vo
  * Modal over the settings window. Escape cancels; the primary action is
  * disabled until the form is answerable, which is what the prototype shows.
  */
-export function Dialog({ title, children, confirmLabel, confirmDisabled, destructive, onConfirm, onCancel }: {
+export function Dialog({ title, children, confirmLabel, confirmDisabled, destructive, wide, onConfirm, onCancel }: {
   title: string;
   children: ReactNode;
   confirmLabel: string;
   confirmDisabled?: boolean;
   /** A destructive action for the thing being edited, kept left of Cancel and away from the primary. */
   destructive?: ReactNode;
+  /** Room for a form with several fields side by side. */
+  wide?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -178,7 +180,7 @@ export function Dialog({ title, children, confirmLabel, confirmDisabled, destruc
   const dialog = useModalDialog();
 
   return (
-    <dialog ref={dialog} className="setw-dialog" onCancel={event => { event.preventDefault(); onCancel(); }} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <dialog ref={dialog} className={`setw-dialog${wide === true ? ' is-wide' : ''}`} onCancel={event => { event.preventDefault(); onCancel(); }} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="setw-dialog-head">
           <span id={titleId}>{title}</span>
           <button type="button" className="setw-dialog-close" aria-label="Close" onClick={onCancel}>
