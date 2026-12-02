@@ -108,7 +108,10 @@ class AssistantFollowing
             Do not invent checks, evidence, approvals, or actions. Mention relevant actions already authorized by rules.
             Evidence is bounded; say when a conclusion cannot be established from it.
             Return only JSON {"summary":"short plain Markdown without links","options":[],"attention":"NONE","reason":"why this delivery is appropriate",
-            "nextStep":"NONE","handBack":"NONE"}.
+            "nextStep":"NONE","handBack":"NONE","checked":[],"notChecked":[]}.
+            checked lists up to four checks the evidence shows ran, each with its result, such as "Unit tests for the parser pass".
+            notChecked lists up to four things the user would expect checked that the evidence does not show were, such as "Not run on Windows".
+            Each line is plain words in at most 120 characters. Leave either empty rather than guess.
             options holds up to three messages the user could send the task next, each written as the user would type it in at most 120
             characters, your recommendation first; leave it empty when nothing is left for the user. Never suggest adding an AI
             disclosure or a Generated-by token, even when the repository asks for one. Never offer a step that only checks or compares
@@ -142,6 +145,7 @@ class AssistantFollowing
     private static final Duration JUDGED_WINDOW = Duration.ofHours(1);
     /** As long as an option may be: the phone takes at most this many bytes of one. */
     private static final int OPTION_BYTES = 256;
+    private static final int CHECK_CHARACTERS = 120;
 
     private final AssistantFollowStore follows;
     private final AssistantStore conversations;
@@ -657,7 +661,7 @@ class AssistantFollowing
             // A read nobody asked for that leaves nothing to the user offers nothing to send the task, as its instructions say, whatever it
             // suggested: such suggestions ask for steps nothing calls for, such as marking ready a pull request that already is.
             boolean nothingLeft = !job.requested() && answer.attention() == Attention.NONE && handBack == HandBack.NONE;
-            report = report.assessed(answer.summary()).suggesting(nothingLeft ? ImmutableList.of() : answer.options());
+            report = report.assessed(answer.summary()).suggesting(nothingLeft ? ImmutableList.of() : answer.options()).checking(answer.checked(), answer.notChecked());
             if (report.delivery() != AssistantReport.Delivery.INTERRUPT) {
                 boolean interrupt = !job.requested() && (answer.attention() == Attention.DECISION || answer.attention() == Attention.RISK || handBack != HandBack.NONE
                         || job.conversationId().isEmpty() && answer.attention() == Attention.REQUESTED_NOTIFICATION);
@@ -700,7 +704,7 @@ class AssistantFollowing
         }
         return new AssistantReport(report.state(), report.noticeId(), report.target(), report.sourceTurnId(), report.assessment(), report.evidence(),
                 ImmutableList.<AssistantRuleAction>builder().addAll(report.ruleActions()).addAll(receipts.values()).build(), report.outcome(),
-                report.delivery(), report.deliveryReason(), report.offer(), report.options());
+                report.delivery(), report.deliveryReason(), report.offer(), report.options(), report.checked(), report.notChecked());
     }
 
     private void closeFollowIfEnded(AssistantAssessment job)
@@ -727,7 +731,8 @@ class AssistantFollowing
     private enum HandBack { NONE, PUSH, CLOSE, OTHER }
 
     /** The assessor's answer; an answer without handBack left nothing to the user. */
-    private record Interpretation(String summary, List<String> options, Attention attention, String reason, NextStep nextStep, HandBack handBack)
+    private record Interpretation(String summary, List<String> options, Attention attention, String reason, NextStep nextStep, HandBack handBack, List<String> checked,
+            List<String> notChecked)
     {
         Interpretation
         {
@@ -741,6 +746,15 @@ class AssistantFollowing
                     .filter(option -> option != null && !option.isBlank()).map(String::strip).filter(option -> option.getBytes(UTF_8).length <= OPTION_BYTES)
                     .filter(option -> !asksForDisclosure(option)).distinct().limit(AssistantReport.MAXIMUM_OPTIONS).collect(toImmutableList());
             handBack = requireNonNullElse(handBack, HandBack.NONE);
+            checked = lines(checked);
+            notChecked = lines(notChecked);
+        }
+
+        /** A check line is shown as written, so a blank, repeated or too long one is left out rather than cut. */
+        private static List<String> lines(List<String> written)
+        {
+            return Optional.ofNullable(written).orElse(ImmutableList.of()).stream().filter(line -> line != null && !line.isBlank()).map(String::strip)
+                    .filter(line -> line.length() <= CHECK_CHARACTERS).distinct().limit(AssistantReport.MAXIMUM_CHECKS).collect(toImmutableList());
         }
     }
 

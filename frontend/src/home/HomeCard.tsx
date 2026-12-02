@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import type { CSSProperties, ReactNode } from 'react';
-import { ArrowRight, Check, CircleCheck, CircleX, FolderPen, GitCommitHorizontal, MessageCircleQuestion, Sparkles, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, CircleAlert, CircleCheck, CircleX, FolderPen, GitCommitHorizontal, MessageCircleQuestion, Sparkles, type LucideIcon } from 'lucide-react';
 import { Button } from '@shifting/ui/slate';
 import Avatar from '../Avatar';
 import { useNow } from '../useNow';
@@ -175,19 +175,28 @@ export function MergeFacts({ facts }: { facts: readonly { value?: string; name: 
   );
 }
 
-const DELIVERED = { changed: { label: 'Changed', icon: FolderPen }, checked: { label: 'Checked', icon: CircleCheck } } as const;
+const DELIVERED = { changed: { label: 'Changed', icon: FolderPen }, checked: { label: 'Checked', icon: CircleCheck }, unchecked: { label: 'Not checked', icon: CircleAlert } } as const;
 
-/** What finished work changed and how it was checked, a row each; a row with nothing stored is left out. */
-export function Delivered({ changed, checked }: { changed?: ReactNode; checked: readonly string[] }) {
-  if (changed === undefined && checked.length === 0) return null;
-  const row = (key: keyof typeof DELIVERED, body: ReactNode) => {
+const lines = (values: readonly string[]) => values.length === 1 ? values[0] : <ul>{values.map(line => <li key={line}>{line}</li>)}</ul>;
+
+/** What finished work changed, how it was checked and what was not, a row each; a row with nothing stored is left out. */
+export function Delivered({ changed, checked, notChecked = [], onAsk }: {
+  changed?: ReactNode;
+  checked: readonly string[];
+  notChecked?: readonly string[];
+  onAsk?: (line: string) => void;
+}) {
+  if (changed === undefined && checked.length === 0 && notChecked.length === 0) return null;
+  const row = (key: keyof typeof DELIVERED, body: ReactNode, ask?: ReactNode) => {
     const Icon = DELIVERED[key].icon;
-    return <div className={`home-delivered__row is-${key}`}><dt><Icon size={16} aria-hidden="true" />{DELIVERED[key].label}</dt><dd>{body}</dd></div>;
+    return <div className={`home-delivered__row is-${key}`}><dt><Icon size={16} aria-hidden="true" />{DELIVERED[key].label}</dt><dd>{body}</dd>{ask}</div>;
   };
   return (
     <dl className="home-delivered">
       {changed !== undefined && row('changed', changed)}
-      {checked.length > 0 && row('checked', checked.length === 1 ? checked[0] : <ul>{checked.map(line => <li key={line}>{line}</li>)}</ul>)}
+      {checked.length > 0 && row('checked', lines(checked))}
+      {notChecked.length > 0 && row('unchecked', lines(notChecked),
+        onAsk !== undefined && <AskLine label="Ask about what was not checked" onAsk={() => onAsk(`Not checked: ${notChecked.join('; ')}`)} />)}
     </dl>
   );
 }

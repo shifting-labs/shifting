@@ -567,6 +567,7 @@ function FindingBox({ finding, full, acts, onOpenAt, repository, workspaceId }: 
  * one click the state recommends, such as Mark ready, Merge, Let Shifting fix CI or push it.
  */
 function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
+  const quote = useHoldScope()?.ask?.quote;
   const [replying, setReplying] = useState(false);
   const pull = digest?.pull ?? null;
   const recommended = recommend(notice, digest);
@@ -625,7 +626,7 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
   </> : recommended === 'push' ? <Chip icon={<GitCommitHorizontal size={12} aria-hidden="true" />} title={`Committed on ${notice.branch ?? 'its branch'}, not pushed yet`}>
     {commits !== null && commits > 0 ? `${plural(commits, 'commit')} not pushed` : 'Not pushed'}
   </Chip> : undefined;
-  const delivered = <Delivered changed={facts} checked={notice.report?.evidence ?? []} />;
+  const delivered = <Delivered changed={facts} checked={notice.report?.checked ?? []} notChecked={notice.report?.notChecked ?? []} onAsk={quote} />;
   return (
     <CardRow strip={STRIPS[lane]} verdict={verdict}
       home={recommended === 'merge' && pull !== null ? { kind: { label: 'Ready to merge', icon: GitMerge, tone: 'good' }, body: <><MergeFacts facts={mergeFacts(pull)} />{delivered}</> }

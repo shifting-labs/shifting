@@ -14,8 +14,8 @@
 import { Button } from '@shifting/ui/slate';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
-  AlarmClock, ArrowUpRight, AtSign, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleHelp, CircleMinus, CircleX, Clock, CornerDownRight, Ellipsis, Eye, EyeOff,
-  FileDiff, FileText, GitMerge, GitPullRequest, Hourglass, Info, MessageSquareReply, MessagesSquare, Scale, Send, Sparkles, Sun, Undo2, Wrench,
+  AlarmClock, ArrowUpRight, AtSign, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleDot, CircleHelp, CircleMinus, CircleX, Clock, CornerDownRight, Ellipsis, Eye,
+  EyeOff, FileDiff, FileText, GitMerge, GitPullRequest, Hourglass, Info, MessageSquareReply, MessagesSquare, Scale, Send, Sparkles, SquareKanban, Sun, Undo2, Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
@@ -299,6 +299,17 @@ function useAssistantFinished(): AssistantFinishedDto[] {
 
 const NO_NOTICES: AppNotice[] = [];
 const NO_WAITING: WaitingDto[] = [];
+
+/** What Decide and Updates both call one item: a Jira ticket's cloud and id, or the issue or pull request's repository and number. */
+export function targetKey(target: AgendaTargetDto): string | null {
+  if (target.kind === 'JIRA') return target.cloudId === null || target.id === null ? null : `jira:${target.cloudId}:${target.id}`;
+  return target.repo === null || target.number === null ? null : `${target.repo}#${target.number}`.toLowerCase();
+}
+
+export function updateKey(item: AttentionItem): string | null {
+  if (item.jira !== undefined) return `jira:${item.jira.cloudId}:${item.jira.id}`;
+  return item.type === 'task' ? null : `${item.repo}#${item.number}`.toLowerCase();
+}
 const NO_ATTENTION: readonly AttentionItem[] = [];
 const NO_KEYS: ReadonlySet<string> = new Set();
 const UPDATES_HOLD = 'updates:read:';
@@ -364,12 +375,14 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const [marking, setMarking] = useState<{ key: string; items: ReadonlySet<string> } | null>(null);
   const markingNow = marking !== null && heldOf(marking.key) !== null ? marking.items : NO_KEYS;
   const login = viewer?.login ?? null;
-  // Updates leaves out the user's own work, which My work lists, as Needs attention did.
+  const waiting = today.agenda?.waiting ?? NO_WAITING;
+  // Updates leaves out the user's own work, which My work lists, as Needs attention did, and what waits in Decide.
   const skipUpdate = useCallback((item: AttentionItem) => {
     const listed = new Set(work.flatMap(each => each.keys));
-    return isOwnWork(item, login) || listed.has(item.key.toLowerCase());
-  }, [work, login]);
-  const waiting = today.agenda?.waiting ?? NO_WAITING;
+    const decided = new Set(waiting.map(entry => targetKey(entry.item.target)));
+    const key = updateKey(item);
+    return isOwnWork(item, login) || listed.has(item.key.toLowerCase()) || key !== null && decided.has(key);
+  }, [work, login, waiting]);
   // My work's next steps: the user's own pull requests whose move is theirs, as Decide queues them, oldest wait first.
   const ownWaiting = waiting.filter(entry => entry.group === 'work' && entry.item.status !== 'fyi')
     .toSorted((left, right) => (left.item.at === null ? Infinity : Date.parse(left.item.at)) - (right.item.at === null ? Infinity : Date.parse(right.item.at)));
@@ -1027,10 +1040,11 @@ function PickPeek({ item, now, state, onHead }: { item: AgendaItemDto; now: numb
   );
 }
 
-/** An agenda item's kind: what a person waits for, or the step the user's own pull request needs. */
+/** An agenda item's kind: what a person waits for, an issue or ticket assigned to the user, or the step the user's own pull request needs. */
 function queueKind(card: AgendaCard, drafted = false): CardKind {
   const { item } = card.entry;
   if (card.fyi) return { label: 'FYI', icon: Info };
+  if (item.action === 'start') return { label: 'Assigned to you', icon: item.target.kind === 'JIRA' ? SquareKanban : CircleDot };
   if (card.group === 'people') {
     return item.action === 'review' ? { label: 'Review request', icon: Eye } : item.action === 're_review' ? { label: 'Review again', icon: Eye }
       : drafted ? { label: 'Reply', icon: MessageSquareReply } : { label: 'Mention', icon: AtSign };
@@ -1229,7 +1243,8 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
   const quote = quoted !== null && <>{diff !== null && <CommentExcerpt diff={diff} />}<Quote {...quoted} onAsk={ask.quote} /></>;
   const about = aboutOf(read);
   const summary = about !== '' && <AiSummary>{about}</AiSummary>;
-  const reason = why !== '' && <p className="home-why">{why}</p>;
+  const kind = queueKind(card, draft !== null);
+  const reason = why !== '' && why !== kind.label && <p className="home-why">{why}</p>;
   const body = card.fyi ? <>{summary}{reason}</>
     : draft !== null ? <>{quote || reason}{summary}<PullDescription target={item.target} /></>
       : card.group === 'people' ? <>{item.action === 'review' || item.action === 're_review' ? summary : quote || summary}<PullNumbers target={item.target} />{reason}
@@ -1250,7 +1265,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
             reread();
           }} />
       )}
-      <CardHead kind={queueKind(card, draft !== null)} tip={key} source={<PickKey target={item.target} text={key} />} onOpen={open}
+      <CardHead kind={kind} tip={key} source={<PickKey target={item.target} text={key} />} onOpen={open}
         meta={<>
           {waited !== null && <span className="upfront-pick__wait" title={`Waited ${waited} for you`}><Hourglass size={14} aria-hidden="true" />{waited}</span>}
           {ask.back}

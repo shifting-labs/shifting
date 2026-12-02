@@ -48,10 +48,11 @@ final class AssistantReportDeserializer
                 Optional.ofNullable(stored.evidence()).orElse(ImmutableList.of()), Optional.ofNullable(stored.ruleActions()).orElse(ImmutableList.of()), stored.outcome(),
                 Optional.ofNullable(stored.delivery()).orElseGet(() -> AssistantReport.deliveryFor(state)),
                 Optional.ofNullable(stored.deliveryReason()).orElseGet(() -> AssistantReport.reasonFor(state)), stored.offer(),
-                Optional.ofNullable(stored.options()).orElse(ImmutableList.of()));
+                Optional.ofNullable(stored.options()).orElse(ImmutableList.of()), Optional.ofNullable(stored.checked()).orElse(ImmutableList.of()),
+                Optional.ofNullable(stored.notChecked()).orElse(ImmutableList.of()));
     }
 
     private record StoredReport(String state, String noticeId, AgendaTarget target, Optional<String> sourceTurnId, Optional<String> assessment,
             List<String> evidence, List<AssistantRuleAction> ruleActions, Optional<String> outcome, AssistantReport.Delivery delivery, String deliveryReason,
-            Optional<AssistantReport.Offer> offer, List<String> options) {}
+            Optional<AssistantReport.Offer> offer, List<String> options, List<String> checked, List<String> notChecked) {}
 }

@@ -24,8 +24,9 @@ import { finishedHistory, minutesText } from '../assistant/AssistantRows';
 import { ruleRunHistory } from '../assistant/ResultCards';
 import { pickHistory } from './PickParts';
 import { areaFolder } from './today';
-import { INITIAL_WINDOW, deadlineNext, decideGroup, decideQueue, holdChoices, isFyi, nextWindow, passedAfter, passedBefore, pinnedHead, queueHistory, shownTab, steppedQueue, todayHead, upFrontQueue,
-  type WindowState } from './UpFront';
+import { INITIAL_WINDOW, deadlineNext, decideGroup, decideQueue, holdChoices, isFyi, nextWindow, passedAfter, passedBefore, pinnedHead, queueHistory, shownTab, steppedQueue, targetKey,
+  todayHead, upFrontQueue, updateKey, type WindowState } from './UpFront';
+import type { AttentionItem } from './attention';
 
 const notice = (id: string, fields: Partial<AppNotice> = {}): AppNotice => ({
   delivery: 'INTERRUPT', deliveryReason: 'Waits on you.', report: null, id, kind: 'QUESTION', taskId: `task-${id}`, workspaceId: 'ws', turnId: 'turn',
@@ -63,6 +64,17 @@ const ask = (number: number, group: WaitingDto['group'], action: AgendaItemDto['
     workspaceId: 'ws', target: { kind: 'PULL', workspaceId: 'ws', repo: 'owner/repo', number, id: null, connectionId: null, cloudId: null }, where: null, area: null,
     size: 'S', upNextOf: null, explore: null, status, byYou: false, doneText: null, doneAt: null, finish: null,
   },
+});
+
+describe('Decide and Updates', () => {
+  it('call one issue, ticket or pull request by the same key, and a task by none', () => {
+    const target = { workspaceId: 'ws1', repo: null, number: null, id: null, connectionId: null, cloudId: null };
+    expect(targetKey({ ...target, kind: 'ISSUE', repo: 'Owner/Repo', number: 77 })).toBe(updateKey({ type: 'issue', repo: 'owner/repo', number: 77 } as AttentionItem));
+    expect(targetKey({ ...target, kind: 'JIRA', id: '10042', cloudId: 'cloud', connectionId: 'c1' }))
+      .toBe(updateKey({ type: 'issue', repo: '', number: 0, jira: { cloudId: 'cloud', id: '10042' } } as AttentionItem));
+    expect(updateKey({ type: 'task', repo: 'owner/repo', number: 0 } as AttentionItem)).toBeNull();
+    expect(targetKey({ ...target, kind: 'WORK', id: 'w22' })).toBeNull();
+  });
 });
 
 describe('The whole queue', () => {
@@ -295,6 +307,11 @@ describe('A card’s own facts on Home', () => {
     expect(checks).toContain('aria-label="Ask about catalog-tests"');
     expect(checks).not.toContain('Newest commits');
     expect(renderToStaticMarkup(<Delivered checked={['All 212 client tests']} />)).not.toContain('Changed');
+    // What was not checked has its own row, with an ask about it.
+    const unchecked = renderToStaticMarkup(<Delivered checked={[]} notChecked={['A live connection that drops halfway']} onAsk={() => {}} />);
+    expect(unchecked).toContain('Not checked</dt><dd>A live connection that drops halfway</dd>');
+    expect(unchecked).toContain('aria-label="Ask about what was not checked"');
+    expect(unchecked).not.toContain('is-checked');
   });
 });
 

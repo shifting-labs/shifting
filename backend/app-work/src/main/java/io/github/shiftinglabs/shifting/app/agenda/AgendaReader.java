@@ -214,8 +214,7 @@ public class AgendaReader
         for (Workspace workspace : watched) {
             workByWorkspace.put(workspace.id(), read("work of " + workspace.id(), () -> workItems.list(workspace.id()), ImmutableList.of()));
         }
-        List<JiraIssue> tickets = read("Jira tickets", () -> jira.getObject().attention().stream()
-                .filter(ticket -> !snoozed.contains(("jira:" + ticket.cloudId() + ":" + ticket.id()).toLowerCase(Locale.ROOT))).collect(toImmutableList()), ImmutableList.of());
+        List<JiraIssue> tickets = tickets(snoozed);
 
         List<Change> changes = new ArrayList<>();
         changes.addAll(pullRequestChanges(involved, latest, since, viewer));
@@ -264,18 +263,32 @@ public class AgendaReader
     }
 
     /**
-     * What waits on the user among the stored pull requests, read on every look since it never waits for a free slot: the asks of people
-     * and the user's own open pull requests, with each one's row by ref. Tasks, issues, tickets and Epics stay out.
+     * What waits on the user, read on every look from what is stored, since it never waits for a free slot: the asks of people, the issues
+     * and tickets assigned to the user, and the user's own open pull requests, with each pull request's row by ref. Tasks and Epics stay out.
      */
     Waiting waiting()
     {
         Map<String, RefInfo> refs = new LinkedHashMap<>();
         Optional<String> viewer = credentials.cachedLogin();
-        Pulls pulls = pulls(viewer, read("snoozes", marks::snoozedKeys, ImmutableSet.of()), refs);
+        Set<String> snoozed = read("snoozes", marks::snoozedKeys, ImmutableSet.of());
+        Pulls pulls = pulls(viewer, snoozed, refs);
         Map<String, PullRequest> rows = pulls.involved().stream().collect(ImmutableMap.toImmutableMap(pr -> AgendaRefs.pull(pr.repo(), pr.number()), pr -> pr,
                 (first, second) -> first));
-        List<Ask> asks = pullRequestAsks(pulls.involved(), viewer, pulls.mentioned(), pulls.latest(), pulls.afterReview(), ImmutableList.of());
+        List<Ask> asks = new ArrayList<>(pullRequestAsks(pulls.involved(), viewer, pulls.mentioned(), pulls.latest(), pulls.afterReview(), ImmutableList.of()));
+        for (Workspace workspace : workspaces.findAll()) {
+            Optional<String> login = read("viewer of " + workspace.id(), () -> hosting.viewerLogin(workspace.id()), Optional.<String>empty());
+            List<RepositoryIssue> open = read("issues of " + workspace.id(), () -> issueDevelopment.attention(workspace.id()).issues(), ImmutableList.<RepositoryIssue>of());
+            asks.addAll(issueAsks(workspace, open, login, ImmutableList.of(), refs, snoozed));
+        }
+        asks.addAll(ticketAsks(tickets(snoozed), refs));
         return new Waiting(asks, mine(pulls.involved(), viewer, pulls.latest(), pulls.failing(), ImmutableMap.of()), refs, rows);
+    }
+
+    /** The Jira tickets assigned to the user, as the last read stored them, without the snoozed ones. */
+    private List<JiraIssue> tickets(Set<String> snoozed)
+    {
+        return read("Jira tickets", () -> jira.getObject().attention().stream()
+                .filter(ticket -> !snoozed.contains(("jira:" + ticket.cloudId() + ":" + ticket.id()).toLowerCase(Locale.ROOT))).collect(toImmutableList()), ImmutableList.of());
     }
 
     /** The asks of people and the user's own open pull requests, with the refs they open and the stored row of each pull request. */

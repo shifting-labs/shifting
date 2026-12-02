@@ -63,8 +63,6 @@ import static java.util.stream.Collectors.toCollection;
 final class Picks
 {
     static final int BAR = 30;
-    /** The asks where a person waits on the user's answer: they wait in the queue, never for a free slot. */
-    static final Set<String> PEOPLE = ImmutableSet.of("review_requested", "re_review", "mentioned");
     // Enough to clear the bar and lead its kind of pick, and no more than an ask's own reason, so that reason stays the why line.
     static final int KEPT = 40;
     static final int AREA_CAP = 2;
@@ -78,7 +76,6 @@ final class Picks
     private static final Duration FADED_AFTER = Duration.ofDays(14);
     private static final Duration FADED_WITHIN = Duration.ofDays(90);
     private static final int WAITED_DAYS = 4;
-    private static final Duration UP_NEXT_ASK = Duration.ofDays(1);
     private static final Set<Activity.Verb> REVIEWS = ImmutableSet.of(Activity.Verb.REVIEWED, Activity.Verb.APPROVED, Activity.Verb.CHANGES_REQUESTED);
     private static final Comparator<Candidate> ORDER = Comparator.comparing((Candidate candidate) -> candidate.item().reason())
             .thenComparing(comparingInt(Candidate::points).reversed());
@@ -139,12 +136,7 @@ final class Picks
     static List<Candidate> candidates(AgendaSnapshot snapshot, Context context)
     {
         List<Candidate> found = new ArrayList<>();
-        // A person waiting on the user, and the user's own pull request whose step is theirs, wait in the queue instead of a slot.
-        for (Ask ask : snapshot.asks()) {
-            if (!PEOPLE.contains(ask.why()) && !context.settings().dismissed(ask.ref())) {
-                info(snapshot, ask.ref()).filter(info -> !idle(info.target(), info.at(), context.now())).flatMap(info -> ask(ask, info, context)).ifPresent(found::add);
-            }
-        }
+        // Every ask, and the user's own pull request whose step is theirs, waits in Decide's queue instead of a slot.
         for (EpicEntry epic : snapshot.epics()) {
             epic.ready().stream().findFirst().flatMap(ready -> info(snapshot, ready.ref()).map(info -> ready(epic, ready, info, context))).ifPresent(found::add);
         }
@@ -164,15 +156,21 @@ final class Picks
                 .collect(toImmutableList());
     }
 
+    /** Whether an item of the queue, a pull request, issue or ticket, has been quiet longer than {@link #IDLE}; with no known time, it has not. */
+    static boolean quiet(Optional<Instant> at, Instant now)
+    {
+        return at.filter(time -> time.isBefore(now.minus(IDLE))).isPresent();
+    }
+
     /** Whether the item is a pull request whose newest activity is older than {@link #IDLE}; one with no known time counts as active. */
     static boolean idle(AgendaTarget target, Optional<Instant> at, Instant now)
     {
-        return target.kind() == AgendaTarget.Kind.PULL && at.filter(time -> time.isBefore(now.minus(IDLE))).isPresent();
+        return target.kind() == AgendaTarget.Kind.PULL && quiet(at, now);
     }
 
     /**
      * The day's list after a fill: the picks already shown keep their place, each newly finished pick gets one Up next right under it, and
-     * the free slots fill at the end, asks first.
+     * the free slots fill at the end, the user's unfinished work first.
      *
      * @param closed the refs of shown picks that are no longer open: done, tomorrow or less
      * @param newlyFinished the shown picks finished since the last fill
@@ -187,7 +185,7 @@ final class Picks
             if (!newlyFinished.contains(finished.ref()) || list.stream().anyMatch(item -> item.upNextOf().filter(finished.ref()::equals).isPresent())) {
                 continue;
             }
-            upNext(finished, list, closed, pool, slots, now).ifPresent(next -> {
+            upNext(finished, list, closed, pool, slots).ifPresent(next -> {
                 list.add(list.indexOf(finished) + 1, next.item().upNextOf(finished.ref()));
                 pool.remove(next);
             });
@@ -209,18 +207,11 @@ final class Picks
         return ImmutableList.copyOf(list);
     }
 
-    /** The best next step after a finish, ten points nearer in the same area or workspace, unless an ask has waited over a day. */
-    private static Optional<Candidate> upNext(AgendaItem finished, List<AgendaItem> list, Set<String> closed, List<Candidate> pool, Slots slots, Instant now)
+    /** The best next step after a finish, ten points nearer in the same area or workspace. */
+    private static Optional<Candidate> upNext(AgendaItem finished, List<AgendaItem> list, Set<String> closed, List<Candidate> pool, Slots slots)
     {
-        List<Candidate> fitting = pool.stream().filter(candidate -> fits(list, closed, candidate.item(), slots)).collect(toImmutableList());
-        Optional<Candidate> waiting = fitting.stream()
-                .filter(candidate -> candidate.item().reason() == Reason.ASKED)
-                .filter(candidate -> candidate.item().at().filter(at -> Duration.between(at, now).compareTo(UP_NEXT_ASK) > 0).isPresent())
-                .findFirst();
-        if (waiting.isPresent()) {
-            return waiting;
-        }
-        return fitting.stream().max(comparingInt(candidate -> candidate.points() + (near(finished, candidate.item()) ? 10 : 0)));
+        return pool.stream().filter(candidate -> fits(list, closed, candidate.item(), slots))
+                .max(comparingInt(candidate -> candidate.points() + (near(finished, candidate.item()) ? 10 : 0)));
     }
 
     private static boolean near(AgendaItem finished, AgendaItem next)
@@ -263,11 +254,6 @@ final class Picks
     private static Optional<RefInfo> info(AgendaSnapshot snapshot, String ref)
     {
         return Optional.ofNullable(snapshot.refs().get(ref));
-    }
-
-    private static Optional<Candidate> ask(Ask ask, RefInfo info, Context context)
-    {
-        return askItem(ask, info, context.settings(), area(ask.ref(), info, context)).map(item -> score(item, new Terms().add(50, item.why()), context));
     }
 
     /**

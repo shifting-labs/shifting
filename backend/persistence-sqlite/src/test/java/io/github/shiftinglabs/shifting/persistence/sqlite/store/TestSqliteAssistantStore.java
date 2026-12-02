@@ -87,7 +87,7 @@ class TestSqliteAssistantStore
         ObjectNode value = (ObjectNode) JsonColumns.mapper().valueToTree(report);
         ObjectNode card = (ObjectNode) value.get("report");
         card.put("state", oldState);
-        card.remove(ImmutableList.of("sourceTurnId", "assessment", "evidence", "ruleActions", "outcome"));
+        card.remove(ImmutableList.of("sourceTurnId", "assessment", "evidence", "ruleActions", "outcome", "checked", "notChecked"));
         NativeSql.update(entities, "update assistant_conversation_item set value = ? where id = ?", value.toString(), report.id());
         entities.clear();
 
@@ -99,6 +99,8 @@ class TestSqliteAssistantStore
         assertThat(restoredCard.evidence()).isEmpty();
         assertThat(restoredCard.ruleActions()).isEmpty();
         assertThat(restoredCard.assessment()).isEmpty();
+        assertThat(restoredCard.checked()).isEmpty();
+        assertThat(restoredCard.notChecked()).isEmpty();
     }
 
     @Test
@@ -501,18 +503,22 @@ class TestSqliteAssistantStore
     }
 
     @Test
-    void aReportsOfferSurvivesReload()
+    void aReportsOfferAndChecksSurviveReload()
     {
         AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, "turn:1", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "task-1"), Optional.empty(),
                 Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty())
-                .offering(AssistantReport.Offer.PUSH);
+                .offering(AssistantReport.Offer.PUSH).checking(ImmutableList.of("Parser tests pass"), ImmutableList.of("Not run on Windows"));
         store.save(AssistantConversation.start(CONVERSATION, "Push the fix", AT));
         follows.save(new AssistantAssessment("result-2", Optional.of(CONVERSATION), "task-1", "turn-1", AT, "Result ready", report, "", true, false,
                 AssistantAssessment.State.PUBLISHED));
         entities.flush();
         entities.clear();
 
-        assertThat(follows.assessment("result-2").orElseThrow().report().offer()).contains(AssistantReport.Offer.PUSH);
+        assertThat(follows.assessment("result-2").orElseThrow().report()).satisfies(restored -> {
+            assertThat(restored.offer()).contains(AssistantReport.Offer.PUSH);
+            assertThat(restored.checked()).containsExactly("Parser tests pass");
+            assertThat(restored.notChecked()).containsExactly("Not run on Windows");
+        });
     }
 
     @Test

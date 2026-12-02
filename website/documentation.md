@@ -114,9 +114,9 @@ button at the top right opens the [Assistant's
 panel](#assistant), which starts closed, with **My work** and **Finished**. A
 workspace holds a repository’s tasks, PRs, work items, commits, and memory.
 
-- **Decide** shows what waits on you, one card at a time: people first, then
-  the agents' cards, then your own pull requests, then **FYI** lines that ask
-  nothing and send no alert. Beside the tabs is where the open card stands, such
+- **Decide** shows what waits on you, one card at a time: people and the issues
+  or Jira tickets assigned to you first, then the agents' cards, then your own
+  pull requests, then **FYI** lines that ask nothing and send no alert. Beside the tabs is where the open card stands, such
   as **1 of 3**, with arrows to the previous and next card. The next card shows
   behind the open one; click it to go there. When a card has a deadline, the
   one that runs out first comes next. Each card starts with what it is, what it
@@ -141,11 +141,14 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   **Undo** beside the tabs takes back the newest step still waiting, then the
   one before it. If a step fails, its card comes back first and says why. A
   reply you edited or an answer you picked comes back with its card.
-  **Later** brings an item back tomorrow, after the next push, once checks
-  pass, or after your current calendar event. When someone asked you for
-  something, **Dismiss** clears it until they write again. **Not interested**,
-  behind **…**, keeps an item out for a year. A pull request nobody has touched
-  for 60 days doesn't come up at all.
+  An issue or ticket assigned to you shows as **Assigned to you**; **Start**
+  starts work on it.
+  **Later** brings an item back tomorrow or after your current calendar event,
+  and a pull request also after the next push or once checks pass. When
+  someone asked you for something, **Dismiss** clears it until something new
+  happens on it. **Not interested**, behind **…**, keeps an item out for a year.
+  A pull request, issue or ticket nobody has touched for 60 days doesn't come up
+  at all. **Updates** leaves out what Decide shows.
 - On your own pull request, Decide offers its next step, such as **Rerun
   checks**, **Fix it**, which hands the work to the pull request's task,
   **Merge**, or **Mark ready**. A step that brings you no gain carries a **Chore** mark;
@@ -266,21 +269,21 @@ methods. Do unsupported operations on the GitLab website.
 **Today**, in Home's Up front window, lists the few things worth doing first,
 each with one reason. Fixed rules pick them from what Shifting already stores,
 so making the list uses no model. It never writes to GitHub or starts work on
-its own. What people ask of you and your own pull requests' next steps wait in
-**Decide** instead.
+its own. What people ask of you, the issues and Jira tickets assigned to you,
+and your own pull requests' next steps wait in **Decide** instead.
 
-- **Asked of you** comes first: an issue or Jira ticket assigned to you. Then
-  **Unfinished**: the next ready item of an Epic. Then **Your focus**: open pull
-  requests, and open issues nobody has taken, in the areas you work in most.
+- **Unfinished** comes first: the next ready item of an Epic. Then **Your
+  focus**: open pull requests, and open issues nobody has taken, in the areas
+  you work in most.
 - At most one **Explore** pick a day: a small change near your work, by someone
   whose changes you often review, in an area you left, or in an area the day's
   summary suggests. Two ignored ones rest that area for 14 days. The summary
   leans toward areas like the ones you came back to after exploring, and away
   from ones you left or asked less of.
-- Up to five picks, fewer on a busy calendar day, and only **Asked of you**
-  picks on a day off. With a calendar connected, a line under the first pick
-  shows your day: what has gone by, your busy times, and each pick in the free
-  time it fills, in order, with how long you are free now.
+- Up to five picks, fewer on a busy calendar day, and none on a day off. With
+  a calendar connected, a line under the first pick shows your day: what has
+  gone by, your busy times, and each pick in the free time it fills, in order,
+  with how long you are free now.
 - One pick shows as a card, with the next two as lines; click a line to bring
   it up. The card says why it is here and what is new on it. Its button takes
   the step: **Start** starts suggested work with your saved automation, and on
@@ -542,7 +545,10 @@ activate your rules, or type
 A finished task reaches you only when it matters:
 
 - **Work delivered** — it opened or updated a pull request, or a review reached
-  its verdict. You get one alert; the card leads with what was delivered.
+  its verdict. You get one alert; the card leads with what was delivered, then
+  what changed, what its run shows was **Checked**, and what was **Not
+  checked**, with a button to ask about it. A row with nothing to show is left
+  out.
 - **Question** — it asked you something, or the Assistant read the finish and
   found something only you can do, such as a choice or a go-ahead. The card
   says why it stopped. The Assistant reads the pull request's state itself, so

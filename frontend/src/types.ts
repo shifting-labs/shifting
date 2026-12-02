@@ -2008,6 +2008,9 @@ export type AssistantReportDto = {
   offer?: 'PUSH' | 'CLOSE' | null;
   /** The Assistant's suggested next messages to the task, its recommendation first. */
   options?: string[];
+  /** What the result's evidence shows was checked, and what it leaves unchecked, as the Assistant read them. */
+  checked?: string[];
+  notChecked?: string[];
 };
 
 /** A Needs attention mark as the backend keeps it; home/attention.ts turns it into the list's own entry. */

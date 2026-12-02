@@ -56,33 +56,32 @@ class TestPicks
                     ImmutableMap.of(Activity.Verb.REVIEWED, 17), ImmutableList.of()),
             new AreaProfile.Area("owner/repo", Optional.of("plugin/catalog"), Optional.empty(), 0.21, AreaProfile.Trend.STEADY,
                     ImmutableMap.of(Activity.Verb.REVIEWED, 3), ImmutableList.of())), ImmutableMap.of());
-    private static final Picks.Slots FULL_DAY = new Picks.Slots(5, false, true);
+    // The sample day leaves four slots to picks; what asks something of the user waits in Decide.
+    private static final Picks.Slots DAY = new Picks.Slots(4, false, true);
 
     private final Map<String, RefInfo> refs = new LinkedHashMap<>();
     private final Map<String, String> areas = new LinkedHashMap<>();
 
     @Test
-    void asksComeFirstThenUnfinishedWorkThenFocusWithinTheCaps()
+    void unfinishedWorkComesFirstThenFocusWithinTheCaps()
     {
         List<Picks.Candidate> candidates = Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of()));
 
-        List<AgendaItem> list = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, FULL_DAY, NOW);
+        List<AgendaItem> list = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, DAY, NOW);
 
         assertThat(list).extracting(AgendaItem::ref, AgendaItem::reason, AgendaItem::action).containsExactly(
-                tuple("issue:ws2:owner/docs#88", Reason.ASKED, AgendaItem.Action.START),
                 tuple("work:w22", Reason.UNFINISHED, AgendaItem.Action.START),
                 // #102 is riley's second focus pick and #104 would be a third open pick in plugin/storage.
                 tuple("pr:owner/repo#101", Reason.FOCUS, AgendaItem.Action.REVIEW),
                 tuple("pr:owner/repo#103", Reason.FOCUS, AgendaItem.Action.REVIEW),
                 tuple("pr:owner/repo#105", Reason.EXPLORE, AgendaItem.Action.REVIEW));
         assertThat(list).extracting(AgendaItem::why).containsExactly(
-                "Assigned to you",
                 "Next in Snapshot metadata",
                 "In plugin/storage, your busiest area",
                 "In plugin/storage, your busiest area",
                 "40 lines in plugin/metastore, next to your storage work");
-        assertThat(list.get(2).size()).contains(AgendaItem.Size.M);
-        assertThat(list.get(2).area()).contains(STORAGE);
+        assertThat(list.get(1).size()).contains(AgendaItem.Size.M);
+        assertThat(list.get(1).area()).contains(STORAGE);
         assertThat(list.getLast().explore()).contains(AgendaItem.Explore.SIBLING);
     }
 
@@ -92,7 +91,7 @@ class TestPicks
         AgendaSnapshot snapshot = day();
         Picks.Context context = context(PickSettings.DEFAULT, ImmutableList.of(),
                 ImmutableMap.of(STORAGE, grown(STORAGE, AreaGrowth.Level.REGULAR, NOW, Optional.of(AgendaItem.Size.S))), ImmutableMap.of());
-        List<AgendaItem> list = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), Picks.candidates(snapshot, context), FULL_DAY, NOW);
+        List<AgendaItem> list = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), Picks.candidates(snapshot, context), DAY, NOW);
 
         // The user usually finishes S work in plugin/storage; #101 and #103 are M but already on the list, so the step up is #104.
         assertThat(Picks.stepUp(snapshot, context, list)).hasValueSatisfying(step -> {
@@ -179,39 +178,15 @@ class TestPicks
     void aShownPickKeepsItsPlaceAndAFinishGetsOneUpNextUnderIt()
     {
         List<Picks.Candidate> candidates = Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of()));
-        List<AgendaItem> first = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, FULL_DAY, NOW);
+        List<AgendaItem> first = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, DAY, NOW);
 
         // #101 was reviewed: its slot goes to the best pick left, ten points nearer in the same area.
-        List<AgendaItem> next = Picks.fill(first, ImmutableSet.of("pr:owner/repo#101"), ImmutableSet.of("pr:owner/repo#101"), candidates, FULL_DAY, NOW);
+        List<AgendaItem> next = Picks.fill(first, ImmutableSet.of("pr:owner/repo#101"), ImmutableSet.of("pr:owner/repo#101"), candidates, DAY, NOW);
 
-        assertThat(next).extracting(AgendaItem::ref).containsExactly("issue:ws2:owner/docs#88", "work:w22", "pr:owner/repo#101", "pr:owner/repo#102",
-                "pr:owner/repo#103", "pr:owner/repo#105");
-        assertThat(next.get(3).upNextOf()).contains("pr:owner/repo#101");
+        assertThat(next).extracting(AgendaItem::ref).containsExactly("work:w22", "pr:owner/repo#101", "pr:owner/repo#102", "pr:owner/repo#103", "pr:owner/repo#105");
+        assertThat(next.get(2).upNextOf()).contains("pr:owner/repo#101");
         // A second fill gives the same finish no second Up next.
-        assertThat(Picks.fill(next, ImmutableSet.of("pr:owner/repo#101"), ImmutableSet.of("pr:owner/repo#101"), candidates, FULL_DAY, NOW)).isEqualTo(next);
-    }
-
-    @Test
-    void anAskThatWaitedOverADayIsUpNextBeforeWorkNearer()
-    {
-        Picks.Slots two = new Picks.Slots(2, false, false);
-        List<AgendaItem> shown = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of())),
-                two, NOW);
-        assertThat(shown).extracting(AgendaItem::ref).containsExactly("issue:ws2:owner/docs#88", "work:w22");
-
-        // Later that day an issue assigned to the user yesterday arrives, beside focus work in the same workspace as w22.
-        AgendaSnapshot later = day();
-        refs.put("issue:ws1:owner/repo#90", new RefInfo(Optional.of(NOW.minus(Duration.ofHours(30))), Optional.of("ws1"), AgendaTarget.issue("owner/repo", 90, "ws1")));
-        later = new AgendaSnapshot(later.overview(), later.changes(), later.mine(), later.tasks(),
-                ImmutableList.<Ask>builder().addAll(later.asks()).add(new Ask("issue:ws1:owner/repo#90", "assigned_issue", "Cache tag lookups per connection",
-                        Optional.of("sam"), false, Optional.of(NOW.minus(Duration.ofHours(30))), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())).build(),
-                later.epics(), later.history(), later.others(), refs);
-
-        List<AgendaItem> next = Picks.fill(shown, ImmutableSet.of("work:w22"), ImmutableSet.of("work:w22"), Picks.candidates(later, context(PickSettings.DEFAULT,
-                ImmutableList.of())), two, NOW);
-
-        assertThat(next).extracting(AgendaItem::ref).containsExactly("issue:ws2:owner/docs#88", "work:w22", "issue:ws1:owner/repo#90");
-        assertThat(next.getLast().upNextOf()).contains("work:w22");
+        assertThat(Picks.fill(next, ImmutableSet.of("pr:owner/repo#101"), ImmutableSet.of("pr:owner/repo#101"), candidates, DAY, NOW)).isEqualTo(next);
     }
 
     @Test
@@ -230,8 +205,8 @@ class TestPicks
         assertThat(Picks.slots(Optional.empty(), false, true).asksOnly()).isTrue();
 
         List<Picks.Candidate> candidates = Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of()));
-        assertThat(Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, new Picks.Slots(5, true, false), NOW))
-                .extracting(AgendaItem::reason).containsOnly(Reason.ASKED);
+        // A day off takes no picks; what waits on the user is in Decide.
+        assertThat(Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, new Picks.Slots(5, true, false), NOW)).isEmpty();
     }
 
     @Test
@@ -261,8 +236,6 @@ class TestPicks
         assertThat(candidates).extracting(candidate -> candidate.item().ref()).doesNotContain("pr:owner/repo#101", "pr:owner/repo#103");
         assertThat(candidates).filteredOn(candidate -> candidate.item().ref().equals("pr:owner/repo#107")).singleElement()
                 .satisfies(candidate -> assertThat(candidate.points()).isLessThan(Picks.BAR));
-        // An issue assigned to the user in a muted repository still comes: it is theirs.
-        assertThat(candidates).extracting(candidate -> candidate.item().ref()).contains("issue:ws2:owner/docs#88");
 
         // Two ignored explore picks rest their area for 14 days, and personalization off makes neither kind.
         List<AgendaDay> earlier = ImmutableList.of(shownExplore(NOW.minus(Duration.ofDays(1))), shownExplore(NOW.minus(Duration.ofDays(2))));
@@ -288,12 +261,15 @@ class TestPicks
     }
 
     @Test
-    void peopleWaitingAndTheUsersOwnPullRequestsWaitInTheQueueNotOnTheList()
+    void asksAndTheUsersOwnPullRequestsWaitInTheQueueNotOnTheList()
     {
         AgendaSnapshot snapshot = day();
 
+        // People waiting, an issue assigned to the user, and their own pull requests are all Decide's.
         assertThat(Picks.candidates(snapshot, context(PickSettings.DEFAULT, ImmutableList.of()))).extracting(candidate -> candidate.item().ref())
-                .contains("issue:ws2:owner/docs#88").doesNotContain("pr:owner/repo#34", "pr:owner/gateway#612");
+                .doesNotContain("pr:owner/repo#34", "issue:ws2:owner/docs#88", "pr:owner/gateway#612");
+        assertThat(Picks.askItem(snapshot.asks().get(1), refs.get("issue:ws2:owner/docs#88"), PickSettings.DEFAULT, Optional.empty()))
+                .hasValueSatisfying(item -> assertThat(item.why()).isEqualTo("Assigned to you"));
         // The queue builds them with the line that says who waits and why.
         assertThat(Picks.askItem(snapshot.asks().getFirst(), refs.get("pr:owner/repo#34"), PickSettings.DEFAULT, Optional.empty())).hasValueSatisfying(item -> {
             assertThat(item.action()).isEqualTo(Action.RE_REVIEW);

@@ -68,6 +68,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -98,6 +99,7 @@ class TestAgendaService
     private static final ZoneId ZONE = ZoneId.systemDefault();
     private static final Instant MORNING = LocalDateTime.parse("2026-11-13T09:00").atZone(ZONE).toInstant();
     private static final String STORAGE = "owner/repo:plugin/storage";
+    private static final String ISSUE = "issue:ws1:owner/repo#77";
 
     private final MemoryStore store = new MemoryStore();
     private final AgendaReader reader = mock(AgendaReader.class);
@@ -110,6 +112,8 @@ class TestAgendaService
     private final PickLive live = mock(PickLive.class);
     private final AgendaCalendarReader calendars = mock(AgendaCalendarReader.class);
     private final Map<String, PullRequest> pulls = new HashMap<>();
+    /** Issues and tickets assigned to the user, which only the queue reads. */
+    private final List<Ask> assigned = new ArrayList<>();
     private final PullRequestStore cachedPulls = mock(PullRequestStore.class);
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final HostingIdentityStore identities = mock(HostingIdentityStore.class);
@@ -143,7 +147,9 @@ class TestAgendaService
         when(reader.read(any(), any(), any(), any())).thenAnswer(call -> snapshot());
         when(reader.waiting()).thenAnswer(call -> {
             AgendaSnapshot snapshot = snapshot();
-            return new AgendaReader.Waiting(snapshot.asks(), snapshot.mine(), snapshot.refs(), pulls);
+            Map<String, RefInfo> refs = new LinkedHashMap<>(snapshot.refs());
+            refs.put(ISSUE, new RefInfo(Optional.of(MORNING.minus(Duration.ofDays(1))), Optional.of("ws1"), AgendaTarget.issue("owner/repo", 77, "ws1")));
+            return new AgendaReader.Waiting(ImmutableList.<Ask>builder().addAll(snapshot.asks()).addAll(assigned).build(), snapshot.mine(), refs, pulls);
         });
         when(areas.current()).thenReturn(new AreaProfile(Optional.empty(), ImmutableList.of(new AreaProfile.Area("owner/repo", Optional.of("plugin/storage"),
                 Optional.of("Storage plugins"), 0.6, AreaProfile.Trend.STEADY, ImmutableMap.of(), ImmutableList.of())), ImmutableMap.of()));
@@ -272,6 +278,37 @@ class TestAgendaService
 
         now.set(MORNING.plus(Picks.IDLE));
         assertThat(agenda.today(Optional.empty()).waiting()).isEmpty();
+    }
+
+    @Test
+    void anIssueAssignedToTheUserWaitsInDecideUntilLaterDismissOrTwoQuietMonths()
+    {
+        assigned.add(new Ask(ISSUE, "assigned_issue", "Cache tag lookups per connection", Optional.of("sam"), false, Optional.of(MORNING.minus(Duration.ofDays(1))),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
+
+        AgendaView view = agenda.today(Optional.empty());
+
+        assertThat(view.waiting()).extracting(AgendaView.Waiting::group, waiting -> waiting.item().ref(), waiting -> waiting.item().action(), waiting -> waiting.item().why())
+                .containsExactly(
+                        tuple("people", "pr:owner/repo#34", "re_review", "riley pushed 3 commits since your review"),
+                        tuple("people", ISSUE, "start", "Assigned to you"),
+                        tuple("work", "pr:owner/gateway#612", "merge", "Approved, and checks pass"));
+        // Later holds it until a time; only a pull request waits for a push or its checks.
+        assertThat(agenda.hold(ISSUE, "tomorrow", Optional.empty(), Optional.empty()).waiting()).extracting(waiting -> waiting.item().ref()).doesNotContain(ISSUE);
+        assertThatThrownBy(() -> agenda.hold(ISSUE, "push", Optional.empty(), Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> agenda.hold(ISSUE, "checks", Optional.empty(), Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+        now.set(LocalDate.ofInstant(MORNING, ZONE).plusDays(1).atStartOfDay(ZONE).toInstant());
+        assertThat(agenda.today(Optional.empty()).waiting()).extracting(waiting -> waiting.item().ref()).contains(ISSUE);
+
+        // Dismiss keeps it out until it changes again.
+        assertThat(agenda.gotIt(ISSUE).waiting()).extracting(waiting -> waiting.item().ref()).doesNotContain(ISSUE);
+        agenda.undoGotIt(ISSUE);
+        // Nobody touched it for two months: it leaves.
+        Instant quiet = MORNING.minus(Duration.ofDays(1)).plus(Picks.IDLE);
+        now.set(quiet.minus(Duration.ofHours(1)));
+        assertThat(agenda.today(Optional.empty()).waiting()).extracting(waiting -> waiting.item().ref()).contains(ISSUE);
+        now.set(quiet.plusSeconds(1));
+        assertThat(agenda.today(Optional.empty()).waiting()).extracting(waiting -> waiting.item().ref()).doesNotContain(ISSUE);
     }
 
     @Test

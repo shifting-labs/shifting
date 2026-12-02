@@ -163,6 +163,7 @@
 .home-delivered__row { display: flex; min-width: 0; gap: 16px; padding: 12px 0; border-top: 1px solid var(--border); line-height: 20px; }
 .home-delivered dt { display: flex; width: 112px; height: 20px; flex: none; align-items: center; gap: 8px; color: var(--muted-foreground); }
 .home-delivered .is-checked > dt { color: var(--success-text); }
+.home-delivered .is-unchecked > dt { color: var(--warning-text); }
 .home-delivered dd { display: flex; min-width: 0; flex: 1; flex-wrap: wrap; gap: 4px 8px; margin: 0; overflow-wrap: anywhere; text-wrap: pretty; }
 .home-delivered ul { margin: 0; padding-left: 16px; }
 

@@ -31,9 +31,11 @@ import static java.util.Objects.requireNonNull;
  */
 public record AssistantReport(State state, String noticeId, AgendaTarget target, Optional<String> sourceTurnId, Optional<String> assessment,
         List<String> evidence, List<AssistantRuleAction> ruleActions, Optional<String> outcome, Delivery delivery, String deliveryReason, Optional<Offer> offer,
-        List<String> options)
+        List<String> options, List<String> checked, List<String> notChecked)
 {
     public static final int MAXIMUM_OPTIONS = 3;
+    /** The most lines each of checked and notChecked holds. */
+    public static final int MAXIMUM_CHECKS = 4;
 
     /** {@code ANNOUNCE} tells the user once, for work that was delivered; {@code INTERRUPT} waits on them until they act. */
     public enum Delivery { PASSIVE, ANNOUNCE, INTERRUPT }
@@ -61,32 +63,44 @@ public record AssistantReport(State state, String noticeId, AgendaTarget target,
         ruleActions = ImmutableList.copyOf(ruleActions);
         options = ImmutableList.copyOf(options);
         checkArgument(options.size() <= MAXIMUM_OPTIONS, "options has more than %s entries", MAXIMUM_OPTIONS);
+        checked = ImmutableList.copyOf(checked);
+        notChecked = ImmutableList.copyOf(notChecked);
+        checkArgument(checked.size() <= MAXIMUM_CHECKS && notChecked.size() <= MAXIMUM_CHECKS, "checked and notChecked hold at most %s lines each", MAXIMUM_CHECKS);
     }
 
     public AssistantReport(State state, String noticeId, AgendaTarget target, Optional<String> sourceTurnId, Optional<String> assessment,
             List<String> evidence, List<AssistantRuleAction> ruleActions, Optional<String> outcome)
     {
-        this(state, noticeId, target, sourceTurnId, assessment, evidence, ruleActions, outcome, deliveryFor(state), reasonFor(state), Optional.empty(), ImmutableList.of());
+        this(state, noticeId, target, sourceTurnId, assessment, evidence, ruleActions, outcome, deliveryFor(state), reasonFor(state), Optional.empty(), ImmutableList.of(),
+                ImmutableList.of(), ImmutableList.of());
     }
 
     public AssistantReport assessed(String text)
     {
-        return new AssistantReport(state, noticeId, target, sourceTurnId, Optional.of(text), evidence, ruleActions, outcome, delivery, deliveryReason, offer, options);
+        return new AssistantReport(state, noticeId, target, sourceTurnId, Optional.of(text), evidence, ruleActions, outcome, delivery, deliveryReason, offer, options, checked,
+                notChecked);
     }
 
     public AssistantReport delivered(Delivery value, String reason)
     {
-        return new AssistantReport(state, noticeId, target, sourceTurnId, assessment, evidence, ruleActions, outcome, value, reason, offer, options);
+        return new AssistantReport(state, noticeId, target, sourceTurnId, assessment, evidence, ruleActions, outcome, value, reason, offer, options, checked, notChecked);
     }
 
     public AssistantReport offering(Offer value)
     {
-        return new AssistantReport(state, noticeId, target, sourceTurnId, assessment, evidence, ruleActions, outcome, delivery, deliveryReason, Optional.of(value), options);
+        return new AssistantReport(state, noticeId, target, sourceTurnId, assessment, evidence, ruleActions, outcome, delivery, deliveryReason, Optional.of(value), options,
+                checked, notChecked);
     }
 
     public AssistantReport suggesting(List<String> value)
     {
-        return new AssistantReport(state, noticeId, target, sourceTurnId, assessment, evidence, ruleActions, outcome, delivery, deliveryReason, offer, value);
+        return new AssistantReport(state, noticeId, target, sourceTurnId, assessment, evidence, ruleActions, outcome, delivery, deliveryReason, offer, value, checked, notChecked);
+    }
+
+    /** What the result's own evidence shows was checked, and what it leaves unchecked, as the Assistant read them. */
+    public AssistantReport checking(List<String> done, List<String> notDone)
+    {
+        return new AssistantReport(state, noticeId, target, sourceTurnId, assessment, evidence, ruleActions, outcome, delivery, deliveryReason, offer, options, done, notDone);
     }
 
     public static Delivery deliveryFor(State state)
