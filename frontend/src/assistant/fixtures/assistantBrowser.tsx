@@ -5573,7 +5573,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     const delivered: AppNotice = { ...notice('finished:preview-delivered', 'TURN_FINISHED', 'task-delivered', 'Retry closed connections'), branch: 'dev/retry-closed-connections',
       message: 'A closed connection is now tried again, three times at most.', report: { ...previewed(FINISHED_REVIEW, 'x').report as NonNullable<AppNotice['report']>,
         noticeId: 'finished:preview-delivered', offer: 'PUSH', assessment: 'A closed connection is now tried again, three times at most.',
-        evidence: ['All 212 client tests pass', 'A server that closes too early is tried three times'] } };
+        checked: ['All 212 client tests pass', 'A server that closes too early is tried three times'], notChecked: ['A live connection that drops halfway'] } };
     const view = name === 'upfront-request' ? upFrontFixture({ ...fixture, waiting: [QUEUE_REVIEW, ...of(QUEUE_MERGE.item.title)] })
       : name === 'upfront-checks' ? upFrontFixture({ ...fixture, waiting: of('Expire catalog entries after their last read') })
         : upFrontFixture({ question: false, notices: [name === 'upfront-approval' ? { ...NOTICES[0], occurredAt: ago(6), expiresAt }
