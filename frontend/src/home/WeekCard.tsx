@@ -43,7 +43,8 @@ export function weekSentence(week: RecapWeekDto, name: (area: string) => string)
   return level === undefined ? `${where}.` : `${where}, and you are now a ${LEVELS[level.kind]} there.`;
 }
 
-const day = (iso: string, month: boolean) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, month ? { day: 'numeric', month: 'short' } : { day: 'numeric' });
+/** The week's days as the system writes a range, such as "Oct 5 – 9". */
+const days = (from: string, to: string) => new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).formatRange(new Date(`${from}T12:00:00`), new Date(`${to}T12:00:00`));
 
 /** Week: where the week's work went by area, the newest medals, what to learn next, and the week's report. */
 export default function WeekCard({ today, recap, onGrowth, onOpen, onReport }: {
@@ -63,11 +64,10 @@ export default function WeekCard({ today, recap, onGrowth, onOpen, onReport }: {
   const medals = (growth?.medals ?? []).flatMap(({ kind, earned }) => earned.map(each => ({ kind, ...each })))
     .sort((left, right) => Date.parse(right.at) - Date.parse(left.at));
   const next = today.agenda?.items.find(item => item.reason === 'explore' && item.status === 'open');
-  const sameMonth = week !== null && week.from.slice(0, 7) === week.to.slice(0, 7);
   return (
     <article className={`home-week${ask.active ? ' is-asking' : ''}`} aria-label="Week">
       <CardHead kind={{ label: 'Week', icon: CalendarRange }} meta={ask.back}
-        lead={week !== null && <span className="home-week__when">{`${day(week.from, !sameMonth)}–${day(week.to, true)}`}</span>} />
+        lead={week !== null && <span className="home-week__when">{days(week.from, week.to)}</span>} />
       <p className="home-week__line">{week === null ? 'Nothing to show for this week yet.' : weekSentence(week, name)}</p>
       {ask.active ? <div className="home-week__talk">{ask.thread}</div> : (
         <div className="home-week__body">
