@@ -123,7 +123,7 @@
 .agr-banner.is-warn .agr-banner__chip { color: var(--warning-text); }
 .agr-banner.is-danger .agr-banner__chip { color: var(--destructive); }
 .agr-banner.is-neutral .agr-banner__chip { color: var(--muted-foreground); }
-.agr-banner__text { min-width: 200px; flex: 1; color: var(--foreground); font-size: 14px; line-height: 1.5; }
+.agr-banner__text { min-width: 200px; flex: 1; color: var(--foreground); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 
 /* Wide windows keep the 864px content column of .pull-request-overview; padding, not max-width, so the scrollbar stays at the edge. */
 .agr-summary { min-height: 0; flex: 1; overflow-y: auto; padding: 18px max(34px, calc((100% - 864px) / 2)) 40px; }
