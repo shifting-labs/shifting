@@ -37,6 +37,8 @@ struct Composer: View {
   /// What shares the pill's row at its left, such as Home's areas; typing and talking take the whole row, and so do the areas
   /// while they are unfolded.
   var beside: AnyView?
+  /// Sends dictated words alone, where other words may be typed meanwhile; nil puts them in the field, in place of what's there.
+  var sendDictated: ((String) -> Void)?
   let send: () -> Void
   @FocusState private var focused: Bool
 
@@ -137,12 +139,16 @@ struct Composer: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())
       // As the design has it, holding the message talks; a tap types. While typing, touches are the field's.
-      .modifier(TalkHold(target: id, delay: .milliseconds(450), active: !focused && (!talking || talk.isRecording),
+      .modifier(TalkHold(target: id, delay: .milliseconds(450), active: !focused && (!talking || talk.isHeld),
                          tap: { focused = true }, send: { text in
-                           draft = text
-                           send()
+                           if let sendDictated {
+                             sendDictated(text)
+                           } else {
+                             draft = text
+                             send()
+                           }
                          }, edit: { text in
-                           draft = text
+                           draft = sendDictated == nil || draft.isEmpty ? text : "\(draft) \(text)"
                            focused = true
                          }))
       if !talking {

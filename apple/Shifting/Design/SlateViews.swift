@@ -374,9 +374,10 @@ struct NoticeLine<Actions: View>: View {
     TileRow {
       DesignIcon(icon, size: 14).foregroundStyle(tint)
     } words: {
-      Text(title)
+      // Takes the lines it needs: cut short, it lost the words that say what happened.
+      Text(title).fixedSize(horizontal: false, vertical: true)
       if let detail {
-        Text(detail).slateCaption()
+        Text(detail).slateCaption().fixedSize(horizontal: false, vertical: true)
       }
     } trailing: {
       HStack(spacing: 4) { actions }

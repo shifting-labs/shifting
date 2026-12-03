@@ -197,21 +197,25 @@ struct HomeActions {
   // MARK: Holds
 
   /// Starts the 5 s hold on a card's or pick's action: its control counts down with Undo and the rest of the card dims; nothing
-  /// leaves the phone until it ends.
-  func hold(_ hold: HomeHold) {
+  /// leaves the phone until it ends. False when nothing started. `endsSwipe`: a card's own swipe chose it, which another swipe that has
+  /// begun since doesn't undo.
+  @discardableResult func hold(_ hold: HomeHold, endsSwipe: Bool = false) -> Bool {
     // A swipe's lift lands on whatever lies under the finger; it is never a tap there.
-    guard memory.hold(hold.key)?.phase != .holding, !memory.swipeMoved else { return }
+    guard memory.hold(hold.key)?.phase != .holding, endsSwipe || !memory.swipeMoved else { return false }
+    var hold = hold
+    hold.seen = listing(hold.mac)
     memory.holds.removeAll { $0.key == hold.key }
     memory.holds.append(hold)
     if memory.asking?.key == hold.key {
       memory.asking = nil
     }
     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-    guard !memory.frozen else { return }
+    guard !memory.frozen else { return true }
     Task { @MainActor in
       try? await Task.sleep(for: .seconds(HomeHold.holdFor))
       release(hold.key, startedAt: hold.startedAt)
     }
+    return true
   }
 
   /// The counting control's Undo: the card is back exactly as it was, and nothing was sent.
@@ -219,17 +223,26 @@ struct HomeActions {
     memory.holds.removeAll { $0.key == key && $0.phase == .holding }
   }
 
-  /// Every hold ends now, as when the user leaves the app.
+  /// Every hold ends now, as the user leaves the app. Its Mac decides each, and keeps what became of it: a line saying one wasn't sent
+  /// could go unread, or be lost if iOS closes the app.
   func releaseAll() {
     for hold in memory.holds where hold.phase == .holding {
-      release(hold.key, startedAt: hold.startedAt)
+      release(hold.key, startedAt: hold.startedAt, leaving: true)
     }
   }
 
-  /// The hold's end: the action leaves the phone, and the card folds into its past-tense line for 10 s.
-  func release(_ key: String, startedAt: Date) {
-    guard let index = memory.holds.firstIndex(where: { $0.key == key && $0.phase == .holding && $0.startedAt == startedAt }) else { return }
+  /// The hold's end: the action leaves the phone, and the card folds into its past-tense line for 10 s. Home checks an action against
+  /// newer reads only while it shows, so one is checked again here.
+  func release(_ key: String, startedAt: Date, leaving: Bool = false) {
+    guard let index = memory.holds.firstIndex(where: { $0.key == key && $0.phase == .holding && $0.startedAt == startedAt }),
+          leaving || !stop(memory.holds[index]) else { return }
     let hold = memory.holds[index]
+    // Answered in its conversation meanwhile, which shows that answer. A row's step, such as Restart, is taken as often as it's offered.
+    if !hold.merges, !hold.item.hasPrefix("row:"), answered(hold.key, item: hold.item, on: Feed(store: store, sync: sync).mac(hold.mac)) {
+      undo(key)
+      overlays.show(toast: String(localized: "This card has changed"))
+      return
+    }
     let at = Date.now
     memory.holds[index].phase = .lingering(at: at)
     perform(hold)
@@ -241,17 +254,22 @@ struct HomeActions {
     }
   }
 
-  /// A lingering line goes at its time; one the user opened waits until it is folded again, and one whose answer is still on its
-  /// way through iCloud until its Mac takes it.
+  /// A lingering line goes at its time; one the user opened waits until it is folded again, and one its Mac hasn't said is done until
+  /// it does (see `confirmed`). A failed one stays until it is cleared or sent again, whatever shows and even once its Mac drops
+  /// its pick.
   func fade(_ key: String, at: Date) {
-    guard let hold = memory.hold(key), hold.phase == .lingering(at: at), !hold.open, !travelling(hold) else { return }
+    guard let hold = memory.hold(key), hold.phase == .lingering(at: at), !hold.open else { return }
+    switch phase(hold) {
+    case .sending, .queued, .failed: return
+    case .idle, .sent, nil: break
+    }
     withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.3)) {
       memory.holds.removeAll { $0.key == key }
     }
   }
 
-  /// The answer reached its Mac through iCloud: its line lingers from now, as one on the link does from its tap.
-  func delivered(_ key: String) {
+  /// Its Mac said it's done, by the link or iCloud: its line lingers from now.
+  func confirmed(_ key: String) {
     guard let index = memory.holds.firstIndex(where: { $0.key == key }), case .lingering = memory.holds[index].phase else { return }
     let at = Date.now
     memory.holds[index].phase = .lingering(at: at)
@@ -262,10 +280,13 @@ struct HomeActions {
     }
   }
 
-  /// The held action's answer, while it is still on its way.
-  func travelling(_ hold: HomeHold) -> Bool {
-    guard !store.isPreview, let entry = Feed.latestAnswer(in: sync.outbox.visibleEntries, mac: hold.mac, card: hold.item) else { return false }
-    return [.localUnsent, .deliveryUnconfirmed, .cloudSubmitted].contains(entry.state())
+  /// Lines confirmed while Home was out of sight, after their time had run out, linger as it shows again.
+  func confirmedMeanwhile(_ keys: Set<String>) {
+    for hold in memory.holds where keys.contains(hold.key) && !hold.open {
+      if case let .lingering(at) = hold.phase, Date.now.timeIntervalSince(at) >= HomeHold.lingerFor {
+        confirmed(hold.key)
+      }
+    }
   }
 
   /// Opens or folds a held or lingering line; a line folded after its time goes.
@@ -283,7 +304,7 @@ struct HomeActions {
     if case let .card(card) = hold.subject {
       memory.keep(mac: hold.mac, card: card)
     }
-    if hold.option == "merge", case let .pick(pick) = hold.subject {
+    if hold.merges, case let .pick(pick) = hold.subject {
       Task { await merge(pick, mac: mac) }
       return
     }
@@ -298,12 +319,6 @@ struct HomeActions {
     case let .card(card): card.options.first { $0.id == hold.option }?.label ?? (card.dismiss.id == hold.option ? card.dismiss.label : nil)
     case let .pick(pick): pick.primary.id == hold.option ? pick.primary.label : nil
     }
-  }
-
-  /// A queued or failed line's Retry: the same action, held again.
-  func retry(_ card: HomeModel.Card, option: String, present: String, past: String, icon: String, hue: Hue) {
-    hold(HomeHold(key: card.id, mac: card.mac.id, subject: .card(card.card), option: option, control: "retry", present: present, past: past, icon: icon, hue: hue,
-                  text: card.answer?.homeText, findings: nil, startedAt: .now))
   }
 
   /// A pick's Merge, with this iPhone's own sign-in, after reading the pull request again as its page does; without a sign-in or a
@@ -336,8 +351,11 @@ struct HomeActions {
     Task { await deliver(card: card, option: option, text: text, findings: nil, mac: mac) }
   }
 
-  /// An answer given in a conversation, which stays there as its receipt row.
+  /// An answer given in a conversation, which stays there as its receipt row. A card already answered here takes no second one.
   func answer(_ item: HomeModel.Card, option: String, label: String, text: String? = nil) {
+    guard !answered(item.id, item: item.card.id, on: item.mac) else { return }
+    // An earlier answer's line must not speak for this one.
+    memory.holds.removeAll { $0.key == item.id && $0.phase != .holding }
     memory.keep(item)
     memory.answer = HomeMemory.Answer(key: item.id, mac: item.mac.id, card: item.card.id, option: option, label: label, inPlace: inPlace)
     save(item.id, .answer(option: option)) { await deliver(card: item.card.id, option: option, text: text, findings: nil, mac: item.mac) }
@@ -404,21 +422,6 @@ struct HomeActions {
     }
     guard let answer = item.answer else { return }
     if await !(sync.withdraw(answer.id)) {
-      overlays.show(toast: String(localized: "Couldn’t take it back. \(item.mac.name) may already have it."))
-    }
-  }
-
-  /// A failed answer's ✕: one its Mac answered is set aside for good, and one that never arrived is taken back, so its card reads
-  /// as unanswered again.
-  func clear(_ item: HomeModel.Card) async {
-    if store.isPreview {
-      memory.previewPhases[item.id] = nil
-      return
-    }
-    guard let answer = item.answer else { return }
-    if answer.receipt != nil {
-      store.clearAnswer(answer.id)
-    } else if await !(sync.withdraw(answer.id)) {
       overlays.show(toast: String(localized: "Couldn’t take it back. \(item.mac.name) may already have it."))
     }
   }

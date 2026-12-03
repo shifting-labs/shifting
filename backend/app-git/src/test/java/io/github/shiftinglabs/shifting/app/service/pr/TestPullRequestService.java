@@ -783,6 +783,11 @@ class TestPullRequestService
         verify(detailStore, times(2)).findFreshness(ImmutableSet.of(12L));
         verify(detailStore).findCommitsAfter(ImmutableMap.of());
         verify(detailStore).findCheckRuns(ImmutableSet.of());
+        // Whether the author pushed at all is still what was stored.
+        Map<Long, List<PrCommitLine>> stored = ImmutableMap.of(12L, ImmutableList.of(new PrCommitLine("abc", "Fix it", Optional.of("alice"), activityAt)));
+        when(detailStore.findCommitsAfter(ImmutableMap.of(12L, REVIEWED_AT))).thenReturn(stored);
+        assertThat(service.findStoredCommitsSinceReview(ImmutableList.of(changed))).isEqualTo(stored);
+        verify(detailStore).findCommitsAfter(ImmutableMap.of(12L, REVIEWED_AT));
         verifyNoMoreInteractions(detailStore);
         verifyNoInteractions(gitHub, summaries, writes, repositories, actions, accounts, diffStore, metadata);
     }

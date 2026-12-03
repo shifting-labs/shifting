@@ -195,7 +195,7 @@ public class AgendaService
         checkArgument(AgendaRefs.kind(ref) == AgendaRefs.Kind.PR || notice && !AgendaRefs.id(ref).isBlank(), "A hold needs a pull request or a notice");
         checkArgument(pullRef.isEmpty() || notice && until.equals("push"), "Only a notice held until its next push takes a pullRef");
         switch (until) {
-            case "tomorrow" -> picks.hold(ref, PickSettings.Hold.Kind.TIME, Optional.of(today().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant()), pullRef);
+            case "tomorrow" -> picks.hold(ref, PickSettings.Hold.Kind.TIME, Optional.of(nextMorning()), pullRef);
             case "time" -> {
                 checkArgument(time.filter(clock.instant()::isBefore).isPresent(), "A hold until a time needs a time ahead");
                 picks.hold(ref, PickSettings.Hold.Kind.TIME, time, pullRef);
@@ -251,6 +251,39 @@ public class AgendaService
             }
         }
         return today(Optional.empty());
+    }
+
+    /**
+     * Whether Tomorrow or Less like this has already left a pick exactly where {@link #mark} would, so doing it again would change nothing:
+     * a listed pick with that very mark, or an item of the queue held until tomorrow or marked Not interested. The mark must be all that
+     * keeps it off the list, so one that waits in the queue again, is finished or asks nothing is not set aside. This only reads.
+     */
+    public boolean setAside(String ref, AgendaDay.Mark mark)
+    {
+        requireNonNull(ref, "ref is null");
+        requireNonNull(mark, "mark is null");
+        synchronized (this) {
+            Optional<AgendaDay> today = store.find(today());
+            PickSettings settings = picks.get();
+            Instant now = clock.instant();
+            if (mark == AgendaDay.Mark.DONE || today.isEmpty() || queueEntries(settings).stream()
+                    .anyMatch(entry -> entry.item().ref().equals(ref) && entry.status().open() && activeHold(settings, entry, now).isEmpty())) {
+                return false;
+            }
+            AgendaDay day = today.orElseThrow();
+            Optional<AgendaItem> listed = Stream.concat(day.items().stream(), day.stepUp().stream()).filter(each -> each.ref().equals(ref)).findFirst();
+            if (listed.isPresent()) {
+                Map<String, AgendaDay.Mark> others = new HashMap<>(day.marks());
+                return others.remove(ref) == mark && done.status(day.withMarks(others), listed.orElseThrow()).open();
+            }
+            // Not interested leaves no item in the queue, so it is looked for as if it had not been marked.
+            PickSettings unmarked = mark == AgendaDay.Mark.TOMORROW ? settings : new PickSettings(settings.pinned(), settings.muted(), settings.personalized(),
+                    settings.less(), settings.forgetBefore(), settings.seen(), settings.held(),
+                    settings.dismissed().stream().filter(entry -> !entry.ref().equals(ref)).collect(toImmutableList()));
+            boolean marked = mark == AgendaDay.Mark.LESS ? settings.dismissed(ref)
+                    : settings.held(ref).flatMap(PickSettings.Hold::until).filter(nextMorning()::equals).isPresent();
+            return marked && queueEntries(unmarked).stream().anyMatch(entry -> entry.item().ref().equals(ref) && entry.status().open());
+        }
     }
 
     /** Notes that the user opened one of today's picks: a weak sign it was worth showing. */
@@ -618,6 +651,12 @@ public class AgendaService
     private LocalDate today()
     {
         return LocalDate.ofInstant(clock.instant(), ZoneId.systemDefault());
+    }
+
+    /** When an item of the queue set aside until tomorrow comes back. */
+    private Instant nextMorning()
+    {
+        return today().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant();
     }
 
     private AgendaView.Item item(AgendaItem item, AgendaDone.Status status, PickLive.Live live)

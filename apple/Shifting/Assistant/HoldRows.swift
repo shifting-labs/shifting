@@ -17,12 +17,13 @@ import SwiftUI
 /// A card once its action left the phone, folded into one line: the outcome's tile, its past tense, the verdict and key, "just now"
 /// and a grey bar draining 10 s. A swiped card folds at once and counts down here first, with Undo and a bar draining 5 s. Through iCloud it first says where the tap is and how long that usually
 /// takes, and drains from delivery. A tap opens what it was. A send that waits on an asleep or offline Mac, or that failed, is a
-/// card instead: what didn't happen, why, its subject as a row that opens it, and Cancel, or Retry and a ✕.
+/// card instead: what didn't happen, why, its subject as a row that opens it, and Cancel, Dismiss, or Retry and a ✕ (see `Remedy`).
 struct FoldedRow: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(HomeMemory.self) private var memory
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.dynamicTypeSize) private var typeSize
   let line: FoldedLine
   let actions: HomeActions
   /// Moves on when a tap has been in iCloud long enough to call it slow.
@@ -45,11 +46,8 @@ struct FoldedRow: View {
       try? await Task.sleep(for: .seconds(slowAt.timeIntervalSinceNow))
       now = .now
     }
-    .task(id: deliveredAt) {
-      if case let .held(hold, _) = line, let deliveredAt, case let .lingering(at) = hold.phase, at < deliveredAt {
-        actions.delivered(hold.key)
-      }
-    }
+    // Each new state is said once, as it comes.
+    .onChange(of: look.headline ?? look.label) { _, words in AccessibilityNotification.Announcement(words).post() }
   }
 
   /// What drains along the bottom edge: the time left to Undo, or until the row goes.
@@ -114,16 +112,18 @@ struct FoldedRow: View {
   }
 
   /// A send that failed or waits, as a card: what didn't happen, why in one line, the subject as a row that opens it, the one
-  /// thing to do about it, and for a failed one a ✕ that clears it.
+  /// thing to do about it, and beside Retry a ✕ that clears it.
   private func problem(_ look: Look, headline: String) -> some View {
-    VStack(alignment: .leading, spacing: 0) {
+    // Beside the buttons, the largest text would break inside its words.
+    let below = typeSize.isAccessibilitySize
+    return VStack(alignment: .leading, spacing: 0) {
       NoticeLine(icon: look.icon, tint: look.hue.slate, title: headline, detail: look.label) {
-        if let act = look.act {
-          Button(act.0, action: act.1).buttonStyle(SlateButtonStyle(kind: .outline)).fixedSize()
+        if !below {
+          buttons(look)
         }
-        if let clear = look.clear {
-          SlateIconButton(icon: "x", color: Slate.mutedForeground, label: String(localized: "Dismiss"), action: clear)
-        }
+      }
+      if below {
+        HStack(spacing: 4) { buttons(look) }.padding(EdgeInsets(top: 0, leading: 52, bottom: 8, trailing: 8))
       }
       if let subject = look.subject, let mac = look.mac {
         SlateDivider()
@@ -133,9 +133,18 @@ struct FoldedRow: View {
     .accessibilityElement(children: .contain)
   }
 
+  @ViewBuilder private func buttons(_ look: Look) -> some View {
+    if let act = look.act {
+      Button(act.0, action: act.1).buttonStyle(SlateButtonStyle(kind: .outline)).fixedSize()
+    }
+    if let clear = look.clear {
+      SlateIconButton(icon: "x", color: Slate.mutedForeground, label: String(localized: "Dismiss"), action: clear)
+    }
+  }
+
   /// Where the held action's answer is.
   private var travel: AnswerTravel? {
-    guard case let .held(hold, _) = line else { return nil }
+    guard case let .held(hold, _) = line, !hold.merges else { return nil }
     if store.isPreview {
       return memory.previewTravel[hold.key]
     }
@@ -147,12 +156,6 @@ struct FoldedRow: View {
   private var slowAt: Date? {
     guard let travel, travel.iCloud, travel.deliveredAt == nil else { return nil }
     return travel.sentAt.addingTimeInterval(Feed.slowICloud)
-  }
-
-  /// When its Mac took an answer that went through iCloud.
-  private var deliveredAt: Date? {
-    guard let travel, travel.iCloud, !store.isPreview else { return nil }
-    return travel.deliveredAt
   }
 
   private func isSending(_ phase: CardPhase) -> Bool {
@@ -192,57 +195,29 @@ struct FoldedRow: View {
     /// The card's subject, drawn as a row that opens it on `mac`.
     var subject: HomeSubject?
     var mac: MacBadge?
-    /// A failed card's ✕, which clears it.
+    /// The ✕ beside Retry, which clears the failure.
     var clear: (() -> Void)?
   }
 
   private var look: Look {
-    let feed = Feed(store: store, sync: sync)
     switch line {
     case let .held(hold, phase):
       let sub = "\(verdict(hold.subject)) · \(key(hold.subject))"
       if hold.phase == .holding {
         return Look(icon: "clock", hue: .ink, label: hold.present, sub: sub, bar: false, undo: true)
       }
-      if let waiting = waitingLook(phase: phase, mac: feed.mac(hold.mac), thing: HomeHold.thing(hold.option, label: chosen(hold)), subject: subject(hold.subject), cancel: {
-        Task {
-          if let card = feed.home(memory: memory).cards.first(where: { $0.id == hold.key }) {
-            await actions.cancel(card)
-          }
-        }
-        actions.undo(hold.key)
-        memory.holds.removeAll { $0.key == hold.key }
-      }, clear: {
-        Task {
-          if let card = feed.home(memory: memory).cards.first(where: { $0.id == hold.key }) {
-            await actions.clear(card)
-          }
-        }
-        memory.holds.removeAll { $0.key == hold.key }
-      }, retry: {
-        memory.holds.removeAll { $0.key == hold.key }
-        actions.hold(HomeHold(key: hold.key, mac: hold.mac, subject: hold.subject, option: hold.option, control: hold.control, present: hold.present, past: hold.past,
-                              icon: hold.icon, hue: hold.hue, text: hold.text, findings: hold.findings, startedAt: .now))
-      }) {
-        return waiting
+      if let look = waitingLook(phase) ?? iCloudLook(hold, phase: phase, mac: Feed(store: store, sync: sync).mac(hold.mac)) {
+        return look
       }
-      return iCloudLook(hold, phase: phase, mac: feed.mac(hold.mac)) ?? Look(icon: hold.icon, hue: hold.hue, label: hold.past, sub: sub)
+      if case .sending = phase {
+        // Its Mac hasn't said it's done, so it keeps the words it counted down with.
+        return Look(icon: "loader", hue: .blue, label: hold.present, sub: sub, spinning: true, bar: false)
+      }
+      return Look(icon: hold.icon, hue: hold.hue, label: hold.past, sub: sub)
     case let .waiting(card):
-      let option = card.phase.option ?? card.card.dismiss.id
-      let chosen = card.card.options.first { $0.id == option } ?? card.card.dismiss
-      let look = HomeHold.look(option)
-      return waitingLook(phase: card.phase, mac: card.mac, thing: HomeHold.thing(option, label: chosen.label), subject: card.card.subject, cancel: {
-        Task { await actions.cancel(card) }
-      }, clear: {
-        Task { await actions.clear(card) }
-      }, retry: {
-        actions.retry(card, option: option, present: HomeHold.present(chosen), past: HomeHold.past(chosen, kind: card.card.kind), icon: look.icon, hue: look.hue)
-      }) ?? Look(icon: look.icon, hue: look.hue, label: HomeHold.past(chosen, kind: card.card.kind), sub: card.card.verdict)
+      return waitingLook(card.phase) ?? lateLook(card.phase) ?? Look(icon: line.action.icon, hue: line.action.hue, label: line.action.past, sub: card.card.verdict)
     case let .waitingPick(pick):
-      let option = pick.phase.option ?? pick.value.primary.id
-      let label = option == pick.value.primary.id ? pick.value.primary.label : String(localized: "Tomorrow")
-      return waitingLook(phase: pick.phase, mac: pick.mac, thing: HomeHold.thing(option, label: label), subject: pick.value.subject, cancel: {}, clear: nil, retry: {})
-        ?? Look(icon: "check", hue: .green, label: pick.value.title, sub: pick.value.subject.ref)
+      return waitingLook(pick.phase) ?? lateLook(pick.phase) ?? Look(icon: "check", hue: .green, label: pick.value.title, sub: pick.value.subject.ref)
     }
   }
 
@@ -250,12 +225,13 @@ struct FoldedRow: View {
   private func iCloudLook(_ hold: HomeHold, phase: CardPhase, mac: MacBadge) -> Look? {
     guard let travel, travel.iCloud else { return nil }
     switch phase {
-    case .sending:
+    // Once its Mac has it, it's past iCloud but not done yet.
+    case .sending where travel.deliveredAt == nil:
       if now.timeIntervalSince(travel.sentAt) < Feed.slowICloud {
         return Look(icon: "loader", hue: .ink, label: hold.present, sub: String(localized: "Through iCloud · usually 5–15 s"), subIcon: "cloud", spinning: true,
                     bar: false)
       }
-      return Look(icon: "cloud", hue: .grey, label: String(localized: "Still on its way: \(chosen(hold))"),
+      return Look(icon: "cloud", hue: .grey, label: String(localized: "Still on its way: \(chosen(hold) ?? hold.past)"),
                   sub: String(localized: "iCloud is slow right now · \(mac.name) will get it"), subIcon: "clock", bar: false)
     case .sent:
       let took = travel.took.map(OutboxEntry.took) ?? ""
@@ -265,33 +241,65 @@ struct FoldedRow: View {
     }
   }
 
-  /// The chosen option's own words.
-  private func chosen(_ hold: HomeHold) -> String {
-    switch hold.subject {
-    case let .card(card): card.options.first { $0.id == hold.option }?.label ?? (card.dismiss.id == hold.option ? card.dismiss.label : hold.past)
-    case let .pick(pick): pick.primary.id == hold.option ? pick.primary.label : hold.past
+  /// A saved answer still on its way on its Mac's next day, with Cancel.
+  private func lateLook(_ phase: CardPhase) -> Look? {
+    guard case .sending = phase else { return nil }
+    let action = line.action
+    let mac = Feed(store: store, sync: sync).mac(action.mac)
+    return Look(icon: "cloud", hue: .grey, label: String(localized: "Still on its way: \(chosen(action) ?? action.past)"),
+                sub: String(localized: "iCloud is slow right now · \(mac.name) will get it"), subIcon: "clock", bar: false,
+                act: (String(localized: "Cancel"), {
+                  Task { await actions.cancel(key: action.key, mac: mac, item: action.item) }
+                }))
+  }
+
+  /// The chosen option's own words; nil once its card no longer lists it.
+  private func chosen(_ action: HomeHold) -> String? {
+    switch action.subject {
+    case let .card(card):
+      (card.options + [card.dismiss] + (memory.kept[action.key]?.card.options ?? [])).first { $0.id == action.option }?.label
+    case let .pick(pick):
+      switch action.option {
+      case pick.primary.id: pick.primary.label
+      case "tomorrow": String(localized: "Tomorrow")
+      case "less": String(localized: "Less like this")
+      default: nil
+      }
     }
   }
 
-  /// Waiting on its Mac, amber with Cancel; failed, red with Retry and a ✕; nil while it sends or once taken. Both draw as a card:
-  /// what didn't happen, then why: the Mac's own reason when it refused, or that it never answered.
-  private func waitingLook(phase: CardPhase, mac: MacBadge, thing: (name: String, starts: Bool), subject: HomeSubject, cancel: @escaping () -> Void,
-                           clear: (() -> Void)?, retry: @escaping () -> Void) -> Look?
-  {
+  private func thing(_ action: HomeHold) -> (name: String, starts: Bool) {
+    let chosen = chosen(action)
+    let thing = HomeHold.thing(action.option, label: chosen ?? "")
+    return chosen == nil && !thing.starts ? (String(localized: "Your answer"), false) : thing
+  }
+
+  /// Waiting on its Mac, amber with Cancel; failed, red with Retry and a ✕ when sending it again can work, else with Dismiss; nil
+  /// while it sends or once taken. Both draw as a card: what didn't happen, then why: the Mac's own reason when it refused, that it
+  /// never answered, or that it may have happened.
+  private func waitingLook(_ phase: CardPhase) -> Look? {
+    let action = line.action
+    let mac = Feed(store: store, sync: sync).mac(action.mac)
     switch phase {
     case .queued:
       let asleep = actions.macState(mac) == .asleep
       return Look(icon: asleep ? "moon" : "wifi-off", hue: .amber,
                   label: asleep ? String(localized: "\(mac.name) is asleep. It goes when it wakes.") : String(localized: "\(mac.name) is offline. It goes when it’s back."),
-                  sub: "", act: (String(localized: "Cancel"), cancel), headline: String(localized: "\(thing.name) is waiting"),
-                  subject: subject, mac: mac)
+                  sub: "", act: (String(localized: "Cancel"), {
+                    Task { await actions.cancel(key: action.key, mac: mac, item: action.item) }
+                  }), headline: String(localized: "\(thing(action).name) is waiting"), subject: subject(action.subject), mac: mac)
     case let .failed(_, message):
+      let thing = thing(action)
+      let unconfirmed = actions.unconfirmed(mac: mac, item: action.item)
       let silent = mac.online || mac.lastContact == .distantPast ? String(localized: "\(mac.name) didn’t answer.")
         : String(localized: "\(mac.name) didn’t answer. Last online at \(Feed.clock(mac.lastContact)).")
       let headline = message == nil ? String(localized: "\(thing.name) not sent")
         : thing.starts ? String(localized: "\(thing.name) didn’t start") : String(localized: "\(thing.name) didn’t go through")
-      return Look(icon: "circle-alert", hue: .red, label: message ?? silent, sub: "", act: (String(localized: "Retry"), retry),
-                  headline: headline, subject: subject, mac: mac, clear: clear)
+      let remedy = actions.remedy(phase, key: action.key, mac: mac, item: action.item, place: line.place(memory))
+      let dismiss = { _ = Task { await actions.dismissFailure(key: action.key, mac: mac, item: action.item) } }
+      return Look(icon: "circle-alert", hue: .red, label: unconfirmed?.detail ?? message ?? silent, sub: "",
+                  act: remedy == .dismiss ? (String(localized: "Dismiss"), dismiss) : (String(localized: "Retry"), { actions.retry(action, remedy) }),
+                  headline: unconfirmed?.title ?? headline, subject: subject(action.subject), mac: mac, clear: remedy == .dismiss ? nil : dismiss)
     default:
       return nil
     }

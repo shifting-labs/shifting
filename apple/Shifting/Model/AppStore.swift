@@ -49,11 +49,18 @@ final class AppStore {
 
   /// Answers this phone sent that failed and the user cleared from Home, by request: their cards read as unanswered again.
   private(set) var clearedAnswers: Set<UUID> = []
+  /// The same ones as saved, the last cleared at the end, so the limit drops the ones cleared longest ago.
+  @ObservationIgnored private var clearedInOrder: [UUID] = [] {
+    didSet { clearedAnswers = Set(clearedInOrder) }
+  }
 
+  static let maximumClearedAnswers = 500
+
+  /// Clearing one again makes it the last.
   func clearAnswer(_ id: UUID) {
-    clearedAnswers.insert(id)
+    clearedInOrder = Array((clearedInOrder.filter { $0 != id } + [id]).suffix(Self.maximumClearedAnswers))
     if !isPreview {
-      defaults.set(clearedAnswers.map(\.uuidString), forKey: "clearedAnswers")
+      defaults.set(clearedInOrder.map(\.uuidString), forKey: "clearedAnswers")
     }
   }
 
@@ -123,7 +130,8 @@ final class AppStore {
     recentCache = RecentCardsCache(file: recentFile)
     hiddenRepositories = Set((defaults.stringArray(forKey: "hiddenRepositories") ?? []).prefix(500).filter { $0.utf8.count <= 1024 })
     dismissedResults = Set((defaults.stringArray(forKey: "dismissedResults") ?? []).suffix(500))
-    clearedAnswers = Set((defaults.stringArray(forKey: "clearedAnswers") ?? []).suffix(500).compactMap(UUID.init))
+    clearedInOrder = Array((defaults.stringArray(forKey: "clearedAnswers") ?? []).compactMap(UUID.init).suffix(Self.maximumClearedAnswers))
+    clearedAnswers = Set(clearedInOrder)
     let days = defaults.integer(forKey: "recentDays")
     savedRecentDays = Self.recentDayChoices.contains(days) ? days : 30
     if let data = defaults.data(forKey: "recentVisits") {
@@ -542,9 +550,15 @@ final class AppStore {
     persistRecent()
   }
 
+  /// Tasks deleted on their Macs since this app opened, by their row's id on Home, in lower case.
+  private(set) var deletedTasks: Set<String> = []
+
   func removeDeletedSource(_ source: SourceDeletion) {
     guard !isPreview else { return }
     attention.remove(source: source)
+    let deleted = source.kind == .task ? [source.sourceID] : source.kind == .workspace
+      ? tasks.filter { $0.macID == source.macID && $0.workspaceID == source.sourceID }.map(\.id) : []
+    deletedTasks.formUnion(deleted.map { HomeModel.Row.id(mac: source.macID, taskID: $0).lowercased() })
     switch source.kind {
     case .task:
       tasks.removeAll { $0.macID == source.macID && UUID(uuidString: $0.id) == UUID(uuidString: source.sourceID) }

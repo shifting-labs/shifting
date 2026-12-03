@@ -16,12 +16,13 @@ import SwiftUI
 
 /// The decision card: a kind badge with what it is about and how long it has waited, the subject's title, the verdict, the facts
 /// that could change the answer, two or three options as labels, and Context, the Mac and Dismiss. A tap takes it off the page at
-/// once and the toast follows the answer; it comes back as a row with Cancel while its Mac is away, or with Retry when sending
-/// fails. Home, conversations and the task page all draw these cards with this one view.
+/// once and the toast follows the answer; it comes back as a row with Cancel while its Mac is away, or with Retry or Dismiss when
+/// sending fails. Home, conversations and the task page all draw these cards with this one view.
 struct AssistantCard: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(HomeMemory.self) private var memory
+  @Environment(Talk.self) private var talk
   let item: HomeModel.Card
   var showsMac = false
   let actions: HomeActions
@@ -49,7 +50,7 @@ struct AssistantCard: View {
   var body: some View {
     Group {
       switch item.phase {
-      case .queued, .failed: receipt(item.phase)
+      case .queued, .sending, .failed: receipt(item.phase)
       default:
         VStack(alignment: .leading, spacing: 12) { full }
           .modifier(QueueCardFrame(lit: lit && item.phase == .idle))
@@ -186,9 +187,13 @@ struct AssistantCard: View {
   }
 
   private var ownWordsField: AnyView {
-    AnyView(OwnWordsField(open: $ownWords, text: $ownText, target: "answer:\(item.id)") { text in
+    AnyView(OwnWordsField(open: $ownWords, text: $ownText, target: ownWordsTarget) { text in
       answer("answer", text: text)
     })
+  }
+
+  private var ownWordsTarget: String {
+    "answer:\(item.id)"
   }
 
   private func tap(_ option: HomeOption) {
@@ -208,6 +213,8 @@ struct AssistantCard: View {
 
   /// An option, Dismiss, or the card's own words, with the label the toast shows.
   private func answer(_ id: String, text: String? = nil) {
+    // Words dictated here would still be sent, as a second answer.
+    talk.end(ownWordsTarget)
     contextOpen = false
     let option = card.options.first { $0.id == id } ?? (id == card.dismiss.id ? card.dismiss : nil)
     actions.answer(item, option: id, label: option?.label ?? text ?? id, text: text)
@@ -221,19 +228,40 @@ struct AssistantCard: View {
     let short = "\(card.kind.label) · \(card.subject.ref)"
     let mac = item.mac.name
     return switch phase {
+    case .sending:
+      ReceiptRow(icon: "check", hue: .green, text: String(localized: "Sending: \(option?.label ?? item.answer?.homeText ?? done)"), sub: short,
+                 action: String(localized: "Cancel")) { cancel() }
     case .queued:
       ReceiptRow(icon: actions.macState(item.mac) == .asleep ? "moon" : "wifi-off", hue: .amber,
                  text: actions.macState(item.mac) == .asleep ? String(localized: "\(mac) is asleep — will send when it wakes")
                    : String(localized: "\(mac) is offline — will send when it’s back"),
                  sub: "\(done) · \(short)", action: String(localized: "Cancel")) { cancel() }
     default:
-      ReceiptRow(icon: "circle-alert", hue: .red, text: failedText(phase), sub: "\(done) · \(short)", action: String(localized: "Retry")) {
-        answer(phase.option ?? card.dismiss.id, text: item.answer.flatMap(\.homeText))
+      failed(phase, sub: "\(done) · \(short)")
+    }
+  }
+
+  private func failed(_ phase: CardPhase, sub: String) -> ReceiptRow {
+    let remedy = remedy(phase)
+    return ReceiptRow(icon: "circle-alert", hue: .red, text: failedText(phase), sub: sub, action: remedy == .dismiss ? String(localized: "Dismiss") : String(localized: "Retry")) {
+      switch remedy {
+      case .dismiss: Task { await actions.dismissFailure(key: item.id, mac: item.mac, item: card.id) }
+      case .resend: actions.resend(key: item.id, mac: item.mac, item: card.id, option: phase.option ?? card.dismiss.id)
+      case .retry: answer(phase.option ?? card.dismiss.id, text: item.answer.flatMap(\.homeText))
       }
     }
   }
 
+  private func remedy(_ phase: CardPhase) -> Remedy {
+    let remedy = actions.remedy(phase, key: item.id, mac: item.mac, item: card.id, place: memory.kept[item.id] == nil ? nil : .card)
+    // Sent from here, Post would send every finding, not only the ones chosen on Home.
+    return remedy == .retry && item.answer?.homeFindings.isEmpty == false ? .dismiss : remedy
+  }
+
   private func failedText(_ phase: CardPhase) -> String {
+    if let unconfirmed = actions.unconfirmed(mac: item.mac, item: card.id) {
+      return unconfirmed.title
+    }
     if case let .failed(_, message?) = phase {
       return String(localized: "Not done — \(message)")
     }
@@ -498,18 +526,27 @@ struct OwnWordsField: View {
   @FocusState private var focused: Bool
 
   var body: some View {
-    if talk.target == target {
-      TalkPanel(verb: "Answering", now: "Answer")
-    } else if open {
+    let talking = talk.target == target
+    if open || talking {
       VStack(spacing: 8) {
-        TextField("Your answer", text: $text.sendingOnReturn(submit), prompt: Text("Your answer").foregroundStyle(Slate.mutedForeground), axis: .vertical)
-          .lineLimit(2 ... 5).slateText(.muted).foregroundStyle(Slate.foreground)
-          .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 88, alignment: .topLeading)
-          .overlay { RoundedRectangle(cornerRadius: Slate.controlRadius).strokeBorder(Slate.input, lineWidth: 1) }
-          .focused($focused).submitLabel(.send)
-          .measuredOnce()
+        if talking {
+          TalkPanel(verb: "Answering", now: "Answer")
+        } else {
+          TextField("Your answer", text: $text.sendingOnReturn(submit), prompt: Text("Your answer").foregroundStyle(Slate.mutedForeground), axis: .vertical)
+            .lineLimit(2 ... 5).slateText(.muted).foregroundStyle(Slate.foreground)
+            .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 88, alignment: .topLeading)
+            .overlay { RoundedRectangle(cornerRadius: Slate.controlRadius).strokeBorder(Slate.input, lineWidth: 1) }
+            .focused($focused).submitLabel(.send)
+            .measuredOnce()
+        }
+        // Stays while it talks: without the button nothing sees the finger lift.
         HStack(spacing: 8) {
-          Button("Cancel") { open = false }.buttonStyle(SlateButtonStyle(kind: .outline)).fixedSize()
+          Button("Cancel") {
+            // Its words would still send after the countdown.
+            talk.end(target)
+            open = false
+          }
+          .buttonStyle(SlateButtonStyle(kind: .outline)).fixedSize()
           HoldToTalkButton(target: target) { words in
             text = words
             submit()
@@ -517,13 +554,17 @@ struct OwnWordsField: View {
             text = words
             focused = true
           }
-          Button(action: submit) { DesignIcon("arrow-up", size: 16) }
-            .buttonStyle(SlateButtonStyle(icon: true))
-            .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            .accessibilityLabel("Answer")
+          if !talking {
+            Button(action: submit) { DesignIcon("arrow-up", size: 16) }
+              .buttonStyle(SlateButtonStyle(icon: true))
+              .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+              .accessibilityLabel("Answer")
+          }
         }
       }
       .onOpen { focused = true }
+      // It doesn't go when it moves or draws the panel in place of its text, as during a hold.
+      .onDisappear { talk.end(target, gone: true) }
     } else {
       Button { open = true } label: {
         HStack(spacing: 8) {

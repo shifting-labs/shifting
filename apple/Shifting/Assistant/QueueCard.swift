@@ -26,7 +26,7 @@ struct QueueCard: View {
 
   @Environment(HomeMemory.self) private var memory
   @Environment(\.dynamicTypeSize) private var typeSize
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.accessibilityReduceMotion) private var reducesMotion
   let source: Source
   var fresh = false
   var showsMac = false
@@ -50,6 +50,15 @@ struct QueueCard: View {
   @State private var size = CGSize.zero
   private var width: CGFloat {
     size.width
+  }
+
+  private var reduceMotion: Bool {
+    #if DEBUG
+      // For a UI test, which can't change the simulator's setting.
+      reducesMotion || ProcessInfo.processInfo.arguments.contains("--ui-reduce-motion")
+    #else
+      reducesMotion
+    #endif
   }
 
   init(source: Source, fresh: Bool = false, showsMac: Bool = false, actions: HomeActions, confirming: String? = nil, contextOpen: Bool = false,
@@ -250,7 +259,7 @@ struct QueueCard: View {
     .accessibilityElement(children: .combine)
     .accessibilityActions {
       if let action = swipeAction {
-        Button(action.label) { action.go() }
+        Button(action.label) { _ = action.go(false) }
       }
     }
   }
@@ -304,15 +313,17 @@ struct QueueCard: View {
   }
 
   /// Starts the hold on an option, a button or Dismiss; its words for the folded line come from the option.
-  private func start(_ option: HomeOption, control: String, findings: [String]? = nil, present: String? = nil, past: String? = nil) {
+  @discardableResult private func start(_ option: HomeOption, control: String, findings: [String]? = nil, present: String? = nil, past: String? = nil,
+                                        endsSwipe: Bool = false) -> Bool
+  {
     let look = HomeHold.look(option)
     let subject: HomeHold.Subject = switch source {
     case let .decision(item): .card(item.card)
     case let .pick(item): .pick(item.value)
     }
-    actions.hold(HomeHold(key: key, mac: mac.id, subject: subject, option: option.id, control: control, present: present ?? HomeHold.present(option),
-                          past: past ?? HomeHold.past(option, kind: card?.kind), icon: look.icon, hue: look.hue,
-                          text: option.id == "reply" ? memory.drafts[key] : nil, findings: findings, startedAt: .now))
+    return actions.hold(HomeHold(key: key, mac: mac.id, subject: subject, option: option.id, control: control, present: present ?? HomeHold.present(option),
+                                 past: past ?? HomeHold.past(option, kind: card?.kind), icon: look.icon, hue: look.hue,
+                                 text: option.id == "reply" ? memory.drafts[key] : nil, findings: findings, startedAt: .now), endsSwipe: endsSwipe)
   }
 
   // MARK: Footer
@@ -352,14 +363,15 @@ struct QueueCard: View {
     card.map { !$0.kind.timed } ?? false
   }
 
-  /// What a swipe does: what the ✕ does, or a pick's Tomorrow; never a card's own answer, post, merge or start.
-  private var swipeAction: (label: String, icon: String, go: () -> Void)? {
+  /// What a swipe does: what the ✕ does, or a pick's Tomorrow; never a card's own answer, post, merge or start. `go` takes whether a
+  /// swipe ends with it, as VoiceOver's action doesn't, and returns whether its hold started.
+  private var swipeAction: (label: String, icon: String, go: (Bool) -> Bool)? {
     if pick != nil {
       let tomorrow = HomeOption(id: "tomorrow", label: String(localized: "Tomorrow"), done: String(localized: "Tomorrow"), confirm: nil, opens: false)
-      return (tomorrow.label, "sunrise", { start(tomorrow, control: HomeHold.swipe, present: String(localized: "Setting aside")) })
+      return (tomorrow.label, "sunrise", { start(tomorrow, control: HomeHold.swipe, present: String(localized: "Setting aside"), endsSwipe: $0) })
     }
     guard dismissable, let card else { return nil }
-    return (card.dismiss.label, HomeHold.look(card.dismiss).icon, { start(card.dismiss, control: HomeHold.swipe) })
+    return (card.dismiss.label, HomeHold.look(card.dismiss).icon, { start(card.dismiss, control: HomeHold.swipe, endsSwipe: $0) })
   }
 
   /// Either way, from 6 points in from the card's edge; never while the composer is in a card or while this card's action counts
@@ -404,15 +416,25 @@ struct QueueCard: View {
     }
   }
 
-  /// The card flies out the way it went, or fades with Reduce Motion; then its hold starts and its row takes its place.
-  private func leave(_ go: @escaping () -> Void) {
+  /// The card flies out the way it went, or fades with Reduce Motion; then its hold starts, once, and its row takes its place. If
+  /// nothing started, the card comes back, as no row stands for it.
+  private func leave(_ go: @escaping (Bool) -> Bool) {
+    guard !leaving else { return }
+    let end = {
+      guard !go(true) else { return }
+      past = false
+      withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+        leaving = false
+        drag.x = 0
+      }
+    }
     if reduceMotion {
-      withAnimation(.easeOut(duration: 0.16)) { leaving = true } completion: { go() }
+      withAnimation(.easeOut(duration: 0.16)) { leaving = true } completion: { end() }
     } else {
       withAnimation(.easeIn(duration: 0.22)) {
         leaving = true
         drag.x = (drag.x < 0 ? -1 : 1) * (width + 80)
-      } completion: { go() }
+      } completion: { end() }
     }
   }
 

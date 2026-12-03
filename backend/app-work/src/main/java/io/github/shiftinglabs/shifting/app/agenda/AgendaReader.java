@@ -296,7 +296,8 @@ public class AgendaReader
         List<PullRequest> candidates = read("pull requests", () -> pullRequests.listAttentionCandidates().stream()
                 .filter(pr -> !snoozed.contains("pr:" + pr.id())).collect(toImmutableList()), ImmutableList.of());
         Set<Long> mentioned = read("mentions", () -> pullRequests.findMentioned(candidates), ImmutableSet.of());
-        Map<Long, List<PrCommitLine>> afterReview = read("commits", () -> pullRequests.findCachedCommitsSinceReview(candidates), ImmutableMap.of());
+        // A re-review stays the user's while its newer activity waits for its details.
+        Map<Long, List<PrCommitLine>> afterReview = read("commits", () -> pullRequests.findStoredCommitsSinceReview(candidates), ImmutableMap.of());
         Map<Long, List<String>> failing = read("checks", () -> pullRequests.findCachedFailingChecks(candidates), ImmutableMap.of());
         Map<Long, PrActivitySummary> latest = read("activity", () -> pullRequests.findCachedLatestActivities(candidates), ImmutableMap.of());
         List<PullRequest> involved = candidates.stream()

@@ -87,6 +87,42 @@ struct AppStoreTests {
     let answer = UUID()
     AppStore(defaults: defaults).clearAnswer(answer)
     #expect(AppStore(defaults: defaults).clearedAnswers == [answer])
+    try theClearedAnswersKeptAreTheLastCleared()
+  }
+
+  /// The last 500 cleared are kept over any number of launches, in the same saved form. Clearing one again keeps it longer. A value
+  /// that isn't a list of ids counts as none.
+  private func theClearedAnswersKeptAreTheLastCleared() throws {
+    for count in [499, 500, 501, 564] {
+      let suite = "ShiftingCleared.\(UUID())"
+      let defaults = try #require(UserDefaults(suiteName: suite))
+      defer { defaults.removePersistentDomain(forName: suite) }
+      let answers = (0 ..< count).map { _ in UUID() }
+      let store = AppStore(defaults: defaults)
+      answers.forEach(store.clearAnswer)
+      #expect(store.clearedAnswers == Set(answers.suffix(500)), "\(count)")
+      for _ in 0 ..< 3 {
+        #expect(AppStore(defaults: defaults).clearedAnswers == Set(answers.suffix(500)), "\(count)")
+      }
+      #expect(defaults.stringArray(forKey: "clearedAnswers") == answers.suffix(500).map(\.uuidString))
+      // The one cleared longest ago, cleared again, outlives the next.
+      let (oldest, next) = (answers.suffix(500)[0 + max(0, count - 500)], answers.suffix(500)[1 + max(0, count - 500)])
+      let later = AppStore(defaults: defaults)
+      later.clearAnswer(oldest)
+      later.clearAnswer(oldest)
+      let more = (0 ..< 500 - min(count, 500) + 1).map { _ in UUID() }
+      more.forEach(later.clearAnswer)
+      let kept = AppStore(defaults: defaults).clearedAnswers
+      #expect(kept.contains(oldest) && !kept.contains(next) && kept.isSuperset(of: more) && kept.count == 500, "\(count)")
+    }
+    let suite = "ShiftingCleared.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let saved = UUID()
+    for (value, loaded) in [("not a list", []), (42, []), (["not an id", saved.uuidString], [saved])] as [(Any, Set<UUID>)] {
+      defaults.set(value, forKey: "clearedAnswers")
+      #expect(AppStore(defaults: defaults).clearedAnswers == loaded)
+    }
   }
 
   @Test func quietMacShowsItsPresenceAndRunningTasksCountFromNow() throws {

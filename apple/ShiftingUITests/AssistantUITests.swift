@@ -73,6 +73,126 @@ final class AssistantUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Hold to talk"].waitForExistence(timeout: 3))
   }
 
+  /// With a stand-in for the microphone, holding the message talks. Letting go before the microphone is on says to hold, a
+  /// failure under the finger leaves nothing for lifting it to tap, and a tap still types.
+  @MainActor
+  func testHoldingTheMessageTalksAndNeverTaps() {
+    for voice in ["ready", "slow", "fails"] {
+      // Review before sending, so the words wait however busy the machine is.
+      let app = launch(["--ui-sample", "--ui-voice", voice, "-talkDelay", "<integer>0</integer>"])
+      let field = homeField(app)
+      XCTAssertTrue(field.waitForExistence(timeout: 10))
+      field.press(forDuration: 1.5)
+      switch voice {
+      case "ready":
+        XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10))
+        app.buttons["Don’t send"].tap()
+      case "slow":
+        XCTAssertTrue(app.staticTexts["Hold to talk"].waitForExistence(timeout: 3))
+      default:
+        break
+      }
+      XCTAssertTrue(field.waitForExistence(timeout: 5), voice)
+      let typing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+      typing.isInverted = true
+      wait(for: [typing], timeout: 1)
+      field.tap()
+      wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)], timeout: 5)
+      app.terminate()
+    }
+  }
+
+  /// Answering a question in your own words by voice: letting go ends the recording, though the keyboard closes and moves the
+  /// button from under a finger that itself moves a little. Cancel takes back the words waiting to send.
+  @MainActor
+  func testAnsweringInYourOwnWordsByVoice() {
+    continueAfterFailure = false
+    let app = launch(["--ui-sample", "--ui-task", "waitQuestion", "--ui-voice", "ready", "-talkDelay", "<integer>0</integer>"])
+    let context = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch
+    XCTAssertTrue(context.waitForExistence(timeout: 10))
+    context.tapWhenStill()
+    let open = app.buttons["Answer in your own words"].firstMatch
+    open.tapWhenStill()
+    let talk = app.buttons["holdToTalk"].firstMatch
+    XCTAssertTrue(talk.waitForExistence(timeout: 5))
+    let finger = talk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
+    let words = app.staticTexts["What needs me"]
+    XCTAssertTrue(words.waitForExistence(timeout: 10))
+    XCTAssertTrue(talk.exists)
+    app.buttons["Cancel"].firstMatch.tap()
+    XCTAssertTrue(open.waitForExistence(timeout: 5))
+    XCTAssertFalse(words.exists)
+  }
+
+  /// Words dictated in your own words never follow an option as a second answer, with the Mac online or asleep, and don't send once
+  /// Context has closed over them and their Cancel.
+  @MainActor
+  func testDictatedWordsNeverFollowAnotherAnswer() {
+    continueAfterFailure = false
+    for (state, option) in [("online", true), ("asleep", true), ("asleep", false)] {
+      let name = "\(state) \(option ? "option" : "context")"
+      // Long enough to choose first on a busy machine.
+      let app = launch(["--ui-sample", "--ui-task", "waitQuestion", "--ui-link", state, "--ui-voice", "ready", "-talkDelay", "<integer>12</integer>"])
+      let context = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch
+      XCTAssertTrue(context.waitForExistence(timeout: 10), name)
+      context.tapWhenStill()
+      app.buttons["Answer in your own words"].firstMatch.tapWhenStill()
+      let talk = app.buttons["holdToTalk"].firstMatch
+      XCTAssertTrue(talk.waitForExistence(timeout: 5), name)
+      talk.press(forDuration: 1.2)
+      XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10), name)
+      let answered = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", option && state == "asleep" ? "Answered: cap at 16" : "Cap at 16"))
+        .firstMatch
+      if option {
+        app.buttons["Cap at 16"].firstMatch.tapWhenStill()
+      } else {
+        context.tapWhenStill()
+        XCTAssertTrue(app.staticTexts["Recording discarded"].waitForExistence(timeout: 3), name)
+      }
+      XCTAssertTrue(answered.waitForExistence(timeout: 5), name)
+      // Past the end of the countdown.
+      let sent = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "What needs me")).firstMatch
+      XCTAssertFalse(sent.waitForExistence(timeout: 14), name)
+      XCTAssertTrue(answered.exists, name)
+      app.terminate()
+    }
+  }
+
+  /// Cancel in Guide and in Continue takes back the words waiting to send to a task, so none are there when it opens again.
+  @MainActor
+  func testCancelTakesBackWordsForATask() {
+    continueAfterFailure = false
+    for (screen, chat, label) in [("chat", nil, "Guide"), ("drawer", "Flaky date picker, Travel Mac", "Continue this work")] as [(String, String?, String)] {
+      let app = launch(["--ui-sample", "--ui-screen", screen, "--ui-voice", "ready", "-talkDelay", "<integer>0</integer>"])
+      if let chat {
+        app.buttons[chat].firstMatch.tapWhenStill()
+      }
+      let open = app.buttons[label].firstMatch
+      XCTAssertTrue(open.waitForExistence(timeout: 10), label)
+      open.tapWhenStill()
+      let talk = app.buttons["holdToTalk"].firstMatch
+      XCTAssertTrue(talk.waitForExistence(timeout: 5), label)
+      // Under the chat's message, which XCTest calls hittable, a hold talks into the message instead.
+      let message = homeField(app)
+      let page = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+      for _ in 0 ..< 4 where talk.frame.maxY > message.frame.minY - 16 {
+        page.press(forDuration: 0.05, thenDragTo: page.withOffset(CGVector(dx: 0, dy: -100)), withVelocity: .slow, thenHoldForDuration: 0.3)
+      }
+      XCTAssertLessThan(talk.frame.maxY, message.frame.minY, label)
+      let finger = talk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
+      let words = app.staticTexts["What needs me"]
+      XCTAssertTrue(words.waitForExistence(timeout: 10), label)
+      XCTAssertTrue(message.exists, "\(label): the chat's message isn't the one talking")
+      app.buttons["Cancel"].firstMatch.tap()
+      open.tapWhenStill()
+      XCTAssertTrue(talk.waitForExistence(timeout: 5), label)
+      XCTAssertFalse(words.exists, label)
+      app.terminate()
+    }
+  }
+
   /// "+" opens the shortcuts; /contribute fills the composer and lists the Mac's repositories, a pick puts in its tag, and the
   /// send button appears beside the text, for a keyboard without a send key.
   @MainActor

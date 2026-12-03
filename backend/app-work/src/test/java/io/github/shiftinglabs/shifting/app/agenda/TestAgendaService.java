@@ -517,6 +517,89 @@ class TestAgendaService
     }
 
     @Test
+    void aPickIsAlreadySetAsideOnlyByThatVeryMark()
+    {
+        agenda.today(Optional.empty());
+        // Open in the list or the queue, or never there.
+        assertSetAside("pr:owner/repo#103", Optional.empty());
+        assertSetAside("pr:owner/repo#34", Optional.empty());
+        assertSetAside("pr:owner/repo#999", Optional.empty());
+
+        agenda.mark("pr:owner/repo#103", Optional.of(AgendaDay.Mark.TOMORROW));
+        agenda.mark("pr:owner/repo#101", Optional.of(AgendaDay.Mark.LESS));
+        agenda.mark("pr:owner/repo#34", Optional.of(AgendaDay.Mark.TOMORROW));
+        agenda.mark("pr:owner/gateway#612", Optional.of(AgendaDay.Mark.LESS));
+        AgendaDay day = store.find(LocalDate.ofInstant(MORNING, ZONE)).orElseThrow();
+        Optional<String> learned = settings.get("picks.settings");
+        assertSetAside("pr:owner/repo#103", Optional.of(AgendaDay.Mark.TOMORROW));
+        assertSetAside("pr:owner/repo#101", Optional.of(AgendaDay.Mark.LESS));
+        assertSetAside("pr:owner/repo#34", Optional.of(AgendaDay.Mark.TOMORROW));
+        assertSetAside("pr:owner/gateway#612", Optional.of(AgendaDay.Mark.LESS));
+        // Asking changes nothing and learns nothing.
+        assertThat(store.find(day.day())).contains(day);
+        assertThat(settings.get("picks.settings")).isEqualTo(learned);
+
+        agenda.mark("pr:owner/repo#103", Optional.of(AgendaDay.Mark.DONE));
+        assertSetAside("pr:owner/repo#103", Optional.empty());
+        // Held for something other than tomorrow.
+        agenda.hold("pr:owner/repo#34", "push", Optional.empty(), Optional.empty());
+        assertSetAside("pr:owner/repo#34", Optional.empty());
+        agenda.hold("pr:owner/repo#34", "time", Optional.of(MORNING.plusSeconds(3600)), Optional.empty());
+        assertSetAside("pr:owner/repo#34", Optional.empty());
+    }
+
+    @Test
+    void aPickThatNeedsTheUserAgainIsFinishedOrFromAnotherDayIsNotSetAside()
+    {
+        agenda.today(Optional.empty());
+        agenda.mark("pr:owner/repo#103", Optional.of(AgendaDay.Mark.TOMORROW));
+        agenda.mark("pr:owner/repo#101", Optional.of(AgendaDay.Mark.LESS));
+        agenda.mark("pr:owner/repo#34", Optional.of(AgendaDay.Mark.TOMORROW));
+
+        // sam asks for the review of a pick kept for tomorrow: it waits in the queue, for a reason the mark knew nothing about.
+        AgendaSnapshot before = snapshot();
+        Map<String, RefInfo> refs = new HashMap<>(before.refs());
+        refs.put("pr:owner/repo#103", new RefInfo(Optional.of(MORNING), Optional.of("ws1"), AgendaTarget.pull(103, "owner/repo", 103, Optional.of("ws1"))));
+        Ask asked = new Ask("pr:owner/repo#103", "review_requested", "Bound the catalog cache by bytes", Optional.of("sam"), false, Optional.of(MORNING), Optional.of(60),
+                Optional.empty(), Optional.empty(), Optional.empty());
+        when(reader.waiting()).thenReturn(new AgendaReader.Waiting(ImmutableList.<Ask>builder().addAll(before.asks()).add(asked).build(), before.mine(), refs, pulls));
+        assertSetAside("pr:owner/repo#103", Optional.empty());
+
+        // Merged, one while marked and one while held: they are finished, not kept for tomorrow.
+        assertSetAside("pr:owner/repo#101", Optional.of(AgendaDay.Mark.LESS));
+        assertSetAside("pr:owner/repo#34", Optional.of(AgendaDay.Mark.TOMORROW));
+        merged(101);
+        merged(34);
+        assertSetAside("pr:owner/repo#101", Optional.empty());
+        assertSetAside("pr:owner/repo#34", Optional.empty());
+
+        // The next day makes a new list, where yesterday's marks and holds have ended.
+        when(cachedPulls.findById(anyLong())).thenReturn(Optional.empty());
+        now.set(LocalDate.ofInstant(MORNING, ZONE).plusDays(1).atTime(9, 0).atZone(ZONE).toInstant());
+        assertSetAside("pr:owner/repo#101", Optional.empty());
+        agenda.today(Optional.empty());
+        assertSetAside("pr:owner/repo#101", Optional.empty());
+        assertSetAside("pr:owner/repo#34", Optional.empty());
+    }
+
+    /** The only mark, if any, that counts as already there. */
+    private void assertSetAside(String ref, Optional<AgendaDay.Mark> mark)
+    {
+        for (AgendaDay.Mark each : AgendaDay.Mark.values()) {
+            assertThat(agenda.setAside(ref, each)).as("%s %s", ref, each).isEqualTo(mark.equals(Optional.of(each)));
+        }
+    }
+
+    private void merged(long number)
+    {
+        when(cachedPulls.findIdByRepoAndNumber("owner/repo", (int) number)).thenReturn(Optional.of(number));
+        when(cachedPulls.findById(number)).thenReturn(Optional.of(new PullRequest(number, "owner/repo", (int) number, "Merged", "riley",
+                "https://github.com/owner/repo/pull/" + number, MORNING, MORNING, PullRequest.Origin.OTHER, ImmutableList.of(), ImmutableMap.of(), false, null, null, null,
+                ImmutableList.of(), PullRequestDetail.CiStatus.PASSING, 150, 50, 2, "merged", null, MORNING.plusSeconds(60), true, "clean", MORNING, "evict", null, MORNING,
+                null, null)));
+    }
+
+    @Test
     void aWorkspaceHomeSeesOnlyItsOwnPicks()
     {
         assertThat(agenda.today(Optional.of("ws1")).items()).extracting(AgendaView.Item::ref).containsExactly("pr:owner/repo#101", "pr:owner/repo#103");

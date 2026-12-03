@@ -160,6 +160,8 @@ struct AgentSheet: View {
           .disabled(!mac.online).opacity(mac.online ? 1 : 0.4)
           .modifier(ReadPolling(addresses: store.isPreview ? [] : task.workspaceID.map { [ReadAddress(macID: task.macID, query: .task(workspaceID: $0, taskID: task.id))] } ?? [],
                                 interval: .seconds(task.status == .running || task.status == .needsInput ? 20 : 60)))
+          // Each task's own field: a hold in one must not go on in the other's.
+          .id(task.scopedID)
       } else {
         Spacer()
       }

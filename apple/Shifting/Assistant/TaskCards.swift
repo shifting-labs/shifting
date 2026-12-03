@@ -98,6 +98,11 @@ extension OutboxEntry.State {
     self == .rejected || self == .expiredUnsent
   }
 
+  /// Its Mac hasn't answered, and could still take it.
+  var canArrive: Bool {
+    [.localUnsent, .deliveryUnconfirmed, .cloudSubmitted].contains(self)
+  }
+
   /// Why a request failed. One that may have run never says "Not sent".
   func failure(reason: String?, mac: MacBadge) -> String {
     switch self {
@@ -480,9 +485,9 @@ struct InlineField: View {
       }
       HStack(spacing: 8) {
         if slate {
-          Button("Cancel", action: close).buttonStyle(SlateButtonStyle(kind: .ghost))
+          Button("Cancel", action: cancel).buttonStyle(SlateButtonStyle(kind: .ghost))
         } else {
-          Button("Cancel", action: close).buttonStyle(SHButtonStyle(kind: .outline, height: 40, fill: false))
+          Button("Cancel", action: cancel).buttonStyle(SHButtonStyle(kind: .outline, height: 40, fill: false))
         }
         HoldToTalkButton(target: task.scopedID) { value in
           text = value
@@ -544,5 +549,13 @@ struct InlineField: View {
         text = value
       }
     }
+  }
+
+  private func cancel() {
+    // Its words would still send after the countdown.
+    if talk.target == task.scopedID {
+      talk.end()
+    }
+    close()
   }
 }

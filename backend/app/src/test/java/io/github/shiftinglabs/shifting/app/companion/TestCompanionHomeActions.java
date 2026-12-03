@@ -46,10 +46,12 @@ import io.github.shiftinglabs.shifting.app.assistant.AssistantFindings;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantService;
 import io.github.shiftinglabs.shifting.app.companion.CompanionCommandExecutor.Outcome;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Act;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Card;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Decide;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Fix;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.GotIt;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Hide;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Home;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Mark;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Option;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Pull;
@@ -99,6 +101,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -216,6 +219,80 @@ class TestCompanionHomeActions
         run(pick, "dismiss", Optional.empty());
         verify(agenda).gotIt("issue:owner/repo#61");
         assertThatThrownBy(() -> run(pick, "tomorrow", Optional.empty())).hasMessage("This card has changed");
+    }
+
+    @Test
+    void aPickAlreadySetAsideByTheSameOptionIsDoneWithoutDoingItAgain()
+    {
+        String pick = "pick:pr:owner/repo#41";
+        quietHome();
+        when(home.logged(pick)).thenReturn(Optional.empty());
+        when(home.offered(pick)).thenReturn(Optional.empty());
+
+        when(agenda.setAside("pr:owner/repo#41", AgendaDay.Mark.TOMORROW)).thenReturn(true);
+        assertThat(run(pick, "tomorrow", Optional.empty())).isEqualTo(new Outcome("Tomorrow", new CompanionRequest.Result("homeAction", pick, Optional.empty()), false));
+        assertThat(authorized).hasValue(1);
+        // The opposite mark never counts, nor does any other step, nor words.
+        for (String option : ImmutableList.of("less", "review", "start", "rerun")) {
+            assertThatThrownBy(() -> run(pick, option, Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                    .hasMessage("That pick is no longer on today's list");
+        }
+        assertThatThrownBy(() -> run(pick, "tomorrow", Optional.of("words"))).hasMessage("That pick is no longer on today's list");
+
+        when(agenda.setAside("pr:owner/repo#41", AgendaDay.Mark.TOMORROW)).thenReturn(false);
+        when(agenda.setAside("pr:owner/repo#41", AgendaDay.Mark.LESS)).thenReturn(true);
+        assertThat(run(pick, "less", Optional.empty()).message()).isEqualTo("Fewer picks like this");
+        assertThatThrownBy(() -> run(pick, "tomorrow", Optional.empty())).hasMessage("That pick is no longer on today's list");
+        assertThat(authorized).hasValue(2);
+        verify(agenda, never()).mark(any(), any());
+        verify(agenda, never()).hold(any(), any(), any(), any());
+        verifyNoInteractions(log);
+    }
+
+    @Test
+    void aLostPairingRefusesEvenAPickAlreadySetAside()
+    {
+        String pick = "pick:pr:owner/repo#41";
+        quietHome();
+        when(home.offered(pick)).thenReturn(Optional.empty());
+        when(agenda.setAside("pr:owner/repo#41", AgendaDay.Mark.TOMORROW)).thenReturn(true);
+        Runnable unpaired = () -> {
+            throw new CompanionCommandExecutor.Refused("This phone is no longer paired");
+        };
+        assertThatThrownBy(() -> actions.run(new HomeAction(pick, "tomorrow", Optional.empty(), ImmutableList.of()), "companion:key", unpaired, words))
+                .isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage("This phone is no longer paired");
+        verifyNoInteractions(log);
+    }
+
+    @Test
+    void aPickThatBecameACardIsNeverSetAside()
+    {
+        // The user's own pull request, kept for tomorrow and behind its base since, asks for them in Decide.
+        String pick = "pick:pr:owner/repo#41";
+        when(home.offered(pick)).thenReturn(Optional.empty());
+        when(agenda.setAside("pr:owner/repo#41", AgendaDay.Mark.TOMORROW)).thenReturn(true);
+        Card outdated = mock(Card.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(outdated.id()).thenReturn("needs:Owner/Repo#41");
+        Home busy = mock(Home.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(busy.cards()).thenReturn(ImmutableList.of(outdated));
+        when(home.home()).thenReturn(busy);
+        assertThatThrownBy(() -> run(pick, "tomorrow", Optional.empty())).hasMessage("That pick is no longer on today's list");
+
+        // An ask's card has the pick's id but its own options, which are all it offers.
+        offers(pick, option("reply", new Pull("comment", "workspace", "owner/repo", 41, Optional.of("Yes, cap them at three."))));
+        assertThatThrownBy(() -> run(pick, "tomorrow", Optional.empty())).hasMessage("This card has changed");
+        when(home.offered(pick)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> run(pick, "reply", Optional.of("Yes, cap them at three."))).hasMessage("This card has changed");
+        assertThat(authorized).hasValue(0);
+        verify(agenda, never()).mark(any(), any());
+        verifyNoInteractions(log);
+    }
+
+    private void quietHome()
+    {
+        Home quiet = mock(Home.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(quiet.cards()).thenReturn(ImmutableList.of());
+        when(home.home()).thenReturn(quiet);
     }
 
     @Test
@@ -377,8 +454,39 @@ class TestCompanionHomeActions
         when(turns.get(TurnId.valueOf(TURN))).thenReturn(turn);
         assertThatThrownBy(() -> run("notice:stuck:1", "stop", Optional.empty())).hasMessage("That turn is no longer running");
         when(turn.state()).thenReturn(TurnState.RUNNING);
+        when(turns.cancelActive(TurnId.valueOf(TURN))).thenReturn(Optional.of(turn));
         run("notice:stuck:1", "stop", Optional.empty());
-        verify(turns).cancel(TurnId.valueOf(TURN));
+        verify(turns).cancelActive(TurnId.valueOf(TURN));
+        verify(turns, never()).cancel(any());
+    }
+
+    @Test
+    void aStuckTurnThatEndsBeforeTheStopIsRefusedAndNeverGoesOn()
+    {
+        offers("notice:stuck:1", option("stop", new StopTurn(TASK, TURN)), option("restart", new Restart(TASK, TURN, "Continue where you left off.")));
+        when(home.logged("notice:stuck:1")).thenReturn(Optional.of(new CompanionHomeReader.Logged("No output for 22 min", "owner/repo#41", ImmutableList.of("Restart", "Stop"))));
+        when(tasks.find(TaskId.valueOf(TASK))).thenReturn(Optional.of(created(TaskId.valueOf(TASK), Optional.of("workspace"), true, "Task", AgentLaneId.CODEX_CLI,
+                RepositoryIdentity.valueOf("owner/repo"), Path.of("/tmp/task-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW)));
+        for (String option : ImmutableList.of("stop", "restart")) {
+            AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+            when(turn.taskId()).thenReturn(TaskId.valueOf(TASK));
+            when(turn.id()).thenReturn(TurnId.valueOf(TURN));
+            when(turn.state()).thenReturn(TurnState.RUNNING);
+            when(turns.get(TurnId.valueOf(TURN))).thenReturn(turn);
+            when(turns.cancelActive(TurnId.valueOf(TURN))).thenReturn(Optional.empty());
+            // It runs as the tap is checked, and has ended by the time it is stopped.
+            Runnable ends = () -> {
+                authorized.incrementAndGet();
+                when(turn.state()).thenReturn(TurnState.COMPLETED);
+            };
+            assertThatThrownBy(() -> actions.run(new HomeAction("notice:stuck:1", option, Optional.empty(), ImmutableList.of()), "companion:key", ends, words))
+                    .isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage("That turn is no longer running");
+        }
+        assertThat(authorized).hasValue(2);
+        // Cancelling an ended turn would stop the turns that follow it, and a restart's words would start one more.
+        verify(turns, after(1500).never()).start(any());
+        verify(turns, never()).cancel(any());
+        verifyNoInteractions(log);
     }
 
     @Test
@@ -395,8 +503,10 @@ class TestCompanionHomeActions
         String words = "Continue where you left off; the last step had no output for 22 min.";
         offers("notice:stuck:1", option("restart", new Restart(TASK, TURN, words)));
 
+        when(turns.cancelActive(TurnId.valueOf(TURN))).thenReturn(Optional.of(turn));
         assertThat(run("notice:stuck:1", "restart", Optional.empty()).message()).isEqualTo("Done restart");
-        verify(turns).cancel(TurnId.valueOf(TURN));
+        verify(turns).cancelActive(TurnId.valueOf(TURN));
+        verify(turns, never()).cancel(any());
         ArgumentCaptor<StartAgentTurnCommand> follow = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
         verify(turns, timeout(5000)).start(follow.capture());
         assertThat(follow.getValue().message()).isEqualTo(words);
