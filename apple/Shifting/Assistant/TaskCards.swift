@@ -382,21 +382,27 @@ struct InlineField: View {
   @Environment(Overlays.self) private var overlays
   @Environment(Talk.self) private var talk
   @Environment(Shell.self) private var shell
+  @Environment(\.scenePhase) private var scenePhase
   let kind: Kind
   let task: TaskSummary
   let detail: ReadTaskDetail?
   let close: () -> Void
+  /// This field's own, as a chat can show a task twice.
+  @State var target = UUID().uuidString
   @State private var text = ""
+  /// How many of its messages are on their way.
+  @State private var sending = 0
   @FocusState private var focused: Bool
 
   var body: some View {
+    let talking = talk.target == target
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 6) {
         DesignIcon(kind == .guide ? "navigation" : "corner-down-right", size: 14)
         Text(kind == .guide ? "Guide" : "Continue")
       }
       .shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.brandText)
-      if talk.target == task.scopedID {
+      if talking {
         TalkPanel(verb: "Sending", now: "Send")
       } else {
         // The Assistant's next steps for this task, the recommended one first in the deeper brand color; a tap sends that text
@@ -417,20 +423,20 @@ struct InlineField: View {
       HStack(spacing: 8) {
         Button("Cancel") {
           // Its words would still send after the countdown.
-          if talk.target == task.scopedID {
-            talk.end()
-          }
+          talk.end(target)
           close()
         }
         .buttonStyle(SHButtonStyle(kind: .outline, height: 40, fill: false))
-        HoldToTalkButton(target: task.scopedID) { value in
+        HoldToTalkButton(target: target) { value in
           text = value
           send()
         } edit: { value in
           text = value
           focused = true
         }
-        SendButton(text: text) { send() }
+        if !talking {
+          SendButton(text: text) { send() }
+        }
       }
     }
     .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 8))
@@ -442,8 +448,17 @@ struct InlineField: View {
     .onChange(of: focused) { _, now in
       if now {
         shell.editingField = fieldID
-      } else if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, talk.target != task.scopedID {
+      } else if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, talk.target != target {
         close()
+      }
+    }
+    // However it goes, nothing is left to show or stop its words. It doesn't go when it moves or draws the panel, as during a hold.
+    .onDisappear { talk.end(target, gone: true) }
+    .onChange(of: fieldID) { talk.end(target, gone: true) }
+    .onChange(of: scenePhase) { _, phase in
+      // Its countdown would go on, and send, as the app opens again.
+      if phase == .background {
+        talk.end(target, gone: true)
       }
     }
   }
@@ -456,18 +471,24 @@ struct InlineField: View {
     kind == .continue ? detail?.latestResult?.suggestions ?? [] : []
   }
 
-  /// Sends the field's text, or a tapped suggestion the same way.
+  /// Sends the field's text, or a tapped suggestion the same way, which goes once until that send is over. While the field
+  /// talks, only its words can go: the panel sends them, once their talk is over.
   private func send(_ chosen: String? = nil) {
     let value = (chosen ?? text).trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !value.isEmpty else { return }
+    guard !value.isEmpty, talk.target != target, chosen == nil || sending == 0 else { return }
     guard let operation = Self.operation(kind, task: task, text: value, store: store, sync: sync) else {
       overlays.show(toast: String(localized: "Refresh the task, then try again"))
       return
     }
     // Taken out as sent, so it can't go twice; back if sending fails.
     text = ""
+    sending += 1
     Task {
-      if await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: task.macID) {
+      let sent = await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: task.macID)
+      sending -= 1
+      // Words said meanwhile would go by themselves: after the field closed, or over the ones that come back.
+      talk.end(target, gone: true)
+      if sent {
         close()
       } else if text.isEmpty {
         text = value

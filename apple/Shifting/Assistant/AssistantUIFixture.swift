@@ -19,7 +19,18 @@
   /// Exercises connected decoding and views with signed in-memory records; no real cloud or execution is reachable.
   @MainActor
   final class AssistantUIFixture {
-    enum Scenario: String, Sendable { case loaded, dense, empty, loading, failure, stale, offline, reply }
+    enum Scenario: String, Sendable {
+      case loaded, dense, empty, loading, failure, stale, offline, reply
+      /// Its conversation has the card of a running task, with Guide, or of a finished one, with Continue, which send as on a real
+      /// phone. `--assistant-ui-sends slow` makes each take 10 seconds, and `fails` makes it fail then.
+      case guide, `continue`
+
+      var hasTask: Bool {
+        self == .guide || self == .continue
+      }
+    }
+
+    nonisolated static let taskID = "10000000-0000-4000-8000-000000000002"
     let store: AppStore
     let sync: CompanionSyncService
     let isDark = ProcessInfo.processInfo.arguments.contains("--assistant-ui-dark")
@@ -44,6 +55,13 @@
 
     private init(scenario: Scenario) throws {
       self.scenario = scenario
+      if scenario.hasTask {
+        // Nothing reaches a network: no pictures from a server, and no look for Macs, even if this simulator agreed to that before.
+        URLProtocol.registerClass(NoNetwork.self)
+        var arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        arguments[CompanionLink.askedKey] = false
+        UserDefaults.standard.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+      }
       let mac = DeviceIdentity()
       let phone = DeviceIdentity()
       self.phone = phone
@@ -62,10 +80,10 @@
         let paired: [PairedMac]
       }
       try defaults.set(JSONEncoder().encode(Pairings(scope: scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
-      let cloud = try AssistantFixtureCloud(mac: mac, grant: grant, scenario: scenario)
+      let cloud = try AssistantFixtureCloud(mac: mac, grant: grant, scenario: scenario, sends: HomeFixture.argument("--assistant-ui-sends"))
       self.cloud = cloud
       store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
-      let outboxFile = scenario == .reply ? FileManager.default.temporaryDirectory.appending(path: "ShiftingAssistantReplyFixture.json") : nil
+      let outboxFile = scenario == .reply || scenario.hasTask ? FileManager.default.temporaryDirectory.appending(path: "ShiftingAssistantReplyFixture.json") : nil
       if let outboxFile, FileManager.default.fileExists(atPath: outboxFile.path) {
         try FileManager.default.removeItem(at: outboxFile)
       }
@@ -95,10 +113,35 @@
         }
         await sync.reads.load(.assistantHome, grant: grant, phone: phone, via: cloud, now: .now.addingTimeInterval(21))
       }
+      // Guide and Continue send on a read from the last minute, which a chat doesn't ask for, so it's kept that new.
+      let task = ReadQuery.task(workspaceID: "fixture-workspace", taskID: Self.taskID)
+      while scenario.hasTask, !Task.isCancelled {
+        await sync.reads.load(task, grant: grant, phone: phone, via: cloud, forceRefresh: true)
+        try? await Task.sleep(for: sync.reads.state(task, macID: grant.macID).data == nil ? .milliseconds(200) : .seconds(10))
+      }
     }
   }
 
+  /// Refuses everything the shared session is asked for.
+  private final class NoNetwork: URLProtocol {
+    override static func canInit(with _: URLRequest) -> Bool {
+      true
+    }
+
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
+      request
+    }
+
+    override func startLoading() {
+      client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+    }
+
+    override func stopLoading() {}
+  }
+
   struct AssistantUIFixtureBadge: View {
+    @Environment(CompanionSyncService.self) private var sync
+
     var body: some View {
       Text("Assistant UI fixture · No remote execution")
         .font(.caption)
@@ -107,6 +150,17 @@
         .padding(8)
         .background(.yellow.opacity(0.18))
         .accessibilityIdentifier("assistantUIFixture")
+        .accessibilityValue(sent)
+    }
+
+    /// The words of each request saved to send, the oldest first.
+    private var sent: String {
+      sync.outbox.visibleEntries.reversed().compactMap { entry in
+        switch entry.request.operation {
+        case let .steer(_, text), let .continueTask(_, _, _, text), let .assistantMessage(_, text, _): text
+        default: nil
+        }
+      }.joined(separator: " | ")
     }
   }
 
@@ -114,20 +168,33 @@
     private let mac: DeviceIdentity
     private let grant: PairingGrant
     private let scenario: AssistantUIFixture.Scenario
+    private let sends: String?
+    /// Its task's read was asked for, so what comes after is a send's or a refresh's.
+    private var taskRead = false
     private var documents: [String: CloudDocument]
     private var todayFails = false
     private var offline = false
     private var repliedConversations: Set<String> = []
     private var replyReads = 0
 
-    init(mac: DeviceIdentity, grant: PairingGrant, scenario: AssistantUIFixture.Scenario) throws {
+    init(mac: DeviceIdentity, grant: PairingGrant, scenario: AssistantUIFixture.Scenario, sends: String?) throws {
       self.mac = mac
       self.grant = grant
       self.scenario = scenario
+      self.sends = sends
       let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+      let id = AssistantUIFixture.taskID
+      let tasks = try !scenario.hasTask ? [] : [
+        SnapshotProjection.Task(id: id, workspaceID: "fixture-workspace", title: "Improve repository cache", repository: "sample/app", kind: .task, targetID: id,
+                                status: scenario == .guide ? .running : .completed, startedAt: now - 60000, agent: "Codex"),
+      ]
+      let results = try scenario != .continue ? [] : [
+        SnapshotProjection.Attention(id: id, kind: .result, workspaceID: "fixture-workspace", taskID: id, title: "Improve repository cache", occurredAt: now - 30000,
+                                     revision: now - 30000, status: .available, expiresAt: now + 3_600_000),
+      ]
       let snapshot = try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac.id, accountScope: grant.accountScope, macName: grant.macName,
                                      publishedAt: now, expiresAt: now + 86_400_000,
-                                     snapshot: SnapshotProjection(tasks: [], truncated: false))
+                                     snapshot: SnapshotProjection(tasks: tasks, truncated: false, attention: results))
       let grantDocument = try CloudDocument(key: CloudDocument.key(.pairingGrant, id: grant.grantID), kind: .pairingGrant, macID: mac.id,
                                             expiresAt: Date(milliseconds: grant.expiresAt),
                                             payload: mac.sign(payload: grant.encoded(), purpose: .pairingGrant).encoded())
@@ -168,9 +235,29 @@
 
     func cleanExpiredDocuments(accountScope _: String) {}
 
-    func document(for key: String, accountScope _: String) throws -> CloudDocument? {
+    /// A refresh reads its Mac's documents together, and a send reads the checkpoint alone, so `fails` fails only a send.
+    func documents(for keys: [String], accountScope: String) async throws -> [String: CloudDocument] {
+      var found: [String: CloudDocument] = [:]
+      for key in keys {
+        if sends == "fails", !offline {
+          found[key] = documents[key]
+        } else {
+          found[key] = try await document(for: key, accountScope: accountScope)
+        }
+      }
+      return found
+    }
+
+    func document(for key: String, accountScope _: String) async throws -> CloudDocument? {
       if offline {
         throw CloudKitConnectionError.connectionFailed
+      }
+      // A send checks this before its request is saved.
+      if taskRead, sends != nil, key == CloudDocument.key(.sourceCheckpoint, id: mac.id) {
+        try await Task.sleep(for: .seconds(10))
+        if sends == "fails" {
+          throw CloudKitConnectionError.connectionFailed
+        }
       }
       return documents[key]
     }
@@ -192,6 +279,10 @@
         guard case let .assistantMessage(id, text, _) = request.operation, text == "Fixture reply check." else { throw PairingError.invalidData }
         // Java stores UUIDs in this form, independently of the spelling the phone sent.
         repliedConversations.insert(id.lowercased())
+        return
+      }
+      if scenario.hasTask, document.kind == .remoteRequest {
+        _ = try SignedPayload.decode(document.payload).verifiedRequest(grant: grant, accountScope: grant.accountScope, destinationMacID: mac.id, now: .now)
         return
       }
       guard document.kind == .readInterest else { throw PairingError.invalidData }
@@ -222,7 +313,7 @@
       func envelope(_ values: [String: Any]) -> [String: Any] {
         base.merging(values) { _, value in value }
       }
-      let taskID = "10000000-0000-4000-8000-000000000002"
+      let taskID = AssistantUIFixture.taskID
       let workItemID = "10000000-0000-4000-8000-000000000003"
       func reference(_ kind: String, title: String) -> [String: Any] {
         var value: [String: Any] = ["kind": kind, "workspaceID": "fixture-workspace", "hostingAccountID": 1, "hostingRepositoryID": 2, "title": title, "state": "OPEN"]
@@ -243,7 +334,7 @@
                                          "hostingAccountID": 1, "hostingRepositoryID": 2, "provider": "GITHUB", "serverHost": "github.com"]], "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": []])
       case .assistantHome:
         // The design's boards: the busy morning, its long-text stress test when dense, the first run when empty.
-        let board: SampleHome.Board = scenario == .empty ? .first : scenario == .dense ? .stress : .busy
+        let board: SampleHome.Board = scenario == .empty || scenario.hasTask ? .first : scenario == .dense ? .stress : .busy
         return SampleHome.home(board, travel: false, now: Date(milliseconds: now)).merging(["generatedAt": now]) { _, new in new }
       case .conversations:
         if scenario == .reply {
@@ -273,6 +364,16 @@
           message("fixture-result", kind: "RECEIPT", text: "The Mac created the task.", values: ["result": ["operation": "START_TASK", "outcome": "DONE", "detail": "The stored task is ready to inspect."], "references": [reference("task", title: "Improve repository cache")]]),
           message("fixture-refused", kind: "RECEIPT", text: "The proposal was not executed.", values: ["result": ["operation": "START_TASK", "outcome": "REFUSED", "detail": "The source work item changed before admission."]]),
         ]])
+      case let .task(workspaceID, requestedTask) where scenario.hasTask:
+        taskRead = true
+        let turn: [String: Any] = ["turnID": "20000000-0000-4000-8000-000000000002", "state": "RUNNING", "createdAt": now - 60000, "startedAt": now - 60000,
+                                   "elapsedMilliseconds": 60000, "cancellationRequested": false, "planTruncated": false, "subagentsTruncated": false]
+        let result: [String: Any] = ["text": "The stored result is ready for review.", "updatedAt": now, "expiresAt": now + 86_400_000, "truncated": false, "turns": 1,
+                                     "suggestions": ["Add tests", "Update the docs"]]
+        return envelope(["workspaceID": workspaceID, "taskID": requestedTask, "title": "Improve repository cache", "repository": "sample/app", "agent": "Codex", "state": "OPEN",
+                         "taskVersion": 1, "interactive": true, "followUpAvailability": scenario == .guide ? "running" : "available", "updatedAt": now,
+                         "currentTurn": scenario == .guide ? turn as Any : NSNull(), "latestResult": scenario == .guide ? NSNull() : result as Any,
+                         "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false, "decisions": [], "decisionsUnavailable": false])
       case let .task(workspaceID, requestedTask):
         return envelope(["workspaceID": workspaceID, "taskID": requestedTask, "title": "Improve repository cache", "repository": "sample/app", "agent": "Codex", "state": "OPEN", "taskVersion": 1,
                          "interactive": true, "followUpAvailability": "available", "updatedAt": now,

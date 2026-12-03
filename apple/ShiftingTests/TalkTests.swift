@@ -14,6 +14,7 @@
 import AVFoundation
 import Foundation
 @testable import Shifting
+import SwiftUI
 import Testing
 import UIKit
 
@@ -80,6 +81,7 @@ struct TalkTests {
 
   @Test func reviewFirstWaitsAndEditHandsTheTextBack() async throws {
     try await endingAFieldStopsItWhateverItDoes()
+    try await aClosedTaskFieldEndsOnlyItsOwnTalk()
     try await withDelay(0) {
       let driver = VoiceDriverStub()
       let talk = talk(driver)
@@ -257,6 +259,7 @@ struct TalkTests {
       try await theTimeToCloseIsGivenBackOnce(moment)
     }
     try await aRecordingStartedWhileTheLastClosesEndsWithTheApp()
+    try await aLateCloseNeverEndsTheNextRecording()
     for step in 0 ..< 4 {
       let driver = VoiceDriverStub { $0.blocks = true }
       let talk = talk(driver)
@@ -384,6 +387,75 @@ struct TalkTests {
     }
   }
 
+  private enum Leaving: CaseIterable {
+    /// Closed, for a sent message, Cancel, no words or an ended task; Continue in Guide's place; another task; its page gone; the app
+    /// in the background.
+    case closed, kind, task, page, background
+  }
+
+  /// However Guide or Continue goes, it ends its own talk at each step, and no other field's. One that moves or is drawn again keeps it.
+  private func aClosedTaskFieldEndsOnlyItsOwnTalk() async throws {
+    await OnScreen.take()
+    defer { OnScreen.free() }
+    func task(_ id: String) -> TaskSummary {
+      TaskSummary(id: id, macID: SampleData.studio, title: "Task", repository: "owner/repo", agent: "Codex", status: .running, currentRequest: "", latestResult: nil,
+                  updatedAt: .now, elapsedSeconds: 0)
+    }
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    try await withDelay(0) {
+      for leaving in Leaving.allCases {
+        for step in ["recording", "transcribing", "pending", "another field's"] {
+          let driver = VoiceDriverStub()
+          let talk = talk(driver)
+          let card = TaskFieldCard(task("one"))
+          let window = UIWindow(windowScene: scene)
+          defer { window.isHidden = true }
+          let store = try AppStore(defaults: #require(UserDefaults(suiteName: "task-field-\(UUID())")), recentFile: nil, attentionFile: nil)
+          window.rootViewController = UIHostingController(rootView: TaskFieldPage(card: card).environment(store).environment(CompanionSyncService(isEnabled: false))
+            .environment(overlays).environment(talk).environment(Shell()))
+          window.isHidden = false
+          window.layoutIfNeeded()
+          try await settle()
+          _ = takeToast()
+
+          let target = step == "another field's" ? "chat" : "guide"
+          begin(talk, target)
+          try await until { talk.isRecording }
+          if step != "recording" {
+            talk.release()
+            try await until { driver.count(.finish) == 1 }
+          }
+          if step == "pending" || step == "another field's" {
+            driver.receive?(.transcript("Use 64", isFinal: true))
+          }
+          let before = talk.phase
+          card.top = 40
+          card.task = task("one")
+          try await settle()
+          #expect(before != nil && talk.phase == before && talk.target == target, "\(step) moved")
+
+          switch leaving {
+          case .closed: card.shows = false
+          case .kind: card.kind = .continue
+          case .task: card.task = task("two")
+          case .page: window.rootViewController = UIViewController()
+          case .background: card.phase = .background
+          }
+          if target == "guide" {
+            try await until { talk.phase == nil }
+            #expect(talk.target == nil && takeToast() == "Recording discarded", "\(step) \(leaving)")
+          } else {
+            try await settle()
+            #expect(talk.phase == before && talk.target == target && overlays.toast == nil, "\(step) \(leaving)")
+            talk.end()
+          }
+          window.rootViewController = nil
+          try await until { !driver.isOn }
+        }
+      }
+    }
+  }
+
   /// iOS's time in the background, as these tests see it asked for, running out and given back.
   @MainActor
   private final class Stays {
@@ -419,6 +491,8 @@ struct TalkTests {
     try await until { talk.isRecording }
     center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
     try await until { driver.count(.cancel) == 1 }
+    // Only this close hangs: leaving asks for another, which finds the microphone off.
+    driver.set { $0.blocksClosing = false }
     #expect(stays.expire.count == 1 && stays.ended == (moment == .atOnce ? [1] : []) && talk.phase == nil, "\(moment)")
     if moment == .whileClosing {
       stays.expire[0]()
@@ -432,7 +506,7 @@ struct TalkTests {
     stays.expire[0]()
     try await Task.sleep(for: .milliseconds(100))
     #expect(stays.ended == (moment == .refused ? [] : [1]), "\(moment)")
-    #expect(driver.count(.start) == 1 && driver.count(.cancel) == 1 && !driver.isOn && talk.phase == nil, "\(moment)")
+    #expect(driver.count(.start) == 1 && driver.calls.last == .cancel && !driver.isOn && talk.phase == nil, "\(moment)")
   }
 
   /// A recording begun while the last one is still closing waits for that, and if the app leaves first its microphone never turns on.
@@ -455,9 +529,35 @@ struct TalkTests {
     for _ in 0 ..< 4 {
       driver.close()
     }
-    try await until { driver.count(.cancel) == 2 && !driver.isOn }
-    try await Task.sleep(for: .milliseconds(100))
-    #expect(driver.count(.start) == 1 && !driver.isOn && stays.ended == [1, 2] && talk.phase == nil)
+    // Leaving can ask for more than one close, so this waits until nothing more is asked for, rather than for a number of them.
+    try await quiet(driver)
+    #expect(driver.count(.start) == 1 && driver.calls.last == .cancel && !driver.isOn && stays.ended == [1, 2] && talk.phase == nil, "\(driver.calls)")
+  }
+
+  /// Back in the app, a recording begun while the last one's close still hangs waits for every close asked for as the app left, and
+  /// then goes on: none of them ends it. The time asked for is given back once.
+  private func aLateCloseNeverEndsTheNextRecording() async throws {
+    let driver = VoiceDriverStub { $0.blocksClosing = true }
+    let stays = Stays(.onceClosed)
+    let talk = Talk(voice: VoiceInputService(driver: driver, notifications: center, clock: clock, background: stays.time))
+    begin(talk)
+    try await until { talk.isRecording }
+    center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+    try await until { driver.count(.cancel) == 1 }
+    driver.set { $0.blocksClosing = false }
+    center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+    begin(talk, "chat")
+    #expect(talk.isHeld && !talk.isRecording && driver.count(.start) == 1 && stays.ended.isEmpty)
+    driver.close()
+    try await until { talk.isRecording }
+    try await quiet(driver)
+    #expect(driver.count(.start) == 2 && driver.calls.last == .start && driver.isOn && talk.isRecording && talk.target == "chat", "\(driver.calls)")
+    #expect(stays.expire.count == 1 && stays.ended == [1])
+    stays.expire[0]()
+    #expect(driver.isOn && talk.isRecording && stays.ended == [1])
+    talk.end()
+    try await until { !driver.isOn }
+    _ = takeToast()
   }
 
   /// When the stuck call returns, or the finger lifts instead.
@@ -556,6 +656,16 @@ struct TalkTests {
     #expect(condition())
   }
 
+  /// Until a driver has been asked for nothing new for a while, and so has done all it was asked for.
+  private func quiet(_ driver: VoiceDriverStub) async throws {
+    var calls: [VoiceDriverStub.Call] = []
+    for _ in 0 ..< 30 where calls.isEmpty || calls != driver.calls {
+      calls = driver.calls
+      try await Task.sleep(for: .milliseconds(300))
+    }
+    #expect(calls == driver.calls && !calls.isEmpty, "still being asked")
+  }
+
   /// Long enough for anything late to show.
   private func settle() async throws {
     try await Task.sleep(for: .milliseconds(50))
@@ -566,5 +676,32 @@ struct TalkTests {
     UserDefaults.standard.set(seconds, forKey: Talk.delayKey)
     defer { UserDefaults.standard.set(saved, forKey: Talk.delayKey) }
     try await body()
+  }
+}
+
+/// Guide or Continue, as a chat's card shows it.
+@MainActor @Observable
+private final class TaskFieldCard {
+  var shows = true
+  var kind = InlineField.Kind.guide
+  var task: TaskSummary
+  var top: CGFloat = 0
+  var phase = ScenePhase.active
+
+  init(_ task: TaskSummary) {
+    self.task = task
+  }
+}
+
+private struct TaskFieldPage: View {
+  let card: TaskFieldCard
+
+  var body: some View {
+    VStack {
+      if card.shows {
+        InlineField(kind: card.kind, task: card.task, detail: nil, close: {}, target: "guide").padding(.top, card.top)
+      }
+    }
+    .environment(\.scenePhase, card.phase)
   }
 }

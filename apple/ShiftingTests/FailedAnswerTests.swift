@@ -919,7 +919,7 @@ private final class FailedFixture {
     try mac.sign(payload: RequestReceipt(requestID: entry.id, grantID: grant.grantID, phoneID: phone.id, macID: mac.id, accountScope: scope,
                                          wireHash: RequestReceipt.hash(of: entry.signedRequest),
                                          requestExpiresAt: Int64((entry.request.expiresAt.timeIntervalSince1970 * 1000).rounded()), revision: revision, status: status,
-                                         protectedOutcome: !status.isTerminal, message: status == .rejected ? "This card has changed" : "Done", acceptedAt: at, updatedAt: at,
+                                         protectedOutcome: !status.isTerminal, message: status == .rejected ? "This card has changed" : "Done", acceptedAt: entry.receipt?.acceptedAt ?? at, updatedAt: at,
                                          expiresAt: millis + 30 * 86_400_000).encoded(), purpose: .remoteReceipt)
   }
 

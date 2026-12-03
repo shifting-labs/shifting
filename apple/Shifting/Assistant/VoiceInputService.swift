@@ -581,6 +581,7 @@ private actor OnDeviceVoiceDriver: VoiceInputDriver {
     func start() {}
 
     func finish() {
+      guard state != "silent" else { return }
       let receive = receive
       Task { @MainActor in receive?(.transcript("What needs me", isFinal: true)) }
     }
