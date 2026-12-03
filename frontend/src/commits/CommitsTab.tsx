@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useAgentAvailability } from '../agents/availability';
 import { ArrowRight, ArrowUpRight, Check, ChevronDown, GitBranch, GitFork, ListChecks, RefreshCw, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -419,11 +420,11 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
   };
 
   const backportButton = canBackport && (
-    <button type="button" className="cmt-strip-btn" title={`Backport #${backportNumber} to ${route.map(hop => hop.repo.name).join(', ')}`}
+    <Button variant="outline" size="sm" type="button" title={`Backport #${backportNumber} to ${route.map(hop => hop.repo.name).join(', ')}`}
       onClick={openBackport}>
       Backport
       <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
-    </button>
+    </Button>
   );
 
   const openPullRequestFlow = async (number: number) => {
@@ -539,10 +540,10 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
             {firstSource === null ? 'No upstream repository to pick commits from' : 'Ranges are picked on the source repo'}
           </span>
           <div className="cmt-strip-gap" />
-          <button type="button" className="cmt-strip-btn" onClick={startCherryPick}>
+          <Button variant="outline" size="sm" type="button" onClick={startCherryPick}>
             {firstSource === null ? 'Link one in Related workspaces' : `Pick commits from ${sourceName(firstSource)}`}
             <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
-          </button>
+          </Button>
           {backportButton}
         </div>
       )}
@@ -552,10 +553,10 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
           <span className="cmt-strip-count">{selectedPr === null ? 'No pull request selected' : `#${selectedPr} selected`}</span>
           <div className="cmt-strip-gap" />
           {selectedPr !== null && isRemote && availability.any && (
-            <button type="button" className="cmt-strip-btn is-cherry" disabled={previewBusy} onClick={() => { void openPullRequestFlow(selectedPr); }}>
+            <Button size="sm" type="button" disabled={previewBusy} onClick={() => { void openPullRequestFlow(selectedPr); }}>
               {previewBusy ? 'Preparing preview…' : 'Cherry-pick'}
               <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
-            </button>
+            </Button>
           )}
           {backportButton}
         </div>
@@ -575,35 +576,33 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
           )}
           {pulledIn > 0 && <span className="cmt-strip-pulled">{pulledIn} pulled in by range</span>}
           <div className="cmt-strip-gap" />
-          <button
+          <Button variant="outline" size="sm"
             type="button"
-            className="cmt-strip-btn"
             ref={rangeButtonRef}
             aria-haspopup="dialog"
             onClick={() => setRangeOpen(true)}
           >
             <ListChecks size={12} strokeWidth={2} aria-hidden="true" />
             Select range
-          </button>
+          </Button>
           {span !== null && (
             <>
-              <button
+              <Button variant="outline" size="sm"
                 type="button"
-                className="cmt-strip-btn is-clear"
+                className="text-destructive"
                 onClick={() => setCheckedUp(new Set())}
               >
                 <X size={12} strokeWidth={2} aria-hidden="true" />
                 Clear
-              </button>
-              {availability.any && <button
+              </Button>
+              {availability.any && <Button size="sm"
                 type="button"
-                className="cmt-strip-btn is-cherry"
                 disabled={previewBusy}
                 onClick={() => { void openFlow(); }}
               >
                 {previewBusy ? 'Preparing preview…' : 'Cherry-pick'}
                 <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
-              </button>}
+              </Button>}
               {backportButton}
             </>
           )}

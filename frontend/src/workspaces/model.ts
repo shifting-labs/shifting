@@ -54,11 +54,11 @@ export function workspaceSyncState(workspace: WorkspaceDto, now = Date.now()): S
 
 export function syncStateColor(state: SyncState): string {
   return {
-    queued: 'var(--fg-dim)',
-    syncing: 'var(--fg-link)',
-    ready: 'var(--fg-success)',
-    stale: 'var(--fg-warning)',
-    failed: 'var(--fg-danger)',
+    queued: 'var(--muted-foreground)',
+    syncing: 'var(--info-text)',
+    ready: 'var(--success-text)',
+    stale: 'var(--warning-text)',
+    failed: 'var(--destructive)',
   }[state];
 }
 

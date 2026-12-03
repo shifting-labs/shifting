@@ -15,7 +15,9 @@ import { useAsyncAction } from '../useAsyncAction';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import AddRepoModal from '../AddRepoModal';
+import { useAgentAvailability } from '../agents/availability';
 import { useTaskDiscussions } from '../agents/discussions/useTaskDiscussions';
+import { commentFixPrompt, requestTaskFix } from '../agents/taskFix';
 import { providerAvailable } from '../settings/model';
 import { settingsRoute } from '../settings/routes';
 import type { AgentTaskDto, PullRequestDto } from '../types';
@@ -42,8 +44,10 @@ function WatchCommentRepository({ repo, onWatched }: { repo: string; onWatched: 
 }
 
 /** Comment discussions can prepare their working copy on the first question, without running a review. */
-export function usePullCommentThreads({ pr, workspaceId, review, task, loading, error, active, onReviewChange, onReload }: {
+export function usePullCommentThreads({ pr, fixable, workspaceId, review, task, loading, error, active, onReviewChange, onReload }: {
   pr: PullRequestDto | null;
+  /** The viewer's own open pull request, whose comments its development task can fix. */
+  fixable: boolean;
   workspaceId: string | undefined;
   review: AgentReviewDto | null;
   task: AgentTaskDto | null;
@@ -58,6 +62,8 @@ export function usePullCommentThreads({ pr, workspaceId, review, task, loading, 
   current.current = scope;
   const preparing = useRef(new Set<string>());
   const [preparingScope, setPreparingScope] = useState<string | null>(null);
+  const availability = useAgentAvailability(workspaceId);
+  const fixKeys = useRef(new Map<string, string>());
   // Wait for task discovery before choosing where a new discussion belongs.
   const threadReview = task !== null || loading || review?.replay !== undefined || review?.number === null ? null : review;
   const host = task !== null ? { taskId: task.id, workspaceId: task.workspaceId }
@@ -69,8 +75,9 @@ export function usePullCommentThreads({ pr, workspaceId, review, task, loading, 
   });
   const source = pr === null ? undefined : privateThreadSource(discussions, pr,
     threadReview === null ? undefined : 'The agent is answering another question on this review', workspaceId);
-  const sendDisabledReason = loading ? 'Loading PR context…' : error !== null ? `PR context unavailable: ${error}`
-    : host === null && workspaceId === undefined && pr !== null ? `Watch ${pr.repo} to ask the agent about its code.` : null;
+  const contextReason = loading ? 'Loading PR context…' : error !== null ? `PR context unavailable: ${error}` : null;
+  const sendDisabledReason = contextReason
+    ?? (host === null && workspaceId === undefined && pr !== null ? `Watch ${pr.repo} to ask the agent about its code.` : null);
   const preparedSource: PrivateThreadSource | undefined = pr === null || scope === null || source === undefined
     || (task === null && (review?.replay !== undefined || review?.number === null)) ? undefined : {
     ...source,
@@ -81,6 +88,21 @@ export function usePullCommentThreads({ pr, workspaceId, review, task, loading, 
     setup: error !== null ? <button type="button" onClick={onReload}>Retry context lookup</button>
       : !loading && host === null && workspaceId === undefined ? <WatchCommentRepository key={scope} repo={pr.repo} onWatched={onReload} /> : undefined,
     modelSettingsHref: settingsRoute('models'),
+    fixDisabledReason: contextReason ?? (workspaceId === undefined ? `Watch ${pr.repo} to start a development task on it.` : null),
+    fix: !fixable || !availability.any ? undefined : async (comment, launch) => {
+      if (workspaceId === undefined) throw new Error(`Watch ${pr.repo} to start a development task on it.`);
+      // Read again on each click: an earlier comment may have started the task, and a completed one takes no more turns.
+      const found = await window.bridge.findPullRequestTask(workspaceId, pr.repo, pr.number);
+      let target = found !== null && (await window.bridge.getAgentTask(found.taskId, found.workspaceId)).state !== 'COMPLETED' ? found : null;
+      if (target === null) {
+        if (launch === undefined) return 'choose-agent';
+        target = await window.bridge.assignPullRequestAgent(workspaceId, pr.repo, pr.number, false, launch);
+        if (current.current === scope) onReload();
+      }
+      const message = commentFixPrompt(comment);
+      await requestTaskFix(window.bridge, fixKeys.current, message, target.taskId, target.workspaceId, message);
+      return target;
+    },
     ask: async (key, question) => {
       if (sendDisabledReason !== null) throw new Error(sendDisabledReason);
       if (preparing.current.has(scope)) throw new Error('Preparing PR context…');

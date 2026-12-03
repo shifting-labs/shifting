@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import McpServerPicker from './McpServerPicker';
 import { PanelRight } from 'lucide-react';
 import React, { useCallback, useMemo, useState } from 'react';
@@ -217,7 +218,7 @@ export function AgentTaskBody({
   submissionBlocked?: boolean;
   onAskAgent?: (comment: DiffAgentComment) => Promise<void>;
   onAskAgentDisabled?: string | null;
-  onFixComment?: (comment: FixableComment) => Promise<void>;
+  onFixComment?: (comment: FixableComment) => Promise<'sent'>;
   localReview?: LocalReviewThreads;
   discussions?: TaskDiscussions;
   onSelectPassage?: (passage: SelectedPassage, question: string) => Promise<unknown>;
@@ -492,7 +493,7 @@ export function AgentTaskBody({
         </>}
         actions={<>
           {state.task !== null && status !== 'loading' && !panelOpen && (
-            <button
+            <Button variant="ghost" size="icon-sm"
               type="button"
               className="agt-headbtn"
               aria-label="Show or hide the side panel"
@@ -505,7 +506,7 @@ export function AgentTaskBody({
               onClick={onTogglePanel}
             >
               <PanelRight aria-hidden="true" />
-            </button>
+            </Button>
           )}
           {headerAction}
         </>} />

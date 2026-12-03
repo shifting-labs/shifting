@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import { useId, useRef, type ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { useModalDialog } from './useModalDialog';
@@ -53,11 +54,11 @@ export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = 'Ca
       <h2 id={`${id}-title`} className="sh-confirm-dialog__title">{title}</h2>
       <div id={`${id}-body`} className="sh-confirm-dialog__body">{children}</div>
       <div className="sh-confirm-dialog__actions">
-        <button ref={cancelRef} type="button" className="sh-button" disabled={busy} onClick={onCancel}>{cancelLabel}</button>
-        <button type="button" className={`sh-button ${destructive ? 'sh-confirm-dialog__confirm is-destructive' : 'sh-button--primary'}`} disabled={busy || confirmDisabled} onClick={onConfirm}>
+        <Button variant="outline" size="sm" ref={cancelRef} type="button" className="sh-button" disabled={busy} onClick={onCancel}>{cancelLabel}</Button>
+        <Button variant={destructive ? destructive ? 'destructive' : 'outline' : 'default'} size="sm" type="button" className={`sh-button ${destructive ? 'sh-confirm-dialog__confirm is-destructive' : 'sh-button--primary'}`} disabled={busy || confirmDisabled} onClick={onConfirm}>
           {busy && <span className="sh-spinner is-spinning"><LoaderCircle size={14} className="sh-confirm-dialog__spinner" aria-hidden="true" /></span>}
           {confirmLabel}
-        </button>
+        </Button>
       </div>
     </dialog>
   );

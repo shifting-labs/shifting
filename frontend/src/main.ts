@@ -466,7 +466,7 @@ function requestBrowser(url: string): void {
 }
 
 function windowBackground(): string {
-  return nativeTheme.shouldUseDarkColors ? '#1e2025' : '#ffffff';
+  return nativeTheme.shouldUseDarkColors ? '#09090b' : '#ffffff';
 }
 
 function applyAppearance(preferences: AppPreferencesDto): AppPreferencesDto {

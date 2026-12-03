@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { McpServerAction, McpServerDto, McpServerInput, WorkspaceDto } from '../types';
 import { errorMessage } from '../errorMessage';
@@ -64,7 +65,7 @@ export default function McpServersPage({ workspaces, currentWorkspaceId, onUse }
   const eligible = (server: McpServerDto) => workspaces.filter(w => server.allRepositories || server.workspaceIds.includes(w.id));
   return <div className="setw-page">
     <h1>MCP servers</h1>
-    {error && <div className="setw-error" role="alert">{error} <button type="button" className="setw-btn" onClick={() => void read()}>Refresh</button></div>}
+    {error && <div className="setw-error" role="alert">{error} <Button variant="outline" type="button" className="setw-btn" onClick={() => void read()}>Refresh</Button></div>}
     <SettingsCard footer={<AddAction label="Add server" onClick={() => setEditing('new')} />}>
       {servers?.map(server => {
         const connected = server.status === 'CONNECTED';
@@ -77,27 +78,27 @@ export default function McpServersPage({ workspaces, currentWorkspaceId, onUse }
             {connected && ` · ${server.tools.length} ${server.tools.length === 1 ? 'tool' : 'tools'}`}
             {' · '}{server.allRepositories ? 'All repositories' : `${server.workspaceIds.length} selected ${server.workspaceIds.length === 1 ? 'repository' : 'repositories'}`}
           </>}>
-            {connected && onUse && <button type="button" className="setw-btn" disabled={busy || repos.length === 0} onClick={() => {
+            {connected && onUse && <Button variant="outline" type="button" className="setw-btn" disabled={busy || repos.length === 0} onClick={() => {
               if (repos.length === 1) { onUse(repos[0].id, server.id); return; }
               setRepo(repos.find(w => w.id === currentWorkspaceId)?.id ?? repos[0]?.id ?? ''); setUsing(server);
-            }}>Use in composer</button>}
+            }}>Use in composer</Button>}
             {!connected && !pending && (server.status === 'AUTH_REQUIRED' && server.auth === 'OAUTH'
-              ? <button type="button" className="setw-btn" disabled={busy} onClick={() => authenticate(server.id)}>Authenticate</button>
+              ? <Button variant="outline" type="button" className="setw-btn" disabled={busy} onClick={() => authenticate(server.id)}>Authenticate</Button>
               : server.status === 'AUTH_REQUIRED' && server.auth === 'BEARER'
-                ? <button type="button" className="setw-btn" disabled={busy} onClick={() => setEditing(server)}>Set token</button>
-                : <button type="button" className="setw-btn" disabled={busy} onClick={() => change(server.id, 'connect')}>{server.status === 'ERROR' ? 'Retry' : 'Connect'}</button>)}
-            <button type="button" className="setw-btn is-quiet" aria-label={`Details for ${server.name}`} aria-expanded={details === server.id} onClick={() => setDetails(details === server.id ? null : server.id)}>Details</button>
+                ? <Button variant="outline" type="button" className="setw-btn" disabled={busy} onClick={() => setEditing(server)}>Set token</Button>
+                : <Button variant="outline" type="button" className="setw-btn" disabled={busy} onClick={() => change(server.id, 'connect')}>{server.status === 'ERROR' ? 'Retry' : 'Connect'}</Button>)}
+            <Button variant="ghost" type="button" className="setw-btn is-quiet" aria-label={`Details for ${server.name}`} aria-expanded={details === server.id} onClick={() => setDetails(details === server.id ? null : server.id)}>Details</Button>
           </SettingsRow>
           {server.error && <div className="setw-mcp-error" role="alert">{server.error}</div>}
           {details === server.id && <div className="setw-mcp-details">
             <div>{server.transport === 'HTTP' ? 'Streamable HTTP' : 'Local command (stdio)'}{server.auth === 'OAUTH' ? ' · Browser sign-in' : server.auth === 'BEARER' ? ' · Bearer token' : ''}{server.hasEnvironment ? ' · Environment saved' : ''}</div>
             {connected && <div className="setw-mcp-tools">{server.tools.map(tool => <code key={tool}>{tool}</code>)}</div>}
             <div className="setw-mcp-actions">
-              {connected && <button type="button" className="setw-btn" disabled={busy} onClick={() => change(server.id, 'connect')}>Reconnect</button>}
-              {server.status !== 'DISCONNECTED' && <button type="button" className="setw-btn" disabled={busy} onClick={() => change(server.id, 'disconnect')}>Disconnect</button>}
-              {server.auth === 'OAUTH' && !pending && server.status !== 'AUTH_REQUIRED' && <button type="button" className="setw-btn" disabled={busy} onClick={() => change(server.id, 'sign-out')}>Sign out</button>}
-              <button type="button" className="setw-btn" disabled={busy} onClick={() => setEditing(server)}>Edit</button>
-              <button type="button" className="setw-btn is-danger" disabled={busy} onClick={() => setRemoving(server)}>Remove</button>
+              {connected && <Button variant="outline" type="button" className="setw-btn" disabled={busy} onClick={() => change(server.id, 'connect')}>Reconnect</Button>}
+              {server.status !== 'DISCONNECTED' && <Button variant="outline" type="button" className="setw-btn" disabled={busy} onClick={() => change(server.id, 'disconnect')}>Disconnect</Button>}
+              {server.auth === 'OAUTH' && !pending && server.status !== 'AUTH_REQUIRED' && <Button variant="outline" type="button" className="setw-btn" disabled={busy} onClick={() => change(server.id, 'sign-out')}>Sign out</Button>}
+              <Button variant="outline" type="button" className="setw-btn" disabled={busy} onClick={() => setEditing(server)}>Edit</Button>
+              <Button variant="destructive" type="button" className="setw-btn is-danger" disabled={busy} onClick={() => setRemoving(server)}>Remove</Button>
             </div>
           </div>}
         </div>;

@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useGoogleHost } from './host';
 import { clock, shortDate } from '@shifting/ui/displayText';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -77,9 +78,9 @@ export default function GoogleCalendar({ status, data, busy, hidden, act, open, 
 
   return <div className="google-pane" hidden={hidden}>
     <div className="google-toolbar">
-      <button type="button" className="setw-btn" onClick={() => { setDate(today); setPicked(null); }}>Today</button>
-      <span className="google-cal__nav"><button type="button" className="google-icon-btn" aria-label="Previous" title="Previous" onClick={() => move(-days)}><ChevronLeft size={16} /></button>
-        <button type="button" className="google-icon-btn" aria-label="Next" title="Next" onClick={() => move(days)}><ChevronRight size={16} /></button></span>
+      <Button variant="outline" type="button" className="setw-btn" onClick={() => { setDate(today); setPicked(null); }}>Today</Button>
+      <span className="google-cal__nav"><Button variant="ghost" size="icon-sm" type="button" className="google-icon-btn" aria-label="Previous" title="Previous" onClick={() => move(-days)}><ChevronLeft size={16} /></Button>
+        <Button variant="ghost" size="icon-sm" type="button" className="google-icon-btn" aria-label="Next" title="Next" onClick={() => move(days)}><ChevronRight size={16} /></Button></span>
       <strong className="google-cal__range">{rangeLabel(date, days)}</strong>
       <span className="google-spacer" />
       <label className="google-select"><span className="google-select__swatch" />
@@ -112,15 +113,15 @@ export default function GoogleCalendar({ status, data, busy, hidden, act, open, 
         </div>)}
       </div></div>
       {!cached && !status.operation && <div className="google-cal__empty"><CalendarClock size={20} aria-hidden="true" /><strong>No cached events for this range</strong>Refresh to load it from Google.
-        <button type="button" className="setw-btn" disabled={busy} onClick={refresh}><RefreshCw size={13} aria-hidden="true" />Refresh agenda</button></div>}
+        <Button variant="outline" type="button" className="setw-btn" disabled={busy} onClick={refresh}><RefreshCw size={13} aria-hidden="true" />Refresh agenda</Button></div>}
       {event && <section className="google-cal__detail" aria-label="Event details">
         <header><span className="google-select__swatch" /><strong>{event.summary || 'Untitled event'}</strong>
-          <button type="button" className="google-icon-btn" aria-label="Close" title="Close" onClick={() => setPicked(null)}><X size={14} /></button></header>
+          <Button variant="ghost" size="icon-sm" type="button" className="google-icon-btn" aria-label="Close" title="Close" onClick={() => setPicked(null)}><X size={14} /></Button></header>
         <div className="google-cal__facts"><span><Clock size={14} aria-hidden="true" />{eventTime(event)}</span>
           <span><Calendar size={14} aria-hidden="true" />{data.calendars.find(item => item.id === data.calendarId)?.summary || 'Primary'} calendar</span></div>
         {event.description && <p>{event.description}</p>}
-        <div className="google-cal__actions">{link && <button type="button" className="setw-btn" onClick={() => open(link)}>Open event<ExternalLink size={13} aria-hidden="true" /></button>}
-          <button type="button" className="setw-btn google-ask" onClick={() => onAsk(event)}><Sparkles size={13} aria-hidden="true" />Ask Gemini</button></div>
+        <div className="google-cal__actions">{link && <Button variant="outline" type="button" className="setw-btn" onClick={() => open(link)}>Open event<ExternalLink size={13} aria-hidden="true" /></Button>}
+          <Button variant="outline" type="button" className="setw-btn google-ask" onClick={() => onAsk(event)}><Sparkles size={13} aria-hidden="true" />Ask Gemini</Button></div>
       </section>}
     </div>
   </div>;

@@ -911,6 +911,7 @@ export default function AgentTaskScreen({
     await requestTaskFix(live(), fixKeys.current, message, taskId, workspaceId, message);
     attentionAction('prompt');
     await refreshProjection(stateRef.current.latestTurnId).catch(() => {});
+    return 'sent' as const;
   }, [attentionAction, live, refreshProjection, taskId, workspaceId]);
 
   /** The draft reached the task under this key, so the key is released and the composer emptied. */

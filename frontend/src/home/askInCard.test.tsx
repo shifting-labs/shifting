@@ -191,6 +191,21 @@ describe('A card as a sheet in Up front', () => {
     expect(html).toContain('<dt class="sheet__label">Suggested</dt><dd class="sheet__text"><span class="assistant-card__verdict">Submit your review. 1 finding.</span><div class="assistant-evidence"><span>6/6 files</span></div></dd>');
   });
 
+  it('opens its pull request from the title and the number, also while its footer is taken', () => {
+    const open = () => {};
+    const brief = { title: 'Add rate limits per API key', open };
+    const buttons = ['<button type="button" class="pick-number" title="Open it here">PR #42</button> · owner/repo</span>',
+      '<h3 class="sheet__title"><button type="button" class="pick-open" title="Open it here">Add rate limits per API key</button></h3>'];
+    const asked: HoldScope = { hold: () => {}, brief, ask: { active: true, pill: null, thread: null, composer: <textarea /> } };
+    const held: HoldScope = { hold: () => {}, brief, holding: { label: 'Submitting', left: 5, onUndo: () => {} } };
+    for (const scope of [{ hold: () => {}, brief }, asked, held]) {
+      const html = row(scope);
+      for (const button of buttons) expect(html).toContain(button);
+    }
+    // With no title to lead with, the card shows its links as chips instead.
+    expect(row({ hold: () => {}, brief: { open } })).not.toContain('<button');
+  });
+
   it('takes the verdict as its title when the card names no pull request, and stays a plain card outside Up front', () => {
     const html = row({ hold: () => {} });
     expect(html).toContain('<h3 class="sheet__title assistant-card__verdict">Submit your review. 1 finding.</h3>');

@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Monitor, Moon, Sun } from 'lucide-react';
 import HostingOnboarding from '../hosting/HostingOnboarding';
@@ -200,7 +201,7 @@ export default function SetupFlow({ initial, connected, revisit = false, onSaved
         {['AUTOMATION', 'FEATURES'].includes(step) && !ready.development && <p className="setup-error">Your default agent needs attention. Go back to connect an available agent, or continue without one.</p>}
       </div>}
       <footer className="setup-footer">
-        {index > 0 && <button type="button" className="setw-btn" disabled={busy || checking || connecting} onClick={() => { void act(() => saveStep(SETUP_STEPS[index - 1].id)); }}><ArrowLeft size={15} />Back</button>}
+        {index > 0 && <Button variant="outline" type="button" className="setw-btn" disabled={busy || checking || connecting} onClick={() => { void act(() => saveStep(SETUP_STEPS[index - 1].id)); }}><ArrowLeft size={15} />Back</Button>}
         <span />
         {revisit && <button type="button" className="setup-text-button" disabled={busy || connecting} onClick={onFinish}>Close setup</button>}
         {connected && index >= 2 && <button type="button" className="setup-text-button" disabled={busy || checking || connecting} onClick={() => { void act(() => saveStep('COMPLETE', initial.assistantEnabled)); }}>

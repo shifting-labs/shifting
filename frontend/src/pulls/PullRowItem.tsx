@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { LabelChip, nearestLabelColor } from '@shifting/ui/slate';
 import Avatar from '../Avatar';
 import { Bell, BellRing, GitMerge, GitPullRequest, LoaderCircle, MessageCircle } from 'lucide-react';
 import type { PullRow } from './model';
@@ -97,14 +98,7 @@ function Labels({ row }: { row: PullRow }) {
   if (row.labels.length === 0) return null;
   return (
     <span className="pull-row__labels">
-      {row.labels.map(label => {
-        const hex = row.labelColors?.[label];
-        return (
-          <span key={label} style={{ background: hex ? `#${hex}24` : undefined }}>
-            {label}
-          </span>
-        );
-      })}
+      {row.labels.map(label => <LabelChip size="sm" color={nearestLabelColor(row.labelColors?.[label])} key={label}>{label}</LabelChip>)}
     </span>
   );
 }

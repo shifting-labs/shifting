@@ -11,20 +11,20 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { StateBadge } from '@shifting/ui/slate';
 import { Check, CircleDashed, CircleSlash, X } from 'lucide-react';
-import { Pill } from '../cards/Card';
 import '../css/pr-parts.css';
 
 export type CheckTotals = { passed: number; failed: number; pending: number; skipped: number };
 
-/** Where a pull request stands, as one tinted chip. */
+/** Where a pull request stands, as Slate's small state badge. */
 export function PrStateChip({ state, draft }: { state: string; draft: boolean }): React.JSX.Element | null {
   const normalized = state.toLowerCase();
-  if (normalized === 'merged') return <Pill tone="purple">Merged</Pill>;
-  if (normalized === 'closed') return <Pill tone="red">Closed</Pill>;
+  if (normalized === 'merged') return <StateBadge size="sm" state="merged" />;
+  if (normalized === 'closed') return <StateBadge size="sm" state="closed" />;
   // A linked pull request Shifting has not read yet has no known state.
   if (normalized !== 'open') return null;
-  return draft ? <Pill tone="neutral">Draft</Pill> : <Pill tone="green">Open</Pill>;
+  return <StateBadge size="sm" state={draft ? 'draft' : 'open'} />;
 }
 
 /** Check counts as icons and numbers; zeros hide and the sentence sits in the tooltip. */

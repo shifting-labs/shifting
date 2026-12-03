@@ -470,7 +470,7 @@ export async function run() {
       window.bridge.getGeminiSetupStatus = async () => ({ configured: false, installed: true });
       window.dispatchEvent(new Event('focus')); await settle(); await settle();
       assert(document.querySelector('[aria-label="Message Gemini"]') === null, 'Cannot submit without a saved key');
-      const link = document.querySelector<HTMLAnchorElement>('.google-chat a.google-primary-btn');
+      const link = document.querySelector<HTMLAnchorElement>('.google-chat a[data-slot="button"]');
       assert(link?.textContent === 'Add API key' && link.getAttribute('href') === '#/settings/integrations/google', 'Setup links to Google Apps settings');
       assert(!button('Search / refresh').disabled, 'Gmail still works without a Gemini key');
       assert(chat.messages.length === 0, 'Setup does not start a failed conversation');

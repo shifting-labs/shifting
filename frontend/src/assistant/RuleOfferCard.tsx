@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useState } from 'react';
 import { Eye, LoaderCircle, ScrollText, TriangleAlert } from 'lucide-react';
 import { ProposalLabel } from './Cards';
@@ -53,11 +54,11 @@ export default function RuleOfferCard({ item, answered, onAnswered }: {
         <Eye size={12} aria-hidden="true" />
         <span className="assistant-draft__note" title="A new rule only records what it would have done, until its record lets it do more">Starts at Watch</span>
         <span className="assistant-spacer" />
-        <button type="button" className="assistant-button" disabled={busy} onClick={() => void answer(null)}>Not now</button>
-        <button type="submit" className="assistant-button is-primary" aria-busy={busy} disabled={busy || text.trim() === ''}>
+        <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={busy} onClick={() => void answer(null)}>Not now</Button>
+        <Button size="sm" type="submit" className="assistant-button is-primary" aria-busy={busy} disabled={busy || text.trim() === ''}>
           {busy && <span className="sh-spinner is-spinning"><LoaderCircle className="agt-spin" size={12} aria-hidden="true" /></span>}
           {busy ? 'Saving…' : 'Save rule'}
-        </button>
+        </Button>
       </div>
     </form>
   );

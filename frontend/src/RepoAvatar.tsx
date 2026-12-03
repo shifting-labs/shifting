@@ -23,14 +23,8 @@ type Props = {
 };
 
 /** Background/foreground pairs for the initial tile, picked by owner name. */
-const TILES: [string, string][] = [
-  ['light-dark(#e8f0fe, var(--dark-blue-soft))', 'var(--fg-link)'],
-  ['light-dark(#eaf5ec, var(--dark-green-soft))', 'var(--fg-success)'],
-  ['light-dark(#fdf0e6, var(--dark-orange-soft))', 'var(--fg-orange)'],
-  ['light-dark(#f3eefe, var(--dark-purple-soft))', 'var(--fg-purple)'],
-  ['light-dark(#fdeef1, var(--dark-red-soft))', 'var(--fg-danger)'],
-  ['var(--surface-inset)', 'var(--fg-muted)'],
-];
+const TILES: [string, string][] = ['blue', 'green', 'amber', 'purple', 'red', 'gray']
+  .map(name => [`color-mix(in oklab, var(--label-${name}) 24%, var(--background))`, 'var(--foreground)']);
 
 function ownerTile(owner: string): [string, string] {
   let hash = 0;

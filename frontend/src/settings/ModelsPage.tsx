@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { ProviderIcon } from '../agents/ProviderIcon';
@@ -127,8 +128,8 @@ export function AgentModelControls({ agent, settings, saving = false, inheritLab
         options={pillOptions}
         footer={onAddKey === undefined ? undefined : (
           <button type="button" className="setw-card-foot-link setw-menu-item" onClick={onAddKey}>
-            <Plus size={13} strokeWidth={2.2} color="var(--fg-link)" />
-            <span className="setw-menu-label" style={{ color: 'var(--fg-link)' }}>Add API key</span>
+            <Plus size={13} strokeWidth={2.2} color="var(--foreground)" />
+            <span className="setw-menu-label" style={{ color: 'var(--foreground)' }}>Add API key</span>
           </button>
         )}
         onSelect={value => {
@@ -233,7 +234,7 @@ export default function ModelsPage({ settings, checking, saving = false, error, 
       <SettingsCard footer={<AddAction label="Add API key" onClick={() => setAddingKey(true)} />}>
         {globalSettings.providers.length === 0 && (
           <SettingsRow title={checking ? 'Checking providers…' : 'Providers have not been checked yet'}>
-            <button type="button" className="setw-btn" disabled={checking} onClick={onCheck}>Check</button>
+            <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={onCheck}>Check</Button>
           </SettingsRow>
         )}
         {globalSettings.providers.filter(provider => !isDeepSeekKeyLane(provider.id) && !isClaudeAccount(provider.id) && !isCodexAccount(provider.id)
@@ -254,8 +255,8 @@ export default function ModelsPage({ settings, checking, saving = false, error, 
               </span>
             }
           >
-            {lane !== undefined && <button type="button" className="setw-btn" disabled={checking} onClick={onCheck}>Check</button>}
-            <button type="button" className="setw-btn is-quiet" onClick={() => onRemoveKey(key.alias)}>Remove</button>
+            {lane !== undefined && <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={onCheck}>Check</Button>}
+            <Button variant="ghost" type="button" className="setw-btn is-quiet" onClick={() => onRemoveKey(key.alias)}>Remove</Button>
           </SettingsRow>;
         })}
         {settings.apiKeys.length === 0 && (

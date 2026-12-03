@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useState, type ReactNode } from 'react';
 import {
   Ban, Check, CheckCheck, CircleCheck, CircleDashed, CircleOff, CircleX, FileDiff, Flag, GitCommitVertical, GitMerge, GitPullRequestClosed, LayoutGrid, List,
@@ -219,10 +220,10 @@ function CardButton({ text, label, title, icon, danger = false, disabled = false
   onClick: () => void;
 }) {
   return (
-    <button type="button" className={`sh-button sh-button--ghost assistant-card-button${danger ? ' is-danger' : ''}`} aria-label={label} title={title}
+    <Button variant="ghost" size="sm" type="button" className={`sh-button sh-button--ghost assistant-card-button${danger ? ' is-danger text-destructive' : ''}`} aria-label={label} title={title}
       disabled={disabled} onClick={event => { event.stopPropagation(); onClick(); }}>
       {icon}{text}
-    </button>
+    </Button>
   );
 }
 

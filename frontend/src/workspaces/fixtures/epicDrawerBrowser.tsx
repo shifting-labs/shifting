@@ -188,7 +188,7 @@ export async function run(): Promise<boolean> {
     assert(cards[1].querySelector('.epic-card__children')?.getAttribute('title') === '6 child items', 'A Jira Epic counts its children from the saved detail');
     assert(cards[0].querySelector('.epic-card__children') === null && cards[3].querySelector('.epic-card__children') === null, 'No child count without child data');
     const title = cards[3].querySelector<HTMLElement>('.epic-card__title');
-    assert(title !== null && title.getBoundingClientRect().height <= 2 * 13 * 1.35 + 1 && cards[3].title === LONG, 'Long titles clamp to two lines with the full title on hover');
+    assert(title !== null && title.getBoundingClientRect().height <= 2 * 20 + 1 && cards[3].title === LONG, 'Long titles clamp to two lines with the full title on hover');
 
     // Leaving starts a grace period; coming back during it keeps the drawer. As above, timing comes from when each
     // pointer move reached the page and when the class changed; a move that arrives too late cannot test its window.

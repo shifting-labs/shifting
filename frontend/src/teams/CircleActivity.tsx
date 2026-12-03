@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { Fragment, useState } from 'react';
 import { ArrowUpRight, ChevronDown, ChevronRight, CircleCheck, CircleDot, GitMerge, GitPullRequest } from 'lucide-react';
 import Avatar from '../Avatar';
@@ -75,8 +76,8 @@ export default function CircleActivity({ snapshot, people, viewerLogin, days, pe
     <h2>No recorded activity in the past {days} {days === 1 ? 'day' : 'days'}</h2>
     <p>Nothing was recorded for {personLogin ?? 'these people'}{metricLabel === null ? '' : ` matching “${metricLabel}”`}. Zero means no observation, not necessarily no work.</p>
     <div className="cir-empty__actions">
-      {days < 90 && <button type="button" className="sh-button" onClick={onWiden}>Show past 90 days</button>}
-      {filtered && <button type="button" className="sh-button" onClick={onClear}>Clear filters</button>}
+      {days < 90 && <Button variant="outline" size="sm" type="button" className="sh-button" onClick={onWiden}>Show past 90 days</Button>}
+      {filtered && <Button variant="outline" size="sm" type="button" className="sh-button" onClick={onClear}>Clear filters</Button>}
     </div>
   </div>;
 
@@ -127,7 +128,7 @@ export default function CircleActivity({ snapshot, people, viewerLogin, days, pe
     <div className="cir-feed__foot">
       <span>Showing {groups.length} of {snapshot.workItems} work items · {snapshot.updates} recorded updates</span>
       {snapshot.updates > snapshot.events.length && (canLoadMore
-        ? <button type="button" className="sh-button" onClick={onLoadMore}>Load more</button>
+        ? <Button variant="outline" size="sm" type="button" className="sh-button" onClick={onLoadMore}>Load more</Button>
         : <span>Narrow the period or choose a person to see more.</span>)}
       <span className="cir-spacer" />
       <span>Insights count every recorded update in this period.</span>

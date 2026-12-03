@@ -11,38 +11,38 @@
    Layers: page (tinted) → surface (cards, figures) → nodes / inset (code). */
 :root{
   color-scheme:light;
-  --sh-fg:#1f2328;--sh-muted:#57606a;--sh-dim:#8c959f;
-  --sh-page:#f6f8fa;--sh-surface:#ffffff;--sh-node:#ffffff;--sh-group:#f6f8fa;
-  --sh-inset:#eceff2;--sh-hover:#eceff2;--sh-elev:#ffffff;
-  --sh-border:#d0d7de;--sh-line:#e3e3e6;--sh-hair:#efeff0;
-  --sh-accent:#0969da;--sh-ok:#1a7f37;--sh-danger:#cf222e;--sh-warn:#9a6700;--sh-focus:#18181b;
+  --sh-fg:#09090b;--sh-muted:#71717b;--sh-dim:#71717b;
+  --sh-page:#ffffff;--sh-surface:#ffffff;--sh-node:#ffffff;--sh-group:#fafafa;
+  --sh-inset:#f7f7f8;--sh-hover:#f7f7f8;--sh-elev:#ffffff;
+  --sh-border:#e4e4e7;--sh-line:#e4e4e7;--sh-hair:#e4e4e7;
+  --sh-accent:oklch(0.52 0.14 160);--sh-ok:#1a7f37;--sh-danger:oklch(0.577 0.245 27.325);--sh-warn:oklch(0.5 0.12 60);--sh-focus:oklch(0.52 0.14 160);
   --sh-sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
   --sh-mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;
   --sh-measure:520px;
 }
 :root[data-theme="dark"]{
   color-scheme:dark;
-  --sh-fg:#c9cdd4;--sh-muted:#a9b2bf;--sh-dim:#97a2b1;
-  --sh-page:#1e2025;--sh-surface:#24272e;--sh-node:#292d35;--sh-group:#1e2025;
-  --sh-inset:#30353e;--sh-hover:#30353e;--sh-elev:#292d35;
-  --sh-border:#414854;--sh-line:#333943;--sh-hair:#333943;
-  --sh-accent:#80b6ff;--sh-ok:#7dce96;--sh-danger:#ff8589;--sh-warn:#eac479;--sh-focus:#dce1e9;
+  --sh-fg:#fafafa;--sh-muted:#9f9fa9;--sh-dim:#9f9fa9;
+  --sh-page:#09090b;--sh-surface:#18181b;--sh-node:#18181b;--sh-group:#09090b;
+  --sh-inset:#27272a;--sh-hover:#27272a;--sh-elev:#18181b;
+  --sh-border:#27272a;--sh-line:#27272a;--sh-hair:#27272a;
+  --sh-accent:oklch(0.8 0.15 155);--sh-ok:oklch(0.78 0.14 145);--sh-danger:oklch(0.704 0.191 22.216);--sh-warn:oklch(0.83 0.14 80);--sh-focus:oklch(0.76 0.17 155);
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
     color-scheme:dark;
-    --sh-fg:#c9cdd4;--sh-muted:#a9b2bf;--sh-dim:#97a2b1;
-    --sh-page:#1e2025;--sh-surface:#24272e;--sh-node:#292d35;--sh-group:#1e2025;
-    --sh-inset:#30353e;--sh-hover:#30353e;--sh-elev:#292d35;
-    --sh-border:#414854;--sh-line:#333943;--sh-hair:#333943;
-    --sh-accent:#80b6ff;--sh-ok:#7dce96;--sh-danger:#ff8589;--sh-warn:#eac479;--sh-focus:#dce1e9;
+    --sh-fg:#fafafa;--sh-muted:#9f9fa9;--sh-dim:#9f9fa9;
+    --sh-page:#09090b;--sh-surface:#18181b;--sh-node:#18181b;--sh-group:#09090b;
+    --sh-inset:#27272a;--sh-hover:#27272a;--sh-elev:#18181b;
+    --sh-border:#27272a;--sh-line:#27272a;--sh-hair:#27272a;
+    --sh-accent:oklch(0.8 0.15 155);--sh-ok:oklch(0.78 0.14 145);--sh-danger:oklch(0.704 0.191 22.216);--sh-warn:oklch(0.83 0.14 80);--sh-focus:oklch(0.76 0.17 155);
   }
 }
 
 /* Base */
 *,*::before,*::after{box-sizing:border-box}
 html{background:var(--sh-page)}
-body{margin:0;padding:36px 36px 64px;font:15px/1.7 var(--sh-sans);color:var(--sh-fg);background:var(--sh-page);-webkit-font-smoothing:antialiased;text-wrap:pretty;overflow-wrap:anywhere}
+body{margin:0;padding:36px 36px 64px;font:14px/1.7 var(--sh-sans);color:var(--sh-fg);background:var(--sh-page);-webkit-font-smoothing:antialiased;text-wrap:pretty;overflow-wrap:anywhere}
 main{min-width:0;max-width:760px;margin:0 auto}
 img,video,svg{max-width:100%}
 img,video{height:auto}
@@ -53,7 +53,7 @@ h1,h2,h3,h4{font-weight:600;text-wrap:balance}
 h1{font-size:28px;line-height:1.2;letter-spacing:-.02em;margin:0 0 20px}
 h2{font-size:20px;line-height:1.3;letter-spacing:-.01em;margin:48px 0 12px}
 h3{font-size:16px;line-height:1.4;margin:0 0 4px}
-h4{font-size:15px;line-height:1.4;margin:0 0 4px}
+h4{font-size:14px;line-height:1.4;margin:0 0 4px}
 /* A card opens with its h3; one further down the page starts a sub-section. */
 *+h3{margin-top:28px}
 *+h4{margin-top:20px}
@@ -69,7 +69,7 @@ strong{font-weight:600}
 hr{border:0;border-top:1px solid var(--sh-line);margin:44px 0 36px}
 .muted{color:var(--sh-muted)}
 .dim{color:var(--sh-dim)}
-.sub{font-size:13px;color:var(--sh-muted);margin:0 0 14px}
+.sub{font-size:14px;color:var(--sh-muted);margin:0 0 14px}
 mark{background:color-mix(in srgb,var(--sh-accent) 18%,transparent);color:inherit;border-radius:3px;padding:1px 2px}
 blockquote{margin:0 0 16px;padding:12px 16px;background:var(--sh-inset);border-radius:8px;color:var(--sh-muted)}
 blockquote>:last-child{margin-bottom:0}
@@ -79,20 +79,20 @@ summary{cursor:pointer;font-weight:600}
 details[open]>summary{margin-bottom:8px}
 
 /* Eyebrow — a spaced mono kicker above a heading, card or region */
-.eyebrow{display:block;margin:0 0 10px;font:500 11px/1.4 var(--sh-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--sh-accent)}
+.eyebrow{display:block;margin:0 0 10px;font:500 12px/1.4 var(--sh-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--sh-accent)}
 .eyebrow.is-muted{color:var(--sh-muted)}
 h2.eyebrow,h3.eyebrow{margin:0 0 20px}
 
 /* Code */
-code,kbd,samp{font-family:var(--sh-mono);font-size:13px}
+code,kbd,samp{font-family:var(--sh-mono);font-size:12px}
 :not(pre)>code{background:var(--sh-inset);border-radius:4px;padding:1px 5px}
-pre{margin:0 0 16px;padding:14px 16px;background:var(--sh-inset);border-radius:8px;overflow:auto;font-size:13px;line-height:1.65;tab-size:4}
+pre{margin:0 0 16px;padding:14px 16px;background:var(--sh-inset);border-radius:8px;overflow:auto;font-size:12px;line-height:1.65;tab-size:4}
 pre code{background:none;padding:0}
 pre .c{color:var(--sh-dim)}
 pre .k{color:var(--sh-accent)}
 
 /* Tables */
-table{border-collapse:collapse;width:100%;margin:0 0 16px;font-size:13.5px;line-height:1.5}
+table{border-collapse:collapse;width:100%;margin:0 0 16px;font-size:14px;line-height:1.5}
 th{text-align:left;font-weight:400;font-size:12px;color:var(--sh-muted);padding:6px 10px;border-bottom:1px solid var(--sh-border)}
 td{padding:8px 10px;border-bottom:1px solid var(--sh-line);vertical-align:top}
 tr:last-child td{border-bottom:0}
@@ -109,8 +109,8 @@ tr.is-dropped td{color:var(--sh-dim);text-decoration:line-through}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px;margin:0 0 20px}
 
 /* In short — <aside class="in-short"><p>…</p></aside> */
-.in-short{margin:0 0 28px;padding:18px 20px;background:var(--sh-surface);border:1px solid var(--sh-line);border-radius:12px;font-size:16px;line-height:1.6}
-.in-short::before{content:"In short";display:block;margin-bottom:8px;font:500 11px/1.4 var(--sh-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--sh-accent)}
+.in-short{margin:0 0 28px;padding:18px 20px;background:var(--sh-surface);border:1px solid var(--sh-line);border-radius:12px;font-size:14px;line-height:1.6}
+.in-short::before{content:"In short";display:block;margin-bottom:8px;font:500 12px/1.4 var(--sh-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--sh-accent)}
 .in-short>:last-child{margin-bottom:0}
 
 /* Terms — <dl class="terms"><dt>Term</dt><dd>What it means here.</dd></dl> */
@@ -123,13 +123,13 @@ dl.terms dd{margin:0}
 
 /* Notes — <aside class="note"><p>…</p></aside>, is-warn for what breaks or surprises. The tile says which kind. */
 .note{position:relative;min-height:30px;margin:20px 0 24px;padding:3px 0 0 48px}
-.note::before{content:"i";position:absolute;left:0;top:0;width:32px;height:30px;border-radius:7px;background:color-mix(in srgb,var(--sh-accent) 12%,transparent);color:var(--sh-accent);font:600 13px/30px var(--sh-mono);text-align:center}
+.note::before{content:"i";position:absolute;left:0;top:0;width:32px;height:30px;border-radius:7px;background:color-mix(in srgb,var(--sh-accent) 12%,transparent);color:var(--sh-accent);font:600 14px/30px var(--sh-mono);text-align:center}
 .note.is-warn::before{content:"!";background:color-mix(in srgb,var(--sh-warn) 16%,transparent);color:var(--sh-warn)}
 .note>:last-child{margin-bottom:0}
 
 /* Verdict — <aside class="verdict is-good"><p><strong>Good.</strong> Why.</p></aside>, or is-bad. The tile says which. */
-.verdict{position:relative;min-height:58px;margin:0 0 16px;padding:14px 20px 14px 64px;background:var(--sh-surface);border:1px solid var(--sh-line);border-radius:12px;font-size:16px;line-height:1.6}
-.verdict::before{content:"✓";position:absolute;left:18px;top:14px;width:32px;height:30px;border-radius:7px;background:color-mix(in srgb,var(--sh-ok) 14%,transparent);color:var(--sh-ok);font:600 15px/30px var(--sh-sans);text-align:center}
+.verdict{position:relative;min-height:58px;margin:0 0 16px;padding:14px 20px 14px 64px;background:var(--sh-surface);border:1px solid var(--sh-line);border-radius:12px;font-size:14px;line-height:1.6}
+.verdict::before{content:"✓";position:absolute;left:18px;top:14px;width:32px;height:30px;border-radius:7px;background:color-mix(in srgb,var(--sh-ok) 14%,transparent);color:var(--sh-ok);font:600 14px/30px var(--sh-sans);text-align:center}
 .verdict.is-bad::before{content:"✕";background:color-mix(in srgb,var(--sh-danger) 12%,transparent);color:var(--sh-danger)}
 .verdict>:last-child{margin-bottom:0}
 /* Rules — <table class="rules"><tr class="is-pass"><td>The rule</td><td>The evidence</td></tr></table>, or is-fail, is-unknown */
@@ -143,7 +143,7 @@ table.rules td+td{color:var(--sh-muted)}
 /* Figures and diagrams (inline SVG). The figure is a surface; nodes sit on it. */
 figure{margin:24px 0 32px}
 figure>svg{display:block;box-sizing:border-box;width:100%;height:auto;padding:32px 28px;background:var(--sh-surface);border:1px solid var(--sh-line);border-radius:12px;overflow:visible}
-figcaption{margin-top:12px;padding:0 2px;font-size:13px;line-height:1.6;color:var(--sh-muted)}
+figcaption{margin-top:12px;padding:0 2px;font-size:12px;line-height:1.6;color:var(--sh-muted)}
 .node rect,.node circle,.node ellipse{fill:var(--sh-node);stroke:var(--sh-border);stroke-width:1}
 /* No text-anchor here: a stylesheet beats the SVG's own text-anchor attribute, and a page centres text with that attribute. */
 .node text{fill:var(--sh-fg);font:600 13px var(--sh-sans)}
@@ -165,26 +165,26 @@ figcaption{margin-top:12px;padding:0 2px;font-size:13px;line-height:1.6;color:va
 .label.is-accent,.node .label.is-accent{fill:var(--sh-accent);font-weight:600}
 
 /* Citations — <span class="cite">path:line</span> */
-.cite{font:12.5px/1.4 var(--sh-mono);color:var(--sh-accent);white-space:normal;overflow-wrap:anywhere}
+.cite{font:12px/1.4 var(--sh-mono);color:var(--sh-accent);white-space:normal;overflow-wrap:anywhere}
 /* Steps — <ol class="steps"><li><strong>Title.</strong> Body <span class="cite">…</span></li></ol> */
 ol.steps{list-style:none;counter-reset:step;padding:0;margin:0 0 24px;max-width:calc(var(--sh-measure) + 48px)}
 ol.steps>li{counter-increment:step;position:relative;padding-left:48px;margin:0 0 26px;color:var(--sh-muted)}
-ol.steps>li::before{content:counter(step,decimal-leading-zero);position:absolute;left:0;top:-2px;width:32px;height:30px;border-radius:7px;background:var(--sh-inset);color:var(--sh-accent);font:600 12.5px/30px var(--sh-mono);text-align:center}
+ol.steps>li::before{content:counter(step,decimal-leading-zero);position:absolute;left:0;top:-2px;width:32px;height:30px;border-radius:7px;background:var(--sh-inset);color:var(--sh-accent);font:600 12px/30px var(--sh-mono);text-align:center}
 ol.steps>li>strong:first-child{display:block;margin-bottom:4px;color:var(--sh-fg);font-size:16px;line-height:1.4}
 ol.steps code{color:var(--sh-fg)}
 ol.steps .cite{display:block;margin-top:6px}
 
 /* Try it — <div class="try-it">…</div> */
 .try-it{margin:24px 0 28px;padding:18px 20px 20px;background:var(--sh-surface);border:1px solid var(--sh-border);border-radius:12px}
-.try-it::before{content:"Try it";display:block;margin-bottom:12px;font:500 11px/1.4 var(--sh-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--sh-accent)}
+.try-it::before{content:"Try it";display:block;margin-bottom:12px;font:500 12px/1.4 var(--sh-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--sh-accent)}
 .try-it table{margin:14px 0}
 .try-it>:last-child{margin-bottom:0}
-button{font:inherit;font-size:13px;line-height:1;color:var(--sh-fg);background:var(--sh-surface);border:1px solid var(--sh-border);border-radius:7px;height:28px;padding:0 12px;cursor:pointer}
+button{font:inherit;font-size:14px;line-height:1;color:var(--sh-fg);background:var(--sh-surface);border:1px solid var(--sh-border);border-radius:7px;height:28px;padding:0 12px;cursor:pointer}
 button:hover{background:var(--sh-hover)}
 input[type=checkbox],input[type=radio]{accent-color:var(--sh-accent);width:14px;height:14px;margin:0;vertical-align:-2px}
 label{display:inline-flex;align-items:center;gap:6px}
 .segmented{display:inline-flex;flex-wrap:wrap;gap:2px;padding:2px;background:var(--sh-inset);border-radius:8px}
-.segmented button{border:0;background:transparent;height:24px;padding:0 10px;border-radius:6px;font-size:12.5px;color:var(--sh-muted)}
+.segmented button{border:0;background:transparent;height:24px;padding:0 10px;border-radius:6px;font-size:12px;color:var(--sh-muted)}
 .segmented button:hover{color:var(--sh-fg);background:transparent}
 .segmented button[aria-pressed="true"]{background:var(--sh-elev);color:var(--sh-fg);box-shadow:0 0 0 1px var(--sh-border)}
-output{display:block;padding:10px 12px;background:var(--sh-inset);border-radius:8px;font:12.5px/1.5 var(--sh-mono)}
+output{display:block;padding:10px 12px;background:var(--sh-inset);border-radius:8px;font:12px/1.5 var(--sh-mono)}

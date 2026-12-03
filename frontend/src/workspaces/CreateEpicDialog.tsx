@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useId, useRef, useState } from 'react';
 import { LoaderCircle, LockKeyhole, Search, X } from 'lucide-react';
 import Composer from '../Composer';
@@ -220,7 +221,7 @@ function Talk({ workspaceId, busy, onCreate, onEdit }: {
         {unanswered && (
           <div className="create-epic__retry" role={failure === null ? undefined : 'alert'}>
             <span>{failure ?? 'No reply yet.'}</span>
-            <button type="button" className="sh-button" disabled={busy} onClick={() => { void ask(messages); }}>Ask again</button>
+            <Button variant="outline" size="sm" type="button" className="sh-button" disabled={busy} onClick={() => { void ask(messages); }}>Ask again</Button>
           </div>
         )}
         <div ref={end} />
@@ -241,14 +242,14 @@ function DraftCard({ draft, busy, onCreate, onEdit }: { draft: EpicDraftDto; bus
     <section className="create-epic__draft" aria-label={`Draft Epic: ${draft.title}`}>
       <span className="create-epic__label">Draft Epic</span>
       <h3 className="create-epic__draft-title">{draft.title}</h3>
-      {draft.description !== '' && <MarkdownBody body={draft.description} className="create-epic__draft-body" />}
+      {draft.description !== '' && <MarkdownBody body={draft.description} />}
       {draft.context !== '' && <>
         <span className="create-epic__label">Context</span>
-        <MarkdownBody body={draft.context} className="create-epic__draft-body" />
+        <MarkdownBody body={draft.context} />
       </>}
       <div className="create-epic__actions">
-        <button type="button" className="sh-button" disabled={busy} onClick={onEdit}>Edit</button>
-        <button type="button" className="sh-button sh-button--primary" disabled={busy} onClick={onCreate}>Create Epic</button>
+        <Button variant="outline" size="sm" type="button" className="sh-button" disabled={busy} onClick={onEdit}>Edit</Button>
+        <Button size="sm" type="button" className="sh-button sh-button--primary" disabled={busy} onClick={onCreate}>Create Epic</Button>
       </div>
     </section>
   );
@@ -268,7 +269,7 @@ function LocalForm({ fields, busy, onChange, onSubmit }: { fields: EpicDraftDto;
         placeholder="Background, constraints, links and decisions that planning its work will need." /></label>
       <p className="create-epic__note"><LockKeyhole size={13} aria-hidden="true" />Stays local until you publish it.</p>
       <div className="create-epic__actions">
-        <button type="submit" className="sh-button sh-button--primary" disabled={busy || fields.title.trim() === ''}>{busy ? 'Creating…' : 'Create Epic'}</button>
+        <Button size="sm" type="submit" className="sh-button sh-button--primary" disabled={busy || fields.title.trim() === ''}>{busy ? 'Creating…' : 'Create Epic'}</Button>
       </div>
     </form>
   );
@@ -310,7 +311,7 @@ function Picker({ workspaceId, issueProvider, source, marked, busy, onPick }: {
           <div role="listitem" className="create-epic__result" key={item.id}>
             <span className="create-epic__ref">{item.reference?.label}</span>
             <span className="create-epic__result-title" title={item.title}>{item.title}</span>
-            <button type="button" className="sh-button" disabled={busy} onClick={() => onPick(item)}>Mark as Epic</button>
+            <Button variant="outline" size="sm" type="button" className="sh-button" disabled={busy} onClick={() => onPick(item)}>Mark as Epic</Button>
           </div>
         ))}
         {items !== null && found.length === 0 && (

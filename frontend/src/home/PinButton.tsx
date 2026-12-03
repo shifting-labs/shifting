@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { Pin } from 'lucide-react';
 import { setPinned, usePinnedItems, type PinnedItem } from './pinned';
 
@@ -18,10 +19,10 @@ export default function PinButton({ item, className = '' }: { item: PinnedItem; 
   const pinned = usePinnedItems().some(candidate => candidate.key === item.key);
   const label = `${pinned ? 'Unpin' : 'Pin'} ${item.title}`;
   return (
-    <button type="button" className={`pin-button${pinned ? ' is-pinned' : ''}${className ? ` ${className}` : ''}`}
+    <Button variant="ghost" size={className === '' || className === 'card-iconbtn' ? 'icon-xs' : 'icon-sm'} type="button" className={`pin-button${pinned ? ' is-pinned' : ''}${className ? ` ${className}` : ''}`}
       aria-label={label} title={label} aria-pressed={pinned}
       onClick={event => { event.stopPropagation(); setPinned(item, !pinned); }}>
       <Pin size={14} fill={pinned ? 'currentColor' : 'none'} aria-hidden="true" />
-    </button>
+    </Button>
   );
 }

@@ -13,26 +13,26 @@ body { padding: 0; }
 }
 #index-toggle { flex: none; }
 #reader-title, #reader-section { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#reader-title { flex: 0 1 auto; font-size: 13.5px; }
+#reader-title { flex: 0 1 auto; font-size: 14px; }
 /* The section being read; it takes the room the title leaves and goes first when the bar is narrow. */
-#reader-section { flex: 1 1 0; font-size: 12.5px; color: var(--sh-muted); }
+#reader-section { flex: 1 1 0; font-size: 12px; color: var(--sh-muted); }
 #reader-section:not(:empty)::before { content: "›"; margin-right: 10px; color: var(--sh-dim); }
 #reader-position { flex: none; font-size: 12px; color: var(--sh-muted); font-variant-numeric: tabular-nums; }
 #reader-index {
   position: fixed; top: 50px; left: 8px; z-index: 3; width: min(320px, calc(100% - 16px)); max-height: calc(100vh - 62px);
-  overflow: auto; padding: 8px; border: 1px solid var(--sh-border); border-radius: 10px; background: var(--sh-surface);
-  box-shadow: 0 6px 24px #0002;
+  overflow: auto; padding: 8px; border: 1px solid var(--sh-border); border-radius: var(--radius-lg); background: var(--sh-surface);
+  box-shadow: var(--shadow-lg);
 }
 #reader-index button { display: block; width: 100%; height: auto; padding: 8px 10px; border: 0; background: transparent; text-align: left; line-height: 1.45; overflow-wrap: anywhere; }
 #reader-index button:hover { background: var(--sh-hover); }
 #reader-index button[aria-current] { background: var(--sh-inset); color: var(--sh-accent); }
 #reader-index .reader-index-page { font-weight: 600; }
-#reader-index .reader-index-heading { padding-left: 22px; color: var(--sh-muted); font-size: 12.5px; }
+#reader-index .reader-index-heading { padding-left: 22px; color: var(--sh-muted); font-size: 12px; }
 #reader-index .is-h3 { padding-left: 34px; }
 .reader-chapter + .reader-chapter { border-top: 1px solid var(--sh-border); }
 .reader-chapter-bar { display: flex; align-items: center; gap: 10px; padding: 12px 20px 0; font-size: 12px; color: var(--sh-muted); }
 .reader-commit { margin-left: auto; color: var(--sh-dim); }
-.reader-chapter-bar select { max-width: 100px; padding: 3px 6px; border: 1px solid var(--sh-border); border-radius: 6px; color: var(--sh-fg); background: var(--sh-surface); font: inherit; }
+.reader-chapter-bar select { max-width: 100px; padding: 4px 6px; border: 1px solid var(--sh-border); border-radius: var(--radius-sm); color: var(--sh-fg); background: var(--sh-surface); font: inherit; }
 .reader-chapter iframe { display: block; width: 100%; border: 0; }
 /* A host that draws its own bar: the page, its index, and nothing else. */
 .is-bare .reader-bar, .is-bare .reader-chapter-bar { display: none; }

@@ -15,12 +15,12 @@ import { testBrowserScenarios } from '../fixtures/browserScenarios';
 
 testBrowserScenarios([
   {
-    name: 'preserves failed skill edits and serializes settings saves',
+    name: 'preserves a failed instruction and serializes settings saves',
     expected: 3, timeout: 30_000,
     fixture: { prefix: 'shifting-settings-saves-', entry: 'src/settings/fixtures/settingsSavesBrowser.tsx', global: 'SettingsSavesTests' },
   },
   {
-    name: 'saves and edits user skill scopes through the Settings controls in Chromium',
+    name: 'adds and edits instructions on the Rules page through the Settings controls in Chromium',
     expected: 2, timeout: 30_000,
     fixture: {
       prefix: 'shifting-skill-scopes-',
@@ -29,8 +29,8 @@ testBrowserScenarios([
     },
   },
   {
-    name: 'lists the built-in rules, pastes, checks, saves, pauses, edits, activates and removes rules, shows their records and moves them down, through the Settings controls in Chromium',
-    expected: 11, timeout: 30_000,
+    name: 'lists the built-in rules, adds rules from the form, pastes, checks, saves, pauses, edits, activates and removes rules, keeps pull request rules, and shows records, through the Settings controls in Chromium',
+    expected: 13, timeout: 30_000,
     fixture: { prefix: 'shifting-rules-', entry: 'src/settings/fixtures/rulesBrowser.tsx', global: 'RulesTests' },
   },
   {

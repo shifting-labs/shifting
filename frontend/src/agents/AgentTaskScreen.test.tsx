@@ -240,22 +240,22 @@ describe('agent task layout', () => {
       'display: flex',
       'min-height: 112px',
       'flex-direction: column',
-      'border-color: light-dark(#647181, var(--dark-border-strong))',
-      'border-radius: 14px',
+      'border-color: var(--border)',
+      'border-radius: var(--radius-xl)',
     ]));
     expect(declarations('.agt-compose.is-new-task .agt-compose__row')).toEqual(expect.arrayContaining([
       'margin-top: auto',
       'padding: 12px 10px 6px',
     ]));
     expect(declarations('.agt-compose.is-new-task .agt-compose__input')).toEqual(expect.arrayContaining([
-      'font-size: 13px',
+      'font-size: 14px',
       'font-weight: 400',
     ]));
-    expect(css).toMatch(/\.agt-compose\.is-new-task \.agt-compose__chip,[^}]*\.agt-compose\.is-new-task \.chev \{\s*font-size: 13px;\s*font-weight: 400;\s*color: var\(--text-1\)/s);
+    expect(css).toMatch(/\.agt-compose\.is-new-task \.agt-compose__chip,[^}]*\.agt-compose\.is-new-task \.chev \{\s*font-size: 14px;\s*font-weight: 400;\s*color: var\(--foreground\)/s);
     expect(css).toMatch(/\.agt-compose\.is-new-task \.agt-compose__chip,[^}]*\.agt-compose\.is-new-task \.agt-send \{\s*transform: translateY\(2px\)/s);
     expect(declarations('.agt-compose.is-new-task .agt-attach')).toEqual(expect.arrayContaining([
       'font: inherit',
-      'color: var(--text-1)',
+      'color: var(--foreground)',
       'font-size: 24px',
       'font-weight: 300',
       'transform: translateY(-2px)',
@@ -308,7 +308,7 @@ describe('agent task layout', () => {
 
   it('positions the composer picker by surface, and names models the short way', () => {
     expect(declarations('.agt-picker__card')).toContain('bottom: calc(100% + 8px)');
-    expect(declarations('.agt-picker__card')).toContain('border-radius: 14px');
+    expect(declarations('.agt-picker__card')).toContain('border-radius: var(--radius-xl)');
     // Every page docks its composer at the bottom, so the pickers open upward everywhere.
     expect(declarations('.agt-dock')).toEqual(expect.arrayContaining(['position: sticky', 'bottom: 0']));
     expect(displayModelName('GPT-5.6-Sol')).toBe('5.6 Sol');
@@ -648,8 +648,8 @@ describe('agent task side panel', () => {
     expect(renderBody(state)).not.toContain('agt-pr-chip');
     // The pill keeps its own width and ring; the dock's flex column would otherwise stretch it.
     expect(declarations('.agt-pr-chip')).toContain('align-self: flex-start');
-    expect(declarations('.agt-pr-chip')).toContain('border-radius: 999px');
-    expect(declarations('.agt-pr-chip:focus-visible')).toContain('outline: 2px solid var(--accent)');
+    expect(declarations('.agt-pr-chip')).toContain('border-radius: 9999px');
+    expect(declarations('.agt-pr-chip:focus-visible')).toContain('outline: 2px solid var(--ring)');
   });
 
   it('draws no frame on a review card a link jumped to', () => {
@@ -1118,12 +1118,12 @@ describe('agent task detail', () => {
     expect(stale).toContain('Review the authentication change');
     expect(stale).toContain('1 attachment');
     expect(stale).toContain('flow.png (image/png)');
-    expect(stale).toMatch(/<button[^>]*disabled[^>]*>Retry last message…<\/button>/);
+    expect(stale).toMatch(/<button[^>]* disabled=""[^>]*>Retry last message…<\/button>/);
 
     const refreshed = renderAuth(true);
     expect(refreshed).toContain('Codex sign-in required');
     expect(refreshed).toContain('Login status is ready');
-    expect(refreshed).toMatch(/<button(?![^>]*disabled)[^>]*>Retry last message…<\/button>/);
+    expect(refreshed).toMatch(/<button(?![^>]* disabled="")[^>]*>Retry last message…<\/button>/);
 
     const uncertain = renderAuth(true, { ...authTurn, delivered: false, knownUnsent: false });
     expect(uncertain).toContain('delivery may be uncertain');
@@ -1251,7 +1251,7 @@ describe('agent task detail', () => {
     expect(markup).toContain('proc-1 could not be shown stopped');
     expect(markup).toContain('Mark task failed');
     expect(markup).toContain('Only this task');
-    expect(markup).not.toMatch(/<button[^>]*disabled[^>]*>Stop this task/);
+    expect(markup).not.toMatch(/<button[^>]* disabled=""[^>]*>Stop this task/);
     // Nothing may send, retry or complete until the process is verified gone: the card replaces the composer.
     expect(markup).not.toContain('agt-compose');
     expect(markup).not.toContain('Retry last message');
@@ -1270,7 +1270,7 @@ describe('agent task detail', () => {
     const markup = body({ task: reserved, connection: 'open' });
 
     expect(markup).toContain('from before the restart');
-    expect(markup).not.toMatch(/<button[^>]*disabled[^>]*>Stop this task/);
+    expect(markup).not.toMatch(/<button[^>]* disabled=""[^>]*>Stop this task/);
     expect(markup).toContain('Use Stop to check again');
     expect(markup).toContain('follow the reported diagnostic');
     expect(markup).not.toContain('restart Shifting');
@@ -1294,7 +1294,7 @@ describe('agent task detail', () => {
     const released = body(preserved);
     expect(released).not.toContain(reason);
     expect(released).toContain('Continue with the smaller change</textarea>');
-    expect(released).toMatch(/<button(?![^>]*disabled)[^>]*aria-label="Send message"/);
+    expect(released).toMatch(/<button(?![^>]* disabled="")[^>]*aria-label="Send message"/);
     expect(released).not.toContain('Could not verify shutdown');
     expect(released).not.toContain('Stop automation');
     expect(released).not.toContain('Delete task');

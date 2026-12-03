@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, CircleAlert, LoaderCircle, TriangleAlert, X } from 'lucide-react';
 import Avatar from '../Avatar';
@@ -159,7 +160,7 @@ export default function CircleDialog({ circle, initialName = '', directory, busy
     }}>
     <div className="cir-dialog__head">
       <div className="cir-stack"><h2 className="sh-confirm-dialog__title">{title}</h2><span className="cir-muted">Private to you. People aren’t invited or notified.</span></div>
-      <button type="button" className="cir-iconbtn" aria-label="Close" disabled={busy} onClick={onCancel}><X size={16} aria-hidden="true" /></button>
+      <Button variant="ghost" size="icon-sm" type="button" className="cir-iconbtn" aria-label="Close" disabled={busy} onClick={onCancel}><X size={16} aria-hidden="true" /></Button>
     </div>
     <div className="cir-dialog__body">
       <label className="cir-field">Name
@@ -226,7 +227,7 @@ export default function CircleDialog({ circle, initialName = '', directory, busy
         <span className="cir-help">From contributors cached across your watched repositories. Typing only filters — use ↑ ↓ and Return, or click, to select.</span>
       </div> : <div className="cir-people-note">
         <span><span className="cir-strong">People</span> · {circle.members.length > 0 ? `${people(circle.members.length)} · ` : 'No people yet · '}added and removed from Members</span>
-        <button type="button" className="sh-button" onClick={onManagePeople}>Manage people</button>
+        <Button variant="outline" size="sm" type="button" className="sh-button" onClick={onManagePeople}>Manage people</Button>
       </div>}
 
       <div className="cir-field">
@@ -257,18 +258,18 @@ export default function CircleDialog({ circle, initialName = '', directory, busy
       {error !== null && <div className="cir-alert" role="alert">
         <CircleAlert size={15} aria-hidden="true" />
         <div><span className="cir-strong">Circle not saved.</span> {error}{bad !== null ? '. Nothing was saved. Remove them and try again, or re-add them after the repository syncs.' : ''}
-          {bad !== null && <div><button type="button" className="sh-button" onClick={() => remove(selected.find(person => person.login === bad)?.remoteId ?? 0)}>Remove {bad}</button></div>}
+          {bad !== null && <div><Button variant="outline" size="sm" type="button" className="sh-button" onClick={() => remove(selected.find(person => person.login === bad)?.remoteId ?? 0)}>Remove {bad}</Button></div>}
         </div>
       </div>}
     </div>
     <div className="cir-dialog__foot">
-      {onDelete && <button type="button" className="sh-button sh-button--ghost cir-danger" disabled={busy} onClick={onDelete}>Delete circle</button>}
+      {onDelete && <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost cir-danger" disabled={busy} onClick={onDelete}>Delete circle</Button>}
       <span className="cir-spacer" />
-      <button type="button" className="sh-button" disabled={busy} onClick={onCancel}>Cancel</button>
-      <button type="button" className="sh-button sh-button--primary" disabled={busy} onClick={save}>
+      <Button variant="outline" size="sm" type="button" className="sh-button" disabled={busy} onClick={onCancel}>Cancel</Button>
+      <Button size="sm" type="button" className="sh-button sh-button--primary" disabled={busy} onClick={save}>
         {busy && <span className="sh-spinner is-spinning"><LoaderCircle size={14} className="sh-confirm-dialog__spinner" aria-hidden="true" /></span>}
         {busy ? circle === null ? 'Creating…' : 'Saving…' : circle === null ? 'Create circle' : 'Save changes'}
-      </button>
+      </Button>
     </div>
   </dialog>;
 }

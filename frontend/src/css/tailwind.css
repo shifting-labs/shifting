@@ -1,0 +1,175 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/* Tailwind for Slate's components: its theme, built on the tokens in tokens.css, and what the components need.
+   Tailwind's own reset is left out: the app's styles are written against the browser's defaults. index.css loads this,
+   not the pages: the editor window bundles some of them, and Tailwind's class names could match VS Code's there. */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+/* Important, so a page's own unlayered rules cannot undo part of a component. */
+@import 'tailwindcss/utilities.css' layer(utilities) important source(none);
+@import 'tw-animate-css';
+
+@source '../**/*.tsx';
+@source not '../**/*.test.tsx';
+@source not '../**/fixtures/**';
+@source '../../packages/ui/src/slate/*.{ts,tsx}';
+@source '../../plugins/*/src/**/*.tsx';
+
+@custom-variant dark (&:where([data-theme='green-dark'], [data-theme='green-dark'] *));
+
+@theme inline {
+  --color-*: initial;
+  --color-white: #fff;
+  --color-black: #000;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-text: var(--brand-text);
+  --color-brand-subtle: var(--brand-subtle);
+  --color-brand-border: var(--brand-border);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-text: var(--success-text);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-text: var(--warning-text);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-text: var(--info-text);
+  --color-merged: var(--merged);
+  --color-merged-foreground: var(--merged-foreground);
+  --color-merged-text: var(--merged-text);
+  --color-draft: var(--draft);
+  --color-draft-foreground: var(--draft-foreground);
+  --color-closed: var(--closed);
+  --color-closed-foreground: var(--closed-foreground);
+  --color-label-gray: var(--label-gray);
+  --color-label-blue: var(--label-blue);
+  --color-label-green: var(--label-green);
+  --color-label-amber: var(--label-amber);
+  --color-label-red: var(--label-red);
+  --color-label-purple: var(--label-purple);
+  --color-label-pink: var(--label-pink);
+  --color-label-teal: var(--label-teal);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+  --radius-2xl: var(--radius-2xl);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
+/* The parts of Tailwind's reset that the components rely on. */
+@layer base {
+  *, ::before, ::after { border-color: var(--border); }
+
+  [data-slot],
+  [data-slot]::before,
+  [data-slot]::after {
+    box-sizing: border-box;
+    margin: 0;
+    border: 0 solid var(--border);
+    padding: 0;
+  }
+
+  :is(button, input, textarea)[data-slot] {
+    border-radius: 0;
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+  }
+
+  /* Slate's fields on the browser's own controls. Nothing here outranks a page's style for a field of its own. */
+  :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='hidden']), textarea, select) {
+    border: 1px solid var(--input);
+    border-radius: var(--radius-md);
+    background-color: var(--control);
+  }
+
+  :where(input[type='checkbox'], input[type='radio']) {
+    display: inline-grid;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    border: 1px solid var(--input);
+    border-radius: 4px;
+    background-color: var(--control);
+    box-shadow: var(--shadow-xs);
+    vertical-align: -3px;
+    appearance: none;
+    place-content: center;
+  }
+
+  :where(input[type='radio']) { border-radius: 50%; }
+  :where(input:is([type='checkbox'], [type='radio']):is(:checked, :indeterminate)) { border-color: var(--primary); background-color: var(--primary); }
+  :where(input:is([type='checkbox'], [type='radio']):disabled) { opacity: 0.5; }
+  :where(input[type='checkbox']:checked)::before {
+    width: 10px;
+    height: 10px;
+    background: var(--primary-foreground);
+    clip-path: polygon(14% 47%, 4% 57%, 39% 90%, 96% 20%, 85% 11%, 38% 70%);
+    content: '';
+  }
+  :where(input[type='checkbox']:indeterminate)::before { width: 8px; height: 2px; background: var(--primary-foreground); content: ''; }
+  :where(input[type='radio']:checked)::before { width: 6px; height: 6px; border-radius: 50%; background: var(--primary-foreground); content: ''; }
+
+  /* A disabled control still explains itself in its tooltip. Important here beats the components' own important rule. */
+  [data-slot]:disabled { pointer-events: auto !important; cursor: default; }
+
+  /* Animating every property also delays visibility, so a button in a dialog that just opened could not take focus. */
+  [data-slot='button'] { transition-property: color, background-color, border-color, box-shadow, opacity !important; }
+
+  /* Cards keep regular-weight text, their buttons, labels and badges too. */
+  :is(.card, .card-row, .item-row, .assistant-card, .upfront, .lrc, .merge-box, .jira-detail) [data-slot] { font-weight: 400 !important; }
+
+  [data-slot] { font-family: var(--font-sans); }
+  /* A component's own icon, never one inside running text, where a block would break the line. */
+  [data-slot] > svg { display: block; flex-shrink: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot] { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

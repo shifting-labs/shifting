@@ -97,7 +97,7 @@ describe('a stream row', () => {
     const markup = render({ row: { ...row, type: 'JIRA', number: null, repo: null, mine: false, subtitle: 'ENG-7 · example.atlassian.net' } });
     expect(markup).toContain('<span class="rc-row__key">ENG-7</span>');
     expect(markup).toContain('<span class="rc-row__where">example.atlassian.net</span>');
-    expect(markup).not.toContain('#');
+    expect(markup).not.toMatch(/#\d/);
     expect(markup).not.toContain('<img');
   });
 

@@ -2,11 +2,11 @@
    Home's one line of lanes and the board the Assistant opens from it (home/MyWork.tsx), plus All my work. */
 
 .mw {
-  --mw-border: light-dark(#e3e3e6, var(--dark-border));
-  --mw-hair: light-dark(#efeff0, var(--dark-border-muted));
-  --mw-subtle: light-dark(#f6f8fa, var(--dark-subtle));
-  --mw-pill-hover: light-dark(#eceff2, var(--dark-border-muted));
-  --mw-gold: #d4a72c;
+  --mw-border: var(--border);
+  --mw-hair: var(--border);
+  --mw-subtle: var(--muted);
+  --mw-pill-hover: var(--muted);
+  --mw-gold: color-mix(in oklab, var(--warning) 40%, transparent);
 }
 
 .mw-dot {
@@ -16,10 +16,10 @@
   border-radius: 50%;
 }
 
-.mw-dot.is-progress { background: var(--fg-link); }
-.mw-dot.is-review { background: var(--fg-warning); }
-.mw-dot.is-needs { background: var(--fg-danger); }
-.mw-dot.is-ready { background: var(--fg-success); }
+.mw-dot.is-progress { background: var(--info); }
+.mw-dot.is-review { background: var(--warning); }
+.mw-dot.is-needs { background: var(--destructive); }
+.mw-dot.is-ready { background: var(--success); }
 
 .mw-spacer { flex: 1; }
 
@@ -39,7 +39,7 @@
   min-height: 24px;
 }
 
-.mw-head__label { font-size: 13px; }
+.mw-head__label { font-size: 14px; }
 
 .mw-tabs {
   display: flex;
@@ -49,21 +49,21 @@
 .mw-tab {
   padding: 2px 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 18px;
   white-space: nowrap;
   cursor: pointer;
 }
 
-.mw-tab:hover { background: var(--mw-pill-hover, light-dark(#eceff2, var(--dark-border-muted))); }
+.mw-tab:hover { background: var(--mw-pill-hover, var(--accent)); color: var(--foreground); }
 
 .mw-tab.is-active {
-  background: light-dark(#f6f8fa, var(--dark-subtle));
-  color: var(--text-1);
+  background: var(--accent);
+  color: var(--foreground);
 }
 
 .mw-focus {
@@ -72,25 +72,25 @@
   gap: 6px;
   height: 22px;
   box-sizing: border-box;
-  padding: 0 5px 0 9px;
+  padding: 0 4px 0 8px;
   border: 1px solid var(--mw-border);
-  border-radius: 11px;
+  border-radius: 9999px;
   background: none;
-  color: var(--text-1);
+  color: var(--foreground);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 
-.mw-focus > svg { color: var(--fg-dim); }
+.mw-focus > svg { color: var(--muted-foreground); }
 
 .mw-all {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--fg-link);
+  color: var(--foreground);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -111,30 +111,30 @@
   flex-direction: column;
   gap: 8px;
   padding: 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--mw-subtle);
 }
 
 .mw-lane.is-faded { opacity: 0.45; }
-.mw-lane.is-focused { box-shadow: 0 0 0 1px var(--fg-dim); }
+.mw-lane.is-focused { box-shadow: 0 0 0 1px var(--muted-foreground); }
 
 .mw-lane__head {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   padding: 2px 4px;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 18px;
 }
 
 .mw-lane__name { white-space: nowrap; }
-.mw-lane__count { color: var(--fg-dim); }
+.mw-lane__count { color: var(--muted-foreground); }
 
 .mw-lane__hint {
   min-width: 0;
   overflow: hidden;
-  color: var(--fg-dim);
+  color: var(--muted-foreground);
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -151,13 +151,13 @@
   padding: 0 4px 2px;
   border: 0;
   background: none;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 
-.mw-lane__more:hover { color: var(--text-1); }
+.mw-lane__more:hover { color: var(--foreground); }
 
 /* Where four lanes do not fit side by side, they stack and the focused one comes first. */
 .mw-boardview { container-type: inline-size; }
@@ -171,16 +171,16 @@
 /* A card: its top line, the title, a box per pull request, and what runs, waits or comes next. */
 .card.mw-card {
   gap: 6px;
-  padding: 9px 10px 10px;
-  border-radius: 8px;
+  padding: 8px 10px 10px;
+  border-radius: var(--radius-md);
   box-shadow: none;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   font-size: 12px;
   line-height: 16px;
 }
 
 .card.mw-card:hover {
-  border-color: var(--fg-dim);
+  border-color: var(--muted-foreground);
   box-shadow: none;
 }
 
@@ -196,17 +196,17 @@
   width: 8px;
   height: 8px;
   box-sizing: border-box;
-  border: 1.5px solid var(--fg-link);
+  border: 1.5px solid var(--foreground);
   border-radius: 50%;
 }
 
-.mw-status.is-draft { border-style: dashed; border-color: var(--fg-dim); }
-.mw-status.is-decision { border-color: var(--mw-gold, #d4a72c); }
-.mw-status.is-review { border-color: var(--fg-warning); }
-.mw-status.is-needs { border-color: var(--fg-danger); background: var(--fg-danger); }
-.mw-status.is-ready { border-color: var(--fg-success); background: var(--fg-success); }
+.mw-status.is-draft { border-style: dashed; border-color: var(--muted-foreground); }
+.mw-status.is-decision { border-color: var(--mw-gold, color-mix(in oklab, var(--warning) 40%, transparent)); }
+.mw-status.is-review { border-color: var(--warning); }
+.mw-status.is-needs { border-color: color-mix(in oklab, var(--destructive) 40%, transparent); background: var(--destructive); }
+.mw-status.is-ready { border-color: var(--success); background: var(--success); }
 
-.mw-card__source { flex: none; color: var(--fg-dim); }
+.mw-card__source { flex: none; color: var(--muted-foreground); }
 
 .mw-card__label {
   flex: 1;
@@ -217,13 +217,13 @@
 }
 
 .mw-card__head .card-age { font-size: 12px; }
-.mw-card__open { color: var(--fg-muted); }
+.mw-card__open { color: var(--muted-foreground); }
 
 .mw-card__title {
   display: -webkit-box;
   overflow: hidden;
-  color: var(--text-1);
-  font-size: 13px;
+  color: var(--foreground);
+  font-size: 14px;
   line-height: 18px;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
@@ -233,18 +233,18 @@
 .mw-pr {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   padding: 6px 8px;
-  border: 1px solid light-dark(#efeff0, var(--dark-border-muted));
-  border-radius: 6px;
-  background: light-dark(#f6f8fa, var(--dark-subtle));
-  color: var(--fg-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+  color: var(--muted-foreground);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.mw-pr:hover { border-color: light-dark(#e3e3e6, var(--dark-border)); }
+.mw-pr:hover { border-color: var(--border); }
 
 .mw-pr__line {
   display: flex;
@@ -253,13 +253,13 @@
   gap: 6px;
 }
 
-.mw-pr__icon { flex: none; color: var(--fg-muted); }
+.mw-pr__icon { flex: none; color: var(--muted-foreground); }
 
 .mw-pr__name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: var(--text-1);
+  color: var(--foreground);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -271,15 +271,15 @@
 }
 
 .mw-ci { flex: none; }
-.mw-ci.is-passing { color: var(--fg-success); }
-.mw-ci.is-failing { color: var(--fg-danger); }
+.mw-ci.is-passing { color: var(--success-text); }
+.mw-ci.is-failing { color: var(--destructive); }
 
-.mw-pr__state.is-red { color: var(--fg-danger); }
-.mw-pr__state.is-amber { color: var(--fg-warning); }
-.mw-pr__state.is-green { color: var(--fg-success); }
-.mw-pr__state.is-purple { color: var(--fg-purple); }
-.mw-pr__state.is-neutral { color: var(--fg-muted); }
-.mw-pr__state.is-draft { color: var(--fg-dim); }
+.mw-pr__state.is-red { color: var(--destructive); }
+.mw-pr__state.is-amber { color: var(--warning-text); }
+.mw-pr__state.is-green { color: var(--success-text); }
+.mw-pr__state.is-purple { color: var(--merged-text); }
+.mw-pr__state.is-neutral { color: var(--muted-foreground); }
+.mw-pr__state.is-draft { color: var(--draft); }
 
 .mw-run {
   display: flex;
@@ -290,7 +290,7 @@
 
 .mw-run__spin {
   flex: none;
-  color: var(--fg-link);
+  color: var(--muted-foreground);
   animation: sh-spin 1s linear infinite;
 }
 
@@ -309,16 +309,16 @@
 .mw-mark {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   height: 20px;
   box-sizing: border-box;
   padding: 0 8px;
-  border: 1px solid #d4a72c;
-  border-radius: 10px;
+  border: 1px solid color-mix(in oklab, var(--warning) 40%, transparent);
+  border-radius: 9999px;
   background: none;
-  color: var(--text-1);
+  color: var(--foreground);
   font: inherit;
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -327,27 +327,27 @@
   min-height: 22px;
   align-items: center;
   gap: 6px;
-  color: var(--text-1);
+  color: var(--foreground);
 }
 
-.mw-next > svg { flex: none; color: var(--fg-muted); }
+.mw-next > svg { flex: none; color: var(--muted-foreground); }
 .mw-next__text { flex: 1; min-width: 0; }
 
 .mw-next__act {
   display: inline-flex;
   align-items: center;
   height: 22px;
-  padding: 0 9px;
-  border: 1px solid light-dark(#e3e3e6, var(--dark-border));
-  border-radius: 6px;
-  background: var(--surface-elevated);
-  color: var(--text-1);
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--popover);
+  color: var(--foreground);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 
-.mw-next__act:hover { background: light-dark(#f0f1f3, var(--dark-hover)); }
+.mw-next__act:hover { background: var(--fill); }
 .mw-merge-action { display: flex; flex-direction: column; gap: 6px; }
 
 .mw-merge {
@@ -356,18 +356,18 @@
   align-items: center;
   gap: 6px;
   padding: 4px 8px;
-  border: 1px solid var(--fg-success);
-  border-radius: 6px;
-  background: var(--surface-elevated);
-  color: var(--fg-success);
+  border: 1px solid var(--success);
+  border-radius: var(--radius-sm);
+  background: var(--popover);
+  color: var(--success-text);
   font: inherit;
   cursor: pointer;
 }
 
 .mw-merge:hover:not(:disabled) { background: var(--mw-subtle); }
 .mw-merge:disabled { cursor: default; opacity: 0.65; }
-.mw-merge__error { color: var(--fg-danger); overflow-wrap: anywhere; }
-.mw-card__ended { color: var(--fg-muted); }
+.mw-merge__error { color: var(--destructive); overflow-wrap: anywhere; }
+.mw-card__ended { color: var(--muted-foreground); }
 
 /* ── All my work ─────────────────────────────────────────────────
    The full page (AllMyWork in home/MyWork.tsx): the board's cards, open and ended, in one wrapping grid under the filters. */
@@ -380,12 +380,12 @@
 .mw-select {
   height: 22px;
   padding: 0 6px;
-  border: 1px solid var(--line-default);
-  border-radius: 6px;
-  background: var(--surface-canvas);
-  color: var(--text-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--background);
+  color: var(--foreground);
   font: inherit;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .mw-tabs + .mw-select {

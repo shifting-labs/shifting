@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
 import { ArrowRight, Check, GitMerge, GitPullRequest, Lightbulb, Mountain, Pencil, Sprout, TriangleAlert, UserRoundCheck, Wrench, X } from 'lucide-react';
 import { LevelRings } from '../assistant/Lately';
@@ -167,24 +168,24 @@ export function LessonRow({ lesson, onChanged }: { lesson: LessonDraftDto; onCha
         <div className="done-lesson__actions">
           {editing === null
             ? <>
-              <button type="button" className="assistant-button is-primary" disabled={busy} title={`Keep this lesson for your agents in ${key}'s area`}
+              <Button size="sm" type="button" className="assistant-button is-primary" disabled={busy} title={`Keep this lesson for your agents in ${key}'s area`}
                 onClick={() => send(true, shown.text)}>
                 <Check size={13} aria-hidden="true" />Keep
-              </button>
-              <button type="button" className="assistant-button" disabled={busy} title="Change the words, then keep it" onClick={() => setEditing(shown.text)}>
+              </Button>
+              <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={busy} title="Change the words, then keep it" onClick={() => setEditing(shown.text)}>
                 <Pencil size={13} aria-hidden="true" />Edit
-              </button>
+              </Button>
               <span className="assistant-spacer" />
               <IconButton label="Discard" title="Discard this draft; nothing is kept" disabled={busy} onClick={() => send(false, null)}>
                 <X size={14} aria-hidden="true" />
               </IconButton>
             </>
             : <>
-              <button type="button" className="assistant-button is-primary" disabled={busy || editing.trim() === ''} title="Keep the lesson in these words"
+              <Button size="sm" type="button" className="assistant-button is-primary" disabled={busy || editing.trim() === ''} title="Keep the lesson in these words"
                 onClick={() => send(true, editing)}>
                 <Check size={13} aria-hidden="true" />Save
-              </button>
-              <button type="button" className="assistant-button" disabled={busy} title="Back to the draft (Esc)" onClick={() => setEditing(null)}>Cancel</button>
+              </Button>
+              <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={busy} title="Back to the draft (Esc)" onClick={() => setEditing(null)}>Cancel</Button>
             </>}
         </div>
         {error !== null && <div className="pick-refusal" role="alert"><TriangleAlert size={12} aria-hidden="true" /><span>{error}</span></div>}

@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { taskArchived } from './taskStatus';
@@ -176,8 +177,8 @@ export function TaskOverviewView({ tasks, repositories, providers, bridge, notic
           {tasks.length} open{runningCount === 0 ? '' : ` · ${runningCount} running`}
         </span>
         <span className="agt-spacer" />
-        <button type="button" className="agt-action" title="New task (⇧⌘N)" onClick={onNewTask}><span aria-hidden="true">+ </span>New task</button>
-        <button type="button" className="agt-headbtn" aria-label="Close task switcher" title="Close task switcher (Escape)" onClick={dismiss}>×</button>
+        <Button variant="outline" size="sm" type="button" className="agt-action" title="New task (⇧⌘N)" onClick={onNewTask}><span aria-hidden="true">+ </span>New task</Button>
+        <Button variant="ghost" size="icon-sm" type="button" className="agt-headbtn" aria-label="Close task switcher" title="Close task switcher (Escape)" onClick={dismiss}>×</Button>
       </div>
       {notice !== null && <div className="agt-notice agt-overview__notice" role="alert">{notice}</div>}
       <div className="agt-overview__grid" onClick={dismissOnEmpty}>

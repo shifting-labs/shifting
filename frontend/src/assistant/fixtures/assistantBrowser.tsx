@@ -242,7 +242,7 @@ function mount(view: AssistantViewDto = VIEW, failSends = 0, notices = NOTICES, 
     shown = open;
     flushSync(() => root.render(
       <div className="browser-workspace">
-        <div className="app-surfaces"><main style={{ height: '100vh', padding: 24, color: 'var(--fg-muted)' }}>The page under the Assistant</main></div>
+        <div className="app-surfaces"><main style={{ height: '100vh', padding: 24, color: 'var(--muted-foreground)' }}>The page under the Assistant</main></div>
         <AssistantPanel open={open} docked={docked} chatEnabled={chatEnabled} notices={notices} request={request ?? null} onRequestDone={takeRequest} onScreen="pr:owner/repository#31377"
           onClose={() => { calls.closed++; if (shown) render(false); }} onPage={hash => { pages.push(hash); window.location.hash = hash; }} onOpened={() => { calls.left++; }} />
       </div>,
@@ -270,6 +270,22 @@ const cards = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.as
 const headers = (host: HTMLElement) => [...host.querySelectorAll('.assistant-body .assistant-section')]
   .map(each => [...each.querySelectorAll('.assistant-section__label, .assistant-section__meta')].map(part => part.textContent).join(' · '));
 const buttonIn = (node: ParentNode | null | undefined, text: string) => [...(node?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(button => button.textContent === text);
+
+/** Clicks a sheet's number, then its title, and says what each opened; only the title's words take the click, not the whole row. */
+function opensFromSheet(card: HTMLElement): string {
+  const title = element<HTMLElement>('.sheet__title > .pick-open', card, 'The title is a button');
+  const row = title.parentElement?.getBoundingClientRect().width ?? 0;
+  assert(title.getBoundingClientRect().width < row, `The title takes a click on its words alone: ${title.getBoundingClientRect().width} of ${row}`);
+  const opened: unknown[] = [];
+  const listener = (event: Event) => { opened.push((event as CustomEvent).detail); };
+  window.addEventListener('shifting:zoom-reference', listener);
+  try {
+    element<HTMLElement>('.pick-number', card, 'The number is a button').click();
+    title.click();
+  }
+  finally { window.removeEventListener('shifting:zoom-reference', listener); }
+  return JSON.stringify(opened);
+}
 
 async function floatsOverThePage(): Promise<void> {
   const view = mount();
@@ -918,6 +934,9 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
     await until(() => buttonIn(home.host, 'Submit review (1)') !== undefined && home.host.querySelector('.fc') !== null && buttonIn(home.host, 'Post comment') !== undefined,
       'Home opens the waiting review with its comment cards, each one able to post');
     homeReview = home.host.innerHTML;
+    const reviewed = { kind: 'pull', repo: 'acme/warehouse', number: 42, workspaceId: notice.workspaceId };
+    const fromReview = opensFromSheet(element<HTMLElement>('.assistant-card.is-sheet', home.host, 'Home draws the review as a sheet'));
+    assert(fromReview === JSON.stringify([reviewed, reviewed]), `The review card's number and title each open its pull request: ${fromReview}`);
     assert(draft.items.map(item => item.id).join() === 'item-f4' && buttonIn(home.host, 'Submit review (1)') !== undefined,
       'Home starts with the existing saved agent draft in the count');
     // A finding on Home is added from its Summary; the Assistant's card adds to the same draft.
@@ -1976,7 +1995,8 @@ function upFrontFixture({ asking = false, waiting = [], id = 'question:turn-up',
   const fixture = createFixtureRoot('main');
   fixture.host.className = 'home-main';
   fixture.host.style.cssText = 'padding: 28px; max-width: 760px;';
-  const ask: Ask = { id: asking ? asked.id : null, move: () => {}, enter: () => {}, leave: () => {}, viewer: null };
+  const moveTo = (to: string | null) => { ask = { ...ask, id: to }; draw(); };
+  let ask: Ask = { id: asking ? asked.id : null, move: () => {}, enter: moveTo, leave: () => moveTo(null), viewer: null };
   // Each draw passes a new list, as Home's own redraws do.
   const draw = () => flushSync(() => fixture.root.render(<AskContext.Provider value={ask}><div className="mw-home">
     <UpFront notices={question ? [asked, ...notices] : [...notices]} today={today} recap={null} rate={() => {}} work={[]} onOpenPanel={() => {}} />
@@ -2423,22 +2443,22 @@ async function keepsUpFrontsChosenStyle(): Promise<void> {
   const first = style();
   try {
     await settle();
-    assert(first.toggle.getAttribute('aria-pressed') === 'false' && getComputedStyle(first.section).backgroundColor === 'rgb(255, 255, 255)',
+    assert(first.toggle.getAttribute('aria-pressed') === 'false' && getComputedStyle(first.section).backgroundColor === 'oklch(1 0 0)',
       `It follows the app’s light style until one is picked: ${getComputedStyle(first.section).backgroundColor}`);
     first.toggle.click();
     await settle();
-    assert(first.toggle.getAttribute('aria-pressed') === 'true' && getComputedStyle(first.section).backgroundColor === 'rgb(30, 32, 37)'
+    assert(first.toggle.getAttribute('aria-pressed') === 'true' && getComputedStyle(first.section).backgroundColor === 'oklch(0.21 0.006 285.885)'
       && getComputedStyle(first.view.host).colorScheme !== 'dark', `Only the window turns dark: ${getComputedStyle(first.section).backgroundColor}`);
   }
   finally { first.view.dispose(); }
   const again = style();
   try {
     await settle();
-    assert(again.toggle.getAttribute('aria-pressed') === 'true' && getComputedStyle(again.section).backgroundColor === 'rgb(30, 32, 37)',
+    assert(again.toggle.getAttribute('aria-pressed') === 'true' && getComputedStyle(again.section).backgroundColor === 'oklch(0.21 0.006 285.885)',
       'The dark style is kept for the next launch');
     again.toggle.click();
     await settle();
-    assert(getComputedStyle(again.section).backgroundColor === 'rgb(255, 255, 255)' && localStorage.getItem('shifting.upfront.scheme') === 'light',
+    assert(getComputedStyle(again.section).backgroundColor === 'oklch(1 0 0)' && localStorage.getItem('shifting.upfront.scheme') === 'light',
       'A second click turns it back to light and keeps that');
   }
   finally { again.view.dispose(); localStorage.removeItem('shifting.upfront.scheme'); }
@@ -2533,8 +2553,20 @@ async function countsDownSentRowsIndependently(): Promise<void> {
     await settle();
     await settle();
     const review = element<HTMLElement>('.upfront-pick[aria-label="Add metadata cache"]', view.host, 'Decide shows the review first');
+    const pull = { kind: 'pull', repo: 'owner/repository', number: 31377, workspaceId: 'ws1' };
+    const atRest = opensFromSheet(review);
+    assert(atRest === JSON.stringify([pull, pull]), `The number and the title each open the pull request: ${atRest}`);
+    element<HTMLElement>('.upfront-ask', review, 'The card has its Ask box').click();
+    await settle();
+    const asking = opensFromSheet(review);
+    assert(buttonIn(review, 'Open') === undefined && asking === atRest, `They still do while the composer takes the footer: ${review.textContent} ${asking}`);
+    review.querySelector('textarea')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
     buttonIn(review, 'Review')?.click();
     await settle();
+    const waiting = opensFromSheet(review);
+    assert(buttonIn(review, 'Undo 5s') !== undefined && buttonIn(review, 'Open') === undefined && waiting === atRest,
+      `They still do while the review waits with Undo: ${review.textContent} ${waiting}`);
     skipped = HOLD_MS;
     assert(timers.tick() > 0, 'Review starts after its Undo window');
     await until(() => rows().length === 1, 'Review stays above the next decision as a thin row');
@@ -3150,7 +3182,7 @@ let preview: { dispose: () => void } | null = null;
 export async function showListPreview(style: AssistantListStyle | 'tasks' | 'draft' | 'receipts' | 'reports' | 'history'): Promise<void> {
   preview?.dispose();
   document.body.style.margin = '0';
-  document.body.style.background = 'var(--bg)';
+  document.body.style.background = 'var(--background)';
   const view = style === 'tasks' ? taskView('idle') : style === 'draft' ? draftView(false) : style === 'receipts' ? receiptsView() : style === 'reports' ? reportsView()
     : style === 'history' ? { ...VIEW, items: VIEW.items.slice(0, 2) } : listView(style);
   const mounted = style === 'reports' ? mount(view, 0, NOTICES, [], undefined, undefined, { listTaskDiscussions: async () => [] }) : mount(view, 0, []);
@@ -3217,17 +3249,18 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   if (name === 'upfront-review') {
     // Decide with a review at its head: the pull request it read, what is suggested, and its comments, the first open.
     document.body.style.margin = '0';
-    document.body.style.background = 'var(--bg)';
+    document.body.style.background = 'var(--background)';
     const view = createFixtureRoot('main');
     view.host.className = 'home-main';
     view.host.innerHTML = homeReview;
     preview = view;
+    await new Promise(resolve => setTimeout(resolve, 300));
     return;
   }
   if (name === 'upfront-finished') {
     // Finished with what the Assistant did on its own, Decide for me's answer opened to why and Wrong.
     document.body.style.margin = '0';
-    document.body.style.background = 'var(--bg)';
+    document.body.style.background = 'var(--background)';
     const view = upFrontFixture({ question: false, done: ASSISTANT_DONE });
     preview = view;
     await new Promise(resolve => setTimeout(resolve, 300));
@@ -3241,7 +3274,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     // Decide with riley's review request at its head, ahead of the agent's question and the user's own change; or sam's question with the
     // reply its read drafted, ahead of the user's own change with changes asked for.
     document.body.style.margin = '0';
-    document.body.style.background = 'var(--bg)';
+    document.body.style.background = 'var(--background)';
     const view = name === 'upfront-queue' ? upFrontFixture({ waiting: [QUEUE_MERGE, QUEUE_REVIEW] })
       : name === 'upfront-chore' ? upFrontFixture({ question: false, waiting: [QUEUE_MERGE] })
       : upFrontFixture({ question: false, waiting: [QUEUE_CHANGES, QUEUE_MENTION], reads: { [QUEUE_MENTION.item.ref]: MENTION_READ } });
@@ -3257,7 +3290,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   if (name === 'upfront-aside') {
     // Today while the first pick's review runs: the next pick leads, with Done, and the reviewed one waits as a line.
     document.body.style.margin = '0';
-    document.body.style.background = 'var(--bg)';
+    document.body.style.background = 'var(--background)';
     const view = upFrontFixture({ question: false, items: [AGENDA.items[1], AGENDA.items[0]], running: [RUNNING] });
     preview = view;
     await new Promise(resolve => setTimeout(resolve, 300));
@@ -3269,7 +3302,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     // Home's Up front window with an action just taken: the question's answer, or a pick set aside, held in its card; or a draft in the
     // composer the question's card holds.
     document.body.style.margin = '0';
-    document.body.style.background = 'var(--bg)';
+    document.body.style.background = 'var(--background)';
     const view = upFrontFixture({ asking: name === 'upfront-ask', id: `question:turn-up-${name}` });
     preview = view;
     await new Promise(resolve => setTimeout(resolve, 300));
@@ -3284,7 +3317,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     return;
   }
   document.body.style.margin = '0';
-  document.body.style.background = 'var(--bg)';
+  document.body.style.background = 'var(--background)';
   const approvals = [{ ...NOTICES[0], expiresAt: soon(3) }, { ...notice('approval:a2', 'APPROVAL', 'task-7', 'Move sessions to Redis'), repository: 'acme/api', laneId: 'codex',
     expiresAt: soon(9) }, { ...notice('approval:a3', 'QUESTION', 'task-8', 'Rotate session keys'), repository: 'acme/api', expiresAt: soon(42) },
   { ...notice('stuck:turn-task-10:1', 'STUCK', 'task-10', 'Expose snapshot id in metadata'), message: 'Quiet 25 min · last: Running integration tests' },
@@ -3367,7 +3400,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
 export async function showPreview(): Promise<void> {
   preview?.dispose();
   document.body.style.margin = '0';
-  document.body.style.background = 'var(--bg)';
+  document.body.style.background = 'var(--background)';
   const rows = Array.from({ length: 2 }, (_, index) => ({ ...notice(`finished:turn-${index + 3}`, 'TURN_FINISHED', `task-${index + 3}`, `Results task ${index + 3}`),
     occurredAt: `2026-10-16T07:0${index}:00Z` }));
   const mounted = mount(VIEW, 0, [...NOTICES, FINISHED_REVIEW, DRAFTED, FAILED, ...rows], [{ ...RUNNING, startedAt: '2026-10-16T07:05:00Z' }]);

@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import { CircleCheck, CircleX } from 'lucide-react';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Chevron } from '../Chevron';
@@ -116,7 +117,7 @@ export function ProviderPicker({ providers, selectedId, onSelect, onOpenSettings
                   <div className="agt-provider-picker__remedy">
                     <span>{remedy.title}. {remedy.detail}</span>
                     {onOpenSettings !== undefined && (
-                      <button
+                      <Button variant="outline" size="sm"
                         type="button"
                         className="agt-action"
                         data-provider-focus="remedy"
@@ -126,7 +127,7 @@ export function ProviderPicker({ providers, selectedId, onSelect, onOpenSettings
                         }}
                       >
                         Open {isDeepSeekKeyLane(provider.id) ? 'Models' : 'workspace'} settings
-                      </button>
+                      </Button>
                     )}
                   </div>
                 )}

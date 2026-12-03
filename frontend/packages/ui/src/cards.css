@@ -10,35 +10,35 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid light-dark(#e3e3e6, var(--dark-border));
-  border-radius: 12px;
-  background: var(--card-surface, var(--surface-canvas));
-  box-shadow: 0 1px 2px light-dark(rgba(31, 35, 40, 0.05), rgb(0 0 0 / 9%));
-  color: var(--text-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--card-surface, var(--card));
+  box-shadow: var(--shadow-xs);
+  color: var(--foreground);
   cursor: pointer;
   transition: box-shadow 0.15s, border-color 0.15s;
 }
 
 .card:hover {
-  border-color: light-dark(#b6bcc4, var(--dark-border));
-  box-shadow: 0 8px 24px light-dark(rgba(140, 149, 159, 0.22), rgb(0 0 0 / 39.6%));
+  border-color: var(--border);
+  box-shadow: var(--shadow-lg);
 }
 
 .card.is-compact {
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .card.is-compact:hover {
-  box-shadow: 0 4px 14px light-dark(rgba(140, 149, 159, 0.16), rgb(0 0 0 / 28.8%));
+  box-shadow: var(--shadow-md);
 }
 
 .card.is-selected {
-  border-color: light-dark(#54aeff, var(--dark-blue));
-  background: light-dark(#f5faff, var(--dark-subtle));
+  border-color: var(--foreground);
+  background: var(--fill);
 }
 
 :is(.card, .card-row):focus-visible {
-  outline: 2px solid var(--control-strong);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -60,7 +60,7 @@
 .card-age {
   flex: none;
   font-size: 12px;
-  color: var(--fg-dim);
+  color: var(--muted-foreground);
   white-space: nowrap;
 }
 
@@ -73,36 +73,36 @@
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--fg-muted);
+  color: var(--muted-foreground);
   cursor: pointer;
 }
 
 .card-iconbtn:hover:not(:disabled) {
-  background: light-dark(rgba(31, 35, 40, 0.08), rgb(210 220 235 / 8%));
-  color: var(--text-1);
+  background: var(--accent);
+  color: var(--foreground);
 }
 
 .card-iconbtn.is-ack:hover:not(:disabled) {
-  background: var(--bg-success);
-  color: var(--fg-success);
+  background: var(--success-subtle);
+  color: var(--success-text);
 }
 
 .card-iconbtn.is-danger:hover:not(:disabled) {
-  background: var(--bg-danger);
-  color: var(--fg-danger);
+  background: var(--destructive-subtle);
+  color: var(--destructive);
 }
 
 .card-iconbtn.is-active {
-  color: var(--fg-link);
+  color: var(--foreground);
 }
 
 /* The chosen one of a set, such as a list's style: filled, as a pressed toggle is. */
 .card-iconbtn.is-selected,
 .card-iconbtn.is-selected:hover:not(:disabled) {
-  background: light-dark(#f0f1f3, var(--dark-hover));
-  color: var(--text-1);
+  background: var(--accent);
+  color: var(--foreground);
 }
 
 .card-iconbtn:disabled {
@@ -111,7 +111,7 @@
 }
 
 :is(.card-iconbtn, .item-person):focus-visible {
-  outline: 2px solid var(--control-strong);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -122,8 +122,8 @@
   align-items: center;
   gap: 4px;
   padding: 1px 8px;
-  border-radius: 10px;
-  font-size: 11.5px;
+  border-radius: 9999px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -132,24 +132,24 @@
   height: 11px;
 }
 
-.pill.is-blue { color: var(--fg-link); background: var(--bg-info); }
-.pill.is-amber { color: var(--fg-warning); background: var(--bg-warning); }
-.pill.is-red { color: var(--fg-danger); background: var(--bg-danger); }
-.pill.is-green { color: var(--fg-success); background: var(--bg-success); }
-.pill.is-neutral { color: var(--fg-muted); background: light-dark(#eceff2, var(--dark-subtle)); }
-.pill.is-orange { color: var(--fg-orange); background: light-dark(#fff1e5, var(--dark-orange-soft)); }
-.pill.is-purple { color: var(--fg-purple); background: var(--bg-purple); }
+.pill.is-blue { color: var(--info-text); background: var(--info-subtle); }
+.pill.is-amber { color: var(--warning-text); background: var(--warning-subtle); }
+.pill.is-red { color: var(--destructive); background: var(--destructive-subtle); }
+.pill.is-green { color: var(--success-text); background: var(--success-subtle); }
+.pill.is-neutral { color: var(--foreground); background: var(--muted); }
+.pill.is-orange { color: var(--warning-text); background: var(--warning-subtle); }
+.pill.is-purple { color: var(--merged-text); background: var(--merged-subtle); }
 
 .pill.is-outline {
-  padding: 0 7px;
-  border: 1px solid light-dark(#d4a72c, var(--dark-amber));
+  padding: 0 8px;
+  border: 1px solid color-mix(in oklab, var(--warning) 40%, transparent);
   background: transparent;
-  color: var(--text-1);
+  color: var(--foreground);
 }
 
 /* A ticket's status as it moved: square, and struck through where it came from. */
 .pill.is-square {
-  padding: 1px 7px;
+  padding: 1px 8px;
   border-radius: 4px;
 }
 
@@ -164,18 +164,18 @@
 
 .pill.is-struck {
   text-decoration: line-through;
-  text-decoration-color: light-dark(rgba(87, 96, 106, 0.5), rgb(210 220 235 / 50%));
+  text-decoration-color: var(--muted-foreground);
 }
 
 /* Each source's colours: an item's tinted icon, and an attention card's strip. */
-:is(.card, .card-src).is-pr { --src-fg: var(--fg-success); --src-bg: var(--bg-success); }
-:is(.card, .card-src).is-issue { --src-fg: var(--fg-link); --src-bg: var(--bg-info); }
-:is(.card, .card-src).is-jira { --src-fg: var(--fg-purple); --src-bg: var(--bg-purple); }
-:is(.card, .card-src).is-task { --src-fg: light-dark(#0e7c86, var(--dark-teal)); --src-bg: light-dark(#d8f3f5, var(--dark-teal-soft)); }
-:is(.card, .card-src).is-context { --src-fg: var(--fg-warning); --src-bg: var(--bg-warning); }
+:is(.card, .card-src).is-pr { --src-fg: var(--success-text); --src-bg: var(--success-subtle); }
+:is(.card, .card-src).is-issue { --src-fg: var(--foreground); --src-bg: var(--accent); }
+:is(.card, .card-src).is-jira { --src-fg: var(--merged-text); --src-bg: var(--merged-subtle); }
+:is(.card, .card-src).is-task { --src-fg: var(--info-text); --src-bg: var(--muted); }
+:is(.card, .card-src).is-context { --src-fg: var(--warning-text); --src-bg: var(--warning-subtle); }
 /* An ended item's icon takes GitHub's state colour over its source's. */
-.card-src.is-merged { --src-fg: var(--fg-purple); }
-.card-src.is-closed { --src-fg: var(--fg-danger); }
+.card-src.is-merged { --src-fg: var(--merged-text); }
+.card-src.is-closed { --src-fg: var(--destructive); }
 
 .card-src {
   flex: none;
@@ -192,17 +192,17 @@
 
 .card-key {
   flex: none;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted-foreground);
   white-space: nowrap;
 }
 
 /* The grey box a card quotes what happened in. */
 .card-box {
-  padding: 6px 9px;
-  border-radius: 8px;
-  background: light-dark(#f6f8fa, var(--dark-subtle));
+  padding: 6px 8px;
+  border-radius: var(--radius-md);
+  background: var(--fill);
 }
 
 /* ── Rows ──
@@ -210,12 +210,12 @@
 .item-list {
   margin-top: 6px;
   overflow: hidden;
-  border: 1px solid light-dark(#e3e3e6, var(--dark-border));
-  border-radius: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
 }
 
 .item-list > [role="listitem"] + [role="listitem"] > .item-row {
-  border-top: 1px solid light-dark(#f0f0f2, var(--dark-border-muted));
+  border-top: 1px solid var(--border);
 }
 
 .item-row {
@@ -224,12 +224,12 @@
   gap: 12px;
   align-items: start;
   padding: 10px 12px 10px 14px;
-  background: var(--surface-canvas);
+  background: var(--background);
   cursor: pointer;
 }
 
 .item-row:hover {
-  background: light-dark(#f6f8fa, var(--dark-subtle));
+  background: var(--fill);
 }
 
 .item-row__icon {
@@ -247,7 +247,7 @@
 .item-row__title > span:first-child {
   min-width: 0;
   overflow: hidden;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 19px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -258,9 +258,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-  margin-top: 3px;
-  color: var(--fg-muted);
-  font-size: 12.5px;
+  margin-top: 4px;
+  color: var(--muted-foreground);
+  font-size: 12px;
   line-height: 18px;
 }
 
@@ -269,11 +269,11 @@
 }
 
 .item-row__sep {
-  color: var(--text-4);
+  color: var(--muted-foreground);
 }
 
 .item-row__muted {
-  color: var(--text-3);
+  color: var(--muted-foreground);
 }
 
 .item-row > :is(.card-age, .card-actions) {
@@ -288,9 +288,9 @@
   min-width: 0;
   padding: 0 4px 0 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: transparent;
-  color: var(--text-1);
+  color: var(--foreground);
   font: inherit;
 }
 
@@ -299,7 +299,7 @@ button.item-person {
 }
 
 button.item-person:hover {
-  background: light-dark(rgba(31, 35, 40, 0.06), rgb(210 220 235 / 6%));
+  background: var(--accent);
 }
 
 .item-person > span {
@@ -313,7 +313,7 @@ button.item-person:hover {
 /* The latest event, one line that unfolds what happened while it is hovered or the row has focus. */
 .item-row__latest {
   min-width: 0;
-  margin-top: 3px;
+  margin-top: 4px;
 }
 
 .item-row__latest-line {
@@ -321,7 +321,7 @@ button.item-person:hover {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  color: var(--text-3);
+  color: var(--muted-foreground);
   font-size: 12px;
   line-height: 16px;
 }
@@ -341,10 +341,10 @@ button.item-person:hover {
 .item-row__latest > .item-row__detail {
   display: none;
   margin-top: 6px;
-  padding: 6px 9px;
-  border: 1px solid light-dark(#e3e3e6, var(--dark-border));
-  border-radius: 8px;
-  background: var(--surface-canvas);
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
 }
 
 :is(.item-row__latest.has-detail:hover, .item-row:focus-visible .item-row__latest.has-detail) > .item-row__detail {
@@ -356,12 +356,12 @@ button.item-person:hover {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 0 7px 0 6px;
-  border: 1px solid light-dark(#eac54f, var(--dark-amber-border));
-  border-radius: 10px;
-  background: var(--bg-warning);
-  color: light-dark(#7d4e00, var(--dark-orange));
-  font-size: 11px;
+  padding: 0 8px 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: 12px;
   line-height: 16px;
   white-space: nowrap;
 }

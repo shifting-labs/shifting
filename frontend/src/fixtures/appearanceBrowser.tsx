@@ -70,7 +70,7 @@ export async function mount() {
       <div className="lrc is-local" style={{ ...style, alignSelf: 'start' }}>
         <div className="lrc__bar" style={{ padding: 10 }}>Private review · Token cache</div>
         <MarkdownBody body={'## Keep the cache bounded\nUse an explicit **size limit**, then validate eviction.\n\n```typescript\nconst limit = 256;\nreturn cache.get(key) ?? null;\n```\n\n> [!WARNING]\n> Check the oldest entry before inserting.'} />
-        <div style={{ fontFamily: 'var(--mono)' }}>
+        <div style={{ fontFamily: 'var(--font-mono)' }}>
           <div data-contrast style={{ padding: 6, background: 'var(--diff-del)' }}>− const limit = Infinity;</div>
           <div data-contrast style={{ padding: 6, background: 'var(--diff-add)' }}>+ const limit = 256;</div>
           <div data-contrast style={{ padding: 6, background: 'var(--diff-selected)' }}>Selected line · add a comment</div>
@@ -80,7 +80,7 @@ export async function mount() {
     <h2 style={{ marginTop: 28 }}>App surfaces</h2>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
       {surfaces.map(([name, className]) => <div key={name} data-surface={name} className={className} style={style}>
-        <strong>{name}</strong><div style={{ color: 'var(--text-3)', fontSize: 12, marginTop: 6 }}>Secondary text · Updated just now</div>
+        <strong>{name}</strong><div style={{ color: 'var(--muted-foreground)', fontSize: 12, marginTop: 6 }}>Secondary text · Updated just now</div>
       </div>)}
     </div>
     <div id="appearance-terminal" style={{ height: 100, marginTop: 20 }} />
@@ -118,7 +118,7 @@ export async function check(dark: boolean) {
   await new Promise(resolve => setTimeout(resolve, 180));
   assert(matchMedia('(prefers-color-scheme: dark)').matches === dark, 'Native preference must reach the renderer');
   assert((luminance(background(document.body)) < .1) === dark, 'The canvas must follow the native preference');
-  assert(terminal.options.theme?.background === (dark ? '#1e2025' : '#ffffff'), 'Terminal colors must follow appearance');
+  assert(terminal.options.theme?.background === (dark ? '#09090b' : '#ffffff'), 'Terminal colors must follow appearance');
   assert(terminal.buffer.active.getLine(0)?.translateToString().includes('All checks passed') === true, 'Changing theme must retain terminal output');
   const issues: string[] = [];
   for (const element of document.querySelectorAll('[data-contrast], [data-surface], .hljs, .hljs span')) {

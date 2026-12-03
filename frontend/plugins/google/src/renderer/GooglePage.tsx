@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button, buttonVariants } from '@shifting/ui/slate';
 import { useGoogleHost } from './host';
 import { useState } from 'react';
 import { CalendarDays, Mail, UserPlus } from 'lucide-react';
@@ -30,11 +31,11 @@ export default function GooglePage() {
     {!status ? <p role="status">Loading Google settings…</p> : <>
       <SettingsCard>
         <SettingsRow title="Workspace connector" badge={<Badge>{status.installed ? 'Installed' : 'Setup needed'}</Badge>}>
-          <button type="button" className="setw-btn" disabled={busy} onClick={() => { void act(bridge.installGoogleConnector); }}>{status.installed ? 'Repair connector' : 'Install connector'}</button>
+          <Button variant="outline" type="button" className="setw-btn" disabled={busy} onClick={() => { void act(bridge.installGoogleConnector); }}>{status.installed ? 'Repair connector' : 'Install connector'}</Button>
         </SettingsRow>
         <SettingsRow title={data?.email || data?.name || 'Google account'} subtitle={data ? undefined : 'Choose your account and approve access in your browser.'}>
-          <button type="button" className="setw-btn-primary" disabled={busy || !status.installed} onClick={() => { void act(bridge.connectGoogle); }}>{data ? 'Reconnect' : 'Sign in with Google'}</button>
-          {data && <button type="button" className="setw-btn" disabled={busy || !status.installed} onClick={() => { void act(bridge.addGoogleAccount); }}><UserPlus size={14} aria-hidden="true" />Add account</button>}
+          <Button type="button" className="setw-btn-primary" disabled={busy || !status.installed} onClick={() => { void act(bridge.connectGoogle); }}>{data ? 'Reconnect' : 'Sign in with Google'}</Button>
+          {data && <Button variant="outline" type="button" className="setw-btn" disabled={busy || !status.installed} onClick={() => { void act(bridge.addGoogleAccount); }}><UserPlus size={14} aria-hidden="true" />Add account</Button>}
         </SettingsRow>
       </SettingsCard>
       {status.operation && <p role="status">{status.operation}… {status.operation.includes('sign-in') && 'Complete sign-in in your browser. It may take a few minutes.'} <button type="button" className="setw-link" onClick={() => { void act(bridge.cancelGoogleOperation); }}>Cancel</button></p>}
@@ -42,16 +43,16 @@ export default function GooglePage() {
       {data && <>
         <SettingsCard>
           <SettingsRow title="Gmail and Calendar">
-            <a className="setw-btn" href="#/google"><Mail size={14} /><CalendarDays size={14} />Open Google Apps</a>
+            <a data-slot="button" className={buttonVariants({ variant: 'outline', size: 'default', className: 'setw-btn' })} href="#/google"><Mail size={14} /><CalendarDays size={14} />Open Google Apps</a>
           </SettingsRow>
           <SettingsRow title="Let task agents read cached Google data" subtitle="Shares cached items with your chosen task model. Task conversations may retain shared content. Start a new task after enabling.">
             <Toggle label="Let task agents read cached Google data" on={data.agentAccess} disabled={busy} onChange={enabled => { void act(() => bridge.setGoogleAgentAccess(enabled)); }} />
           </SettingsRow>
           <SettingsRow title="Disconnect and clear cache">
-            <button type="button" className="setw-btn is-danger" disabled={busy} onClick={() => setConfirmRemove(true)}>Disconnect…</button>
+            <Button variant="destructive" type="button" className="setw-btn is-danger" disabled={busy} onClick={() => setConfirmRemove(true)}>Disconnect…</Button>
           </SettingsRow>
         </SettingsCard>
-        {confirmRemove && <div className="setw-section" role="group" aria-label="Confirm Google disconnect"><p>Disconnect this account and clear its cached data?</p><button type="button" className="setw-btn is-danger" disabled={busy} onClick={() => { void act(bridge.disconnectGoogle); setConfirmRemove(false); }}>Disconnect and clear</button> <button type="button" className="setw-btn" onClick={() => setConfirmRemove(false)}>Keep connection</button></div>}
+        {confirmRemove && <div className="setw-section" role="group" aria-label="Confirm Google disconnect"><p>Disconnect this account and clear its cached data?</p><Button variant="destructive" type="button" className="setw-btn is-danger" disabled={busy} onClick={() => { void act(bridge.disconnectGoogle); setConfirmRemove(false); }}>Disconnect and clear</Button> <Button variant="outline" type="button" className="setw-btn" onClick={() => setConfirmRemove(false)}>Keep connection</Button></div>}
       </>}
     </>}
     <GeminiSetupCard />

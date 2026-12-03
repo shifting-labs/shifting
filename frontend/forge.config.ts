@@ -33,6 +33,8 @@ const DICTATION = join(__dirname, 'vendor', 'dictation');
 const COMPANION = join(__dirname, 'vendor', 'companion');
 // OpenAI's Codex, as OpenAI signed it; scripts/codex-bundle.mjs checks it against the agent SDK's checksums.
 const CODEX = join(__dirname, 'vendor', 'codex');
+// For what is copied into the app rather than installed, which the dependency license check cannot see: Geist and shadcn/ui.
+const LICENSES = join(__dirname, 'licenses');
 
 const config: ForgeConfig = {
   packagerConfig: {
@@ -49,7 +51,7 @@ const config: ForgeConfig = {
     // Ship the backend JAR and runtimes alongside the renderer. extraResource
     // copies the file into Contents/Resources/ on macOS (the same
     // path process.resourcesPath resolves to at runtime).
-    extraResource: [BACKEND_JAR, IDE_BUNDLE, JAVA_RUNTIME, DICTATION, COMPANION, CODEX],
+    extraResource: [BACKEND_JAR, IDE_BUNDLE, JAVA_RUNTIME, DICTATION, COMPANION, CODEX, LICENSES],
     extendInfo: {
       NSMicrophoneUsageDescription: 'Shifting uses the microphone for dictation. Speech is turned into text on this Mac.',
       // The iPhone helper advertises the same-Wi-Fi link, and macOS asks the app that launched it, so the prompt names Shifting.

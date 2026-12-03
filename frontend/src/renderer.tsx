@@ -14,6 +14,8 @@
 
 // First, so it runs before React loads.
 import './reactRenderLog';
+// Before React, so nothing is drawn without its theme and later theme listeners see the new one.
+import './slateTheme';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
@@ -32,4 +34,5 @@ focused();
 
 const root = createRoot(container);
 
-root.render(<App />);
+// Text laid out before Geist loads would reflow when it arrives and move what is being read.
+void Promise.allSettled([...document.fonts].map(font => font.load())).then(() => root.render(<App />));

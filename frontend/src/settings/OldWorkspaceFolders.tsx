@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
 import type { OldWorkspaceFolderDto } from '../types';
 import { SettingsCard, SettingsRow } from './primitives';
@@ -71,9 +72,9 @@ export function OldWorkspaceFolders() {
         <SettingsCard>
           {folders.map(folder => (
             <SettingsRow key={folder.id} title={folder.repository ?? folder.id} subtitle={folderDetails(folder)}>
-              <button type="button" className="setw-btn" disabled={moving !== null} onClick={() => move(folder)}>
+              <Button variant="outline" type="button" className="setw-btn" disabled={moving !== null} onClick={() => move(folder)}>
                 {moving === folder.id ? 'Moving…' : 'Move to Trash'}
-              </button>
+              </Button>
             </SettingsRow>
           ))}
         </SettingsCard>

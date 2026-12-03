@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button, buttonVariants } from '@shifting/ui/slate';
 import { useGoogleHost } from './host';
 import { useEffect, useRef, useState } from 'react';
 import type { GeminiSetupStatus } from '../contracts';
@@ -56,7 +57,7 @@ export default function GeminiSetupCard() {
     <SettingsCard>
       <SettingsRow title="Gemini API key" badge={<Badge>{status?.configured ? 'Saved in Keychain' : 'Setup needed'}</Badge>}
         subtitle="Create a key in Google AI Studio, then paste it below. Google may ask you to sign in, accept its terms, and choose a project.">
-        <button type="button" className="setw-btn" disabled={busy} onClick={() => openLink('https://aistudio.google.com/apikey')}>Create API key…</button>
+        <Button variant="outline" type="button" className="setw-btn" disabled={busy} onClick={() => openLink('https://aistudio.google.com/apikey')}>Create API key…</Button>
       </SettingsRow>
       {(!status?.configured || editing) && <form className="setw-row" onSubmit={event => {
         event.preventDefault();
@@ -70,16 +71,16 @@ export default function GeminiSetupCard() {
         <input type="password" aria-label="Gemini API key" autoComplete="off" spellCheck={false} maxLength={4096}
           className="setw-input setw-mono" style={{ flex: 1, minWidth: 0 }} placeholder="Paste your Gemini API key"
           value={key} disabled={busy} onChange={event => setKey(event.target.value)} />
-        <button type="submit" className="setw-btn-primary" disabled={busy || !key.trim()}>Save key</button>
-        {editing && <button type="button" className="setw-btn" disabled={busy} onClick={() => { setKey(''); setEditing(false); }}>Cancel</button>}
+        <Button type="submit" className="setw-btn-primary" disabled={busy || !key.trim()}>Save key</Button>
+        {editing && <Button variant="outline" type="button" className="setw-btn" disabled={busy} onClick={() => { setKey(''); setEditing(false); }}>Cancel</Button>}
       </form>}
       {status?.configured && <SettingsRow title="Gemini assistant">
-        {!editing && <button type="button" className="setw-btn" disabled={busy} onClick={() => setEditing(true)}>Replace key…</button>}
-        <button type="button" className="setw-btn is-danger" disabled={busy} onClick={() => { void act(async () => {
+        {!editing && <Button variant="outline" type="button" className="setw-btn" disabled={busy} onClick={() => setEditing(true)}>Replace key…</Button>}
+        <Button variant="destructive" type="button" className="setw-btn is-danger" disabled={busy} onClick={() => { void act(async () => {
           setStatus(await bridge.removeGeminiSetupKey()); setKey(''); setEditing(false);
           setNotice('Saved key removed. The key still exists in Google AI Studio.');
-        }); }}>Remove key</button>
-        <a className="setw-btn-primary" href="#/google">Open Google Apps</a>
+        }); }}>Remove key</Button>
+        <a data-slot="button" className={buttonVariants({ variant: 'default', size: 'default', className: 'setw-btn-primary' })} href="#/google">Open Google Apps</a>
       </SettingsRow>}
     </SettingsCard>
     {status && !status.installed && <p className="setw-footnote">Install Gemini CLI first. <button type="button" className="setw-link" disabled={busy} onClick={() => openLink('https://geminicli.com/docs/get-started/installation/')}>Installation guide</button></p>}

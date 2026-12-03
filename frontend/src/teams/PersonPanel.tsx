@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { ArrowUpRight, Check, ChevronLeft, CircleCheck, CircleDot, Eye, GitMerge, GitPullRequest, MessageSquare, MessageSquareText, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import Avatar from '../Avatar';
@@ -69,11 +70,11 @@ export default function PersonPanel({ member, server, circles, backLabel, needs,
     <div className="cir-person__bar">
       <button type="button" className="cir-back" onClick={onClose}><ChevronLeft size={14} strokeWidth={2} aria-hidden="true" /><span>{backLabel}</span></button>
       <span className="cir-spacer" />
-      <button type="button" className="cir-iconbtn" aria-label={profile} title={profile}
+      <Button variant="ghost" size="icon-sm" type="button" className="cir-iconbtn" aria-label={profile} title={profile}
         onClick={() => { void window.bridge.openInAppBrowser(`${server.webBaseUrl.replace(/\/+$/, '')}/${encodeURIComponent(member.login)}`); }}>
         <ArrowUpRight size={14} aria-hidden="true" />
-      </button>
-      <button type="button" className="cir-iconbtn" aria-label="Close person details" title="Close (Esc)" onClick={onClose}><X size={16} aria-hidden="true" /></button>
+      </Button>
+      <Button variant="ghost" size="icon-sm" type="button" className="cir-iconbtn" aria-label="Close person details" title="Close (Esc)" onClick={onClose}><X size={16} aria-hidden="true" /></Button>
     </div>
     <div className="cir-person__body">
       <div className="cir-person__who">

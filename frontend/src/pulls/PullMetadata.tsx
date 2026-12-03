@@ -11,7 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Check, User } from 'lucide-react';
+import { LabelChip, nearestLabelColor } from '@shifting/ui/slate';
+import { Check } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import Avatar from '../Avatar';
@@ -196,7 +197,7 @@ export default function PullMetadata({ detail, contributorsWorkspaceId, onDetail
       <div className="pr-meta__picker">
         <button type="button" className={`pr-meta__chip${open === 'assignees' ? ' is-open' : ''}`}
           disabled={updating || loading} aria-expanded={open === 'assignees'} aria-haspopup="listbox" onClick={() => toggle('assignees')}>
-          <User size={15} strokeWidth={1.4} aria-hidden="true" /> <small>Assignees</small>
+          <small>Assignees</small>
           {visibleDetail.assignees.slice(0, visibleDetail.assignees.length > 3 ? 2 : 3).map(login => (
             <span className="pr-meta__item" key={login}>
               <Avatar login={login} size={18} />
@@ -212,12 +213,9 @@ export default function PullMetadata({ detail, contributorsWorkspaceId, onDetail
       <div className="pr-meta__picker">
         <button type="button" className={`pr-meta__chip${open === 'labels' ? ' is-open' : ''}`}
           disabled={updating || loading} aria-expanded={open === 'labels'} aria-haspopup="listbox" onClick={() => toggle('labels')}>
-          {visibleDetail.labels.length === 0 && 'No labels'}
+          {visibleDetail.labels.length === 0 ? 'No labels' : <small>Labels</small>}
           {visibleDetail.labels.slice(0, visibleDetail.labels.length > 3 ? 2 : 3).map(label => (
-            <span className="pr-meta__item" key={label.name}>
-              <i className="pr-meta__label-dot" aria-hidden="true" style={{ background: labelPalette(label.name, label.color).color }} />
-              {label.name}
-            </span>
+            <LabelChip color={nearestLabelColor(label.color)} key={label.name}>{label.name}</LabelChip>
           ))}
           {visibleDetail.labels.length > 3 && `${visibleDetail.labels.length - 2} other labels`}
         </button>
@@ -314,7 +312,7 @@ function LabelPicker({ labels, selected, loading, query, setQuery, updating, onT
     options={candidates.map(label => ({
       key: label.name,
       label: label.name,
-      color: labelPalette(label.name, label.color).color,
+      color: `var(--label-${nearestLabelColor(label.color)})`,
       selected: selectedNames.has(label.name.toLowerCase()),
     }))}
     onToggle={option => {
@@ -444,13 +442,5 @@ export function peoplePickerCandidates(
 }
 
 export function LabelBadge({ name, color }: { name: string; color: string | null }) {
-  const palette = labelPalette(name, color);
-  return <span className="pr-label" style={{ background: palette.background, color: palette.color }}>{name}</span>;
-}
-
-function labelPalette(name: string, color: string | null) {
-  const normalized = name.toLowerCase();
-  if (normalized === 'no-release-notes') return { background: 'light-dark(#e3f2b5, var(--dark-green-soft))', color: 'var(--fg-success)' };
-  if (['cla-signed', 'docs', 'iceberg'].includes(normalized)) return { background: 'light-dark(#f2e7e7, var(--dark-red-soft))', color: 'light-dark(#8a5551, var(--dark-red))' };
-  return { background: `#${color ?? 'eaeef2'}24`, color: 'var(--text-2)' };
+  return <LabelChip size="sm" color={nearestLabelColor(color)}>{name}</LabelChip>;
 }

@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { Check, ChevronDown, Plus, X } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { useModalDialog } from '../useModalDialog';
@@ -98,7 +99,7 @@ export function SelectPill({ value, label, icon, options, ariaLabel, quiet, disa
       >
         {icon}
         <span className="setw-pill-label">{label}</span>
-        <ChevronDown size={11} strokeWidth={2.6} color="var(--text-3)" />
+        <ChevronDown size={11} strokeWidth={2.6} color="var(--muted-foreground)" />
       </button>
       {open && (
         <div className={`setw-menu${wide === true ? ' is-wide' : ''}${align === 'left' ? ' is-left' : ''}`} role="listbox">
@@ -162,13 +163,15 @@ export function AddAction({ label, onClick }: { label: string; onClick: () => vo
  * Modal over the settings window. Escape cancels; the primary action is
  * disabled until the form is answerable, which is what the prototype shows.
  */
-export function Dialog({ title, children, confirmLabel, confirmDisabled, destructive, onConfirm, onCancel }: {
+export function Dialog({ title, children, confirmLabel, confirmDisabled, destructive, wide, onConfirm, onCancel }: {
   title: string;
   children: ReactNode;
   confirmLabel: string;
   confirmDisabled?: boolean;
   /** A destructive action for the thing being edited, kept left of Cancel and away from the primary. */
   destructive?: ReactNode;
+  /** Room for a form with several fields side by side. */
+  wide?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -177,20 +180,20 @@ export function Dialog({ title, children, confirmLabel, confirmDisabled, destruc
   const dialog = useModalDialog();
 
   return (
-    <dialog ref={dialog} className="setw-dialog" onCancel={event => { event.preventDefault(); onCancel(); }} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <dialog ref={dialog} className={`setw-dialog${wide === true ? ' is-wide' : ''}`} onCancel={event => { event.preventDefault(); onCancel(); }} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="setw-dialog-head">
           <span id={titleId}>{title}</span>
           <button type="button" className="setw-dialog-close" aria-label="Close" onClick={onCancel}>
-            <X size={15} strokeWidth={2.2} color="var(--text-3)" />
+            <X size={15} strokeWidth={2.2} color="var(--muted-foreground)" />
           </button>
         </div>
         <div className="setw-dialog-body">{children}</div>
         <div className="setw-dialog-foot">
           {destructive !== undefined && <div className="setw-dialog-foot-start">{destructive}</div>}
-          <button type="button" className="setw-btn" onClick={onCancel}>Cancel</button>
-          <button type="button" className="setw-btn-primary" disabled={confirmDisabled} onClick={onConfirm}>
+          <Button variant="outline" type="button" className="setw-btn" onClick={onCancel}>Cancel</Button>
+          <Button type="button" className="setw-btn-primary" disabled={confirmDisabled} onClick={onConfirm}>
             {confirmLabel}
-          </button>
+          </Button>
         </div>
     </dialog>
   );

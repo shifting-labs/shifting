@@ -14,12 +14,14 @@
 
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import electron from 'electron';
-import { build } from 'esbuild';
+import { compile } from '@tailwindcss/node';
+import { Scanner } from '@tailwindcss/oxide';
+import { build, type Plugin } from 'esbuild';
 import { electronFixtureLifecycle, reapElectronAfterQuit } from './electronFixtureLifecycle';
 
 export type ScenarioResult = { name: string; error?: string };
@@ -55,6 +57,20 @@ export type BrowserFixture = {
   timeoutMs?: number;
 };
 
+let tailwindCss: Promise<string> | undefined;
+
+async function compileTailwind(path: string): Promise<string> {
+  const compiler = await compile(await readFile(path, 'utf8'), { base: dirname(path), onDependency: () => {} });
+  return compiler.build(new Scanner({ sources: compiler.sources }).scan());
+}
+
+/** Compiles the Tailwind stylesheet as Vite's plugin does in the app; esbuild would leave its utilities out. */
+const tailwind: Plugin = {
+  name: 'tailwind',
+  setup: ({ onLoad }) => onLoad({ filter: /[\\/]css[\\/]tailwind\.css$/ }, async ({ path }) =>
+    ({ contents: await (tailwindCss ??= compileTailwind(path)), loader: 'css', resolveDir: dirname(path) })),
+};
+
 /** One bundle per suite; each run still gets its own Electron process and browser profile. */
 export async function buildBrowserFixture(fixture: BrowserFixture) {
   const bundle = await mkdtemp(join(tmpdir(), fixture.prefix));
@@ -64,8 +80,8 @@ export async function buildBrowserFixture(fixture: BrowserFixture) {
     // Fixtures run on the pinned Electron, so skip legacy-browser transpilation.
     await build({
       entryPoints: [resolve(fixture.entry)], bundle: true, format: 'iife', globalName: fixture.global, target: 'esnext',
-      jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' }, outfile: join(bundle, 'renderer.js'), logLevel: 'silent',
-      loader: { '.jpg': 'dataurl', '.png': 'dataurl', '.svg': 'dataurl', '.ttf': 'dataurl', '.webm': 'file' }, publicPath: '..',
+      jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' }, outfile: join(bundle, 'renderer.js'), logLevel: 'silent', plugins: [tailwind],
+      loader: { '.jpg': 'dataurl', '.png': 'dataurl', '.svg': 'dataurl', '.ttf': 'dataurl', '.webm': 'file', '.woff2': 'dataurl' }, publicPath: '..',
     });
     return {
       run: <T>(options: Partial<Omit<BrowserFixture, 'prefix' | 'entry' | 'global'>> = {}) => runBuiltFixture<T>({ ...fixture, ...options }, bundle),
@@ -121,6 +137,8 @@ async function runBuiltFixture<T>(fixture: BrowserFixture, bundle: string): Prom
         ${fixture.setup ?? ''}
         try {
           await window.loadFile(${JSON.stringify(join(directory, 'index.html'))});
+          // As in the app, so nothing is measured in a fallback font.
+          await window.webContents.executeJavaScript('Promise.allSettled([...document.fonts].map(font => font.load())).then(() => {})');
           ${fixture.body ?? `const results = await window.webContents.executeJavaScript('${fixture.global}.run()');`}
           await new Promise((resolve, reject) => process.stdout.write(JSON.stringify(results) + '\\n', error => error ? reject(error) : resolve()));
           finishFixture(0);

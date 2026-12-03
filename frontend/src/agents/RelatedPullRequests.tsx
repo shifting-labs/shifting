@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { ChevronDown, GitPullRequest, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
@@ -186,7 +187,7 @@ export function RelatedPrView({ shown }: { shown: RelatedPullRequestDto }): Reac
   return <div className="rel-view">
     {relation !== '' && <div className="rel-view__relation">{relation}{shown.direction !== null && ` · ${shown.direction.charAt(0)}${shown.direction.slice(1).toLowerCase()}`}</div>}
     {error !== null && <div className="agt-panel__empty" role="alert">{error}
-      <button type="button" className="agt-action" onClick={() => setAttempt(value => value + 1)}>Retry</button></div>}
+      <Button variant="outline" size="sm" type="button" className="agt-action" onClick={() => setAttempt(value => value + 1)}>Retry</Button></div>}
     {error === null && detail === null && <div className="agt-panel__empty" role="status">Loading #{number}…</div>}
     {detail !== null && <PullOverview pr={remotePullRequest(detail)} detail={detail} onRefresh={async () => setAttempt(value => value + 1)}
       onDetailUpdate={(_repo, _number, update) => setDetail(current => current === null ? current : update(current))} />}
@@ -243,7 +244,7 @@ function LinkPrInput({ items, onLink }: { items: RelatedPullRequestDto[]; onLink
           if (event.key === 'Enter') { event.preventDefault(); submit(); }
           if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
         }} />
-      <button type="button" className="sh-btn" disabled={busy} onClick={submit}>Link</button>
+      <Button variant="outline" size="sm" type="button" className="sh-btn" disabled={busy} onClick={submit}>Link</Button>
     </div>
     {error !== null && <div className="rel-link-form__error" role="alert">{error}</div>}
     {matches.length > 0 && <div className="rel-link-results" role="listbox" aria-label="Matching pull requests">

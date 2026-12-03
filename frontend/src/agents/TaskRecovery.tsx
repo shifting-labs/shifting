@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { TriangleAlert } from 'lucide-react';
 import React from 'react';
@@ -42,16 +43,16 @@ export function RecoveryCard({ task, turn, working, onStopServer, onMarkFailed }
         <TriangleAlert aria-hidden="true" />
         <span id="agt-recovery-title">Could not verify shutdown</span>
         <span className="agt-spacer" />
-        <button
+        <Button variant="outline" size="sm"
           type="button"
-          className="agt-action is-danger"
+          className="agt-action is-danger text-destructive"
           onClick={onStopServer}
           title={automationUnfinished ? 'Stops this task and its linked CI agents, after confirmation' : oldProcess
             ? 'Stops and verifies this task’s provider runtime from before the restart, after confirmation'
             : 'Stops only this task’s provider runtime, after confirmation'}
         >
           {automationUnfinished ? 'Stop automation…' : <>Stop this task&apos;s agent runtime…</>}
-        </button>
+        </Button>
       </div>
       <div className="agt-recovery__body">
         {automationUnfinished ? 'Automation stopped, but Shifting could not verify shutdown of every linked agent.' : oldProcess
@@ -69,14 +70,14 @@ export function RecoveryCard({ task, turn, working, onStopServer, onMarkFailed }
         </div>
       )}
       <div className="agt-recovery__actions">
-        {!automationUnfinished && <button
+        {!automationUnfinished && <Button variant="outline" size="sm"
           type="button"
           className="agt-action"
           onClick={onMarkFailed}
           title="Fails the task and keeps its checkout for inspection, after confirmation"
         >
           Mark task failed
-        </button>}
+        </Button>}
         <span className="agt-spacer" />
         <span className="agt-recovery__note">{automationUnfinished ? 'Stop verifies that this task and its linked CI agents have stopped' : <>Only this task&apos;s provider runtime is stopped</>}</span>
       </div>
@@ -121,8 +122,8 @@ export function ProviderRecoveryCard({
       <div className="agt-recovery__head"><TriangleAlert aria-hidden="true" /><span id="agt-auth-recovery-title">DeepSeek key removed</span></div>
       <div className="agt-recovery__body">This task&apos;s saved key was removed. Its transcript and checkout remain available. Add a key in Models settings to start a new task.</div>
       <div className="agt-recovery__actions">
-        <button type="button" className="agt-action" disabled={checking || sending} onClick={onRefresh}>{checking ? 'Checking…' : 'Check again'}</button>
-        {onOpenSettings !== undefined && <button type="button" className="agt-action" onClick={onOpenSettings}>Open Models settings</button>}
+        <Button variant="outline" size="sm" type="button" className="agt-action" disabled={checking || sending} onClick={onRefresh}>{checking ? 'Checking…' : 'Check again'}</Button>
+        {onOpenSettings !== undefined && <Button variant="outline" size="sm" type="button" className="agt-action" onClick={onOpenSettings}>Open Models settings</Button>}
       </div>
     </section>;
   }
@@ -191,18 +192,18 @@ export function ProviderRecoveryCard({
       </div>
       <div className="agt-recovery__actions">
         {onSignIn !== undefined && command !== null && readiness === 'AUTHENTICATION_REQUIRED' && (
-          <button type="button" className="agt-action is-primary" disabled={checking || sending} onClick={onSignIn}>Sign in</button>
+          <Button size="sm" type="button" className="agt-action is-primary" disabled={checking || sending} onClick={onSignIn}>Sign in</Button>
         )}
-        <button type="button" className="agt-action" disabled={checking || sending} onClick={onRefresh}>
+        <Button variant="outline" size="sm" type="button" className="agt-action" disabled={checking || sending} onClick={onRefresh}>
           {checking ? 'Checking…' : keyLane ? 'Check key again' : failedTurn || readiness === 'AUTHENTICATION_REQUIRED' ? 'Refresh login status' : 'Check again'}
-        </button>
+        </Button>
         {!ready && onOpenSettings !== undefined && (
-          <button type="button" className="agt-action" onClick={onOpenSettings}>Open {keyLane ? 'Models' : 'workspace'} settings</button>
+          <Button variant="outline" size="sm" type="button" className="agt-action" onClick={onOpenSettings}>Open {keyLane ? 'Models' : 'workspace'} settings</Button>
         )}
         {input !== null && (
-          <button type="button" className="agt-action" disabled={retryDisabled} title={retryTitle} onClick={onRetry}>
+          <Button variant="outline" size="sm" type="button" className="agt-action" disabled={retryDisabled} title={retryTitle} onClick={onRetry}>
             {sending ? 'Retrying…' : 'Retry last message…'}
-          </button>
+          </Button>
         )}
         <span className="agt-spacer" />
         <span className="agt-recovery__note">Nothing is resent automatically</span>
@@ -232,7 +233,7 @@ export function TerminalSummary({ task, repository, onCleanup }: { task: AgentTa
         </dd>
       </dl>
       {task.checkoutRemovedAt === null && (
-        <button type="button" className="agt-action" onClick={onCleanup}>Retry checkout cleanup</button>
+        <Button variant="outline" size="sm" type="button" className="agt-action" onClick={onCleanup}>Retry checkout cleanup</Button>
       )}
     </section>
   );

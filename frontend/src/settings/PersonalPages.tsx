@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useState } from 'react';
 import { OPEN_SETUP } from '../onboarding/setup';
 import { readBrowserDisplayMode, saveBrowserDisplayMode, type BrowserDisplayMode } from '../browserPreferences';
@@ -58,7 +59,7 @@ export function GeneralPage({ preferences, quietHours, quietHoursBusy, version, 
       {error !== null && <div className="setw-error" role="alert">{error}</div>}
       <SettingsCard>
         <SettingsRow title="Setup guide" subtitle="Revisit appearance, agents, automation, and feature previews.">
-          <button type="button" className="setw-btn" onClick={() => window.dispatchEvent(new Event(OPEN_SETUP))}>Open setup</button>
+          <Button variant="outline" type="button" className="setw-btn" onClick={() => window.dispatchEvent(new Event(OPEN_SETUP))}>Open setup</Button>
         </SettingsRow>
       </SettingsCard>
 
@@ -107,13 +108,13 @@ export function GeneralPage({ preferences, quietHours, quietHoursBusy, version, 
         <SettingsRow title="Clear history">
           {confirming ? (
             <>
-              <button type="button" className="setw-btn is-danger" disabled={clearing} onClick={onClearRecent}>
+              <Button variant="destructive" type="button" className="setw-btn is-danger" disabled={clearing} onClick={onClearRecent}>
                 {clearing ? 'Clearing…' : 'Clear everything'}
-              </button>
-              <button type="button" className="setw-btn" onClick={() => setConfirming(false)}>Cancel</button>
+              </Button>
+              <Button variant="outline" type="button" className="setw-btn" onClick={() => setConfirming(false)}>Cancel</Button>
             </>
           ) : (
-            <button type="button" className="setw-btn is-danger" onClick={() => setConfirming(true)}>Clear…</button>
+            <Button variant="destructive" type="button" className="setw-btn is-danger" onClick={() => setConfirming(true)}>Clear…</Button>
           )}
         </SettingsRow>
       </SettingsCard>

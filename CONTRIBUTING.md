@@ -583,8 +583,19 @@ expression broken at `||`/`&&`, a text block, or a lambda with a statement
 body.
 
 Frontend code uses React 19 function components and hooks, strict TypeScript,
-and plain CSS. Do not add a component library, state manager, or CSS framework
-without discussing it first.
+and the Slate design system:
+
+- `frontend/src/css/tokens.css` holds its tokens. Use them for every color,
+  font, corner, and shadow instead of writing values. Accent green is only for
+  links, the AI mark, and keyboard focus.
+- `@shifting/ui/slate` holds its components: shadcn/ui's, styled with Tailwind,
+  and Slate's own. Use one before styling an element of your own, and write
+  page layout in plain CSS.
+- The editor window loads the tokens but not Tailwind, whose class names could
+  match VS Code's. A part it shares with other windows uses plain CSS.
+
+Do not add another component library, state manager, or CSS framework without
+discussing it first.
 
 Comments should explain a non-obvious reason or constraint, not narrate the
 code.

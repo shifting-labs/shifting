@@ -1,0 +1,142 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/* Slate's tokens: every window loads them, with or without Tailwind. */
+
+@font-face {
+  font-family: 'Geist Variable';
+  src: url('./fonts/geist-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono Variable';
+  src: url('./fonts/geist-mono-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* The theme sets color-scheme, so light-dark() picks the same side here and in the app's older styles. */
+:root[data-theme='green-light'] { color-scheme: light; }
+:root[data-theme='green-dark'] { color-scheme: dark; }
+
+:root {
+  --background: light-dark(oklch(1 0 0), oklch(0.141 0.005 285.823));
+  --foreground: light-dark(oklch(0.141 0.005 285.823), oklch(0.985 0 0));
+  --card: light-dark(oklch(1 0 0), oklch(0.21 0.006 285.885));
+  --card-foreground: light-dark(oklch(0.141 0.005 285.823), oklch(0.985 0 0));
+  --popover: light-dark(oklch(1 0 0), oklch(0.21 0.006 285.885));
+  --popover-foreground: light-dark(oklch(0.141 0.005 285.823), oklch(0.985 0 0));
+  --primary: light-dark(oklch(0.21 0.006 285.885), oklch(0.92 0.004 286.32));
+  --primary-foreground: light-dark(oklch(0.985 0 0), oklch(0.21 0.006 285.885));
+  --secondary: light-dark(oklch(0.967 0.001 286.375), oklch(0.274 0.006 286.033));
+  --secondary-foreground: light-dark(oklch(0.21 0.006 285.885), oklch(0.985 0 0));
+  --muted: light-dark(oklch(0.967 0.001 286.375), oklch(0.274 0.006 286.033));
+  --muted-foreground: light-dark(oklch(0.552 0.016 285.938), oklch(0.705 0.015 286.067));
+  --accent: light-dark(oklch(0.967 0.001 286.375), oklch(0.274 0.006 286.033));
+  --accent-foreground: light-dark(oklch(0.21 0.006 285.885), oklch(0.985 0 0));
+  --destructive: light-dark(oklch(0.577 0.245 27.325), oklch(0.704 0.191 22.216));
+  --border: light-dark(oklch(0.92 0.004 286.32), oklch(1 0 0 / 10%));
+  --input: light-dark(oklch(0.92 0.004 286.32), oklch(1 0 0 / 15%));
+  --ring: var(--brand);
+  --brand: light-dark(oklch(0.52 0.14 160), oklch(0.76 0.17 155));
+  --brand-foreground: light-dark(oklch(0.99 0 0), oklch(0.2 0.04 155));
+  --brand-text: light-dark(oklch(0.52 0.14 160), oklch(0.8 0.15 155));
+  --brand-subtle: light-dark(oklch(0.97 0.03 160), oklch(0.76 0.17 155 / 12%));
+  --brand-border: light-dark(oklch(0.85 0.08 160), oklch(0.76 0.17 155 / 40%));
+  --success: light-dark(#1f883d, #238636);
+  --success-foreground: oklch(0.99 0 0);
+  --success-text: light-dark(#1a7f37, oklch(0.78 0.14 145));
+  --warning: oklch(0.8 0.16 75);
+  --warning-foreground: oklch(0.25 0.06 60);
+  --warning-text: light-dark(oklch(0.5 0.12 60), oklch(0.83 0.14 80));
+  --warning-subtle: light-dark(oklch(0.97 0.04 85), oklch(0.8 0.16 75 / 10%));
+  --info: oklch(0.55 0.19 258);
+  --info-foreground: oklch(0.99 0 0);
+  --info-text: light-dark(oklch(0.55 0.19 258), oklch(0.75 0.13 255));
+  --merged: light-dark(#8250df, #8957e5);
+  --merged-foreground: oklch(0.99 0 0);
+  --merged-text: light-dark(oklch(0.55 0.2 300), oklch(0.75 0.15 300));
+  --draft: light-dark(#6e7781, #6e7681);
+  --draft-foreground: #ffffff;
+  --closed: light-dark(#cf222e, #da3633);
+  --closed-foreground: #ffffff;
+  --label-gray: oklch(0.6 0.01 286);
+  --label-blue: oklch(0.62 0.17 255);
+  --label-green: oklch(0.65 0.15 150);
+  --label-amber: oklch(0.75 0.15 75);
+  --label-red: oklch(0.62 0.2 25);
+  --label-purple: oklch(0.6 0.2 300);
+  --label-pink: oklch(0.66 0.19 350);
+  --label-teal: oklch(0.68 0.12 190);
+  --chart-1: oklch(0.871 0.006 286.286);
+  --chart-2: oklch(0.552 0.016 285.938);
+  --chart-3: oklch(0.442 0.017 285.786);
+  --chart-4: oklch(0.37 0.013 285.805);
+  --chart-5: oklch(0.274 0.006 286.033);
+  --sidebar: light-dark(oklch(0.985 0 0), oklch(0.21 0.006 285.885));
+  --sidebar-foreground: light-dark(oklch(0.141 0.005 285.823), oklch(0.985 0 0));
+  --sidebar-accent: light-dark(oklch(0.967 0.001 286.375), oklch(0.274 0.006 286.033));
+  --sidebar-accent-foreground: light-dark(oklch(0.21 0.006 285.885), oklch(0.985 0 0));
+  --sidebar-border: light-dark(oklch(0.92 0.004 286.32), oklch(1 0 0 / 10%));
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 20px;
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --font-sans: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Built from the tokens above. The tints are as strong as their -text color allows at 4.5:1 on background and card. */
+  --info-subtle: light-dark(color-mix(in oklab, var(--info) 6%, transparent), color-mix(in oklab, var(--info) 14%, transparent));
+  --success-subtle: light-dark(color-mix(in oklab, var(--success) 8%, transparent), color-mix(in oklab, var(--success) 14%, transparent));
+  --merged-subtle: light-dark(color-mix(in oklab, var(--merged) 10%, transparent), color-mix(in oklab, var(--merged) 14%, transparent));
+  --destructive-subtle: light-dark(color-mix(in oklab, var(--destructive) 3%, transparent), color-mix(in oklab, var(--destructive) 9%, transparent));
+  /* Red text on a fill, such as a selected row, where the plain red falls just short of 4.5:1. */
+  --destructive-text: color-mix(in oklab, var(--destructive) 92%, var(--foreground));
+  /* Code differences and the contribution charts. */
+  --diff-add: color-mix(in oklab, var(--success) 12%, var(--background));
+  --diff-add-num: color-mix(in oklab, var(--success) 24%, var(--background));
+  --diff-del: color-mix(in oklab, var(--destructive) 10%, var(--background));
+  --diff-del-num: color-mix(in oklab, var(--destructive) 20%, var(--background));
+  --diff-selected: var(--warning-subtle);
+  --heatmap-0: var(--muted);
+  --heatmap-1: color-mix(in oklab, var(--label-green) 28%, var(--muted));
+  --heatmap-2: color-mix(in oklab, var(--label-green) 52%, var(--muted));
+  --heatmap-3: color-mix(in oklab, var(--label-green) 76%, var(--muted));
+  --heatmap-4: var(--label-green);
+  --heatmap-gitlab-1: color-mix(in oklab, var(--label-amber) 28%, var(--muted));
+  --heatmap-gitlab-2: color-mix(in oklab, var(--label-amber) 52%, var(--muted));
+  --heatmap-gitlab-3: color-mix(in oklab, var(--label-amber) 76%, var(--muted));
+  --heatmap-gitlab-4: var(--label-amber);
+
+  /* Control fills that differ by theme: clear in light, a translucent input fill in dark. */
+  --control: light-dark(transparent, color-mix(in oklab, var(--input) 30%, transparent));
+  --control-hover: light-dark(var(--accent), color-mix(in oklab, var(--input) 50%, transparent));
+  /* Slate's muted fill for rows and panels with text on them: muted text reads 4.4:1 on the full muted fill in light. */
+  --fill: light-dark(color-mix(in oklab, var(--muted) 70%, var(--background)), var(--muted));
+  /* Behind a dialog, sheet or zoomed page, as shadcn dims the page behind its dialogs. */
+  --scrim: rgb(0 0 0 / 50%);
+  /* The quiet band of a card's header or footer. */
+  --card-band: color-mix(in oklab, var(--muted) 40%, transparent);
+
+  --ui-font-size: 14px;
+  --code-font-size: 12px;
+}

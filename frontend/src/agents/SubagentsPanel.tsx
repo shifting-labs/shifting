@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { Button } from '@shifting/ui/slate';
 import { clock, shortDate } from '@shifting/ui/displayText';
 import { CircleCheck, CircleStop, CircleX } from 'lucide-react';
 import { Chevron } from '../Chevron';
@@ -116,7 +117,7 @@ export default function SubagentsPanel({
         {blocks.length === 0 && (historyUnloaded || activityExpired) && (
           <div className="agt-panel__expired">
             <div className="agt-panel__expired-title">{historyUnloaded ? 'Activity is not loaded' : 'Activity expired'}</div>
-            {historyUnloaded ? <button type="button" className="agt-action" disabled={historyLoading} onClick={onLoadEarlier}>Load earlier activity</button> : <div className="agt-panel__expired-body">
+            {historyUnloaded ? <Button variant="outline" size="sm" type="button" className="agt-action" disabled={historyLoading} onClick={onLoadEarlier}>Load earlier activity</Button> : <div className="agt-panel__expired-body">
               {deleteAfter === null
                 ? 'Detailed steps were removed at the end of the retention window. The result is kept.'
                 : `Detailed steps were removed on ${shortDate(deleteAfter, true)} at the end of the retention window. The result is kept.`}

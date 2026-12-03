@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import PullsScreen, { PullDetailHeader, type HeaderTab } from '../pulls/PullsScreen';
 import AgentReviewTab, { type ReviewNavigationTarget } from '../pulls/agent-review/AgentReviewTab';
@@ -55,7 +56,7 @@ export default function ReviewTaskScreen({ workspaceId, reviewId, onBack, header
     <div className="agr-workspace-status" role={error === null ? 'status' : 'alert'}>
       {error === null && <span className="agr-spinner" aria-hidden="true" />}
       <span>{error ?? 'Loading review task…'}</span>
-      {error !== null && <button type="button" className="agt-action" onClick={() => setRetry(value => value + 1)}>Retry</button>}
+      {error !== null && <Button variant="outline" size="sm" type="button" className="agt-action" onClick={() => setRetry(value => value + 1)}>Retry</Button>}
     </div>
   </section>;
   const reviewActions = <><PinButton className="agt-headbtn" item={{

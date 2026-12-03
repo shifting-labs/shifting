@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type {
@@ -85,7 +86,7 @@ export function WorkspaceRepositoryPage({ workspace, settings, error, onUnlinkUp
         {workspace.upstreamRepositoryId !== null && (
           <SettingsRow title="Linked upstream" badge={<Badge>PRs open here</Badge>}
             subtitle={<span className="setw-mono">{workspace.upstreamOwner}/{workspace.upstreamRepo}</span>}>
-            <button type="button" className="setw-btn is-quiet" onClick={onUnlinkUpstream}>Unlink</button>
+            <Button variant="ghost" type="button" className="setw-btn is-quiet" onClick={onUnlinkUpstream}>Unlink</Button>
           </SettingsRow>
         )}
       </SettingsCard>
@@ -112,14 +113,14 @@ export function WorkspaceRepositoryPage({ workspace, settings, error, onUnlinkUp
               onChange={event => setBranch(event.target.value)}
             />
           </span>
-          <button
+          <Button
             type="button"
             className="setw-btn-primary"
             disabled={branchValue.trim() === '' || branchValue === target?.branch}
             onClick={() => { onSaveTarget(branchValue.trim()); setBranch(null); }}
           >
             Save
-          </button>
+          </Button>
           {target?.overridden === true && (
             <button
               type="button"
@@ -187,10 +188,10 @@ export function WorkspaceAgentsPage({
       <SettingsCard footer={
         <div className="setw-foot-row">
           <span>{checkedAt === null ? 'Provider checks refresh in the background' : `Last checked ${checkedAt}`}</span>
-          <button type="button" className="setw-btn" disabled={checking} onClick={onCheck}>
-            <RefreshCw size={12} strokeWidth={2.2} color="var(--text-3)" />
+          <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={onCheck}>
+            <RefreshCw size={12} strokeWidth={2.2} color="var(--muted-foreground)" />
             <span>{checking ? 'Checking…' : 'Check again'}</span>
-          </button>
+          </Button>
         </div>
       }>
         {(models?.providers ?? []).filter(provider => !isClaudeLane(provider.id) && !isCodexAccount(provider.id) && !isAntigravityAccount(provider.id)).map(provider => (
@@ -222,12 +223,12 @@ export function WorkspaceAdvancedPage({ workspace, busy, error, onUnwatch, onDel
       {error !== null && <div className="setw-error" role="alert">{error}</div>}
       <SettingsCard>
         <SettingsRow title="Unwatch workspace" subtitle="Moves it to Retired and keeps local data">
-          <button type="button" className="setw-btn" disabled={busy} onClick={onUnwatch}>
+          <Button variant="outline" type="button" className="setw-btn" disabled={busy} onClick={onUnwatch}>
             {busy ? 'Unwatching…' : 'Unwatch'}
-          </button>
+          </Button>
         </SettingsRow>
         <SettingsRow title="Delete local data" subtitle={`Keeps everything on ${providerName(workspace.hostingServer)}`}>
-          <button type="button" className="setw-btn is-danger" disabled={busy} onClick={onDelete}>Delete…</button>
+          <Button variant="destructive" type="button" className="setw-btn is-danger" disabled={busy} onClick={onDelete}>Delete…</Button>
         </SettingsRow>
       </SettingsCard>
     </div>

@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button, buttonVariants } from '@shifting/ui/slate';
 import { useAsyncAction } from '../useAsyncAction';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, CornerDownRight, GitMerge, GitPullRequest, Square, X } from 'lucide-react';
@@ -166,16 +167,16 @@ export function LinkedWorkCard({ work, source = false }: { work: LinkedWorkspace
       {reason !== null ? <div className="linked-card__actions">
         <span className="linked-card__reason" title={reason}>{reason}</span>
         {work.state === 'UNAVAILABLE'
-          ? <a className="sh-btn" href={settingsRoute('ws-repository', work.sourceWorkspaceId)} onClick={event => event.stopPropagation()}>Open repository settings</a>
-          : taskId !== null && <button type="button" className="sh-btn" onClick={quiet(openTask)}>Open task</button>}
+          ? <a data-slot="button" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'sh-btn' })} href={settingsRoute('ws-repository', work.sourceWorkspaceId)} onClick={event => event.stopPropagation()}>Open repository settings</a>
+          : taskId !== null && <Button variant="outline" size="sm" type="button" className="sh-btn" onClick={quiet(openTask)}>Open task</Button>}
       </div> : <div className="linked-card__actions">
         <button type="button" className="sh-quiet" aria-expanded={requestOpen} title={requestOpen ? 'Hide the request' : 'Show the exact request'}
           onClick={quiet(() => setRequestOpen(value => !value))}>Request<ChevronDown aria-hidden="true" /></button>
         <span className="linked-card__gap" />
-        {(work.state === 'RUNNING' || work.state === 'NEEDS_YOU') && <button type="button" className="sh-btn" title="Stop the linked task" disabled={busy}
-          onClick={quiet(() => void stop())}><Square aria-hidden="true" />Stop</button>}
-        {work.state === 'NEEDS_YOU' && taskId !== null && <button type="button" className="sh-btn is-primary" onClick={quiet(openTask)}>Answer</button>}
-        {taskId !== null && <button type="button" className="sh-btn" title="Open the linked task here · Esc returns" onClick={quiet(openTask)}>Open task</button>}
+        {(work.state === 'RUNNING' || work.state === 'NEEDS_YOU') && <Button variant="outline" size="sm" type="button" className="sh-btn" title="Stop the linked task" disabled={busy}
+          onClick={quiet(() => void stop())}><Square aria-hidden="true" />Stop</Button>}
+        {work.state === 'NEEDS_YOU' && taskId !== null && <Button size="sm" type="button" className="sh-btn is-primary" onClick={quiet(openTask)}>Answer</Button>}
+        {taskId !== null && <Button variant="outline" size="sm" type="button" className="sh-btn" title="Open the linked task here · Esc returns" onClick={quiet(openTask)}>Open task</Button>}
       </div>}
       {error && <div role="alert" className="linked-card__note">{error}</div>}
       {requestOpen && <div className="linked-card__request"><InstructionPrompt meta={requestMeta(work)} prompt={work.question} /></div>}

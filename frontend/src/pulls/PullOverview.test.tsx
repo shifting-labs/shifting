@@ -145,7 +145,7 @@ describe('PullOverview', () => {
     expect(html.indexOf('class="merge-box"')).toBeLessThan(html.indexOf('class="pr-composer'));
     expect(html).toContain('title="1 failed, 1 passed"');
     expect(html).toContain('No conflicts');
-    expect(html).toContain('<button type="button" class="sh-btn" disabled="" title="1 check failing">Merge when ready</button>');
+    expect(html).toMatch(/<button [^>]*\bsh-btn[^>]* disabled="" title="1 check failing"[^>]*>Merge when ready<\/button>/);
   });
 
   it.each([true, false])('names the action by merge mode while it is blocked (queue: %s)', mergeQueue => {
@@ -158,9 +158,9 @@ describe('PullOverview', () => {
   });
 
   it('shows the queued and scheduled rows with their way out only to writers', () => {
-    expect(mergeBoxMarkup(queuedDetail())).toMatch(/Queued · [^<]+<\/span><button type="button" class="sh-btn" title="Remove from the merge queue">Remove<\/button>/);
+    expect(mergeBoxMarkup(queuedDetail())).toMatch(/Queued · [^<]+<\/span><button [^>]*\bsh-btn[^>]* title="Remove from the merge queue"[^>]*>Remove<\/button>/);
     expect(mergeBoxMarkup({ ...queuedDetail(), viewerCanWrite: false })).not.toContain('Remove</button>');
-    expect(mergeBoxMarkup(scheduledDetail())).toContain('Merges when checks pass</span><button type="button" class="sh-btn" title="Turn off auto-merge">Cancel</button>');
+    expect(mergeBoxMarkup(scheduledDetail())).toMatch(/Merges when checks pass<\/span><button [^>]*\bsh-btn[^>]* title="Turn off auto-merge"[^>]*>Cancel<\/button>/);
   });
 
   it('offers Ready for review on a draft to its author and writers only', () => {
@@ -545,13 +545,13 @@ describe('PullOverview', () => {
 
     expect(html).toContain('<div class="pr-overview__title"><div class="pr-title"><h1><span class="pr-title__text">Example pull request</span>');
     expect(html).toContain('<div class="pr-overview__number"><span>#42</span>');
-    expect(html).toContain(' Open</span>');
+    expect(html).toMatch(/data-slot="state-badge" data-state="open"[^>]*>.*?Open<\/span>/);
     expect(html).toContain('main');
     expect(html).toContain('feature/overview');
     expect(html).toContain('class="pr-copy-button" aria-label="Copy head branch" title="Copy head branch"');
-    expect(html).toContain('aria-label="Open in browser" title="Open in browser"');
+    expect(html).toContain('aria-label="GitHub, open in browser" title="Open in browser"');
     expect(html).toContain('lucide-external-link');
-    expect(html.indexOf('feature/overview')).toBeLessThan(html.indexOf('aria-label="Open in browser"'));
+    expect(html.indexOf('aria-label="GitHub, open in browser"')).toBeLessThan(html.indexOf('feature/overview'));
     expect(html.indexOf('added <span')).toBeLessThan(html.indexOf('changed the title from'));
     expect(html).toContain('src/Example.java:L12');
     expect(html).toContain('Resolved');
@@ -1134,7 +1134,7 @@ describe('PullOverview', () => {
 
     const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />);
 
-    expect(html).toContain('is-queued');
+    expect(html).toMatch(/data-slot="state-badge"[^>]*>.*?Queued<\/span>/);
     expect(html).toContain('Queued');
     expect(html).toContain('md-reference is-issue');
     expect(html).toContain('Linked issue <small>#7</small>');
@@ -1178,7 +1178,7 @@ describe('PullOverview', () => {
     ['reviewers', 'assignees', 'labels'].forEach((kind, index) => {
       const chip = chips[index];
       const shown = count > 3 ? 2 : count;
-      expect(chip.match(/class="pr-meta__item"/g) ?? []).toHaveLength(shown);
+      expect(chip.match(kind === 'labels' ? /data-slot="label-chip"/g : /class="pr-meta__item"/g) ?? []).toHaveLength(shown);
       names.forEach((name, itemIndex) => {
         const content = `${kind === 'labels' ? 'label-' : ''}${name}</span>`;
         if (itemIndex < shown) expect(chip).toContain(content);
@@ -1308,7 +1308,7 @@ describe('PullOverview', () => {
   it('shows when the backend refresh is running', () => {
     const html = headerMarkup({ refreshing: true });
 
-    expect(html).toMatch(/<button class="tb-icon"[^>]*aria-label="Refresh pull request" aria-busy="true" disabled=""/);
+    expect(html).toMatch(/<button [^>]*\btb-icon[^>]*aria-label="Refresh pull request" aria-busy="true" disabled=""/);
     expect(html).toContain('title="Refreshing pull request…"');
     expect(html).toContain('aria-label="Refresh pull request"');
   });
@@ -1516,7 +1516,7 @@ describe('the pull request bar', () => {
 
   it('puts Submit review beside the diff toolbar in the Changes row', () => {
     const html = header('files', null);
-    expect(html).toContain('<div class="tb-subrow pull-detail__changes-tools"><div class="pull-detail__changes-toolbar"></div><button class="sh-btn is-primary"');
+    expect(html).toMatch(/<div class="tb-subrow pull-detail__changes-tools"><div class="pull-detail__changes-toolbar"><\/div><button [^>]*\bsh-btn is-primary"/);
     expect(html).toContain('aria-label="Submit review"');
     // Refresh and Open larger stay in the bar while the diff is shown.
     expect(html).toContain('aria-label="Refresh pull request"');

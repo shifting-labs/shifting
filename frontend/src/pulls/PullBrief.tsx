@@ -11,15 +11,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { shortSha } from '@shifting/ui/displayText';
 import {
   Check, ChevronDown, CircleAlert, CircleCheck, CircleX, FileText, GitCommitHorizontal, List, ListChecks, Maximize2, MessageSquare, Minimize2, PanelBottom, PanelRight, Plus,
-  RefreshCw, Trash2, X,
+  RefreshCw, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArtifactFrame, openArtifact } from '../artifacts/ArtifactsPage';
 import type { ArtifactReaderState, BriefDto, BriefRulesDto, BriefSubject } from '../artifacts/contracts';
 import { errorMessage } from '../errorMessage';
+import AddRuleDialog, { ruleLines } from '../rules/AddRuleDialog';
+import { settingsRoute } from '../settings/routes';
 import { useNow } from '../useNow';
 import { useResizablePane } from '../useResizablePane';
 import type { SummaryBrief } from './agent-review/AgentReviewTab';
@@ -27,19 +30,15 @@ import { Tile } from './agent-review/parts';
 import '../css/artifacts.css';
 
 const POLL_MS = 2_000;
-// The backend's limit on each list.
-const MAXIMUM_RULES = 4_000;
 // Under this width the review and the brief stack; beside each other the brief keeps its reading width and the review its cards.
 const STACK_BELOW = 1000;
 const BRIEF_WIDTH = { minimum: 560, maximum: 840 };
 const REVIEW_MINIMUM = 360;
 const WHAT = 'What it does, where it stands, your rules';
 
-const rulesOf = (text: string) => [...new Set(text.split('\n').map(line => line.trim()).filter(line => line !== ''))];
-
 /** How many rules the lists hold: one a line, blank lines aside. */
 export function ruleCount(rules: BriefRulesDto | null): number {
-  return rules === null ? 0 : rulesOf(`${rules.everywhere}\n${rules.repository}`).length;
+  return rules === null ? 0 : ruleLines(`${rules.everywhere}\n${rules.repository}`).length;
 }
 
 /**
@@ -63,7 +62,7 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
 }) {
   const [brief, setBrief] = useState<BriefDto | null>(null);
   const [rules, setRules] = useState<BriefRulesDto | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -87,17 +86,19 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
     }
     catch { /* shown as it was */ }
   }, [workspaceId, subject]);
+  const readRules = useCallback(async () => {
+    if (workspaceId === undefined) return;
+    try {
+      const value = await window.bridge.getBriefRules(workspaceId);
+      if (live.current) setRules(value);
+    }
+    catch { /* the rules button stays off until they load */ }
+  }, [workspaceId]);
   useEffect(() => {
-    if (!active || workspaceId === undefined) return;
+    if (!active) return;
     void read();
-    void (async () => {
-      try {
-        const value = await window.bridge.getBriefRules(workspaceId);
-        if (live.current) setRules(value);
-      }
-      catch { /* the rules button stays off until they load */ }
-    })();
-  }, [active, read, workspaceId]);
+    void readRules();
+  }, [active, read, readRules]);
   const writingSince = brief?.writingSince ?? null;
   const writing = starting || writingSince !== null;
   useEffect(() => {
@@ -139,39 +140,39 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
   const page = pages.find(item => item.id === picked) ?? newest;
   const failure = error ?? brief?.failure ?? null;
   const count = ruleCount(rules);
-  const scope = rules === null ? '' : `${rulesOf(rules.everywhere).length} for every repository, ${rulesOf(rules.repository).length} for ${repo}`;
+  const scope = rules === null ? '' : `${ruleLines(rules.everywhere).length} for every repository, ${ruleLines(rules.repository).length} for ${repo}`;
   const behind = newest !== null && headSha !== null && newest.commit !== headSha;
   // The work is a pull request once it has one; until then it is the task's.
   const noun = number === undefined ? 'task' : 'pull request';
   const work = number === undefined ? 'a task’s work' : 'a pull request';
-  // The pane opens with the first click and stays: a page, a page being written, the reason one was not, or the rules being edited.
-  const exists = workspaceId !== undefined && (newest !== null || writing || failure !== null || editing);
-  const kind = editing ? 'rules' : page !== null ? 'page' : writing ? 'writing' : 'failed';
+  // The pane opens with the first click and stays: a page, a page being written, or the reason one was not.
+  const exists = workspaceId !== undefined && (newest !== null || writing || failure !== null);
+  const kind = page !== null ? 'page' : writing ? 'writing' : 'failed';
   const shown = exists && layout !== 'collapsed';
   const next = (newest?.version ?? 0) + 1;
 
   const rulesButton = count > 0
-    ? <button type="button" className="sm-ibc" disabled={rules === null} title={`Your rules: ${scope}`} onClick={() => setEditing(true)}>
+    ? <button type="button" className="sm-ibc" disabled={rules === null} title={`Your rules: ${scope}`} onClick={() => setAdding(true)}>
       <ListChecks size={14} strokeWidth={1.5} aria-hidden="true" />{count}</button>
     : <button type="button" className="sm-tl" disabled={rules === null} title={`Write what makes ${work} not good for you. Then the brief gives a verdict.`}
-      onClick={() => setEditing(true)}><Plus size={12} strokeWidth={1.5} aria-hidden="true" />Rules</button>;
+      onClick={() => setAdding(true)}><Plus size={12} strokeWidth={1.5} aria-hidden="true" />Rules</button>;
   const row = (start: boolean) => exists || workspaceId === undefined ? null : start ? <div className="sm-row" key="brief">
     <Tile tone="neutral" size="lg"><FileText size={15} strokeWidth={1.5} aria-hidden="true" /></Tile>
     <div className="sm-start__txt">
       <div className="sm-start__name"><span>Brief</span><span className="sm-muted sm-small">{WHAT}</span></div>
       <div className="sm-start__ctl">
         <button type="button" className="sm-pick" disabled={rules === null} title={count === 0 ? `Write what makes ${work} not good for you` : `${count} rules: ${scope}`}
-          onClick={() => setEditing(true)}>
+          onClick={() => setAdding(true)}>
           <ListChecks size={13} strokeWidth={1.5} aria-hidden="true" />{count === 0 ? 'Add rules' : `${count} ${count === 1 ? 'rule' : 'rules'}`}</button>
         <span className="sm-dim sm-small">· 1–2 min</span>
       </div>
     </div>
-    <button type="button" className="sm-btn is-lg" onClick={write}>Write brief</button>
+    <Button variant="outline" size="sm" type="button" className="sm-btn is-lg" onClick={write}>Write brief</Button>
   </div> : <div className="sm-row">
     <Tile tone="neutral"><FileText size={12} strokeWidth={1.5} aria-hidden="true" /></Tile>
     <span>Brief</span><span className="sm-muted sm-small sm-ell sm-gap">{WHAT}</span>
     {rulesButton}
-    <button type="button" className="sm-btn" onClick={write}>Write brief</button>
+    <Button variant="outline" size="xs" type="button" className="sm-btn" onClick={write}>Write brief</Button>
   </div>;
 
   const review = children(workspaceId === undefined ? undefined
@@ -207,7 +208,7 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
               : behind && headSha !== null && newest !== null ? <>
                 <span className="sm-behind" title={`Written from ${shortSha(newest.commit)}. The ${noun} is now at ${shortSha(headSha)}.`}>
                   <GitCommitHorizontal size={12} strokeWidth={1.5} aria-hidden="true" />Behind</span>
-                <button type="button" className="sm-btn" title={`Write v${next} from ${shortSha(headSha)}`} onClick={write}>Update</button>
+                <Button variant="outline" size="xs" type="button" className="sm-btn" title={`Write v${next} from ${shortSha(headSha)}`} onClick={write}>Update</Button>
               </> : <button type="button" className="sm-ib" aria-label="Update" title={`Update · write v${next} from the ${noun} as it is`} onClick={write}>
                 <RefreshCw size={14} strokeWidth={1.5} aria-hidden="true" /></button>}
             {rulesButton}
@@ -225,14 +226,9 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
         {kind === 'failed' && <>
           <Tile tone="neutral"><FileText size={12} strokeWidth={1.5} aria-hidden="true" /></Tile><span>Brief</span><span className="sm-gap" />{shown && rulesButton}
         </>}
-        {kind === 'rules' && <>
-          <Tile tone="neutral"><ListChecks size={12} strokeWidth={1.5} aria-hidden="true" /></Tile><span>Rules</span>
-          <span className="sm-dim sm-small sm-ell">{work} that breaks one is Not good</span><span className="sm-gap" />
-          <button type="button" className="sm-ib" aria-label="Close rules" onClick={() => setEditing(false)}><X size={14} strokeWidth={1.5} aria-hidden="true" /></button>
-        </>}
-        {kind !== 'rules' && <button type="button" className="sm-ib" aria-label={shown ? 'Collapse the brief' : 'Show the brief'} title={shown ? 'Collapse the brief' : 'Show the brief'}
+        <button type="button" className="sm-ib" aria-label={shown ? 'Collapse the brief' : 'Show the brief'} title={shown ? 'Collapse the brief' : 'Show the brief'}
           onClick={() => setLayout(shown ? 'collapsed' : 'split')}>
-          {stacked ? <PanelBottom size={14} strokeWidth={1.5} aria-hidden="true" /> : <PanelRight size={14} strokeWidth={1.5} aria-hidden="true" />}</button>}
+          {stacked ? <PanelBottom size={14} strokeWidth={1.5} aria-hidden="true" /> : <PanelRight size={14} strokeWidth={1.5} aria-hidden="true" />}</button>
       </div>
       {shown && kind === 'page' && versions && <div className="sm-drawer" role="listbox" aria-label="Versions">
         {[...pages].reverse().map(item => <button key={item.id} type="button" role="option" aria-selected={item === page} className={`sm-menu__i${item === page ? ' is-current' : ''}`}
@@ -240,13 +236,13 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
           <span className="sm-menu__check">{item === page && <Check size={14} strokeWidth={1.5} aria-hidden="true" />}</span>
           <span>v{item.version}</span><span className="sm-mono sm-dim">{shortSha(item.commit)}</span>
           <span className="sm-muted">{new Date(item.writtenAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
-          {item.verdict !== null && <span className="sm-menu__meta" style={{ color: item.verdict === 'GOOD' ? 'var(--fg-success)' : 'var(--fg-danger)' }}>{item.verdict === 'GOOD' ? 'Good' : 'Not good'}</span>}
+          {item.verdict !== null && <span className="sm-menu__meta" style={{ color: item.verdict === 'GOOD' ? 'var(--success-text)' : 'var(--destructive)' }}>{item.verdict === 'GOOD' ? 'Good' : 'Not good'}</span>}
         </button>)}
       </div>}
       {shown && updateFailed && <div className="sm-drawer is-failed" role="alert">
         <Tile tone="bad" size="sm"><CircleAlert size={10} strokeWidth={1.75} aria-hidden="true" /></Tile>
         <span className="sm-ell sm-gap" title={failure}>Couldn’t write v{next}: {failure}</span>
-        <button type="button" className="sm-btn" onClick={write}>Try again</button>
+        <Button variant="outline" size="xs" type="button" className="sm-btn" onClick={write}>Try again</Button>
         <button type="button" className="sm-ib" aria-label="Dismiss" onClick={() => { setDismissed(failure); setError(null); }}><X size={14} strokeWidth={1.5} aria-hidden="true" /></button>
       </div>}
       {shown && kind === 'page' && page !== null && brief?.artifactId != null && <div className="sm-rect">
@@ -261,11 +257,9 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
       </div></div>}
       {shown && kind === 'failed' && <div className="sm-rect"><div className="sm-failed" role="alert">
         <Tile tone="bad" size="lg"><CircleAlert size={15} strokeWidth={1.75} aria-hidden="true" /></Tile>
-        <span>Couldn’t write the brief</span><span className="sm-muted" style={{ fontSize: 12.5 }}>{failure}</span>
-        <button type="button" className="sm-btn is-lg" onClick={write}>Try again</button>
+        <span>Couldn’t write the brief</span><span className="sm-muted" style={{ fontSize: 12 }}>{failure}</span>
+        <Button variant="outline" size="sm" type="button" className="sm-btn is-lg" onClick={write}>Try again</Button>
       </div></div>}
-      {shown && kind === 'rules' && rules !== null && <RulesEditor workspaceId={workspaceId} repo={repo} rules={rules}
-        onSaved={saved => { setRules(saved); setEditing(false); }} onCancel={() => setEditing(false)} />}
     </section>}
     {exists && !shown && !stacked && <aside className="sm-rail" aria-label="Brief, collapsed">
       <button type="button" className="sm-ib" aria-label="Show the brief" title="Show the brief" onClick={() => setLayout('split')}><PanelRight size={14} strokeWidth={1.5} aria-hidden="true" /></button>
@@ -277,49 +271,7 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
       {brief?.artifactId != null && <button type="button" className="sm-ib" aria-label="Ask about the brief" title="Ask about it · opens in Artifacts"
         onClick={() => openArtifact(workspaceId, brief.artifactId ?? '')}><MessageSquare size={14} strokeWidth={1.5} aria-hidden="true" /></button>}
     </aside>}
-  </div>;
-}
-
-/** The user's rules, one a line in two lists; it takes the page's place while open, because nothing may be drawn over the page. */
-function RulesEditor({ workspaceId, repo, rules, onSaved, onCancel }: {
-  workspaceId: string; repo: string; rules: BriefRulesDto; onSaved: (rules: BriefRulesDto) => void; onCancel: () => void;
-}) {
-  const [lists, setLists] = useState(() => ({ everywhere: rulesOf(rules.everywhere), repository: rulesOf(rules.repository) }));
-  const [added, setAdded] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const text = (list: string[]) => list.map(rule => rule.trim()).filter(rule => rule !== '').join('\n');
-  const tooLong = [lists.everywhere, lists.repository].some(list => text(list).length > MAXIMUM_RULES);
-  const save = () => {
-    setBusy(true);
-    setError(null);
-    window.bridge.saveBriefRules(workspaceId, { everywhere: text(lists.everywhere), repository: text(lists.repository) })
-      .then(onSaved, failure => { setError(errorMessage(failure)); setBusy(false); });
-  };
-  const list = (name: 'everywhere' | 'repository', title: string) => {
-    const change = (items: string[]) => setLists(current => ({ ...current, [name]: items }));
-    const items = lists[name];
-    return <section className="sm-rules__list" aria-label={`Rules for ${title}`}>
-      <div className="sm-rules__head"><span className="sm-label">{title}</span><span className="sm-dim sm-small">{items.filter(rule => rule.trim() !== '').length}</span></div>
-      {items.map((rule, index) => <div className="sm-rules__item" key={index}>
-        <input className="sm-input" value={rule} disabled={busy} aria-label="Rule" autoFocus={added === `${name}:${index}`}
-          onChange={event => change(items.map((item, position) => position === index ? event.target.value : item))}
-          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); change([...items.slice(0, index + 1), '', ...items.slice(index + 1)]); setAdded(`${name}:${index + 1}`); } }} />
-        <button type="button" className="sm-ib" aria-label="Remove rule" title="Remove" disabled={busy} onClick={() => change(items.filter((_, position) => position !== index))}>
-          <Trash2 size={13} strokeWidth={1.5} aria-hidden="true" /></button>
-      </div>)}
-      <div><button type="button" className="fc-act" disabled={busy} onClick={() => { change([...items, '']); setAdded(`${name}:${items.length}`); }}>
-        <Plus size={12} strokeWidth={1.5} aria-hidden="true" />Add a rule</button></div>
-    </section>;
-  };
-  return <div className="sm-rules">
-    {list('everywhere', 'Every repository')}
-    {list('repository', `${repo} only`)}
-    {error !== null && <div className="sm-error" role="alert">{error}</div>}
-    <div className="sm-rules__foot">
-      <button type="button" className="sm-btn is-lg" disabled={busy || tooLong} title={tooLong ? 'A list holds up to 4,000 characters' : undefined} onClick={save}>Save</button>
-      <button type="button" className="fc-act" disabled={busy} onClick={onCancel}>Cancel</button>
-      <span className="sm-gap" /><span className="sm-dim sm-small">Counts from the next write</span>
-    </div>
+    {adding && <AddRuleDialog kind="good" workspaces={[{ id: workspaceId, repo }]} workspaceId={workspaceId} onClose={() => setAdding(false)}
+      onOpenRules={() => { window.location.hash = settingsRoute('rules'); }} onSaved={saved => { if (saved === 'good') void readRules(); }} />}
   </div>;
 }

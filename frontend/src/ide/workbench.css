@@ -1,5 +1,5 @@
 html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; }
-.ide-workbench { --ide-bg: var(--surface-canvas); --ide-fg: var(--fg-strong); --ide-edge: light-dark(#dfe3e8, var(--dark-border)); --ide-bar: light-dark(#f5f6f8, var(--dark-subtle)); display: flex; flex-direction: column; width: 100%; height: 100%; color: var(--ide-fg); background: var(--ide-bg); font: 12px -apple-system, BlinkMacSystemFont, sans-serif; }
+.ide-workbench { --ide-bg: var(--background); --ide-fg: var(--foreground); --ide-edge: light-dark(oklch(0.92 0.004 286.32), oklch(1 0 0 / 10%)); --ide-bar: light-dark(oklch(0.967 0.001 286.375), oklch(0.274 0.006 286.033)); display: flex; flex-direction: column; width: 100%; height: 100%; color: var(--ide-fg); background: var(--ide-bg); font: 12px var(--font-sans); }
 .ide-workbench.is-dark { --ide-bg: #282c34; --ide-fg: #abb2bf; --ide-edge: #3b4048; --ide-bar: #21252b; }
 .ide-workbench:is([data-theme='GitHub Light'], [data-theme='GitHub Dark']) { --ide-bg: var(--vscode-editor-background); --ide-fg: var(--vscode-editor-foreground); --ide-edge: var(--vscode-panel-border); --ide-bar: var(--vscode-sideBar-background); }
 .ide-toolbar { display: flex; align-items: center; flex-shrink: 0; gap: 6px; min-height: 34px; padding: 3px 8px; border-bottom: 1px solid var(--ide-edge); background: var(--ide-bar); }
@@ -7,7 +7,7 @@ html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 .ide-toolbar button:hover, .ide-toolbar select:hover { border-color: var(--ide-edge); background: var(--ide-bg); }
 .ide-toolbar button:disabled { opacity: .45; cursor: default; }
 .ide-search { min-width: 180px; text-align: left; border-color: var(--ide-edge) !important; background: var(--ide-bg) !important; }
-.ide-search kbd { float: right; margin-left: 20px; color: light-dark(#888, var(--dark-dim)); }
+.ide-search kbd { float: right; margin-left: 20px; color: var(--muted-foreground); }
 .ide-code-row { flex: 1; min-height: 0; display: flex; }
 .ide-files-pane { flex-shrink: 0; min-width: 180px; max-width: 45%; min-height: 0; overflow: hidden; }
 .ide-editor { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -20,7 +20,7 @@ html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 .ide-language-status { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 50%; color: var(--vscode-descriptionForeground); }
 .ide-language-status__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ide-language-status > .ide-language-progress { width: 120px; }
-.ide-language-progress { display: block; position: relative; flex: none; height: 4px; overflow: hidden; border-radius: 999px; color: var(--vscode-progressBar-background); background: color-mix(in srgb, currentColor 18%, transparent); }
+.ide-language-progress { display: block; position: relative; flex: none; height: 4px; overflow: hidden; border-radius: 9999px; color: var(--vscode-progressBar-background); background: color-mix(in srgb, currentColor 18%, transparent); }
 .ide-language-progress__fill { position: absolute; inset: 0; border-radius: inherit; background: currentColor; transform-origin: left; transition: transform 240ms ease-out; }
 .ide-language-progress:not([aria-valuenow]) > .ide-language-progress__fill { width: 40%; animation: ide-language-progress-sweep 1.4s linear infinite; transition: none; }
 @keyframes ide-language-progress-sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
@@ -28,7 +28,7 @@ html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   .ide-language-progress__fill { transition: none; }
   .ide-language-progress:not([aria-valuenow]) > .ide-language-progress__fill { animation: none; transform: translateX(75%); }
 }
-.ide-notice { display: flex; gap: 10px; justify-content: space-between; padding: 7px 12px; background: light-dark(#fff1d8, var(--dark-orange-soft)); color: light-dark(#704100, var(--dark-orange)); }
+.ide-notice { display: flex; gap: 10px; justify-content: space-between; padding: 7px 12px; background: var(--warning-subtle); color: var(--warning-text); }
 .ide-loading { padding: 24px; font: 13px -apple-system, sans-serif; }
 .ide-review-zone { box-sizing: border-box; max-width: 800px; }
 .ide-workbench .ct-line-change { pointer-events: none; }
@@ -79,9 +79,12 @@ html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 .ide-workbench .tabs-container .tab.ide-test-tab:is(.active, :hover) { background: var(--ide-test-active) !important; }
 .ide-workbench .part.panel > .title .composite-bar-container { display: none; }
 
-.ide-workbench { --text-1: var(--ide-fg); --bg-card: var(--ide-bg); --bg-input: var(--ide-bg); --border: var(--ide-edge); --border-input: var(--ide-edge); --border-strong: var(--ide-edge); }
-.ide-workbench.is-dark { --text-2: light-dark(#45484c, var(--dark-muted)); --text-3: light-dark(#77797b, var(--dark-dim)); --text-4: light-dark(#afb1b3, var(--dark-disabled)); --accent: #6da5d9; --bg-elevated: #3c3f41; --bg-base: #2b2b2b; --bg: #2b2b2b; --bg-elev: #3c3f41; }
-.ide-workbench[data-theme='GitHub Dark'] { --text-2: var(--vscode-descriptionForeground); --text-3: var(--vscode-descriptionForeground); --accent: var(--vscode-textLink-foreground); --bg-elevated: var(--ide-bar); --bg-base: var(--ide-bg); --bg: var(--ide-bg); --bg-elev: var(--ide-bar); }
+/* The run, terminal and file panels take the editor theme's colors. Review cards keep the app's in every theme. */
+.ide-workbench:is(.is-dark, [data-theme='GitHub Light']) :is([class^='ct-'], [class*=' ct-']):not(.ct-inline-card, .ct-inline-card *) { --foreground: var(--ide-fg); --background: var(--ide-bg); --card: var(--ide-bg); --muted: var(--ide-bar); --accent: var(--ide-bar); --border: var(--ide-edge); --input: var(--ide-edge); }
+.ide-workbench.is-dark :is([class^='ct-'], [class*=' ct-']):not(.ct-inline-card, .ct-inline-card *) { --background: #2b2b2b; --popover: #3c3f41; --muted-foreground: #a9b2bf; }
+.ide-workbench.is-dark { --brand-text: #6da5d9; --ring: #6da5d9; }
+.ide-workbench[data-theme='GitHub Dark'] :is([class^='ct-'], [class*=' ct-']):not(.ct-inline-card, .ct-inline-card *) { --background: var(--ide-bg); --popover: var(--ide-bar); --muted-foreground: var(--vscode-descriptionForeground); }
+.ide-workbench[data-theme='GitHub Dark'] { --brand-text: var(--vscode-textLink-foreground); --ring: var(--vscode-textLink-foreground); }
 
 .ide-toolbar { flex-wrap: wrap; }
 .ide-toolbar button[aria-pressed='true'] { border-color: var(--ide-edge); background: var(--ide-bg); }

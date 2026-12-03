@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button, buttonVariants } from '@shifting/ui/slate';
 import { useGoogleHost } from './host';
 import { useEffect, useState } from 'react';
 import { CalendarDays, ChevronDown, Mail, Settings, UserPlus } from 'lucide-react';
@@ -46,11 +47,11 @@ export default function GoogleScreen() {
       {status && data && <><label className="google-select"><span className="google-avatar is-small is-tone-0" aria-hidden="true">{data.email.slice(0, 1).toUpperCase()}</span>
         <select aria-label="Google account" value={status.profile} disabled={busy || compose !== null} onChange={event => { void act(() => bridge.selectGoogleAccount(event.target.value)); }}>
           {status.accounts.map(account => <option key={account.profile} value={account.profile}>{account.email}</option>)}</select><ChevronDown size={13} aria-hidden="true" /></label>
-      <button type="button" className="setw-btn" disabled={busy || compose !== null} onClick={() => { void act(bridge.addGoogleAccount); }}><UserPlus size={14} aria-hidden="true" />Add account</button></>}
-      <a className="setw-btn" href={settingsUrl}><Settings size={14} aria-hidden="true" />Connection settings</a></div></header>
+      <Button variant="outline" type="button" className="setw-btn" disabled={busy || compose !== null} onClick={() => { void act(bridge.addGoogleAccount); }}><UserPlus size={14} aria-hidden="true" />Add account</Button></>}
+      <a data-slot="button" className={buttonVariants({ variant: 'outline', size: 'default', className: 'setw-btn' })} href={settingsUrl}><Settings size={14} aria-hidden="true" />Connection settings</a></div></header>
     {(error || linkError) && <div className="google-screen__error" role="alert">{error || linkError} <button type="button" onClick={() => { void reload(); }}>Check again</button></div>}
     {!status ? <p className="google-screen__loading" role="status">Loading Google Apps…</p> : !data ? <div className="google-screen__empty"><span><Mail size={20} aria-hidden="true" /></span><h2>Connect your Google account</h2>
-      <p>Read Gmail and view your agenda here. Mail and events are cached in memory until you quit.</p><a className="google-primary-btn" href={settingsUrl}>Set up Google Apps</a></div>
+      <p>Read Gmail and view your agenda here. Mail and events are cached in memory until you quit.</p><a data-slot="button" className={buttonVariants({ size: 'sm' })} href={settingsUrl}>Set up Google Apps</a></div>
       : <div className="google-screen__workspace"><div className="google-screen__content">
         <nav className="google-screen__tabs" aria-label="Google apps">
           <button type="button" aria-pressed={tab === 'mail'} onClick={() => setTab('mail')}><Mail size={16} aria-hidden="true" />Gmail{unread > 0 && <span aria-label={`${unread} unread`}>{unread}</span>}</button>

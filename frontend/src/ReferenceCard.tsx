@@ -52,13 +52,13 @@ export type ReferenceCardItem = {
 
 /** The pill tones of cards.css, for a chip drawn with inline colours; keep the two in step. */
 const TONES: Record<AttentionTone, Pick<ReferenceCardChip, 'color' | 'background'>> = {
-  blue: { color: 'var(--fg-link)', background: 'var(--bg-info)' },
-  amber: { color: 'var(--fg-warning)', background: 'var(--bg-warning)' },
-  red: { color: 'var(--fg-danger)', background: 'var(--bg-danger)' },
-  green: { color: 'var(--fg-success)', background: 'var(--bg-success)' },
-  neutral: { color: 'var(--fg-muted)', background: 'var(--surface-inset)' },
-  orange: { color: 'var(--fg-orange)', background: 'light-dark(#fff1e5, var(--dark-orange-soft))' },
-  purple: { color: 'var(--fg-purple)', background: 'var(--bg-purple)' },
+  blue: { color: 'var(--info-text)', background: 'var(--info-subtle)' },
+  amber: { color: 'var(--warning-text)', background: 'var(--warning-subtle)' },
+  red: { color: 'var(--destructive)', background: 'var(--destructive-subtle)' },
+  green: { color: 'var(--success-text)', background: 'var(--success-subtle)' },
+  neutral: { color: 'var(--foreground)', background: 'var(--muted)' },
+  orange: { color: 'var(--warning-text)', background: 'var(--warning-subtle)' },
+  purple: { color: 'var(--merged-text)', background: 'var(--merged-subtle)' },
 };
 
 const STATE_CHIPS: Record<string, ReferenceCardChip> = {

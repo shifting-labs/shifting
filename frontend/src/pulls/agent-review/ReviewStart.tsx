@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { RotateCcw, Search } from 'lucide-react';
 import { AgentSetupNotice, usableAgentProviders, useAgentAvailability } from '../../agents/availability';
@@ -106,9 +107,9 @@ export default function ReviewStart({ workspaceId, detail, commits, commitPicker
             </button>}
           </div>}
       </div>
-      <button type="button" className="sm-btn is-lg" disabled={!ready || starting} onClick={() => { void start(); }}>
+      <Button variant="outline" size="sm" type="button" className="sm-btn is-lg" disabled={!ready || starting} onClick={() => { void start(); }}>
         {starting ? 'Starting…' : 'Start review'}
-      </button>
+      </Button>
     </div>
     {(error !== null || (catalog !== null && !ready)) && <div className="sm-rows__more">
       {catalog !== null && !ready && (providers.length === 0 ? <AgentSetupNotice workspaceId={workspaceId} />

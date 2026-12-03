@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -536,7 +537,7 @@ function FindingBox({ finding, full, acts, onOpenAt, repository, workspaceId }: 
         outgoing={where === null ? 'Posts a comment on the pull request' : `Posts a review comment on ${where.short}`}
         onChange={text => setEditing({ ...editing, text })} onSubmit={() => send(editing.act, editing.text)} onCancel={() => setEditing(null)} />
       : acts.length > 0 && <div className="assistant-finding__actions">
-        {acts.map(act => <button key={act.id} type="button" className="assistant-button is-small" disabled={busy} onClick={() => run(act)}><act.icon size={12} aria-hidden="true" />{act.label}</button>)}
+        {acts.map(act => <Button variant="outline" size="xs" key={act.id} type="button" className="assistant-button is-small" disabled={busy} onClick={() => run(act)}><act.icon size={12} aria-hidden="true" />{act.label}</Button>)}
       </div>}
     {error !== null && <div className="assistant-card__fail" role="alert">{error}</div>}
   </div>;
@@ -844,9 +845,9 @@ export function DurableReportCard({ report, text, onOpen, onReply, onOffer }: {
   if (report.outcome !== null && report.outcome in outcomes) {
     return <div className="assistant-report-resolved">
       <ReceiptRow receipt={{ noticeId: report.noticeId, icon: Receipt, lead: outcomes[report.outcome] ?? report.outcome, rest: text, at: 0, link: { label: 'Open work', open: onOpen } }}
-        extra={onReply !== undefined && <button type="button" className="assistant-button" aria-expanded={replying} onClick={() => setReplying(value => !value)}>
+        extra={onReply !== undefined && <Button variant="outline" size="sm" type="button" className="assistant-button" aria-expanded={replying} onClick={() => setReplying(value => !value)}>
           <MessageSquareReply size={12} aria-hidden="true" />Continue this work
-        </button>}>
+        </Button>}>
         {reply}
       </ReceiptRow>
       <ReportEvidence report={report} />

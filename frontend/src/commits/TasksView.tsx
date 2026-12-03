@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useAgentAvailability } from '../agents/availability';
 import { BackportChainList, useBackportChains } from '../agents/BackportChains';
 import { useEffect, useMemo, useState } from 'react';
@@ -105,9 +106,9 @@ export default function TasksView({ workspaceId, onOpenTask, onNewCherryPick }: 
           {openCount} running or paused · {tasks.length - openCount} finished
         </span>
         <div className="cmt-tasks-spacer" />
-        {availability.any && <button type="button" className="cmt-btn-green" onClick={onNewCherryPick}>
+        {availability.any && <Button size="sm" type="button" className="cmt-btn-green" onClick={onNewCherryPick}>
           + New cherry-pick
-        </button>}
+        </Button>}
         <div className="cmt-seg">
           {([['all', 'All'], ['open', 'Not done'], ['done', 'Done']] as const).map(([key, label]) => (
             <button

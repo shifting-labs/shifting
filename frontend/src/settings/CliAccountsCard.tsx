@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useAsyncAction } from '../useAsyncAction';
 import { useRef, useState } from 'react';
 import type { ModelProviderDto } from '../types';
@@ -50,10 +51,10 @@ export default function CliAccountsCard({ providerName = 'Claude', providers, ch
         <ProviderRow key={provider.id} provider={provider} checking={checking} account onSignIn={onSignIn} onCheck={onCheck}>
           <Badge>{provider.workspaceId == null ? 'global' : 'this repository'}</Badge>
           {onRestrict !== undefined && isAccount(provider.id) && provider.workspaceId == null && (
-            <button type="button" className="setw-btn" disabled={checking} onClick={() => { setRestrictError(null); setRestricting(provider); }}>Use only here</button>
+            <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={() => { setRestrictError(null); setRestricting(provider); }}>Use only here</Button>
           )}
-          {onRemove !== undefined && isAccount(provider.id) && <button type="button" className="setw-btn"
-            disabled={checking} onClick={() => setRemoving(provider)}>Remove</button>}
+          {onRemove !== undefined && isAccount(provider.id) && <Button variant="outline" type="button" className="setw-btn"
+            disabled={checking} onClick={() => setRemoving(provider)}>Remove</Button>}
         </ProviderRow>
       ))}
     </SettingsCard>

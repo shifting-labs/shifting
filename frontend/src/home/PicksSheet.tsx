@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronRight, CircleHelp, Compass, EyeOff, Pin, RotateCcw, Sparkles, ThumbsDown, TriangleAlert, Undo2, X } from 'lucide-react';
@@ -168,16 +169,16 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
             <div className="picks-sheet__setting">
               <RotateCcw size={14} aria-hidden="true" />
               <span className="picks-sheet__setting-name">What was learned</span>
-              <button type="button" className="assistant-button is-danger" title="Forget pins, mutes, Less like this and skipped explore picks. Your recorded work stays."
-                onClick={() => setReset('asking')}>Reset</button>
+              <Button variant="outline" size="sm" type="button" className="assistant-button is-danger text-destructive" title="Forget pins, mutes, Less like this and skipped explore picks. Your recorded work stays."
+                onClick={() => setReset('asking')}>Reset</Button>
             </div>
           )}
           {reset === 'asking' && (
             <div className="picks-sheet__setting is-asking" role="group" aria-label="Reset what was learned?">
               <TriangleAlert size={13} aria-hidden="true" />
               <span className="picks-sheet__setting-name">Forget pins, mutes and marks?</span>
-              <button type="button" className="assistant-button is-primary" onClick={() => { setReset('done'); change(() => window.bridge.resetPicks()); }}>Reset</button>
-              <button type="button" className="assistant-button" onClick={() => setReset('idle')}>Cancel</button>
+              <Button size="sm" type="button" className="assistant-button is-primary" onClick={() => { setReset('done'); change(() => window.bridge.resetPicks()); }}>Reset</Button>
+              <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={() => setReset('idle')}>Cancel</Button>
             </div>
           )}
           {reset === 'done' && (

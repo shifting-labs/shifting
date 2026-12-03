@@ -19,7 +19,7 @@ import { relativeTime } from '@shifting/ui/relativeTime';
 import { ANSWERING_ELSEWHERE, isSummaryRequest, parseCommentSummary, type CommentSummaryDto, type TaskDiscussionDto } from '../agents/discussions/contracts';
 import { replyCount, retryTarget } from '../agents/discussions/DiscussionFooter';
 import type { DiscussionBridgePort, TaskDiscussions } from '../agents/discussions/useTaskDiscussions';
-import type { PullCommentTarget, PullRequestDto } from '../types';
+import type { PullCommentTarget, PullRequestDto, PullRequestTaskLink } from '../types';
 import ReviewComposer from './agent-review/ReviewComposer';
 import MarkdownBody from './MarkdownBody';
 import { errorMessage } from '../errorMessage';
@@ -27,6 +27,16 @@ import LocalCard, { LocalCardMessage } from './local-review/LocalCard';
 import { AgentSetupNotice, useAgentAvailability } from '../agents/availability';
 import { ProviderAvatar } from '../agents/ProviderIcon';
 import type { FixableComment } from '../agents/taskFix';
+import type { TaskLaunch } from '../agents/AgentTasksView';
+import { LaunchFields, launchReady, useLaunchChoice } from '../agents/StartDevelopmentDialog';
+import { ConfirmDialog } from '../ConfirmDialog';
+import { zoomReference } from '../githubReference';
+
+/**
+ * What came of Fix with agent. A pull request's own page names the task the comment went to, which the card then opens. A pull request
+ * without a task sends nothing yet: the card asks which agent starts one, then sends again with that choice.
+ */
+export type CommentFixResult = 'sent' | 'choose-agent' | PullRequestTaskLink;
 
 /** What the conversation's host supplies; absent where the pull request has none, so nothing here renders there. */
 export type PrivateThreadSource = {
@@ -49,8 +59,8 @@ export type PrivateThreadSource = {
   resolve: (thread: TaskDiscussionDto, resolved: boolean) => Promise<void>;
   retry: (thread: TaskDiscussionDto, messageId: string) => Promise<void>;
   draftReply: (thread: TaskDiscussionDto) => Promise<string>;
-  /** A development task's own agent fixes the comment in a normal turn; other hosts have no code to change. */
-  fix?: (comment: FixableComment) => Promise<void>;
+  /** The pull request's developer agent fixes the comment in a normal turn; hosts with no code to change leave it out. */
+  fix?: (comment: FixableComment, launch?: TaskLaunch) => Promise<CommentFixResult>;
   fixDisabledReason?: string | null;
 };
 
@@ -190,37 +200,61 @@ export function PrivateThreadsToggle({ threads }: { threads: PrivateThreads }) {
   );
 }
 
-function FixWithAgent({ fix, comment, disabledReason }: {
-  fix: (comment: FixableComment) => Promise<void>;
+function FixWithAgent({ fix, comment, workspaceId, disabledReason }: {
+  fix: NonNullable<PrivateThreadSource['fix']>;
   comment: FixableComment;
+  workspaceId?: string;
   disabledReason: string | null;
 }) {
-  const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [state, setState] = useState<'idle' | 'choosing' | 'sending' | 'starting' | 'sent'>('idle');
+  const [task, setTask] = useState<PullRequestTaskLink | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const send = async (): Promise<void> => {
-    setState('sending');
+  const send = async (launch?: TaskLaunch): Promise<void> => {
+    setState(launch === undefined ? 'sending' : 'starting');
     setError(null);
     try {
-      await fix(comment);
-      setState('sent');
+      const result = await fix(comment, launch);
+      if (typeof result !== 'string') setTask(result);
+      setState(result === 'choose-agent' ? 'choosing' : 'sent');
     }
     catch (cause) {
       setError(errorMessage(cause));
       setState('idle');
     }
   };
+  if (task !== null) {
+    return <button type="button" className="pr-ask-agent" title="Sent to the development task’s agent. Open the task."
+      onClick={() => zoomReference({ kind: 'task', ...task })}>Open task</button>;
+  }
   return <>
     {error !== null && <span className="pr-thread-reply__error" role="alert">{error}</span>}
     <button type="button" className="pr-ask-agent" disabled={state !== 'idle' || disabledReason !== null}
-      title={disabledReason ?? (state === 'sent' ? 'Sent to this task’s agent' : 'This task’s agent checks the comment and fixes it in a new turn.')}
+      title={disabledReason ?? (state === 'sent' ? 'Sent to this task’s agent' : 'The development task’s agent checks the comment and fixes it in a new turn.')}
       onClick={() => { void send(); }}>
-      {state === 'sending' ? 'Sending…' : state === 'sent' ? 'Sent to agent' : 'Fix with agent'}
+      {state === 'sending' ? 'Sending…' : state === 'starting' ? 'Starting task…' : state === 'sent' ? 'Sent to agent' : 'Fix with agent'}
     </button>
+    {state === 'choosing' && workspaceId !== undefined && <StartFixDialog workspaceId={workspaceId} author={comment.author}
+      onConfirm={launch => { void send(launch); }} onCancel={() => setState('idle')} />}
   </>;
 }
 
+function StartFixDialog({ workspaceId, author, onConfirm, onCancel }: {
+  workspaceId: string;
+  author: string;
+  onConfirm: (launch: TaskLaunch) => void;
+  onCancel: () => void;
+}) {
+  const choice = useLaunchChoice(workspaceId);
+  return <ConfirmDialog title="Start a task to fix this comment?" confirmLabel="Start task"
+    confirmDisabled={!launchReady(choice.providers, choice.laneId, choice.model)}
+    onConfirm={() => onConfirm(choice.launch)} onCancel={onCancel}>
+    <p>Choose the agent for this pull request&rsquo;s development task. It starts with {author}&rsquo;s comment.</p>
+    <LaunchFields {...choice} fieldClassName="sh-confirm-dialog__choice" />
+  </ConfirmDialog>;
+}
+
 /**
- * The header chip of a thread behind its comment, then Ask agent and, on a development task, Fix with agent, which sit right before
+ * The header chip of a thread behind its comment, then Ask agent and, where the host can fix it, Fix with agent, which sit right before
  * the comment's menu. Only other people's comments offer them; a thread already behind the user's own comment keeps its chip.
  */
 export function PrivateThreadControls({ threads, threadKey, own, comment }: {
@@ -252,7 +286,7 @@ export function PrivateThreadControls({ threads, threadKey, own, comment }: {
       Ask agent
     </button>}
     {!own && threads.fix !== undefined
-      && <FixWithAgent fix={threads.fix} comment={comment} disabledReason={threads.fixDisabledReason ?? null} />}
+      && <FixWithAgent fix={threads.fix} comment={comment} workspaceId={threads.workspaceId} disabledReason={threads.fixDisabledReason ?? null} />}
   </>;
 }
 

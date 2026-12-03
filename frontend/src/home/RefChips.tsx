@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Bot, ChevronRight, CircleDot, GitPullRequest, Maximize2, NotebookPen, type LucideIcon } from 'lucide-react';
 import Avatar from '../Avatar';
@@ -169,7 +170,7 @@ function PullChip({ item, repo, number, onOpen, compact }: { item: RefItem; repo
           authorAvatarUrl: pull?.authorAvatarUrl, createdAt: pull?.createdAt, updatedAt: pull?.updatedAt, labels: pull?.labels,
           chip: pull === null ? null : stateChip(pull.state, pull.draft) }}
           body={<BriefBody brief={brief} repo={repo} workspaceId={workspaceId} accountId={accountId} />}
-          actions={<button className="sh-button sh-button--ghost" type="button" onClick={open}>Open <ArrowUpRight aria-hidden="true" /></button>} />
+          actions={<Button variant="ghost" size="sm" className="sh-button sh-button--ghost" type="button" onClick={open}>Open <ArrowUpRight aria-hidden="true" /></Button>} />
       )}
     </span>
   );

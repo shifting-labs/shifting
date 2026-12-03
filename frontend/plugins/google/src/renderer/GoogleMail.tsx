@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useGoogleHost } from './host';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Archive, ArrowUpRight, CalendarDays, ChevronDown, ChevronRight, ChevronUp, CircleDot, ExternalLink, GitMerge, GitPullRequest, Inbox, LoaderCircle, MailOpen, PenLine, RefreshCw, Reply,
@@ -139,7 +140,7 @@ export default function GoogleMail({ status, data, busy, hidden, compose, onComp
       <div className="google-segmented" role="group" aria-label="Mail filter">{FILTERS.map(filter =>
         <button type="button" key={filter.label} aria-pressed={query === filter.query} disabled={busy || compose !== null || loadingReply} onClick={() => search(filter.query)}>{filter.label}</button>)}</div>
       <button type="submit" className="google-square-btn" aria-label="Search / refresh" title="Search / refresh" disabled={busy || compose !== null || loadingReply}><RefreshCw size={14} /></button>
-      <button type="button" className="google-primary-btn" disabled={busy || compose !== null || loadingReply} onClick={() => onCompose({ reply: null, recipients: [] })}><PenLine size={14} aria-hidden="true" />Compose</button>
+      <Button type="button" size="sm" disabled={busy || compose !== null || loadingReply} onClick={() => onCompose({ reply: null, recipients: [] })}><PenLine size={14} aria-hidden="true" />Compose</Button>
     </form>
     {replyError && <p className="google-screen__error" role="alert">{replyError}</p>}
     {loadingReply && <p className="google-status" role="status">Reading reply address…</p>}
@@ -153,7 +154,7 @@ export default function GoogleMail({ status, data, busy, hidden, compose, onComp
             : <div className="google-empty"><span className="google-empty__icon"><Inbox size={18} aria-hidden="true" /></span>
               <strong>{data.mailSavedAt ? 'No messages matched' : 'Nothing cached yet'}</strong>
               <span>{data.mailSavedAt ? 'No messages matched the current search.' : 'Refresh to load your first page of mail. Up to 25 messages are kept in memory until you quit.'}</span>
-              {!data.mailSavedAt && <button type="button" className="setw-btn" disabled={busy || compose !== null || loadingReply} onClick={() => search('in:inbox')}><RefreshCw size={13} aria-hidden="true" />Load inbox</button>}
+              {!data.mailSavedAt && <Button variant="outline" type="button" className="setw-btn" disabled={busy || compose !== null || loadingReply} onClick={() => search('in:inbox')}><RefreshCw size={13} aria-hidden="true" />Load inbox</Button>}
             </div>
             : mailGroups(data.mail).map(group => <section key={group.label}><h3>{group.label}</h3>{group.items.map(item => {
               const from = mailSender(item.from);
@@ -170,18 +171,18 @@ export default function GoogleMail({ status, data, busy, hidden, compose, onComp
             })}</section>)}
         </div>
         <footer className="google-mail__foot"><span>25 per page · Gemini can search beyond it</span>
-          {data.nextPageToken && <button type="button" className="setw-btn" disabled={busy || compose !== null || loadingReply || query !== data.query} onClick={() => search(data.query, data.nextPageToken)}>Next page<ChevronRight size={13} aria-hidden="true" /></button>}</footer>
+          {data.nextPageToken && <Button variant="outline" type="button" className="setw-btn" disabled={busy || compose !== null || loadingReply || query !== data.query} onClick={() => search(data.query, data.nextPageToken)}>Next page<ChevronRight size={13} aria-hidden="true" /></Button>}</footer>
       </div>
       <article className="google-reader">
         {composing ? composer(null) : !message || !sender || !subject ? <div className="google-reader__none"><MailOpen size={22} aria-hidden="true" />Select a message to read it.</div> : <>
           <div className="google-reader__bar">
-            <button type="button" className="setw-btn" disabled={!canReply} onClick={() => { void startReply(message); }}><Reply size={14} aria-hidden="true" />Reply</button>
-            <button type="button" className="setw-btn" disabled={busy || compose !== null || loadingReply} onClick={() => { void act(async () => { const next = await bridge.archiveGoogleMail(status.profile, message.id); setArchiving(true); return next; }); }}><Archive size={14} aria-hidden="true" />Archive</button>
-            <button type="button" className="setw-btn google-ask" onClick={() => onAsk(message)}><Sparkles size={14} aria-hidden="true" />Ask Gemini</button>
+            <Button variant="outline" type="button" className="setw-btn" disabled={!canReply} onClick={() => { void startReply(message); }}><Reply size={14} aria-hidden="true" />Reply</Button>
+            <Button variant="outline" type="button" className="setw-btn" disabled={busy || compose !== null || loadingReply} onClick={() => { void act(async () => { const next = await bridge.archiveGoogleMail(status.profile, message.id); setArchiving(true); return next; }); }}><Archive size={14} aria-hidden="true" />Archive</Button>
+            <Button variant="outline" type="button" className="setw-btn google-ask" onClick={() => onAsk(message)}><Sparkles size={14} aria-hidden="true" />Ask Gemini</Button>
             <span className="google-spacer" />
             <button type="button" className="google-quiet-btn" onClick={() => open(gmailLink(message, data.email))}>Open Gmail<ExternalLink size={13} aria-hidden="true" /></button>
-            <button type="button" className="google-icon-btn" aria-label="Newer" title="Newer" disabled={compose !== null || loadingReply || position <= 0} onClick={() => select(data.mail[position - 1].id)}><ChevronUp size={15} /></button>
-            <button type="button" className="google-icon-btn" aria-label="Older" title="Older" disabled={compose !== null || loadingReply || position < 0 || position >= data.mail.length - 1} onClick={() => select(data.mail[position + 1].id)}><ChevronDown size={15} /></button>
+            <Button variant="ghost" size="icon-sm" type="button" className="google-icon-btn" aria-label="Newer" title="Newer" disabled={compose !== null || loadingReply || position <= 0} onClick={() => select(data.mail[position - 1].id)}><ChevronUp size={15} /></Button>
+            <Button variant="ghost" size="icon-sm" type="button" className="google-icon-btn" aria-label="Older" title="Older" disabled={compose !== null || loadingReply || position < 0 || position >= data.mail.length - 1} onClick={() => select(data.mail[position + 1].id)}><ChevronDown size={15} /></Button>
           </div>
           <div className="google-reader__body">
             <Labels mail={message} source={source} open={open} />

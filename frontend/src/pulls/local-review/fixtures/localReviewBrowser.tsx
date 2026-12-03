@@ -97,14 +97,14 @@ async function replyAndResolve(): Promise<void> {
     await settle();
     let input = fixtureElement<HTMLTextAreaElement>('textarea[aria-label="Reply to local review"]', host, 'Reply must open the normal inline editor');
     input.focus();
-    assert(getComputedStyle(input).borderTopColor === 'rgb(9, 105, 218)', 'A focused reply must draw the editor’s blue border');
+    assert(getComputedStyle(input).borderTopColor === 'oklch(0.52 0.14 160)', 'A focused reply must draw the ring color on its border');
     const cancel = textButton('Cancel', host);
     cancel.focus();
     assert(cancel.matches(':focus-visible') && getComputedStyle(cancel).outlineStyle === 'solid' && getComputedStyle(cancel).outlineWidth === '2px',
       'A keyboard-focused footer button must show the editor’s focus ring');
     host.className = 'agr-pane';
     input.focus();
-    assert(getComputedStyle(input).borderTopColor === 'rgb(9, 105, 218)' && getComputedStyle(input).outlineStyle === 'none',
+    assert(getComputedStyle(input).borderTopColor === 'oklch(0.52 0.14 160)' && getComputedStyle(input).outlineStyle === 'none',
       'The review pane’s focus ring must not draw over the reply editor');
     assert(host.querySelector<HTMLButtonElement>('.pull-diff-review__bar .pull-diff-review__private')?.disabled === true
       && host.textContent?.includes('Private — only you and the agent') === false, 'A private reply must show the Private label instead of a help text');

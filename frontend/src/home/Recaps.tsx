@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
 import {
   AlarmClock, CalendarRange, Check, CheckCheck, FileText, GitMerge, Lightbulb, Link2, Sparkles, Sprout, ThumbsDown, ThumbsUp, Undo2, UserRoundCheck,
@@ -212,9 +213,9 @@ export function DayRecap({ day, today, work, onRate, onOpen, stories = {} }: {
         <span className="upfront__spacer" />
         {isKept && <button type="button" className="upfront-link is-small" title="Put them back on today's picks" onClick={undo}><Undo2 size={12} aria-hidden="true" />Undo</button>}
         {(waiting.length > 0 || isKept) && (
-          <button type="button" className="upfront-button is-primary" disabled={isKept} title="Carry the still-open threads to tomorrow’s picks" onClick={keep}>
+          <Button size="sm" type="button" className="upfront-button is-primary" disabled={isKept} title="Carry the still-open threads to tomorrow’s picks" onClick={keep}>
             {isKept ? <Check size={14} aria-hidden="true" /> : <AlarmClock size={14} aria-hidden="true" />}{isKept ? 'Kept for tomorrow' : 'Keep for tomorrow'}
-          </button>
+          </Button>
         )}
       </div>
     </section>

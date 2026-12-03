@@ -13,6 +13,7 @@
  */
 // First, so it runs before React loads.
 import '../reactRenderLog';
+import '../slateTheme';
 import { createRoot } from 'react-dom/client';
 import NoticeStack from './NoticeStack';
 import '../css/base.css';

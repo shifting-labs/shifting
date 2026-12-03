@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
 import Avatar from '../Avatar';
 import ErrorDetails from '../ErrorDetails';
@@ -70,28 +71,28 @@ export default function GitLabSettings() {
           <span>{account.account.login}</span><StatusDot tone={account.connected ? 'ok' : 'idle'} />
         </>} subtitle={`${account.instance.webBaseUrl} · ${account.connected ? 'Connected' : 'Disconnected'}`}>
           {editing !== account.account.id && <>
-            <button type="button" className="setw-btn" disabled={disconnecting !== null || checking !== null}
-              onClick={() => setEditing(account.account.id)}>{account.connected ? 'Update…' : 'Reconnect'}</button>
-            {account.connected && <button type="button" className="setw-btn is-danger" disabled={disconnecting !== null || checking !== null}
-              onClick={() => { void disconnect(account.account.id); }}>{disconnecting === account.account.id ? 'Disconnecting…' : 'Disconnect'}</button>}
+            <Button variant="outline" type="button" className="setw-btn" disabled={disconnecting !== null || checking !== null}
+              onClick={() => setEditing(account.account.id)}>{account.connected ? 'Update…' : 'Reconnect'}</Button>
+            {account.connected && <Button variant="destructive" type="button" className="setw-btn is-danger" disabled={disconnecting !== null || checking !== null}
+              onClick={() => { void disconnect(account.account.id); }}>{disconnecting === account.account.id ? 'Disconnecting…' : 'Disconnect'}</Button>}
           </>}
         </SettingsRow>
         {account.connected && <SettingsRow title="API permissions" subtitle={checking === account.account.id
           ? <p role="status">Checking permissions…</p> : <GitLabPermissions permissions={account.permissions} />}>
-          <button type="button" className="setw-btn" disabled={disconnecting !== null || checking !== null || editing !== null}
-            onClick={() => { void checkPermissions(account.account.id); }}>Check permissions</button>
+          <Button variant="outline" type="button" className="setw-btn" disabled={disconnecting !== null || checking !== null || editing !== null}
+            onClick={() => { void checkPermissions(account.account.id); }}>Check permissions</Button>
         </SettingsRow>}
         {editing === account.account.id && <div className="setw-row hosting-account-form">
           <GitLabConnectionForm server={account.instance} onConnecting={target => setAccounts(rows => clearGitLabPermissions(rows, target))} onConnected={connected} />
-          <button type="button" className="setw-btn" onClick={() => setEditing(null)}>Cancel</button>
+          <Button variant="outline" type="button" className="setw-btn" onClick={() => setEditing(null)}>Cancel</Button>
         </div>}
       </SettingsCard>)}
       {editing === 'new' || accounts.length === 0 && error === null ? <SettingsCard>
         <div className="setw-row hosting-account-form">
           <GitLabConnectionForm onConnecting={target => setAccounts(rows => clearGitLabPermissions(rows, target))} onConnected={connected} />
-          {accounts.length > 0 && <button type="button" className="setw-btn" onClick={() => setEditing(null)}>Cancel</button>}
+          {accounts.length > 0 && <Button variant="outline" type="button" className="setw-btn" onClick={() => setEditing(null)}>Cancel</Button>}
         </div>
-      </SettingsCard> : <button type="button" className="setw-btn" disabled={disconnecting !== null || checking !== null} onClick={() => setEditing('new')}>Add GitLab account</button>}
+      </SettingsCard> : <Button variant="outline" type="button" className="setw-btn" disabled={disconnecting !== null || checking !== null} onClick={() => setEditing('new')}>Add GitLab account</Button>}
     </>}
   </div>;
 }

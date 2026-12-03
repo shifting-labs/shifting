@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { Maximize2, Minimize2, X } from 'lucide-react';
 import './css/zoom.css';
@@ -66,18 +67,18 @@ export function ZoomActions({ full, toggle, close, label, className }: ZoomContr
 }) {
   return (
     <>
-      <button className={className} type="button"
+      <Button variant="ghost" size="icon-sm" className={className} type="button"
         title={full ? 'Exit full screen' : 'Enter full screen'}
         aria-label={full ? 'Exit full screen' : 'Enter full screen'}
         aria-pressed={full} onClick={toggle}>
         {full
           ? <Minimize2 size={15} strokeWidth={1.8} aria-hidden="true" />
           : <Maximize2 size={15} strokeWidth={1.8} aria-hidden="true" />}
-      </button>
-      <button className={className} type="button"
+      </Button>
+      <Button variant="ghost" size="icon-sm" className={className} type="button"
         title="Close (Esc)" aria-label={`Close ${label}`} onClick={close}>
         <X size={16} aria-hidden="true" />
-      </button>
+      </Button>
     </>
   );
 }

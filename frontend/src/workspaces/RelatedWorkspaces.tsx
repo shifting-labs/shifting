@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useAsyncAction } from '../useAsyncAction';
 import { useId, useState, useEffect } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
@@ -94,8 +95,8 @@ export function RelatedWorkspaceSettings({ workspace }: { workspace: WorkspaceDt
     setEditing(null);
     window.dispatchEvent(new Event(changed));
   });
-  const addButton = <button type="button" className="setw-btn" disabled={data === null || busy}
-    onClick={() => { setEditing({ workspaceId: '', kind: '', guidance: '', backportByDefault: false }); setExisting(false); setError(null); }}>+ Add related workspace</button>;
+  const addButton = <Button variant="outline" type="button" className="setw-btn" disabled={data === null || busy}
+    onClick={() => { setEditing({ workspaceId: '', kind: '', guidance: '', backportByDefault: false }); setExisting(false); setError(null); }}>+ Add related workspace</Button>;
   // Links other workspaces saved to this one; deeper downstream repos only show in the line.
   const linkedHere = data?.related.filter(item => (item.position === 'DOWNSTREAM' || item.position === 'DEPENDENT')
     && (data.line.find(node => node.workspaceId === item.workspaceId)?.parentWorkspaceId ?? workspace.id) === workspace.id) ?? [];
@@ -184,8 +185,8 @@ export function RelatedWorkspaceSettings({ workspace }: { workspace: WorkspaceDt
           <div className="related-guidance-help"><span>Read by the agent every turn.</span><span>{editing.guidance.length}/500</span></div>
         </div>
         <div className="related-form-actions">
-          <button type="button" className="setw-btn" disabled={busy} onClick={() => { setEditing(null); setError(null); }}>Cancel</button>
-          <button type="submit" className="setw-btn-primary" disabled={busy || !editing.workspaceId || !editing.kind}>{busy ? 'Saving…' : existing ? 'Save' : 'Add'}</button>
+          <Button variant="outline" type="button" className="setw-btn" disabled={busy} onClick={() => { setEditing(null); setError(null); }}>Cancel</Button>
+          <Button type="submit" className="setw-btn-primary" disabled={busy || !editing.workspaceId || !editing.kind}>{busy ? 'Saving…' : existing ? 'Save' : 'Add'}</Button>
         </div>
       </form>}
     </SettingsCard>

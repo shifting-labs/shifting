@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { AgentSetupNotice, useAgentAvailability } from '../agents/availability';
 import { BookOpen, Bot, ChevronRight, FileText, GitPullRequest, Globe, Quote, Sprout, SquareTerminal, ThumbsDown, ThumbsUp, TriangleAlert, User } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
@@ -239,8 +240,8 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
               </div>
             </div>
             {availability.development && <div className="rcp-head__actions">
-              <button type="button" className="rcp-btn rcp-btn--primary" onClick={() => open({ kind: 'spec', directory: null })}><Icon name="bolt" size={13} />
-                Check against spec</button>
+              <Button size="sm" type="button" onClick={() => open({ kind: 'spec', directory: null })}><Icon name="bolt" size={13} />
+                Check against spec</Button>
             </div>}
           </div>
           <div className="mem-switches" role="group" aria-label="Agents that get memory">
@@ -287,8 +288,8 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
                 <div className={`rcp-feed__line rcp-tone--${line.tone === 'FAILED' ? 'red' : 'green'}`} key={index}>
                   <span className="rcp-feed__mark">{line.tone === 'FAILED' ? '✕' : '✓'}</span><span className="rcp-feed__text">{line.text}</span></div>)}</div>}
               {run.pendingApprovals > 0 && <div className="rcp-alert">This check is waiting for approval. Checks cannot be steered; stop it to end the pending request.</div>}
-              <div className="rcp-actions"><button type="button" className="rcp-btn rcp-btn--danger" disabled={busy || run.activeTurn?.cancellationRequestedAt != null}
-                onClick={() => actions.stop(run.taskId)}>Stop</button></div>
+              <div className="rcp-actions"><Button variant="outline" size="sm" type="button" className="text-destructive" disabled={busy || run.activeTurn?.cancellationRequestedAt != null}
+                onClick={() => actions.stop(run.taskId)}>Stop</Button></div>
             </div>
           </div></div>}
           {run !== null && run.outcome !== 'RUNNING' && task !== null && !build.canStart && <div className="rcp-alert">
@@ -296,15 +297,15 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
               : task.state === 'OPEN' ? `The last ${RUN_NAMES[run.kind]} hasn’t settled yet. It usually finishes on its own.`
                 : `The last ${RUN_NAMES[run.kind]}’s worktree is still retained. Clean it up before starting another run.`}
             <div className="rcp-actions">
-              {task.mutationClaim === 'RECOVERY' && <button type="button" className="rcp-btn rcp-btn--sm" disabled={busy} onClick={() => void perform(async () => {
+              {task.mutationClaim === 'RECOVERY' && <Button variant="outline" size="sm" type="button" disabled={busy} onClick={() => void perform(async () => {
                 const found = await window.bridge.getRepositoryContextBuildStopImpact(workspaceId, task.id);
                 if (found.taskId !== task.id) throw new Error('The runtime belongs to another task.');
                 setImpact(found);
-              })}>Stop remaining processes</button>}
-              {task.state === 'OPEN' && run.activeTurn === null && <button type="button" className="rcp-btn rcp-btn--sm" disabled={busy}
-                onClick={() => settle(() => window.bridge.failRepositoryContextBuild(workspaceId, task.id, 'User ended the spec check.'))}>Mark failed</button>}
-              {task.state !== 'OPEN' && task.worktreeRemovedAt === null && <button type="button" className="rcp-btn rcp-btn--sm" disabled={busy}
-                onClick={() => settle(() => window.bridge.cleanupRepositoryContextBuild(workspaceId, task.id))}>Clean up worktree</button>}
+              })}>Stop remaining processes</Button>}
+              {task.state === 'OPEN' && run.activeTurn === null && <Button variant="outline" size="sm" type="button" disabled={busy}
+                onClick={() => settle(() => window.bridge.failRepositoryContextBuild(workspaceId, task.id, 'User ended the spec check.'))}>Mark failed</Button>}
+              {task.state !== 'OPEN' && task.worktreeRemovedAt === null && <Button variant="outline" size="sm" type="button" disabled={busy}
+                onClick={() => settle(() => window.bridge.cleanupRepositoryContextBuild(workspaceId, task.id))}>Clean up worktree</Button>}
             </div>
           </div>}
 
@@ -558,16 +559,16 @@ export function LearnCard({ page, data, busy, onLearn, onSearch, onStop, onDelet
         {run.activity.length > 0 && <div className="rcp-feed">{run.activity.slice(-3).map((line, index) =>
           <div className={`rcp-feed__line rcp-tone--${line.tone === 'FAILED' ? 'red' : 'green'}`} key={index}>
             <span className="rcp-feed__mark">{line.tone === 'FAILED' ? '✕' : '✓'}</span><span className="rcp-feed__text">{line.text}</span></div>)}</div>}
-        <div className="rcp-actions"><button type="button" className="rcp-btn rcp-btn--danger rcp-btn--sm" disabled={busy || run.activeTurn?.cancellationRequestedAt != null}
-          onClick={() => onStop(run.taskId)}>Stop</button></div>
+        <div className="rcp-actions"><Button variant="outline" size="sm" type="button" className="text-destructive" disabled={busy || run.activeTurn?.cancellationRequestedAt != null}
+          onClick={() => onStop(run.taskId)}>Stop</Button></div>
       </> : <>
         <div className="mem-learn__title">Learn from pull requests</div>
         <div className="mem-muted">{cursor === null
           ? 'Reads the newest closed pull requests you wrote or reviewed, up to 30, and saves the rules their maintainers asked for.'
           : `Learned through #${cursor.number}. The next run reads the pull requests you wrote or reviewed that closed after it, up to 30.`}</div>
         {last !== null && last.outcome !== 'RUNNING' && <LastRun last={last} saved={saved} busy={busy} onDelete={onDelete} onOpen={onOpen} />}
-        {availability.development && <><div className="rcp-actions"><button type="button" className="rcp-btn rcp-btn--primary" disabled={busy || !data.build.canStart || blocked}
-          onClick={() => onLearn(null)}><Icon name="bolt" size={13} />Learn from my PRs</button></div>
+        {availability.development && <><div className="rcp-actions"><Button size="sm" type="button" disabled={busy || !data.build.canStart || blocked}
+          onClick={() => onLearn(null)}><Icon name="bolt" size={13} />Learn from my PRs</Button></div>
         <RunLine workspaceId={data.workspaceId} blocked={blocked}>{data.model.blocker
           ?? `Starts 1 run · reads the maintainer threads it finds and saves rules · ${data.model.label}`}</RunLine>
         <PullSearch disabled={busy || !data.build.canStart || blocked} onSearch={onSearch} onLearn={onLearn} /></>}

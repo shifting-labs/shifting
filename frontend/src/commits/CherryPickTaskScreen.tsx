@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { Check, CircleAlert, CornerDownRight, Plus, RotateCw, X } from 'lucide-react';
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
 import { Pill } from '@shifting/ui/cards';
@@ -286,8 +287,8 @@ function PanelHead({ execution, rounds, pull, waits, held, busy, tab, onTab, onA
         )}
         <span className="cpt-hint" title={hint}>{hint}</span>
         {!finished && <>
-          <button type="button" className="cpt-btn" disabled={busy} onClick={onPause}>{held ? 'Resume' : 'Pause'}</button>
-          <button type="button" className="cpt-btn is-danger" disabled={busy} aria-expanded={abortOpen} onClick={() => setAbortOpen(open => !open)}>Abort…</button>
+          <Button variant="outline" size="sm" type="button" disabled={busy} onClick={onPause}>{held ? 'Resume' : 'Pause'}</Button>
+          <Button variant="outline" size="sm" type="button" className="text-destructive" disabled={busy} aria-expanded={abortOpen} onClick={() => setAbortOpen(open => !open)}>Abort…</Button>
         </>}
         {abortOpen && (
           <div className="cpt-abort" ref={popover} role="dialog" aria-label="Abort and discard branch?">
@@ -297,7 +298,7 @@ function PanelHead({ execution, rounds, pull, waits, held, busy, tab, onTab, onA
               {pullNumber !== null ? ` and closes draft PR #${pullNumber}` : ''}. {execution.targetBranch} is untouched.
             </span>
             <div className="cpt-abort__actions">
-              <button type="button" className="cpt-btn" onClick={() => setAbortOpen(false)}>Keep running</button>
+              <Button variant="outline" size="sm" type="button" onClick={() => setAbortOpen(false)}>Keep running</Button>
               <button type="button" className="cpt-danger" onClick={() => { setAbortOpen(false); onAbort(); }}>Abort task</button>
             </div>
           </div>
@@ -560,7 +561,7 @@ function MilestoneCard({ card, onApprove, onReview, busy = false }: {
       {(onApprove !== undefined || onReview !== undefined) && (
         <div className="cpt-card__actions">
           {onApprove !== undefined && <button type="button" className="cpt-primary" disabled={busy} onClick={onApprove}>Approve squash</button>}
-          {onReview !== undefined && <button type="button" className="cpt-btn" onClick={onReview}>Review fixups</button>}
+          {onReview !== undefined && <Button variant="outline" size="sm" type="button" onClick={onReview}>Review fixups</Button>}
         </div>
       )}
     </div>

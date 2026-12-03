@@ -121,8 +121,9 @@ tasks, PRs, work items, commits, and memory.
   **Suggested**; on a review request, **Review** or **Re-review** starts
   Shifting's review. A pull request's card puts its repository's avatar beside
   its number and the files, lines and commits it changes under its title;
-  **PR description** opens what its author wrote. An agent's card shows the
-  agent's logo.
+  **PR description** opens what its author wrote. Click a pull request's title
+  or number to open it here, even while you ask about the card or a step waits.
+  An agent's card shows the agent's logo.
   A review's card lists its comments, the first one open. Tick a comment to put
   it **In my review**; one left unticked says **Left out** and stays behind.
   **Post comment** posts that one comment by itself, **Resolve** closes it
@@ -390,8 +391,8 @@ You can also ask it to:
 - Go over today's picks, as Today shows them.
 - Draft a new Epic issue. Nothing is created until you click **Create issue**.
 - Keep a standing choice, such as "always rebase instead of merging main".
-  Reword it if you like, then click **Save preference**. It becomes a Global
-  skill in **Settings → Agents → Skills**: every task starts with it, and the
+  Reword it if you like, then click **Save preference**. It joins **How you
+  work** in **Settings → Agents → Rules**: every task starts with it, and the
   Assistant follows it when it answers you and when it decides a card for you.
 
 Each card leads with a badge for what it needs: **Question** or **Approval** to
@@ -486,8 +487,8 @@ makes a merge commit when you say so; a branch with a merge queue merges through
 the queue. When it can't, its receipt says why.
 
 **Decide for me** is on by default. When a task stops to push its branch or
-edit its PR description, and your messages in that task or your Global skills
-already ask for that, the Assistant answers the card for you and the task says
+edit its PR description, and your messages in that task or your rules under
+**How you work** already ask for that, the Assistant answers the card for you and the task says
 why. When a task ends
 its turn asking whether to go on with what you asked, such as rebasing onto a
 fix that was merged, or whether to update its PR's description, the Assistant
@@ -722,10 +723,13 @@ Watch the repository and pick a ready Development model first.
    **Behind** marks a brief older than the newest commit, and the version
    button, such as **v2**, lists the earlier ones. On a task, edits that are
    not committed do not mark it.
-4. Choose **Rules** to say what makes work not good, one rule a line, for
-   every repository or for this one alone. With rules, the brief opens with
-   **Good** or **Not good** and shows how each rule scored and why. Rules
-   count from the next write.
+4. Choose **Rules** to add what a good pull request does, such as "All CI
+   checks pass". **Add a rule** shows what a rule does to the brief and offers
+   suggestions; pick one or write your own, for every repository or for this
+   one alone. With rules, the brief opens with **Good** or **Not good** and
+   shows how each rule scored and why. Rules count from the next write, and
+   **Settings → Agents → Rules** lists them under **What makes a pull request
+   good**.
 5. The chat icon, **Ask about it**, opens the brief's conversation in
    Artifacts.
 
@@ -793,8 +797,11 @@ If a review could not finish, use **Try again**.
 2. **Draft with agent** writes a reply that stays private until you choose
    **Comment**.
 
-**Resolve locally** closes only the private discussion. On a development task’s
-PR, **Fix with agent** sends the comment to that task’s agent.
+**Resolve locally** closes only the private discussion. On your own open PR,
+**Fix with agent** sends the comment to the PR’s development task. Without an
+open task, pick the provider, model and effort that start one. **Open task**
+then shows its work. Inside a development task, **Fix with agent** sends the
+comment to that task’s agent.
 
 <a id="link-previews"></a>
 
@@ -1116,13 +1123,23 @@ from recently merged PRs. Without a clear convention, its title is
 
 ## Let rules watch and act on your work
 
-A rule names something that happens, such as a review requested from you, and
-the work Shifting could do then. A new rule only watches: it records what it
-would have done, and whether you then did that work yourself.
+**Settings → Agents → Rules** keeps three kinds of rule. **Add a rule** under
+each section says what that kind does and offers suggestions to start from:
 
-Shifting comes with eight rules, listed first under **Built in** in **Settings →
-Agents → Rules**. A drop-down on each row turns it **On** or **Off**, or, for a
-rule file, picks its level:
+- **What the Assistant does**: something happens, such as a review requested
+  from you, and the work Shifting could do then.
+- **What makes a pull request good**: what a brief checks before it says
+  **Good** or **Not good**, for every repository or for one alone.
+- **How you work**: instructions in your own words, such as "Run the module's
+  tests before you commit", for every agent and the Assistant, for
+  development tasks, or for reviews. They apply from the next turn.
+
+A rule for the Assistant only watches at first: it records what it would have
+done, and whether you then did that work yourself.
+
+Shifting comes with eight of them, listed first under **What the Assistant
+does**, each marked **Built in**. A drop-down on each row turns it **On** or
+**Off**, or, for a rule file, picks its level:
 
 - **Today's picks** picks a few things to do first each morning. Off, Today
   lists only what waits on you.
@@ -1162,12 +1179,16 @@ choose **Wrong** on an answer Decide for me gave so it asks you about that kind
 next time.
 
 1. Choose **Rules** in the Assistant's composer, or open **Settings → Agents →
-   Rules**. Choose **Paste a rule**.
-2. Between two `---` lines, name the event (`when`), the work (`does`), and
-   what you do when you agree (`agrees-when`). Write the instructions below
-   them. The box shows an example.
-3. Choose **Check rule** to see what it reads, then **Save rule**. It starts at
-   **Watch**.
+   Rules**. Choose **Add a rule** under **What the Assistant does**.
+2. Pick a suggestion to fill the form, or choose **When** and then **Do**,
+   which offers only the work that fits. Limit it to repositories, folders, or
+   labels if you like, and say how in your own words.
+3. Choose **Save rule**. It starts at **Watch**.
+
+To write the rule file yourself, choose **Paste a rule file** in the same
+dialog. Between two `---` lines, name the event (`when`), the work (`does`),
+and what you do when you agree (`agrees-when`), with the instructions below
+them. **Check rule** shows what it reads.
 
 To have the Assistant write rules for you, type **@rules** in the Assistant,
 alone or with what to look at, such as `@rules my reviews`. It reads the last
@@ -1202,7 +1223,7 @@ are outside that budget. Skips and their reasons appear in the rule’s history.
 
 ### Activate a rule
 
-**Active rules** are separate from **Learning and suggestions**. A good
+A rule acts only once you activate it, and its row then shows **Act**. A good
 observational record never grants permission on its own.
 
 When a review rule in Suggest has 10 answered suggestions and you used at least
