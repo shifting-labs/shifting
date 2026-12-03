@@ -84,6 +84,11 @@ struct Delivery: Equatable {
     StatusChip(icon: icon, text: label, tone: tone, spinning: spinning)
   }
 
+  /// The chip on a Slate page: an outline badge whose icon alone takes the tone.
+  var badge: SlateBadge {
+    SlateBadge(text: label, icon: icon, tint: tone.slate)
+  }
+
   static func of(_ entry: OutboxEntry, mac: MacBadge, done: String = String(localized: "Done"), now: Date = .now) -> Delivery {
     switch entry.state(now: now) {
     case .localUnsent: Delivery(icon: "smartphone", label: String(localized: "Not sent"), tone: .neutral)

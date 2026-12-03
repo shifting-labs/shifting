@@ -13,7 +13,7 @@
  */
 import SwiftUI
 
-/// Pull requests: search, the four lists, filters for state, repository and Circle, and dense rows.
+/// Pull requests: search, the four lists as tabs, filters for state, repository and Circle, and rows between lines.
 struct PullRequestList: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -41,82 +41,64 @@ struct PullRequestList: View {
     let macs = feed.macs.map(\.id).filter { store.selectedMacID == nil || $0 == store.selectedMacID }
     let gap = hosted ? sync.hostListGap(searched: searched, macs: macs, store: store) : nil
     VStack(spacing: 0) {
-      NavHeader(title: "Pull requests", subtitle: store.selectedMacID.map { feed.mac($0).name } ?? String(localized: "All Macs")) { BackButton() } trailing: {
+      SlateHeader(title: String(localized: "Pull requests"), subtitle: store.selectedMacID.map { feed.mac($0).name } ?? String(localized: "All Macs")) {
+        SlateBackButton()
+      } trailing: {
         MacFilterButton()
       }
-      HStack(spacing: 8) {
-        DesignIcon("search", size: 17)
-        TextField("Search", text: $query).shFont(17, 22).foregroundStyle(SH.fg).submitLabel(.search)
-          .accessibilityLabel("Search pull requests")
-      }
-      .foregroundStyle(SH.fg2).padding(.horizontal, 12).frame(minHeight: 40)
-      .background(SH.pill, in: RoundedRectangle(cornerRadius: 12))
-      .padding(.horizontal, 16).padding(.top, 2)
-      ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: 8) {
-          ForEach([(PRSection.reviewRequested, "Review requested"), (.yours, "Yours"), (.all, "All"), (.recent, "Recent")], id: \.0) { value, label in
-            Button { list = value } label: {
-              Text(LocalizedStringKey(label)).shFont(15, 20, weight: .semibold, relativeTo: .subheadline)
-                .foregroundStyle(list == value ? SH.inverse : SH.fg)
-                .padding(.horizontal, 14).frame(minHeight: 36)
-                .background(list == value ? SH.fg : SH.pill, in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(list == value ? .isSelected : [])
-          }
-        }
-        .padding(.horizontal, 16)
-      }
-      .padding(.top, 10)
+      SlateSearchField(text: $query, label: "Search pull requests")
+        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
+      UnderlineTabs(tabs: [(PRSection.reviewRequested, "Review requested"), (.yours, "Yours"), (.all, "All"), (.recent, "Recent")], chosen: $list)
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
           // As GitHub's "≡ N": how many filters are on, and Clear all.
           if filterCount > 0 {
-            FilterChip(label: String(filterCount), icon: "list-filter", on: true, chevron: false) { clearMenu() }
+            FilterButton(label: String(filterCount), icon: "list-filter", on: true, chevron: false) { clearMenu() }
               .accessibilityLabel(filterCount == 1 ? String(localized: "1 filter") : String(localized: "\(filterCount) filters"))
           }
           if list != .recent {
-            FilterChip(label: closed ? String(localized: "Closed") : String(localized: "Open"), on: closed) { stateMenu() }
+            FilterButton(label: closed ? String(localized: "Closed") : String(localized: "Open"), on: closed) { stateMenu() }
           }
-          FilterChip(label: chosenRepository?.name ?? String(localized: "Repository"), on: repository != nil) { repositoryMenu(feed) }
-          FilterChip(label: chosenCircle?.name ?? String(localized: "Circle"), icon: "users", on: circle != nil) { circleMenu(feed) }
+          FilterButton(label: chosenRepository?.name ?? String(localized: "Repository"), on: repository != nil) { repositoryMenu(feed) }
+          FilterButton(label: chosenCircle?.name ?? String(localized: "Circle"), icon: "users", on: circle != nil) { circleMenu(feed) }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 16).padding(.vertical, 8)
       }
-      .padding(.top, 3).padding(.bottom, 5)
-      .overlay(alignment: .bottom) { Rectangle().fill(SH.sep).frame(height: 0.5) }
+      .overlay(alignment: .bottom) { SlateDivider() }
       ScrollView {
         LazyVStack(spacing: 0) {
           if hosted, let message = search.failure ?? gap?.message {
-            NoticeRow(icon: "triangle-alert", text: message, action: String(localized: "Retry")) {
+            SlateNotice(icon: "triangle-alert", text: message, action: String(localized: "Retry")) {
               sync.retrySignIns()
               Task { await load(force: true) }
             }
-            .padding(.horizontal, 16).padding(.top, 8)
+            .padding(16)
           }
           if rows.isEmpty, hosted, search.loading || gap == .loading {
-            LoadingCards().padding(.horizontal, 16).padding(.top, 8)
+            ListLoadingRows()
           } else if rows.isEmpty, gap == nil {
-            Text(emptyText).shFont(17, 22).foregroundStyle(SH.fg2).frame(maxWidth: .infinity).padding(.top, 80)
+            SlateEmpty(icon: filtered ? "search" : "git-pull-request", title: emptyText) {}.padding(16)
           }
           ForEach(rows, id: \.scopedID) { pull in
             Button { shell.workPath.append(pull) } label: {
-              PullRequestRow(pullRequest: pull, visit: list == .recent ? store.recentVisit(for: pull) : nil).rowSeparator(inset: 0)
+              PullRequestRow(pullRequest: pull, visit: list == .recent ? store.recentVisit(for: pull) : nil)
+                .overlay(alignment: .bottom) { SlateDivider() }
             }
             .buttonStyle(.plain)
           }
           // The next page loads as the list reaches its end, and again whenever rows arrive while this is still on screen.
           if hosted, search.hasMore || search.loadingMore {
-            Spinner(size: 18, color: SH.fg2).frame(maxWidth: .infinity, minHeight: 64)
+            Spinner(size: 16, color: Slate.mutedForeground).frame(maxWidth: .infinity, minHeight: 64)
               .task(id: search.rows.count) { await search.loadMore() }
           }
         }
-        .padding(.top, 8).padding(.bottom, 24)
+        .padding(.bottom, 24)
       }
       .scrollDismissesKeyboard(.interactively)
       .refreshable { await load(force: true) }
     }
-    .background(SH.page)
+    .background(Slate.background)
+    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
     // The Macs' repository lists say which repositories to search; this list may open before any other screen read them.
     .modifier(ReadPolling(addresses: feed.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
@@ -130,6 +112,7 @@ struct PullRequestList: View {
     }
   }
 
+  /// Three rows in the shape of the ones on their way.
   /// Review requested, Yours and All come from the host's search; Recent and sample data from this iPhone.
   private var hosted: Bool {
     !store.isPreview && list != .recent
@@ -189,15 +172,15 @@ struct PullRequestList: View {
     ])
   }
 
-  private var emptyText: LocalizedStringKey {
+  private var emptyText: String {
     if filtered {
-      return "No matches"
+      return String(localized: "No matches")
     }
     return switch list {
-    case .reviewRequested: "No reviews requested"
-    case .yours: "No open pull requests"
-    case .all: "Nothing open"
-    case .recent: "No recent pull requests"
+    case .reviewRequested: String(localized: "No reviews requested")
+    case .yours: String(localized: "No open pull requests")
+    case .all: String(localized: "Nothing open")
+    case .recent: String(localized: "No recent pull requests")
     }
   }
 
@@ -215,7 +198,7 @@ struct PullRequestList: View {
   }
 
   private func stateMenu() {
-    overlays.popover(.top, top: 42) {
+    overlays.popover(.top, top: 48) {
       MenuList(title: String(localized: "State"), options: [
         .init(id: "open", label: String(localized: "Open"), checked: !closed) { pick { closed = false } },
         .init(id: "closed", label: String(localized: "Closed"), sub: String(localized: "Includes merged"), checked: closed) { pick { closed = true } },
@@ -225,7 +208,7 @@ struct PullRequestList: View {
 
   private func repositoryMenu(_ feed: Feed) {
     let repositories = store.repositories.filter { repo in store.canRead(repo) && feed.macs.contains { $0.id == repo.macID } }
-    overlays.popover(.top, top: 42) {
+    overlays.popover(.top, top: 48) {
       MenuList(title: String(localized: "Repository"), options: [
         .init(id: "all", label: String(localized: "All repositories"), checked: repository == nil) { pick { repository = nil } },
       ] + repositories.map { repo in
@@ -236,7 +219,7 @@ struct PullRequestList: View {
 
   private func circleMenu(_ feed: Feed) {
     let circles = store.circles.filter { circle in feed.macs.contains { $0.id == circle.macID } }
-    overlays.popover(.top, top: 42) {
+    overlays.popover(.top, top: 48) {
       MenuList(title: String(localized: "Circle"), options: [
         .init(id: "none", label: String(localized: "Everyone"), checked: circle == nil) { pick { circle = nil } },
       ] + circles.map { value in
@@ -266,74 +249,30 @@ struct PullRequestRow: View {
     let labels = pullRequest.labels ?? []
     // New since this iPhone last opened it, as GitHub's unread dot.
     let unread = store.recentVisitDate(for: pullRequest).map { pullRequest.updatedAt > $0 } ?? false
-    HStack(alignment: .top, spacing: 12) {
-      DesignIcon(state.name, size: 20).foregroundStyle(state.color).frame(width: 22).padding(.top, 1)
-        .overlay(alignment: .topLeading) {
-          if unread {
-            Circle().fill(SH.info).frame(width: 8, height: 8).offset(x: -8, y: -1)
-          }
-        }
-      VStack(alignment: .leading, spacing: 2) {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-          HStack(spacing: 5) {
-            Avatar(repository: pullRequest.repository, size: 14).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
-            Text(verbatim: "\(pullRequest.repository) #\(pullRequest.number)").lineLimit(1)
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          Text(visit.map { Feed.visited($0.viewedAt) } ?? Feed.age(pullRequest.updatedAt)).lineLimit(1)
-        }
-        .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
-        Text(MarkdownView.title(pullRequest.title)).shTitle().foregroundStyle(SH.fg)
-        if !labels.isEmpty {
-          FlowRow(spacing: 6, lineSpacing: 4) {
-            ForEach(labels.prefix(3), id: \.self) { label in
-              Text(label).shFont(12.5, 17, weight: .semibold, relativeTo: .caption).foregroundStyle(SH.fg).lineLimit(1)
-                .padding(.horizontal, 8).padding(.vertical, 1).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
-            }
-          }
-          .padding(.top, 3)
-        }
-        FlowRow(spacing: 12, lineSpacing: 4) {
-          HStack(spacing: 6) {
-            Avatar(repository: pullRequest.repository, login: pullRequest.author, size: 18)
-            Text(pullRequest.author)
-          }
-          if let review {
-            HStack(spacing: 4) {
-              DesignIcon(review.icon, size: 14)
-              Text(review.text)
-            }
-            .foregroundStyle(review.color)
-          }
-          if let checks = pullRequest.checkBadge {
-            HStack(spacing: 4) {
-              DesignIcon(checks.icon, size: 14).foregroundStyle(checks.color)
-              if let text = checks.text {
-                Text(text)
-              }
-            }
-          }
-          if let comments = pullRequest.comments, comments > 0 {
-            HStack(spacing: 4) {
-              DesignIcon("message-square", size: 14)
-              Text(String(comments))
-            }
-          }
-          DesignIcon(mac.icon, size: 14).foregroundStyle(mac.color)
-          if let visit {
-            HStack(spacing: 4) {
-              DesignIcon("history", size: 14)
-              Text(visit.action?.label ?? String(localized: "Viewed"))
-            }
-            .foregroundStyle(SH.fg)
-          }
-        }
-        .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2).padding(.top, 3)
+    ItemRow(owner: pullRequest.repository, reference: "\(pullRequest.repository) #\(pullRequest.number)", unread: unread, time: time,
+            title: pullRequest.title, labels: Array(labels.prefix(3)))
+    {
+      StateBadge(pull: pullRequest, small: true)
+    } facts: {
+      HStack(spacing: 4) {
+        Avatar(repository: pullRequest.repository, login: pullRequest.author, size: 16)
+        Text(pullRequest.author)
+      }
+      if let review {
+        // "Review requested" is a request, not a status, so it stays neutral.
+        RowFact(icon: review.icon, text: review.text, tint: review.tone == .brand ? Slate.mutedForeground : review.tone.slate)
+      }
+      if let checks = pullRequest.checkBadge {
+        RowFact(icon: checks.icon, text: checks.text, tint: checks.tone.slate)
+      }
+      if let comments = pullRequest.comments, comments > 0 {
+        RowFact(icon: "message-square", text: String(comments))
+      }
+      MacGlyph(mac: mac)
+      if let visit {
+        RowFact(icon: "history", text: visit.action?.label ?? String(localized: "Viewed"), tint: Slate.foreground).foregroundStyle(Slate.foreground)
       }
     }
-    .padding(.horizontal, 16).padding(.vertical, 12)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(SH.page)
     .contentShape(Rectangle())
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("\(state.label) pull request \(pullRequest.repository) number \(pullRequest.number): \(pullRequest.title), by \(pullRequest.author)")
@@ -342,38 +281,42 @@ struct PullRequestRow: View {
         .compactMap(\.self).joined(separator: ", "))
   }
 
+  private var time: String {
+    visit.map { Feed.visited($0.viewedAt) } ?? Feed.age(pullRequest.updatedAt)
+  }
+
   /// Your review asked for while open, else where its reviews stand.
-  static func review(_ pullRequest: PullRequestSummary) -> (icon: String, text: String, color: Color)? {
+  static func review(_ pullRequest: PullRequestSummary) -> (icon: String, text: String, tone: Tone)? {
     if pullRequest.reviewRequested, pullRequest.state == .open {
-      return ("eye", String(localized: "Review requested"), SH.brandText)
+      return ("eye", String(localized: "Review requested"), .brand)
     }
     return switch pullRequest.reviewDecision {
-    case "APPROVED": ("circle-check", String(localized: "Approved"), SH.ok)
-    case "CHANGES_REQUESTED": ("circle-x", String(localized: "Changes requested"), SH.bad)
+    case "APPROVED": ("circle-check", String(localized: "Approved"), .ok)
+    case "CHANGES_REQUESTED": ("circle-x", String(localized: "Changes requested"), .bad)
     default: nil
     }
   }
 }
 
 extension PullRequestSummary {
-  var stateIcon: (name: String, color: Color, label: String) {
+  var stateIcon: (name: String, label: String) {
     switch state {
-    case .merged: ("git-merge", SH.merged, String(localized: "Merged"))
-    case .closed: ("git-pull-request-closed", SH.bad, String(localized: "Closed"))
-    default: draft ? ("git-pull-request-draft", SH.fg2, String(localized: "Draft")) : ("git-pull-request", SH.ok, String(localized: "Open"))
+    case .merged: ("git-merge", String(localized: "Merged"))
+    case .closed: ("git-pull-request-closed", String(localized: "Closed"))
+    default: draft ? ("git-pull-request-draft", String(localized: "Draft")) : ("git-pull-request", String(localized: "Open"))
     }
   }
 
   /// "11/12" with failing, running or passed; without counts, only the host's overall state.
-  var checkBadge: (icon: String, color: Color, text: String?)? {
+  var checkBadge: (icon: String, tone: Tone, text: String?)? {
     if let checks, checks.total > 0 {
       let text = "\(checks.passed)/\(checks.total)"
-      return checks.failed > 0 ? ("circle-x", SH.bad, text) : checks.pending > 0 ? ("circle-dot", SH.warn, text) : ("circle-check", SH.ok, text)
+      return checks.failed > 0 ? ("circle-x", .bad, text) : checks.pending > 0 ? ("circle-dot", .warn, text) : ("circle-check", .ok, text)
     }
     return switch checksSummary {
-    case "Checks passing": ("circle-check", SH.ok, nil)
-    case "Checks failing": ("circle-x", SH.bad, nil)
-    case "Checks running": ("circle-dot", SH.warn, nil)
+    case "Checks passing": ("circle-check", .ok, nil)
+    case "Checks failing": ("circle-x", .bad, nil)
+    case "Checks running": ("circle-dot", .warn, nil)
     default: nil
     }
   }

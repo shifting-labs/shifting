@@ -16,7 +16,7 @@ import SwiftUI
 import UIKit
 
 /// The app's first screen, one scroll: the Up front window (Decide, Today, Finished), then the tasks at work. The areas and the
-/// composer float at the bottom; the composer waits as a dashed bar while it sits in a card.
+/// composer share a bar at the bottom; while the composer sits in a card, the bar brings it back.
 struct AssistantHome: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -35,7 +35,7 @@ struct AssistantHome: View {
     ScrollViewReader { scroller in
       ScrollView {
         // Not lazy: a tapped notification scrolls to a card, which a lazy stack may not have made yet; every list here is capped.
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 16) {
           notices
           if feed.isWaitingForMacs {
             LoadingCards().padding(.top, 8)
@@ -49,20 +49,26 @@ struct AssistantHome: View {
           } else {
             Group {
               UpFront(home: home, actions: actions)
-              TasksSection(home: home, actions: actions)
+              TasksSection(home: home, actions: actions) { id in
+                // Once the row has opened into its card, the least scroll that shows all of it above the composer; none when it shows.
+                Task { @MainActor in
+                  try? await Task.sleep(for: .milliseconds(250))
+                  withAnimation(.easeOut(duration: 0.25)) { scroller.scrollTo(id) }
+                }
+              }
             }
             .opacity(home.dimmed ? 0.55 : 1)
             .grayscale(home.dimmed ? 1 : 0)
           }
         }
-        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
+        .padding(.horizontal, 16).padding(.bottom, 16)
       }
       .scrollDismissesKeyboard(.interactively)
       .simultaneousGesture(TapGesture().onEnded { shell.shortcutsOpen = false })
       .foldsAreas(shell)
-      .areaBar(background: SH.page) {
+      .areaBar(background: Slate.background) {
         TopBar {
-          GlassButton(icon: "messages-square", label: "Chats") { shell.drawerOpen = true }
+          SlateIconButton(icon: "messages-square", label: String(localized: "Chats")) { shell.drawerOpen = true }
         } middle: {
           NowCapsule(home: home, actions: actions)
         } trailing: {
@@ -72,11 +78,11 @@ struct AssistantHome: View {
       .safeAreaInset(edge: .bottom, spacing: 0) {
         if feed.isWaitingForMacs || feed.macs.isEmpty {
           // No Mac to ask yet, so no composer: the areas alone.
-          AreaDockBar(area: .assistant) {}
+          AreaDockBar(area: .assistant, backdrop: Slate.background) {}
         } else if memory.asking != nil {
           // Hiding the keyboard keeps the composer in its card; the bar brings it back here, and the areas with it.
           if !shell.keyboardVisible {
-            DashedComposer { withAnimation(.easeOut(duration: 0.2)) { memory.asking = nil } }
+            ComposerReturn { withAnimation(.easeOut(duration: 0.2)) { memory.asking = nil } }
           }
         } else if !shell.keyboardVisible || shell.editingField == HomeComposer.fieldID {
           HomeComposer(destination: currentDestination(feed), beside: AnyView(AreaDock(area: .assistant)))
@@ -89,7 +95,8 @@ struct AssistantHome: View {
       .onChange(of: home.cards.map(\.id)) { land(home, with: scroller) }
       .modifier(KeepsEditingFieldVisible(scroller: scroller))
     }
-    .background(SH.page)
+    .background(Slate.background)
+    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
     .sheet(item: sheet) { ItemSheet(sheet: $0) }
     // The Home reads change any moment, so every 20 seconds; conversations and the catalog every minute.
@@ -153,8 +160,8 @@ struct AssistantHome: View {
   }
 }
 
-/// Where the composer was, while it sits in a card: a dashed bar that brings it back.
-private struct DashedComposer: View {
+/// Where the composer was, while it sits in a card: a bar that brings it back.
+private struct ComposerReturn: View {
   let back: () -> Void
 
   var body: some View {
@@ -163,15 +170,15 @@ private struct DashedComposer: View {
         DesignIcon("arrow-up", size: 16)
         Text("The composer is in the card above")
       }
-      .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
-      .frame(maxWidth: .infinity, minHeight: 54)
-      .background(SH.color(0xFFFFFF, 0.92, 0x1E2025, 0.92), in: Capsule())
-      .overlay { Capsule().strokeBorder(SH.color(0xC4B5FD, 0x6D28D9), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])) }
-      .contentShape(Capsule())
+      .slateText(.muted).foregroundStyle(Slate.mutedForeground)
+      .frame(maxWidth: .infinity, minHeight: 44)
+      .slateBar()
+      .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 8)
-    .background(LinearGradient(stops: [.init(color: SH.page.opacity(0), location: 0), .init(color: SH.page, location: 0.4)], startPoint: .top, endPoint: .bottom))
+    .padding(.horizontal, 12).padding(.top, 16).padding(.bottom, 28 - Composer.homeIndicator)
+    .background(LinearGradient(stops: [.init(color: Slate.background, location: 0.6), .init(color: Slate.background.opacity(0), location: 1)],
+                               startPoint: .bottom, endPoint: .top))
   }
 }
 
@@ -480,18 +487,14 @@ private struct FirstRun: View {
   let mac: MacBadge
 
   var body: some View {
-    VStack(spacing: 10) {
-      DesignIcon(mac.icon, size: 28).foregroundStyle(SH.fg)
-        .frame(width: 56, height: 56).background(SH.pill, in: RoundedRectangle(cornerRadius: 17))
-      Text(mac.name).shFont(22, 28, weight: .medium, relativeTo: .title2).foregroundStyle(SH.fg)
-      HStack(spacing: 6) {
-        Circle().fill(Hue.green.color).frame(width: 8, height: 8)
+    SlateEmpty(icon: mac.icon, title: mac.name) {
+      HStack(spacing: 8) {
+        Circle().fill(Slate.success).frame(width: 8, height: 8)
         Text("Connected")
       }
-      .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+      .slateText(.muted).foregroundStyle(Slate.mutedForeground)
     }
-    .frame(maxWidth: .infinity)
-    .padding(.top, 120).padding(.horizontal, 16)
+    .padding(.top, 16)
   }
 }
 
@@ -511,7 +514,7 @@ struct Pulse: View {
   }
 }
 
-/// The header's Mac button: its glyph with a dot, green when normal, amber asleep, red offline. It opens the Mac's settings.
+/// The header's Mac button: its glyph with a dot, green when normal, amber asleep, red offline. It opens the Mac's page over Home.
 private struct MacButton: View {
   @Environment(Shell.self) private var shell
   let feed: Feed
@@ -519,25 +522,21 @@ private struct MacButton: View {
   var body: some View {
     if let mac = feed.macs.first(where: { feed.macState($0) != .normal }) ?? feed.macs.first {
       let state = feed.macState(mac)
-      let dot: Hue = switch state {
-      case .asleep: .amber
-      case .offline: .red
-      case .normal, .stale: .green
+      let dot = switch state {
+      case .asleep: Slate.warning
+      case .offline: Slate.destructive
+      case .normal, .stale: Slate.success
       }
-      Button {
-        shell.select(.settings)
-        shell.settingsPath = NavigationPath([SettingsRoute.mac(mac.id)])
-      } label: {
-        DesignIcon(mac.icon, size: 20).foregroundStyle(SH.fg)
-          .frame(width: 44, height: 44)
-          .glass(in: Circle())
+      // On top of Home, so Back returns here.
+      Button { shell.assistantPath.append(SettingsRoute.mac(mac.id)) } label: {
+        DesignIcon(mac.icon, size: 20)
           .overlay(alignment: .bottomTrailing) {
-            Circle().fill(dot.color).frame(width: 9, height: 9)
-              .overlay { Circle().stroke(SH.surface, lineWidth: 2) }
-              .padding(.trailing, 9).padding(.bottom, 10)
+            Circle().fill(dot).frame(width: 7, height: 7)
+              .overlay { Circle().stroke(Slate.background, lineWidth: 2) }
+              .offset(x: 3, y: 1)
           }
       }
-      .buttonStyle(.plain)
+      .buttonStyle(SlateButtonStyle(kind: .ghost, icon: true))
       .accessibilityLabel(mac.name)
     } else {
       Color.clear.frame(width: 44, height: 44)
@@ -570,31 +569,44 @@ struct NoMacs: View {
   @Environment(Shell.self) private var shell
 
   var body: some View {
-    VStack(spacing: 14) {
-      DesignIcon("monitor-smartphone", size: 44).foregroundStyle(SH.fg2)
-      Text("No Macs yet").shFont(20, 25, weight: .semibold, relativeTo: .title3).foregroundStyle(SH.fg)
+    SlateEmpty(icon: "monitor-smartphone", title: String(localized: "No Macs yet")) {
       Button { shell.select(.settings) } label: {
-        Label { Text("Pair a Mac") } icon: { DesignIcon("plus", size: 16) }
+        HStack(spacing: 8) {
+          DesignIcon("plus", size: 16)
+          Text("Pair a Mac")
+        }
       }
-      .buttonStyle(SHButtonStyle(kind: .primary, fill: false))
+      .buttonStyle(SlateButtonStyle())
     }
-    .frame(maxWidth: .infinity)
-    .padding(.top, 80).padding(.horizontal, 24)
+    .padding(.top, 16)
   }
 }
 
 struct LoadingCards: View {
+  @Environment(\.slate) private var slate
+
   var body: some View {
-    VStack(spacing: 12) {
+    VStack(spacing: slate ? 16 : 12) {
       ForEach([0.28, 0.35, 0.42], id: \.self) { first in
-        VStack(alignment: .leading, spacing: 10) {
-          bar(first, 12)
-          bar(0.88 - first / 3, 16)
-          bar(0.52, 12)
+        if slate {
+          SlateCard {
+            VStack(alignment: .leading, spacing: 12) {
+              SlateSkeleton(width: 96, height: 16)
+              SlateSkeleton(width: 260, height: 20)
+              SlateSkeleton(width: 160, height: 16)
+            }
+            .padding(16)
+          }
+        } else {
+          VStack(alignment: .leading, spacing: 10) {
+            bar(first, 12)
+            bar(0.88 - first / 3, 16)
+            bar(0.52, 12)
+          }
+          .padding(16)
+          .background(SH.surface, in: RoundedRectangle(cornerRadius: 16))
+          .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.line, lineWidth: 1) }
         }
-        .padding(16)
-        .background(SH.surface, in: RoundedRectangle(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.line, lineWidth: 1) }
       }
     }
     .accessibilityElement().accessibilityLabel("Loading")

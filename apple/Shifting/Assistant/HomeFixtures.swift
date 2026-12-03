@@ -238,12 +238,13 @@
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 18)
       }
-      .background(SH.page)
+      .background(Slate.background)
+      .environment(\.slate, true)
       .onAppear(perform: setUp)
     }
 
     private func caption(_ text: String) -> some View {
-      Text(text).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.brandText).padding(.horizontal, 2).padding(.top, 12)
+      Text(text).slateCaption().padding(.top, 12)
     }
 
     /// Every card kind in queue order, with Context opened and the reply's draft in its composer.
@@ -531,8 +532,8 @@
     }
 
     var body: some View {
-      VStack(alignment: .leading, spacing: 10) {
-        Text(caption).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.brandText).padding(.horizontal, 2).padding(.top, 12)
+      VStack(alignment: .leading, spacing: 16) {
+        Text(caption).slateCaption().padding(.top, 12)
         if ready {
           UpFront(home: home(), actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory))
         }
@@ -560,8 +561,11 @@
 
     var body: some View {
       let actions = HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory)
-      VStack(spacing: 10) {
+      SlateCard {
         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+          if index > 0 {
+            SlateDivider()
+          }
           if open.contains(index) {
             RunningCard(row: row, failure: failure, actions: actions, confirmingStop: confirmingStop)
           } else {

@@ -52,21 +52,6 @@ struct PullRequestTimeline: View {
       case .gap: -1
       }
     }
-
-    /// A line on the rail rather than a section across the page.
-    var isLine: Bool {
-      switch self {
-      case .event, .review: true
-      default: false
-      }
-    }
-
-    var isThread: Bool {
-      if case .thread = self {
-        return true
-      }
-      return false
-    }
   }
 
   var body: some View {
@@ -74,10 +59,8 @@ struct PullRequestTimeline: View {
     let rows = !unfolded && all.count > 8 ? [all[0], .gap(all.count - 7)] + all.suffix(6) : all
     VStack(alignment: .leading, spacing: 0) {
       ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-        let previous = index > 0 ? rows[index - 1] : nil
-        let next = index < rows.count - 1 ? rows[index + 1] : nil
         content(row)
-          .padding(.top, Self.top(row, after: previous)).padding(.bottom, Self.bottom(row, before: next))
+          .padding(.vertical, 8)
           .frame(maxWidth: .infinity, alignment: .leading)
           .background(alignment: .topLeading) { rail(first: index == 0, last: index == rows.count - 1) }
       }
@@ -88,28 +71,10 @@ struct PullRequestTimeline: View {
   private func rail(first: Bool, last: Bool) -> some View {
     GeometryReader { geometry in
       let top: CGFloat = first ? 18 : 0
-      Rectangle().fill(SH.color(0xE3E3E6, 0x3A3F48))
-        .frame(width: 1.5, height: max(0, (last ? 18 : geometry.size.height) - top))
-        .offset(x: 13.25, y: top)
+      Rectangle().fill(Slate.border)
+        .frame(width: 1, height: max(0, (last ? 18 : geometry.size.height) - top))
+        .offset(x: 13.5, y: top)
     }
-  }
-
-  /// Rows 32 points apart between events; 10 around a card; 12 between a review's line comments.
-  static func top(_ row: Row, after previous: Row?) -> CGFloat {
-    if row.isLine {
-      return previous?.isLine == true ? 2 : 10
-    }
-    return row.isThread && previous?.isThread == true ? 6 : 10
-  }
-
-  static func bottom(_ row: Row, before next: Row?) -> CGFloat {
-    if row.isLine {
-      if case .review = row, next?.isThread == true {
-        return 2
-      }
-      return next?.isLine == true ? 2 : 10
-    }
-    return row.isThread && next?.isThread == true ? 6 : 10
   }
 
   /// Each review's line comments follow it as their own sections; back-to-back review requests read as one line.
@@ -134,10 +99,10 @@ struct PullRequestTimeline: View {
       HStack(alignment: .top, spacing: 12) {
         mark(look(event, reviewers: []), merged: false)
         VStack(alignment: .leading, spacing: 6) {
-          words(event, look: look(event, reviewers: []), verb: true)
+          words(event, look: look(event, reviewers: []))
           if !event.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            BotFold(bot: event.bot == true) {
-              MarkdownView(text: event.body, size: 16, repository: request.repository).foregroundStyle(SH.fg).textSelection(.enabled)
+            BotFold(bot: event.bot == true, ground: Slate.background) {
+              Prose(text: event.body, repository: request.repository)
             }
           }
         }
@@ -149,19 +114,10 @@ struct PullRequestTimeline: View {
     case let .gap(count):
       Button { withAnimation(.easeOut(duration: 0.2)) { unfolded = true } } label: {
         Text(count == 1 ? String(localized: "Load 1 more item") : String(localized: "Load \(count) more items"))
-          .shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg)
-          .padding(.horizontal, 18).frame(minHeight: 40)
-          .background(SH.surface, in: Capsule())
-          .overlay { Capsule().strokeBorder(SH.line, lineWidth: 0.5) }
-          .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(SlateButtonStyle(kind: .outline))
       .frame(maxWidth: .infinity, minHeight: 52)
-      .background {
-        Line().stroke(SH.color(0xE3E3E6, 0x353A43), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
-      }
-      .background(SH.page)
-      .padding(.horizontal, -16)
+      .background(Slate.background)
     }
   }
 
@@ -169,25 +125,24 @@ struct PullRequestTimeline: View {
   private func line(_ event: ReadPREvent, look: (icon: String, color: Color, text: String)) -> some View {
     HStack(alignment: .top, spacing: 12) {
       mark(look, merged: event.event == "merged")
-      words(event, look: look, verb: false)
+      words(event, look: look)
     }
   }
 
   private func mark(_ look: (icon: String, color: Color, text: String), merged: Bool) -> some View {
     // A merge is filled in, as on GitHub; other marks sit on the page's own color over the rail.
     DesignIcon(look.icon, size: 16).foregroundStyle(merged ? .white : look.color)
-      .frame(width: 28, height: 28).background(merged ? SH.color(0x8250DF, 0x8957E5) : SH.page, in: Circle())
+      .frame(width: 28, height: 28).background(merged ? Slate.merged : Slate.background, in: Circle())
   }
 
-  /// "riley requested changes · 20h", the verb of a review in its color.
-  private func words(_ event: ReadPREvent, look: (icon: String, color: Color, text: String), verb: Bool) -> some View {
-    HStack(alignment: .top, spacing: 6) {
+  /// "riley requested changes · 20h"; its color is the mark's alone.
+  private func words(_ event: ReadPREvent, look: (icon: String, color: Color, text: String)) -> some View {
+    HStack(alignment: .top, spacing: 8) {
       if let actor = event.actor {
-        Avatar(repository: request.repository, login: actor, size: 20).padding(.top, 4)
+        Avatar(repository: request.repository, login: actor, size: 24).padding(.top, 2)
       }
-      (Text(event.actor ?? "").fontWeight(.medium).foregroundColor(SH.fg) + Text(verbatim: " ")
-        + Text(look.text).foregroundColor(verb ? look.color : SH.fg2) + Text(verbatim: " · \(time(event))"))
-        .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).padding(.top, 4)
+      (Text(event.actor ?? "").font(SlateText.ui.font).foregroundColor(Slate.foreground) + Text(verbatim: " \(look.text) · \(time(event))"))
+        .slateText(.muted).foregroundStyle(Slate.mutedForeground).padding(.top, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     .frame(minHeight: 28, alignment: .top)
@@ -214,26 +169,16 @@ struct PullRequestTimeline: View {
     switch event.event {
     case "committed":
       let count = Int(event.body) ?? 1
-      return ("git-commit-horizontal", SH.fg2, count == 1 ? String(localized: "added 1 commit") : String(localized: "added \(count) commits"))
-    case "opened": return ("git-pull-request", SH.ok, String(localized: "opened this"))
-    case "approved": return ("circle-check", SH.ok, String(localized: "approved"))
-    case "changes_requested": return ("circle-alert", SH.bad, String(localized: "requested changes"))
-    case "review_requested": return ("eye", SH.fg2, Self.requested(reviewers))
-    case "merged": return ("git-merge", SH.merged, String(localized: "merged into \(base)"))
-    case "closed": return ("git-pull-request-closed", SH.bad, String(localized: "closed this"))
-    case "reopened": return ("git-pull-request", SH.ok, String(localized: "reopened this"))
-    case "commented": return ("message-square", SH.fg2, String(localized: "commented"))
-    default: return ("message-square", SH.fg2, event.body.isEmpty ? String(localized: "updated this") : event.body)
-    }
-  }
-}
-
-/// A horizontal line across its frame, dashed by its stroke.
-private struct Line: Shape {
-  func path(in rect: CGRect) -> Path {
-    Path { path in
-      path.move(to: CGPoint(x: rect.minX, y: rect.midY))
-      path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+      return ("git-commit-horizontal", Slate.mutedForeground, count == 1 ? String(localized: "added 1 commit") : String(localized: "added \(count) commits"))
+    case "opened": return ("git-pull-request", Slate.successText, String(localized: "opened this"))
+    case "approved": return ("circle-check", Slate.successText, String(localized: "approved"))
+    case "changes_requested": return ("circle-alert", Slate.destructive, String(localized: "requested changes"))
+    case "review_requested": return ("eye", Slate.mutedForeground, Self.requested(reviewers))
+    case "merged": return ("git-merge", Slate.mergedText, String(localized: "merged into \(base)"))
+    case "closed": return ("git-pull-request-closed", Slate.destructive, String(localized: "closed this"))
+    case "reopened": return ("git-pull-request", Slate.successText, String(localized: "reopened this"))
+    case "commented": return ("message-square", Slate.mutedForeground, String(localized: "commented"))
+    default: return ("message-square", Slate.mutedForeground, event.body.isEmpty ? String(localized: "updated this") : event.body)
     }
   }
 }
@@ -280,18 +225,6 @@ extension PullRequestTimeline {
 }
 
 extension View {
-  /// A card 6 points from the screen's edges, past the page's text: a hairline edge and a faint shadow, as the design sets
-  /// comments, line comments and findings. Its content keeps 12 points inside, where a permalink's embed reaches the edges.
-  func timelineCard() -> some View {
-    frame(maxWidth: .infinity, alignment: .leading)
-      .environment(\.snippetBleed, 12)
-      .clipShape(.rect(cornerRadius: 14))
-      // The shadow is the shape's alone, so the rows inside cast none.
-      .background { RoundedRectangle(cornerRadius: 14).fill(SH.page).shadow(color: .black.opacity(0.05), radius: 1, y: 1) }
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.cardLine, lineWidth: 0.5) }
-      .padding(.horizontal, -10)
-  }
-
   /// Takes the drawn `width` × `height` in its row while a control 44 points each way keeps its whole tap and VoiceOver area,
   /// reaching past the drawing evenly; the design draws some controls smaller than a finger.
   func drawnAt(width: CGFloat = 44, height: CGFloat = 44) -> some View {
@@ -304,16 +237,13 @@ struct CardFold: View {
   @Binding var folded: Bool
   /// What it folds, as VoiceOver names it, such as "comment".
   let what: String
-  var width: CGFloat = 44
-  var height: CGFloat = 44
 
   var body: some View {
-    Button { withAnimation(.easeOut(duration: 0.2)) { folded.toggle() } } label: {
-      DesignIcon(folded ? "chevron-down" : "chevron-up", size: 17).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
+    SlateIconButton(icon: folded ? "chevron-down" : "chevron-up", size: 16, color: Slate.mutedForeground,
+                    label: folded ? String(localized: "Unfold \(what)") : String(localized: "Fold \(what)"))
+    {
+      withAnimation(.easeOut(duration: 0.2)) { folded.toggle() }
     }
-    .buttonStyle(.plain)
-    .drawnAt(width: width, height: height)
-    .accessibilityLabel(folded ? String(localized: "Unfold \(what)") : String(localized: "Fold \(what)"))
   }
 }
 
@@ -335,19 +265,19 @@ struct CommentSection: View {
     let badges = [bot ? String(localized: "bot") : nil, !author.isEmpty && actor.caseInsensitiveCompare(author) == .orderedSame ? String(localized: "Author") : nil,
                   bot ? nil : PullRequestTimeline.association(event.association)].compactMap(\.self)
     let text = PullRequestTimeline.comment(event) ?? event.body
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 10) {
+    SlateCard {
+      HStack(spacing: 8) {
         if bot {
-          DesignIcon("bot", size: 18).foregroundStyle(SH.fg2).frame(width: 36, height: 36).background(SH.pill, in: RoundedRectangle(cornerRadius: 10))
+          DesignIcon("bot", size: 16).foregroundStyle(Slate.foreground).frame(width: 32, height: 32).background(Slate.muted, in: Circle())
         } else {
-          Avatar(repository: request.repository, login: actor, size: 36)
+          Avatar(repository: request.repository, login: actor, size: 32)
         }
-        VStack(alignment: .leading, spacing: 3) {
-          (Text(actor).fontWeight(.medium).foregroundColor(SH.fg) + Text(verbatim: " · \(time)").foregroundColor(SH.fg2))
-            .shFont(15, 20, relativeTo: .subheadline).lineLimit(1)
+        VStack(alignment: .leading, spacing: 4) {
+          (Text(actor).font(SlateText.ui.font).foregroundColor(Slate.foreground) + Text(verbatim: " · \(time)"))
+            .slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(1)
           if !badges.isEmpty {
-            FlowRow(spacing: 5, lineSpacing: 5) {
-              ForEach(badges, id: \.self) { Badge(text: $0) }
+            FlowRow(spacing: 4, lineSpacing: 4) {
+              ForEach(badges, id: \.self) { SlateBadge(text: $0) }
             }
           }
         }
@@ -359,57 +289,76 @@ struct CommentSection: View {
             Button { openURL(link) } label: { Label { Text("Open on GitHub") } icon: { DesignIcon("arrow-up-right", size: 16) } }
           }
         } label: {
-          DesignIcon("ellipsis", size: 18).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
+          DesignIcon("ellipsis", size: 20).foregroundStyle(Slate.mutedForeground).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .accessibilityLabel("More")
-        CardFold(folded: $folded, what: String(localized: "comment")).padding(.trailing, -12)
+        CardFold(folded: $folded, what: String(localized: "comment"))
       }
+      .padding(.leading, 16).padding(.trailing, 4).padding(.vertical, 8)
+      .slateCardHeader(divider: !folded)
       .accessibilityElement(children: .contain)
       if !folded {
-        BotFold(bot: bot) {
-          MarkdownView(text: text, size: 16, repository: request.repository).foregroundStyle(SH.fg).textSelection(.enabled)
+        VStack(alignment: .leading, spacing: 16) {
+          BotFold(bot: bot) {
+            Prose(text: text, repository: request.repository)
+          }
+          if !bot, let subject = event.subject {
+            ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
+          }
         }
-        if !bot, let subject = event.subject {
-          ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
-        }
+        .padding(16)
       }
     }
-    .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 14)
-    .timelineCard()
   }
 }
 
-/// A small outlined badge, such as Author or Member.
-struct Badge: View {
-  let text: String
-
-  var body: some View {
-    Text(text).shFont(12, 18, relativeTo: .caption).foregroundStyle(SH.fg2).lineLimit(1)
-      .padding(.horizontal, 7).frame(minHeight: 20)
-      .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
-  }
-}
-
-/// The last lines of a diff in the patch view's colors: the line number, the sign, then the code, which wraps under itself.
+/// The last lines of a diff: the line number, the sign, then the code, which wraps under itself.
 struct HunkRows: View {
   let lines: [PatchView.Line]
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      ForEach(lines.indices, id: \.self) { index in
-        let line = lines[index]
-        HStack(alignment: .top, spacing: 0) {
-          Text(line.number.map(String.init) ?? "").foregroundStyle(SH.fg3).frame(width: 32, alignment: .trailing).padding(.trailing, 6).padding(.leading, 8)
-          Text(line.kind == .added ? "+" : line.kind == .removed ? "−" : " ").foregroundStyle(line.kind == .added ? SH.ok : line.kind == .removed ? SH.bad : SH.fg3)
-            .frame(width: 14, alignment: .leading)
-          Text(verbatim: line.text).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 10)
+      ForEach(lines.indices, id: \.self) { SlateDiffLine(line: lines[$0]) }
+    }
+    .padding(.vertical, 4)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// A diff line: green when added, red when removed, the tint taking in the line number, with no sign. A tinted line's number
+/// uses the code's color, as the muted one is too faint on the tint. A line with review threads counts them at its end, filled
+/// while they show, and is at least 44 points tall, as a tap on it shows or hides them.
+struct SlateDiffLine: View {
+  let line: PatchView.Line
+  var threads = 0
+  var open = false
+  /// Four digits at any text size.
+  @ScaledMetric(relativeTo: .caption) private var gutter: CGFloat = 32
+
+  var body: some View {
+    let changed = line.kind == .added || line.kind == .removed
+    HStack(alignment: .top, spacing: 0) {
+      Text(line.number.map(String.init) ?? "").foregroundStyle(changed ? Slate.foreground : Slate.mutedForeground)
+        .lineLimit(1).frame(width: gutter, alignment: .trailing).padding(.trailing, 12)
+      Text(verbatim: line.text).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 12)
+      if threads > 0 {
+        HStack(spacing: 3) {
+          DesignIcon("message-square", size: 12)
+          Text(verbatim: "\(threads)")
         }
-        .shFont(12.5, 19, mono: true, relativeTo: .caption)
-        .background(line.kind == .added ? SH.okTint : line.kind == .removed ? SH.badTint : .clear)
+        .slateText(.caption).foregroundStyle(open ? Slate.primaryForeground : Slate.secondaryForeground)
+        .padding(.horizontal, 6).frame(minHeight: 20)
+        .background(open ? Slate.primary : Slate.secondary, in: Capsule())
+        .padding(.trailing, 12)
       }
     }
-    .padding(.vertical, 3)
-    .accessibilityElement(children: .combine)
+    // The line height's space is inside the tint, so tinted lines meet.
+    .slateText(.diff)
+    .frame(minHeight: threads > 0 ? 44 : nil)
+    .background(line.kind == .added ? Slate.addedLine : line.kind == .removed ? Slate.removedLine : .clear)
+    .fixedSize(horizontal: false, vertical: true)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(PatchView.spoken(line) + (threads > 0 ? ", " + String(localized: "has review comments") : ""))
   }
 }
 
@@ -453,103 +402,89 @@ struct ThreadCard: View {
   }
 
   private func fold(place: String, full: String, resolved: Bool) -> some View {
-    Button { opened = true } label: {
-      HStack(spacing: 8) {
-        DesignIcon(resolved ? "circle-check" : "message-square", size: 15).foregroundStyle(resolved ? SH.ok : SH.fg2)
-        ((resolved ? Text("Resolved · ") : Text(verbatim: "")) + Text(verbatim: place).font(.system(size: 13.5, design: .monospaced)))
-          .foregroundStyle(SH.fg2).lineLimit(1).truncationMode(.tail)
-          .frame(maxWidth: .infinity, alignment: .leading)
-        DesignIcon("chevron-down", size: 15).foregroundStyle(SH.fg2)
+    SlateCard {
+      Button { opened = true } label: {
+        HStack(spacing: 8) {
+          DesignIcon(resolved ? "circle-check" : "message-square", size: 16).foregroundStyle(resolved ? Slate.successText : Slate.mutedForeground)
+          ((resolved ? Text("Resolved · ") : Text(verbatim: "")) + Text(verbatim: place).font(SlateText.caption.monospaced.font))
+            .foregroundStyle(Slate.mutedForeground).lineLimit(1).truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          DesignIcon("chevron-down", size: 16).foregroundStyle(Slate.mutedForeground)
+        }
+        .slateText(.muted)
+        .padding(.horizontal, 16).frame(minHeight: 52)
+        .contentShape(Rectangle())
       }
-      .shFont(14.5, 19, relativeTo: .subheadline)
-      .padding(.horizontal, 12).frame(minHeight: 44)
-      // Filled, so the timeline's rail passes behind it.
-      .background(SH.raised, in: RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.cardLine, lineWidth: 0.5) }
-      .contentShape(Rectangle())
+      .buttonStyle(.plain)
+      // The short name shows; VoiceOver reads the full path.
+      .accessibilityLabel(resolved ? String(localized: "Resolved · \(full)") : full)
+      .accessibilityHint(resolved ? "Shows the resolved conversation" : "Shows the conversation")
     }
-    .buttonStyle(.plain)
-    // As wide as the cards, with 10 points more below it.
-    .padding(.horizontal, -10).padding(.bottom, 10)
-    // The short name shows; VoiceOver reads the full path.
-    .accessibilityLabel(resolved ? String(localized: "Resolved · \(full)") : full)
-    .accessibilityHint(resolved ? "Shows the resolved conversation" : "Shows the conversation")
   }
 
   private func card(_ thread: ReadPRThread?, place: String, full: String, resolved: Bool) -> some View {
     let comments = thread?.comments ?? []
     let shown = allReplies || comments.count <= 3 ? comments : [comments[0], comments[comments.count - 1]]
     let hidden = comments.count - shown.count
-    return VStack(alignment: .leading, spacing: 12) {
-      VStack(alignment: .leading, spacing: 0) {
-        HStack(spacing: 6) {
-          Button { thread.map { openThread?($0) } } label: {
-            HStack(spacing: 6) {
-              DesignIcon("file-code", size: 14).foregroundStyle(SH.fg2)
-              Text(verbatim: place).shFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(SH.fg).lineLimit(1).truncationMode(.middle)
-            }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+    return SlateCard {
+      HStack(spacing: 8) {
+        Button { thread.map { openThread?($0) } } label: {
+          HStack(spacing: 8) {
+            DesignIcon("file-code", size: 16).foregroundStyle(Slate.mutedForeground)
+            Text(verbatim: place).slateText(.caption.monospaced).foregroundStyle(Slate.foreground).lineLimit(1).truncationMode(.middle)
           }
-          .buttonStyle(.plain)
-          .drawnAt(height: 34)
-          .accessibilityLabel(full)
-          .accessibilityHint("Opens the file at this line")
-          if thread?.outdated == true {
-            Badge(text: String(localized: "Outdated"))
-          }
-          Button { opened = false } label: {
-            DesignIcon("chevron-up", size: 16).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
-          }
-          .buttonStyle(.plain).drawnAt(width: 40, height: 34).accessibilityLabel("Fold")
+          .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
         }
-        .padding(.leading, 12).padding(.trailing, 2).frame(minHeight: 34)
-        .background(SH.cardHeader)
-        .overlay(alignment: .bottom) { Rectangle().fill(SH.cardHeaderLine).frame(height: 0.5) }
-        if let hunk = thread?.hunk {
-          HunkRows(lines: PatchView.tail(hunk)).opacity(thread?.outdated == true ? 0.75 : 1)
+        .buttonStyle(.plain)
+        .accessibilityLabel(full)
+        .accessibilityHint("Opens the file at this line")
+        if thread?.outdated == true {
+          SlateBadge(text: String(localized: "Outdated"))
         }
+        SlateIconButton(icon: "chevron-up", size: 16, color: Slate.mutedForeground, label: String(localized: "Fold")) { opened = false }
       }
-      .padding(.horizontal, -12)
-      VStack(alignment: .leading, spacing: 14) {
+      .padding(.leading, 16).padding(.trailing, 4).padding(.vertical, 4)
+      .slateCardHeader()
+      if let hunk = thread?.hunk {
+        HunkRows(lines: PatchView.tail(hunk))
+        SlateDivider()
+      }
+      VStack(alignment: .leading, spacing: 12) {
         ForEach(Array(shown.enumerated()), id: \.offset) { index, comment in
           if index == 1, hidden > 0 {
             Button { allReplies = true } label: {
-              HStack(spacing: 10) {
-                DesignIcon("unfold-vertical", size: 16).foregroundStyle(SH.fg2).frame(width: 28)
-                Text(hidden == 1 ? String(localized: "1 more reply") : String(localized: "\(hidden) more replies")).foregroundStyle(SH.brandText)
+              HStack(spacing: 8) {
+                DesignIcon("unfold-vertical", size: 16)
+                Text(hidden == 1 ? String(localized: "1 more reply") : String(localized: "\(hidden) more replies"))
               }
-              .shFont(15, 20, relativeTo: .subheadline).frame(minHeight: 44).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SlateButtonStyle(kind: .ghost)).padding(.leading, -16)
           }
           ThreadComment(comment: comment, repository: request.repository, time: comment.at.map { Feed.age(Date(milliseconds: $0)) } ?? (index == 0 ? time : ""))
         }
         if allReplies, comments.count > 3 {
           Button { allReplies = false } label: {
-            Label { Text("Fold replies") } icon: { DesignIcon("fold-vertical", size: 15) }
-              .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2).frame(minHeight: 36)
+            HStack(spacing: 8) {
+              DesignIcon("fold-vertical", size: 16)
+              Text("Fold replies")
+            }
           }
-          .buttonStyle(.plain)
+          .buttonStyle(SlateButtonStyle(kind: .ghost)).padding(.leading, -16)
         }
-      }
-      if let subject = event.subject {
-        ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
-      }
-      VStack(alignment: .leading, spacing: 4) {
+        if let subject = event.subject {
+          ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
+        }
         if failed {
-          Label { Text(resolved ? "Not unresolved on GitHub" : "Not resolved on GitHub") } icon: { DesignIcon("circle-alert", size: 14) }
-            .shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.bad)
+          Label { Text(resolved ? "Not unresolved on GitHub" : "Not resolved on GitHub") } icon: { DesignIcon("circle-alert", size: 16) }
+            .slateText(.muted).foregroundStyle(Slate.destructive)
         }
         HStack(spacing: 4) {
           if let id = thread?.id, let reply {
             let target = ReplyTarget(thread: id, to: comments.first?.actor ?? "", place: place)
-            Text("Reply").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg3)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .padding(.leading, 35).frame(minHeight: 36)
-              .overlay(alignment: .leading) { DesignIcon("corner-up-left", size: 15).foregroundStyle(SH.fg2).padding(.leading, 12) }
-              .background(SH.pill, in: Capsule())
-              // Drawn 36 high; tapped across 44.
-              .padding(.vertical, 4)
+            Text("Reply").slateText(.muted).foregroundStyle(Slate.mutedForeground)
+              .padding(.leading, 36)
+              .overlay(alignment: .leading) { DesignIcon("corner-up-left", size: 16).foregroundStyle(Slate.mutedForeground).padding(.leading, 12) }
+              .slateField()
               .contentShape(Rectangle())
               // A tap types the reply; a hold talks it, and the words wait in the composer.
               .modifier(TalkHold(target: "reply:\(id)", delay: .milliseconds(450), tap: { reply(target, "") }, send: { reply(target, $0) }, edit: { reply(target, $0) }))
@@ -557,18 +492,16 @@ struct ThreadCard: View {
               .accessibilityLabel("Reply, or press and hold to talk")
               .accessibilityAddTraits(.isButton)
               .accessibilityAction { reply(target, "") }
-              .padding(.vertical, -4)
           } else {
             Spacer(minLength: 0)
           }
           if let id = thread?.id, thread?.canResolve == true {
-            resolveButton(id, resolved: resolved)
+            resolveButton(id, resolved: resolved).padding(.trailing, -12)
           }
         }
       }
+      .padding(16)
     }
-    .padding(.horizontal, 12).padding(.bottom, 12)
-    .timelineCard()
     .accessibilityElement(children: .contain)
     .accessibilityLabel(full)
   }
@@ -593,35 +526,33 @@ struct ThreadCard: View {
     } label: {
       Group {
         if sending {
-          Spinner(size: 16, color: SH.fg2)
+          Spinner(size: 20, color: Slate.mutedForeground)
         } else {
-          DesignIcon(resolved ? "rotate-ccw" : "check", size: 19).foregroundStyle(SH.fg)
+          DesignIcon(resolved ? "rotate-ccw" : "check", size: 20)
         }
       }
-      .frame(width: 44, height: 44).contentShape(Rectangle())
     }
-    .buttonStyle(.plain).disabled(sending)
-    .drawnAt(width: 40, height: 36)
+    .buttonStyle(SlateButtonStyle(kind: .ghost, icon: true)).disabled(sending)
     .accessibilityLabel(sending ? (resolved ? String(localized: "Unresolving…") : String(localized: "Resolving…"))
       : resolved ? String(localized: "Unresolve") : String(localized: "Resolve conversation"))
   }
 }
 
-/// One comment in a line-comment thread: a 28-point face with the name and age, the text across the full width under them.
+/// One comment in a line-comment thread: a 24-point face with the name and age, the text across the full width under them.
 struct ThreadComment: View {
   let comment: ReadPRComment
   let repository: String
   let time: String
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 10) {
-        Avatar(repository: repository, login: comment.actor, size: 28)
-        (Text(comment.actor).fontWeight(.medium).foregroundColor(SH.fg) + Text(verbatim: time.isEmpty ? "" : " · \(time)").foregroundColor(SH.fg2))
-          .shFont(15, 20, relativeTo: .subheadline).lineLimit(1)
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 8) {
+        Avatar(repository: repository, login: comment.actor, size: 24)
+        (Text(comment.actor).font(SlateText.ui.font).foregroundColor(Slate.foreground) + Text(verbatim: time.isEmpty ? "" : " · \(time)"))
+          .slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(1)
       }
       BotFold(bot: comment.bot == true) {
-        MarkdownView(text: comment.body, size: 16, repository: repository).foregroundStyle(SH.fg).textSelection(.enabled)
+        Prose(text: comment.body, repository: repository)
       }
     }
   }
@@ -631,11 +562,13 @@ struct ThreadComment: View {
 /// Anyone else's show whole.
 struct BotFold<Content: View>: View {
   let bot: Bool
+  /// The color behind it, which the cut text fades into.
+  var ground = Slate.card
   @ViewBuilder var content: Content
 
   var body: some View {
     if bot {
-      ReadMore(folded: 160) { content }
+      ReadMore(folded: 160, ground: ground) { content }
     } else {
       content
     }
@@ -659,31 +592,33 @@ struct ReactionRow: View {
 
   var body: some View {
     let list = shown ?? reactions
-    FlowRow(spacing: 6, lineSpacing: 6) {
+    FlowRow(spacing: 8, lineSpacing: 8) {
       Button { withAnimation(.easeOut(duration: 0.16)) { picking.toggle() } } label: {
-        DesignIcon("smile-plus", size: 18).foregroundStyle(SH.fg2).frame(width: 36, height: 36).background(SH.pill, in: Circle())
-          .padding(4).contentShape(Rectangle()).padding(-4)
+        DesignIcon("smile-plus", size: 16).foregroundStyle(Slate.foreground).frame(width: 44, height: 44)
+          .overlay { Circle().strokeBorder(Slate.border, lineWidth: 1) }.contentShape(Circle())
       }
       .buttonStyle(.plain)
       .accessibilityLabel("Add reaction")
       .accessibilityValue(picking ? String(localized: "Expanded") : String(localized: "Collapsed"))
       if picking {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
           ForEach(GitHubClient.reactionNames, id: \.self) { name in
             let mine = list.first { $0.content == name }?.mine == true
             Button {
               picking = false
               toggle(name)
             } label: {
-              Text(Self.emoji[name] ?? "").font(.system(size: 19)).frame(width: 36, height: 36).background(mine ? SH.brandTint : .clear, in: Circle())
+              Text(Self.emoji[name] ?? "").font(.system(size: 20)).frame(width: 36, height: 44).contentShape(Rectangle())
+                .overlay { RoundedRectangle(cornerRadius: Slate.controlRadius).strokeBorder(mine ? Slate.foreground : .clear, lineWidth: 1) }
             }
             .buttonStyle(.plain)
           }
         }
-        .padding(.horizontal, 4).padding(.vertical, 2)
-        .background(SH.surface, in: Capsule())
-        .overlay { Capsule().strokeBorder(SH.line, lineWidth: 0.5) }
-        .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
+        .padding(4)
+        .background {
+          RoundedRectangle(cornerRadius: Slate.insetRadius).fill(Slate.popover).shadow(color: .black.opacity(0.1), radius: 3, y: 4)
+        }
+        .overlay { RoundedRectangle(cornerRadius: Slate.insetRadius).strokeBorder(Slate.border, lineWidth: 1) }
         .accessibilityElement(children: .contain).accessibilityLabel("Reactions")
       }
       ForEach(list, id: \.content) { reaction in
@@ -692,10 +627,11 @@ struct ReactionRow: View {
             Text(Self.emoji[reaction.content] ?? "").font(.system(size: 16))
             Text(verbatim: "\(reaction.count)").monospacedDigit()
           }
-          .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
-          .padding(.horizontal, 12).frame(height: 36)
-          .background(reaction.mine ? SH.brandTint : SH.raised, in: Capsule())
-          .overlay { Capsule().strokeBorder(reaction.mine ? SH.brand : .clear, lineWidth: 1) }
+          .slateText(.muted).foregroundStyle(Slate.foreground)
+          .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
+          .background(reaction.mine ? Slate.secondary : .clear, in: Capsule())
+          .overlay { Capsule().strokeBorder(reaction.mine ? Slate.foreground : Slate.border, lineWidth: 1) }
+          .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(Self.emoji[reaction.content] ?? "") \(reaction.count)\(reaction.mine ? String(localized: ", you reacted") : "")")

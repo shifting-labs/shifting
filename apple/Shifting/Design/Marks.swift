@@ -19,6 +19,7 @@ import SwiftUI
 /// which host the name belongs to; only GitHub.com names load an image.
 struct Avatar: View {
   @Environment(AppStore.self) private var store
+  @Environment(\.slate) private var slate
   let repository: String
   var login: String?
   var size: CGFloat = 16
@@ -31,13 +32,15 @@ struct Avatar: View {
   var body: some View {
     let name = login ?? repository.split(separator: "/").first.map(String.init) ?? repository
     let side = size * scale
-    let tile = Self.tiles[Self.hash(name) % Self.tiles.count]
-    let shape = RoundedRectangle(cornerRadius: login == nil ? side * 0.28 : side / 2)
+    // A Slate page's faces are all round, with one or two neutral letters until the image shows.
+    let tile = slate ? (Slate.muted, Slate.foreground) : Self.tiles[Self.hash(name) % Self.tiles.count]
+    let shape = RoundedRectangle(cornerRadius: login == nil && !slate ? side * 0.28 : side / 2)
     // Sample data never goes to the network.
     let url = store.isPreview || !store.isOnGitHubCom(repository) ? nil : AvatarImages.url(name)
     ZStack {
       shape.fill(tile.0)
-      Text(name.prefix(1).uppercased()).font(.system(size: side * 0.58, weight: .bold)).foregroundStyle(tile.1)
+      Text(name.prefix(slate && login != nil ? 2 : 1).uppercased())
+        .font(slate ? .custom("Geist-Regular", fixedSize: side * 0.42) : .system(size: side * 0.58, weight: .bold)).foregroundStyle(tile.1)
       if let shown = image ?? url.flatMap(AvatarImages.cached) {
         Image(uiImage: shown).resizable().scaledToFill().clipShape(shape)
       }
@@ -132,22 +135,6 @@ enum AvatarImages {
 
   static func file(_ url: URL) -> URL? {
     directory?.appending(path: SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined() + ".png")
-  }
-}
-
-/// A Mac as rows name it: its glyph in its color, its name, and a dot while it's asleep or needs an update.
-struct MacLabel: View {
-  let mac: MacBadge
-  var size: CGFloat = 14
-
-  var body: some View {
-    HStack(spacing: 5) {
-      DesignIcon(mac.icon, size: size).foregroundStyle(mac.color)
-      Text(mac.name).lineLimit(1)
-      if !mac.online || mac.needsUpdate {
-        Circle().fill(mac.dot).frame(width: 7, height: 7)
-      }
-    }
   }
 }
 

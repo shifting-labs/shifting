@@ -19,28 +19,22 @@ struct MacHero: View {
   let reach: MacReach
 
   var body: some View {
-    let (icon, text, color, tint) = pill
+    let (icon, text, tint) = badge
     VStack(spacing: 8) {
-      DesignIcon(mac.icon, size: 32).foregroundStyle(SH.fg)
-        .frame(width: 64, height: 64).background(SH.surface, in: RoundedRectangle(cornerRadius: 18))
-      Text(mac.name).shFont(22, 28, weight: .semibold, relativeTo: .title2).foregroundStyle(SH.fg).multilineTextAlignment(.center)
-      HStack(spacing: 6) {
-        DesignIcon(icon, size: 14)
-        Text(text)
-      }
-      .shFont(13.5, 18, weight: .medium, relativeTo: .footnote).foregroundStyle(color)
-      .padding(.horizontal, 10).frame(minHeight: 26).background(tint, in: Capsule())
-      .accessibilityElement(children: .ignore).accessibilityLabel(text)
+      DesignIcon(mac.icon, size: 32).foregroundStyle(Slate.foreground).slateTile(64)
+      Text(mac.name).slateText(.h4).foregroundStyle(Slate.foreground).multilineTextAlignment(.center)
+      SlateBadge(text: text, icon: icon, tint: tint)
+        .accessibilityElement(children: .ignore).accessibilityLabel(text)
     }
-    .frame(maxWidth: .infinity).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
+    .frame(maxWidth: .infinity)
   }
 
-  private var pill: (String, String, Color, Color) {
+  private var badge: (String, String, Color) {
     switch reach {
-    case .needsUpdate: ("triangle-alert", String(localized: "Update Shifting on this Mac"), SH.warn, SH.warnTint)
-    case .asleep: ("moon", String(localized: "Asleep"), SH.warn, SH.warnTint)
-    case .offline: ("wifi-off", String(localized: "Offline"), SH.fg2, SH.pill)
-    case .online: ("circle-check", String(localized: "Online"), SH.ok, SH.okTint)
+    case .needsUpdate: ("triangle-alert", String(localized: "Update Shifting on this Mac"), Slate.warningText)
+    case .asleep: ("moon", String(localized: "Asleep"), Slate.warningText)
+    case .offline: ("wifi-off", String(localized: "Offline"), Slate.mutedForeground)
+    case .online: ("circle-check", String(localized: "Online"), Slate.successText)
     }
   }
 }
@@ -58,17 +52,17 @@ struct MacConnection: View {
     GroupedSection(header: String(localized: "Connection")) {
       switch reach {
       case let .asleep(since):
-        row(String(localized: "iCloud"), String(localized: "Asleep since \(Feed.clock(since)) · taps send when it wakes"), tile: ("moon", SH.warn, SH.warnTint))
+        row(String(localized: "iCloud"), String(localized: "Asleep since \(Feed.clock(since)) · taps send when it wakes"), tile: ("moon", Slate.warningText))
       case let .offline(lastSeen):
-        row(String(localized: "Not reachable"), String(localized: "Last reached \(Feed.clock(lastSeen)) · taps wait in iCloud"), tile: ("wifi-off", SH.fg2, SH.pill))
+        row(String(localized: "Not reachable"), String(localized: "Last reached \(Feed.clock(lastSeen)) · taps wait in iCloud"), tile: ("wifi-off", Slate.foreground))
       case .online(.link):
-        row(String(localized: "Wi-Fi link"), String(localized: "Connected now · taps show right away"), tile: ("wifi", SH.ok, SH.okTint))
+        row(String(localized: "Wi-Fi link"), String(localized: "Connected now · taps show right away"), tile: ("wifi", Slate.successText))
       case .online(.looking):
-        row(String(localized: "Looking for the Wi-Fi link"), String(localized: "Online · last reached \(last)"), tile: ("loader", SH.fg2, SH.pill), spinning: true)
+        row(String(localized: "Looking for the Wi-Fi link"), String(localized: "Online · last reached \(last)"), tile: ("loader", Slate.mutedForeground), spinning: true)
       case .online(.reconnecting):
-        row(String(localized: "iCloud"), String(localized: "Wi-Fi link lost · reconnecting"), tile: ("cloud", SH.fg2, SH.pill), reconnecting: true)
+        row(String(localized: "iCloud"), String(localized: "Wi-Fi link lost · reconnecting"), tile: ("cloud", Slate.foreground), reconnecting: true)
       case .needsUpdate, .online(.iCloud):
-        row(String(localized: "iCloud"), String(localized: "Last reached \(last) · taps take 5–15 s"), tile: ("cloud", SH.fg2, SH.pill))
+        row(String(localized: "iCloud"), String(localized: "Last reached \(last) · taps take 5–15 s"), tile: ("cloud", Slate.foreground))
       }
     }
     if showsChecks {
@@ -107,51 +101,48 @@ struct MacConnection: View {
     Task { await sync.startLink(store: store) }
   }
 
-  private func row(_ title: String, _ subtitle: String, tile: (String, Color, Color), spinning: Bool = false, reconnecting: Bool = false) -> some View {
+  private func row(_ title: String, _ subtitle: String, tile: (String, Color), spinning: Bool = false, reconnecting: Bool = false) -> some View {
     HStack(spacing: 12) {
-      TintTile(icon: tile.0, color: tile.1, tint: tile.2, spinning: spinning)
-      VStack(alignment: .leading, spacing: 1) {
-        Text(title).shFont(17, 22).foregroundStyle(SH.fg)
-        HStack(spacing: 5) {
+      TintTile(icon: tile.0, color: tile.1, spinning: spinning)
+      VStack(alignment: .leading, spacing: 0) {
+        Text(title).slateText(.ui).foregroundStyle(Slate.foreground)
+        HStack(spacing: 4) {
           if reconnecting {
-            Spinner(size: 13, color: SH.fg2)
+            Spinner(size: 12, color: Slate.mutedForeground)
           }
           Text(subtitle)
         }
-        .shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
+        .slateCaption()
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52).rowSeparator()
+    .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52).rowSeparator()
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("macConnection")
   }
 
   private func check(_ title: String, ok: Bool, why: String? = nil, fix: (String, () -> Void)? = nil) -> some View {
     HStack(spacing: 12) {
-      TintTile(icon: ok ? "check" : "x", color: ok ? SH.ok : SH.bad, tint: ok ? SH.okTint : SH.badTint)
-      VStack(alignment: .leading, spacing: 1) {
-        Text(title).shFont(17, 22).foregroundStyle(SH.fg)
+      TintTile(icon: ok ? "check" : "x", color: ok ? Slate.successText : Slate.destructive)
+      VStack(alignment: .leading, spacing: 0) {
+        Text(title).slateText(.ui).foregroundStyle(Slate.foreground)
         if !ok, let why {
-          Text(why).shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
+          Text(why).slateCaption()
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .accessibilityElement(children: .combine)
       .accessibilityValue(ok ? String(localized: "Yes") : String(localized: "No"))
       if !ok, let fix {
-        Button(action: fix.1) {
-          Text(fix.0).shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.brandText)
-            .padding(.horizontal, 14).frame(minHeight: 36).background(SH.pill, in: Capsule()).contentShape(Capsule())
-        }
-        .buttonStyle(.plain).fixedSize()
+        Button(fix.0, action: fix.1).buttonStyle(SlateButtonStyle(kind: .outline)).fixedSize()
       }
     }
-    .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52).rowSeparator()
+    .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52).rowSeparator()
   }
 
   private func note(_ text: String) -> some View {
-    Text(text).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).padding(.horizontal, 16).padding(.top, -6)
+    // Under the card before it, as a section's own note.
+    Text(text).slateCaption().padding(.horizontal, 4).padding(.top, -16)
   }
 }
 
@@ -163,27 +154,19 @@ struct LinkExplainer: View {
 
   var body: some View {
     VStack(spacing: 12) {
-      DesignIcon("wifi", size: 34).foregroundStyle(SH.info)
-        .frame(width: 72, height: 72).background(SH.infoTint, in: RoundedRectangle(cornerRadius: 20))
-      Text("Faster on the same Wi-Fi").shFont(24, 30, weight: .semibold, relativeTo: .title2).foregroundStyle(SH.fg)
+      DesignIcon("wifi", size: 32).foregroundStyle(Slate.foreground).slateTile(64)
+      Text("Faster on the same Wi-Fi").slateText(.h4).foregroundStyle(Slate.foreground)
       Text("When your iPhone and \(macName) share a Wi-Fi network, Shifting talks to the Mac directly, so taps show their result right away. iOS will ask to find devices on your local network.")
-        .shFont(16, 23, relativeTo: .callout).foregroundStyle(SH.fg2)
-      Text("Without it, everything still works through iCloud, just slower.").shFont(14, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+        .slateText(.p).foregroundStyle(Slate.mutedForeground)
+      Text("Without it, everything still works through iCloud, just slower.").slateText(.muted).foregroundStyle(Slate.mutedForeground)
     }
-    .multilineTextAlignment(.center).frame(maxWidth: 320).frame(maxWidth: .infinity)
-    .padding(.horizontal, 20).padding(.top, 40).padding(.bottom, 16)
+    .multilineTextAlignment(.center).frame(maxWidth: 340).frame(maxWidth: .infinity)
+    .padding(.horizontal, 16).padding(.top, 32).padding(.bottom, 16)
     VStack(spacing: 8) {
-      Button { decide(true) } label: {
-        Text("Continue").shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.inverse)
-          .frame(maxWidth: .infinity, minHeight: 50).background(SH.fg, in: Capsule()).contentShape(Capsule())
-      }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("linkContinue")
-      Button { decide(false) } label: {
-        Text("Not now").shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.brandText).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
+      Button("Continue") { decide(true) }.buttonStyle(SlateButtonStyle(wide: true))
+        .accessibilityIdentifier("linkContinue")
+      Button("Not now") { decide(false) }.buttonStyle(SlateButtonStyle(kind: .ghost, wide: true))
     }
-    .padding(.horizontal, 16).padding(.top, 12)
+    .padding(.horizontal, 16).padding(.top, 8)
   }
 }

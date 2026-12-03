@@ -318,71 +318,76 @@ struct SectionHeader: View {
   }
 }
 
-/// A rounded group of rows in the page color on the grouped background, like Work's Recent, with an uppercase header and a
-/// footer.
+/// Settings' group of rows: a card with a header above it, large on Settings itself and small on a page it opens, and a note
+/// under it.
 struct GroupedSection<Content: View>: View {
   var header: String?
   var footer: String?
+  /// Settings' own sections, which take Work's section titles.
+  var big = false
   @ViewBuilder var content: Content
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: big ? 12 : 8) {
       if let header {
-        Text(header.uppercased()).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2)
-          .padding(.horizontal, 16).padding(.top, 6).accessibilityAddTraits(.isHeader)
+        Text(header).slateText(big ? .h4 : .caption).foregroundStyle(big ? Slate.foreground : Slate.mutedForeground).accessibilityAddTraits(.isHeader)
       }
-      // Each row draws its separator above itself; the first one sits outside the clip.
-      VStack(spacing: 0) { content }
-        .padding(.top, -0.5)
-        .background(SH.page)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+      SlateCard {
+        // Each row draws its line above itself; the first one's is clipped.
+        VStack(spacing: 0) { content }.padding(.top, -1)
+      }
       if let footer {
-        Text(footer).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).padding(.horizontal, 16)
+        Text(footer).slateCaption().padding(.horizontal, 4)
       }
     }
   }
 }
 
-/// A colored square behind a row's glyph.
+/// A row's glyph in a quiet tile.
 struct IconTile: View {
   let icon: String
-  let color: Color
+  var color = Slate.foreground
 
   var body: some View {
-    DesignIcon(icon, size: 18).foregroundStyle(.white)
-      .frame(width: 30, height: 30).background(color, in: RoundedRectangle(cornerRadius: 8))
+    DesignIcon(icon, size: 16).foregroundStyle(color).slateTile(32)
   }
 }
 
-/// A grouped list row: optional leading view, title, trailing value, and a chevron when it opens something.
+/// A grouped list row: optional leading view, title, trailing value, and a chevron when it opens something. At the largest
+/// text sizes the value goes under the title, as side by side both would split their words.
 struct GroupedRow<Leading: View, Trailing: View>: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let title: String
   var subtitle: String?
-  var subtitleColor: Color = SH.fg2
+  var subtitleColor = Slate.mutedForeground
   var value: String?
+  var valueColor = Slate.mutedForeground
   var chevron = false
   @ViewBuilder var leading: Leading
   @ViewBuilder var trailing: Trailing
 
   var body: some View {
+    let stacked = typeSize.isAccessibilitySize
     HStack(spacing: 12) {
       leading
-      VStack(alignment: .leading, spacing: 1) {
-        Text(title).shFont(17, 22).foregroundStyle(SH.fg)
-        if let subtitle {
-          Text(subtitle).shFont(13, 18, relativeTo: .footnote).foregroundStyle(subtitleColor)
+      (stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))) {
+        VStack(alignment: .leading, spacing: 0) {
+          Text(title).slateText(.ui).foregroundStyle(Slate.foreground)
+          if let subtitle {
+            Text(subtitle).slateText(.caption.weight(.regular)).foregroundStyle(subtitleColor)
+          }
         }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      if let value {
-        Text(value).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2).multilineTextAlignment(.trailing)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if let value {
+          Text(value).slateText(.muted).foregroundStyle(valueColor).multilineTextAlignment(stacked ? .leading : .trailing)
+        }
       }
       trailing
       if chevron {
-        DesignIcon("chevron-right", size: 17).foregroundStyle(SH.fg3)
+        DesignIcon("chevron-right", size: 16).foregroundStyle(Slate.mutedForeground)
       }
     }
-    .padding(.horizontal, 16).padding(.vertical, 10)
+    .padding(.horizontal, 16).padding(.vertical, 8)
     .frame(minHeight: 52)
     .contentShape(Rectangle())
     .rowSeparator()
@@ -390,9 +395,24 @@ struct GroupedRow<Leading: View, Trailing: View>: View {
 }
 
 extension View {
-  /// The hairline between grouped rows, inset with the row's text.
+  /// The line between a card's rows: Slate's on a page that has moved to it, the old inset hairline elsewhere.
   func rowSeparator(inset: CGFloat = 16) -> some View {
-    overlay(alignment: .top) { Rectangle().fill(SH.sep).frame(height: 0.5).padding(.leading, inset) }
+    modifier(RowSeparator(inset: inset))
+  }
+}
+
+private struct RowSeparator: ViewModifier {
+  @Environment(\.slate) private var slate
+  let inset: CGFloat
+
+  func body(content: Content) -> some View {
+    content.overlay(alignment: .top) {
+      if slate {
+        SlateDivider()
+      } else {
+        Rectangle().fill(SH.sep).frame(height: 0.5).padding(.leading, inset)
+      }
+    }
   }
 }
 
@@ -403,39 +423,11 @@ extension GroupedRow where Leading == EmptyView, Trailing == EmptyView {
 }
 
 extension GroupedRow where Trailing == EmptyView {
-  init(title: String, subtitle: String? = nil, subtitleColor: Color = SH.fg2, value: String? = nil, chevron: Bool = false, @ViewBuilder leading: () -> Leading) {
-    self.init(title: title, subtitle: subtitle, subtitleColor: subtitleColor, value: value, chevron: chevron, leading: leading, trailing: { EmptyView() })
-  }
-}
-
-/// A list filter: outlined when off, brand-tinted when it narrows the list.
-struct FilterChip: View {
-  let label: String
-  var icon: String?
-  var on = false
-  var chevron = true
-  let action: () -> Void
-
-  var body: some View {
-    Button(action: action) {
-      HStack(spacing: 5) {
-        if let icon {
-          DesignIcon(icon, size: 14)
-        }
-        Text(label).shFont(14, 19, weight: .medium, relativeTo: .subheadline).lineLimit(1)
-        if chevron {
-          DesignIcon("chevron-down", size: 14)
-        }
-      }
-      .foregroundStyle(on ? SH.brandText : SH.fg)
-      .padding(.leading, 12).padding(.trailing, chevron ? 10 : 12)
-      .frame(minHeight: 34)
-      .background(on ? SH.brandTint : .clear, in: Capsule())
-      .overlay { Capsule().strokeBorder(on ? SH.brand : SH.line, lineWidth: 1) }
-      .contentShape(Capsule())
-    }
-    .buttonStyle(.plain)
-    .frame(minHeight: 44)
+  init(title: String, subtitle: String? = nil, subtitleColor: Color = Slate.mutedForeground, value: String? = nil, valueColor: Color = Slate.mutedForeground,
+       chevron: Bool = false, @ViewBuilder leading: () -> Leading)
+  {
+    self.init(title: title, subtitle: subtitle, subtitleColor: subtitleColor, value: value, valueColor: valueColor, chevron: chevron, leading: leading,
+              trailing: { EmptyView() })
   }
 }
 
@@ -520,6 +512,7 @@ struct BackButton: View {
 
 /// A full-width notice at the top of a list: an error with Retry, or a warning with its one action.
 struct NoticeRow: View {
+  @Environment(\.slate) private var slate
   let icon: String
   let text: String
   /// The reason, in plain words, under the title.
@@ -530,6 +523,23 @@ struct NoticeRow: View {
   var perform: () -> Void = {}
 
   var body: some View {
+    if slate {
+      SlateCard {
+        NoticeLine(icon: icon, tint: tone.slate, title: text, detail: detail) {
+          if busy {
+            Spinner(size: 16, color: Slate.mutedForeground).frame(width: 44, height: 44)
+          } else if let action {
+            Button(action, action: perform).buttonStyle(SlateButtonStyle(kind: .outline)).fixedSize()
+          }
+        }
+      }
+      .accessibilityElement(children: .contain)
+    } else {
+      tinted
+    }
+  }
+
+  private var tinted: some View {
     HStack(spacing: 10) {
       DesignIcon(icon, size: 17).foregroundStyle(tone.foreground)
       VStack(alignment: .leading, spacing: 2) {

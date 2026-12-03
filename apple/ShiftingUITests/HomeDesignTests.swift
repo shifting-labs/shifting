@@ -56,7 +56,7 @@ final class HomeDesignTests: XCTestCase {
 
   @MainActor
   func testTheLargestTextWrapsWithoutScrollingSideways() {
-    for arguments in [["--ui-home", "busy"], ["--ui-home", "stress"], ["--ui-cards", "stress"]] {
+    for arguments in [["--ui-home", "busy"], ["--ui-home", "stress"], ["--ui-home", "ask2"], ["--ui-cards", "stress"]] {
       let app = XCUIApplication()
       app.launchArguments = arguments + ["--ui-frozen", "--ui-design-capture", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
       app.launch()
@@ -197,9 +197,10 @@ final class HomeDesignTests: XCTestCase {
       let line = element(app, "delay = base * 2 ** attempt")
       XCTAssertTrue(line.waitForExistence(timeout: 10), mode)
       XCTAssertTrue(app.frame.insetBy(dx: 0, dy: 60).contains(line.frame), "\(line.frame)")
-      // Neither the other commit.py's line 212 nor the top of this one.
+      // Neither the other commit.py's line 212 nor the top of this one. The top may still be built just above the screen.
       XCTAssertFalse(element(app, "lock.expired()").exists)
-      XCTAssertFalse(element(app, "DEFAULT_DELAYS").exists)
+      let top = element(app, "DEFAULT_DELAYS")
+      XCTAssertFalse(top.exists && app.frame.intersects(top.frame), "\(top.exists ? top.frame : .zero)")
       shot("changes-\(mode)-2-line")
       app.buttons["Back"].firstMatch.tap()
       let files = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'plugin/'"))

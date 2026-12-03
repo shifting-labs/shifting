@@ -131,7 +131,7 @@ struct ConversationColumn: View {
     case let .failed(_, text, retry, dismiss): SendBanner(text: text, lines: nil, retry: retry, dismiss: dismiss)
     case let .progress(line, mac, address): ChatLineRow(line: line, mac: mac, address: address)
     case let .card(_, card): card
-    case let .caption(_, text): Text(text).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(Hue.accent.color).padding(.horizontal, 2)
+    case let .caption(_, text): Text(text).slateText(.caption).foregroundStyle(Slate.mutedForeground).padding(.horizontal, 2)
     }
   }
 }

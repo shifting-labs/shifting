@@ -108,7 +108,7 @@ struct OverlayHost<Content: View>: View {
     ZStack {
       content
       if let item = overlays.current {
-        SH.scrim.ignoresSafeArea().onTapGesture { overlays.dismiss() }
+        Slate.scrim.ignoresSafeArea().onTapGesture { overlays.dismiss() }
           .accessibilityLabel("Close").accessibilityAddTraits(.isButton)
           .transition(.opacity)
         switch item.kind {
@@ -118,10 +118,13 @@ struct OverlayHost<Content: View>: View {
         case .alert:
           item.content.padding(8).frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(.container, edges: .bottom).transition(.move(edge: .bottom))
         case let .popover(alignment, top):
+          let shape = RoundedRectangle(cornerRadius: Slate.insetRadius)
           item.content
-            .background(SH.surface, in: RoundedRectangle(cornerRadius: 20))
-            .clipShape(RoundedRectangle(cornerRadius: 20))
-            .shadow(color: .black.opacity(0.24), radius: 25, y: 18)
+            .environment(\.slate, true)
+            .background(Slate.popover, in: shape)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
+            .shadow(color: .black.opacity(0.1), radius: 3, y: 4)
             .padding(.horizontal, 16).padding(.top, top)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
             .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: alignment == .topLeading ? .topLeading : .topTrailing)))
@@ -139,16 +142,17 @@ struct OverlayHost<Content: View>: View {
           .accessibilityAddTraits([.isStaticText, .updatesFrequently])
           if let action = toast.action {
             Button(action: action.perform) {
-              // The design's Undo colour, read on the toast's inverted fill.
-              Text(action.title).foregroundStyle(SH.brandText).environment(\.colorScheme, scheme == .dark ? .light : .dark)
+              // A link's color as the other theme draws it, which reads on the toast's inverted fill.
+              Text(action.title).foregroundStyle(Slate.brandText).environment(\.colorScheme, scheme == .dark ? .light : .dark)
                 .fixedSize().contentShape(Rectangle().inset(by: -12))
             }
             .buttonStyle(.plain)
-            .disabled(action.disabled).opacity(action.disabled ? 0.4 : 1)
+            .disabled(action.disabled).opacity(action.disabled ? 0.5 : 1)
           }
         }
-        .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.inverse)
-        .padding(.horizontal, 16).frame(minHeight: 40).background(SH.fg, in: Capsule())
+        .slateText(.ui).foregroundStyle(Slate.primaryForeground)
+        .padding(.horizontal, 16).frame(minHeight: 40).background(Slate.primary, in: Capsule())
+        .shadow(color: .black.opacity(0.1), radius: 3, y: 2)
         .padding(.horizontal, 16)
         .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 104)
         .transition(.opacity)
@@ -159,7 +163,7 @@ struct OverlayHost<Content: View>: View {
   }
 }
 
-/// The bottom sheet: 8 points from the edges, radius 32, a grabber, rows 12 apart.
+/// The bottom sheet: Slate's card 8 points from the screen's edges, with a grabber, rows 12 apart.
 private struct SheetFrame<Content: View>: View {
   @Environment(Overlays.self) private var overlays
   @ViewBuilder var content: Content
@@ -168,18 +172,22 @@ private struct SheetFrame<Content: View>: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Capsule().fill(SH.strip0).frame(width: 36, height: 5).frame(maxWidth: .infinity).accessibilityHidden(true)
+      Capsule().fill(Slate.input).frame(width: 36, height: 5).frame(maxWidth: .infinity).accessibilityHidden(true)
       // As tall as its content, and scrolling once that passes 70 points below the top of the screen.
       ScrollView {
         VStack(alignment: .leading, spacing: 12) { content }
+          .environment(\.slate, true)
           .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
       }
       .scrollBounceBehavior(.basedOnSize)
       .frame(maxHeight: height)
     }
-    .padding(EdgeInsets(top: 10, leading: 18, bottom: 22, trailing: 18))
+    .padding(EdgeInsets(top: 8, leading: 16, bottom: 24, trailing: 16))
     // Only the sheet casts the shadow; on the whole view every bordered row inside would cast its own.
-    .background { RoundedRectangle(cornerRadius: 32).fill(SH.surface).shadow(color: .black.opacity(0.18), radius: 15, y: -4) }
+    .background {
+      RoundedRectangle(cornerRadius: Slate.cardRadius).fill(Slate.popover).shadow(color: .black.opacity(0.12), radius: 12, y: -4)
+        .overlay { RoundedRectangle(cornerRadius: Slate.cardRadius).strokeBorder(Slate.border, lineWidth: 1) }
+    }
     .padding(.horizontal, 8)
     .padding(.bottom, 8)
     .padding(.top, 70)
@@ -196,67 +204,130 @@ private struct SheetFrame<Content: View>: View {
 
 /// The design's sheet title.
 struct SheetTitle: View {
+  @Environment(\.slate) private var slate
   let text: String
 
   var body: some View {
-    Text(text).shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg).accessibilityAddTraits(.isHeader)
+    Text(text).slateText(.h4, if: slate, else: 20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(slate ? Slate.foreground : SH.fg)
+      .accessibilityAddTraits(.isHeader)
   }
 }
 
+/// An action sheet in Slate's look. With icons it is a menu: Dropdown Menu's panel, a quiet title, its destructive actions last after a
+/// separator, and Cancel under it. Without, a confirm: a card with the title, a line, and its buttons stacked with the action on top.
 private struct AlertBody: View {
   let title: String
   let message: String?
   let actions: [Overlays.Action]
   let dismiss: () -> Void
 
-  private var menu: Bool {
-    actions.contains { $0.icon != nil }
-  }
-
   var body: some View {
     VStack(spacing: 8) {
-      VStack(spacing: 0) {
-        VStack(spacing: 4) {
-          Text(title).shFont(menu ? 13.5 : 15, menu ? 18 : 20, weight: menu ? .regular : .semibold, relativeTo: .subheadline).foregroundStyle(menu ? SH.fg2 : SH.fg)
+      if actions.contains(where: { $0.icon != nil }) {
+        menu
+        cancel
+      } else {
+        confirm
+      }
+    }
+  }
+
+  private var menu: some View {
+    let shape = RoundedRectangle(cornerRadius: Slate.insetRadius)
+    let destructive = actions.filter(\.destructive)
+    return FitScroll {
+      VStack(alignment: .leading, spacing: 0) {
+        Text(title).slateText(.caption).foregroundStyle(Slate.mutedForeground).multilineTextAlignment(.leading)
+          .padding(EdgeInsets(top: 12, leading: 12, bottom: 4, trailing: 12))
+        ForEach(actions.filter { !$0.destructive }) { row($0) }
+        if !destructive.isEmpty {
+          SlateDivider()
+          ForEach(destructive) { row($0) }
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .background(Slate.popover, in: shape)
+    .clipShape(shape)
+    .overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
+    .shadow(color: .black.opacity(0.1), radius: 3, y: 4)
+  }
+
+  private func row(_ action: Overlays.Action) -> some View {
+    Button {
+      dismiss()
+      action.perform()
+    } label: {
+      HStack(spacing: 12) {
+        if let icon = action.icon {
+          // The accent names AI.
+          DesignIcon(icon, size: 16).foregroundStyle(action.destructive ? Slate.destructive : icon == "sparkles" ? Slate.brandText : Slate.mutedForeground)
+        }
+        Text(action.title).frame(maxWidth: .infinity, alignment: .leading)
+        if let detail = action.detail {
+          Text(detail).slateCaption()
+        }
+      }
+      .slateText(.muted).foregroundStyle(action.destructive ? Slate.destructive : Slate.foreground)
+      .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 44)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(action.disabled).opacity(action.disabled ? 0.5 : 1)
+  }
+
+  private var confirm: some View {
+    let shape = RoundedRectangle(cornerRadius: Slate.cardRadius)
+    return VStack(spacing: 16) {
+      FitScroll {
+        VStack(spacing: 8) {
+          Text(title).slateText(.h4).foregroundStyle(Slate.foreground).accessibilityAddTraits(.isHeader)
           if let message {
-            Text(message).shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
+            Text(message).slateText(.muted).foregroundStyle(Slate.mutedForeground)
           }
         }
         .multilineTextAlignment(.center)
-        .padding(menu ? EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16) : EdgeInsets(top: 16, leading: 20, bottom: 14, trailing: 20))
+        .frame(maxWidth: .infinity)
+      }
+      VStack(spacing: 8) {
         ForEach(actions) { action in
-          Button {
+          Button(action.title) {
             dismiss()
             action.perform()
-          } label: {
-            if let icon = action.icon {
-              HStack(spacing: 12) {
-                DesignIcon(icon, size: 20)
-                Text(action.title).shFont(18, 23, relativeTo: .body).frame(maxWidth: .infinity, alignment: .leading)
-                if let detail = action.detail {
-                  Text(detail).shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
-                }
-              }
-              .foregroundStyle(action.destructive ? SH.bad : SH.fg)
-              .padding(.horizontal, 20).frame(minHeight: 56).contentShape(Rectangle())
-            } else {
-              Text(action.title).shFont(19, 24, relativeTo: .title3).foregroundStyle(action.destructive ? SH.bad : SH.brandText)
-                .frame(maxWidth: .infinity, minHeight: 56).contentShape(Rectangle())
-            }
           }
-          .buttonStyle(.plain)
-          .disabled(action.disabled).opacity(action.disabled ? 0.4 : 1)
-          .overlay(alignment: .top) { Rectangle().fill(SH.sep).frame(height: 0.5) }
+          .buttonStyle(SlateButtonStyle(kind: action.destructive ? .destructive : .default, wide: true))
+          .disabled(action.disabled)
         }
+        cancel
       }
-      .background(SH.surface, in: RoundedRectangle(cornerRadius: 22))
-      Button(action: dismiss) {
-        Text("Cancel").shFont(19, 24, weight: .semibold, relativeTo: .title3).foregroundStyle(SH.brandText)
-          .frame(maxWidth: .infinity, minHeight: 56).background(SH.surface, in: RoundedRectangle(cornerRadius: 22))
-      }
-      .buttonStyle(.plain)
+      .fixedSize(horizontal: false, vertical: true)
     }
-    .foregroundStyle(SH.fg)
+    .padding(24)
+    .frame(maxWidth: .infinity)
+    .background(Slate.popover, in: shape)
+    .overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
+    .shadow(color: .black.opacity(0.1), radius: 8, y: 10)
+  }
+
+  /// Over the dimmed page, an outline button's see-through dark fill would show the page through it.
+  private var cancel: some View {
+    Button("Cancel", action: dismiss).buttonStyle(SlateButtonStyle(kind: .outline, wide: true))
+      .background(Slate.popover, in: RoundedRectangle(cornerRadius: Slate.controlRadius))
+      .fixedSize(horizontal: false, vertical: true)
+  }
+}
+
+/// As tall as its content, scrolling once the screen is shorter, so the buttons under it keep their size at large text.
+private struct FitScroll<Content: View>: View {
+  @ViewBuilder var content: Content
+  @State private var height: CGFloat = 0
+
+  var body: some View {
+    ScrollView {
+      content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+    }
+    .scrollBounceBehavior(.basedOnSize)
+    .frame(maxHeight: height)
   }
 }
 
@@ -265,10 +336,10 @@ struct MenuList: View {
   struct Option: Identifiable {
     let id: String
     var icon: String?
-    var color: Color = SH.fg2
     let label: String
     var sub: String?
-    var subColor: Color = SH.fg2
+    /// `sub` says something to act on.
+    var warns = false
     let checked: Bool
     let pick: () -> Void
   }
@@ -279,39 +350,37 @@ struct MenuList: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text(title).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
-        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 6)
+      Text(title).slateCaption().padding(EdgeInsets(top: 12, leading: 12, bottom: 4, trailing: 12))
       ForEach(options) { option in
         Button(action: option.pick) {
-          HStack(spacing: 11) {
-            DesignIcon("check", size: 18).foregroundStyle(SH.brandText).opacity(option.checked ? 1 : 0)
+          HStack(spacing: 12) {
+            DesignIcon("check", size: 16).opacity(option.checked ? 1 : 0)
             if let icon = option.icon {
-              DesignIcon(icon, size: 19).foregroundStyle(option.color)
+              DesignIcon(icon, size: 16).foregroundStyle(Slate.mutedForeground)
             }
             VStack(alignment: .leading, spacing: 0) {
-              Text(option.label).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
+              Text(option.label)
               if let sub = option.sub {
-                Text(sub).shFont(13, 18, relativeTo: .footnote).foregroundStyle(option.subColor)
+                Text(sub).slateText(.caption.weight(.regular)).foregroundStyle(option.warns ? Slate.warningText : Slate.mutedForeground)
               }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
           }
-          .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 50)
+          .slateText(.muted).foregroundStyle(Slate.foreground)
+          .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 44)
           .contentShape(Rectangle())
-          .rowSeparator(inset: 0)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(option.checked ? .isSelected : [])
       }
       if let footer {
-        HStack(spacing: 6) {
-          DesignIcon("monitor", size: 13)
-          Text(footer)
+        SlateDivider()
+        HStack(spacing: 8) {
+          DesignIcon("monitor", size: 12)
+          Text(footer).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
-        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .rowSeparator(inset: 0)
+        .slateCaption()
+        .padding(12)
       }
     }
   }

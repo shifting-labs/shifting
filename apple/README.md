@@ -26,6 +26,13 @@ includes source files under `apple/Shifting` and tests under
 The app icon reuses [the Shifting logo](../assets/logo.svg), exported as an
 opaque 1024-pixel image with a full background so iOS applies its own icon mask.
 
+Pages that use the Slate design system take their colors and type from
+`Shifting/Design/Slate.swift` and their components from `SlateViews.swift`.
+`Shifting/Fonts` holds unchanged Geist and Geist Mono files from the official
+[Geist 1.9.2 release](https://github.com/vercel/geist-font/releases/tag/v1.9.2),
+with their SIL Open Font License. A new face also needs an entry under
+`UIAppFonts` in `Config/iPhoneInfo.plist`.
+
 The app begins unpaired. Its explicit sample preview is for inspecting the
 native screens. Signed builds support Mac-approved pairing, bounded current
 task status, remote commands, and requested Assistant/work/PR views. The checklist

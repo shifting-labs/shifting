@@ -47,14 +47,14 @@ struct AssistantCard: View {
   }
 
   var body: some View {
-    let highlighted = lit && item.phase == .idle
-    VStack(alignment: .leading, spacing: 8) {
+    Group {
       switch item.phase {
       case .queued, .failed: receipt(item.phase)
-      default: full
+      default:
+        VStack(alignment: .leading, spacing: 12) { full }
+          .modifier(QueueCardFrame(lit: lit && item.phase == .idle))
       }
     }
-    .modifier(HomeCardFrame(highlighted: highlighted, stuck: card.kind == .stuck))
     .task(id: memory.highlighted == item.id) {
       guard memory.highlighted == item.id else { return }
       lit = true
@@ -67,67 +67,72 @@ struct AssistantCard: View {
 
   // MARK: The full card
 
+  /// Home's card, answered in place: no hold, so a tap sends at once.
   @ViewBuilder private var full: some View {
     LineOne(spacing: 8, lineSpacing: 4, subjectBasis: 60) {
-      KindBadge(label: card.kind.label, icon: card.kind.icon, hue: card.kind.hue)
-      SubjectLink(subject: card.subject, title: title) { actions.open(card.subject, mac: item.mac) }
-      if card.deadline != nil || card.since != nil {
-        WaitChip(deadline: card.deadline.map { Date(milliseconds: $0) }, since: card.since.map { Date(milliseconds: $0) })
+      KindTile(label: card.kind.label, icon: card.kind.icon, tint: card.kind.tint).fixedSize()
+      SubjectKey(subject: card.subject) { actions.open(card.subject, mac: item.mac) }
+      if let deadline = card.deadline {
+        TimerRing(deadline: Date(milliseconds: deadline))
+      } else if let since = card.since {
+        Text(Feed.waited(Date(milliseconds: since))).slateCaption().monospacedDigit().fixedSize()
       }
     }
     .frame(minHeight: 24)
-    if let title {
-      // The title opens what the ref opens; the ref above reads both to VoiceOver.
-      Button { actions.open(card.subject, mac: item.mac) } label: {
-        Text(title)
-          .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
-          .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
-          .multilineTextAlignment(.leading)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .contentShape(Rectangle().inset(by: -10))
+    VStack(alignment: .leading, spacing: 4) {
+      if let title {
+        // The title opens what the ref opens; the ref above reads both to VoiceOver.
+        Button { actions.open(card.subject, mac: item.mac) } label: {
+          Text(title).slateText(.muted).foregroundStyle(Slate.foreground)
+            .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle().inset(by: -10))
+        }
+        .buttonStyle(PressedFade())
+        .accessibilityHidden(true)
       }
-      .buttonStyle(PressedFade())
-      .padding(.top, -1)
-      .accessibilityHidden(true)
+      Text(card.verdict).slateText(.muted).foregroundStyle(title == nil ? Slate.foreground : Slate.mutedForeground)
+        .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
-    Text(card.verdict)
-      .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(title == nil ? SH.fg : HomeInk.verdictUnderTitle)
-      .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
-      .frame(maxWidth: .infinity, alignment: .leading)
     if card.command != nil || !card.facts.isEmpty {
-      // The command takes a whole line, as the design's full-width flex item does; the chips wrap after it.
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: 12) {
         if let command = card.command {
           CommandBox(command: command, open: $commandOpen)
         }
         if !card.facts.isEmpty {
-          FlowRow(spacing: 6, lineSpacing: 6) {
+          FlowRow(spacing: 8, lineSpacing: 8) {
             ForEach(card.facts, id: \.self) { FactChip(fact: $0) }
           }
+        }
+      }
+    }
+    if hasContext {
+      VStack(alignment: .leading, spacing: 8) {
+        contextRow
+        if contextOpen {
+          ContextBox(lines: card.context, ownWords: card.kind == .question ? ownWordsField : nil,
+                     conversation: card.taskID.map { task in { actions.openTask(task, mac: item.mac) } })
         }
       }
     }
     if card.draft != nil {
       DraftField(text: $draft)
     }
-    OptionFlow(spacing: 6, onePerRow: typeSize.isAccessibilitySize) {
+    VStack(spacing: 8) {
       ForEach(Array(card.options.enumerated()), id: \.element.id) { index, option in
         if confirming == option.id, let confirm = option.confirm {
           ConfirmBox(confirm: confirm, cancel: { confirming = nil }) {
             confirming = nil
             answer(option.id, text: edited)
           }
-          .layoutValue(key: OptionFlow.FullRow.self, value: true)
         } else {
-          OptionButton(option: option, primary: index == 0) { tap(option) }
+          OptionRow(option: option, recommended: index == 0, hold: nil, control: "o\(option.id)") { tap(option) }
         }
       }
     }
     footer
-    if contextOpen {
-      ContextBox(lines: card.context, ownWords: card.kind == .question ? ownWordsField : nil,
-                 conversation: card.taskID.map { task in { actions.openTask(task, mac: item.mac) } })
-    }
   }
 
   /// A pull request's or issue's title; a task's ref already is its title.
@@ -135,45 +140,45 @@ struct AssistantCard: View {
     card.subject.kind == .task ? nil : card.subject.title.flatMap { $0.isEmpty ? nil : $0 }
   }
 
-  /// Context when the card has some, else View conversation; the Mac when 2 or more are paired; then Dismiss. At large text sizes
-  /// the buttons wrap, as the design's wrapping row does.
-  private var footer: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: 2) { footerButtons(spaced: true) }
-      FlowRow(spacing: 2, lineSpacing: 0) { footerButtons(spaced: false) }
-    }
-    .padding(.horizontal, -6)
-  }
-
   private var hasContext: Bool {
     !card.context.isEmpty || card.kind == .question
   }
 
-  @ViewBuilder private func footerButtons(spaced: Bool) -> some View {
-    if hasContext {
-      ContextPill(open: contextOpen) { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { contextOpen.toggle() } }
-    } else if let task = card.taskID {
-      Button { actions.openTask(task, mac: item.mac) } label: {
-        Text("View conversation").shFont(14, 18, relativeTo: .subheadline).foregroundStyle(SH.fg2).footerTarget()
+  /// Context as Home's row: chevron, "Context" and, while it is closed, its first line.
+  private var contextRow: some View {
+    Button { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { contextOpen.toggle() } } label: {
+      HStack(spacing: 8) {
+        DesignIcon("chevron-right", size: 16).foregroundStyle(Slate.mutedForeground).rotationEffect(.degrees(contextOpen ? 90 : 0))
+        Text("Context").font(SlateText.ui.font).fixedSize()
+        Text(contextOpen ? "" : card.context.first ?? "").foregroundStyle(Slate.mutedForeground).lineLimit(1).truncationMode(.tail)
+          .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .buttonStyle(.plain)
-    }
-    if showsMac {
-      HStack(spacing: 4) {
-        DesignIcon("laptop", size: 13)
-        Text(item.mac.name).lineLimit(1).truncationMode(.tail)
-      }
-      .shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
-      .padding(.horizontal, 4)
-      .layoutPriority(-1)
-    }
-    if spaced {
-      Spacer(minLength: 0)
-    }
-    Button { answer(card.dismiss.id) } label: {
-      Text(card.dismiss.label).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).footerTarget()
+      .slateText(.muted).foregroundStyle(Slate.foreground)
+      .frame(minHeight: 44).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .padding(.vertical, -8)
+    .accessibilityValue(contextOpen ? String(localized: "Expanded") : String(localized: "Collapsed"))
+  }
+
+  /// View conversation when the card has no Context; the Mac when 2 or more are paired; then Dismiss.
+  private var footer: some View {
+    HStack(spacing: 8) {
+      if !hasContext, let task = card.taskID {
+        QuietButton(label: String(localized: "View conversation")) { actions.openTask(task, mac: item.mac) }.padding(.leading, -16)
+      }
+      if showsMac {
+        HStack(spacing: 4) {
+          DesignIcon("laptop", size: 12)
+          Text(item.mac.name).lineLimit(1).truncationMode(.tail)
+        }
+        .slateCaption()
+        .layoutPriority(-1)
+      }
+      Spacer(minLength: 0)
+      QuietButton(label: card.dismiss.label) { answer(card.dismiss.id) }.padding(.trailing, -16)
+    }
+    .padding(.vertical, -8)
   }
 
   private func cancel() {
@@ -243,13 +248,6 @@ extension OutboxEntry {
       return text
     }
     return nil
-  }
-}
-
-private extension View {
-  /// A footer button's 44-point target around its words.
-  func footerTarget() -> some View {
-    padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
   }
 }
 
@@ -323,144 +321,24 @@ struct LineOne: Layout {
   }
 }
 
-/// The kind as a tinted pill: icon and label, 24 points high.
-struct KindBadge: View {
-  let label: String
-  let icon: String
-  var hue: Hue?
-
-  var body: some View {
-    HStack(spacing: 5) {
-      DesignIcon(icon, size: 14)
-      Text(label).lineLimit(1)
-    }
-    .shFont(13, 17, weight: .medium, relativeTo: .footnote)
-    .foregroundStyle(hue?.color ?? SH.fg)
-    .padding(.horizontal, 9).frame(minHeight: 24)
-    .background(hue?.tint(0.17) ?? SH.pill, in: Capsule())
-    .fixedSize()
-  }
-}
-
-/// What a card is about: its PR, issue or task icon in its state colour, and its short ref on one line; VoiceOver reads it whole.
-struct SubjectRef: View {
-  let subject: HomeSubject
-
-  var body: some View {
-    let look = subject.look
-    HStack(spacing: 5) {
-      DesignIcon(look.icon, size: 15).foregroundStyle(look.hue.color)
-      Text(subject.ref).lineLimit(1).truncationMode(.tail)
-    }
-    .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .accessibilityElement(children: .ignore).accessibilityLabel(subject.ref)
-  }
-}
-
-/// A card's link to what it is about: the state icon and the ref, the card's only accent text. It and the title open the subject,
-/// and VoiceOver reads them as one. The number is never cut: a long ref drops its owner, then shortens the repository in the middle.
-struct SubjectLink: View {
-  let subject: HomeSubject
-  let title: String?
-  let open: () -> Void
-
-  var body: some View {
-    let look = subject.look
-    Button(action: open) {
-      HStack(spacing: 5) {
-        DesignIcon(look.icon, size: 15).foregroundStyle(look.hue.color)
-        if subject.kind == .task {
-          Text(subject.ref).lineLimit(1).truncationMode(.tail)
-        } else {
-          ViewThatFits(in: .horizontal) {
-            ForEach(Self.fits(subject.ref), id: \.self) { Text($0).lineLimit(1).fixedSize() }
-            // At the largest text sizes even the number alone can be wider than the card.
-            Text(Self.fits(subject.ref).last ?? subject.ref).lineLimit(1)
-          }
-        }
-      }
-      .shFont(14, 19, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.brandText)
-      .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(PressedFade())
-    .padding(.vertical, -10)
-    .accessibilityLabel(label)
-  }
-
-  private var label: String {
-    String(localized: "Open \(subject.noun) \(subject.ref)") + (title.map { ", \($0)" } ?? "")
-  }
-
-  /// The ref, then shorter forms that keep its number: owner/repository#12350 → repository#12350 → repos…tory#12350, one
-  /// letter fewer each time, then the number alone.
-  static func fits(_ ref: String) -> [String] {
-    guard let hash = ref.lastIndex(of: "#") else { return [ref] }
-    let number = String(ref[hash...])
-    let path = String(ref[..<hash])
-    let repository = path.split(separator: "/").last.map(String.init) ?? path
-    var forms = [ref]
-    if repository != path {
-      forms.append(repository + number)
-    }
-    for kept in stride(from: repository.count - 1, through: 2, by: -1) {
-      forms.append(String(repository.prefix((kept + 1) / 2)) + "…" + String(repository.suffix(kept / 2)) + number)
-    }
-    return forms + [number]
-  }
-}
-
-/// "0:45 left" while an answer has a deadline, amber, then red under a minute; otherwise how long it has waited, plain.
-struct WaitChip: View {
-  @Environment(HomeMemory.self) private var memory
-  let deadline: Date?
-  let since: Date?
-
-  var body: some View {
-    if let deadline {
-      Clock(from: .now) { date in
-        let left = deadline.timeIntervalSince(memory.frozenAt ?? date)
-        let hue: Hue = left < 60 ? .red : .amber
-        HStack(spacing: 4) {
-          DesignIcon("timer", size: 13)
-          Text("\(Feed.countdown(left)) left").monospacedDigit()
-        }
-        .shFont(13, 17, weight: .medium, relativeTo: .footnote).foregroundStyle(hue.color)
-        .padding(.horizontal, 8).frame(minHeight: 24)
-        .background(hue.tint(0.17), in: Capsule())
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(Feed.countdown(left)) left to answer")
-      }
-      .fixedSize()
-    } else if let since {
-      HStack(spacing: 4) {
-        DesignIcon("clock", size: 13)
-        Text(Feed.waited(since)).monospacedDigit()
-      }
-      .shFont(13, 17, weight: .medium, relativeTo: .footnote).foregroundStyle(SH.fg2)
-      .padding(.horizontal, 2).frame(minHeight: 24)
-      .fixedSize()
-      .accessibilityElement(children: .ignore).accessibilityLabel("Waiting \(Feed.waited(since))")
-    }
-  }
-}
-
 /// The command in full width: two lines, then an ellipsis; a tap shows the rest.
 struct CommandBox: View {
+  @Environment(\.slate) private var slate
   let command: String
   @Binding var open: Bool
 
   var body: some View {
+    let shape = RoundedRectangle(cornerRadius: Slate.insetRadius)
     Button { open.toggle() } label: {
-      (Text(verbatim: "›_ ").foregroundStyle(SH.fg2) + Text(command).foregroundStyle(SH.fg))
-        .shFont(13, 18, mono: true, relativeTo: .footnote)
+      (slate ? Text(command).foregroundStyle(Slate.foreground) : Text(verbatim: "›_ ").foregroundStyle(SH.fg2) + Text(command).foregroundStyle(SH.fg))
+        .slateText(.diff, if: slate, else: 13, 18, mono: true, relativeTo: .footnote)
         .lineLimit(open ? nil : 2)
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 11).padding(.vertical, 7)
+        .padding(.horizontal, slate ? 12 : 11).padding(.vertical, slate ? 8 : 7)
         .frame(minHeight: 44)
-        .background(SH.raised, in: RoundedRectangle(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(SH.line, lineWidth: 1) }
+        .background(slate ? Slate.muted : SH.raised, in: shape)
+        .overlay { shape.strokeBorder(slate ? Slate.border : SH.line, lineWidth: 1) }
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -473,6 +351,7 @@ struct CommandBox: View {
 /// A fact that could change the answer: red for risks, amber for warnings, green when good, plain otherwise. Long paths wrap
 /// inside the chip.
 struct FactChip: View {
+  @Environment(\.slate) private var slate
   let fact: HomeFact
 
   var body: some View {
@@ -482,102 +361,56 @@ struct FactChip: View {
     case .ok: .green
     case .neutral: nil
     }
-    HStack(alignment: .firstTextBaseline, spacing: 5) {
-      DesignIcon(DesignIcon.bundled(fact.icon), size: 13).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
-      Text(fact.text).shFont(13, 18, mono: fact.mono, relativeTo: .footnote)
-    }
-    .foregroundStyle(hue?.color ?? SH.fg)
-    .padding(.horizontal, 9).padding(.vertical, 3)
-    .frame(minHeight: 26)
-    .background(hue?.tint(0.17) ?? SH.pill, in: RoundedRectangle(cornerRadius: 13))
-  }
-}
-
-/// An option: its label, saying what it does. The first is the recommendation, in ink; one that deletes, force-pushes or merges
-/// has a red label and asks first. While one sends, it spins and the others fade.
-struct OptionButton: View {
-  let option: HomeOption
-  let primary: Bool
-  let tap: () -> Void
-
-  var body: some View {
-    Button(action: tap) {
-      Text(option.label)
-        .shFont(15, 20, weight: .medium, relativeTo: .subheadline)
-        .foregroundStyle(primary ? SH.inverse : option.confirm != nil ? Hue.red.color : SH.fg)
-        .multilineTextAlignment(.center)
-        // The design's 6 × 14 padding inside its 1-point border.
-        .padding(.horizontal, 15).padding(.vertical, 7)
-        .frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity)
-        .background(primary ? SH.fg : .clear, in: RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(primary ? .clear : SH.line, lineWidth: 1) }
-        .contentShape(RoundedRectangle(cornerRadius: 12))
-    }
-    .buttonStyle(.plain)
-  }
-}
-
-/// The options as the design's wrapping row: each at its own width, a line broken where the next doesn't fit, then every option on
-/// a line grows by an equal share of what's left and takes the line's height, so short ones sit side by side and fill the card. A
-/// confirm box takes a line of its own, and at accessibility sizes every option does.
-struct OptionFlow: Layout {
-  struct FullRow: LayoutValueKey {
-    static let defaultValue = false
-  }
-
-  var spacing: CGFloat
-  var onePerRow: Bool
-
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
-    let width = proposal.width ?? 10000
-    return CGSize(width: width, height: arrange(width: width, subviews: subviews).map(\.maxY).max() ?? 0)
-  }
-
-  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
-    for (index, frame) in arrange(width: proposal.width ?? bounds.width, subviews: subviews).enumerated() {
-      subviews[index].place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
-    }
-  }
-
-  private func arrange(width: CGFloat, subviews: Subviews) -> [CGRect] {
-    let natural = subviews.map { min($0.sizeThatFits(.unspecified).width, width) }
-    let alone = subviews.map { onePerRow || $0[FullRow.self] }
-    var lines: [[Int]] = []
-    var used: CGFloat = 0
-    for index in subviews.indices {
-      if let last = lines.last?.last, !alone[index], !alone[last], used + spacing + natural[index] <= width {
-        lines[lines.count - 1].append(index)
-        used += spacing + natural[index]
-      } else {
-        lines.append([index])
-        used = natural[index]
+    if slate {
+      // Like a badge, though a long path wraps inside it; only the icon takes the color.
+      HStack(alignment: .firstTextBaseline, spacing: 4) {
+        DesignIcon(DesignIcon.bundled(fact.icon), size: 12).foregroundStyle((hue ?? .grey).slate).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+        Text(fact.text).slateText(fact.mono ? .caption.monospaced : .caption)
       }
-    }
-    var frames = Array(repeating: CGRect.zero, count: subviews.count)
-    var y: CGFloat = 0
-    for line in lines {
-      let taken = line.reduce(0) { $0 + natural[$1] } + spacing * CGFloat(line.count - 1)
-      let share = max(0, width - taken) / CGFloat(line.count)
-      let widths = line.map { natural[$0] + share }
-      let height = zip(line, widths).map { subviews[$0].sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
-      var x: CGFloat = 0
-      for (position, index) in line.enumerated() {
-        frames[index] = CGRect(x: x, y: y, width: widths[position], height: height)
-        x += widths[position] + spacing
+      .foregroundStyle(Slate.foreground)
+      .padding(.horizontal, 8).padding(.vertical, 2)
+      .overlay { RoundedRectangle(cornerRadius: 11).strokeBorder(Slate.border, lineWidth: 1) }
+    } else {
+      HStack(alignment: .firstTextBaseline, spacing: 5) {
+        DesignIcon(DesignIcon.bundled(fact.icon), size: 13).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+        Text(fact.text).shFont(13, 18, mono: fact.mono, relativeTo: .footnote)
       }
-      y += height + spacing
+      .foregroundStyle(hue?.color ?? SH.fg)
+      .padding(.horizontal, 9).padding(.vertical, 3)
+      .frame(minHeight: 26)
+      .background(hue?.tint(0.17) ?? SH.pill, in: RoundedRectangle(cornerRadius: 13))
     }
-    return frames
   }
 }
 
 /// The inline confirm that takes a risky option's place: what it will do, then Cancel and the action in red.
 struct ConfirmBox: View {
+  @Environment(\.slate) private var slate
   let confirm: HomeOption.Confirm
   let cancel: () -> Void
   let confirmed: () -> Void
 
   var body: some View {
+    Group {
+      if slate {
+        VStack(alignment: .leading, spacing: 12) {
+          Text(confirm.question).slateText(.muted).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
+          HStack(spacing: 8) {
+            Button("Cancel", action: cancel).buttonStyle(SlateButtonStyle(kind: .outline, wide: true))
+            Button(confirm.button, action: confirmed).buttonStyle(SlateButtonStyle(kind: .destructive, wide: true))
+          }
+        }
+        .padding(12)
+        .slateInset()
+      } else {
+        tinted
+      }
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Confirm \(confirm.button)")
+  }
+
+  private var tinted: some View {
     VStack(alignment: .leading, spacing: 8) {
       Text(confirm.question).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -598,8 +431,6 @@ struct ConfirmBox: View {
     }
     .padding(10)
     .background(HomeInk.confirmBox, in: RoundedRectangle(cornerRadius: 12))
-    .accessibilityElement(children: .contain)
-    .accessibilityLabel("Confirm \(confirm.button)")
   }
 }
 
@@ -608,86 +439,52 @@ struct DraftField: View {
   @Binding var text: String
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 5) {
-        DesignIcon("pencil-line", size: 13)
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 4) {
+        DesignIcon("pencil-line", size: 12)
         Text("Draft reply")
       }
-      .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
+      .slateCaption()
       TextField("Draft reply", text: $text, axis: .vertical)
-        .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
-        .padding(.horizontal, 12).padding(.vertical, 10)
+        .slateText(.muted).foregroundStyle(Slate.foreground)
+        .padding(.horizontal, 12).padding(.vertical, 8)
         .frame(minHeight: 44, alignment: .topLeading)
-        .background(SH.raised, in: RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(SH.line, lineWidth: 1) }
+        .overlay { RoundedRectangle(cornerRadius: Slate.controlRadius).strokeBorder(Slate.input, lineWidth: 1) }
         .accessibilityLabel("Draft reply")
         .measuredOnce()
     }
   }
 }
 
-/// The Context control: a filled 30-point pill (info · Context · chevron) in a 44-point target, so it reads as a control; open, it
-/// takes the accent tint and its chevron turns up.
-struct ContextPill: View {
-  let open: Bool
-  let toggle: () -> Void
-
-  var body: some View {
-    Button(action: toggle) {
-      HStack(spacing: 5) {
-        DesignIcon("info", size: 14)
-        Text("Context")
-        DesignIcon("chevron-down", size: 14).rotationEffect(.degrees(open ? 180 : 0))
-      }
-      .shFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(open ? SH.brandText : SH.fg)
-      .padding(.leading, 8).padding(.trailing, 9).frame(minHeight: 30)
-      .background(open ? Hue.accent.tint(0.16) : SH.pill, in: Capsule())
-      .padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
-  }
-}
-
-/// The assistant's explanation, opened in place under the footer: lines that scroll inside after 120 points, then View
-/// conversation when the card has one.
+/// The assistant's explanation, opened in place under its Context row: lines that scroll inside after 120 points, the question's
+/// own-words answer, then View conversation when the card has one.
 struct ContextBox: View {
   let lines: [String]
   var ownWords: AnyView?
   var conversation: (() -> Void)?
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
+    VStack(alignment: .leading, spacing: 8) {
       if !lines.isEmpty {
         ScrollView {
-          VStack(alignment: .leading, spacing: 6) {
+          VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
               Text(line).frame(maxWidth: .infinity, alignment: .leading)
             }
           }
-          .shFont(14, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
+          .slateText(.muted).foregroundStyle(Slate.foreground)
         }
         .frame(maxHeight: 120)
         .fixedSize(horizontal: false, vertical: true)
       }
       ownWords
       if let conversation {
-        Button(action: conversation) {
-          HStack(spacing: 4) {
-            Text("View conversation")
-            DesignIcon("chevron-right", size: 14)
-          }
-          .shFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.brandText)
-          .padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, -4)
+        QuietButton(label: String(localized: "View conversation"), action: conversation).padding(.horizontal, -16).padding(.vertical, -8)
       }
     }
-    .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, conversation == nil ? 8 : 0)
+    .padding(12)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(SH.raised, in: RoundedRectangle(cornerRadius: 12))
-    .padding(.top, -6).padding(.bottom, 8)
+    .slateInset()
   }
 }
 
@@ -705,11 +502,14 @@ struct OwnWordsField: View {
       TalkPanel(verb: "Answering", now: "Answer")
     } else if open {
       VStack(spacing: 8) {
-        TextField("Your answer", text: $text.sendingOnReturn(submit), axis: .vertical).lineLimit(2 ... 5)
-          .shFont(16, 21, relativeTo: .callout).focused($focused).submitLabel(.send)
+        TextField("Your answer", text: $text.sendingOnReturn(submit), prompt: Text("Your answer").foregroundStyle(Slate.mutedForeground), axis: .vertical)
+          .lineLimit(2 ... 5).slateText(.muted).foregroundStyle(Slate.foreground)
+          .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 88, alignment: .topLeading)
+          .overlay { RoundedRectangle(cornerRadius: Slate.controlRadius).strokeBorder(Slate.input, lineWidth: 1) }
+          .focused($focused).submitLabel(.send)
           .measuredOnce()
-        HStack {
-          Button("Cancel") { open = false }.buttonStyle(SHButtonStyle(fill: false))
+        HStack(spacing: 8) {
+          Button("Cancel") { open = false }.buttonStyle(SlateButtonStyle(kind: .outline)).fixedSize()
           HoldToTalkButton(target: target) { words in
             text = words
             submit()
@@ -717,19 +517,22 @@ struct OwnWordsField: View {
             text = words
             focused = true
           }
-          SendButton(text: text, label: "Answer", action: submit)
+          Button(action: submit) { DesignIcon("arrow-up", size: 16) }
+            .buttonStyle(SlateButtonStyle(icon: true))
+            .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .accessibilityLabel("Answer")
         }
       }
       .onOpen { focused = true }
     } else {
       Button { open = true } label: {
-        HStack(spacing: 5) {
-          DesignIcon("pencil-line", size: 15)
+        HStack(spacing: 8) {
+          DesignIcon("pencil-line", size: 16)
           Text("Answer in your own words")
         }
-        .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.brandText).frame(minHeight: 44)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(SlateButtonStyle(kind: .ghost)).fixedSize()
+      .padding(.horizontal, -16).padding(.vertical, -8)
     }
   }
 
@@ -744,6 +547,7 @@ struct OwnWordsField: View {
 
 /// A queued or failed answer's card: a tinted tile, what is happening, what it was about, and Cancel or Retry.
 struct ReceiptRow: View {
+  @Environment(\.slate) private var slate
   let icon: String
   let hue: Hue
   let text: String
@@ -752,6 +556,21 @@ struct ReceiptRow: View {
   var act: (() -> Void)?
 
   var body: some View {
+    if slate {
+      SlateCard {
+        NoticeLine(icon: icon, tint: hue.slate, title: text, detail: sub) {
+          if let action, let act {
+            Button(action, action: act).buttonStyle(SlateButtonStyle(kind: .outline))
+          }
+        }
+      }
+      .accessibilityElement(children: .contain)
+    } else {
+      row
+    }
+  }
+
+  private var row: some View {
     HStack(spacing: 10) {
       DesignIcon(icon, size: 16).foregroundStyle(hue.color)
         .frame(width: 30, height: 30).background(hue.tint(), in: RoundedRectangle(cornerRadius: 9))
@@ -778,10 +597,20 @@ struct ReceiptRow: View {
 /// A Home card's frame: the design's 12-point padding inside its 1-point border, 4 at the bottom under the footer's 44-point
 /// targets; a soft shadow, or the purple ring while a notification's landing lights it.
 struct HomeCardFrame: ViewModifier {
+  @Environment(\.slate) private var slate
   var highlighted = false
   var stuck = false
 
+  /// On a Slate page what it frames draws its own card.
   func body(content: Content) -> some View {
+    if slate {
+      content
+    } else {
+      framed(content)
+    }
+  }
+
+  private func framed(_ content: Content) -> some View {
     content
       .padding(.top, 13).padding(.horizontal, 13).padding(.bottom, 5)
       .frame(maxWidth: .infinity, alignment: .leading)

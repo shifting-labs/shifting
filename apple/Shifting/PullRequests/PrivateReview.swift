@@ -100,21 +100,13 @@ struct PrivateReviewCard: View {
       let states = Self.states(review, entries: sync.outbox.visibleEntries, mac: request.macID)
       let findings = (review?.listed ?? []).filter { states[$0.id]?.dismissed != true }
       let inReview = findings.count { states[$0.id]?.inReview == true }
-      VStack(alignment: .leading, spacing: 10) {
-        HStack(spacing: 8) {
-          DesignIcon("sparkles", size: 17).foregroundStyle(SH.brandText)
-          Text("Private review").shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.fg)
-          Spacer(minLength: 0)
-          if review?.review?.active == false {
-            Text([findings.count == 1 ? String(localized: "1 finding") : String(localized: "\(findings.count) findings"),
-                  inReview > 0 ? String(localized: "\(inReview) in review") : nil].compactMap(\.self).joined(separator: " · "))
-              .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).lineLimit(1)
-          }
-        }
+      let count = [findings.count == 1 ? String(localized: "1 finding") : String(localized: "\(findings.count) findings"),
+                   inReview > 0 ? String(localized: "\(inReview) in review") : nil].compactMap(\.self).joined(separator: " · ")
+      AICard(title: String(localized: "Private review"), detail: review?.review?.active == false ? count : nil) {
         if let summary = review?.review, !summary.active {
           let named = paths + findings.compactMap(\.path)
           let scope = "\(head) \(summary.id) \(act != nil)"
-          VStack(spacing: 12) {
+          VStack(spacing: 0) {
             ForEach(findings.prefix(drawn), id: \.id) { finding in
               FindingSection(macID: request.macID, workspaceID: request.workspaceID, finding: finding,
                              place: finding.path.map { PullRequestScreen.place($0, line: finding.startLine, among: named) },
@@ -137,13 +129,16 @@ struct PrivateReviewCard: View {
             }
           }
         } else if review?.review?.active == true {
+          SlateDivider()
           HStack(spacing: 8) {
-            Spinner(size: 16, color: SH.info)
+            Spinner(size: 16, color: Slate.mutedForeground)
             Text("Reviewing on \(mac.name)")
           }
-          .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+          .slateText(.muted).foregroundStyle(Slate.mutedForeground).padding(.horizontal, 16).frame(minHeight: 52)
         } else if let pending {
-          HStack { Delivery.of(pending, mac: mac).chip; Spacer() }
+          let delivery = Delivery.of(pending, mac: mac)
+          SlateDivider()
+          SlateBadge(text: delivery.label, icon: delivery.icon, tint: delivery.tone.slate).padding(.horizontal, 16).frame(minHeight: 52)
         }
       }
     }
@@ -190,7 +185,7 @@ struct PrivateReviewCard: View {
   }
 }
 
-/// A finding as a card like a line comment's: its severity and short place, which opens the code, with ✓ once in your review or
+/// A finding in the review's card: its severity and short place, which opens the code, with ✓ once in your review or
 /// Posted, and the fold; the lines it is on; the Reviewer's words, its title and explanation, 2 lines each until tapped, and the
 /// full path once opened; your questions and the answers; Add to review and Post now; then the Ask field and ✕, which dismisses it.
 struct FindingSection: View, Equatable {
@@ -239,43 +234,44 @@ struct FindingSection: View, Equatable {
   var body: some View {
     let severity = (finding.severity ?? "low").lowercased()
     let full = finding.path.map { path in finding.startLine.map { "\(path):\($0)" } ?? path }
-    VStack(alignment: .leading, spacing: 10) {
-      VStack(alignment: .leading, spacing: 0) {
-        HStack(spacing: 6) {
-          SeverityTag(severity: severity)
-          if let path = finding.path, let place {
-            Button { open(path, finding.startLine) } label: {
-              Text(verbatim: place).shFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(SH.fg).lineLimit(1)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .drawnAt(height: 34)
-            .accessibilityLabel(String(localized: "View in code: \(full ?? path)"))
-          } else {
-            Spacer(minLength: 0).frame(minHeight: 34)
+    VStack(alignment: .leading, spacing: 0) {
+      SlateDivider()
+      HStack(spacing: 8) {
+        SlateBadge.severity(severity, text: severity.capitalized)
+        if let path = finding.path, let place {
+          Button { open(path, finding.startLine) } label: {
+            Text(verbatim: place).slateText(.caption.monospaced).foregroundStyle(Slate.foreground).lineLimit(1)
+              .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
           }
-          if state.posted {
-            Label { Text("Posted") } icon: { DesignIcon("message-square", size: 13) }
-              .shFont(12, 16, relativeTo: .caption).foregroundStyle(SH.fg2).labelStyle(.titleAndIcon)
-          } else if state.inReview {
-            DesignIcon("circle-check", size: 15).foregroundStyle(SH.ok).accessibilityLabel("In your review")
+          .buttonStyle(.plain)
+          .accessibilityLabel(String(localized: "View in code: \(full ?? path)"))
+        } else {
+          Spacer(minLength: 0).frame(minHeight: 44)
+        }
+        if state.posted {
+          HStack(spacing: 4) {
+            DesignIcon("message-square", size: 12)
+            Text("Posted")
           }
-          CardFold(folded: $folded, what: String(localized: "finding"), width: 40, height: 34)
+          .slateText(.caption.weight(.regular)).foregroundStyle(Slate.mutedForeground)
+        } else if state.inReview {
+          DesignIcon("circle-check", size: 16).foregroundStyle(Slate.mutedForeground).accessibilityLabel("In your review")
         }
-        .padding(.leading, 12).padding(.trailing, 2).frame(minHeight: 34)
-        .background(SH.cardHeader)
-        .overlay(alignment: .bottom) { Rectangle().fill(SH.cardHeaderLine).frame(height: 0.5) }
-        if !hunk.isEmpty, !folded {
-          HunkRows(lines: hunk)
-        }
+        CardFold(folded: $folded, what: String(localized: "finding"))
       }
-      .padding(.horizontal, -12)
+      .padding(.leading, 16).padding(.trailing, 4).padding(.vertical, 4)
+      .slateCardHeader(divider: !folded)
       if !folded {
-        details(severity: severity, full: full)
+        if !hunk.isEmpty {
+          HunkRows(lines: hunk)
+          SlateDivider()
+        }
+        VStack(alignment: .leading, spacing: 16) {
+          details(severity: severity, full: full)
+        }
+        .padding(16)
       }
     }
-    .padding(.horizontal, 12).padding(.bottom, folded ? 0 : 12)
-    .timelineCard()
     .accessibilityElement(children: .contain)
     .onChange(of: focused) { _, now in typing(now) }
   }
@@ -283,25 +279,22 @@ struct FindingSection: View, Equatable {
   /// Everything under the header and its lines, which the fold hides.
   @ViewBuilder private func details(severity: String, full: String?) -> some View {
     Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: {
-      VStack(alignment: .leading, spacing: 4) {
-        HStack(spacing: 10) {
-          DesignIcon("sparkles", size: 14).foregroundStyle(SH.brandText).frame(width: 28, height: 28).background(SH.brandTint, in: Circle())
-          (Text("Reviewer").fontWeight(.medium).foregroundColor(SH.fg) + Text(" · private").foregroundColor(SH.fg2)).shFont(15, 20, relativeTo: .subheadline)
-        }
-        Text(Self.inline(finding.title)).shFont(15, 21, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(expanded ? nil : 2)
+      VStack(alignment: .leading, spacing: 8) {
+        Text(MarkdownView.slate(Self.inline(finding.title), .muted)).slateText(.muted).foregroundStyle(Slate.foreground).lineLimit(expanded ? nil : 2)
         if !finding.body.isEmpty {
-          Text(Self.inline(finding.body)).shFont(15, 21, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(expanded ? nil : 2)
+          Text(MarkdownView.slate(Self.inline(finding.body), .muted)).slateText(.muted).foregroundStyle(Slate.mutedForeground)
+            .lineLimit(expanded ? nil : 2)
         }
       }
-      .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+      .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityLabel([severity.capitalized, finding.title, full].compactMap(\.self).joined(separator: ", "))
     .accessibilityHint(expanded ? "" : "Opens the whole finding")
     if expanded, let path = finding.path, let full {
       Button { open(path, finding.startLine) } label: {
-        Text(verbatim: full).shFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(SH.brandText).multilineTextAlignment(.leading)
-          .frame(maxWidth: .infinity, alignment: .leading)
+        Text(verbatim: full).slateText(.caption.monospaced).foregroundStyle(Slate.brandText).multilineTextAlignment(.leading)
+          .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityHint("Opens the file at this line")
@@ -314,51 +307,45 @@ struct FindingSection: View, Equatable {
       ThreadList(messages: messages, answerer: String(localized: "Reviewer"), replying: replying, macID: macID, workspaceID: workspaceID)
     }
     if let failure = state.failure {
-      Label { Text(failure) } icon: { DesignIcon("circle-alert", size: 14) }
-        .shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.bad)
+      Label { Text(failure) } icon: { DesignIcon("circle-alert", size: 16) }
+        .slateText(.muted).foregroundStyle(Slate.destructive)
     }
     if let act {
       // A finding without a line joins the review's own text on the Mac, so the phone leaves it to the Mac.
       if !state.posted, finding.path != nil {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
           Button { act(state.inReview ? "remove" : "add", nil) } label: {
-            Label { state.inReview ? Text("In your review") : Text("Add to review") } icon: { DesignIcon(state.inReview ? "check" : "plus", size: 16) }
-              .shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(state.inReview ? SH.ok : SH.fg).lineLimit(1)
-              .frame(maxWidth: .infinity, minHeight: 44)
-              .background(state.inReview ? SH.okTint : SH.surface, in: Capsule())
-              .overlay { Capsule().strokeBorder(state.inReview ? .clear : SH.line, lineWidth: 1) }
+            HStack(spacing: 8) {
+              DesignIcon(state.inReview ? "check" : "plus", size: 16)
+              state.inReview ? Text("In your review") : Text("Add to review")
+            }
           }
-          .buttonStyle(.plain).disabled(state.posting)
+          .buttonStyle(SlateButtonStyle(kind: state.inReview ? .secondary : .outline, wide: true)).disabled(state.posting)
           .accessibilityAddTraits(state.inReview ? .isSelected : [])
           Button { act("post", nil) } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
               if state.posting {
-                Spinner(size: 16, color: SH.fg2)
+                Spinner(size: 16, color: Slate.mutedForeground)
                 Text("Posting…")
               } else {
-                DesignIcon("send", size: 15)
+                DesignIcon("send", size: 16)
                 Text("Post now")
               }
             }
-            .shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(1)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(SH.surface, in: Capsule())
-            .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
           }
-          .buttonStyle(.plain).disabled(state.posting)
+          .buttonStyle(SlateButtonStyle(kind: .outline, wide: true)).disabled(state.posting)
         }
       }
       HStack(spacing: 4) {
-        HStack(spacing: 6) {
-          DesignIcon("sparkles", size: 15).foregroundStyle(SH.brandText)
+        HStack(spacing: 8) {
           Group {
             if talk.target == talkTarget {
               TalkPanel(verb: "Asking", now: "Ask")
             } else {
               TextField(String(localized: "Ask the agent about this…"), text: $question,
-                        prompt: Text("Ask the agent about this…").foregroundStyle(SH.fg3), axis: .vertical)
+                        prompt: Text("Ask the agent about this…").foregroundStyle(Slate.mutedForeground), axis: .vertical)
                 .lineLimit(1 ... 6)
-                .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
+                .slateText(.muted).foregroundStyle(Slate.foreground)
                 .padding(.vertical, 8)
                 .focused($focused)
                 .submitLabel(.send)
@@ -377,20 +364,14 @@ struct FindingSection: View, Equatable {
             focused = true
           }))
           if !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Button(action: ask) {
-              DesignIcon("arrow-up", size: 17).foregroundStyle(SH.inverse).frame(width: 30, height: 30).background(SH.fg, in: Circle())
-                .frame(width: 44, height: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).drawnAt(width: 30, height: 30).accessibilityLabel("Ask")
+            SlateSendButton(label: "Ask", action: ask)
           }
         }
-        .padding(.leading, 12).padding(.trailing, 3).frame(minHeight: 36)
-        .background(SH.field, in: RoundedRectangle(cornerRadius: 18))
-        Button { act("dismiss", nil) } label: {
-          DesignIcon("x", size: 18).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).drawnAt(width: 40, height: 36).accessibilityLabel("Dismiss finding")
+        .padding(.leading, 12).padding(.trailing, 6)
+        .slateField()
+        SlateIconButton(icon: "x", color: Slate.mutedForeground, label: String(localized: "Dismiss finding")) { act("dismiss", nil) }
       }
+      .padding(.trailing, -12)
     }
   }
 
@@ -407,14 +388,3 @@ struct FindingSection: View, Equatable {
   }
 }
 
-/// A finding's severity as a small tinted tag: High red, Medium amber, anything else grey.
-struct SeverityTag: View {
-  let severity: String
-
-  var body: some View {
-    Text(severity.capitalized).shFont(11.5, 18, weight: .medium, relativeTo: .caption2)
-      .foregroundStyle(severity == "high" ? SH.bad : severity == "medium" ? SH.warn : SH.fg2)
-      .padding(.horizontal, 6).frame(minHeight: 18)
-      .background(severity == "high" ? SH.badTint : severity == "medium" ? SH.warnTint : SH.pill, in: RoundedRectangle(cornerRadius: 5))
-  }
-}

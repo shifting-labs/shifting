@@ -25,8 +25,8 @@ struct LayerLoop: UIViewRepresentable {
     case pulse(icon: String)
     /// A filled circle fades to 25 % and back every 2 s.
     case dot
-    /// A bar 35 % of the width sweeps across and back every 1.8 s.
-    case slide
+    /// A block with rounded corners fades to 50 % and back every 2 s.
+    case block(radius: CGFloat)
     /// A bar shrinks to nothing at `start` plus `duration`, from what is left of it now.
     case drain(start: Date, duration: TimeInterval)
   }
@@ -84,10 +84,9 @@ final class LoopView: UIView {
       icon.isHidden = false
       bar.isHidden = true
       clipsToBounds = false
-    case .dot, .slide, .drain:
+    case .dot, .block, .drain:
       icon.isHidden = true
       bar.isHidden = false
-      // The sliding bar runs past both ends, as the running row's clip cut it before.
       clipsToBounds = true
     }
     laidOut = .zero
@@ -101,8 +100,9 @@ final class LoopView: UIView {
     case .dot:
       bar.frame = bounds
       bar.layer.cornerRadius = min(bounds.width, bounds.height) / 2
-    case .slide:
-      bar.frame = CGRect(x: 0, y: 0, width: bounds.width * 0.35, height: bounds.height)
+    case let .block(radius):
+      bar.frame = bounds
+      bar.layer.cornerRadius = radius
     case .drain:
       bar.layer.anchorPoint = CGPoint(x: 0, y: 0.5)
       bar.frame = bounds
@@ -144,16 +144,8 @@ final class LoopView: UIView {
       icon.layer.add(Self.forever(Self.fade(to: 0.3, every: 1.2)), forKey: "loop")
     case .dot:
       bar.layer.add(Self.forever(Self.fade(to: 0.25, every: 1)), forKey: "loop")
-    case .slide:
-      // The bar's left edge goes from 0.385 of the width before the start to just past the end, easing at both ends.
-      let step = bounds.width * 0.35
-      let slide = CABasicAnimation(keyPath: "position.x")
-      slide.fromValue = step * -1.1 + step / 2
-      slide.toValue = step * 2.9 + step / 2
-      slide.duration = 0.9
-      slide.autoreverses = true
-      slide.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-      bar.layer.add(Self.forever(slide), forKey: "loop")
+    case .block:
+      bar.layer.add(Self.forever(Self.fade(to: 0.5, every: 1)), forKey: "loop")
     case let .drain(start, duration):
       let left = max(0, min(1, 1 - Date.now.timeIntervalSince(start) / duration))
       let width = bounds.width

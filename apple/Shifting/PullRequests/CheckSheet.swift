@@ -27,33 +27,37 @@ struct CheckSheet: View {
   var body: some View {
     let look = PullRequestChecks.look(check)
     VStack(alignment: .leading, spacing: 12) {
-      HStack(spacing: 10) {
-        DesignIcon(look.icon, size: 20).foregroundStyle(look.color)
-        Text(check.name).shFont(18, 23, weight: .semibold, mono: true, relativeTo: .headline).foregroundStyle(SH.fg)
-          .frame(maxWidth: .infinity, alignment: .leading)
-        Button("Done") { overlays.dismiss() }
-          .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.brandText).buttonStyle(.plain).frame(minHeight: 44)
+      HStack(spacing: 8) {
+        DesignIcon(look.icon, size: 16).foregroundStyle(look.tone.slate)
+        Text(check.name).font(SlateText.h4.monospaced.font).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
+          .accessibilityAddTraits(.isHeader)
+        SheetDone()
       }
-      Text(PullRequestChecks.time(check)).shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+      .frame(minHeight: 44)
+      Text(PullRequestChecks.time(check)).slateText(.muted).foregroundStyle(Slate.mutedForeground).padding(.top, -8)
       if let job {
         if !job.steps.isEmpty {
-          header("Steps")
-          PullRequestChecks(checks: job.steps.map(Self.read))
+          VStack(alignment: .leading, spacing: 8) {
+            SheetLabel("Steps")
+            PullRequestChecks(checks: job.steps.map(Self.read))
+          }
         }
-        header("Log")
-        if job.log.isEmpty {
-          Text("No log yet").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
-        } else {
-          // Wrapped, never scrolled sideways; its end is what matters.
-          Text(job.log).shFont(11.5, 15, mono: true, relativeTo: .caption2).foregroundStyle(SH.fg).textSelection(.enabled)
-            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(SH.page, in: RoundedRectangle(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(SH.line, lineWidth: 1) }
+        VStack(alignment: .leading, spacing: 8) {
+          SheetLabel("Log")
+          if job.log.isEmpty {
+            Text("No log yet").slateText(.muted).foregroundStyle(Slate.mutedForeground)
+          } else {
+            // Wrapped, never scrolled sideways; its end is what matters.
+            Text(job.log).slateText(.diff).foregroundStyle(Slate.foreground).textSelection(.enabled)
+              .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+              .background(Slate.muted, in: RoundedRectangle(cornerRadius: Slate.insetRadius))
+              .overlay { RoundedRectangle(cornerRadius: Slate.insetRadius).strokeBorder(Slate.border, lineWidth: 1) }
+          }
         }
       } else if let failure {
-        NoticeRow(icon: "cloud-off", text: failure, tone: .bad, action: String(localized: "Retry")) { Task { await fetch() } }
+        SlateNotice(icon: "cloud-off", text: failure, action: String(localized: "Retry")) { Task { await fetch() } }
       } else {
-        LoadingLine()
+        SlateSkeleton(height: 176, radius: Slate.cardRadius)
       }
       if let rerun {
         Button {
@@ -66,19 +70,15 @@ struct CheckSheet: View {
             }
           }
         } label: {
-          Label { Text("Re-run") } icon: { DesignIcon("refresh-cw", size: 17) }
-            .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.fg)
-            .frame(maxWidth: .infinity, minHeight: 52).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
-            .contentShape(Capsule())
+          HStack(spacing: 8) {
+            DesignIcon("refresh-cw", size: 16)
+            Text("Re-run")
+          }
         }
-        .buttonStyle(.plain).disabled(running)
+        .buttonStyle(SlateButtonStyle(kind: .outline, wide: true)).disabled(running)
       }
     }
     .task { await fetch() }
-  }
-
-  private func header(_ title: LocalizedStringKey) -> some View {
-    Text(title).textCase(.uppercase).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2).kerning(0.3).padding(.top, 4)
   }
 
   private func fetch() async {

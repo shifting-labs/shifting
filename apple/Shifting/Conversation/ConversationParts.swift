@@ -13,37 +13,30 @@
  */
 import SwiftUI
 
-/// The design's conversation colours beyond the shared tokens.
-enum TalkInk {
-  /// The open plan's to-do circles and a row's chevron.
-  static let faint = SH.fg3
-  /// The dock's progress track.
-  static let track = SH.color(0xE6DCC0, 0x55503F)
-}
-
-/// A request: your words in a bubble at the right, or the Mac's label for one it made, with an accent icon.
+/// A request: your words in a bubble at the right, or the Mac's label for one it made, with its icon.
 struct RequestBubble: View {
   let text: String
-  /// The accent icon of a request the Mac generated, such as a review or a conflict fix.
+  /// The icon of a request the Mac generated, such as a review or a conflict fix.
   var generated: String?
 
   var body: some View {
     TrailingFraction(fraction: 0.84) {
       HStack(alignment: .top, spacing: 8) {
         if let generated {
-          DesignIcon(generated, size: 16).foregroundStyle(Hue.accent.color).padding(.top, 3)
+          DesignIcon(generated, size: 16).foregroundStyle(Slate.mutedForeground).padding(.top, 4)
         }
-        Text(verbatim: text).shFont(16, 22).foregroundStyle(SH.fg).textSelection(.enabled)
+        Text(verbatim: text).slateText(SlateText(size: 16, line: 24, relativeTo: .body)).foregroundStyle(Slate.foreground).textSelection(.enabled)
       }
-      .padding(.horizontal, 14).padding(.vertical, 9)
-      .background(SH.pill, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
+      .padding(.horizontal, 12).padding(.vertical, 8)
+      .background(Slate.muted, in: UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 14, bottomTrailingRadius: 4, topTrailingRadius: 14))
     }
     .frame(maxWidth: .infinity, alignment: .trailing)
   }
 }
 
-/// A message that waits: its bubble at 60 %, then where it waits, with Send now while the agent works and Undo.
+/// A message that waits: its bubble faded, then where it waits, with Send now while the agent works and Undo.
 struct QueuedBubble: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let text: String
   let status: String
   /// "loader" while it travels through iCloud.
@@ -52,23 +45,21 @@ struct QueuedBubble: View {
   let undo: () -> Void
 
   var body: some View {
-    VStack(alignment: .trailing, spacing: 2) {
+    // At the largest sizes the status and its buttons each take a line, as one line would split their words.
+    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+    VStack(alignment: .trailing, spacing: 0) {
       RequestBubble(text: text).opacity(0.6)
-      HStack(spacing: 2) {
-        DesignIcon(icon, size: 13).padding(.trailing, 3)
-        Text(status)
+      layout {
+        HStack(spacing: 4) {
+          DesignIcon(icon, size: 12)
+          Text(status).multilineTextAlignment(.trailing)
+        }
         if let sendNow {
-          Button(action: sendNow) {
-            Text("Send now").fontWeight(.medium).foregroundStyle(Hue.accent.color).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
-          }
-          .buttonStyle(.plain)
+          Button("Send now", action: sendNow).buttonStyle(SlateButtonStyle(kind: .ghost))
         }
-        Button(action: undo) {
-          Text("Undo").padding(.leading, 6).frame(minHeight: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        Button("Undo", action: undo).buttonStyle(SlateButtonStyle(kind: .ghost))
       }
-      .shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
+      .slateCaption()
       .accessibilityElement(children: .contain)
     }
     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -158,28 +149,24 @@ struct StepRow: View {
     HStack(spacing: 8) {
       Group {
         if step.state == .running, !step.stuck, !step.still {
-          Pulse(size: 16, color: iconColor)
+          Spinner(size: 16, color: iconColor)
         } else {
           DesignIcon(step.icon, size: 16)
         }
       }
       .foregroundStyle(iconColor).frame(width: 18)
-      Text(step.verb).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(step.kind == .retry ? SH.fg2 : SH.fg).fixedSize()
+      Text(step.verb).slateText(.ui).foregroundStyle(step.kind == .retry ? Slate.mutedForeground : Slate.foreground).fixedSize()
       Text(verbatim: step.shownTarget)
-        .shFont(step.kind == .retry ? 14 : 13.5, 18, mono: step.kind != .retry, relativeTo: .footnote).foregroundStyle(SH.fg2)
+        .slateText(step.kind == .retry ? .caption.weight(.regular) : .diff).foregroundStyle(Slate.mutedForeground)
         .lineLimit(1).truncationMode(.tail).layoutPriority(-1)
       if let added = step.added {
-        HStack(spacing: 4) {
-          Text(verbatim: "+\(added)").foregroundStyle(Hue.green.color)
-          Text(verbatim: "−\(step.removed ?? 0)").foregroundStyle(Hue.red.color)
-        }
-        .shFont(13, 18, mono: true, relativeTo: .footnote).fixedSize()
+        Counts(added: added, removed: step.removed ?? 0)
       }
       Spacer(minLength: 0)
       StepTrailing(step: step)
     }
     .padding(.horizontal, 8).padding(.vertical, 4).frame(minHeight: 44)
-    .background(step.live ? HomeInk.working : .clear, in: RoundedRectangle(cornerRadius: 10))
+    .background(step.live ? Slate.muted.opacity(0.7) : .clear, in: RoundedRectangle(cornerRadius: Slate.controlRadius))
     .padding(.horizontal, -8)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(label)
@@ -188,8 +175,9 @@ struct StepRow: View {
 
   private var iconColor: Color {
     switch step.state {
-    case .failed, .rejected: Hue.red.color
-    default: step.live ? Hue.amber.color : SH.fg2
+    case .failed, .rejected: Slate.destructive
+    case .waiting: Slate.warningText
+    default: step.stuck ? Slate.warningText : Slate.mutedForeground
     }
   }
 
@@ -221,16 +209,15 @@ private struct StepTrailing: View {
 
   @ViewBuilder private func trailing(_ text: String?) -> some View {
     if let text {
-      Text(text).shFont(13, 17, relativeTo: .footnote).monospacedDigit().foregroundStyle(color).fixedSize()
+      Text(text).slateCaption().monospacedDigit().foregroundStyle(color).fixedSize()
     }
   }
 
   private var color: Color {
     switch step.state {
-    case .running: Hue.amber.color
-    case .failed, .rejected: Hue.red.color
-    case .waiting: Hue.accent.color
-    case .done: step.stuck ? Hue.amber.color : SH.fg2
+    case .failed, .rejected: Slate.destructive
+    case .waiting: Slate.warningText
+    case .running, .done: step.stuck ? Slate.warningText : Slate.mutedForeground
     }
   }
 
@@ -251,12 +238,12 @@ struct TurnSummary: View {
   let tone: TalkPiece.Tone
 
   var body: some View {
-    HStack(spacing: 7) {
-      DesignIcon(tone == .done ? "circle-check" : "circle-stop", size: 15).foregroundStyle(Hue.grey.color)
+    HStack(spacing: 4) {
+      DesignIcon(tone == .done ? "circle-check" : "circle-stop", size: 14)
       Text(text).multilineTextAlignment(.leading)
     }
-    .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
-    .frame(minHeight: 44)
+    .slateCaption()
+    .frame(minHeight: 32)
   }
 }
 
@@ -265,7 +252,7 @@ struct ReplyText: View {
   let markdown: String
 
   var body: some View {
-    MarkdownView(text: markdown, size: 16, style: .conversation).foregroundStyle(SH.fg).textSelection(.enabled)
+    MarkdownView(text: markdown, size: 16, style: .conversation).foregroundStyle(Slate.foreground).textSelection(.enabled)
   }
 }
 
@@ -280,26 +267,23 @@ struct MetaLine: View {
   var body: some View {
     HStack(spacing: 0) {
       if plain {
-        Text(text).monospacedDigit().shFont(13, 17, relativeTo: .footnote).padding(.horizontal, 8).frame(minHeight: 44)
+        Text(text).monospacedDigit().slateCaption().padding(.horizontal, 8).frame(minHeight: 44)
       } else {
         // A chat's opens nothing.
         Button {} label: {
           HStack(spacing: 2) {
             Text(text).monospacedDigit()
-            DesignIcon("chevron-right", size: 13)
+            DesignIcon("chevron-right", size: 12)
           }
-          .shFont(13, 17, relativeTo: .footnote).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+          .slateCaption().padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
       }
-      Button(action: copy) { DesignIcon("copy", size: 15).frame(width: 40, height: 44).contentShape(Rectangle()) }
-        .buttonStyle(.plain).accessibilityLabel("Copy reply")
+      SlateIconButton(icon: "copy", size: 16, color: Slate.mutedForeground, label: String(localized: "Copy reply"), action: copy)
       if !more.isEmpty {
-        Button { overlays.alert(text, actions: more) } label: { DesignIcon("ellipsis", size: 16).frame(width: 40, height: 44).contentShape(Rectangle()) }
-          .buttonStyle(.plain).accessibilityLabel("More")
+        SlateIconButton(icon: "ellipsis", size: 16, color: Slate.mutedForeground, label: String(localized: "More")) { overlays.alert(text, actions: more) }
       }
     }
-    .foregroundStyle(SH.fg2)
     .padding(.horizontal, -8).padding(.top, -4)
   }
 }
@@ -311,41 +295,38 @@ struct FilesCard: View {
   var viewChanges: (() -> Void)?
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
+    SlateCard {
       HStack(spacing: 8) {
         Text(count == 1 ? String(localized: "Changed 1 file") : String(localized: "Changed \(count) files"))
-          .shFont(15, 20, weight: .medium, relativeTo: .subheadline).frame(maxWidth: .infinity, alignment: .leading)
-        Counts(added: files.reduce(0) { $0 + $1.added }, removed: files.reduce(0) { $0 + $1.removed }, size: 13, spacing: 5)
+          .slateText(.ui).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
+        Counts(added: files.reduce(0) { $0 + $1.added }, removed: files.reduce(0) { $0 + $1.removed })
       }
-      .frame(minHeight: 28)
-      ForEach(files, id: \.path) { file in
-        HStack(spacing: 8) {
-          DesignIcon("file-code", size: 14).foregroundStyle(SH.fg2)
-          Text(verbatim: (file.path as NSString).lastPathComponent).shFont(13, 18, mono: true, relativeTo: .footnote)
-            .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
-          Counts(added: file.added, removed: file.removed, size: 12.5, spacing: 4)
-        }
-        .frame(minHeight: 32)
-        .accessibilityElement(children: .combine)
-      }
-      if let viewChanges {
-        Button(action: viewChanges) {
-          HStack(spacing: 2) {
-            Text("View changes")
-            DesignIcon("chevron-right", size: 14)
+      .padding(.horizontal, 16).slateCardHeader()
+      VStack(spacing: 0) {
+        ForEach(files, id: \.path) { file in
+          HStack(spacing: 8) {
+            DesignIcon("file-code", size: 14).foregroundStyle(Slate.mutedForeground)
+            Text(verbatim: (file.path as NSString).lastPathComponent).slateText(.diff).foregroundStyle(Slate.foreground)
+              .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+            Counts(added: file.added, removed: file.removed)
           }
-          .shFont(14, 19, weight: .medium, relativeTo: .subheadline).foregroundStyle(Hue.accent.color)
-          .padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
+          .frame(minHeight: 32)
+          .accessibilityElement(children: .combine)
         }
-        .buttonStyle(.plain).padding(.leading, -4)
-      } else {
-        Color.clear.frame(height: 10)
+      }
+      .padding(.horizontal, 16).padding(.vertical, 4)
+      if let viewChanges {
+        SlateDivider()
+        Button(action: viewChanges) {
+          HStack(spacing: 4) {
+            Text("View changes")
+            DesignIcon("chevron-right", size: 16)
+          }
+        }
+        .buttonStyle(SlateButtonStyle(kind: .ghost))
+        .padding(.horizontal, 4)
       }
     }
-    .foregroundStyle(SH.fg)
-    .padding(.horizontal, 14).padding(.top, 10)
-    .background(SH.surface, in: RoundedRectangle(cornerRadius: 16))
-    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.line, lineWidth: 1) }
   }
 }
 
@@ -353,21 +334,19 @@ struct FilesCard: View {
 struct Counts: View {
   let added: Int
   let removed: Int
-  var size: CGFloat = 13
-  var spacing: CGFloat = 4
 
   var body: some View {
-    HStack(spacing: spacing) {
-      Text(verbatim: "+\(added)").foregroundStyle(Hue.green.color)
-      Text(verbatim: "−\(removed)").foregroundStyle(Hue.red.color)
+    HStack(spacing: 4) {
+      Text(verbatim: "+\(added)").foregroundStyle(Slate.successText)
+      Text(verbatim: "−\(removed)").foregroundStyle(Slate.destructive)
     }
-    .shFont(size, 18, mono: true, relativeTo: .footnote).fixedSize()
+    .slateText(.diff).fixedSize()
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(String(localized: "\(added) lines added, \(removed) removed"))
   }
 }
 
-/// The pull request a turn opened, as its one card: the ref, the title, Draft or Open, and its checks.
+/// The pull request a turn opened, as a pull request list's row in a card: Draft or Open, the ref, the title and its checks.
 struct DeliveredPullRequest: View {
   let ref: String
   let title: String
@@ -377,33 +356,17 @@ struct DeliveredPullRequest: View {
   let open: () -> Void
 
   var body: some View {
-    let hue: Hue = draft ? .grey : .green
     Button(action: open) {
-      HStack(alignment: .top, spacing: 12) {
-        DesignIcon(draft ? "git-pull-request-draft" : "git-pull-request", size: 17).foregroundStyle(hue.color)
-          .frame(width: 32, height: 32).background(hue.tint(0.17), in: RoundedRectangle(cornerRadius: 9))
-        VStack(alignment: .leading, spacing: 4) {
-          Text(verbatim: ref).shFont(14, 19, weight: .medium, relativeTo: .subheadline).foregroundStyle(Hue.accent.color).lineLimit(1)
-          Text(verbatim: title).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(2).multilineTextAlignment(.leading)
-          HStack(spacing: 8) {
-            Text(draft ? "Draft" : "Open").shFont(12.5, 22, weight: .medium, relativeTo: .caption).foregroundStyle(hue.color)
-              .padding(.horizontal, 8).background(hue.tint(0.17), in: Capsule())
-            if let checks {
-              HStack(spacing: 3) {
-                DesignIcon("check", size: 14).foregroundStyle(Hue.green.color)
-                Text(verbatim: "\(checks.passed)/\(checks.total)").shFont(13, 17, relativeTo: .footnote).monospacedDigit().foregroundStyle(SH.fg)
-              }
-            }
+      SlateCard {
+        ItemRow(owner: ref.split(separator: "#").first.map(String.init), reference: ref, title: title, chevron: true) {
+          StateBadge(draft: draft, small: true)
+        } facts: {
+          if let checks {
+            RowFact(icon: "circle-check", text: "\(checks.passed)/\(checks.total)", tint: Slate.successText)
           }
-          .padding(.top, 2)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        DesignIcon("chevron-right", size: 17).foregroundStyle(TalkInk.faint).frame(maxHeight: .infinity)
       }
-      .padding(.horizontal, 14).padding(.vertical, 12)
-      .background(SH.surface, in: RoundedRectangle(cornerRadius: 16))
-      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.line, lineWidth: 1) }
-      .contentShape(RoundedRectangle(cornerRadius: 16))
+      .contentShape(RoundedRectangle(cornerRadius: Slate.cardRadius))
     }
     .buttonStyle(.plain)
     .accessibilityElement(children: .ignore)
@@ -419,11 +382,11 @@ struct QuietLine: View {
   let text: String
 
   var body: some View {
-    HStack(spacing: 7) {
+    HStack(spacing: 4) {
       DesignIcon(icon, size: 14)
       Text(text)
     }
-    .shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).frame(minHeight: 32)
+    .slateCaption().frame(minHeight: 32)
     .accessibilityElement(children: .combine)
   }
 }
@@ -435,18 +398,16 @@ struct EarlierTurns: View {
 
   var body: some View {
     Button(action: action) {
-      HStack(spacing: 6) {
+      HStack(spacing: 8) {
         if loading {
-          Spinner(size: 15, color: SH.fg2)
+          Spinner(size: 16, color: Slate.mutedForeground)
         } else {
-          DesignIcon("arrow-up", size: 15)
+          DesignIcon("arrow-up", size: 16)
         }
         Text("Earlier turns")
       }
-      .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
-      .padding(.horizontal, 14).frame(minHeight: 44).contentShape(Capsule())
     }
-    .buttonStyle(.plain)
+    .buttonStyle(SlateButtonStyle(kind: .ghost))
     .disabled(loading)
     .frame(maxWidth: .infinity)
   }

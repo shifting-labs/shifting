@@ -55,9 +55,7 @@ enum HomeInk {
   static let verdictUnderTitle = SH.color(0x424A53, 0xC5CCD5)
   /// The inline confirm's tinted box and its red button.
   static let confirmBox = SH.color(0xF9E5E6, 0x4D3C43)
-  /// The Going on block: a warm "working" tint, its border, a stuck row and its action button's border.
-  static let working = SH.color(0xFBF6EA, 0x3E3C34)
-  static let workingLine = SH.color(0xE9E1C8, 0x4A4637)
+  /// The Going on block: a stuck row and its action button's border.
   static let stuckRow = SH.color(0xFDECB4, 0x4D4429)
   static let stuckButtonLine = SH.color(0xD8CFAE, 0x5B5540)
   /// A looks-stuck card's background.
@@ -67,6 +65,4 @@ enum HomeInk {
   static let highlightLine = SH.color(0xC4B5FD, 0x6D28D9)
   /// All caught up's check tile.
   static let caughtTile = SH.color(0xDCEFE0, 0x2C4434)
-  /// The selected tab's pill.
-  static let selectedTab = SH.color(0xFFFFFF, 0x4A505B)
 }

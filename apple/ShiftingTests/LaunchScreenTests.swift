@@ -26,6 +26,21 @@ struct LaunchScreenTests {
     let traits = UITraitCollection(userInterfaceStyle: style)
     let color = try #require(UIColor(named: name, in: .main, compatibleWith: traits))
     #expect(rgb(color.resolvedColor(with: traits)) == rgb(UIColor(SH.page).resolvedColor(with: traits)))
+
+    // Slate's colors as a browser shows its oklch values, with their alpha, and every face it uses in the app's bundle.
+    let dark = style == .dark
+    let slate = { (color: Color) in rgb(UIColor(color).resolvedColor(with: traits)) }
+    #expect(slate(Slate.brand) == (dark ? [92, 92, 235, 255] : [80, 79, 213, 255]))
+    #expect(slate(Slate.mutedForeground) == (dark ? [159, 159, 169, 255] : [113, 113, 123, 255]))
+    #expect(slate(Slate.destructive) == (dark ? [255, 100, 103, 255] : [231, 0, 11, 255]))
+    #expect(slate(Slate.border) == (dark ? [255, 255, 255, 26] : [228, 228, 231, 255]))
+    #expect(slate(Slate.input)[3] == (dark ? 38 : 255) && slate(Slate.brandSubtle)[3] == (dark ? 36 : 255) && slate(Slate.glow)[3] == 71)
+    for face in ["Geist-Light", "Geist-Regular", "Geist-Medium", "Geist-SemiBold", "Geist-ExtraBold", "Geist-Italic", "GeistMono-Regular", "GeistMono-Medium",
+                 "GeistMono-SemiBold"]
+    {
+      let font = try #require(UIFont(name: face, size: 100))
+      #expect(abs(font.lineHeight - 130) < 0.1)
+    }
   }
 
   private func rgb(_ color: UIColor) -> [Int] {

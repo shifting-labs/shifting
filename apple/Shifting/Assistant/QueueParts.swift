@@ -58,6 +58,15 @@ extension HomeCard.Kind {
     }
   }
 
+  /// Its icon on home: neutral, unless something failed, is stuck or is out of date.
+  var tint: Color {
+    switch self {
+    case .failed: Slate.destructive
+    case .stuck, .outdated: Slate.warningText
+    default: Slate.foreground
+    }
+  }
+
   /// Question and Approval wait on a clock.
   var timed: Bool {
     self == .question || self == .approval
@@ -82,15 +91,6 @@ extension HomePick.Reason {
     case .explore: "compass"
     }
   }
-
-  var hue: Hue {
-    switch self {
-    case .asked: .blue
-    case .unfinished: .amber
-    case .focus: .accent
-    case .explore: .grey
-    }
-  }
 }
 
 extension HomeSubject {
@@ -109,6 +109,15 @@ extension HomeSubject {
     case (.task, .failed): ("bot", .red)
     case (.task, .waiting): ("bot", .accent)
     case (.task, _): ("bot", .grey)
+    }
+  }
+
+  /// Its icon on home: its state's color, but neutral for a ticket or a note, whose icon says only what it is.
+  var tint: Color {
+    switch (kind, state) {
+    case (.jira, _), (.note, _): Slate.mutedForeground
+    case (.task, .running): Slate.infoText
+    default: look.hue.slate
     }
   }
 
@@ -138,15 +147,14 @@ extension HomeSubject {
   }
 }
 
-/// The kind as a 24-point tinted circle with its icon; the kind's name is for VoiceOver.
-struct KindDot: View {
+/// The kind's icon on a small tile; the kind's name is for VoiceOver.
+struct KindTile: View {
   let label: String
   let icon: String
-  let hue: Hue
+  var tint = Slate.foreground
 
   var body: some View {
-    DesignIcon(icon, size: 14).foregroundStyle(hue.color)
-      .frame(width: 24, height: 24).background(hue.tint(0.17), in: Circle())
+    DesignIcon(icon, size: 14).foregroundStyle(tint).slateTile()
       .accessibilityElement().accessibilityLabel(label)
   }
 }
@@ -169,23 +177,25 @@ struct InitialAvatar: View {
   private static let hues: [Hue] = [.accent, .blue, .green, .amber, .purple]
 }
 
-/// The subject's link on line 1: its type icon in state colour, its key in link colour and the author's face; the key drops the
-/// owner, then shortens the repository in the middle, never the number. The title stays plain.
+/// The subject's link on line 1: its type icon in its state's color, which a task's kind already says, its key, the author's face
+/// and a chevron; the key drops the owner, then shortens the repository in the middle, never the number.
 struct SubjectKey: View {
   let subject: HomeSubject
   let open: () -> Void
 
   var body: some View {
-    let look = subject.look
     Button(action: open) {
-      HStack(spacing: 5) {
-        DesignIcon(look.icon, size: 14).foregroundStyle(look.hue.color)
+      HStack(spacing: 4) {
+        if subject.kind != .task {
+          DesignIcon(subject.look.icon, size: 14).foregroundStyle(subject.tint)
+        }
         KeyText(key: subject.ref)
         if let author = subject.author, subject.kind == .pullRequest || subject.kind == .issue {
           Avatar(repository: subject.repository, login: author, size: 16)
         }
+        DesignIcon("chevron-right", size: 12).foregroundStyle(Slate.mutedForeground)
       }
-      .shFont(13.5, 18, weight: .medium, relativeTo: .footnote).foregroundStyle(SH.brandText)
+      .slateText(.ui).foregroundStyle(Slate.foreground)
       .frame(minHeight: 44, alignment: .leading)
       .contentShape(Rectangle())
     }
@@ -204,28 +214,32 @@ struct KeyText: View {
       Text(key).lineLimit(1).truncationMode(.tail)
     } else {
       ViewThatFits(in: .horizontal) {
-        ForEach(SubjectLink.fits(key), id: \.self) { Text($0).lineLimit(1).fixedSize() }
-        Text(SubjectLink.fits(key).last ?? key).lineLimit(1)
+        ForEach(Self.fits(key), id: \.self) { Text($0).lineLimit(1).fixedSize() }
+        Text(Self.fits(key).last ?? key).lineLimit(1)
       }
     }
   }
-}
 
-/// A pick's size, S to XL, in a small outlined box.
-struct SizeBox: View {
-  let size: String
-
-  var body: some View {
-    Text(size).shFont(11.5, 18, weight: .semibold, relativeTo: .caption2).foregroundStyle(SH.fg2)
-      .padding(.horizontal, 5).frame(minWidth: 22, minHeight: 20)
-      .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(SH.color(0xD0D7DE, 0x4A515C), lineWidth: 1) }
-      .fixedSize()
-      .accessibilityLabel(String(localized: "Size \(size)"))
+  /// The ref, then shorter forms that keep its number: owner/repository#12350 → repository#12350 → repos…tory#12350, one
+  /// letter fewer each time, then the number alone.
+  static func fits(_ ref: String) -> [String] {
+    guard let hash = ref.lastIndex(of: "#") else { return [ref] }
+    let number = String(ref[hash...])
+    let path = String(ref[..<hash])
+    let repository = path.split(separator: "/").last.map(String.init) ?? path
+    var forms = [ref]
+    if repository != path {
+      forms.append(repository + number)
+    }
+    for kept in stride(from: repository.count - 1, through: 2, by: -1) {
+      forms.append(String(repository.prefix((kept + 1) / 2)) + "…" + String(repository.suffix(kept / 2)) + number)
+    }
+    return forms + [number]
   }
 }
 
-/// A question's or approval's clock: a 14-point ring that drains over its 15-minute window, and the time left: "13m", then "9:12"
-/// under 10 minutes; amber, red under 2 minutes, "expired" at 0. With Reduce Motion the ring steps once a minute.
+/// A question's or approval's clock: a 12-point ring that drains over its 15-minute window, and the time left: "13m", then "9:12"
+/// under 10 minutes; red under 2 minutes, "expired" at 0. With Reduce Motion the ring steps once a minute.
 struct TimerRing: View {
   @Environment(HomeMemory.self) private var memory
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -234,16 +248,16 @@ struct TimerRing: View {
   var body: some View {
     Clock(from: .now, every: reduceMotion ? 60 : 1) { date in
       let left = deadline.timeIntervalSince(memory.frozenAt ?? date)
-      let hue: Hue = left < 120 ? .red : .amber
-      HStack(spacing: 5) {
+      let color = left < 120 ? Slate.destructive : Slate.mutedForeground
+      HStack(spacing: 4) {
         ZStack {
-          Circle().stroke(SH.line, lineWidth: 3)
-          Circle().trim(from: 0, to: max(0, min(1, left / 900))).stroke(hue.color, style: StrokeStyle(lineWidth: 3)).rotationEffect(.degrees(-90))
+          Circle().stroke(Slate.border, lineWidth: 2)
+          Circle().trim(from: 0, to: max(0, min(1, left / 900))).stroke(color, style: StrokeStyle(lineWidth: 2)).rotationEffect(.degrees(-90))
         }
-        .frame(width: 11, height: 11).padding(1.5)
+        .frame(width: 10, height: 10).padding(1)
         Text(Self.text(left)).monospacedDigit()
       }
-      .shFont(13, 17, weight: .medium, relativeTo: .footnote).foregroundStyle(hue.color)
+      .slateText(.caption.weight(.regular)).foregroundStyle(color)
       .fixedSize()
       .accessibilityElement(children: .ignore).accessibilityLabel(Self.spoken(left))
     }
@@ -261,29 +275,27 @@ struct TimerRing: View {
   }
 }
 
-/// One linked item: its icon in its kind's colour, its key in link colour, its title muted and the author's face; 32 points high in a
-/// 44-point target. It wraps with the others and its title ends in an ellipsis.
+/// One linked item: its icon in its state's color, its key, its title muted and the author's face; 32 points high in a 44-point
+/// target. It wraps with the others and its title ends in an ellipsis.
 struct LinkChip: View {
   let subject: HomeSubject
   let tap: () -> Void
 
   var body: some View {
-    let look = subject.look
     Button(action: tap) {
-      HStack(spacing: 5) {
-        DesignIcon(look.icon, size: 14).foregroundStyle(look.hue.color)
-        KeyText(key: subject.ref).fontWeight(.medium).foregroundStyle(SH.brandText).layoutPriority(1)
+      HStack(spacing: 6) {
+        DesignIcon(subject.look.icon, size: 12).foregroundStyle(subject.tint)
+        KeyText(key: subject.ref).font(SlateText.caption.font).foregroundStyle(Slate.foreground).layoutPriority(1)
         if let title = subject.chipTitle {
-          Text(title).lineLimit(1).truncationMode(.tail).foregroundStyle(SH.fg2)
+          Text(title).lineLimit(1).truncationMode(.tail)
         }
         if let author = subject.author, subject.kind == .pullRequest || subject.kind == .issue {
-          Avatar(repository: subject.repository, login: author, size: 18).padding(.trailing, -4)
+          Avatar(repository: subject.repository, login: author, size: 16)
         }
       }
-      .shFont(13.5, 18, relativeTo: .footnote)
-      .padding(.leading, 8).padding(.trailing, 10).frame(height: 32)
-      .background(SH.surface, in: Capsule())
-      .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
+      .slateCaption()
+      .padding(.horizontal, 10).frame(minHeight: 32)
+      .overlay { RoundedRectangle(cornerRadius: Slate.controlRadius).strokeBorder(Slate.border, lineWidth: 1) }
       .padding(.vertical, 6).contentShape(Rectangle()).padding(.vertical, -6)
     }
     .buttonStyle(PressedFade())
@@ -292,26 +304,23 @@ struct LinkChip: View {
   }
 }
 
-/// A subject as a 44-point row that opens it: its icon in its state's colour, its key in link colour, its title muted and ending in
-/// an ellipsis, and a chevron.
+/// A subject as a 44-point row that opens it: its icon in its state's color, its key, its title muted and ending in an ellipsis, and
+/// a chevron.
 struct SubjectRow: View {
   let subject: HomeSubject
   let open: () -> Void
 
   var body: some View {
-    let look = subject.look
     Button(action: open) {
-      HStack(spacing: 6) {
-        DesignIcon(look.icon, size: 14).foregroundStyle(look.hue.color)
-        KeyText(key: subject.ref).fontWeight(.medium).foregroundStyle(SH.brandText).layoutPriority(1)
-        Text(subject.chipTitle ?? "").lineLimit(1).truncationMode(.tail).foregroundStyle(SH.fg2).frame(maxWidth: .infinity, alignment: .leading)
-        DesignIcon("chevron-right", size: 16).foregroundStyle(SH.fg2)
+      HStack(spacing: 8) {
+        DesignIcon(subject.look.icon, size: 16).foregroundStyle(subject.tint)
+        KeyText(key: subject.ref).font(SlateText.ui.font).foregroundStyle(Slate.foreground).layoutPriority(1)
+        Text(subject.chipTitle ?? "").lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+        DesignIcon("chevron-right", size: 16)
       }
-      .shFont(13.5, 18, relativeTo: .footnote)
-      .padding(.leading, 12).padding(.trailing, 8).frame(minHeight: 44)
-      .background(SH.surface, in: RoundedRectangle(cornerRadius: 12))
-      .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(SH.line, lineWidth: 1) }
-      .contentShape(RoundedRectangle(cornerRadius: 12))
+      .slateText(.muted).foregroundStyle(Slate.mutedForeground)
+      .padding(.horizontal, 16).frame(minHeight: 44)
+      .contentShape(Rectangle())
     }
     .buttonStyle(PressedFade())
     .accessibilityLabel((subject.opensSheet ? String(localized: "Quick look: ") : String(localized: "Open ")) + "\(subject.noun) \(subject.ref)"
@@ -326,14 +335,14 @@ struct LinkChips: View {
 
   var body: some View {
     if !links.isEmpty {
-      FlowRow(spacing: 6, lineSpacing: 8) {
+      FlowRow(spacing: 8, lineSpacing: 12) {
         ForEach(links, id: \.self) { link in LinkChip(subject: link) { open(link) } }
       }
     }
   }
 }
 
-/// A 3-point bar along the bottom that drains from full over `duration` from `start`; it steps once a second with Reduce Motion.
+/// A 2-point bar along the bottom that drains from full over `duration` from `start`; it steps once a second with Reduce Motion.
 struct DrainBar: View {
   @Environment(HomeMemory.self) private var memory
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -357,7 +366,7 @@ struct DrainBar: View {
         LayerLoop(kind: .drain(start: start, duration: duration), color: color)
       }
     }
-    .frame(height: 3)
+    .frame(height: 2)
     .accessibilityHidden(true)
   }
 }

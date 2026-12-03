@@ -14,9 +14,8 @@
 import ShiftingSync
 import SwiftUI
 
-/// A card once its action left the phone, folded into one 44-point line: the outcome's tile, its past tense, the verdict and key,
-/// "just now", a dashed line and a grey bar draining 10 s. A swiped card folds at once and counts down here first, with Undo and a
-/// blue bar draining 5 s. Through iCloud it first says where the tap is and how long that usually
+/// A card once its action left the phone, folded into one line: the outcome's tile, its past tense, the verdict and key, "just now"
+/// and a grey bar draining 10 s. A swiped card folds at once and counts down here first, with Undo and a bar draining 5 s. Through iCloud it first says where the tap is and how long that usually
 /// takes, and drains from delivery. A tap opens what it was. A send that waits on an asleep or offline Mac, or that failed, is a
 /// card instead: what didn't happen, why, its subject as a row that opens it, and Cancel, or Retry and a ✕.
 struct FoldedRow: View {
@@ -31,25 +30,15 @@ struct FoldedRow: View {
 
   var body: some View {
     let look = look
-    Group {
+    let draining = drain(look)
+    SlateCard {
       if let headline = look.headline {
-        problem(look, headline: headline).padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 12)
+        problem(look, headline: headline)
       } else {
-        row(look).padding(.horizontal, 10).padding(.vertical, 2)
+        row(look).padding(.horizontal, 16).padding(.vertical, 4)
       }
     }
-    .background(look.wash, in: RoundedRectangle(cornerRadius: 18))
-    .overlay {
-      RoundedRectangle(cornerRadius: 18).strokeBorder(SH.line, style: look.dashed ? StrokeStyle(lineWidth: 1.5, dash: [5, 4]) : StrokeStyle(lineWidth: 1))
-    }
-    .overlay(alignment: .bottom) {
-      if case let .held(hold, phase) = line, case let .lingering(at) = hold.phase, !hold.open, look.bar, phase == .idle || isSending(phase) {
-        DrainBar(start: at, duration: HomeHold.lingerFor, color: SH.fg3)
-      } else if look.undo, case let .held(hold, _) = line {
-        DrainBar(start: hold.startedAt, duration: HomeHold.holdFor, color: Hue.blue.color)
-      }
-    }
-    .clipShape(RoundedRectangle(cornerRadius: 18))
+    .drains(from: draining?.start, over: draining?.duration ?? 0, color: look.undo ? Slate.foreground : Slate.mutedForeground, radius: Slate.cardRadius)
     .transition(reduceMotion ? .identity : .opacity)
     .task(id: slowAt) {
       guard let slowAt, slowAt > .now else { return }
@@ -63,67 +52,63 @@ struct FoldedRow: View {
     }
   }
 
+  /// What drains along the bottom edge: the time left to Undo, or until the row goes.
+  private func drain(_ look: Look) -> (start: Date, duration: TimeInterval)? {
+    guard case let .held(hold, phase) = line else { return nil }
+    if case let .lingering(at) = hold.phase, !hold.open, look.bar, phase == .idle || isSending(phase) {
+      return (at, HomeHold.lingerFor)
+    }
+    return look.undo ? (hold.startedAt, HomeHold.holdFor) : nil
+  }
+
   /// The one-line row: the tile, the words, and Undo, the row's one action or "just now"; open, what it was.
   private func row(_ look: Look) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 6) {
+      HStack(spacing: 8) {
         Button(action: toggle) {
-          HStack(spacing: 10) {
-            Group {
-              if look.spinning {
-                Spinner(size: 15, icon: look.icon, color: look.hue.color)
-              } else {
-                DesignIcon(look.icon, size: 15)
-              }
+          TileRow {
+            if look.spinning {
+              Spinner(size: 14, icon: look.icon, color: look.hue.slate)
+            } else {
+              DesignIcon(look.icon, size: 14).foregroundStyle(look.hue.slate)
             }
-            .foregroundStyle(look.hue.color)
-            .frame(width: 28, height: 28).background(look.hue.tint(0.18), in: RoundedRectangle(cornerRadius: 8))
-            VStack(alignment: .leading, spacing: 0) {
-              Text(look.label).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
-                .frame(maxWidth: .infinity, alignment: .leading)
-              HStack(spacing: 4) {
-                if let icon = look.subIcon {
-                  DesignIcon(icon, size: 13)
-                }
-                Text(look.sub).lineLimit(1).truncationMode(.tail)
+          } words: {
+            Text(look.label)
+            HStack(spacing: 4) {
+              if let icon = look.subIcon {
+                DesignIcon(icon, size: 12)
               }
-              .shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
+              Text(look.sub).lineLimit(1).truncationMode(.tail)
             }
+            .slateCaption()
+          } trailing: {
+            EmptyView()
           }
-          .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+          .frame(minHeight: 44)
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
         if look.undo, case let .held(hold, _) = line {
           Button { actions.undo(hold.key) } label: {
-            HStack(spacing: 5) {
-              DesignIcon("undo-2", size: 15)
+            HStack(spacing: 4) {
+              DesignIcon("undo-2", size: 16)
               Text("Undo")
               HoldCount(start: hold.startedAt)
             }
-            .shFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg).monospacedDigit()
-            .padding(.horizontal, 12).frame(minHeight: 44)
-            .background(SH.surface, in: Capsule()).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
-            .contentShape(Capsule())
           }
-          .buttonStyle(.plain)
+          .buttonStyle(SlateButtonStyle(kind: .outline))
           .fixedSize()
           .accessibilityLabel(String(localized: "Undo \(hold.past)"))
         } else if let act = look.act {
-          Button(action: act.1) {
-            Text(act.0).shFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg)
-              .padding(.horizontal, 14).frame(minHeight: 44).background(SH.pill, in: Capsule()).contentShape(Capsule())
-          }
-          .buttonStyle(.plain)
-          .fixedSize()
+          Button(act.0, action: act.1).buttonStyle(SlateButtonStyle(kind: .outline)).fixedSize()
         } else if look.bar {
-          Text("just now").shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2).padding(.trailing, 4).fixedSize()
+          Text("just now").slateCaption().fixedSize()
         }
       }
       if open, let detail {
         HoldDetail(detail: detail, actions: actions)
-          .padding(.leading, 38).padding(.bottom, 8)
+          .padding(EdgeInsets(top: 4, leading: 36, bottom: 12, trailing: 0))
       }
     }
   }
@@ -131,32 +116,17 @@ struct FoldedRow: View {
   /// A send that failed or waits, as a card: what didn't happen, why in one line, the subject as a row that opens it, the one
   /// thing to do about it, and for a failed one a ✕ that clears it.
   private func problem(_ look: Look, headline: String) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 10) {
-        DesignIcon(look.icon, size: 15).foregroundStyle(look.hue.color)
-          .frame(width: 28, height: 28).background(look.hue.tint(0.18), in: RoundedRectangle(cornerRadius: 8))
-        Text(headline).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
+    VStack(alignment: .leading, spacing: 0) {
+      NoticeLine(icon: look.icon, tint: look.hue.slate, title: headline, detail: look.label) {
         if let act = look.act {
-          Button(action: act.1) {
-            Text(act.0).shFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(look.clear == nil ? SH.fg : SH.inverse)
-              .padding(.horizontal, 16).frame(minHeight: 44)
-              .background(look.clear == nil ? HomeInk.selectedTab : SH.fg, in: Capsule()).contentShape(Capsule())
-          }
-          .buttonStyle(.plain)
-          .fixedSize()
+          Button(act.0, action: act.1).buttonStyle(SlateButtonStyle(kind: .outline)).fixedSize()
         }
         if let clear = look.clear {
-          Button(action: clear) {
-            DesignIcon("x", size: 19).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
-          }
-          .buttonStyle(.plain)
-          .padding(.horizontal, -8)
-          .accessibilityLabel("Dismiss")
+          SlateIconButton(icon: "x", color: Slate.mutedForeground, label: String(localized: "Dismiss"), action: clear)
         }
       }
-      Text(look.label).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(HomeInk.verdictUnderTitle)
-        .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 38).padding(.top, -6)
       if let subject = look.subject, let mac = look.mac {
+        SlateDivider()
         SubjectRow(subject: subject) { actions.open(subject, mac: mac) }
       }
     }
@@ -212,8 +182,6 @@ struct FoldedRow: View {
     let sub: String
     var subIcon: String?
     var spinning = false
-    var wash = SH.surface
-    var dashed = true
     /// "just now" and the draining bar: the action is where it was going.
     var bar = true
     var act: (String, () -> Void)?
@@ -234,7 +202,7 @@ struct FoldedRow: View {
     case let .held(hold, phase):
       let sub = "\(verdict(hold.subject)) · \(key(hold.subject))"
       if hold.phase == .holding {
-        return Look(icon: "clock", hue: .blue, label: hold.present, sub: sub, dashed: false, bar: false, undo: true)
+        return Look(icon: "clock", hue: .ink, label: hold.present, sub: sub, bar: false, undo: true)
       }
       if let waiting = waitingLook(phase: phase, mac: feed.mac(hold.mac), thing: HomeHold.thing(hold.option, label: chosen(hold)), subject: subject(hold.subject), cancel: {
         Task {
@@ -284,11 +252,11 @@ struct FoldedRow: View {
     switch phase {
     case .sending:
       if now.timeIntervalSince(travel.sentAt) < Feed.slowICloud {
-        return Look(icon: "loader", hue: .blue, label: hold.present, sub: String(localized: "Through iCloud · usually 5–15 s"), subIcon: "cloud", spinning: true,
-                    dashed: false, bar: false)
+        return Look(icon: "loader", hue: .ink, label: hold.present, sub: String(localized: "Through iCloud · usually 5–15 s"), subIcon: "cloud", spinning: true,
+                    bar: false)
       }
       return Look(icon: "cloud", hue: .grey, label: String(localized: "Still on its way: \(chosen(hold))"),
-                  sub: String(localized: "iCloud is slow right now · \(mac.name) will get it"), subIcon: "clock", dashed: false, bar: false)
+                  sub: String(localized: "iCloud is slow right now · \(mac.name) will get it"), subIcon: "clock", bar: false)
     case .sent:
       let took = travel.took.map(OutboxEntry.took) ?? ""
       return Look(icon: hold.icon, hue: hold.hue, label: hold.past, sub: String(localized: "Delivered through iCloud · \(took)"))
@@ -315,14 +283,14 @@ struct FoldedRow: View {
       let asleep = actions.macState(mac) == .asleep
       return Look(icon: asleep ? "moon" : "wifi-off", hue: .amber,
                   label: asleep ? String(localized: "\(mac.name) is asleep. It goes when it wakes.") : String(localized: "\(mac.name) is offline. It goes when it’s back."),
-                  sub: "", wash: Hue.amber.tint(0.06), dashed: false, act: (String(localized: "Cancel"), cancel), headline: String(localized: "\(thing.name) is waiting"),
+                  sub: "", act: (String(localized: "Cancel"), cancel), headline: String(localized: "\(thing.name) is waiting"),
                   subject: subject, mac: mac)
     case let .failed(_, message):
       let silent = mac.online || mac.lastContact == .distantPast ? String(localized: "\(mac.name) didn’t answer.")
         : String(localized: "\(mac.name) didn’t answer. Last online at \(Feed.clock(mac.lastContact)).")
       let headline = message == nil ? String(localized: "\(thing.name) not sent")
         : thing.starts ? String(localized: "\(thing.name) didn’t start") : String(localized: "\(thing.name) didn’t go through")
-      return Look(icon: "circle-alert", hue: .red, label: message ?? silent, sub: "", wash: Hue.red.tint(0.06), dashed: false, act: (String(localized: "Retry"), retry),
+      return Look(icon: "circle-alert", hue: .red, label: message ?? silent, sub: "", act: (String(localized: "Retry"), retry),
                   headline: headline, subject: subject, mac: mac, clear: clear)
     default:
       return nil
@@ -387,25 +355,26 @@ struct HoldDetail: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text(detail.question).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
-      VStack(alignment: .leading, spacing: 4) {
+      Text(detail.question).slateText(.muted).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
+      VStack(alignment: .leading, spacing: 8) {
         ForEach(Array(detail.options.enumerated()), id: \.offset) { index, label in
           let chosen = index == detail.chosen
           let note = chosen ? (index == detail.recommended ? String(localized: "your choice · recommended") : String(localized: "your choice"))
             : index == detail.recommended ? String(localized: "recommended") : nil
           HStack(alignment: .top, spacing: 8) {
-            DesignIcon(chosen ? "circle-check" : "circle", size: 15).foregroundStyle(chosen ? (detail.tone == .grey ? Hue.green.color : detail.tone.color) : SH.fg3)
+            DesignIcon(chosen ? "circle-check" : "circle", size: 16)
+              .foregroundStyle(chosen ? (detail.tone == .grey ? .green : detail.tone).slate : Slate.mutedForeground)
               .padding(.top, 2)
             VStack(alignment: .leading, spacing: 0) {
-              Text(label).shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(chosen ? SH.fg : SH.fg2)
+              Text(label).slateText(.muted).foregroundStyle(chosen ? Slate.foreground : Slate.mutedForeground)
               if let note {
-                Text(note).shFont(12.5, 17, relativeTo: .caption).foregroundStyle(SH.fg2)
+                Text(note).slateCaption()
               }
             }
           }
         }
       }
-      Text(detail.by).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
+      Text(detail.by).slateCaption()
       LinkChips(links: detail.links) { actions.open($0, mac: Feed(store: store, sync: sync).mac(detail.mac)) }
     }
   }

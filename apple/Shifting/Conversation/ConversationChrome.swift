@@ -13,8 +13,8 @@
  */
 import SwiftUI
 
-/// While a task runs: its plan's progress and the step it is on with its timer, in a slim tinted dock above the composer. A tap
-/// opens the plan in place.
+/// While a task runs: its plan's progress and the step it is on with its timer, in a bar floating above the composer. A tap opens
+/// the plan in place.
 struct LiveDock: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// Done and total steps of the plan, and the one in progress; nil without a plan.
@@ -38,136 +38,132 @@ struct LiveDock: View {
     let done = plan?.count { $0.state == .completed } ?? 0
     let total = plan?.count ?? 0
     let now = plan?.first { $0.state == .inProgress }
+    let shape = RoundedRectangle(cornerRadius: Slate.cardRadius)
     Button {
       guard plan != nil else { return }
       withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { open.toggle() }
     } label: {
       VStack(alignment: .leading, spacing: 6) {
         if let plan, total > 0 {
-          VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
-              Text(verbatim: "\(min(total, done + (now == nil ? 0 : 1)))/\(total)").fontWeight(.medium).monospacedDigit().fixedSize()
+          VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+              Text(verbatim: "\(min(total, done + (now == nil ? 0 : 1)))/\(total)").slateText(.ui).monospacedDigit().foregroundStyle(Slate.foreground).fixedSize()
               if let now {
-                Text("Now: \(now.text)").foregroundStyle(SH.fg2).lineLimit(1)
+                Text("Now: \(now.text)").slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(1)
               }
               Spacer(minLength: 0)
-              DesignIcon("chevron-up", size: 14).foregroundStyle(TalkInk.faint).rotationEffect(.degrees(open ? 180 : 0))
+              DesignIcon("chevron-up", size: 14).foregroundStyle(Slate.mutedForeground).rotationEffect(.degrees(open ? 180 : 0))
             }
-            .shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg)
             GeometryReader { geometry in
-              Capsule().fill(TalkInk.track)
+              Capsule().fill(Slate.muted)
                 .overlay(alignment: .leading) {
-                  Capsule().fill(SH.fg).frame(width: geometry.size.width * max(0, Double(done) + (now == nil ? 0 : 0.5)) / Double(total))
+                  Capsule().fill(Slate.primary).frame(width: geometry.size.width * max(0, Double(done) + (now == nil ? 0 : 0.5)) / Double(total))
                 }
             }
-            .frame(height: 3)
+            .frame(height: 4)
           }
           if open {
             VStack(alignment: .leading, spacing: 0) {
               ForEach(plan.indices, id: \.self) { index in
                 let item = plan[index]
                 HStack(spacing: 8) {
-                  DesignIcon(item.state == .completed ? "circle-check" : item.state == .inProgress ? "circle-dot" : "circle", size: 14)
-                    .foregroundStyle(item.state == .completed ? Hue.green.color : item.state == .inProgress ? Hue.amber.color : TalkInk.faint)
-                  Text(item.text).foregroundStyle(item.state == .pending ? SH.fg2 : SH.fg).lineLimit(1)
+                  DesignIcon(item.state == .completed ? "circle-check" : item.state == .inProgress ? "circle-dot" : "circle", size: 16)
+                    .foregroundStyle(item.state == .completed ? Slate.successText : item.state == .inProgress ? Slate.infoText : Slate.mutedForeground)
+                  Text(item.text).foregroundStyle(item.state == .pending ? Slate.mutedForeground : Slate.foreground).lineLimit(1)
                 }
-                .shFont(14, 19, relativeTo: .subheadline).frame(minHeight: 26)
+                .slateText(.muted).frame(minHeight: 32)
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(item.state.label)
               }
             }
-            .padding(.vertical, 2)
           }
         }
         HStack(spacing: 8) {
           Group {
             if stuck {
-              DesignIcon("hourglass", size: 15)
+              DesignIcon("hourglass", size: 16).foregroundStyle(Slate.warningText)
             } else {
-              Pulse(size: 16, color: Hue.amber.color)
+              Spinner(size: 16, color: Slate.mutedForeground)
             }
           }
-          .foregroundStyle(Hue.amber.color)
-          Text(verb).foregroundStyle(SH.fg).fixedSize()
-          Text(verbatim: target).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(SH.fg2).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+          Text(verb).slateText(.ui).foregroundStyle(Slate.foreground).fixedSize()
+          Text(verbatim: target).slateText(.diff).foregroundStyle(Slate.mutedForeground).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
           Clock(from: since) { date in
-            Text(Talk.timer(date.timeIntervalSince(since))).monospacedDigit().foregroundStyle(stuck ? Hue.amber.color : SH.fg2)
+            Text(Talk.timer(date.timeIntervalSince(since))).slateCaption().monospacedDigit().foregroundStyle(stuck ? Slate.warningText : Slate.mutedForeground)
           }
           .fixedSize()
         }
-        .shFont(13.5, 18, relativeTo: .footnote).frame(minHeight: 22)
+        .frame(minHeight: 20)
       }
       .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 44)
-      .background(HomeInk.working, in: RoundedRectangle(cornerRadius: 16))
-      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(HomeInk.workingLine, lineWidth: 1) }
-      .contentShape(RoundedRectangle(cornerRadius: 16))
+      .background { shape.fill(Slate.popover).shadow(color: .black.opacity(0.1), radius: 3, y: 4) }
+      .overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
+      .contentShape(shape)
     }
     .buttonStyle(.plain)
     .accessibilityLabel(plan.map { _ in String(localized: "Step \(min(total, done + 1)) of \(total), \(verb) \(target)") } ?? "\(verb) \(target)")
     // The open plan reads as the button's value, each step with its state.
     .accessibilityValue(open ? (plan ?? []).map { "\($0.text), \($0.state.label)" }.joined(separator: "; ") : "")
-    .padding(.horizontal, 2)
   }
 }
 
 /// A send that failed: one small dismissible line above the dock, or whole under a chat's message, with Retry where it is safe.
 struct SendBanner: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let text: String
   var lines: Int? = 1
   let retry: (() -> Void)?
   let dismiss: () -> Void
 
   var body: some View {
-    HStack(spacing: 8) {
-      DesignIcon("circle-alert", size: 15).foregroundStyle(Hue.red.color)
-      Text(text).lineLimit(lines).padding(.vertical, lines == nil ? 10 : 0).frame(maxWidth: .infinity, alignment: .leading)
-      if let retry {
-        Button(action: retry) { Text("Retry").fontWeight(.medium).padding(.horizontal, 6).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
-          .buttonStyle(.plain)
+    let shape = RoundedRectangle(cornerRadius: Slate.cardRadius)
+    // At the largest sizes Retry and ✕ move under the words, which would otherwise split letter by letter.
+    let large = typeSize.isAccessibilitySize
+    let layout = large ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
+    layout {
+      HStack(spacing: 8) {
+        DesignIcon("circle-alert", size: 16).foregroundStyle(Slate.destructive)
+        Text(text).slateText(.muted).foregroundStyle(Slate.foreground).lineLimit(large ? nil : lines).padding(.vertical, lines == nil ? 10 : 0)
+          .frame(maxWidth: .infinity, alignment: .leading)
       }
-      Button(action: dismiss) { DesignIcon("x", size: 16).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle()) }
-        .buttonStyle(.plain).accessibilityLabel("Dismiss")
+      HStack(spacing: 8) {
+        if let retry {
+          Button("Retry", action: retry).buttonStyle(SlateButtonStyle(kind: .outline))
+        }
+        SlateIconButton(icon: "x", size: 16, color: Slate.mutedForeground, label: String(localized: "Dismiss"), action: dismiss)
+      }
     }
-    .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg)
-    .padding(.leading, 12).frame(minHeight: 44)
-    .background(Hue.red.tint(0.14), in: RoundedRectangle(cornerRadius: 14))
-    .padding(.horizontal, 2)
+    .padding(.leading, 16).padding(.trailing, 4).padding(.vertical, 4).frame(minHeight: 52)
+    .background { shape.fill(Slate.card).shadow(color: .black.opacity(0.1), radius: 1.5, y: 1) }
+    .overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
     .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isStaticText)
   }
 }
 
-/// A conversation's header: the back pill naming where you came from, the title with one small status line under it, and ···.
+/// A conversation's header: back, naming where you came from; the title with one small status line under it; and More. Like a
+/// system bar, its text stops growing at the largest ordinary size.
 struct ConversationHeader<Status: View>: View {
   let back: String
   let title: String
   @ViewBuilder var status: Status
   let more: () -> Void
-  @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    HStack(spacing: 8) {
-      Button { dismiss() } label: {
-        HStack(spacing: 2) {
-          DesignIcon("chevron-left", size: 20)
-          Text(back).lineLimit(1)
-        }
-        .shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg)
-        .padding(.leading, 8).padding(.trailing, 14).frame(minHeight: 44)
-        .glass(in: Capsule())
-      }
-      .buttonStyle(.plain)
-      .fixedSize()
-      .accessibilityLabel("Back to \(back)")
-      VStack(spacing: 1) {
-        Text(title).shFont(16, 21, weight: .medium, relativeTo: .headline).foregroundStyle(SH.fg).lineLimit(1)
+    HStack(spacing: 0) {
+      SlateBackButton(label: back).fixedSize()
+      VStack(spacing: 0) {
+        Text(title).slateText(.ui).foregroundStyle(Slate.foreground).lineLimit(1)
           .accessibilityAddTraits(.isHeader)
         status
       }
       .frame(maxWidth: .infinity)
-      GlassButton(icon: "ellipsis", label: "More", action: more)
+      SlateIconButton(icon: "ellipsis", label: String(localized: "More"), action: more)
     }
-    .padding(.horizontal, 12).padding(.top, -SH.headerLift).padding(.bottom, 6)
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .padding(.horizontal, 4).frame(minHeight: 44)
+    .padding(.top, -SH.headerLift).padding(.bottom, 8)
+    .overlay(alignment: .bottom) { SlateDivider() }
   }
 }
 

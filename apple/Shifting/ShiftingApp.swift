@@ -32,7 +32,7 @@ struct ShiftingApp: App {
       .environment(delegate.store)
       .environment(delegate.sync)
       .environment(delegate.connection)
-      .tint(SH.brand)
+      .tint(Slate.primary)
       .foregroundStyle(SH.fg)
       .preferredColorScheme(scheme)
       #if DEBUG

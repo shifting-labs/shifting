@@ -28,84 +28,84 @@ struct ChatsDrawer: View {
         SH.scrim.opacity(shown ? 1 : 0).ignoresSafeArea().onTapGesture(perform: close)
           .accessibilityLabel("Close menu").accessibilityAddTraits(.isButton)
         VStack(alignment: .leading, spacing: 0) {
-          HStack(spacing: 10) {
-            Text("Shifting").shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: close) {
-              DesignIcon("x", size: 19).foregroundStyle(SH.fg).frame(width: 44, height: 44).background(SH.pill, in: Circle())
-            }
-            .buttonStyle(.plain).accessibilityLabel("Close menu")
+          HStack(spacing: 8) {
+            Text("Shifting").slateText(.h4).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
+            SlateIconButton(icon: "x", label: String(localized: "Close menu"), action: close)
           }
-          .padding(.leading, 20).padding(.trailing, 12).padding(.bottom, 8).padding(.top, -SH.headerLift)
+          .padding(.leading, 20).padding(.trailing, 8).padding(.bottom, 8).padding(.top, -SH.headerLift)
           Button {
             shell.select(.assistant)
             shell.assistantPath = NavigationPath()
             close()
           } label: {
-            HStack(spacing: 14) {
-              DesignIcon("square-pen", size: 21)
-              Text("New chat").shFont(17, 22)
-              Spacer()
+            row(chosen: shell.area == .assistant && shell.openChat == nil) {
+              DesignIcon("square-pen", size: 16)
+              Text("New chat").frame(maxWidth: .infinity, alignment: .leading)
             }
-            .foregroundStyle(SH.fg).padding(.horizontal, 12).frame(minHeight: 48)
-            .background(shell.area == .assistant && shell.openChat == nil ? SH.pill : .clear, in: RoundedRectangle(cornerRadius: 12))
-            .contentShape(Rectangle())
           }
-          .buttonStyle(.plain).padding(.horizontal, 10).padding(.bottom, 8)
-          Rectangle().fill(SH.sep).frame(height: 0.5).padding(.horizontal, 20)
+          .buttonStyle(.plain).padding(.horizontal, 8).padding(.bottom, 8)
+          SlateDivider().padding(.horizontal, 8)
           ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
               let days = Self.days(chats(feed))
               if days.isEmpty {
-                Text("No chats yet").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).padding(.horizontal, 12).padding(.vertical, 16)
+                Text("No chats yet").slateText(.muted).foregroundStyle(Slate.mutedForeground).padding(.horizontal, 12).padding(.vertical, 16)
               }
               ForEach(days, id: \.title) { day in
-                Text(day.title).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2)
-                  .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
+                Text(day.title).slateCaption().padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
                 ForEach(day.chats, id: \.route) { chat in
                   Button {
                     shell.select(.assistant)
                     shell.assistantPath = NavigationPath([chat.route])
                     close()
                   } label: {
-                    HStack(spacing: 10) {
-                      Text(chat.title).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                      DesignIcon(chat.mac.icon, size: 15).foregroundStyle(chat.mac.color)
+                    row(chosen: shell.openChat == chat.route) {
+                      Text(chat.title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                      DesignIcon(chat.mac.icon, size: 16).foregroundStyle(Slate.mutedForeground)
                     }
-                    .padding(.horizontal, 12).frame(minHeight: 44)
-                    .background(shell.openChat == chat.route ? SH.pill : .clear, in: RoundedRectangle(cornerRadius: 12))
-                    .contentShape(Rectangle())
                   }
                   .buttonStyle(.plain)
                   .accessibilityLabel("\(chat.title), \(chat.mac.name)")
                 }
               }
             }
-            .padding(.horizontal, 10).padding(.vertical, 8)
+            .padding(.horizontal, 8).padding(.vertical, 4)
           }
-          FlowRow(spacing: 14, lineSpacing: 6) {
+          FlowRow(spacing: 16, lineSpacing: 8) {
             ForEach(feed.macs) { mac in
-              HStack(spacing: 6) {
-                DesignIcon(mac.icon, size: 15).foregroundStyle(mac.color)
+              HStack(spacing: 4) {
+                DesignIcon(mac.icon, size: 14)
                 Text(mac.name)
-                Circle().fill(mac.dot).frame(width: 7, height: 7)
+                Circle().fill(mac.dot).frame(width: 8, height: 8)
               }
-              .shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
+              .slateCaption()
             }
           }
-          .padding(.horizontal, 22).padding(.top, 10)
+          .padding(.horizontal, 20).padding(.top, 12)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .overlay(alignment: .top) { Rectangle().fill(SH.sep).frame(height: 0.5) }
+          .overlay(alignment: .top) { SlateDivider() }
         }
         .padding(.bottom, 30)
         .frame(width: proxy.size.width * 0.84)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background { Rectangle().fill(SH.page).shadow(color: .black.opacity(0.18), radius: 15, x: 8).ignoresSafeArea() }
+        .background { Rectangle().fill(Slate.background).shadow(color: .black.opacity(0.18), radius: 15, x: 8).ignoresSafeArea() }
+        .overlay(alignment: .trailing) { Rectangle().fill(Slate.border).frame(width: 1).ignoresSafeArea() }
         .ignoresSafeArea(.container, edges: .bottom)
         .offset(x: shown ? 0 : -proxy.size.width)
         .accessibilityAddTraits(.isModal)
       }
     }
+    .environment(\.slate, true)
     .onAppear { withAnimation(.easeOut(duration: 0.22)) { shown = true } }
+  }
+
+  /// A row of the list, filled while it is the page showing.
+  private func row(chosen: Bool, @ViewBuilder _ content: () -> some View) -> some View {
+    HStack(spacing: 12) { content() }
+      .slateText(.ui).foregroundStyle(Slate.foreground)
+      .padding(.horizontal, 12).frame(minHeight: 44)
+      .background(chosen ? Slate.accent : .clear, in: RoundedRectangle(cornerRadius: Slate.controlRadius))
+      .contentShape(Rectangle())
   }
 
   private func close() {

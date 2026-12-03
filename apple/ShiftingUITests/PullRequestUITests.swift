@@ -118,7 +118,8 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(body.waitForExistence(timeout: 10))
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "jules requested changes")).firstMatch.exists)
     let folded = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Resolved · Conversation on src/tax/rates.ts, line 14")).firstMatch
-    for _ in 0 ..< 6 where !folded.isHittable {
+    // Under the comment bar it still counts as hittable, but the bar takes the tap.
+    for _ in 0 ..< 6 where !folded.isHittable || folded.frame.maxY > app.windows.firstMatch.frame.maxY - 110 {
       app.swipeUp()
     }
     XCTAssertFalse(app.staticTexts["Done."].exists)

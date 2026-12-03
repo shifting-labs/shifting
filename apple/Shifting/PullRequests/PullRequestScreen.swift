@@ -104,17 +104,17 @@ struct PullRequestScreen: View {
     let detail = detail
     VStack(spacing: 0) {
       // As on GitHub: the title, with its repository under it.
-      NavHeader(title: detail.map { $0.title.replacingOccurrences(of: "`", with: "") } ?? "\(request.repository) #\(request.number)",
-                subtitle: detail == nil ? nil : request.repository) { BackButton(label: originTask == nil ? nil : String(localized: "Task")) } trailing: {
-        HStack(spacing: 8) {
+      SlateHeader(title: detail.map { $0.title.replacingOccurrences(of: "`", with: "") } ?? "\(request.repository) #\(request.number)",
+                  subtitle: detail == nil ? nil : request.repository) { SlateBackButton(label: originTask == nil ? nil : String(localized: "Task")) } trailing: {
+        HStack(spacing: 0) {
           if let detail {
-            GlassButton(icon: "info", label: "Details") { details(detail) }
+            SlateIconButton(icon: "info", label: String(localized: "Details")) { details(detail) }
           }
-          GlassButton(icon: "ellipsis", label: "More actions") { more(detail) }
+          SlateIconButton(icon: "ellipsis", label: String(localized: "More actions")) { more(detail) }
         }
       }
       ScrollView {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
           if let detail {
             header(detail, mac: mac)
             tabs(detail)
@@ -124,26 +124,26 @@ struct PullRequestScreen: View {
             case .files: files(detail)
             }
           } else if let message = state.message, !state.isWaiting {
-            VStack(spacing: 12) {
-              DesignIcon("cloud-off", size: 36).foregroundStyle(SH.bad)
-              Text(message).shFont(17, 22, weight: .semibold).multilineTextAlignment(.center)
-              Button("Retry") { Task { await refresh() } }.buttonStyle(SHButtonStyle(fill: false))
+            SlateEmpty(icon: "cloud-off", title: message) {
+              Button("Retry") { Task { await refresh() } }.buttonStyle(SlateButtonStyle(kind: .outline))
             }
-            .frame(maxWidth: .infinity).padding(.top, 80).padding(.horizontal, 20)
+            .padding(.top, 64)
           } else {
-            LoadingCards()
+            PageSkeleton()
           }
         }
-        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 130)
+        .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 136)
       }
     }
-    .background(SH.page)
+    .background(Slate.background)
     .toolbar(.hidden, for: .navigationBar)
     .overlay(alignment: .bottom) {
       if let detail, detail.state.lowercased() == "open", askingFinding == nil {
         bar(detail)
       }
     }
+    // The agent sheet below hasn't moved to Slate.
+    .environment(\.slate, true)
     .overlay {
       if agent != nil, let head = detail?.expectedHead {
         GeometryReader { geometry in
@@ -334,74 +334,65 @@ struct PullRequestScreen: View {
   private func header(_ detail: ReadPullRequestDetail, mac: MacBadge) -> some View {
     let pull = current(detail)
     let facts = detail.facts
-    let state = pull.stateIcon
-    let parts = request.repository.split(separator: "/", maxSplits: 1).map(String.init)
-    // As on GitHub: the repository, a large title, the state filled in, the branches, then who opened it. Nothing slides sideways:
-    // long branch names shorten in the middle, and when both are long the head takes its own line.
+    // The repository, a large title with its number, the state, the branches, then who opened it. Nothing slides sideways: long
+    // branch names shorten in the middle, and when both are long the head takes its own line.
     return VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 8) {
         Avatar(repository: request.repository, size: 24)
-        (Text(parts.first ?? request.repository) + Text(verbatim: parts.count > 1 ? " / " : "").foregroundColor(SH.fg2)
-          + Text(parts.count > 1 ? parts[1] : "") + Text(verbatim: " #\(request.number)").foregroundColor(SH.fg2))
-          .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg).lineLimit(1)
+        Text(request.repository).slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(1)
       }
-      Text(MarkdownView.title(detail.title)).shFont(26, 32, weight: .semibold, relativeTo: .title).foregroundStyle(SH.fg)
+      (Text(MarkdownView.slate(MarkdownView.title(detail.title), .title))
+        + Text(verbatim: " #\(request.number)").font(SlateText.title.weight(.light).font).foregroundColor(Slate.mutedForeground))
+        .slateText(.title).foregroundStyle(Slate.foreground)
       FlowRow(spacing: 8, lineSpacing: 8) {
-        HStack(spacing: 6) {
-          DesignIcon(state.name, size: 16)
-          Text(state.label)
-        }
-        .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(.white)
-        .padding(.horizontal, 14).frame(minHeight: 34).background(Self.stateFill(pull), in: Capsule())
+        StateBadge(pull: pull)
         if detail.baseRef != nil || detail.headRef != nil {
-          BranchLine(spacing: 6) {
+          BranchLine(spacing: 8) {
             if let base = detail.baseRef {
               BranchToken(name: base)
-              DesignIcon("arrow-left", size: 16).foregroundStyle(SH.fg2)
+              DesignIcon("arrow-left", size: 16).foregroundStyle(Slate.mutedForeground)
             }
             if let head = detail.headRef {
               BranchToken(name: head)
             }
           }
-          .frame(minHeight: 34)
+          .frame(minHeight: 32)
         }
       }
       authorLine(detail, mac: mac).padding(.top, 4)
       if let openedHead, let head = detail.expectedHead, head != openedHead {
-        NoticeRow(icon: "git-commit-horizontal", text: String(localized: "New commits since you opened this"), tone: .warn, action: String(localized: "Refresh")) {
+        SlateNotice(icon: "git-commit-horizontal", text: String(localized: "New commits since you opened this"), action: String(localized: "Refresh")) {
           self.openedHead = head
         }
       }
       if let chip = outcomeChip(facts) {
-        HStack { chip.chip; Spacer() }
+        SlateBadge(text: chip.label, icon: chip.icon, tint: chip.tone.slate)
       }
     }
   }
 
-  /// Who opened it and when, large as on GitHub, then their place in the repository and the Mac it came through.
+  /// Who opened it and when, then their place in the repository and the Mac it came through.
   private func authorLine(_ detail: ReadPullRequestDetail, mac: MacBadge) -> some View {
     let facts = detail.facts
     let role = login.map { detail.author.caseInsensitiveCompare($0) == .orderedSame } == true ? String(localized: "You")
       : PullRequestTimeline.association(facts?.association)
     let age = facts?.openedAt.map { Feed.age($0) }
-    return HStack(alignment: .top, spacing: 12) {
-      Avatar(repository: request.repository, login: detail.author, size: 44)
-      VStack(alignment: .leading, spacing: 5) {
-        (Text(detail.author).fontWeight(.semibold).foregroundColor(SH.fg) + Text(verbatim: age.map { " · \($0)" } ?? "").foregroundColor(SH.fg2))
-          .shFont(17, 22, relativeTo: .headline).lineLimit(1)
-        HStack(spacing: 8) {
+    return HStack(spacing: 12) {
+      Avatar(repository: request.repository, login: detail.author, size: 40)
+      VStack(alignment: .leading, spacing: 4) {
+        (Text(detail.author).font(SlateText.ui.font).foregroundColor(Slate.foreground) + Text(verbatim: age.map { " · \($0)" } ?? ""))
+          .slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(1)
+        FlowRow(spacing: 8, lineSpacing: 4) {
           if let role {
-            Text(role).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
-              .padding(.horizontal, 9).padding(.vertical, 1).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
+            SlateBadge(text: role)
           }
-          HStack(spacing: 5) {
-            DesignIcon(mac.icon, size: 13).foregroundStyle(mac.color)
+          HStack(spacing: 4) {
+            DesignIcon(mac.icon, size: 12)
             Text("via \(mac.name)").lineLimit(1)
           }
-          .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
+          .slateText(.caption.weight(.regular)).foregroundStyle(Slate.mutedForeground)
         }
       }
-      .padding(.top, 2)
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel([detail.author, age, role, String(localized: "via \(mac.name)")].compactMap(\.self).joined(separator: ", "))
@@ -429,46 +420,34 @@ struct PullRequestScreen: View {
   private func mergedBanner(_ detail: ReadPullRequestDetail) -> some View {
     let facts = detail.facts
     let deleted = outcome == .branchDeleted
-    let line = [facts?.mergedBy.map { Text($0).fontWeight(.semibold).foregroundColor(SH.fg) + Text(" merged") } ?? Text("Merged"),
-                facts?.mergeCommit.map { Text(" commit ") + Text($0).font(.system(size: 15, design: .monospaced)).foregroundColor(SH.fg) },
-                detail.baseRef.map { Text(" into ") + Text($0).font(.system(size: 15, design: .monospaced)).foregroundColor(SH.fg) },
+    let code = { (text: String) in Text(text).font(SlateText.caption.monospaced.font).foregroundColor(Slate.foreground) }
+    let line = [facts?.mergedBy.map { Text($0).foregroundColor(Slate.foreground) + Text(" merged") } ?? Text("Merged"),
+                facts?.mergeCommit.map { Text(" commit ") + code($0) },
+                detail.baseRef.map { Text(" into ") + code($0) },
                 facts?.mergedAt.map { Text(verbatim: " · \(Feed.age($0))") }].compactMap(\.self).reduce(Text(""), +)
-    return VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 8) {
-        DesignIcon("git-merge", size: 16).foregroundStyle(.white)
-          .frame(width: 28, height: 28).background(Self.stateFill(current(detail)), in: Circle())
-        Text("Branch merged").shFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(SH.merged)
-      }
-      line.shFont(15, 21, relativeTo: .subheadline).foregroundStyle(SH.fg2)
-      if deleted {
-        Label { Text("Branch deleted") } icon: { DesignIcon("check", size: 15) }
-          .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.merged)
-      } else if facts?.canDeleteBranch == true || store.isPreview {
-        Button { confirm(.deleteBranch, detail: detail) } label: {
-          Text("Delete branch").shFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(SH.merged)
-            .frame(maxWidth: .infinity, minHeight: 46)
-            .background(SH.merged.opacity(0.12), in: Capsule())
-            .overlay { Capsule().strokeBorder(SH.merged.opacity(0.45), lineWidth: 1) }
+    return SlateCard {
+      VStack(alignment: .leading, spacing: 12) {
+        HStack(spacing: 8) {
+          DesignIcon("git-merge", size: 16).foregroundStyle(Slate.mergedText)
+          Text("Branch merged").slateText(.ui).foregroundStyle(Slate.foreground)
         }
-        .buttonStyle(.plain).disabled(busy)
+        line.slateText(.muted).foregroundStyle(Slate.mutedForeground)
+        if deleted {
+          HStack(spacing: 8) {
+            DesignIcon("check", size: 16)
+            Text("Branch deleted")
+          }
+          .slateText(.ui).foregroundStyle(Slate.foreground)
+        } else if facts?.canDeleteBranch == true || store.isPreview {
+          Button("Delete branch") { confirm(.deleteBranch, detail: detail) }
+            .buttonStyle(SlateButtonStyle(kind: .outline, wide: true)).disabled(busy)
+        }
       }
-    }
-    .padding(16)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(SH.mergedTint, in: RoundedRectangle(cornerRadius: 16))
-    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.merged.opacity(0.35), lineWidth: 1) }
-    .padding(.top, 6)
-  }
-
-  /// GitHub's filled state badge: green open, purple merged, red closed, gray draft, white words on each.
-  static func stateFill(_ pull: PullRequestSummary) -> Color {
-    switch pull.state {
-    case .merged: SH.color(0x8250DF, 0x8957E5)
-    case .closed: SH.color(0xCF222E, 0xDA3633)
-    default: pull.draft ? SH.color(0x6E7781, 0x6E7681) : SH.color(0x1F883D, 0x238636)
+      .padding(16)
     }
   }
 
+  /// The page's shape while it is first read.
   private func outcomeChip(_ facts: HostingPullRequestFacts?) -> Delivery? {
     switch outcome {
     case .mergeQueued: return Delivery(icon: "list-ordered", label: String(localized: "Queued to merge"), tone: .warn)
@@ -492,24 +471,28 @@ struct PullRequestScreen: View {
       tabButton(.files, "Files", count: files.map { String($0.count) })
     }
     .padding(.horizontal, 8)
-    .overlay(alignment: .bottom) { Rectangle().fill(SH.sep).frame(height: 0.5) }
+    // Behind the open tab's underline, which it would cover half of.
+    .background(alignment: .bottom) { SlateDivider() }
     .padding(.horizontal, -16)
   }
 
   private func tabButton(_ value: Tab, _ title: LocalizedStringKey, count: String?) -> some View {
     Button { tab = value } label: {
-      HStack(spacing: 5) {
-        Text(title).shFont(15, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(tab == value ? SH.fg : SH.fg2)
+      HStack(spacing: 6) {
+        Text(title).slateText(.ui).foregroundStyle(tab == value ? Slate.foreground : Slate.mutedForeground)
         if let count {
-          Text(count).shFont(13, 18, weight: .medium, relativeTo: .footnote).foregroundStyle(SH.fg2)
+          Text(count).slateText(.caption.weight(.regular)).foregroundStyle(Slate.mutedForeground)
         }
       }
+      // Three names on one line: like a system bar's, they stop growing before they break, and a long press shows them large.
+      .fixedSize().dynamicTypeSize(...DynamicTypeSize.xxxLarge)
       .frame(maxWidth: .infinity, minHeight: 44)
-      .overlay(alignment: .bottom) { Rectangle().fill(tab == value ? SH.brand : .clear).frame(height: 2) }
+      .overlay(alignment: .bottom) { Rectangle().fill(tab == value ? Slate.foreground : .clear).frame(height: 2) }
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(tab == value ? .isSelected : [])
+    .accessibilityShowsLargeContentViewer()
   }
 
   // MARK: Conversation
@@ -517,50 +500,41 @@ struct PullRequestScreen: View {
   @ViewBuilder private func conversation(_ detail: ReadPullRequestDetail, mac: MacBadge) -> some View {
     let facts = detail.facts
     // As GitHub's app: the description first, then the summary, the linked tasks, the private review and the timeline.
-    VStack(alignment: .leading, spacing: 10) {
-      Text("Description").shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.fg)
-        .padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottom) { Rectangle().fill(SH.color(0xE3E3E6, 0x353A43)).frame(height: 0.5) }
-      if detail.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        Text("No description.").shFont(16, 23).foregroundStyle(SH.fg2)
-      } else {
-        ReadMore {
-          MarkdownView(text: Self.withoutHeading(detail.body), size: 16, repository: request.repository).foregroundStyle(SH.fg).textSelection(.enabled)
+    SlateCard {
+      Text("Description").slateText(.ui).foregroundStyle(Slate.foreground).padding(.horizontal, 16).slateCardHeader()
+      Group {
+        if detail.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+          Text("No description.").slateText(.muted).foregroundStyle(Slate.mutedForeground)
+        } else {
+          ReadMore(ground: Slate.card) {
+            Prose(text: Self.withoutHeading(detail.body), repository: request.repository)
+          }
         }
       }
+      .padding(16)
     }
-    VStack(spacing: 0.5) {
+    SlateCard {
       if request.reviewRequested, detail.state.lowercased() == "open", !reviewed {
-        summaryRow(icon: "eye", color: SH.brandText, title: String(localized: "\(detail.reviewRequester ?? request.reviewRequester ?? String(localized: "Someone")) asked for your review"))
+        ListRow(icon: "eye") {
+          Text("\(detail.reviewRequester ?? request.reviewRequester ?? String(localized: "Someone")) asked for your review")
+        }
+        SlateDivider()
       }
-      summaryRow(icon: "user-check", color: SH.fg2, title: reviewsText(facts?.approvals) ?? String(localized: "No reviews yet"))
+      ListRow(icon: "user-check") { Text(reviewsText(facts?.approvals) ?? String(localized: "No reviews yet")) }
+      SlateDivider()
       Button { openCommits() } label: {
-        summaryRow(icon: "git-commit-horizontal", color: SH.fg2, title: String(localized: "Commits"), value: facts?.commits.map(String.init), chevron: true)
+        ListRow(icon: "git-commit-horizontal", chevron: true) { Text("Commits") } trailing: {
+          if let commits = facts?.commits {
+            Text(String(commits)).slateText(.muted).monospacedDigit().foregroundStyle(Slate.mutedForeground)
+          }
+        }
       }
       .buttonStyle(.plain)
       if let labels = facts?.labels, !labels.isEmpty {
-        HStack(spacing: 12) {
-          DesignIcon("tag", size: 18).foregroundStyle(SH.fg2)
-          FlowRow(spacing: 6, lineSpacing: 6) {
-            ForEach(labels.prefix(3), id: \.self) { label in
-              Text(label).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg).lineLimit(1)
-                .padding(.horizontal, 10).padding(.vertical, 3).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
-            }
-            if labels.count > 3 {
-              Text(labels.count == 4 ? String(localized: "and +1 label") : String(localized: "and +\(labels.count - 3) labels"))
-                .shFont(14, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).padding(.vertical, 3)
-            }
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .accessibilityElement(children: .combine).accessibilityLabel(String(localized: "Labels: \(labels.joined(separator: ", "))"))
-        }
-        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52)
-        .background(SH.surface)
+        SlateDivider()
+        LabelsRow(labels: labels, limit: 3)
       }
     }
-    .background(SH.sep)
-    .clipShape(RoundedRectangle(cornerRadius: 14))
-    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
     if let head = detail.expectedHead, case let linked = linked(head), !linked.isEmpty {
       LinkedTaskButtons(linked: linked) { role in withAnimation(.easeOut(duration: 0.24)) { agent = role } }
     }
@@ -572,7 +546,7 @@ struct PullRequestScreen: View {
     if detail.state.lowercased() == "merged" {
       mergedBanner(detail)
     }
-    Text("Timeline").shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg).padding(.top, 8)
+    Text("Timeline").slateText(.h4).foregroundStyle(Slate.foreground).padding(.top, 8)
     if let head = detail.expectedHead, case let pages = discussionPages(head), !pages.isEmpty {
       // The host's timeline starts after the pull request was opened; its first line says when, as GitHub's app does.
       let opened = facts?.openedAt.map {
@@ -656,22 +630,6 @@ struct PullRequestScreen: View {
     }
   }
 
-  private func summaryRow(icon: String, color: Color, title: String, value: String? = nil, chevron: Bool = false) -> some View {
-    HStack(spacing: 12) {
-      DesignIcon(icon, size: 18).foregroundStyle(color)
-      Text(title).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
-      if let value {
-        Text(value).shFont(16, 21, relativeTo: .callout).monospacedDigit().foregroundStyle(SH.fg2)
-      }
-      if chevron {
-        DesignIcon("chevron-right", size: 17).foregroundStyle(SH.fg3)
-      }
-    }
-    .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52)
-    .background(SH.surface)
-    .contentShape(Rectangle())
-  }
-
   private func reviewsText(_ approvals: Int?) -> String? {
     guard let approvals else { return nil }
     return approvals == 0 ? String(localized: "No reviews yet") : approvals == 1 ? String(localized: "1 approval") : String(localized: "\(approvals) approvals")
@@ -691,13 +649,13 @@ struct PullRequestScreen: View {
   @ViewBuilder private func checksTab(_ detail: ReadPullRequestDetail) -> some View {
     let counts = Self.counts(detail.checks)
     if detail.state.lowercased() == "open", let reason = Self.blocked(detail.facts, counts: counts) {
-      NoticeRow(icon: "circle-alert", text: String(localized: "Can’t merge yet · \(reason)"), tone: .warn)
+      SlateNotice(icon: "triangle-alert", text: String(localized: "Can’t merge yet · \(reason)"))
     }
     if let counts {
       // Zeros hidden.
       Text([counts.failed > 0 ? String(localized: "\(counts.failed) failed") : nil, counts.pending > 0 ? String(localized: "\(counts.pending) running") : nil,
             counts.passed > 0 ? String(localized: "\(counts.passed) passed") : nil].compactMap(\.self).joined(separator: " · "))
-        .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+        .slateText(.muted).foregroundStyle(Slate.mutedForeground)
     }
     PullRequestChecks(checks: detail.checks) { openCheck($0, detail: detail) }
   }
@@ -810,16 +768,15 @@ struct PullRequestScreen: View {
     if let head = detail.expectedHead, let files = changedFiles(head) {
       let viewed = files.count { viewedNow[$0.path] ?? $0.viewed == true }
       HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Text(viewed > 0 ? String(localized: "\(viewed) of \(files.count) viewed") : "").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+        Text(viewed > 0 ? String(localized: "\(viewed) of \(files.count) viewed") : "").slateText(.muted).foregroundStyle(Slate.mutedForeground)
           .frame(maxWidth: .infinity, alignment: .leading)
         if let additions = detail.facts?.additions ?? Optional(files.map(\.additions).reduce(0, +)),
            let deletions = detail.facts?.deletions ?? Optional(files.map(\.deletions).reduce(0, +))
         {
-          (Text(verbatim: "+\(additions)").foregroundColor(SH.ok) + Text(verbatim: " −\(deletions)").foregroundColor(SH.bad))
-            .shFont(14, 19, mono: true, relativeTo: .subheadline)
+          (Text(verbatim: "+\(additions)").foregroundColor(Slate.successText) + Text(verbatim: " −\(deletions)").foregroundColor(Slate.destructive))
+            .slateText(.caption.monospaced)
         }
       }
-      .padding(.top, 2)
       VStack(spacing: 0) {
         ForEach(files.prefix(filesDrawn), id: \.path) { file in
           let open = filesOpen.contains(file.path)
@@ -836,7 +793,7 @@ struct PullRequestScreen: View {
           LoadingLine().frame(maxWidth: .infinity, minHeight: 44)
         }
       }
-      .overlay(alignment: .top) { Rectangle().fill(SH.color(0xE3E3E6, 0x353A43)).frame(height: 0.5) }
+      .overlay(alignment: .top) { SlateDivider() }
       .padding(.horizontal, -16)
       .task(id: files.count > filesDrawn) {
         while filesDrawn < files.count {
@@ -845,7 +802,7 @@ struct PullRequestScreen: View {
         }
       }
     } else if let head = detail.expectedHead, let message = sync.reads.state(filesQuery(head), macID: request.macID).message {
-      NoticeRow(icon: "circle-alert", text: message, tone: .warn, action: String(localized: "Refresh")) {
+      SlateNotice(icon: "triangle-alert", text: message, action: String(localized: "Refresh")) {
         Task { await refresh() }
       }
     } else {
@@ -1194,8 +1151,7 @@ struct PullRequestScreen: View {
   }
 }
 
-/// A branch name in a brand-tinted token.
-/// A branch as GitHub shows it: blue monospaced words on a light blue tile, one line.
+/// A branch name: one line of Geist Mono on a quiet tile.
 struct BranchToken: View {
   let name: String
 
@@ -1206,9 +1162,13 @@ struct BranchToken: View {
         Button { UIPasteboard.general.string = name } label: { Label { Text("Copy") } icon: { DesignIcon("copy", size: 16) } }
       }
     } label: {
-      Text(name).shFont(14, 19, mono: true, relativeTo: .footnote).foregroundStyle(SH.info).lineLimit(1).truncationMode(.middle)
-        .padding(.horizontal, 9).padding(.vertical, 6).background(SH.infoTint, in: RoundedRectangle(cornerRadius: 6))
+      let shape = RoundedRectangle(cornerRadius: Slate.controlRadius)
+      Text(name).slateText(.caption.monospaced).foregroundStyle(Slate.foreground).lineLimit(1).truncationMode(.middle)
+        .padding(.horizontal, 8).frame(minHeight: 28)
+        .background(Slate.muted, in: shape).overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
+        .frame(minHeight: 44).contentShape(Rectangle())
     }
+    .drawnAt(height: 28)
     .accessibilityLabel(String(localized: "Branch \(name)"))
   }
 }
@@ -1270,11 +1230,13 @@ struct BranchLine: Layout {
 
 /// A long text cut at 138 points with a fade and a centred "Read more" over it, as GitHub's app folds a description; opened,
 /// "Show less" sits under the text. `below` puts a link-coloured Read more under the fade instead, never over the text, as an
-/// issue's description folds.
+/// issue's description folds. On a Slate page a ghost "Read more" sits under the fade, which ends in `ground`.
 struct ReadMore<Content: View>: View {
   /// How tall the text shows until opened.
   var folded: CGFloat = 138
   var below = false
+  /// The color behind the text on a Slate page; nil elsewhere.
+  var ground: Color?
   @ViewBuilder var content: Content
   @State private var expanded = false
   @State private var height: CGFloat = 0
@@ -1291,10 +1253,16 @@ struct ReadMore<Content: View>: View {
         .clipped()
         .overlay(alignment: .bottom) {
           if long, !expanded {
-            LinearGradient(colors: [SH.page.opacity(0), SH.page], startPoint: .top, endPoint: .bottom).frame(height: below ? 72 : 56).allowsHitTesting(false)
+            LinearGradient(colors: [(ground ?? SH.page).opacity(0), ground ?? SH.page], startPoint: .top, endPoint: .bottom)
+              .frame(height: below ? 72 : 56).allowsHitTesting(false)
           }
         }
-      if long, below {
+      if long, ground != nil {
+        Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: { expanded ? Text("Show less") : Text("Read more") }
+          .buttonStyle(SlateButtonStyle(kind: .ghost))
+          .accessibilityValue(expanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
+          .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, -16)
+      } else if long, below {
         Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: {
           HStack(spacing: 4) {
             expanded ? Text("Show less") : Text("Read more")
@@ -1329,17 +1297,39 @@ struct PullRequestChecks: View {
   let checks: [ReadCheck]
   /// Opens a check with a job.
   var open: ((ReadCheck) -> Void)?
+  @Environment(\.slate) private var slate
 
   var body: some View {
     if checks.isEmpty {
-      Text("No checks").shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2)
+      Text("No checks").slateText(.muted, if: slate, else: 16, 21, relativeTo: .callout).foregroundStyle(slate ? Slate.mutedForeground : SH.fg2)
+    } else if slate {
+      SlateCard {
+        ForEach(Array(checks.enumerated()), id: \.offset) { index, check in
+          let look = Self.look(check)
+          let opens = check.id != nil && open != nil
+          let row = ListRow(icon: look.icon, tint: look.tone.slate, chevron: opens) {
+            Text(check.name).font(SlateText.muted.monospaced.font)
+          } trailing: {
+            Text(Self.time(check)).slateText(.caption.weight(.regular)).foregroundStyle(Slate.mutedForeground).multilineTextAlignment(.trailing)
+          }
+          .accessibilityElement(children: .combine)
+          if index > 0 {
+            SlateDivider()
+          }
+          if opens {
+            Button { open?(check) } label: { row }.buttonStyle(.plain)
+          } else {
+            row
+          }
+        }
+      }
     } else {
       VStack(spacing: 0) {
         ForEach(Array(checks.enumerated()), id: \.offset) { _, check in
           let look = Self.look(check)
           let opens = check.id != nil && open != nil
           let row = HStack(spacing: 12) {
-            DesignIcon(look.icon, size: 18).foregroundStyle(look.color)
+            DesignIcon(look.icon, size: 18).foregroundStyle(look.tone.foreground)
             Text(check.name).shFont(14.5, 19, mono: true, relativeTo: .subheadline).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
             Text(Self.time(check)).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).multilineTextAlignment(.trailing)
             if opens {
@@ -1361,11 +1351,11 @@ struct PullRequestChecks: View {
     }
   }
 
-  static func look(_ check: ReadCheck) -> (icon: String, color: Color) {
+  static func look(_ check: ReadCheck) -> (icon: String, tone: Tone) {
     switch check.conclusion ?? "" {
-    case "success", "neutral", "skipped": ("circle-check", SH.ok)
-    case "failure", "timed_out", "cancelled", "action_required", "error", "startup_failure", "stale": ("circle-x", SH.bad)
-    default: ("circle-dot", SH.warn)
+    case "success", "neutral", "skipped": ("circle-check", .ok)
+    case "failure", "timed_out", "cancelled", "action_required", "error", "startup_failure", "stale": ("circle-x", .bad)
+    default: ("circle-dot", .warn)
     }
   }
 
@@ -1377,76 +1367,7 @@ struct PullRequestChecks: View {
     }
     let seconds = max(0, Int(completed.timeIntervalSince(started)))
     let duration = seconds >= 60 ? "\(seconds / 60)m \(seconds % 60)s" : "\(seconds)s"
-    return look(check).color == SH.bad ? String(localized: "Failed after \(duration)") : duration
-  }
-}
-
-/// A comment as GitHub shows one: its author, age and file, the Markdown text and what goes under it, all in one card.
-struct CommentCard<Footer: View>: View {
-  let repository: String
-  let author: String
-  let time: String
-  /// The file and line it is on, short, with the whole path for VoiceOver.
-  var path: (short: String, full: String)?
-  /// Opens the file's diff at the comment's line, from the path.
-  var openPath: (() -> Void)?
-  /// Marked when the code it was on has changed since.
-  var outdated = false
-  /// The lines it is on, as GitHub shows them above a review comment.
-  var hunk: [PatchView.Line] = []
-  /// The author's place in the repository, such as Member, as GitHub badges it.
-  var badge: String?
-  let text: String
-  @ViewBuilder let footer: Footer
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 8) {
-        Avatar(repository: repository, login: author, size: 24)
-        (Text(author).fontWeight(.semibold) + Text(" · \(time)").foregroundColor(SH.fg2)).shFont(14, 19, relativeTo: .subheadline)
-        if let badge {
-          Spacer(minLength: 4)
-          Text(badge).shFont(12, 16, weight: .medium, relativeTo: .caption).foregroundStyle(SH.fg2).lineLimit(1)
-            .padding(.horizontal, 8).padding(.vertical, 1).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
-        }
-      }
-      if let path {
-        HStack(spacing: 8) {
-          if let openPath {
-            Button(action: openPath) {
-              HStack(spacing: 4) {
-                DesignIcon("file-diff", size: 13)
-                Text(path.short).multilineTextAlignment(.leading)
-              }
-              .shFont(12.5, 17, relativeTo: .caption).foregroundStyle(SH.info).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(path.full)
-            .accessibilityHint("Opens the file at this comment")
-          } else {
-            Text(path.short).shFont(12.5, 17, relativeTo: .caption).foregroundStyle(SH.fg2).accessibilityLabel(path.full)
-          }
-          if outdated {
-            StatusChip(icon: "clock", text: String(localized: "Outdated"), tone: .warn)
-          }
-        }
-      }
-      if !hunk.isEmpty {
-        VStack(alignment: .leading, spacing: 0) {
-          ForEach(hunk.indices, id: \.self) { DiffLine(line: hunk[$0]) }
-        }
-        .padding(.vertical, 4)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(SH.line, lineWidth: 1) }
-        .accessibilityElement(children: .combine)
-      }
-      MarkdownView(text: text, size: 16, repository: repository).textSelection(.enabled)
-      footer
-    }
-    .foregroundStyle(SH.fg)
-    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-    .background(SH.page, in: RoundedRectangle(cornerRadius: 14))
-    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
+    return look(check).tone == .bad ? String(localized: "Failed after \(duration)") : duration
   }
 }
 
@@ -1471,46 +1392,33 @@ struct PullRequestConfirm: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text(title).shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg)
-      Text(verbatim: "\(request.repository) #\(request.number) · \(detail.title)").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
-      VStack(spacing: 0) {
-        ForEach(facts, id: \.0) { label, value in
-          HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(label).foregroundStyle(SH.fg2).frame(width: 72, alignment: .leading)
-            Text(value).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
+      SheetHead(title: title)
+      Text(verbatim: "\(request.repository) #\(request.number) · \(detail.title)").slateText(.muted).foregroundStyle(Slate.mutedForeground)
+      SlateCard {
+        DividedRows(facts) { fact in
+          SheetRow {
+            Text(fact.0).foregroundStyle(Slate.mutedForeground).frame(width: 72, alignment: .leading)
+            Text(fact.1).frame(maxWidth: .infinity, alignment: .leading)
           }
-          .shFont(15, 20, relativeTo: .subheadline)
-          .padding(.horizontal, 14).padding(.vertical, 10)
-          .overlay(alignment: .bottom) { Rectangle().fill(SH.sep).frame(height: 0.5) }
         }
       }
-      .clipShape(RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
       if act == .privateReview, !commits.isEmpty {
         picker
       }
       if act == .updateBranch, github {
         // As GitHub's Update branch: a merge by default, or a rebase.
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
           ForEach([false, true], id: \.self) { choice in
             let on = rebase == choice
-            Button { rebase = choice } label: {
-              Text(choice ? "Rebase" : "Merge").shFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(on ? SH.inverse : SH.fg)
-                .padding(.horizontal, 13).frame(minHeight: 34).background(on ? SH.fg : SH.pill, in: Capsule())
-            }
-            .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+            Button { rebase = choice } label: { Text(choice ? "Rebase" : "Merge") }
+              .buttonStyle(SlateButtonStyle(kind: on ? .secondary : .outline)).fixedSize()
+              .accessibilityAddTraits(on ? .isSelected : [])
           }
         }
       }
-      Button { run(selectedCommits, rebase || !github) } label: {
-        Text(button).shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(act == .privateReview ? SH.inverse : .white)
-          .frame(maxWidth: .infinity, minHeight: 52).background(buttonColor, in: Capsule())
-      }
-      .buttonStyle(.plain)
-      Button { overlays.dismiss() } label: {
-        Text("Cancel").shFont(17, 22, relativeTo: .headline).foregroundStyle(SH.brandText).frame(maxWidth: .infinity, minHeight: 44)
-      }
-      .buttonStyle(.plain)
+      Button(button) { run(selectedCommits, rebase || !github) }
+        .buttonStyle(SlateButtonStyle(kind: act == .close || act == .deleteBranch ? .destructive : .default, wide: true))
+      Button("Cancel") { overlays.dismiss() }.buttonStyle(SlateButtonStyle(kind: .outline, wide: true))
     }
   }
 
@@ -1562,10 +1470,6 @@ struct PullRequestConfirm: View {
     }
   }
 
-  private var buttonColor: Color {
-    act == .privateReview ? SH.fg : act == .close || act == .deleteBranch ? SH.bad : SH.brand
-  }
-
   /// Empty means all commits; otherwise the chosen consecutive range, oldest first.
   private var selectedCommits: [String] {
     guard let range, range.count < commits.count else { return [] }
@@ -1577,61 +1481,48 @@ struct PullRequestConfirm: View {
     let seen = seenHead.flatMap { head in commits.firstIndex { $0.sha == head } }
     return VStack(alignment: .leading, spacing: 8) {
       HStack {
-        Text("COMMITS").shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2).kerning(0.3)
-        Spacer()
+        SheetLabel("Commits").frame(maxWidth: .infinity, alignment: .leading)
         let all = range == nil && anchor == nil
-        Button {
+        Button("All \(commits.count)") {
           range = nil
           anchor = nil
-        } label: {
-          Text("All \(commits.count)").shFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(all ? SH.inverse : SH.fg)
-            .padding(.horizontal, 13).frame(minHeight: 34).background(all ? SH.fg : SH.pill, in: Capsule())
         }
-        .buttonStyle(.plain).accessibilityAddTraits(all ? .isSelected : [])
+        .buttonStyle(SlateButtonStyle(kind: all ? .secondary : .outline)).fixedSize()
+        .accessibilityAddTraits(all ? .isSelected : [])
       }
-      VStack(spacing: 0) {
-        ForEach(commits.indices, id: \.self) { index in
+      SlateCard {
+        DividedRows(Array(commits.indices)) { index in
           let commit = commits[index]
           let on = chosen.contains(index)
           Button { pick(index) } label: {
-            HStack(spacing: 12) {
+            SheetRow {
               ZStack {
+                // The chosen range's line, through each chosen commit's mark.
                 VStack(spacing: 0) {
-                  Rectangle().fill(on && index > chosen.lowerBound ? SH.brand : .clear).frame(width: 2)
-                  Rectangle().fill(on && index < chosen.upperBound ? SH.brand : .clear).frame(width: 2)
+                  Rectangle().fill(on && index > chosen.lowerBound ? Slate.primary : .clear).frame(width: 2)
+                  Rectangle().fill(on && index < chosen.upperBound ? Slate.primary : .clear).frame(width: 2)
                 }
-                .padding(.vertical, -8)
+                .padding(.vertical, -9)
                 if on {
-                  DesignIcon("check", size: 14).foregroundStyle(.white).frame(width: 22, height: 22).background(SH.brand, in: Circle())
+                  DesignIcon("check", size: 14).foregroundStyle(Slate.primaryForeground).frame(width: 22, height: 22).background(Slate.primary, in: Circle())
                 } else {
-                  Circle().strokeBorder(SH.fg3, lineWidth: 1.5).background(SH.surface, in: Circle()).frame(width: 22, height: 22)
+                  Circle().strokeBorder(Slate.mutedForeground, lineWidth: 1.5).background(Slate.card, in: Circle()).frame(width: 22, height: 22)
                 }
               }
               .frame(width: 24)
-              VStack(alignment: .leading, spacing: 2) {
-                Text(commit.title).shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg)
-                Text([String(commit.sha.prefix(7)), commit.author, commit.at.map { Feed.age($0) }].compactMap(\.self).joined(separator: " · "))
-                  .shFont(12.5, 17, relativeTo: .caption).foregroundStyle(SH.fg2)
-              }
-              .frame(maxWidth: .infinity, alignment: .leading)
+              CommitWords(commit: commit).frame(maxWidth: .infinity, alignment: .leading)
               if let seen, index > seen {
-                Text("New").shFont(12, 16, weight: .bold, relativeTo: .caption).foregroundStyle(SH.warn)
-                  .padding(.horizontal, 8).padding(.vertical, 1).background(SH.warnTint, in: Capsule())
+                SlateBadge(text: String(localized: "New"), kind: .secondary)
               }
             }
-            .padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 8).frame(minHeight: 56)
-            .background(on ? SH.brandTint : SH.surface)
-            .overlay(alignment: .bottom) { Rectangle().fill(SH.sep).frame(height: 0.5) }
-            .contentShape(Rectangle())
+            .background(on ? Slate.accent : .clear)
           }
           .buttonStyle(.plain)
           .accessibilityLabel("\(commit.title), \(String(commit.sha.prefix(7)))")
           .accessibilityAddTraits(on ? .isSelected : [])
         }
       }
-      .clipShape(RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
-      Text(hint(chosen)).shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(anchor == nil ? SH.fg2 : SH.brandText)
+      Text(hint(chosen)).slateCaption()
     }
   }
 

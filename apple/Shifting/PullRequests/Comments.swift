@@ -22,18 +22,16 @@ struct AddCommentRow: View {
 
   var body: some View {
     Button(action: open) {
-      HStack(spacing: 10) {
-        Avatar(repository: repository, login: login ?? "?", size: 32)
-        Text("Add a comment").shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2).frame(maxWidth: .infinity, alignment: .leading)
-        DesignIcon("at-sign", size: 17).foregroundStyle(SH.fg2)
+      HStack(spacing: 8) {
+        Avatar(repository: repository, login: login ?? "?", size: 24)
+        Text("Add a comment").slateText(.muted).foregroundStyle(Slate.mutedForeground).frame(maxWidth: .infinity, alignment: .leading)
+        DesignIcon("at-sign", size: 16).foregroundStyle(Slate.mutedForeground)
       }
-      .padding(.leading, 8).padding(.trailing, 14).frame(minHeight: 48)
-      .background(SH.raised, in: Capsule())
-      .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
-      .contentShape(Capsule())
+      .padding(.horizontal, 12)
+      .slateField()
+      .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .padding(.top, 4)
   }
 }
 
@@ -56,26 +54,20 @@ struct CommentSheet: View {
   var body: some View {
     let ready = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !sending
     VStack(alignment: .leading, spacing: 12) {
-      HStack {
-        Button("Cancel") { overlays.dismiss() }
-          .shFont(17, 22, relativeTo: .headline).foregroundStyle(SH.brandText).buttonStyle(.plain).frame(minHeight: 44)
-        Spacer()
-        Text("Comment").shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.fg)
-        Spacer()
+      SheetHead(title: String(localized: "Comment"), centered: true) {
+        Button("Cancel") { overlays.dismiss() }.buttonStyle(SlateButtonStyle(kind: .ghost)).fixedSize()
+      } trailing: {
         Button(action: submit) {
-          Group {
-            if sending {
-              Spinner(size: 16, color: ready ? .white : SH.fg3)
-            } else {
-              Text("Comment")
-            }
+          if sending {
+            Spinner(size: 16, color: Slate.primaryForeground)
+          } else {
+            Text("Comment")
           }
-          .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(ready ? .white : SH.fg3)
-          .padding(.horizontal, 14).frame(minHeight: 36).background(ready ? SH.brand : SH.pill, in: Capsule())
         }
-        .buttonStyle(.plain).disabled(!ready)
+        .buttonStyle(SlateButtonStyle()).disabled(!ready).fixedSize()
+        .accessibilityLabel("Comment")
       }
-      Text(verbatim: "\(reference) · as \(signedIn)").shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2).lineLimit(1)
+      Text(verbatim: "\(reference) · as \(signedIn)").slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(1)
       MentionField(repository: repository, placeholder: "Leave a comment", label: "Comment", people: people, text: $text)
     }
   }
@@ -127,7 +119,7 @@ struct MentionField: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      HStack(spacing: 6) {
+      HStack(spacing: 8) {
         tab("Write", on: !previewing) {
           previewing = false
           focused = true
@@ -137,14 +129,14 @@ struct MentionField: View {
       if previewing {
         Group {
           if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Text("Nothing to preview").shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2)
+            Text("Nothing to preview").slateText(.muted).foregroundStyle(Slate.mutedForeground)
           } else {
-            MarkdownView(text: text, size: 16, repository: repository).foregroundStyle(SH.fg)
+            MarkdownView(text: text, size: 14, repository: repository).foregroundStyle(Slate.foreground)
           }
         }
-        .padding(12).frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
-        .background(SH.page, in: RoundedRectangle(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
+        .padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
+        .background(Slate.muted, in: RoundedRectangle(cornerRadius: Slate.controlRadius))
+        .overlay { RoundedRectangle(cornerRadius: Slate.controlRadius).strokeBorder(Slate.input, lineWidth: 1) }
       } else {
         writing
       }
@@ -154,10 +146,10 @@ struct MentionField: View {
 
   private var writing: some View {
     VStack(alignment: .leading, spacing: 12) {
-      TextField(placeholder, text: $text, axis: .vertical)
-        .lineLimit(4 ... 10).shFont(17, 22).foregroundStyle(SH.fg)
-        .padding(12).background(SH.page, in: RoundedRectangle(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
+      TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(Slate.mutedForeground), axis: .vertical)
+        .lineLimit(4 ... 10).slateText(.muted).foregroundStyle(Slate.foreground)
+        .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 88, alignment: .topLeading)
+        .overlay { RoundedRectangle(cornerRadius: Slate.controlRadius).strokeBorder(Slate.input, lineWidth: 1) }
         .focused($focused).accessibilityLabel(label)
         .measuredOnce()
       if let typed = CommentSheet.mention(text) {
@@ -165,18 +157,16 @@ struct MentionField: View {
         ScrollView(.horizontal, showsIndicators: false) {
           HStack(spacing: 8) {
             if matches.isEmpty {
-              Text("No match").shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+              Text("No match").slateText(.muted).foregroundStyle(Slate.mutedForeground).frame(minHeight: 44)
             }
             ForEach(matches, id: \.self) { name in
               Button { text = CommentSheet.mentioning(name, in: text) } label: {
-                HStack(spacing: 6) {
-                  Avatar(repository: repository, login: name, size: 22)
-                  Text(name).shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg)
+                HStack(spacing: 8) {
+                  Avatar(repository: repository, login: name, size: 20)
+                  Text(name)
                 }
-                .padding(.leading, 6).padding(.trailing, 12).frame(minHeight: 36)
-                .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
               }
-              .buttonStyle(.plain)
+              .buttonStyle(SlateButtonStyle(kind: .outline))
             }
           }
         }
@@ -190,29 +180,25 @@ struct MentionField: View {
             text = Self.adding(mark, to: text)
             focused = true
           } label: {
-            DesignIcon(mark.icon, size: 18).foregroundStyle(open ? SH.brandText : SH.fg2).frame(width: 40, height: 44)
-              .background(open ? SH.brandTint : .clear, in: RoundedRectangle(cornerRadius: 8))
+            DesignIcon(mark.icon, size: 16)
           }
-          .buttonStyle(.plain).accessibilityLabel(mark.label).accessibilityAddTraits(open ? .isSelected : [])
+          .buttonStyle(SlateButtonStyle(kind: .ghost, icon: true))
+          .background(open ? Slate.accent : .clear, in: RoundedRectangle(cornerRadius: Slate.controlRadius))
+          .accessibilityLabel(mark.label).accessibilityAddTraits(open ? .isSelected : [])
         }
-        Button {
+        SlateIconButton(icon: "at-sign", size: 16, label: String(localized: "Mention someone")) {
           text += text.isEmpty || text.last?.isWhitespace == true ? "@" : " @"
           focused = true
-        } label: {
-          DesignIcon("at-sign", size: 18).foregroundStyle(SH.fg2).frame(width: 40, height: 44)
         }
-        .buttonStyle(.plain).accessibilityLabel("Mention someone")
         Spacer(minLength: 0)
       }
     }
   }
 
   private func tab(_ title: LocalizedStringKey, on: Bool, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      Text(title).shFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(on ? SH.inverse : SH.fg)
-        .padding(.horizontal, 13).frame(minHeight: 34).background(on ? SH.fg : SH.pill, in: Capsule())
-    }
-    .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+    Button(action: action) { Text(title) }
+      .buttonStyle(SlateButtonStyle(kind: on ? .secondary : .outline)).fixedSize()
+      .accessibilityAddTraits(on ? .isSelected : [])
   }
 
   struct Mark {
@@ -271,56 +257,36 @@ struct ReviewSheet: View {
     // Approve may go without words, and so may a comment that carries comments; the rest say something.
     let ready = !sending && !stale && (choice == .approve || !message.isEmpty || choice == .comment && !comments.isEmpty)
     VStack(alignment: .leading, spacing: 12) {
-      Text("Review #\(String(request.number))").shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.fg)
-      VStack(spacing: 0.5) {
-        ForEach(choices, id: \.self) { row($0, on: $0 == choice) }
+      SheetHead(title: String(localized: "Review #\(String(request.number))"))
+      SlateCard {
+        DividedRows(choices) { row($0, on: $0 == choice) }
       }
-      .background(SH.sep)
-      .clipShape(RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
-      TextField("Review comment", text: $text, prompt: Text("Leave a comment").foregroundStyle(SH.fg3), axis: .vertical)
+      TextField("Review comment", text: $text, prompt: Text("Leave a comment").foregroundStyle(Slate.mutedForeground), axis: .vertical)
         .lineLimit(3 ... 8)
-        .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(SH.page, in: RoundedRectangle(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
+        .slateText(.muted).foregroundStyle(Slate.foreground)
+        .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 88, alignment: .topLeading)
+        .overlay { RoundedRectangle(cornerRadius: Slate.controlRadius).strokeBorder(Slate.input, lineWidth: 1) }
         .measuredOnce()
       if stale {
-        HStack(spacing: 10) {
-          DesignIcon("git-commit-horizontal", size: 16)
-          Text("New commits since you opened this").frame(maxWidth: .infinity, alignment: .leading)
-          Button(action: refresh) {
-            Text("Refresh").shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg)
-              .padding(.horizontal, 14).frame(minHeight: 36).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
-          }
-          .buttonStyle(.plain)
-        }
-        .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.warn)
+        SlateNotice(icon: "git-commit-horizontal", text: String(localized: "New commits since you opened this"), action: String(localized: "Refresh"), perform: refresh)
       }
       if !comments.isEmpty {
-        VStack(alignment: .leading, spacing: 6) {
-          Text(comments.count == 1 ? String(localized: "1 comment in this review") : String(localized: "\(comments.count) comments in this review"))
-            .shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2)
-          VStack(spacing: 0) {
-            ForEach(comments, id: \.id) { comment($0) }
+        VStack(alignment: .leading, spacing: 8) {
+          SheetLabel(verbatim: comments.count == 1 ? String(localized: "1 comment in this review") : String(localized: "\(comments.count) comments in this review"))
+          SlateCard {
+            DividedRows(comments) { comment($0) }
           }
-          .clipShape(RoundedRectangle(cornerRadius: 14))
-          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
         }
       }
       Button { send(choice, message) } label: {
-        Group {
-          if sending {
-            Spinner(size: 18, color: ready ? .white : SH.fg3)
-          } else {
-            Text(comments.isEmpty ? String(localized: "Submit review")
-              : comments.count == 1 ? String(localized: "Submit review · 1 comment") : String(localized: "Submit review · \(comments.count) comments"))
-          }
+        if sending {
+          Spinner(size: 16, color: Slate.primaryForeground)
+        } else {
+          Text(comments.isEmpty ? String(localized: "Submit review")
+            : comments.count == 1 ? String(localized: "Submit review · 1 comment") : String(localized: "Submit review · \(comments.count) comments"))
         }
-        .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(ready ? .white : SH.fg3)
-        .frame(maxWidth: .infinity, minHeight: 52).background(ready ? SH.brand : SH.pill, in: Capsule())
       }
-      .buttonStyle(.plain).disabled(!ready)
+      .buttonStyle(SlateButtonStyle(wide: true)).disabled(!ready)
     }
   }
 
@@ -331,21 +297,18 @@ struct ReviewSheet: View {
 
   private func row(_ review: HostingReview, on: Bool) -> some View {
     let (title, icon, color) = switch review {
-    case .comment: (String(localized: "Comment"), "message-square", SH.fg2)
-    case .approve: (String(localized: "Approve"), "circle-check", SH.ok)
-    case .requestChanges: (String(localized: "Request changes"), "circle-alert", SH.bad)
+    case .comment: (String(localized: "Comment"), "message-square", Slate.mutedForeground)
+    case .approve: (String(localized: "Approve"), "circle-check", Slate.successText)
+    case .requestChanges: (String(localized: "Request changes"), "circle-alert", Slate.destructive)
     }
     return Button { choice = review } label: {
-      HStack(spacing: 12) {
-        DesignIcon(icon, size: 19).foregroundStyle(color)
-        Text(title).shFont(16.5, 21, relativeTo: .callout).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
+      SheetRow {
+        DesignIcon(icon, size: 16).foregroundStyle(color)
+        Text(title).frame(maxWidth: .infinity, alignment: .leading)
         if on {
-          DesignIcon("check", size: 19).foregroundStyle(SH.brandText)
+          DesignIcon("check", size: 16).foregroundStyle(Slate.foreground)
         }
       }
-      .padding(.horizontal, 14).frame(minHeight: 52)
-      .background(SH.surface)
-      .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : [])
@@ -355,6 +318,7 @@ struct ReviewSheet: View {
   private func comment(_ finding: ReadPRFinding) -> some View {
     let open = opened.contains(finding.id)
     let place = finding.path.map { path in PullRequestScreen.place(path, line: finding.startLine, among: comments.compactMap(\.path)) }
+    let severity = (finding.severity ?? "low").lowercased()
     return HStack(alignment: .top, spacing: 4) {
       Button {
         if open {
@@ -363,30 +327,25 @@ struct ReviewSheet: View {
           opened.insert(finding.id)
         }
       } label: {
-        VStack(alignment: .leading, spacing: 3) {
-          HStack(spacing: 6) {
-            SeverityTag(severity: (finding.severity ?? "low").lowercased())
+        VStack(alignment: .leading, spacing: 4) {
+          HStack(spacing: 8) {
+            SlateBadge.severity(severity, text: severity.capitalized)
             if let place {
-              Text(verbatim: place).shFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(SH.fg2).lineLimit(1)
+              Text(verbatim: place).font(SlateText.caption.weight(.regular).monospaced.font).foregroundStyle(Slate.mutedForeground).lineLimit(1)
             }
           }
-          Text(FindingSection.inline(finding.title)).shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(open ? nil : 2)
+          Text(FindingSection.inline(finding.title)).slateText(.ui).foregroundStyle(Slate.foreground).lineLimit(open ? nil : 2)
           if open {
-            Text(FindingSection.inline(finding.body)).shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
+            Text(FindingSection.inline(finding.body)).slateText(.muted).foregroundStyle(Slate.foreground)
           }
         }
-        .padding(.leading, 12).padding(.vertical, 10)
+        .padding(.leading, 12).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
-      Button { remove(finding) } label: {
-        DesignIcon("x", size: 17).foregroundStyle(SH.fg2).frame(width: 44, height: 44)
-      }
-      .buttonStyle(.plain).padding(.top, 4).accessibilityLabel("Remove from review")
+      SlateIconButton(icon: "x", size: 16, label: String(localized: "Remove from review")) { remove(finding) }.padding(.top, 2)
     }
-    .background(SH.surface)
-    .overlay(alignment: .top) { Rectangle().fill(SH.line).frame(height: 0.5) }
   }
 
   private func send(_ choice: HostingReview, _ message: String) {

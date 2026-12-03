@@ -122,9 +122,7 @@ struct QueueCard: View {
       cardBody
         .modifier(SwipeMotion(drag: drag, tiles: swipeAction.map { ($0.label, $0.icon) }, past: past, leaving: leaving, reduceMotion: reduceMotion))
       if hint, swipeAction == nil {
-        Text("Answer to move on").shFont(13, 18, relativeTo: .footnote).foregroundStyle(Hue.amber.color)
-          .padding(.horizontal, 12).frame(height: 28).background(SH.color(0xFBF3DF, 0x3D3524), in: Capsule())
-          .transition(.opacity)
+        SlateBadge(text: String(localized: "Answer to move on"), kind: .secondary).transition(.opacity)
       }
     }
     .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
@@ -139,17 +137,17 @@ struct QueueCard: View {
   }
 
   private var cardBody: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: 12) {
       lineOne
       texts
       LinkChips(links: card?.links ?? pick?.links ?? []) { open($0) }
       if let card, card.command != nil || !facts(card).isEmpty {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 12) {
           if let command = card.command {
             CommandBox(command: command, open: $commandOpen).dimmed(holding != nil)
           }
           if !facts(card).isEmpty {
-            FlowRow(spacing: 6, lineSpacing: 6) {
+            FlowRow(spacing: 8, lineSpacing: 8) {
               ForEach(facts(card), id: \.self) { FactChip(fact: $0) }
             }
           }
@@ -179,13 +177,15 @@ struct QueueCard: View {
       if let card, card.options.count > 1, memory.asking?.key != key {
         options(card)
       }
-      CardThreadView(key: key, mac: mac, workspaceID: subject.workspaceID, thread: card?.thread ?? pick?.thread, subject: askSubject,
-                     placeholder: askPlaceholder, quick: pick != nil, draftTo: card?.draft == nil ? nil : subject, actions: actions)
-      if memory.asking?.key != key {
-        footer
+      VStack(alignment: .leading, spacing: 0) {
+        CardThreadView(key: key, mac: mac, workspaceID: subject.workspaceID, thread: card?.thread ?? pick?.thread, subject: askSubject,
+                       placeholder: askPlaceholder, quick: pick != nil, draftTo: card?.draft == nil ? nil : subject, actions: actions)
+        if memory.asking?.key != key {
+          footer
+        }
       }
     }
-    .modifier(QueueCardFrame(asking: memory.asking?.key == key, stuck: card?.kind == .stuck, fresh: fresh, highlighted: lit))
+    .modifier(QueueCardFrame(lit: fresh || lit))
     .sheet(isPresented: $pullSheet) {
       if let card, let pull = pull(card) {
         PullDescriptionSheet(card: card, pull: pull, mac: mac) { actions.open(card.subject, mac: mac) } choose: { tap($0, control: "o\($0.id)") }
@@ -214,29 +214,29 @@ struct QueueCard: View {
   // MARK: Line 1, title, verdict
 
   private var lineOne: some View {
-    LineOne(spacing: 6, lineSpacing: 4, subjectBasis: 60) {
-      HStack(spacing: 6) {
+    LineOne(spacing: 8, lineSpacing: 4, subjectBasis: 60) {
+      HStack(spacing: 4) {
         if let card {
-          KindDot(label: card.kind.label, icon: card.kind.icon, hue: card.kind.hue)
+          KindTile(label: card.kind.label, icon: card.kind.icon, tint: card.kind.tint)
         } else if let pick {
-          KindDot(label: pick.reason.label, icon: pick.reason.icon, hue: pick.reason.hue)
+          KindTile(label: pick.reason.label, icon: pick.reason.icon)
           if pick.upNext || fresh {
-            KindDot(label: String(localized: "Up next"), icon: "corner-down-right", hue: .accent)
+            KindTile(label: String(localized: "Up next"), icon: "corner-down-right")
           }
         }
       }
       .fixedSize()
       SubjectKey(subject: subject) { actions.open(subject, mac: mac) }
       if let size = pick?.size {
-        SizeBox(size: size)
+        SlateBadge(text: size, kind: .secondary).fixedSize().accessibilityLabel(String(localized: "Size \(size)"))
       }
       if let card, card.kind.timed, let deadline = card.deadline {
         TimerRing(deadline: Date(milliseconds: deadline))
       } else if let since = card?.since ?? pick?.since {
-        Text(Feed.waited(Date(milliseconds: since))).shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2).monospacedDigit().fixedSize()
+        Text(Feed.waited(Date(milliseconds: since))).slateCaption().monospacedDigit().fixedSize()
       }
       if showsMac {
-        Text(mac.name).shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2).lineLimit(1).fixedSize()
+        Text(mac.name).slateCaption().lineLimit(1).fixedSize()
       }
     }
     .frame(minHeight: 24)
@@ -244,7 +244,7 @@ struct QueueCard: View {
 
   /// The title and verdict, read as one, with the swipe's action for VoiceOver.
   private var texts: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: 4) {
       titleAndVerdict
     }
     .accessibilityElement(children: .combine)
@@ -258,13 +258,13 @@ struct QueueCard: View {
   @ViewBuilder private var titleAndVerdict: some View {
     let title = subject.chipTitle ?? pick.map(\.title).flatMap { subject.kind == .task ? nil : $0 }
     if let title {
-      Text(title).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
+      Text(title).slateText(.muted).foregroundStyle(Slate.foreground)
         .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     let verdict = card?.verdict ?? pick?.why ?? ""
     if !verdict.isEmpty {
-      Text(verdict).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(title == nil ? SH.fg : HomeInk.verdictUnderTitle)
+      Text(verdict).slateText(.muted).foregroundStyle(title == nil ? Slate.foreground : Slate.mutedForeground)
         .lineLimit(pick != nil ? 1 : typeSize.isAccessibilitySize ? 4 : 2)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -273,7 +273,7 @@ struct QueueCard: View {
   // MARK: Options
 
   private func options(_ card: HomeCard) -> some View {
-    VStack(spacing: 6) {
+    VStack(spacing: 8) {
       ForEach(Array(card.options.enumerated()), id: \.element.id) { index, option in
         if confirming == option.id, let confirm = option.confirm {
           ConfirmBox(confirm: confirm, cancel: { confirming = nil }) {
@@ -319,9 +319,9 @@ struct QueueCard: View {
 
   @ViewBuilder private var footer: some View {
     let buttons = footerButtons
-    VStack(spacing: 6) {
+    VStack(spacing: 12) {
       if !buttons.isEmpty {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
           ForEach(buttons, id: \.control) { button in
             FooterButton(button: button, hold: holding) {
               if holding?.control == button.control {
@@ -333,10 +333,10 @@ struct QueueCard: View {
           }
         }
         if let hint = reviewHint {
-          Text(hint).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).frame(maxWidth: .infinity)
+          Text(hint).slateCaption().frame(maxWidth: .infinity)
         }
       }
-      HStack(spacing: 2) {
+      HStack(spacing: 4) {
         AskPill(placeholder: askPlaceholder, key: key) { words in
           memory.asking = HomeMemory.Asking(key: key, finding: nil, typed: words)
         }
@@ -427,21 +427,17 @@ struct QueueCard: View {
           start(card.dismiss, control: "dismiss")
         }
       } label: {
-        Group {
-          if held, let hold = holding {
-            HStack(spacing: 3) {
-              DesignIcon("undo-2", size: 15)
-              HoldCount(start: hold.startedAt)
-            }
-            .shFont(13, 17, relativeTo: .footnote).monospacedDigit()
-          } else {
-            DesignIcon("x", size: 19)
+        if held, let hold = holding {
+          HStack(spacing: 4) {
+            DesignIcon("undo-2", size: 16)
+            HoldCount(start: hold.startedAt)
           }
+        } else {
+          DesignIcon("x", size: 20).foregroundStyle(Slate.mutedForeground)
         }
-        .foregroundStyle(SH.fg2).padding(.horizontal, 6).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
       }
-      .padding(.trailing, -6)
-      .buttonStyle(.plain)
+      .buttonStyle(SlateButtonStyle(kind: .ghost, icon: true))
+      .padding(.trailing, held ? 0 : -12)
       .opacity(holding != nil && !held ? 0.4 : 1)
       .accessibilityLabel(held ? String(localized: "Undo \(card.dismiss.label)") : card.dismiss.label)
     }
@@ -501,7 +497,7 @@ struct QueueCard: View {
       return buttons
     }
     if card.options.count == 1, let option = card.options.first {
-      buttons.append(FooterButton.Model(control: "o\(option.id)", label: option.label, icon: nil, aria: option.label, kind: option.destructive ? .destructive : .primary) {
+      buttons.append(FooterButton.Model(control: "o\(option.id)", label: option.label, icon: nil, aria: option.label, kind: option.destructive ? .secondary : .primary) {
         tap(option, control: "o\(option.id)")
       })
     } else if card.options.isEmpty, card.kind == .draft {
@@ -516,14 +512,10 @@ struct QueueCard: View {
   @ViewBuilder private var quietRow: some View {
     if let link = quietLink {
       HStack(spacing: 0) {
-        Button(action: link.1) {
-          Text(link.0).shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .dimmed(holding != nil)
+        QuietButton(label: link.0, action: link.1).dimmed(holding != nil)
         Spacer(minLength: 0)
       }
-      .padding(.horizontal, -8).padding(.top, -2).padding(.bottom, -4)
+      .padding(.horizontal, -16).padding(.top, -4).padding(.bottom, -8)
     }
   }
 
@@ -548,7 +540,7 @@ struct QueueCard: View {
 }
 
 extension HomeOption {
-  /// Deny, Stop and Close read in red and ask first.
+  /// Deny, Stop, Close and whatever asks first: never the footer's main button.
   var destructive: Bool {
     confirm != nil || ["deny", "stop", "close"].contains(id)
   }
@@ -614,9 +606,10 @@ extension HomeHold {
   }
 }
 
-/// An option as a 44-point row: the first, recommended, in ink with "Recommended"; a destructive one in red. While it holds it keeps
-/// its label, counts down "Undo 5s" over a draining blue bar, and the others fade.
+/// An option as a 44-point button: the recommended one filled, with "Recommended"; the rest outlined, and red waits for the confirm.
+/// While it holds it keeps its label, counts down "Undo 5s" over a draining bar, and the others fade.
 struct OptionRow: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let option: HomeOption
   let recommended: Bool
   let hold: HomeHold?
@@ -625,46 +618,48 @@ struct OptionRow: View {
 
   var body: some View {
     let holding = hold?.control == control
+    // At the largest sizes what follows the label goes under it; side by side, words would break in two.
+    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
     Button(action: tap) {
-      HStack(spacing: 10) {
+      layout {
         Text(option.label).frame(maxWidth: .infinity, alignment: .leading).multilineTextAlignment(.leading)
         if recommended, !holding {
-          Text("Recommended").shFont(12.5, 16, relativeTo: .caption).foregroundStyle(SH.color(0xC9CFD6, 0x4B525C))
+          Text("Recommended").font(SlateText.caption.weight(.regular).font).opacity(0.8)
         }
         if holding, let hold {
           HStack(spacing: 4) {
-            DesignIcon("undo-2", size: 15)
+            DesignIcon("undo-2", size: 16)
             Text("Undo")
             HoldCount(start: hold.startedAt)
           }
-          .shFont(14, 18, relativeTo: .subheadline).monospacedDigit()
+          .fixedSize()
         }
       }
-      .shFont(15, 20, weight: .medium, relativeTo: .subheadline)
-      .foregroundStyle(recommended ? SH.inverse : option.destructive ? Hue.red.color : SH.fg)
-      .padding(.horizontal, 14).padding(.vertical, 8)
-      .frame(maxWidth: .infinity, minHeight: 44)
-      .background(recommended ? SH.fg : .clear, in: RoundedRectangle(cornerRadius: 12))
-      .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(recommended ? .clear : SH.line, lineWidth: 1) }
-      .overlay(alignment: .bottom) {
-        if holding, let hold {
-          DrainBar(start: hold.startedAt, duration: HomeHold.holdFor, color: Hue.blue.color)
-        }
-      }
-      .clipShape(RoundedRectangle(cornerRadius: 12))
-      .contentShape(RoundedRectangle(cornerRadius: 12))
+      .padding(8)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(SlateButtonStyle(kind: recommended ? .default : .outline, wide: true))
+    .drains(from: holding ? hold?.startedAt : nil, over: HomeHold.holdFor, color: recommended ? Slate.primaryForeground : Slate.foreground)
     .opacity(hold != nil && !holding ? 0.4 : 1)
     .animation(.easeOut(duration: 0.16), value: hold?.control)
     .accessibilityLabel(holding ? String(localized: "Undo \(option.label)") : option.label + (recommended ? String(localized: ", recommended") : ""))
   }
 }
 
-/// A footer button: 44 points high, equal widths in its row, the primary last in ink; the icon-only one 44 wide. While it holds it
-/// counts down over a draining bar.
+/// A card's quiet text link, such as "View conversation".
+struct QuietButton: View {
+  let label: String
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) { Text(label).font(SlateText.muted.font).foregroundStyle(Slate.mutedForeground).multilineTextAlignment(.leading) }
+      .buttonStyle(SlateButtonStyle(kind: .ghost))
+  }
+}
+
+/// A footer button: 44 points high, equal widths in its row, the primary last and filled; the icon-only one 44 wide. While it holds
+/// it counts down over a draining bar.
 struct FooterButton: View {
-  enum Kind { case primary, secondary, destructive, icon }
+  enum Kind { case primary, secondary, icon }
 
   struct Model {
     let control: String
@@ -683,48 +678,34 @@ struct FooterButton: View {
   var body: some View {
     let holding = hold?.control == button.control
     Button(action: tap) {
-      HStack(spacing: 6) {
+      HStack(spacing: 8) {
         if let icon = button.icon, !holding {
-          DesignIcon(icon, size: 17)
+          DesignIcon(icon, size: 20).foregroundStyle(Slate.mutedForeground)
         }
         if let label = button.label {
-          Text(label).lineLimit(2).multilineTextAlignment(.center)
+          Text(label).lineLimit(2)
         }
         if holding, let hold {
-          HStack(spacing: 3) {
-            DesignIcon("undo-2", size: 14)
+          HStack(spacing: 4) {
+            DesignIcon("undo-2", size: 16)
             HoldCount(start: hold.startedAt)
           }
-          .monospacedDigit()
         }
       }
-      .shFont(15, 20, weight: .medium, relativeTo: .subheadline)
-      .foregroundStyle(foreground)
-      .padding(.horizontal, button.kind == .icon ? 0 : 12)
-      .frame(maxWidth: button.kind == .icon ? 44 : .infinity, minHeight: 44)
-      .frame(width: button.kind == .icon ? 44 : nil)
-      .background(button.kind == .primary ? SH.fg : .clear, in: Capsule())
-      .overlay { Capsule().strokeBorder(button.kind == .secondary || button.kind == .destructive ? SH.line : .clear, lineWidth: 1) }
-      .overlay(alignment: .bottom) {
-        if holding, let hold {
-          DrainBar(start: hold.startedAt, duration: HomeHold.holdFor, color: Hue.blue.color)
-        }
-      }
-      .clipShape(Capsule())
-      .contentShape(Capsule())
+      .padding(.vertical, 4)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(SlateButtonStyle(kind: kind, wide: button.kind != .icon, icon: button.kind == .icon))
+    .drains(from: holding ? hold?.startedAt : nil, over: HomeHold.holdFor, color: button.kind == .primary ? Slate.primaryForeground : Slate.foreground)
     .disabled(button.disabled)
-    .opacity(button.disabled || hold != nil && !holding ? 0.4 : 1)
+    .opacity(hold != nil && !holding ? 0.4 : 1)
     .accessibilityLabel(holding ? String(localized: "Undo \(button.aria)") : button.aria)
   }
 
-  private var foreground: Color {
+  private var kind: SlateButtonStyle.Kind {
     switch button.kind {
-    case .primary: SH.inverse
-    case .secondary: SH.fg
-    case .destructive: Hue.red.color
-    case .icon: SH.fg2
+    case .primary: .default
+    case .secondary: .outline
+    case .icon: .ghost
     }
   }
 }
@@ -739,92 +720,60 @@ struct ContextRow: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       Button { withAnimation(.easeOut(duration: 0.16)) { open.toggle() } } label: {
-        HStack(spacing: 6) {
-          DesignIcon("chevron-right", size: 15).foregroundStyle(SH.fg2).rotationEffect(.degrees(open ? 90 : 0))
-          Text("Context").fontWeight(.medium).foregroundStyle(SH.fg).fixedSize()
-          Text(open ? "" : card.context.first ?? card.asked ?? "").foregroundStyle(SH.fg2).lineLimit(1).truncationMode(.tail)
+        HStack(spacing: 8) {
+          DesignIcon("chevron-right", size: 16).foregroundStyle(Slate.mutedForeground).rotationEffect(.degrees(open ? 90 : 0))
+          Text("Context").font(SlateText.ui.font).fixedSize()
+          Text(open ? "" : card.context.first ?? card.asked ?? "").foregroundStyle(Slate.mutedForeground).lineLimit(1).truncationMode(.tail)
             .frame(maxWidth: .infinity, alignment: .leading)
-          Text(open ? String(localized: "Hide") : String(localized: "Read")).fontWeight(.medium).foregroundStyle(SH.brandText).fixedSize()
+          Text(open ? String(localized: "Hide") : String(localized: "Read")).font(SlateText.ui.font).fixedSize()
         }
-        .shFont(14, 18, relativeTo: .subheadline)
-        .padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
+        .slateText(.muted).foregroundStyle(Slate.foreground)
+        .frame(minHeight: 44).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
       if open {
         VStack(alignment: .leading, spacing: 8) {
           ForEach(Array(card.context.enumerated()), id: \.offset) { _, line in
-            Text(line).shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
+            Text(line).frame(maxWidth: .infinity, alignment: .leading)
           }
           if let asked = card.asked {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-              Text("Asked by").foregroundStyle(SH.fg2).frame(width: 84, alignment: .leading)
-              Text(asked).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+              Text("Asked by").frame(width: 84, alignment: .leading)
+              Text(asked).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .shFont(14, 19, relativeTo: .subheadline)
           }
           if let task = card.taskID {
             Button { conversation(task) } label: {
-              HStack(spacing: 2) {
+              HStack(spacing: 4) {
                 Text("Full conversation")
-                DesignIcon("chevron-right", size: 14)
+                DesignIcon("chevron-right", size: 16)
               }
-              .shFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.brandText)
-              .padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .padding(.horizontal, -4).padding(.top, -6).padding(.bottom, -8)
+            .buttonStyle(SlateButtonStyle(kind: .ghost))
+            .padding(.horizontal, -16).padding(.vertical, -8)
           }
         }
-        .padding(.leading, 27).padding(.trailing, 6).padding(.bottom, 4)
+        .slateText(.muted).foregroundStyle(Slate.mutedForeground)
+        .padding(.leading, 24).padding(.bottom, 4)
       }
     }
-    .padding(.horizontal, -6)
   }
 }
 
-/// A queue card's frame: radius 18 and 12 points in, a 1-point line that turns the link colour while the composer sits in it, the
-/// amber wash of a stuck task, and the accent tint of a pick that just took the head.
+/// A queue card's frame: Slate's card, unclipped so its controls keep their shadows. Its line turns dark while it is `lit`: a pick
+/// that just took the head, or a card a notification just opened.
 struct QueueCardFrame: ViewModifier {
-  var asking = false
-  var stuck = false
-  var fresh = false
-  var highlighted = false
-  var working = false
-  var failed = false
+  let lit: Bool
 
   func body(content: Content) -> some View {
+    let shape = RoundedRectangle(cornerRadius: Slate.cardRadius)
     content
-      .padding(12)
+      .padding(16)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(background, in: RoundedRectangle(cornerRadius: 18))
-      .overlay {
-        RoundedRectangle(cornerRadius: 18).strokeBorder(asking ? SH.brandText : working ? HomeInk.workingLine : SH.line, lineWidth: asking ? 1.5 : 1)
-      }
-      .background {
-        if fresh || highlighted {
-          RoundedRectangle(cornerRadius: 18).stroke(Color(red: 124 / 255, green: 58 / 255, blue: 237 / 255).opacity(0.14), lineWidth: 8)
-        } else {
-          RoundedRectangle(cornerRadius: 18).fill(SH.surface).shadow(color: .black.opacity(0.05), radius: 1.5, y: 1)
-        }
-      }
+      .background { shape.fill(Slate.card).shadow(color: .black.opacity(0.1), radius: 1.5, y: 1) }
+      .overlay { shape.strokeBorder(lit ? Slate.foreground : Slate.border, lineWidth: 1) }
       .accessibilityElement(children: .contain)
-  }
-
-  private var background: Color {
-    if failed {
-      return Hue.red.tint(0.06)
-    }
-    if working {
-      return HomeInk.working
-    }
-    if stuck {
-      return HomeInk.stuckCard
-    }
-    if fresh || highlighted {
-      return Hue.accent.tint(0.07)
-    }
-    return SH.surface
   }
 }
 
@@ -854,10 +803,10 @@ struct SwipeTiles: View {
   }
 
   private var tile: some View {
-    VStack(spacing: 5) {
-      DesignIcon(icon, size: 20).foregroundStyle(past ? SH.inverse : SH.fg2)
-        .frame(width: 44, height: 44).background(past ? SH.fg : SH.pill, in: RoundedRectangle(cornerRadius: 13))
-      Text(label).shFont(13, 16, relativeTo: .footnote).foregroundStyle(SH.fg2).lineLimit(1).fixedSize()
+    VStack(spacing: 4) {
+      DesignIcon(icon, size: 20).foregroundStyle(past ? Slate.primaryForeground : Slate.secondaryForeground)
+        .frame(width: 44, height: 44).background(past ? Slate.primary : Slate.secondary, in: RoundedRectangle(cornerRadius: Slate.controlRadius))
+      Text(label).slateCaption().lineLimit(1).fixedSize()
     }
   }
 }
@@ -869,22 +818,18 @@ struct DraftBox: View {
   let edit: () -> Void
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      HStack(spacing: 6) {
-        DesignIcon("pen-line", size: 13)
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 8) {
+        DesignIcon("pen-line", size: 12)
         Text("Draft reply").frame(maxWidth: .infinity, alignment: .leading)
-        Button(action: edit) {
-          Text("Edit").shFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.brandText)
-            .padding(.horizontal, 10).frame(minHeight: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "Edit the reply"))
+        Button("Edit", action: edit).buttonStyle(SlateButtonStyle(kind: .ghost))
+          .accessibilityLabel(String(localized: "Edit the reply"))
       }
-      .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
-      Text(text).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
+      .slateCaption()
+      Text(text).slateText(.muted).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
     }
-    .padding(.leading, 12).padding(.trailing, 4).padding(.top, 2).padding(.bottom, 8)
-    .background(SH.raised, in: RoundedRectangle(cornerRadius: 12))
+    .padding(EdgeInsets(top: 0, leading: 12, bottom: 12, trailing: 4))
+    .slateInset()
   }
 }
 

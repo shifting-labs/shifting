@@ -142,6 +142,7 @@ extension Feed {
 struct PageGapView: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
+  @Environment(\.slate) private var slate
   let gap: PageGap
   let mac: MacBadge
   let addresses: [ReadAddress]
@@ -166,7 +167,11 @@ struct PageGapView: View {
       NoticeRow(icon: line.icon ?? "wifi-off", text: mac.name, detail: line.text, tone: .neutral)
     case .gone:
       if let gone {
-        Text(gone).shFont(17, 22).foregroundStyle(SH.fg2).frame(maxWidth: .infinity).padding(.top, 80)
+        if slate {
+          SlateEmpty(icon: "square-terminal", title: gone) {}.padding(.top, 64)
+        } else {
+          Text(gone).shFont(17, 22).foregroundStyle(SH.fg2).frame(maxWidth: .infinity).padding(.top, 80)
+        }
       }
     }
   }
@@ -200,6 +205,7 @@ struct ICloudNotice: View {
 
 /// The notice itself: a tinted wash, the kind's tile, its title and reason, the one thing that fixes it, and a ✕.
 struct SyncNoticeRow: View {
+  @Environment(\.slate) private var slate
   let kind: SyncNotice
   let reason: String
   var busy = false
@@ -208,6 +214,27 @@ struct SyncNoticeRow: View {
 
   var body: some View {
     let look = kind.look
+    if slate {
+      SlateCard {
+        NoticeLine(icon: look.icon, tint: look.hue.slate, title: kind.title, detail: reason) {
+          SlateIconButton(icon: "x", color: Slate.mutedForeground, label: String(localized: "Close"), action: close)
+        }
+        if let action = look.action {
+          SlateDivider()
+          if busy {
+            Spinner(size: 16, color: Slate.mutedForeground).padding(.horizontal, 16).frame(minHeight: 44)
+          } else {
+            Button(action, action: act).buttonStyle(SlateButtonStyle(kind: .ghost))
+          }
+        }
+      }
+      .accessibilityElement(children: .contain)
+    } else {
+      tinted(look)
+    }
+  }
+
+  private func tinted(_ look: (icon: String, hue: Hue, action: String?)) -> some View {
     HStack(alignment: .top, spacing: 10) {
       DesignIcon(look.icon, size: 15).foregroundStyle(look.hue.color)
         .frame(width: 28, height: 28).background(look.hue.tint(0.18), in: RoundedRectangle(cornerRadius: 8))
@@ -309,12 +336,18 @@ enum SyncNotice: Equatable {
 /// Opens Settings, for an iCloud sign-in only the user can renew there. iOS opens Shifting's own page; its Back leads to the
 /// account at the top.
 struct OpenSettingsButton: View {
+  @Environment(\.slate) private var slate
+
   var body: some View {
-    Button { Self.open() } label: {
-      Label { Text("Open Settings") } icon: { DesignIcon("settings", size: 15) }
+    if slate {
+      Button("Open Settings") { Self.open() }.buttonStyle(SlateButtonStyle(kind: .outline))
+    } else {
+      Button { Self.open() } label: {
+        Label { Text("Open Settings") } icon: { DesignIcon("settings", size: 15) }
+      }
+      .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.brandText)
+      .buttonStyle(.plain).frame(minHeight: 44)
     }
-    .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.brandText)
-    .buttonStyle(.plain).frame(minHeight: 44)
   }
 
   static func open() {

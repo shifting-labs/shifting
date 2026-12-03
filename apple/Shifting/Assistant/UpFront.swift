@@ -89,7 +89,8 @@ extension HomeMemory.Tab {
 
 /// Home's Up front window, first under the header: Decide, Today and Finished, with their counts. Decide and Today are queues, Decide
 /// with two open cards and Today with one; Finished lists the last day. A swipe that starts off a card moves between the tabs: the
-/// content and the tab's pill follow the finger, half the width or a flick switches, and either end gives a little and springs back.
+/// content and the tab's underline follow the finger, half the width or a flick switches, and either end gives a little and springs
+/// back.
 struct UpFront: View {
   @Environment(HomeMemory.self) private var memory
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -107,7 +108,7 @@ struct UpFront: View {
     let tab = shown(queues)
     let page = width + 16
     let beside = pan == 0 ? nil : HomeMemory.Tab.at(tab.index + (pan < 0 ? 1 : -1))
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 16) {
       tabs(queues, shown: tab, page: page)
       ZStack(alignment: .topLeading) {
         content(tab, queues: queues, main: true).offset(x: pan)
@@ -151,7 +152,7 @@ struct UpFront: View {
   static let space = "upfront"
 
   private func content(_ tab: HomeMemory.Tab, queues: HomeQueues, main: Bool) -> some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 16) {
       switch tab {
       case .decide: decide(queues, main: main)
       case .today: today(queues, main: main)
@@ -266,32 +267,32 @@ struct UpFront: View {
 
   private func tabs(_ queues: HomeQueues, shown: HomeMemory.Tab, page: CGFloat) -> some View {
     let total = queues.done + queues.picks.count
-    let rows: [(HomeMemory.Tab, String, String, Hue, String?)] = [
-      (.decide, String(localized: "Decide"), "scale", .amber, queues.cards.isEmpty ? nil : "\(queues.cards.count)"),
-      (.today, String(localized: "Today"), "sun", .blue, total == 0 ? nil : "\(queues.done)/\(total)"),
-      (.finished, String(localized: "Finished"), "history", .green, home.decisions.isEmpty ? nil : "\(home.decisions.count)"),
+    let rows: [(HomeMemory.Tab, String, String, String?)] = [
+      (.decide, String(localized: "Decide"), "scale", queues.cards.isEmpty ? nil : "\(queues.cards.count)"),
+      (.today, String(localized: "Today"), "sun", total == 0 ? nil : "\(queues.done)/\(total)"),
+      (.finished, String(localized: "Finished"), "history", home.decisions.isEmpty ? nil : "\(home.decisions.count)"),
     ]
-    // The pill follows the finger; past either end it gives a little and narrows.
+    // The underline follows the finger; past either end it gives a little and narrows.
     let position = CGFloat(shown.index) - (page > 0 ? pan / page : 0)
     let atEnd = position < 0 || position > CGFloat(HomeMemory.Tab.order.count - 1)
     let narrow = atEnd ? min(10, abs(pan) * 10 / 24) : 0
-    return HStack(spacing: 2) {
-      ForEach(rows, id: \.0) { tab, label, icon, hue, count in
+    return HStack(spacing: 0) {
+      ForEach(rows, id: \.0) { tab, label, icon, count in
         let selected = tab == shown
         Button { select(tab) } label: {
-          HStack(spacing: 5) {
-            DesignIcon(icon, size: 16).foregroundStyle(hue.color)
-            Text(label).lineLimit(1).fontWeight(selected ? .semibold : .medium)
+          HStack(spacing: 6) {
+            DesignIcon(icon, size: 16)
+            Text(label).lineLimit(1)
             if let count {
-              Text(count).fontWeight(.medium).foregroundStyle(SH.fg2).monospacedDigit().fixedSize()
+              Text(count).font(SlateText.caption.weight(.regular).font).foregroundStyle(Slate.mutedForeground).monospacedDigit().fixedSize()
             }
           }
-          .shFont(14, 18, relativeTo: .subheadline).foregroundStyle(SH.fg)
+          .slateText(.ui).foregroundStyle(selected ? Slate.foreground : Slate.mutedForeground)
           .padding(.horizontal, 4)
           .frame(maxWidth: .infinity, minHeight: 44)
           .overlay(alignment: .topTrailing) {
             if tab == .decide, !selected, queues.cards.count > memory.seenDecisions {
-              Circle().fill(SH.color(0xBF8700, 0xEAC479)).frame(width: 7, height: 7).padding(.top, 7).padding(.trailing, 8)
+              Circle().fill(Slate.info).frame(width: 8, height: 8).padding(.top, 8).padding(.trailing, 8)
                 .accessibilityLabel("new")
             }
           }
@@ -310,16 +311,17 @@ struct UpFront: View {
         }
       }
     }
-    .background(alignment: .leading) {
+    // The line reaches the screen's edges, 8 points past the tabs; the underline draws over it.
+    .background(alignment: .bottom) { SlateDivider().padding(.horizontal, -8) }
+    .overlay {
       GeometryReader { geometry in
-        let width = (geometry.size.width - 4) / 3
-        RoundedRectangle(cornerRadius: 13).fill(HomeInk.selectedTab).shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
-          .frame(width: max(0, width - narrow), height: geometry.size.height)
-          .offset(x: position * (width + 2))
+        let width = geometry.size.width / 3
+        Rectangle().fill(Slate.foreground).frame(width: max(0, width - narrow), height: 2)
+          .offset(x: position * width, y: geometry.size.height - 2)
       }
+      .allowsHitTesting(false)
     }
-    .padding(3)
-    .background(SH.pill, in: RoundedRectangle(cornerRadius: 16))
+    .padding(.horizontal, -8)
     // Three names with counts share the width; past this size they would no longer fit.
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     .accessibilityElement(children: .contain)
@@ -343,11 +345,11 @@ struct UpFront: View {
       }
       if count > Self.shownCards {
         let next = queues.cards[Self.shownCards].card
-        NextPeek(label: next.kind.label, icon: next.kind.icon, hue: next.kind.hue, text: next.verdict,
+        NextPeek(label: next.kind.label, icon: next.kind.icon, tint: next.kind.tint, text: next.verdict,
                  more: count > Self.shownCards + 1 ? "+\(count - Self.shownCards - 1)" : nil)
       }
     } else if queues.swiping == 0 {
-      QueueNote(icon: "check", hue: .green, title: queues.cardLines.isEmpty && !memory.settling ? String(localized: "Nothing to decide right now.")
+      QueueNote(icon: "check", tint: Slate.successText, title: queues.cardLines.isEmpty && !memory.settling ? String(localized: "Nothing to decide right now.")
         : String(localized: "All decided. Today is next."))
     }
   }
@@ -380,7 +382,7 @@ struct UpFront: View {
             Button {
               withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { memory.headPick = pick.id }
             } label: {
-              PeekLine(label: pick.value.reason.label, icon: pick.value.reason.icon, hue: pick.value.reason.hue, text: pick.value.title,
+              PeekLine(label: pick.value.reason.label, icon: pick.value.reason.icon, text: pick.value.title,
                        trailing: pick.value.since.map { Feed.waited(Date(milliseconds: $0)) })
             }
             .buttonStyle(.plain)
@@ -388,11 +390,10 @@ struct UpFront: View {
           }
           if queues.picks.count > 3 {
             Text("+\(queues.picks.count - 3) more today · they move up as you finish")
-              .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
-              .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4).padding(.top, 2)
+              .slateCaption()
+              .frame(maxWidth: .infinity, alignment: .leading).padding(4)
           }
         }
-        .padding(.top, -4)
       }
     } else if queues.done + queues.tomorrow > 0 {
       ForEach(queues.pickLines) { FoldedRow(line: $0, actions: actions) }
@@ -403,7 +404,7 @@ struct UpFront: View {
       }
     } else {
       ForEach(queues.pickLines) { FoldedRow(line: $0, actions: actions) }
-      QueueNote(icon: "sun", hue: .blue, title: String(localized: "Nothing to decide, nothing picked."), sub: String(localized: "A quiet day loses nothing."))
+      QueueNote(icon: "sun", title: String(localized: "Nothing to decide, nothing picked."), sub: String(localized: "A quiet day loses nothing."))
     }
   }
 }
@@ -413,30 +414,31 @@ struct QueueHead: View {
   let text: String
 
   var body: some View {
-    Text(text).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).monospacedDigit()
-      .padding(.horizontal, 2).padding(.top, 2)
-      .frame(maxWidth: .infinity, alignment: .leading)
+    Text(text).slateCaption().monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
-/// An empty queue's note: a tinted tile, a line, and a quieter one.
+/// An empty queue's note: its tile, a line, and a quieter one.
 struct QueueNote: View {
   let icon: String
-  let hue: Hue
+  var tint = Slate.foreground
   let title: String
   var sub: String?
 
   var body: some View {
-    VStack(spacing: 8) {
-      DesignIcon(icon, size: 22).foregroundStyle(hue.color)
-        .frame(width: 44, height: 44).background(hue.tint(0.17), in: RoundedRectangle(cornerRadius: 13))
-      Text(title).shFont(17, 22, weight: .medium, relativeTo: .headline).foregroundStyle(SH.fg).multilineTextAlignment(.center)
-      if let sub {
-        Text(sub).shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).multilineTextAlignment(.center)
+    SlateCard {
+      TileRow {
+        DesignIcon(icon, size: 14).foregroundStyle(tint)
+      } words: {
+        Text(title)
+        if let sub {
+          Text(sub).slateCaption()
+        }
+      } trailing: {
+        EmptyView()
       }
+      .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52)
     }
-    .frame(maxWidth: .infinity)
-    .padding(.horizontal, 16).padding(.top, 28).padding(.bottom, 24)
     .accessibilityElement(children: .combine)
   }
 }
@@ -445,23 +447,23 @@ struct QueueNote: View {
 struct NextPeek: View {
   let label: String
   let icon: String
-  let hue: Hue
+  let tint: Color
   let text: String
   let more: String?
 
   var body: some View {
-    HStack(spacing: 7) {
-      DesignIcon("corner-down-right", size: 14).foregroundStyle(SH.fg2)
-      Text("Next").shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2).fixedSize()
-      SmallPill(label: label, icon: icon, hue: hue)
-      Text(text).shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(1).truncationMode(.tail)
+    HStack(spacing: 8) {
+      DesignIcon("corner-down-right", size: 16)
+      Text("Next").fixedSize()
+      SlateBadge(text: label, icon: icon, tint: tint).fixedSize()
+      Text(text).foregroundStyle(Slate.foreground).lineLimit(1).truncationMode(.tail)
         .frame(maxWidth: .infinity, alignment: .leading)
       if let more {
-        Text(more).shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2).monospacedDigit().fixedSize()
+        Text(more).monospacedDigit().fixedSize()
       }
     }
+    .slateCaption()
     .padding(.horizontal, 4).frame(minHeight: 44)
-    .padding(.top, -4)
     // One line of fixed pieces; past this size they would push the whole page wider than the screen.
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     .accessibilityElement(children: .combine)
@@ -472,46 +474,28 @@ struct NextPeek: View {
 struct PeekLine: View {
   let label: String
   let icon: String
-  let hue: Hue
   let text: String
   let trailing: String?
 
   var body: some View {
-    HStack(spacing: 7) {
-      DesignIcon("corner-down-right", size: 14).foregroundStyle(SH.fg2)
-      SmallPill(label: label, icon: icon, hue: hue)
-      Text(text).shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(1).truncationMode(.tail)
+    HStack(spacing: 8) {
+      DesignIcon("corner-down-right", size: 16)
+      SlateBadge(text: label, icon: icon, tint: Slate.foreground).fixedSize()
+      Text(text).foregroundStyle(Slate.foreground).lineLimit(1).truncationMode(.tail)
         .frame(maxWidth: .infinity, alignment: .leading)
       if let trailing {
-        Text(trailing).shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2).fixedSize()
+        Text(trailing).fixedSize()
       }
     }
+    .slateCaption()
     .padding(.horizontal, 4).frame(minHeight: 44)
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     .contentShape(Rectangle())
   }
 }
 
-/// A 20-point pill: icon and label in the kind's colour.
-struct SmallPill: View {
-  let label: String
-  let icon: String
-  let hue: Hue
-
-  var body: some View {
-    HStack(spacing: 4) {
-      DesignIcon(icon, size: 12)
-      Text(label).lineLimit(1)
-    }
-    .shFont(12, 16, weight: .medium, relativeTo: .caption).foregroundStyle(hue.color)
-    .padding(.horizontal, 7).frame(minHeight: 20)
-    .background(hue.tint(0.17), in: Capsule())
-    .fixedSize()
-  }
-}
-
-/// A new decision while Today shows: its verdict, "back to Decide in 7s", Stay here and Go now, and an amber bar draining 10 s;
-/// it waits while the user asks about a pick.
+/// A new decision while Today shows: its verdict, "back to Decide in 7s", Stay here and Go now, and a bar draining 10 s; it waits
+/// while the user asks about a pick.
 struct BackBanner: View {
   @Environment(HomeMemory.self) private var memory
   let verdict: String
@@ -522,14 +506,14 @@ struct BackBanner: View {
   let ended: () -> Void
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      HStack(spacing: 6) {
-        DesignIcon("scale", size: 14).foregroundStyle(Hue.amber.color)
-        Text("New decision waiting").fontWeight(.medium)
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 8) {
+        Circle().fill(Slate.info).frame(width: 8, height: 8).accessibilityHidden(true)
+        Text("New decision waiting").font(SlateText.caption.font).foregroundStyle(Slate.foreground)
         Spacer(minLength: 0)
         TimelineView(.periodic(from: since, by: 1)) { context in
           let left = max(0, Int((10 - (memory.frozenAt ?? context.date).timeIntervalSince(since)).rounded(.up)))
-          Text(paused ? String(localized: "paused while you ask") : String(localized: "back to Decide in \(left)s")).foregroundStyle(SH.fg2).monospacedDigit()
+          Text(paused ? String(localized: "paused while you ask") : String(localized: "back to Decide in \(left)s")).monospacedDigit()
             .task(id: left) {
               if left == 0, !paused, !memory.frozen {
                 ended()
@@ -537,32 +521,22 @@ struct BackBanner: View {
             }
         }
       }
-      .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg)
-      Text(verdict).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(2)
+      .slateCaption()
+      Text(verdict).slateText(.muted).foregroundStyle(Slate.foreground).lineLimit(2)
         .frame(maxWidth: .infinity, alignment: .leading)
-      HStack(spacing: 6) {
+      HStack(spacing: 8) {
         Spacer(minLength: 0)
-        Button(action: stay) {
-          Text("Stay here").padding(.horizontal, 14).frame(minHeight: 44)
-            .background(SH.surface, in: Capsule()).overlay { Capsule().strokeBorder(SH.color(0xE3D6B0, 0x5B5036), lineWidth: 1) }
-        }
-        Button(action: go) {
-          Text("Go now").foregroundStyle(SH.inverse).padding(.horizontal, 16).frame(minHeight: 44).background(SH.fg, in: Capsule())
-        }
+        Button("Stay here", action: stay).buttonStyle(SlateButtonStyle(kind: .outline))
+        Button("Go now", action: go).buttonStyle(SlateButtonStyle())
       }
-      .buttonStyle(.plain)
-      .shFont(14.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg)
     }
-    .padding(.horizontal, 12).padding(.vertical, 10)
-    .background(SH.color(0xFBF3DF, 0x3D3524), in: RoundedRectangle(cornerRadius: 16))
-    .overlay(alignment: .bottom) {
+    .modifier(QueueCardFrame(lit: false))
+    .overlay {
       if paused {
-        Rectangle().fill(Hue.amber.color).frame(height: 3)
-      } else {
-        DrainBar(start: since, duration: 10, color: Hue.amber.color)
+        Rectangle().fill(Slate.foreground.opacity(0.6)).frame(height: 2).frame(maxHeight: .infinity, alignment: .bottom)
+          .clipShape(RoundedRectangle(cornerRadius: Slate.cardRadius)).allowsHitTesting(false)
       }
     }
-    .clipShape(RoundedRectangle(cornerRadius: 16))
-    .accessibilityElement(children: .contain)
+    .drains(from: paused ? nil : since, over: 10, color: Slate.foreground, radius: Slate.cardRadius)
   }
 }

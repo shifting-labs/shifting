@@ -20,14 +20,14 @@ struct VoiceSettings: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      NavHeader(title: "Voice") { BackButton() } trailing: { EmptyView() }
+      SlateHeader(title: String(localized: "Voice")) { SlateBackButton() } trailing: { Color.clear.frame(width: 44, height: 44) }
       ScrollView {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 24) {
           GroupedSection {
             GroupedRow(title: String(localized: "Dictation language"), value: Self.language)
-            Toggle(isOn: $readAloud) { Text("Read replies aloud").shFont(17, 22).foregroundStyle(SH.fg) }
-              .tint(SH.switchOn)
-              .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52)
+            Toggle(isOn: $readAloud) { Text("Read replies aloud").slateText(.ui).foregroundStyle(Slate.foreground) }
+              .toggleStyle(SlateToggleStyle())
+              .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52)
               .rowSeparator()
           }
           GroupedSection(header: String(localized: "Hold to talk")) {
@@ -35,7 +35,7 @@ struct VoiceSettings: View {
               Button { delay = value } label: {
                 GroupedRow(title: label) { EmptyView() } trailing: {
                   if delay == value {
-                    DesignIcon("check", size: 19).foregroundStyle(SH.brandText)
+                    DesignIcon("check", size: 16).foregroundStyle(Slate.foreground)
                   }
                 }
               }
@@ -44,10 +44,11 @@ struct VoiceSettings: View {
             }
           }
         }
-        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
+        .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 24)
       }
     }
-    .background(SH.grouped)
+    .background(Slate.background)
+    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
   }
 

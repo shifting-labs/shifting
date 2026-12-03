@@ -21,6 +21,7 @@ struct ItemSheet: View {
   @Environment(CompanionSyncService.self) private var sync
   @Environment(\.openURL) private var openURL
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.dynamicTypeSize) private var typeSize
   let sheet: HomeMemory.Sheet
 
   private var query: ReadQuery? {
@@ -34,66 +35,65 @@ struct ItemSheet: View {
   var body: some View {
     let state = query.map { sync.reads.state($0, macID: sheet.mac) }
     let model = Model(subject: sheet.subject, data: state?.data)
+    // At the largest sizes the key gets its own line and each detail's label sits over its value, so no word is cut.
+    let large = typeSize.isAccessibilitySize
+    let key = Text(model.key).slateText(.ui).foregroundStyle(Slate.mutedForeground).frame(maxWidth: .infinity, alignment: .leading)
     VStack(spacing: 0) {
       HStack(spacing: 8) {
-        DesignIcon(model.icon, size: 16).foregroundStyle(model.hue.color)
-          .frame(width: 30, height: 30).background(model.hue.tint(0.18), in: RoundedRectangle(cornerRadius: 9))
-        Text(model.key).shFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg2).lineLimit(1).truncationMode(.tail)
-          .frame(maxWidth: .infinity, alignment: .leading)
-        Text(model.state.0).shFont(12.5, 22, weight: .medium, relativeTo: .caption).foregroundStyle(model.state.1.color)
-          .padding(.horizontal, 9).frame(height: 22).background(model.state.1.tint(0.18), in: Capsule()).fixedSize()
-        Button { dismiss() } label: {
-          DesignIcon("x", size: 20).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
+        DesignIcon(model.icon, size: 16).foregroundStyle(Slate.foreground).slateTile(32)
+        if large {
+          Spacer(minLength: 0)
+        } else {
+          key.lineLimit(1).truncationMode(.tail)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Close")
+        SlateBadge(text: model.state.0, icon: model.state.1 == .purple ? nil : model.state.1 == .green ? "circle-check" : "circle-dot", tint: model.state.1.slate)
+          .fixedSize()
+        SlateIconButton(icon: "x", size: 16, label: String(localized: "Close")) { dismiss() }
       }
-      .padding(.leading, 16).padding(.trailing, 8).padding(.top, 14)
+      .padding(.leading, 16).padding(.trailing, 4).padding(.top, 16)
       ScrollView {
-        VStack(alignment: .leading, spacing: 14) {
-          Text(model.title).shFont(20, 26, weight: .medium, relativeTo: .title3).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 12) {
+          if large {
+            key
+          }
+          Text(model.title).slateText(.h4).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
           if !model.grid.isEmpty {
-            VStack(spacing: 0) {
-              ForEach(Array(model.grid.enumerated()), id: \.offset) { index, row in
-                HStack(spacing: 10) {
-                  Text(row.0).shFont(14, 18, relativeTo: .subheadline).foregroundStyle(SH.fg2).frame(width: 92, alignment: .leading)
-                  HStack(spacing: 6) {
-                    if row.2 {
-                      InitialAvatar(login: row.1, size: 20)
+            SlateCard {
+              DividedRows(model.grid.map { $0 }) { row in
+                SheetRow {
+                  (large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))) {
+                    Text(row.0).foregroundStyle(Slate.mutedForeground).frame(width: large ? nil : 92, alignment: .leading)
+                    HStack(spacing: 8) {
+                      if row.2 {
+                        Face(name: row.1, size: 20)
+                      }
+                      Text(row.1).lineLimit(1).truncationMode(.tail)
                     }
-                    Text(row.1).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(1).truncationMode(.tail)
-                  }
-                  .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(minHeight: 38)
-                .overlay(alignment: .top) {
-                  if index > 0 {
-                    Rectangle().fill(SH.line).frame(height: 0.5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                   }
                 }
               }
             }
-            .padding(.horizontal, 12).padding(.vertical, 2)
-            .background(SH.page, in: RoundedRectangle(cornerRadius: 14))
           }
           if !model.description.isEmpty {
-            Text(model.description).shFont(15, 22, relativeTo: .subheadline).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
+            Text(model.description).slateText(.muted).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
           }
           if !model.list.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-              Text(model.listTitle).shFont(13, 17, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2)
+            VStack(alignment: .leading, spacing: 12) {
+              SheetLabel(verbatim: model.listTitle)
               ForEach(Array(model.list.enumerated()), id: \.offset) { _, item in
-                HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .top, spacing: 12) {
                   if let face = item.face {
-                    InitialAvatar(login: face, size: 24)
+                    Face(name: face, size: 24)
                   } else if let icon = item.icon {
-                    DesignIcon(icon.0, size: 19).foregroundStyle(icon.1.color).padding(.top, 1)
+                    DesignIcon(icon.0, size: 16).foregroundStyle(icon.1 == .grey ? Slate.mutedForeground : icon.1.slate).padding(.top, 2)
                   }
-                  VStack(alignment: .leading, spacing: 2) {
+                  VStack(alignment: .leading, spacing: 0) {
                     if let head = item.head {
-                      Text(head).shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
+                      Text(head).slateCaption()
                     }
-                    Text(item.text).shFont(15, 21, relativeTo: .subheadline).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(item.text).slateText(.muted).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
                   }
                 }
               }
@@ -101,9 +101,9 @@ struct ItemSheet: View {
           }
           if state?.data == nil {
             if state?.isUnavailable == true {
-              Text(state?.message ?? String(localized: "Its Mac couldn’t show this item.")).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+              Text(state?.message ?? String(localized: "Its Mac couldn’t show this item.")).slateText(.muted).foregroundStyle(Slate.mutedForeground)
             } else {
-              Spinner(size: 18, color: SH.fg2).frame(maxWidth: .infinity)
+              Spinner(size: 16, color: Slate.mutedForeground).frame(maxWidth: .infinity)
             }
           }
         }
@@ -113,20 +113,19 @@ struct ItemSheet: View {
         Button { openURL(url) } label: {
           HStack(spacing: 8) {
             Text("Open in Jira")
-            DesignIcon("arrow-up-right", size: 17)
+            DesignIcon("arrow-up-right", size: 16)
           }
-          .shFont(16, 21, weight: .medium, relativeTo: .callout).foregroundStyle(SH.inverse)
-          .frame(maxWidth: .infinity, minHeight: 50).background(SH.fg, in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SlateButtonStyle(wide: true))
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
       }
     }
-    .background(SH.raised)
+    .environment(\.slate, true)
+    .background(Slate.background)
     .modifier(ReadPolling(addresses: query.map { [ReadAddress(macID: sheet.mac, query: $0)] } ?? []))
     .presentationDetents([.fraction(0.86), .large])
     .presentationDragIndicator(.visible)
-    .presentationCornerRadius(28)
+    .presentationCornerRadius(Slate.cardRadius)
   }
 
   /// What the sheet draws, from the item's read once it arrives, else from the chip it was opened from.
@@ -184,5 +183,18 @@ struct ItemSheet: View {
         }
       }
     }
+  }
+}
+
+/// A Jira person's or a note author's face: their name's first letters on Slate's muted circle. Not a GitHub login, so no picture.
+private struct Face: View {
+  let name: String
+  let size: CGFloat
+
+  var body: some View {
+    Text(name.prefix(2).uppercased())
+      .font(.custom("Geist-Regular", fixedSize: size * 0.42)).foregroundStyle(Slate.foreground)
+      .frame(width: size, height: size).background(Slate.muted, in: Circle())
+      .accessibilityHidden(true)
   }
 }

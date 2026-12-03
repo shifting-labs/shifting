@@ -226,6 +226,62 @@ final class AssistantUITests: XCTestCase {
     capture("Connected empty home")
   }
 
+  /// A tap away from an empty in-card ask closes it; a task row opened near the composer scrolls until all of its card shows; the
+  /// Mac button's page goes Back to Home.
+  @MainActor
+  func testHomeAskClosesOutsideTaskOpensWholeAndMacGoesBackHome() throws {
+    continueAfterFailure = false
+    let app = launch(["--ui-sample"])
+    XCTAssertTrue(decideTab(app).waitForExistence(timeout: 10))
+
+    let ask = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ask about")).firstMatch
+    XCTAssertTrue(ask.waitForExistence(timeout: 5))
+    ask.tap()
+    let leave = app.buttons["Leave"].firstMatch
+    XCTAssertTrue(leave.waitForExistence(timeout: 3))
+    // The page's margin beside the card, not a button.
+    app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: leave.frame.midY)).tap()
+    XCTAssertTrue(leave.waitForNonExistence(timeout: 3))
+
+    let field = homeField(app)
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    // At the page's end the last row sits just above the composer, where its card would open out of sight. The page's own row, not
+    // the running list's under the header.
+    for _ in 0 ..< 4 {
+      drag(app, from: 0.65, to: 0.4)
+    }
+    let rows = app.scrollViews.firstMatch.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ", running")).allElementsBoundByIndex
+    let row = try XCTUnwrap(rows.max { $0.frame.minY < $1.frame.minY })
+    XCTAssertLessThan(row.frame.maxY, field.frame.minY)
+    XCTAssertGreaterThan(row.frame.maxY, field.frame.minY - 120)
+    row.tap()
+    // The card's last row: the lowest View conversation, below Up front's.
+    let last = { app.buttons.matching(NSPredicate(format: "label == %@", "View conversation")).allElementsBoundByIndex.max { $0.frame.minY < $1.frame.minY } }
+    XCTAssertTrue(app.buttons["Close"].firstMatch.waitForExistence(timeout: 5))
+    Thread.sleep(forTimeInterval: 1.5)
+    XCTAssertLessThanOrEqual(last()?.frame.maxY ?? .infinity, field.frame.minY)
+    capture("Task opened whole")
+
+    // The header scrolls with the page.
+    for _ in 0 ..< 5 {
+      drag(app, from: 0.3, to: 0.65)
+    }
+    let mac = app.buttons.matching(NSPredicate(format: "label == %@", "Studio Mac")).allElementsBoundByIndex.first { $0.isHittable }
+    XCTAssertNotNil(mac)
+    mac?.tap()
+    XCTAssertTrue(app.staticTexts["Payments"].waitForExistence(timeout: 5))
+    app.buttons["Back"].firstMatch.tap()
+    XCTAssertTrue(decideTab(app).waitForExistence(timeout: 5))
+    XCTAssertFalse(app.staticTexts["Payments"].exists)
+  }
+
+  /// A slow drag in the page's margin, held at its end: a card's Ask field takes a drag that starts on it.
+  @MainActor
+  private func drag(_ app: XCUIApplication, from: CGFloat, to: CGFloat) {
+    let point = { (y: CGFloat) in app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: y)).withOffset(CGVector(dx: 8, dy: 0)) }
+    point(from).press(forDuration: 0.05, thenDragTo: point(to), withVelocity: .slow, thenHoldForDuration: 0.3)
+  }
+
   /// Up front's Decide tab, whose label carries its count.
   @MainActor
   private func decideTab(_ app: XCUIApplication) -> XCUIElement {

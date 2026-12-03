@@ -43,6 +43,8 @@ struct RootView: View {
           tab(.assistant) {
             NavigationStack(path: $shell.assistantPath) {
               HomeRoot().inTab().navigationDestination(for: ChatRoute.self) { ConversationView(route: $0).inTab() }
+                // A Mac's page from Home's Mac button.
+                .navigationDestination(for: SettingsRoute.self) { SettingsHome.page($0).inTab() }
                 .modifier(DetailPages())
             }
           }

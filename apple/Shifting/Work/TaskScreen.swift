@@ -57,7 +57,7 @@ struct TaskScreen: View {
       }
       .safeAreaInset(edge: .top, spacing: 0) {
         ConversationHeader(back: back, title: task.title) { status(page, task: task, mac: mac, feed: feed) } more: { more(task, page: page, mac: mac) }
-          .background(SH.page)
+          .background(Slate.background)
       }
       .overlay(alignment: .bottom) {
         VStack(spacing: 0) {
@@ -76,21 +76,23 @@ struct TaskScreen: View {
             .padding(.top, -14)
         }
         .padding(.top, 14)
-        .background(LinearGradient(stops: [.init(color: SH.page, location: 0.64), .init(color: SH.page.opacity(0), location: 1)], startPoint: .bottom, endPoint: .top))
+        .background(LinearGradient(stops: [.init(color: Slate.background, location: 0.64), .init(color: Slate.background.opacity(0), location: 1)],
+                                   startPoint: .bottom, endPoint: .top))
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chrome = $0 }
       }
-      .background(SH.page)
+      .background(Slate.background)
+      .environment(\.slate, true)
       .toolbar(.hidden, for: .navigationBar)
       .modifier(ReadPolling(addresses: store.isPreview ? [] : page.addresses, interval: page.interval))
       // Home's card for the task closes the page; Home reads it often enough, so here it is a background read.
       .modifier(ReadPolling(addresses: store.isPreview ? [] : [ReadAddress(macID: task.macID, query: .assistantHome)], interval: .seconds(60), background: true))
     } else {
       VStack(spacing: 0) {
-        NavHeader(title: "Task") { BackButton() } trailing: { EmptyView() }
-        Text(Self.gone(mac)).shFont(17, 22).foregroundStyle(SH.fg2).padding(.top, 80)
+        SlateHeader(title: String(localized: "Task")) { SlateBackButton() } trailing: { Color.clear.frame(width: 44, height: 44) }
+        SlateEmpty(icon: "square-terminal", title: Self.gone(mac)) {}.padding(16)
         Spacer()
       }
-      .background(SH.page).toolbar(.hidden, for: .navigationBar)
+      .background(Slate.background).environment(\.slate, true).toolbar(.hidden, for: .navigationBar)
     }
   }
 
@@ -189,23 +191,23 @@ struct TaskScreen: View {
       HStack(spacing: 4) {
         Group {
           if page.running, page.stuck == nil, page.offline == nil {
-            Pulse(size: 12, color: hue.color)
+            Pulse(size: 12, color: hue.slate)
           } else {
             DesignIcon(icon, size: 12)
           }
         }
-        .foregroundStyle(hue.color)
+        .foregroundStyle(hue.slate)
         Text(text).lineLimit(1)
       }
       .fixedSize()
       if let pull = page.pull {
         // Opened from this pull request's page, it goes back there.
         Button { route.fromPullRequest == pull.number ? dismiss() : shell.show(pull) } label: {
-          HStack(spacing: 3) {
-            DesignIcon(pull.draft ? "git-pull-request-draft" : "git-pull-request", size: 12).foregroundStyle((pull.draft ? Hue.grey : Hue.green).color)
-            Text(verbatim: "#\(pull.number)").fontWeight(.medium).foregroundStyle(Hue.accent.color)
+          HStack(spacing: 4) {
+            DesignIcon(pull.draft ? "git-pull-request-draft" : "git-pull-request", size: 12)
+            Text(verbatim: "#\(pull.number)").foregroundStyle(Slate.foreground)
             if let checks = pull.checks, checks.total > 0 {
-              DesignIcon("check", size: 12).foregroundStyle(Hue.green.color).padding(.leading, 3)
+              DesignIcon("check", size: 12).foregroundStyle(Slate.successText)
               Text(verbatim: "\(checks.passed)/\(checks.total)").monospacedDigit()
             }
           }
@@ -217,7 +219,7 @@ struct TaskScreen: View {
           ?? String(localized: "Pull request \(pull.repository)#\(pull.number)"))
       }
     }
-    .shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
+    .slateCaption()
   }
 
   /// Why a send failed. One that may have run has no Retry, and says why in full.
@@ -451,7 +453,7 @@ struct TaskPage {
     let span = Talk.span(Double(task.runSeconds(finishedAt: finished)))
     return switch task.status {
     case .running, .needsInput:
-      ("activity", .amber, String(localized: "Running \(detail?.currentTurn.map { Talk.span(Double($0.elapsedMilliseconds) / 1000) } ?? span)"))
+      ("activity", .blue, String(localized: "Running \(detail?.currentTurn.map { Talk.span(Double($0.elapsedMilliseconds) / 1000) } ?? span)"))
     case .completed: ("circle-check", .green, String(localized: "Done · \(span)"))
     case .failed: ("circle-x", .red, String(localized: "Failed · \(span)"))
     case .stopped: ("circle-stop", .grey, String(localized: "Stopped · \(span)"))

@@ -55,11 +55,10 @@ struct SettingsHome: View {
   var body: some View {
     let feed = Feed(store: store, sync: sync)
     ScrollView {
-      VStack(alignment: .leading, spacing: 16) {
-        Text("Settings").shFont(34, 41, weight: .bold, relativeTo: .largeTitle).foregroundStyle(SH.fg)
-          .padding(.horizontal, 4).padding(.top, 6).accessibilityAddTraits(.isHeader)
+      VStack(alignment: .leading, spacing: 24) {
+        Text("Settings").slateText(.h2).foregroundStyle(Slate.foreground).accessibilityAddTraits(.isHeader)
         if !notificationsOn, sync.isEnabled, !store.isPreview, !sync.paired.isEmpty {
-          NoticeRow(icon: "bell-off", text: String(localized: "Notifications are off"), tone: .warn, action: String(localized: "Turn on")) {
+          SlateNotice(icon: "bell-off", text: String(localized: "Notifications are off"), action: String(localized: "Turn on")) {
             if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
               UIApplication.shared.open(url)
             }
@@ -67,88 +66,86 @@ struct SettingsHome: View {
         }
         let facts = LinkFacts(store: store, sync: sync)
         GroupedSection(header: String(localized: "Macs"),
-                       footer: facts.isDenied && !feed.macs.isEmpty ? String(localized: "Local Network is off for Shifting, so your Macs are reached through iCloud and taps take a few seconds. Turn it on in iOS Settings › Shifting › Local Network.") : nil)
+                       footer: facts.isDenied && !feed.macs.isEmpty ? String(localized: "Local Network is off for Shifting, so your Macs are reached through iCloud and taps take a few seconds. Turn it on in iOS Settings › Shifting › Local Network.") : nil,
+                       big: true)
         {
           ForEach(feed.macs) { mac in
             link(.mac(mac.id)) {
               HStack(spacing: 12) {
                 MacTile(icon: mac.icon)
-                VStack(alignment: .leading, spacing: 1) {
-                  Text(mac.name).shFont(17, 22).foregroundStyle(SH.fg)
+                VStack(alignment: .leading, spacing: 0) {
+                  Text(mac.name).slateText(.ui).foregroundStyle(Slate.foreground)
                   ReachLine(reach: .of(mac, store: store, facts: facts), denied: facts.isDenied)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                DesignIcon("chevron-right", size: 17).foregroundStyle(SH.fg3)
+                DesignIcon("chevron-right", size: 16).foregroundStyle(Slate.mutedForeground)
               }
-              .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52).contentShape(Rectangle()).rowSeparator()
+              .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52).contentShape(Rectangle()).rowSeparator()
               .accessibilityElement(children: .combine)
             }
           }
           link(.pair) {
-            GroupedRow(title: String(localized: "Pair a Mac")) { TintTile(icon: "plus", color: SH.info, tint: SH.infoTint) }
+            GroupedRow(title: String(localized: "Pair a Mac"), chevron: true) { IconTile(icon: "plus") }
           }
           .accessibilityIdentifier("pairMac")
         }
         if facts.isDenied, !feed.macs.isEmpty {
           GroupedSection {
             Button { OpenSettingsButton.open() } label: {
-              GroupedRow(title: String(localized: "Open Settings"), chevron: true) { TintTile(icon: "settings", color: SH.info, tint: SH.infoTint) }
+              GroupedRow(title: String(localized: "Open Settings"), chevron: true) { IconTile(icon: "settings") }
             }
             .buttonStyle(.plain)
           }
         }
-        GroupedSection(header: String(localized: "This iPhone")) {
+        GroupedSection(header: String(localized: "This iPhone"), big: true) {
           ForEach(HostingAccount.Provider.allCases, id: \.self) { provider in
             // Sample data shows the design's GitHub sign-in as alex; nothing is stored.
             let login = store.isPreview ? (provider == .github ? "alex" : nil) : sync.hosting.accounts.first { $0.provider == provider }?.login
             link(.account(provider)) {
-              GroupedRow(title: provider.title, chevron: true) { IconTile(icon: "key-round", color: SH.color(0x24292F, 0x24292F)) } trailing: {
-                Text(login ?? String(localized: "Sign in")).shFont(16, 21, relativeTo: .callout).foregroundStyle(login == nil ? SH.brandText : SH.fg2)
-              }
+              GroupedRow(title: provider.title, value: login ?? String(localized: "Sign in"), valueColor: login == nil ? Slate.brandText : Slate.mutedForeground,
+                         chevron: true) { IconTile(icon: "key-round") }
             }
           }
           link(.notifications) {
             GroupedRow(title: String(localized: "Notifications"), value: notificationsOn ? String(localized: "On") : String(localized: "Off"), chevron: true) {
-              IconTile(icon: "bell", color: SH.color(0xCF222E, 0xCF222E))
+              IconTile(icon: "bell")
             }
           }
           link(.appearance) {
             GroupedRow(title: String(localized: "Appearance"), value: appearance.title, chevron: true) {
-              IconTile(icon: appearance == .dark ? "moon" : "sun", color: SH.color(0x57606A, 0x57606A))
+              IconTile(icon: appearance == .dark ? "moon" : "sun")
             }
           }
           .accessibilityIdentifier("settingsAppearance")
           link(.voice) {
             GroupedRow(title: String(localized: "Voice"), value: delay > 0 ? String(localized: "Sends after \(delay) s") : String(localized: "Review before sending"), chevron: true) {
-              IconTile(icon: "audio-lines", color: SH.color(0xBC4C00, 0xBC4C00))
+              IconTile(icon: "audio-lines")
             }
           }
           .accessibilityIdentifier("settingsVoice")
           link(.recent) {
             GroupedRow(title: String(localized: "Recent history"), value: "\(store.filteredPullRequests(section: .recent).count) · \(String(localized: "\(store.recentDays) days"))", chevron: true) {
-              IconTile(icon: "history", color: SH.color(0x57606A, 0x57606A))
+              IconTile(icon: "history")
             }
           }
         }
-        GroupedSection(header: String(localized: "iCloud")) {
+        GroupedSection(header: String(localized: "iCloud"), big: true) {
           link(.icloud) {
             GroupedRow(title: String(localized: "iCloud"), value: CloudStatus.label(sync: sync, connection: connection, preview: store.isPreview), chevron: true) {
-              IconTile(icon: "cloud", color: SH.color(0x0969DA, 0x0969DA))
+              IconTile(icon: "cloud")
             }
           }
           .accessibilityIdentifier("settingsCloud")
           link(.requests) {
             let waiting = RequestsPage.waiting(sync)
-            GroupedRow(title: String(localized: "Requests"), chevron: true) { IconTile(icon: "send", color: SH.color(0x1B7C83, 0x1B7C83)) } trailing: {
-              Text(waiting > 0 ? String(localized: "\(waiting) waiting") : String(localized: "All delivered"))
-                .shFont(16, 21, relativeTo: .callout).foregroundStyle(waiting > 0 ? SH.warn : SH.fg2)
-            }
+            GroupedRow(title: String(localized: "Requests"), value: waiting > 0 ? String(localized: "\(waiting) waiting") : String(localized: "All delivered"),
+                       valueColor: waiting > 0 ? Slate.warningText : Slate.mutedForeground, chevron: true) { IconTile(icon: "send") }
           }
         }
-        GroupedSection(header: String(localized: "About")) {
+        GroupedSection(header: String(localized: "About"), big: true) {
           Link(destination: URL(string: "https://shifting-labs.github.io/shifting/privacy.html")!) {
-            GroupedRow(title: String(localized: "Privacy policy")) { IconTile(icon: "hand", color: SH.color(0x57606A, 0x57606A)) } trailing: {
-              DesignIcon("arrow-up-right", size: 17).foregroundStyle(SH.fg3)
+            GroupedRow(title: String(localized: "Privacy policy")) { IconTile(icon: "hand") } trailing: {
+              DesignIcon("arrow-up-right", size: 16).foregroundStyle(Slate.mutedForeground)
             }
           }
           .buttonStyle(.plain)
@@ -160,19 +157,20 @@ struct SettingsHome: View {
             }
           } label: {
             GroupedRow(title: store.isPreview ? String(localized: "Exit sample data") : String(localized: "Explore with sample data"), chevron: true) {
-              IconTile(icon: "flask-conical", color: SH.brand)
+              IconTile(icon: "flask-conical")
             }
           }
           .buttonStyle(.plain)
         }
       }
-      .padding(.horizontal, 16).padding(.bottom, 24)
+      .padding(.horizontal, 16).padding(.bottom, 16)
     }
     .foldsAreas(shell)
     // An empty header keeps the title where Work's is.
-    .areaBar(background: SH.grouped) { TopBar {} middle: {} trailing: {} }
-    .safeAreaInset(edge: .bottom, spacing: 0) { AreaDockBar(area: .settings, backdrop: SH.grouped) {} }
-    .background(SH.grouped)
+    .areaBar(background: Slate.background) { TopBar {} middle: {} trailing: {} }
+    .safeAreaInset(edge: .bottom, spacing: 0) { AreaDockBar(area: .settings, backdrop: Slate.background) {} }
+    .background(Slate.background)
+    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
     .task { notificationsOn = await !DecisionAlertPermission.isDenied() }
     .modifier(ReadPolling(addresses: feed.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
@@ -204,13 +202,14 @@ private struct SettingsPage<Content: View>: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      NavHeader(title: title) { BackButton() } trailing: { EmptyView() }
+      SlateHeader(title: title) { SlateBackButton() } trailing: { Color.clear.frame(width: 44, height: 44) }
       ScrollView {
-        VStack(alignment: .leading, spacing: 16) { content }
-          .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
+        VStack(alignment: .leading, spacing: 24) { content }
+          .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 24)
       }
     }
-    .background(SH.grouped)
+    .background(Slate.background)
+    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
   }
 }
@@ -238,7 +237,7 @@ private struct MacPage: View {
         }
         ForEach(repositories, id: \.scopedID) { repository in
           GroupedRow(title: repository.name, value: repository.provider == "GITLAB" ? "GitLab" : "GitHub") {
-            DesignIcon("folder-git-2", size: 18).foregroundStyle(SH.fg2).frame(width: 30, height: 30).background(SH.raised, in: RoundedRectangle(cornerRadius: 8))
+            IconTile(icon: "folder-git-2")
           }
         }
       }
@@ -249,7 +248,7 @@ private struct MacPage: View {
         }
         ForEach(circles, id: \.scopedID) { circle in
           GroupedRow(title: circle.name, subtitle: String(localized: "\(circle.size) · \(circle.repositoryNames.isEmpty ? String(localized: "Any repository") : circle.repositoryNames.sorted().joined(separator: ", "))")) {
-            DesignIcon("users", size: 18).foregroundStyle(SH.fg2).frame(width: 30, height: 30)
+            IconTile(icon: "users")
           }
         }
       }
@@ -268,8 +267,8 @@ private struct MacPage: View {
             },
           ])
         } label: {
-          Text("Forget on this iPhone").shFont(17, 22).foregroundStyle(SH.bad).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).padding(.horizontal, 16)
-            .contentShape(Rectangle())
+          Text("Forget on this iPhone").slateText(.ui).foregroundStyle(Slate.destructive).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .padding(.horizontal, 16).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
       }
@@ -297,7 +296,9 @@ struct PairPage: View {
     let newMac = sync.newlyPaired(since: grantsBefore)
     let explainer = newMac.flatMap { sync.link.isAsked ? nil : $0.grant.macName } ?? fixtureExplainer
     VStack(spacing: 0) {
-      NavHeader(title: explainer.map { String(localized: "Paired with \($0)") } ?? String(localized: "Pair a Mac")) { BackButton() } trailing: { EmptyView() }
+      SlateHeader(title: explainer.map { String(localized: "Paired with \($0)") } ?? String(localized: "Pair a Mac")) { SlateBackButton() } trailing: {
+        Color.clear.frame(width: 44, height: 44)
+      }
       if let explainer {
         ScrollView {
           LinkExplainer(macName: explainer) { allowed in
@@ -310,32 +311,34 @@ struct PairPage: View {
         }
       } else if !sync.isEnabled || store.isPreview {
         Text(store.isPreview ? "Exit sample data to pair a Mac." : "iCloud pairing is not available in this build.")
-          .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2).multilineTextAlignment(.center).padding(.top, 60).padding(.horizontal, 24)
+          .slateText(.muted).foregroundStyle(Slate.mutedForeground).multilineTextAlignment(.center).padding(.top, 60).padding(.horizontal, 24)
         Spacer()
       } else if let newMac {
-        VStack(spacing: 14) {
-          DesignIcon("circle-check", size: 52).foregroundStyle(SH.ok)
-          Text("\(newMac.grant.macName) paired").shFont(22, 28, weight: .bold, relativeTo: .title2)
+        VStack(spacing: 12) {
+          DesignIcon("circle-check", size: 32).foregroundStyle(Slate.successText).slateTile(64)
+          Text("\(newMac.grant.macName) paired").slateText(.h4).foregroundStyle(Slate.foreground)
           if let model = store.macFacts[newMac.id]?.model {
-            Text(model).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+            Text(model).slateText(.muted).foregroundStyle(Slate.mutedForeground)
           }
-          Button("Done") { dismiss() }.buttonStyle(SHButtonStyle(kind: .primary, fill: false)).frame(width: 175)
+          Button("Done") { dismiss() }.buttonStyle(SlateButtonStyle(wide: true)).frame(width: 176)
         }
         .padding(.top, 40)
         Spacer()
       } else {
-        VStack(spacing: 14) {
-          DesignIcon("monitor-smartphone", size: 38).foregroundStyle(SH.fg2)
-          Text("Enter the code shown on your Mac").shFont(17, 22, relativeTo: .headline).foregroundStyle(SH.fg)
+        VStack(spacing: 16) {
+          DesignIcon("monitor-smartphone", size: 32).foregroundStyle(Slate.foreground).slateTile(64)
+          Text("Enter the code shown on your Mac").slateText(.ui).foregroundStyle(Slate.foreground)
           HStack(spacing: 8) {
             ForEach(0 ..< 6, id: \.self) { index in
               let character = index < code.count ? String(code[code.index(code.startIndex, offsetBy: index)]) : ""
-              Text(character).shFont(24, 30, weight: .semibold, mono: true, relativeTo: .title2).foregroundStyle(SH.fg)
-                .frame(width: 44, height: 54).background(SH.surface, in: RoundedRectangle(cornerRadius: 10))
-                .overlay {
-                  RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(failed != nil ? SH.bad : index == code.count && !sync.isPairing ? SH.brand : SH.line, lineWidth: index == code.count ? 2 : 1)
-                }
+              let now = failed == nil && index == code.count && !sync.isPairing
+              let box = RoundedRectangle(cornerRadius: Slate.controlRadius)
+              Text(character).slateText(SlateText(size: 24, line: 32, weight: .semibold, mono: true, relativeTo: .title2)).foregroundStyle(Slate.foreground)
+                .frame(width: 44, height: 54)
+                .overlay { box.strokeBorder(failed != nil ? Slate.destructive : now ? Slate.ring : Slate.input, lineWidth: 1) }
+                .background { box.fill(Slate.background) }
+                // Slate's focus ring: the ring color at half strength, 3 points outside the border.
+                .background { box.inset(by: -3).fill(now ? Slate.ring.opacity(0.5) : .clear) }
             }
           }
           .accessibilityElement().accessibilityLabel("Six-digit pairing code").accessibilityValue(code.isEmpty ? String(localized: "Empty") : code)
@@ -344,30 +347,31 @@ struct PairPage: View {
             FlowRow(spacing: 8, lineSpacing: 8) {
               ForEach(sync.pairingMacs) { mac in
                 Button(mac.name) { chosen = mac.id }
-                  .buttonStyle(SHButtonStyle(kind: chosen == mac.id ? .primary : .outline, height: 36, fill: false))
+                  .buttonStyle(SlateButtonStyle(kind: chosen == mac.id ? .default : .outline))
               }
             }
           }
           if sync.isPairing || sync.isDiscoveringMacs {
             HStack(spacing: 8) {
-              Spinner(size: 16, color: SH.fg2)
+              Spinner(size: 16, color: Slate.mutedForeground)
               Text(sync.isPairing ? "Pairing…" : "Finding your Macs…")
             }
-            .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+            .slateText(.muted).foregroundStyle(Slate.mutedForeground).frame(minHeight: 44)
           } else if let failed = failed ?? sync.pairingDiscoveryFailure {
-            Label { Text(failed) } icon: { DesignIcon("circle-x", size: 15) }
-              .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.bad).multilineTextAlignment(.center)
+            Label { Text(failed) } icon: { DesignIcon("circle-x", size: 16) }
+              .slateText(.muted).foregroundStyle(Slate.destructive).multilineTextAlignment(.center)
             if CloudKitConnectionError.isFixedInSettings(failed) {
               OpenSettingsButton()
             }
           }
         }
-        .padding(.top, 24).padding(.horizontal, 24)
+        .padding(.top, 32).padding(.horizontal, 16)
         Spacer()
         keypad
       }
     }
-    .background(explainer == nil ? SH.page : SH.grouped)
+    .background(Slate.background)
+    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
     .task {
       grantsBefore = Set(sync.paired.map(\.grant.grantID))
@@ -378,31 +382,31 @@ struct PairPage: View {
 
   private var keypad: some View {
     let keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "delete"]
-    return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 7) {
+    return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
       ForEach(keys, id: \.self) { key in
         if key.isEmpty {
-          Color.clear.frame(height: 47)
+          Color.clear.frame(height: 48)
         } else {
           Button { press(key) } label: {
             Group {
               if key == "delete" {
-                DesignIcon("delete", size: 22)
+                DesignIcon("delete", size: 20)
               } else {
-                Text(key).font(.system(size: 25))
+                Text(key).slateText(SlateText(size: 24, line: 32, relativeTo: .title2))
               }
             }
-            .foregroundStyle(SH.fg).frame(maxWidth: .infinity, minHeight: 47)
-            .background(key == "delete" ? .clear : SH.surface, in: RoundedRectangle(cornerRadius: 8))
-            .shadow(color: .black.opacity(key == "delete" ? 0 : 0.15), radius: 0, y: 1)
+            .frame(maxWidth: .infinity, minHeight: 48)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(SlateButtonStyle(kind: key == "delete" ? .ghost : .outline, wide: true))
           .accessibilityLabel(key == "delete" ? String(localized: "Delete") : key)
           .disabled(sync.isPairing)
         }
       }
     }
-    .padding(.horizontal, 6).padding(.top, 8).padding(.bottom, 4)
-    .background(SH.grouped)
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
+    .background(Slate.muted)
+    .overlay(alignment: .top) { SlateDivider() }
   }
 
   private var fixtureExplainer: String? {
@@ -472,8 +476,8 @@ private struct AccountPage: View {
         }
         GroupedSection {
           Button { sync.signOut(account) } label: {
-            Text("Sign out").shFont(17, 22).foregroundStyle(SH.bad).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).padding(.horizontal, 16)
-              .contentShape(Rectangle())
+            Text("Sign out").slateText(.ui).foregroundStyle(Slate.destructive).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+              .padding(.horizontal, 16).contentShape(Rectangle())
           }
           .buttonStyle(.plain)
         }
@@ -483,46 +487,47 @@ private struct AccountPage: View {
             ForEach(macs) { mac in
               Button { Task { await useSignIn(from: mac.id) } } label: {
                 HStack(spacing: 12) {
-                  DesignIcon(mac.icon, size: 18).foregroundStyle(mac.color).frame(width: 30, height: 30).background(SH.raised, in: RoundedRectangle(cornerRadius: 8))
-                  Text("Use \(mac.name)'s sign-in").shFont(17, 22).foregroundStyle(SH.brandText).frame(maxWidth: .infinity, alignment: .leading)
+                  IconTile(icon: mac.icon)
+                  Text("Use \(mac.name)'s sign-in").slateText(.ui).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
                   if asking == mac.id {
-                    Spinner(size: 16, color: .primary)
+                    Spinner(size: 16, color: Slate.mutedForeground)
                   }
                 }
-                .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52).contentShape(Rectangle()).rowSeparator()
+                .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52).contentShape(Rectangle()).rowSeparator()
               }
               .buttonStyle(.plain)
               .disabled(asking != nil)
             }
           }
           if let note = sync.signInNote {
-            Text(note).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).padding(.horizontal, 12)
+            Text(note).slateText(.muted).foregroundStyle(Slate.mutedForeground).padding(.horizontal, 4)
           }
         }
         GroupedSection(header: String(localized: "Personal access token"), footer: String(localized: "Scopes: \(provider == .github ? "repo, read:org" : "api, read_user")")) {
-          SecureField("Token", text: $token).shFont(17, 22).padding(.horizontal, 16).frame(minHeight: 52).rowSeparator()
+          SecureField("Token", text: $token).slateText(.muted).foregroundStyle(Slate.foreground)
+            .padding(.horizontal, 12).frame(minHeight: 44)
+            .overlay { RoundedRectangle(cornerRadius: Slate.controlRadius).strokeBorder(Slate.input, lineWidth: 1) }
+            .padding(.horizontal, 16).padding(.vertical, 8).rowSeparator()
             .textInputAutocapitalization(.never).autocorrectionDisabled()
           HStack {
-            Text("Server").shFont(17, 22).foregroundStyle(SH.fg)
-            TextField(provider.defaultHost, text: $server).shFont(17, 22).multilineTextAlignment(.trailing).foregroundStyle(SH.fg)
+            Text("Server").slateText(.ui).foregroundStyle(Slate.foreground)
+            TextField(provider.defaultHost, text: $server).slateText(.muted).multilineTextAlignment(.trailing).foregroundStyle(Slate.foreground)
               .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
           }
           .padding(.horizontal, 16).frame(minHeight: 52).rowSeparator()
         }
         if let failed {
-          Label { Text(failed) } icon: { DesignIcon("circle-x", size: 15) }.shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.bad).padding(.horizontal, 12)
+          Label { Text(failed) } icon: { DesignIcon("circle-x", size: 16) }.slateText(.muted).foregroundStyle(Slate.destructive).padding(.horizontal, 4)
         }
         Button { Task { await signIn() } } label: {
           HStack(spacing: 8) {
             if checking {
-              Spinner(size: 16, color: token.isEmpty ? SH.fg3 : .white)
+              Spinner(size: 16, color: Slate.primaryForeground)
             }
             Text(checking ? "Checking…" : "Sign in")
           }
-          .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(token.isEmpty ? SH.fg3 : .white)
-          .frame(maxWidth: .infinity, minHeight: 48).background(token.isEmpty ? SH.pill : SH.brand, in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SlateButtonStyle(wide: true))
         .disabled(token.isEmpty || checking)
       }
     }
@@ -571,8 +576,8 @@ private struct NotificationsPage: View {
       }
       let saved = kinds
       Task { await sync.setAlertKinds(saved) }
-    })) { Text(title).shFont(17, 22).foregroundStyle(SH.fg) }
-      .tint(SH.switchOn).padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52).rowSeparator()
+    })) { Text(title).slateText(.ui).foregroundStyle(Slate.foreground) }
+      .toggleStyle(SlateToggleStyle()).padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52).rowSeparator()
   }
 }
 
@@ -587,7 +592,7 @@ private struct AppearancePage: View {
           Button { appearance = choice } label: {
             GroupedRow(title: choice.title) { EmptyView() } trailing: {
               if appearance == choice {
-                DesignIcon("check", size: 19).foregroundStyle(SH.brandText)
+                DesignIcon("check", size: 16).foregroundStyle(Slate.foreground)
               }
             }
           }
@@ -616,7 +621,7 @@ private struct RecentHistoryPage: View {
           Button { store.recentDays = days } label: {
             GroupedRow(title: String(localized: "\(days) days")) { EmptyView() } trailing: {
               if store.recentDays == days {
-                DesignIcon("check", size: 19).foregroundStyle(SH.brandText)
+                DesignIcon("check", size: 16).foregroundStyle(Slate.foreground)
               }
             }
           }
@@ -633,8 +638,8 @@ private struct RecentHistoryPage: View {
             },
           ])
         } label: {
-          Text("Clear history").shFont(17, 22).foregroundStyle(count == 0 ? SH.fg3 : SH.bad).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-            .padding(.horizontal, 16).contentShape(Rectangle())
+          Text("Clear history").slateText(.ui).foregroundStyle(Slate.destructive).opacity(count == 0 ? 0.5 : 1)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).padding(.horizontal, 16).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(count == 0)
@@ -691,9 +696,9 @@ private struct CloudPage: View {
       }
       if !store.isPreview {
         Button { Task { await connection.check() } } label: {
-          Text("Check connection").shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.brandText).frame(maxWidth: .infinity, minHeight: 44)
+          Text("Check connection")
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SlateButtonStyle(kind: .outline, wide: true))
         .disabled(!connection.isEnabled)
         .accessibilityIdentifier("checkCloudConnection")
       }
@@ -736,29 +741,22 @@ struct RequestsPage: View {
     let entries = sync.outbox.visibleEntries.reversed()
     SettingsPage(title: String(localized: "Requests")) {
       if entries.isEmpty {
-        Text("No requests from this iPhone").shFont(17, 22).foregroundStyle(SH.fg2).frame(maxWidth: .infinity).padding(.top, 60)
+        SlateEmpty(icon: "send", title: String(localized: "No requests from this iPhone")) {}
       } else {
         GroupedSection {
           ForEach(Array(entries), id: \.id) { entry in
             let line = Self.line(entry, mac: feed.mac(entry.request.destinationMacID), linked: facts.route(entry.request.destinationMacID) == .link)
             HStack(spacing: 10) {
-              Group {
-                if line.spinning {
-                  Spinner(size: 15, icon: line.icon, color: line.tone.foreground)
-                } else {
-                  DesignIcon(line.icon, size: 15)
-                }
-              }
-              .foregroundStyle(line.tone.foreground).frame(width: 28, height: 28).background(line.tone.background, in: RoundedRectangle(cornerRadius: 8))
+              TintTile(icon: line.icon, color: line.tone == .neutral ? Slate.foreground : line.tone.slate, spinning: line.spinning)
               VStack(alignment: .leading, spacing: 0) {
-                Text(entry.title).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
+                Text(entry.title).slateText(.ui).foregroundStyle(Slate.foreground)
                 HStack(spacing: 4) {
                   if line.cloud {
-                    DesignIcon("cloud", size: 13)
+                    DesignIcon("cloud", size: 12)
                   }
                   Text(line.text)
                 }
-                .shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
+                .slateCaption()
               }
               .frame(maxWidth: .infinity, alignment: .leading)
             }

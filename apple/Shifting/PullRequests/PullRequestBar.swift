@@ -40,33 +40,30 @@ struct PullRequestBar: View {
   @FocusState private var focused: Bool
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
+    VStack(alignment: .leading, spacing: 8) {
       if let composing {
         if case let .reply(target) = composing {
           HStack(spacing: 6) {
-            DesignIcon("corner-up-left", size: 13)
+            DesignIcon("corner-up-left", size: 12)
             Text(verbatim: [String(localized: "Reply to \(target.to)"), target.place].filter { !$0.isEmpty }.joined(separator: " · ")).lineLimit(1)
           }
-          .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
-          .padding(.leading, 12).padding(.trailing, 4).padding(.top, 2)
+          .slateText(.caption.weight(.regular)).foregroundStyle(Slate.mutedForeground)
+          .padding(.horizontal, 8).padding(.top, 4)
         }
         if let typed = CommentSheet.mention(draft), case let matches = people.filter({ $0.lowercased().hasPrefix(typed.lowercased()) }), !matches.isEmpty {
           ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
               ForEach(matches.prefix(8), id: \.self) { name in
                 Button { draft = CommentSheet.mentioning(name, in: draft) } label: {
-                  HStack(spacing: 6) {
-                    Avatar(repository: request.repository, login: name, size: 28)
-                    Text(name).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
+                  HStack(spacing: 8) {
+                    Avatar(repository: request.repository, login: name, size: 24)
+                    Text(name)
                   }
-                  .padding(.leading, 4).padding(.trailing, 12).frame(minHeight: 36)
-                  .background(SH.surface, in: Capsule())
-                  .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SlateButtonStyle(kind: .outline))
               }
             }
-            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
           }
           .accessibilityLabel("Mention")
         }
@@ -75,8 +72,7 @@ struct PullRequestBar: View {
         idle
       }
     }
-    .padding(4)
-    .glass(in: RoundedRectangle(cornerRadius: 26))
+    .slateBar()
     .padding(.horizontal, 12).padding(.bottom, shell.keyboardVisible ? 8 : 28)
     .frame(maxHeight: .infinity, alignment: .bottom)
     .ignoresSafeArea(.container, edges: .bottom)
@@ -89,18 +85,18 @@ struct PullRequestBar: View {
   }
 
   private var idle: some View {
-    HStack(spacing: 6) {
+    HStack(spacing: 8) {
       Group {
         if talk.target == talkTarget {
           TalkPanel(verb: "Writing", now: "Write")
         } else {
-          Text("Add a comment").shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg3).lineLimit(1)
+          Text("Add a comment").slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
       }
-      .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 40)
-      .background(SH.pill, in: Capsule())
-      .contentShape(Capsule())
+      .padding(.horizontal, 12)
+      .slateField()
+      .contentShape(Rectangle())
       // A tap types; a hold talks, and the words wait in the composer to send.
       .modifier(TalkHold(target: talkTarget, delay: .milliseconds(450), tap: { open("") }, send: open, edit: open))
       .accessibilityElement(children: .ignore)
@@ -109,43 +105,40 @@ struct PullRequestBar: View {
       .accessibilityAction { open("") }
       if let review {
         if review.approved {
-          Label { Text("Approved") } icon: { DesignIcon("circle-check", size: 16) }
-            .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.ok)
-            .padding(.horizontal, 14).frame(minHeight: 40).background(SH.okTint, in: Capsule())
+          HStack(spacing: 8) {
+            DesignIcon("circle-check", size: 16).foregroundStyle(Slate.successText)
+            Text("Approved")
+          }
+          .slateText(.ui).foregroundStyle(Slate.foreground).padding(.horizontal, 8).frame(minHeight: 44)
         } else {
           Button(action: review.open) {
-            HStack(spacing: 6) {
-              DesignIcon("file-check", size: 16)
-              Text("Review")
+            HStack(spacing: 8) {
+              DesignIcon("eye", size: 16)
+              Text("Review").lineLimit(1)
               if review.count > 0 {
-                Text(verbatim: "\(review.count)").shFont(12, 18, relativeTo: .caption).monospacedDigit()
-                  .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(.white.opacity(0.24), in: Capsule())
+                Text(verbatim: "\(review.count)").font(SlateText.caption.font).monospacedDigit()
               }
             }
-            .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(.white).lineLimit(1)
-            .padding(.horizontal, 14).frame(minHeight: 40).background(SH.primary, in: Capsule())
           }
-          .buttonStyle(.plain)
+          .buttonStyle(SlateButtonStyle()).fixedSize()
+          .accessibilityShowsLargeContentViewer()
           .accessibilityLabel(review.count > 0 ? String(localized: "Review, \(review.count) in your review") : String(localized: "Review"))
         }
       }
       if let aiReview {
         Button(action: aiReview) {
-          HStack(spacing: 6) {
-            DesignIcon("sparkles", size: 17)
-            Text("AI review")
+          HStack(spacing: 8) {
+            DesignIcon("sparkles", size: 16).foregroundStyle(Slate.brandText)
+            Text("AI review").lineLimit(1)
           }
-          .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(1)
-          .padding(.horizontal, 14).frame(minHeight: 40).background(SH.surface, in: Capsule())
-          .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SlateButtonStyle(kind: .outline)).fixedSize()
+        .accessibilityShowsLargeContentViewer()
       }
-      Button(action: more) {
-        DesignIcon("ellipsis", size: 20).foregroundStyle(SH.fg).frame(width: 36, height: 36).contentShape(Rectangle())
-      }
-      .buttonStyle(.plain).accessibilityLabel("More actions")
+      SlateIconButton(icon: "ellipsis", label: String(localized: "More actions"), action: more)
     }
+    // One row: its words stop growing before they crowd out the field.
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
   }
 
   private func writing(_ composing: PullRequestCompose) -> some View {
@@ -155,43 +148,33 @@ struct PullRequestBar: View {
     } else {
       String(localized: "Add a comment")
     }
-    return HStack(alignment: .bottom, spacing: 2) {
-      Button {
+    return HStack(alignment: .bottom, spacing: 0) {
+      SlateIconButton(icon: "x", color: Slate.mutedForeground, label: String(localized: "Cancel")) {
         self.composing = nil
         draft = ""
-      } label: {
-        DesignIcon("x", size: 18).foregroundStyle(SH.fg2).frame(width: 40, height: 40)
       }
-      .buttonStyle(.plain).accessibilityLabel("Cancel")
-      TextField(prompt, text: $draft, prompt: Text(prompt).foregroundStyle(SH.fg3), axis: .vertical)
+      TextField(prompt, text: $draft, prompt: Text(prompt).foregroundStyle(Slate.mutedForeground), axis: .vertical)
         .lineLimit(1 ... 8)
-        .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
-        .padding(.horizontal, 4).padding(.vertical, 10)
+        .slateText(.muted).foregroundStyle(Slate.foreground)
+        .padding(.vertical, 8)
         .focused($focused)
         .accessibilityLabel(prompt)
         .measuredOnce()
-      Button {
+        .padding(.horizontal, 12)
+        .slateField()
+      SlateIconButton(icon: "at-sign", color: Slate.mutedForeground, label: String(localized: "Mention someone")) {
         draft += draft.isEmpty || draft.hasSuffix(" ") || draft.hasSuffix("\n") ? "@" : " @"
-      } label: {
-        DesignIcon("at-sign", size: 18).foregroundStyle(SH.fg2).frame(width: 40, height: 40)
       }
-      .buttonStyle(.plain).accessibilityLabel("Mention someone")
       Button(action: post) {
-        Group {
-          if posting {
-            Spinner(size: 16, color: ready ? SH.inverse : SH.fg3)
-          } else {
-            DesignIcon("arrow-up", size: 18)
-          }
+        if posting {
+          Spinner(size: 20, color: Slate.primaryForeground)
+        } else {
+          DesignIcon("arrow-up", size: 20)
         }
-        .foregroundStyle(ready ? SH.inverse : SH.fg3)
-        .frame(width: 38, height: 38).background(ready ? SH.fg : SH.pill, in: Circle())
       }
-      .buttonStyle(.plain).disabled(!ready)
+      .buttonStyle(SlateButtonStyle(icon: true)).disabled(!ready)
       .accessibilityLabel("Post")
-      .padding(.bottom, 1)
     }
-    .padding(.horizontal, 2).frame(minHeight: 48)
   }
 
   private var talkTarget: String {

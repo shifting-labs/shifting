@@ -72,20 +72,21 @@ struct ConversationView: View {
     .safeAreaInset(edge: .top, spacing: 0) {
       ConversationHeader(back: String(localized: "Home"), title: title) {
         HStack(spacing: 4) {
-          DesignIcon("message-circle", size: 12).foregroundStyle(Hue.grey.color)
+          DesignIcon("message-circle", size: 12)
           Text("Assistant")
         }
-        .shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
+        .slateCaption()
       } more: {
         overlays.alert(title, actions: [.init(title: String(localized: "Chats"), icon: "messages-square") { shell.drawerOpen = true }])
       }
-      .background(SH.page)
+      .background(Slate.background)
     }
     .overlay(alignment: .bottom) {
       ConversationComposer(route: route, mac: mac, reply: runningReply(read)) { awaitingReply = true }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chrome = $0 }
     }
-    .background(SH.page)
+    .background(Slate.background)
+    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: [address], interval: .seconds(20)))
     // While a reply is on its way, a Mac on the link is asked every two seconds, for up to three minutes: its words were often

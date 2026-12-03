@@ -22,50 +22,44 @@ struct CardMeta: View {
   var pullRequest: Int?
   var agent: String?
   var text = ""
-  /// A chip in front, such as a decision's countdown or how long a task has run.
-  var side: StatusChip?
+  /// A badge in front, such as how long a task has run.
+  var side: SlateBadge?
 
   var body: some View {
-    FlowRow(spacing: 10, lineSpacing: 4) {
+    FlowRow(spacing: 12, lineSpacing: 4) {
       if let side {
         side
       }
-      machine
-      source
-      rest
-    }
-    .shFont(13, 18, relativeTo: .footnote)
-    .foregroundStyle(SH.fg2)
-  }
-
-  private var machine: some View {
-    MacLabel(mac: mac).fixedSize()
-  }
-
-  @ViewBuilder private var source: some View {
-    if let repository {
-      HStack(spacing: 5) {
-        Avatar(repository: repository, size: 14)
-        Text(repository).lineLimit(1)
-        if let pullRequest {
-          DesignIcon("git-pull-request", size: 13)
-          Text(verbatim: "#\(pullRequest)").fixedSize()
+      HStack(spacing: 4) {
+        DesignIcon(mac.icon, size: 12)
+        Text(mac.name).lineLimit(1)
+        if !mac.online || mac.needsUpdate {
+          Circle().fill(mac.dot).frame(width: 8, height: 8)
         }
       }
-    }
-  }
-
-  @ViewBuilder private var rest: some View {
-    if let agent {
-      HStack(spacing: 4) {
-        AgentMark(agent: agent, size: 13)
-        Text(agent).lineLimit(1)
-      }
       .fixedSize()
+      if let repository {
+        HStack(spacing: 4) {
+          Avatar(repository: repository, size: 16)
+          Text(repository).lineLimit(1)
+          if let pullRequest {
+            DesignIcon("git-pull-request", size: 12)
+            Text(verbatim: "#\(pullRequest)").fixedSize()
+          }
+        }
+      }
+      if let agent {
+        HStack(spacing: 4) {
+          AgentMark(agent: agent, size: 12)
+          Text(agent).lineLimit(1)
+        }
+        .fixedSize()
+      }
+      if !text.isEmpty {
+        Text(text)
+      }
     }
-    if !text.isEmpty {
-      Text(text)
-    }
+    .slateCaption()
   }
 }
 
@@ -123,17 +117,55 @@ private struct UpdateLine: View {
       DesignIcon("circle-arrow-up", size: 16)
       Text("Update Shifting on \(mac.name)")
     }
-    .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.warn)
+    .slateText(.muted).foregroundStyle(Slate.warningText)
+  }
+}
+
+/// A chat's task card's first line: its kind's tile, the kind and the title, opening the task.
+private struct TaskCardHead: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
+  let icon: String
+  let tint: Color
+  let kind: String
+  let title: String
+  let open: () -> Void
+
+  var body: some View {
+    // At the largest sizes the title takes its own lines under the kind, as beside it it would wrap a letter at a time.
+    let large = typeSize.isAccessibilitySize
+    let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+    Button(action: open) {
+      layout {
+        HStack(spacing: 8) {
+          DesignIcon(icon, size: 14).foregroundStyle(tint).slateTile()
+          Text(large ? kind : "\(kind) ·").slateCaption().fixedSize()
+        }
+        HStack(spacing: 8) {
+          Text(MarkdownView.slate(MarkdownView.title(title), .ui)).slateText(.ui).foregroundStyle(Slate.foreground).lineLimit(large ? nil : 2)
+            .multilineTextAlignment(.leading)
+          DesignIcon("chevron-right", size: 12).foregroundStyle(Slate.mutedForeground)
+          Spacer(minLength: 0)
+        }
+      }
+      .frame(minHeight: 44).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("\(kind), \(title)")
+    .accessibilityHint("Opens the task")
+    .accessibilityAddTraits(.isButton)
   }
 }
 
 struct LoadingLine: View {
+  @Environment(\.slate) private var slate
+
   var body: some View {
     HStack(spacing: 8) {
-      Spinner(size: 16, color: SH.fg2)
+      Spinner(size: 16, color: slate ? Slate.mutedForeground : SH.fg2)
       Text("Loading")
     }
-    .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+    .slateText(.muted, if: slate, else: 15, 20, relativeTo: .subheadline).foregroundStyle(slate ? Slate.mutedForeground : SH.fg2)
   }
 }
 
@@ -147,33 +179,43 @@ struct RunCard: View {
 
   var body: some View {
     let stopped = run.task.status != .running
-    SHCard(tone: stopped ? .neutral : .running) {
-      CardHead(icon: stopped ? "circle-pause" : "activity", color: stopped ? SH.fg2 : SH.info, tone: stopped ? .neutral : .running,
-               kind: stopped ? String(localized: "Stopped") : String(localized: "Running"), title: MarkdownView.title(run.task.title), pulsing: !stopped)
-      {
-        shell.open(task: run.task)
-      }
-      CardMeta(mac: run.mac, repository: run.task.repository, agent: run.task.agent,
-               side: StatusChip(icon: "clock", text: Feed.span(TimeInterval(run.task.elapsedSeconds))))
-      // What it is doing now: the newest step the Mac logged, such as "Reading IndexWriter.java" or "Running mvn test".
-      Text(stopped ? stoppedLine : run.step ?? run.line).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).lineLimit(2)
-      if run.mac.needsUpdate {
-        UpdateLine(mac: run.mac)
-      } else if !stopped {
-        if guiding {
-          InlineField(kind: .guide, task: run.task, detail: run.detail) { guiding = false }
-        } else {
-          RatioRow(weights: [1, 1]) {
-            Button { guiding = true } label: { Label { Text("Guide") } icon: { DesignIcon("navigation", size: 16) } }
-              .buttonStyle(SHButtonStyle())
-            Button { confirmStop() } label: { Label { Text("Stop") } icon: { DesignIcon("square", size: 16) } }
-              .buttonStyle(SHButtonStyle(kind: .destructive))
+    SlateCard {
+      VStack(alignment: .leading, spacing: 12) {
+        TaskCardHead(icon: stopped ? "circle-pause" : "activity", tint: stopped ? Slate.mutedForeground : Slate.infoText,
+                     kind: stopped ? String(localized: "Stopped") : String(localized: "Running"), title: run.task.title) { shell.open(task: run.task) }
+        CardMeta(mac: run.mac, repository: run.task.repository, agent: run.task.agent,
+                 side: SlateBadge(text: Feed.span(TimeInterval(run.task.elapsedSeconds)), icon: "clock"))
+        // What it is doing now: the newest step the Mac logged, such as "Reading IndexWriter.java" or "Running mvn test".
+        Text(stopped ? stoppedLine : run.step ?? run.line).slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(2)
+        if run.mac.needsUpdate {
+          UpdateLine(mac: run.mac)
+        } else if !stopped {
+          if guiding {
+            InlineField(kind: .guide, task: run.task, detail: run.detail) { guiding = false }
+          } else {
+            HStack(spacing: 8) {
+              Button { guiding = true } label: {
+                HStack(spacing: 8) {
+                  DesignIcon("navigation", size: 16)
+                  Text("Guide")
+                }
+              }
+              .buttonStyle(SlateButtonStyle(kind: .outline, wide: true))
+              Button { confirmStop() } label: {
+                HStack(spacing: 8) {
+                  DesignIcon("square", size: 16)
+                  Text("Stop")
+                }
+              }
+              .buttonStyle(SlateButtonStyle(kind: .outline, wide: true))
+            }
           }
         }
+        if let latest = run.latest {
+          HStack { Delivery.of(latest, mac: run.mac, done: done(latest)).badge; Spacer() }
+        }
       }
-      if let latest = run.latest {
-        HStack { Delivery.of(latest, mac: run.mac, done: done(latest)).chip; Spacer() }
-      }
+      .padding(16)
     }
   }
 
@@ -209,18 +251,18 @@ struct ResultCard: View {
   var body: some View {
     let key = Feed.resultKey(macID: result.run.mac.id, id: result.id)
     if shell.undo?.key == key {
-      SHCard(tone: .neutral) {
-        HStack(spacing: 10) {
-          DesignIcon("archive", size: 16).foregroundStyle(SH.fg2)
-          Text("Dismissed · \(result.title)").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).lineLimit(1)
+      SlateCard {
+        HStack(spacing: 8) {
+          DesignIcon("archive", size: 16).foregroundStyle(Slate.mutedForeground)
+          Text("Dismissed · \(result.title)").slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
           Button("Undo") {
             store.undismissResult(key)
             shell.undo = nil
           }
-          .buttonStyle(SHButtonStyle(kind: .tinted, height: 36, fill: false))
+          .buttonStyle(SlateButtonStyle(kind: .outline))
         }
-        .frame(minHeight: 28)
+        .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 8)
       }
     } else {
       card
@@ -230,40 +272,36 @@ struct ResultCard: View {
   /// The design's result card, carrying facts rather than the agent's own words: a review's pull request and findings, or a
   /// task's state, turns, time and any pull request it opened.
   private var card: some View {
-    SHCard(tone: .result) {
-      // The card itself opens the task; Continue and dismiss are its only buttons.
-      Button { shell.open(task: result.run.task) } label: {
-        VStack(alignment: .leading, spacing: 10) {
-          CardHead(icon: "badge-check", color: SH.ok, tone: .result, kind: String(localized: "Result"), title: MarkdownView.title(result.title))
-          if let summary = result.run.detail?.latestResult?.summary {
-            Text(summary).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).lineLimit(2)
-          }
-          CardMeta(mac: result.run.mac, repository: result.subject.repository, pullRequest: result.subject.pullRequest, agent: result.run.task.agent,
-                   side: StatusChip(icon: "clock", text: Feed.clock(Date(milliseconds: result.entry.occurredAt))))
-          Facts(facts: result.facts)
+    SlateCard {
+      VStack(alignment: .leading, spacing: 12) {
+        // The head opens the task; Continue and dismiss are the card's only other buttons.
+        TaskCardHead(icon: "badge-check", tint: Slate.successText, kind: String(localized: "Result"), title: result.title) { shell.open(task: result.run.task) }
+        if let summary = result.run.detail?.latestResult?.summary {
+          Text(summary).slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(2)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityHint("Opens the task")
-      if continuing {
-        InlineField(kind: .continue, task: result.run.task, detail: result.run.detail) { continuing = false }
-      } else {
-        HStack(spacing: 8) {
-          Button { continuing = true } label: {
-            Label { Text("Continue").lineLimit(1).minimumScaleFactor(0.8) } icon: { DesignIcon("corner-down-right", size: 16) }
+        CardMeta(mac: result.run.mac, repository: result.subject.repository, pullRequest: result.subject.pullRequest, agent: result.run.task.agent,
+                 side: SlateBadge(text: Feed.clock(Date(milliseconds: result.entry.occurredAt)), icon: "clock"))
+        Facts(facts: result.facts)
+        if continuing {
+          InlineField(kind: .continue, task: result.run.task, detail: result.run.detail) { continuing = false }
+        } else {
+          HStack(spacing: 4) {
+            Button { continuing = true } label: {
+              HStack(spacing: 8) {
+                DesignIcon("corner-down-right", size: 16)
+                Text("Continue").lineLimit(1)
+              }
+            }
+            .buttonStyle(SlateButtonStyle(kind: .outline, wide: true))
+            .accessibilityLabel("Continue this work")
+            SlateIconButton(icon: "x", color: Slate.mutedForeground, label: String(localized: "Dismiss")) { dismiss() }
           }
-          .buttonStyle(SHButtonStyle())
-          .accessibilityLabel("Continue this work")
-          Button { dismiss() } label: { DesignIcon("x", size: 18).foregroundStyle(SH.fg2).frame(width: 44, height: 44) }
-            .buttonStyle(.plain).background(SH.raised, in: Circle()).overlay { Circle().strokeBorder(SH.line, lineWidth: 1) }
-            .accessibilityLabel("Dismiss")
+        }
+        if let latest = result.run.latest {
+          HStack { Delivery.of(latest, mac: result.run.mac, done: String(localized: "Follow-up delivered")).badge; Spacer() }
         }
       }
-      if let latest = result.run.latest {
-        HStack { Delivery.of(latest, mac: result.run.mac, done: String(localized: "Follow-up delivered")).chip; Spacer() }
-      }
+      .padding(16)
     }
   }
 
@@ -276,10 +314,21 @@ struct ResultCard: View {
 
 /// The design's evidence chips: an icon and short text each, wrapping onto new lines.
 struct Facts: View {
+  @Environment(\.slate) private var slate
   let facts: [Feed.Fact]
 
   var body: some View {
-    if !facts.isEmpty {
+    if slate, !facts.isEmpty {
+      FlowRow(spacing: 12, lineSpacing: 4) {
+        ForEach(facts, id: \.self) { fact in
+          HStack(spacing: 4) {
+            DesignIcon(fact.icon, size: 12).foregroundStyle(fact.tone.slate)
+            Text(fact.text)
+          }
+        }
+      }
+      .slateCaption()
+    } else if !facts.isEmpty {
       FlowRow(spacing: 14, lineSpacing: 6) {
         ForEach(facts, id: \.self) { fact in
           HStack(spacing: 5) {
@@ -355,6 +404,19 @@ struct KeepsEditingFieldVisible: ViewModifier {
 }
 
 /// The field that opens inside a card to guide a running task or continue a finished one.
+/// A field's box on a Slate page; elsewhere the field sits bare in its box.
+private struct FieldBox: ViewModifier {
+  let on: Bool
+
+  func body(content: Content) -> some View {
+    if on {
+      content.padding(.horizontal, 12).padding(.vertical, 12).slateField()
+    } else {
+      content
+    }
+  }
+}
+
 struct InlineField: View {
   enum Kind { case guide, `continue` }
 
@@ -377,6 +439,7 @@ struct InlineField: View {
   @Environment(Overlays.self) private var overlays
   @Environment(Talk.self) private var talk
   @Environment(Shell.self) private var shell
+  @Environment(\.slate) private var slate
   let kind: Kind
   let task: TaskSummary
   let detail: ReadTaskDetail?
@@ -385,32 +448,42 @@ struct InlineField: View {
   @FocusState private var focused: Bool
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      HStack(spacing: 6) {
-        DesignIcon(kind == .guide ? "navigation" : "corner-down-right", size: 14)
+    // One box for both looks, so its suggestions, field and sending stay one piece of code; only its style follows the page.
+    let shape = RoundedRectangle(cornerRadius: slate ? Slate.insetRadius : 14)
+    VStack(alignment: .leading, spacing: slate ? 8 : 6) {
+      HStack(spacing: slate ? 4 : 6) {
+        DesignIcon(kind == .guide ? "navigation" : "corner-down-right", size: slate ? 12 : 14)
         Text(kind == .guide ? "Guide" : "Continue")
       }
-      .shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.brandText)
+      .slateText(.caption, if: slate, else: 13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(slate ? Slate.mutedForeground : SH.brandText)
+      .padding(.horizontal, slate ? 4 : 0).padding(.top, slate ? 4 : 0)
       if talk.target == task.scopedID {
         TalkPanel(verb: "Sending", now: "Send")
       } else {
-        // The Assistant's next steps for this task, the recommended one first in the deeper brand color; a tap sends that text
-        // as if typed.
+        // The Assistant's next steps for this task, the recommended one first; a tap sends that text as if typed.
         ForEach(Array(suggestions.enumerated()), id: \.element) { index, suggestion in
-          Button { send(suggestion) } label: {
-            Text(suggestion).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
+          pick(recommended: index == 0) {
+            Button { send(suggestion) } label: {
+              Text(suggestion).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
+            }
           }
-          .buttonStyle(ChoiceButtonStyle(selected: index == 0))
           .accessibilityValue(index == 0 ? String(localized: "Recommended") : "")
           .accessibilityHint("Sends this")
         }
-        TextField(kind == .guide ? "Guide this task" : "Continue this work", text: $text.sendingOnReturn { send() }, axis: .vertical).lineLimit(2 ... 6)
-          .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
+        TextField(kind == .guide ? "Guide this task" : "Continue this work", text: $text.sendingOnReturn { send() },
+                  prompt: slate ? Text(kind == .guide ? "Guide this task" : "Continue this work").foregroundStyle(Slate.mutedForeground) : nil, axis: .vertical)
+          .lineLimit(2 ... 6)
+          .slateText(.muted, if: slate, else: 16, 21, relativeTo: .callout).foregroundStyle(slate ? Slate.foreground : SH.fg)
           .focused($focused).submitLabel(.send)
+          .modifier(FieldBox(on: slate))
           .measuredOnce()
       }
       HStack(spacing: 8) {
-        Button("Cancel", action: close).buttonStyle(SHButtonStyle(kind: .outline, height: 40, fill: false))
+        if slate {
+          Button("Cancel", action: close).buttonStyle(SlateButtonStyle(kind: .ghost))
+        } else {
+          Button("Cancel", action: close).buttonStyle(SHButtonStyle(kind: .outline, height: 40, fill: false))
+        }
         HoldToTalkButton(target: task.scopedID) { value in
           text = value
           send()
@@ -421,8 +494,9 @@ struct InlineField: View {
         SendButton(text: text) { send() }
       }
     }
-    .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 8))
-    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.brand, lineWidth: 1.5) }
+    .padding(slate ? EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8) : EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 8))
+    .background(slate ? Slate.muted.opacity(0.4) : .clear, in: shape)
+    .overlay { shape.strokeBorder(slate ? Slate.border : SH.brand, lineWidth: slate ? 1 : 1.5) }
     .id(fieldID)
     // With suggestions, the keyboard waits for a tap in the field, so it doesn't cover them.
     .onOpen { focused = suggestions.isEmpty }
@@ -433,6 +507,15 @@ struct InlineField: View {
       } else if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, talk.target != task.scopedID {
         close()
       }
+    }
+  }
+
+  /// A suggestion's button: filled when recommended, else outlined, on Slate; the deeper brand color off it.
+  @ViewBuilder private func pick(recommended: Bool, @ViewBuilder _ button: () -> some View) -> some View {
+    if slate {
+      button().buttonStyle(SlateButtonStyle(kind: recommended ? .default : .outline, wide: true))
+    } else {
+      button().buttonStyle(ChoiceButtonStyle(selected: recommended))
     }
   }
 

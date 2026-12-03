@@ -188,6 +188,7 @@ final class Talk {
 struct HoldToTalkButton: View {
   @Environment(Talk.self) private var talk
   @Environment(Overlays.self) private var overlays
+  @Environment(\.slate) private var slate
   let target: String
   let send: (String) -> Void
   let edit: (String) -> Void
@@ -199,10 +200,12 @@ struct HoldToTalkButton: View {
       DesignIcon("audio-lines", size: 18)
       Text(mine ? (cancelling ? "Release to cancel" : "Release to send") : "Hold to talk").lineLimit(1)
     }
-    .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(mine ? .white : SH.fg)
+    .slateText(.ui, if: slate, else: 15, 20, weight: .semibold, relativeTo: .subheadline)
+    .foregroundStyle(mine ? .white : slate ? Slate.secondaryForeground : SH.fg)
     .padding(.horizontal, 16)
     .frame(minWidth: 130, maxWidth: .infinity, minHeight: 44)
-    .background(mine ? (cancelling ? SH.fg3 : SH.bad) : SH.pill, in: Capsule())
+    .background(mine ? (cancelling ? (slate ? Slate.mutedForeground : SH.fg3) : (slate ? Slate.destructiveFill : SH.bad)) : (slate ? Slate.secondary : SH.pill),
+                in: slate ? AnyShape(RoundedRectangle(cornerRadius: Slate.controlRadius)) : AnyShape(Capsule()))
     .contentShape(Capsule())
     .animation(.easeOut(duration: 0.12), value: mine)
     .modifier(TalkHold(target: target, tap: { overlays.show(toast: String(localized: "Hold to talk")) }, send: send, edit: edit))
@@ -281,18 +284,25 @@ struct TalkHold: ViewModifier {
 /// Sends a field's typed words, beside Hold to talk while there are any: a keyboard without a send key, such as a hardware one,
 /// still has a way to send.
 struct SendButton: View {
+  @Environment(\.slate) private var slate
   let text: String
   var label: LocalizedStringResource = "Send"
   let action: () -> Void
 
   var body: some View {
     if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      Button(action: action) {
-        DesignIcon("arrow-up", size: 20).foregroundStyle(SH.inverse)
-          .frame(width: 44, height: 44).background(SH.fg, in: Circle())
+      Group {
+        if slate {
+          SlateSendButton(label: label, action: action).padding(6)
+        } else {
+          Button(action: action) {
+            DesignIcon("arrow-up", size: 20).foregroundStyle(SH.inverse)
+              .frame(width: 44, height: 44).background(SH.fg, in: Circle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(Text(label))
+        }
       }
-      .buttonStyle(.plain)
-      .accessibilityLabel(Text(label))
       .accessibilityIdentifier("sendTyped")
     }
   }
@@ -303,6 +313,7 @@ struct SendButton: View {
 struct TalkPanel: View {
   @Environment(Talk.self) private var talk
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.slate) private var slate
   /// "Sending", "Answering" or "Starting".
   let verb: LocalizedStringResource
   /// "Send", "Answer" or "Start".
@@ -315,55 +326,82 @@ struct TalkPanel: View {
         HStack(alignment: .top, spacing: 10) {
           RecordingDot().padding(.top, 6)
           Text(talk.heard.isEmpty ? String(localized: "Listening…") : talk.heard)
-            .shFont(17, 22).foregroundStyle(talk.heard.isEmpty ? SH.fg2 : SH.fg)
+            .slateText(.muted, if: slate, else: 17, 22)
+            .foregroundStyle(talk.heard.isEmpty ? (slate ? Slate.mutedForeground : SH.fg2) : (slate ? Slate.foreground : SH.fg))
             .frame(maxWidth: .infinity, alignment: .leading)
           Waveform()
         }
         HStack(spacing: 6) {
-          DesignIcon(cancel ? "x" : "arrow-up", size: 13)
+          DesignIcon(cancel ? "x" : "arrow-up", size: slate ? 12 : 13)
           Text(cancel ? "Release to cancel" : "Release to send · slide away to cancel")
         }
-        .shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(cancel ? SH.bad : SH.fg2)
+        .slateText(.caption, if: slate, else: 13, 18, weight: .semibold, relativeTo: .footnote)
+        .foregroundStyle(cancel ? (slate ? Slate.destructive : SH.bad) : (slate ? Slate.mutedForeground : SH.fg2))
       case .transcribing:
         HStack(spacing: 8) {
-          Spinner(size: 16, color: SH.fg2)
+          Spinner(size: 16, color: slate ? Slate.mutedForeground : SH.fg2)
           Text("Transcribing")
         }
-        .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2).frame(minHeight: 30)
+        .slateText(.muted, if: slate, else: 16, 21, relativeTo: .callout).foregroundStyle(slate ? Slate.mutedForeground : SH.fg2).frame(minHeight: 30)
       case let .pending(left):
-        Text(talk.text).shFont(17, 22).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
+        Text(talk.text).slateText(.muted, if: slate, else: 17, 22).foregroundStyle(slate ? Slate.foreground : SH.fg).frame(maxWidth: .infinity, alignment: .leading)
         if left != nil {
           CountdownBar(seconds: Talk.delay)
         }
-        HStack(spacing: 6) {
-          Group {
-            if let left {
-              Text("\(Text(verb)) in \(left)")
-            } else {
-              Text("Ready")
+        if slate {
+          HStack(spacing: 8) {
+            Group {
+              if let left {
+                Text("\(Text(verb)) in \(left)")
+              } else {
+                Text("Ready")
+              }
             }
-          }
-          .shFont(14, 19, weight: .semibold, relativeTo: .subheadline).monospacedDigit().foregroundStyle(SH.brandText)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .accessibilityAddTraits(.updatesFrequently)
-          Button { talk.end() } label: {
-            DesignIcon("x", size: 17).frame(width: 36, height: 36).overlay { Circle().strokeBorder(SH.line, lineWidth: 1) }
-          }
-          .buttonStyle(.plain).foregroundStyle(SH.fg).accessibilityLabel("Don’t send")
-          Button { talk.edit() } label: {
-            HStack(spacing: 5) {
-              DesignIcon("pencil", size: 14)
-              Text("Edit")
+            .slateText(.ui).monospacedDigit().foregroundStyle(Slate.foreground)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.updatesFrequently)
+            Button { talk.end() } label: { DesignIcon("x", size: 16) }
+              .buttonStyle(SlateButtonStyle(kind: .outline, icon: true)).accessibilityLabel("Don’t send")
+            Button { talk.edit() } label: {
+              HStack(spacing: 6) {
+                DesignIcon("pencil", size: 16)
+                Text("Edit")
+              }
             }
-            .padding(.horizontal, 12).frame(minHeight: 36).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
+            .buttonStyle(SlateButtonStyle(kind: .outline))
+            Button { talk.sendNow() } label: { Text(now) }.buttonStyle(SlateButtonStyle())
           }
-          .buttonStyle(.plain).foregroundStyle(SH.fg)
-          Button { talk.sendNow() } label: {
-            Text(now).padding(.horizontal, 14).frame(minHeight: 36).foregroundStyle(.white).background(SH.brand, in: Capsule())
+        } else {
+          HStack(spacing: 6) {
+            Group {
+              if let left {
+                Text("\(Text(verb)) in \(left)")
+              } else {
+                Text("Ready")
+              }
+            }
+            .shFont(14, 19, weight: .semibold, relativeTo: .subheadline).monospacedDigit().foregroundStyle(SH.brandText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.updatesFrequently)
+            Button { talk.end() } label: {
+              DesignIcon("x", size: 17).frame(width: 36, height: 36).overlay { Circle().strokeBorder(SH.line, lineWidth: 1) }
+            }
+            .buttonStyle(.plain).foregroundStyle(SH.fg).accessibilityLabel("Don’t send")
+            Button { talk.edit() } label: {
+              HStack(spacing: 5) {
+                DesignIcon("pencil", size: 14)
+                Text("Edit")
+              }
+              .padding(.horizontal, 12).frame(minHeight: 36).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
+            }
+            .buttonStyle(.plain).foregroundStyle(SH.fg)
+            Button { talk.sendNow() } label: {
+              Text(now).padding(.horizontal, 14).frame(minHeight: 36).foregroundStyle(.white).background(SH.brand, in: Capsule())
+            }
+            .buttonStyle(.plain)
           }
-          .buttonStyle(.plain)
+          .shFont(14, 19, weight: .semibold, relativeTo: .subheadline)
         }
-        .shFont(14, 19, weight: .semibold, relativeTo: .subheadline)
       case nil:
         EmptyView()
       }
@@ -375,13 +413,14 @@ struct TalkPanel: View {
 
 /// The 3-point bar that empties while dictated text waits to send.
 private struct CountdownBar: View {
+  @Environment(\.slate) private var slate
   let seconds: Int
   @State private var empty = false
 
   var body: some View {
-    Capsule().fill(SH.pill).frame(height: 3)
+    Capsule().fill(slate ? Slate.muted : SH.pill).frame(height: slate ? 4 : 3)
       .overlay(alignment: .leading) {
-        Capsule().fill(SH.brand).scaleEffect(x: empty ? 0 : 1, anchor: .leading)
+        Capsule().fill(slate ? Slate.primary : SH.brand).scaleEffect(x: empty ? 0 : 1, anchor: .leading)
       }
       .clipShape(Capsule())
       .onAppear { withAnimation(.linear(duration: Double(seconds))) { empty = true } }
@@ -391,10 +430,11 @@ private struct CountdownBar: View {
 
 private struct RecordingDot: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.slate) private var slate
   @State private var dim = false
 
   var body: some View {
-    Circle().fill(SH.bad).frame(width: 10, height: 10).opacity(dim ? 0.35 : 1)
+    Circle().fill(slate ? Slate.destructive : SH.bad).frame(width: 10, height: 10).opacity(dim ? 0.35 : 1)
       .onAppear {
         guard !reduceMotion else { return }
         withAnimation(.easeInOut(duration: 0.6).repeatForever()) { dim = true }
@@ -403,9 +443,10 @@ private struct RecordingDot: View {
   }
 }
 
-/// Twelve brand bars that rise and fall while the microphone listens; still with Reduce Motion.
+/// Twelve bars that rise and fall while the microphone listens, in brand or, on Slate, the text's color; still with Reduce Motion.
 private struct Waveform: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.slate) private var slate
 
   var body: some View {
     TimelineView(.animation(paused: reduceMotion)) { context in
@@ -414,7 +455,7 @@ private struct Waveform: View {
         ForEach(0 ..< 12, id: \.self) { index in
           let period = 0.7 + Double(index % 3) * 0.17
           let level = reduceMotion ? 0.5 : 0.3 + 0.7 * abs(sin((time - Double(index) * 0.06) * .pi / period))
-          Capsule().fill(SH.brand).frame(width: 3, height: 24 * level)
+          Capsule().fill(slate ? Slate.foreground : SH.brand).frame(width: 3, height: 24 * level)
         }
       }
       .frame(height: 24)

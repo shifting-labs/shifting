@@ -21,6 +21,7 @@ struct Composer: View {
   @Environment(Shell.self) private var shell
   @Environment(Talk.self) private var talk
   @Environment(\.isShownTab) private var shown
+  @Environment(\.slate) private var slate
   let id: String
   let prompt: String
   @Binding var draft: String
@@ -41,6 +42,7 @@ struct Composer: View {
 
   var body: some View {
     let talking = talk.target == id
+    let backdrop = slate ? Slate.background : backdrop
     VStack(alignment: .leading, spacing: 8) {
       if !talking, let commands {
         TaskCommandSuggestions(draft: $draft, macID: commands) { focused = true }
@@ -48,18 +50,14 @@ struct Composer: View {
       if talk.reviewing == id, !draft.isEmpty {
         DictatedLabel().padding(.leading, 16)
       }
-      HStack(alignment: .bottom, spacing: 8) {
-        let besideShown = beside != nil && !focused && !talking
-        if let beside, besideShown {
-          beside
-        }
-        if !besideShown || !shell.areasOpen {
-          pill(talking: talking)
-        }
+      if slate {
+        row(talking: talking).slateBar()
+      } else {
+        row(talking: talking)
       }
     }
-    // 30 points above the screen's edge, as the design draws it, home indicator or not; just above the keyboard while typing.
-    .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, shell.keyboardVisible ? 8 : 30 - Self.homeIndicator)
+    // This far above the screen's edge, as the design draws it, home indicator or not; just above the keyboard while typing.
+    .padding(.horizontal, 12).padding(.top, slate ? 16 : 14).padding(.bottom, shell.keyboardVisible ? 8 : (slate ? 28 : 30) - Self.homeIndicator)
     .background(LinearGradient(stops: [.init(color: backdrop, location: 0.6), .init(color: backdrop.opacity(0), location: 1)], startPoint: .bottom, endPoint: .top))
     .onChange(of: focused) { _, now in
       if now {
@@ -69,28 +67,63 @@ struct Composer: View {
     .onDisappear { shell.shortcutsOpen = false }
   }
 
-  /// The pill: "+", the message or the talk panel, and Send or Stop.
+  private func row(talking: Bool) -> some View {
+    HStack(alignment: .bottom, spacing: slate ? 4 : 8) {
+      let besideShown = beside != nil && !focused && !talking
+      if let beside, besideShown {
+        beside
+      }
+      if !besideShown || !shell.areasOpen {
+        if slate {
+          HStack(alignment: .bottom, spacing: 4) {
+            moreButton
+            message(talking: talking).slateField()
+          }
+        } else {
+          pill(talking: talking)
+        }
+      }
+    }
+  }
+
+  @ViewBuilder private var moreButton: some View {
+    if let more {
+      Button {
+        focused = false
+        more.action()
+      } label: {
+        DesignIcon("plus", size: slate ? 20 : 22).foregroundStyle(slate ? Slate.foreground : SH.fg).frame(width: 44, height: 44).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(more.label)
+    }
+  }
+
+  /// The pill: "+", then the message.
   private func pill(talking: Bool) -> some View {
     HStack(alignment: .bottom, spacing: 2) {
-      if let more {
-        Button {
-          focused = false
-          more.action()
-        } label: {
-          DesignIcon("plus", size: 22).foregroundStyle(SH.fg).frame(width: 44, height: 44).contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(more.label)
-      }
+      moreButton
+      message(talking: talking).padding(.leading, more == nil ? 14 : 0)
+    }
+    .padding(.leading, 5).padding(.trailing, 19).padding(.vertical, 5)
+    .frame(minHeight: 54)
+    .background(SH.surface, in: RoundedRectangle(cornerRadius: 27))
+    .overlay { RoundedRectangle(cornerRadius: 27).strokeBorder(SH.line, lineWidth: 1) }
+    .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
+  }
+
+  /// The message or the talk panel, and Send or Stop.
+  private func message(talking: Bool) -> some View {
+    HStack(alignment: .bottom, spacing: 2) {
       Group {
         if talking {
           TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 4)
         } else if shown {
           // One line, as the design draws it, typing too; it grows only as the text wraps.
-          TextField(prompt, text: $draft.sendingOnReturn(send), prompt: Text(prompt).foregroundStyle(SH.fg3), axis: .vertical)
+          TextField(prompt, text: $draft.sendingOnReturn(send), prompt: Text(prompt).foregroundStyle(slate ? Slate.mutedForeground : SH.fg3), axis: .vertical)
             .lineLimit(1 ... 12)
-            .shFont(17, 22).foregroundStyle(SH.fg)
-            .padding(.vertical, 11)
+            .slateText(.muted, if: slate, else: 17, 22).foregroundStyle(slate ? Slate.foreground : SH.fg)
+            .padding(.vertical, slate ? 12 : 11)
             .focused($focused).submitLabel(.send)
             .accessibilityLabel("Message, or press and hold to talk")
             .measuredOnce()
@@ -100,7 +133,7 @@ struct Composer: View {
           Color.clear.frame(height: 44)
         }
       }
-      .padding(.leading, more == nil ? 14 : 0)
+      .padding(.leading, slate ? 12 : 0)
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())
       // As the design has it, holding the message talks; a tap types. While typing, touches are the field's.
@@ -114,21 +147,21 @@ struct Composer: View {
                          }))
       if !talking {
         if let stop, draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-          Button(action: stop.action) {
-            RoundedRectangle(cornerRadius: 3).fill(SH.inverse).frame(width: 12, height: 12)
-              .frame(width: 44, height: 44).background(SH.fg, in: Circle())
+          if slate {
+            Button(action: stop.action) { DesignIcon("square", size: 16).foregroundStyle(Slate.foreground) }
+              .buttonStyle(SlateButtonStyle(kind: .ghost, icon: true)).accessibilityLabel(stop.label)
+          } else {
+            Button(action: stop.action) {
+              RoundedRectangle(cornerRadius: 3).fill(SH.inverse).frame(width: 12, height: 12)
+                .frame(width: 44, height: 44).background(SH.fg, in: Circle())
+            }
+            .buttonStyle(.plain).accessibilityLabel(stop.label)
           }
-          .buttonStyle(.plain).accessibilityLabel(stop.label)
         } else {
           SendButton(text: draft, label: sendLabel, action: send)
         }
       }
     }
-    .padding(.leading, 5).padding(.trailing, 19).padding(.vertical, 5)
-    .frame(minHeight: 54)
-    .background(SH.surface, in: RoundedRectangle(cornerRadius: 27))
-    .overlay { RoundedRectangle(cornerRadius: 27).strokeBorder(SH.line, lineWidth: 1) }
-    .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
   }
 
   /// The bottom inset a composer sits above: the home indicator's, or none on a phone with a Home button. A sheet that reaches
@@ -216,25 +249,21 @@ struct SendToSheet: View {
   var body: some View {
     let facts = LinkFacts(store: store, sync: sync)
     SheetTitle(text: "Send to")
-    VStack(spacing: 8) {
-      ForEach(macs) { mac in
+    SlateCard {
+      DividedRows(macs) { mac in
         Button { pick(mac.id) } label: {
-          HStack(spacing: 12) {
-            DesignIcon(mac.icon, size: 22).foregroundStyle(mac.color)
-              .frame(width: 40, height: 40).background(SH.raised, in: RoundedRectangle(cornerRadius: 10))
+          SheetRow {
+            DesignIcon(mac.icon, size: 16).foregroundStyle(Slate.foreground).slateTile(32)
             VStack(alignment: .leading, spacing: 0) {
-              Text(mac.name).shFont(17, 22, weight: .semibold).foregroundStyle(SH.fg)
+              Text(mac.name).slateText(.ui).foregroundStyle(Slate.foreground)
               ReachLine(reach: .of(mac, store: store, facts: facts), denied: facts.isDenied)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if mac.id == selected {
-              DesignIcon("check", size: 20).foregroundStyle(SH.brandText)
+              DesignIcon("check", size: 16).foregroundStyle(Slate.foreground)
             }
           }
-          .padding(.horizontal, 14).padding(.vertical, 10)
           .frame(minHeight: 60)
-          .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.line, lineWidth: 1) }
-          .contentShape(RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(mac.id == selected ? .isSelected : [])
@@ -246,10 +275,10 @@ struct SendToSheet: View {
 /// Above a composer's text after Edit on dictated words: a reminder to check them before sending.
 struct DictatedLabel: View {
   var body: some View {
-    HStack(spacing: 6) {
-      DesignIcon("mic", size: 13)
+    HStack(spacing: 4) {
+      DesignIcon("mic", size: 12)
       Text("Dictated · check before sending")
     }
-    .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
+    .slateCaption()
   }
 }
