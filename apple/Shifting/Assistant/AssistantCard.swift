@@ -31,7 +31,6 @@ struct AssistantCard: View {
   @State private var confirming: String?
   @State private var draft: String
   @State private var ownWords = false
-  @State private var ownText = ""
   @State private var lit = false
 
   init(item: HomeModel.Card, showsMac: Bool = false, actions: HomeActions, contextOpen: Bool = false, confirming: String? = nil) {
@@ -187,7 +186,7 @@ struct AssistantCard: View {
   }
 
   private var ownWordsField: AnyView {
-    AnyView(OwnWordsField(open: $ownWords, text: $ownText, target: ownWordsTarget) { text in
+    AnyView(OwnWordsField(open: $ownWords, text: typed, target: ownWordsTarget) { text in
       answer("answer", text: text)
     })
   }
@@ -204,6 +203,11 @@ struct AssistantCard: View {
     } else {
       answer(option.id, text: edited)
     }
+  }
+
+  private var typed: Binding<String> {
+    let key = item.id
+    return Binding(get: { memory.typed[key] ?? "" }, set: { memory.typed[key] = $0 })
   }
 
   /// The draft's words when they were edited.
@@ -491,12 +495,14 @@ struct OwnWordsField: View {
         if talking {
           TalkPanel(verb: "Answering", now: "Answer")
         } else {
-          TextField("Your answer", text: $text.sendingOnReturn(submit), prompt: Text("Your answer").foregroundStyle(Slate.mutedForeground), axis: .vertical)
-            .lineLimit(2 ... 5).slateText(.muted).foregroundStyle(Slate.foreground)
-            .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 88, alignment: .topLeading)
-            .overlay { RoundedRectangle(cornerRadius: Slate.controlRadius).strokeBorder(Slate.input, lineWidth: 1) }
-            .focused($focused).submitLabel(.send)
-            .measuredOnce()
+          SendsOnReturn(text: $text, send: submit) { text in
+            TextField("Your answer", text: text, prompt: Text("Your answer").foregroundStyle(Slate.mutedForeground), axis: .vertical)
+              .lineLimit(2 ... 5).slateText(.muted).foregroundStyle(Slate.foreground)
+              .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 88, alignment: .topLeading)
+              .overlay { RoundedRectangle(cornerRadius: Slate.controlRadius).strokeBorder(Slate.input, lineWidth: 1) }
+              .focused($focused).submitLabel(.send)
+              .measuredOnce()
+          }
         }
         // Stays while it talks: without the button nothing sees the finger lift.
         HStack(spacing: 8) {
@@ -506,7 +512,7 @@ struct OwnWordsField: View {
             open = false
           }
           .buttonStyle(SlateButtonStyle(kind: .outline)).fixedSize()
-          HoldToTalkButton(target: target) { words in
+          HoldToTalkButton(target: target, typed: $text) { words in
             text = words
             submit()
           } edit: { words in
@@ -538,8 +544,8 @@ struct OwnWordsField: View {
 
   private func submit() {
     let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !words.isEmpty else { return }
-    text = ""
+    // They stay until they're saved, so only an open field sends them.
+    guard open, !words.isEmpty else { return }
     open = false
     send(words)
   }
@@ -579,6 +585,7 @@ struct TaskDecisionCard: View {
   var body: some View {
     if let item = Feed(store: store, sync: sync).card(for: decision, memory: memory) {
       AssistantCard(item: item, actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory, inPlace: inPlace))
+        .id(item.id)
     }
   }
 }

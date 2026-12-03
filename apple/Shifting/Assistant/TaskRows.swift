@@ -84,6 +84,7 @@ extension HomeMemory {
     drafts = drafts.filter { id, _ in
       !tasks.contains(id.lowercased()) && (kept?.contains(where: id.lowercased().hasPrefix) ?? true)
     }
+    typed = typed.filter { id, _ in kept?.contains(where: id.lowercased().hasPrefix) ?? true }
   }
 }
 

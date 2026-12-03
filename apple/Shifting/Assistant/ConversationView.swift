@@ -326,7 +326,17 @@ private struct ConversationComposer: View {
     Composer(id: route.id, prompt: reply == nil ? String(localized: "Ask \(mac.name)") : String(localized: "Guide this reply"), draft: $draft,
              more: reply == nil ? (label: "Attach an issue or pull request", action: { shell.shortcutsOpen.toggle() }) : nil,
              commands: reply == nil ? route.macID : nil, stop: reply.map { reply in (label: "Stop reply", action: { stop(reply) }) },
-             sendLabel: reply == nil ? "Send" : "Guide this reply") { send(streaming: reply) }
+             sendLabel: reply == nil ? "Send" : "Guide this reply", maximumUnits: maximumUnits) { send(streaming: reply) }
+  }
+
+  /// Words that guide a running reply aren't a message, so the Mac holds them only to what any request can carry. A reply can start
+  /// or end while someone talks, so this is asked as the words join.
+  private func maximumUnits() -> Int {
+    let query = ReadQuery.messages(conversationID: route.conversationID, limit: 50)
+    guard case let .messages(chat) = sync.reads.state(query, macID: route.macID).data, chat.conversation.runningReplyID != nil else {
+      return Composer.maximumMessageUnits
+    }
+    return .max
   }
 
   private func send(streaming reply: String?) {
@@ -369,6 +379,7 @@ struct InlineTaskCard: View {
     } else if let card = home.cards.first(where: { $0.mac.id == task.macID && ($0.card.taskID ?? $0.card.subject.taskID) == task.id }) {
       AssistantCard(item: card, showsMac: home.showsMacNames, actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory,
                                                                                    inPlace: true))
+        .id(card.id)
     } else if let answer = memory.answer, answer.inPlace, answer.mac == task.macID, memory.kept[answer.key] != nil {
       // Until its Mac has it; then the Mac's receipt joins the chat.
       AnsweredReceipt(taskID: task.id, macID: task.macID, untilSent: true)

@@ -43,12 +43,21 @@ final class Overlays {
     var action: Action?
   }
 
-  private(set) var current: Item?
+  private(set) var current: Item? {
+    didSet {
+      if oldValue != nil {
+        closed?()
+      }
+    }
+  }
+
+  /// Called as soon as what shows closes or gives way to another: it takes a moment more to move away.
+  @ObservationIgnored var closed: (() -> Void)?
   private(set) var toast: Toast?
   @ObservationIgnored private var toastTask: Task<Void, Never>?
 
   func sheet(@ViewBuilder _ content: () -> some View) {
-    current = Item(kind: .sheet, content: AnyView(content()))
+    current = Item(kind: .sheet, content: AnyView(content().environment(\.talkPlace, .sheet)))
   }
 
   /// An action sheet: a title, an optional line, its actions, then Cancel.

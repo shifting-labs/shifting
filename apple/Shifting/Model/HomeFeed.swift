@@ -285,6 +285,8 @@ final class HomeMemory {
 
   /// Drafted replies the user edited, by the card's key; the card's option posts these words.
   var drafts: [String: String] = [:]
+  /// What's typed on cards outside Home, by question: its own words. No other question shows or sends it.
+  var typed: [String: String] = [:]
   /// A swipe moved a card or the window: the lift that ends it is no tap on what lies under the finger.
   var swipeMoved = false
   /// The decision a notification landed on, at the head of Decide.

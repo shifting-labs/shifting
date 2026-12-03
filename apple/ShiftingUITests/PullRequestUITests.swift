@@ -173,6 +173,48 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
   }
 
+  /// In a finding's Ask, dictated words go after typed ones and wait for its own button, and sliding away leaves what was typed.
+  /// Sample data, which sends nothing.
+  @MainActor
+  func testDictatedWordsJoinTypedOnesInAFindingsAsk() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142", "--ui-voice", "ready", "-talkDelay", "<integer>3</integer>"]
+    app.launch()
+    let label = "Ask the agent about this finding, press and hold to talk"
+    func field() -> XCUIElement {
+      app.textViews[label].exists ? app.textViews[label].firstMatch : app.textFields[label].firstMatch
+    }
+    XCTAssertTrue(app.buttons["Post now"].firstMatch.waitForExistence(timeout: 10))
+    for _ in 0 ..< 8 where !field().exists || field().frame.maxY > app.windows.firstMatch.frame.maxY - 160 {
+      app.swipeUp(velocity: .slow)
+    }
+    field().tap()
+    field().typeText("Typed words")
+    let ask = app.buttons["Ask"].firstMatch
+    XCTAssertTrue(ask.waitForExistence(timeout: 5))
+    // A hold talks only with the keyboard closed.
+    app.staticTexts["Reviewer · private"].firstMatch.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+    for (slide, expected) in [(CGVector(dx: 0, dy: -260), "Typed words"), (CGVector(dx: 3, dy: 0), "Typed words What needs me")] {
+      let finger = field().coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
+      // Past any countdown.
+      _ = XCTWaiter.wait(for: [XCTestExpectation(description: "A moment passes")], timeout: 6)
+      XCTAssertEqual(field().value as? String, expected)
+      XCTAssertFalse(app.staticTexts["Sample data · nothing was sent"].exists, expected)
+    }
+    // XCTest calls a button behind the page's bar hittable, but a tap there reaches the bar.
+    let bar = app.buttons["Add a comment, or press and hold to talk"].firstMatch
+    XCTAssertTrue(bar.waitForExistence(timeout: 3))
+    for _ in 0 ..< 4 where ask.frame.maxY > bar.frame.minY - 16 {
+      app.swipeUp(velocity: .slow)
+    }
+    XCTAssertLessThan(ask.frame.maxY, bar.frame.minY - 16)
+    ask.tap()
+    XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
+  }
+
   /// The design draws the cards' headers and small buttons 30 to 36 points tall; each still takes a tap across 44 × 44.
   @MainActor
   func testCardControlsKeepA44PointTapArea() {
@@ -372,6 +414,53 @@ final class PullRequestUITests: XCTestCase {
     app.launch()
     XCTAssertTrue(app.staticTexts["Description"].waitForExistence(timeout: 10))
     XCTAssertFalse(developer.exists)
+  }
+
+  /// Closing a pull request's agent sheet, choosing its other role, opening its task's page or leaving the app drops what its message
+  /// box hears or counts down, and says so. Staying sends it once. Sample data sends nothing, and says so for each try.
+  @MainActor
+  func testLeavingTheAgentSheetDropsDictation() {
+    continueAfterFailure = false
+    var results: [String: String] = [:]
+    for way in ["close", "role", "page", "app", "stay"] {
+      for (voice, sign) in [("late", "Transcribing"), ("ready", "What needs me")] {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-sample", "--ui-screen", "pr-147", "--ui-voice", voice, "-talkDelay", "<integer>7</integer>"]
+        app.launch()
+        let name = "\(way), \(sign)"
+        let developer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Developer")).firstMatch
+        XCTAssertTrue(developer.waitForExistence(timeout: 10), name)
+        developer.tap()
+        let field = app.otherElements["Developer conversation"].descendants(matching: .any)
+          .matching(NSPredicate(format: "label == %@", "Message, or press and hold to talk")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), name)
+        let finger = field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
+        XCTAssertTrue(app.staticTexts[sign].waitForExistence(timeout: 5), name)
+        switch way {
+        case "close": app.buttons.matching(identifier: "Close").allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        case "role": app.buttons["Reviewer"].firstMatch.tap()
+        case "page": app.buttons["Open task page"].tap()
+        case "app":
+          XCUIDevice.shared.press(.home)
+          XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state != .runningForeground, name)
+          app.activate()
+        default: break
+        }
+        let discarded = app.staticTexts["Recording discarded"].waitForExistence(timeout: 5)
+        let tried = app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 16)
+        results[name] = "\(discarded ? "discarded" : "-") · \(tried ? "tried" : "-")"
+        app.terminate()
+      }
+    }
+    var expected: [String: String] = [:]
+    for sign in ["Transcribing", "What needs me"] {
+      for way in ["close", "role", "page", "app"] {
+        expected["\(way), \(sign)"] = "discarded · -"
+      }
+      expected["stay, \(sign)"] = "- · tried"
+    }
+    XCTAssertEqual(results, expected)
   }
 
   /// Words typed, or dictated and waiting to send, to one linked task never show in the other's field. They are still there back with

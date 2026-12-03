@@ -115,6 +115,7 @@ struct AgentSheet: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Shell.self) private var shell
+  @Environment(Talk.self) private var talk
   let request: PullRequestSummary
   let linked: LinkedTasks
   @Binding var role: AgentRole?
@@ -140,7 +141,7 @@ struct AgentSheet: View {
               if full {
                 full = false
               } else {
-                role = nil
+                show(nil)
               }
             }
           }
@@ -162,6 +163,7 @@ struct AgentSheet: View {
                                 interval: .seconds(task.status == .running || task.status == .needsInput ? 20 : 60)))
           // Each task's own field: a hold in one must not go on in the other's.
           .id(task.scopedID)
+          .environment(\.talkPlace, .agent)
       } else {
         Spacer()
       }
@@ -223,14 +225,22 @@ struct AgentSheet: View {
     SlateIconButton(icon: full ? "chevrons-down" : "chevrons-up", size: 16, label: full ? String(localized: "Half height") : String(localized: "Full height")) {
       withAnimation(.easeOut(duration: 0.24)) { full.toggle() }
     }
-    SlateIconButton(icon: "x", size: 16, label: String(localized: "Close")) { withAnimation(.easeOut(duration: 0.24)) { role = nil } }
+    SlateIconButton(icon: "x", size: 16, label: String(localized: "Close")) { withAnimation(.easeOut(duration: 0.24)) { show(nil) } }
   }
 
   private func segment(_ title: LocalizedStringKey, _ value: AgentRole) -> some View {
     let on = role == value
-    return Button(title) { role = value }
+    return Button(title) { show(value) }
       .buttonStyle(SlateButtonStyle(kind: on ? .secondary : .ghost)).fixedSize()
       .accessibilityAddTraits(on ? .isSelected : [])
+  }
+
+  /// Another role, or none, which closes the sheet; it fades away over a moment, so what is said here ends first.
+  private func show(_ next: AgentRole?) {
+    if next != role {
+      talk.left(.agent)
+    }
+    role = next
   }
 
   @ViewBuilder private func content(_ task: TaskSummary, run: Feed.Run, mac: MacBadge, feed: Feed) -> some View {

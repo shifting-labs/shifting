@@ -424,12 +424,17 @@ struct InlineField: View {
   let task: TaskSummary
   let detail: ReadTaskDetail?
   let close: () -> Void
+  /// This field's own, as a chat can show a task twice.
+  @State var target = UUID().uuidString
   @State private var text = ""
+  /// How many of its messages are on their way.
+  @State private var sending = 0
   @FocusState private var focused: Bool
 
   var body: some View {
     // One box for both looks, so its suggestions, field and sending stay one piece of code; only its style follows the page.
     let shape = RoundedRectangle(cornerRadius: Slate.insetRadius)
+    let talking = talk.target == target
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 4) {
         DesignIcon(kind == .guide ? "navigation" : "corner-down-right", size: 12)
@@ -437,37 +442,48 @@ struct InlineField: View {
       }
       .slateText(.caption).foregroundStyle(Slate.mutedForeground)
       .padding(.horizontal, 4).padding(.top, 4)
-      if talk.target == task.scopedID {
+      if talking {
         TalkPanel(verb: "Sending", now: "Send")
       } else {
-        // The Assistant's next steps for this task, the recommended one first; a tap sends that text as if typed.
+        // The Assistant's next steps for this task, the recommended one first; a tap sends that text as if typed, which would clear
+        // any words there, so they're off until there are none.
         ForEach(Array(suggestions.enumerated()), id: \.element) { index, suggestion in
-          pick(recommended: index == 0) {
+          pick(recommended: index == 0 && !suggestionsOff) {
             Button { send(suggestion) } label: {
               Text(suggestion).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
             }
           }
+          .disabled(suggestionsOff)
           .accessibilityValue(index == 0 ? String(localized: "Recommended") : "")
-          .accessibilityHint("Sends this")
+          .accessibilityHint(suggestionsOff ? "" : "Sends this")
         }
-        TextField(kind == .guide ? "Guide this task" : "Continue this work", text: $text.sendingOnReturn { send() },
-                  prompt: Text(kind == .guide ? "Guide this task" : "Continue this work").foregroundStyle(Slate.mutedForeground), axis: .vertical)
-          .lineLimit(2 ... 6)
-          .slateText(.muted).foregroundStyle(Slate.foreground)
-          .focused($focused).submitLabel(.send)
-          .padding(.horizontal, 12).padding(.vertical, 12).slateField()
-          .measuredOnce()
+        SendsOnReturn(text: $text, send: { send() }) { text in
+          TextField(kind == .guide ? "Guide this task" : "Continue this work", text: text,
+                    prompt: Text(kind == .guide ? "Guide this task" : "Continue this work").foregroundStyle(Slate.mutedForeground), axis: .vertical)
+            .lineLimit(2 ... 6)
+            .slateText(.muted).foregroundStyle(Slate.foreground)
+            .focused($focused).submitLabel(.send)
+            .padding(.horizontal, 12).padding(.vertical, 12).slateField()
+            .measuredOnce()
+        }
       }
       HStack(spacing: 8) {
-        Button("Cancel", action: cancel).buttonStyle(SlateButtonStyle(kind: .ghost))
-        HoldToTalkButton(target: task.scopedID) { value in
+        Button("Cancel") {
+          // Its words would still send after the countdown.
+          talk.end(target)
+          close()
+        }
+        .buttonStyle(SlateButtonStyle(kind: .ghost))
+        HoldToTalkButton(target: target, typed: $text) { value in
           text = value
           send()
         } edit: { value in
           text = value
           focused = true
         }
-        SendButton(text: text) { send() }
+        if !talking {
+          SendButton(text: text) { send() }
+        }
       }
     }
     .padding(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
@@ -476,14 +492,18 @@ struct InlineField: View {
     .id(fieldID)
     // With suggestions, the keyboard waits for a tap in the field, so it doesn't cover them.
     .onOpen { focused = suggestions.isEmpty }
-    // Left empty, it closes back to its button; with words in it, it stays open without the keyboard.
+    // Left empty, it closes back to its button; with words in it, or on their way, it stays open without the keyboard. They come back
+    // here if sending fails.
     .onChange(of: focused) { _, now in
       if now {
         shell.editingField = fieldID
-      } else if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, talk.target != task.scopedID {
+      } else if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, sending == 0, talk.target != target {
         close()
       }
     }
+    // However it goes, nothing is left to show or stop its words. It doesn't go when it moves or draws the panel, as during a hold.
+    .onDisappear { talk.end(target, gone: true) }
+    .onChange(of: fieldID) { talk.end(target, gone: true) }
   }
 
   /// A suggestion's button: filled when recommended, else outlined, on Slate; the deeper brand color off it.
@@ -499,30 +519,33 @@ struct InlineField: View {
     kind == .continue ? detail?.latestResult?.suggestions ?? [] : []
   }
 
-  /// Sends the field's text, or a tapped suggestion the same way.
+  /// The field has words, or some are on their way and come back if sending fails.
+  private var suggestionsOff: Bool {
+    sending > 0 || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
+  /// Sends the field's text, or a tapped suggestion the same way, unless suggestions are off. While the field talks, only its words
+  /// can go: the panel sends them, once their talk is over.
   private func send(_ chosen: String? = nil) {
     let value = (chosen ?? text).trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !value.isEmpty else { return }
+    guard !value.isEmpty, talk.target != target, chosen == nil || !suggestionsOff else { return }
     guard let operation = Self.operation(kind, task: task, text: value, store: store, sync: sync) else {
       overlays.show(toast: String(localized: "Refresh the task, then try again"))
       return
     }
     // Taken out as sent, so it can't go twice; back if sending fails.
     text = ""
+    sending += 1
     Task {
-      if await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: task.macID) {
+      let sent = await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: task.macID)
+      sending -= 1
+      // Words said meanwhile would go by themselves: after the field closed, or over the ones that come back.
+      talk.end(target, gone: true)
+      if sent {
         close()
       } else if text.isEmpty {
         text = value
       }
     }
-  }
-
-  private func cancel() {
-    // Its words would still send after the countdown.
-    if talk.target == task.scopedID {
-      talk.end()
-    }
-    close()
   }
 }

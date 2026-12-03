@@ -487,7 +487,7 @@ struct ThreadCard: View {
               .slateField()
               .contentShape(Rectangle())
               // A tap types the reply; a hold talks it, and the words wait in the composer.
-              .modifier(TalkHold(target: "reply:\(id)", delay: .milliseconds(450), tap: { reply(target, "") }, send: { reply(target, $0) }, edit: { reply(target, $0) }))
+              .modifier(TalkHold(target: "reply:\(id)", delay: .milliseconds(450), sends: false, tap: { reply(target, "") }, send: { reply(target, $0) }, edit: { reply(target, $0) }))
               .accessibilityElement(children: .ignore)
               .accessibilityLabel("Reply, or press and hold to talk")
               .accessibilityAddTraits(.isButton)

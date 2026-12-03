@@ -36,7 +36,7 @@ struct AskPill: View {
     .padding(.horizontal, 12)
     .slateField()
     .contentShape(Rectangle())
-    .modifier(TalkHold(target: target, delay: .milliseconds(450), tap: { ask(nil) }, send: { ask($0) }, edit: { ask($0) }))
+    .modifier(TalkHold(target: target, delay: .milliseconds(450), sends: false, tap: { ask(nil) }, send: { ask($0) }, edit: { ask($0) }))
     .accessibilityElement()
     .accessibilityLabel("\(placeholder) Press and hold to talk.")
     .accessibilityAddTraits(.isButton)

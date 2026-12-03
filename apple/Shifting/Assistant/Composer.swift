@@ -34,10 +34,19 @@ struct Composer: View {
   /// What shares the pill's row at its left, such as Home's areas; typing and talking take the whole row, and so do the areas
   /// while they are unfolded.
   var beside: AnyView?
-  /// Sends dictated words alone, where other words may be typed meanwhile; nil puts them in the field, in place of what's there.
+  /// It ends what it hears as it goes; false for one that only hides while another field is typed in.
+  var endsWithField = true
+  /// Sends dictated words alone and leaves typed ones as they are; nil puts them in the field, after any typed there.
   var sendDictated: ((String) -> Void)?
+  /// The most UTF-16 units its message can have for dictated words to join typed ones.
+  var maximumUnits: () -> Int = { .max }
   let send: () -> Void
   @FocusState private var focused: Bool
+
+  /// The longest Assistant message a Mac takes, in Java's `String.length()`, which is UTF-16 units. It must match
+  /// `AssistantService.MAXIMUM_TEXT`, which the Mac's `CompanionCommandExecutor` checks before a new chat exists: a message it refuses
+  /// there can't be read again once its chat is left. Both sides' tests use the same samples.
+  static let maximumMessageUnits = 16 * 1024
 
   var body: some View {
     let talking = talk.target == id
@@ -60,6 +69,14 @@ struct Composer: View {
       }
     }
     .onDisappear { shell.shortcutsOpen = false }
+    #if DEBUG
+      // `--ui-typed <count>`: that many letters, which would take a UI test minutes to type.
+      .onAppear {
+        if let count = HomeFixture.argument("--ui-typed").flatMap(Int.init), draft.isEmpty {
+          draft = String(repeating: "a", count: count)
+        }
+      }
+    #endif
   }
 
   private func row(talking: Bool) -> some View {
@@ -98,13 +115,15 @@ struct Composer: View {
           TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 4)
         } else if shown {
           // One line, as the design draws it, typing too; it grows only as the text wraps.
-          TextField(prompt, text: $draft.sendingOnReturn(send), prompt: Text(prompt).foregroundStyle(Slate.mutedForeground), axis: .vertical)
-            .lineLimit(1 ... 12)
-            .slateText(.muted).foregroundStyle(Slate.foreground)
-            .padding(.vertical, 12)
-            .focused($focused).submitLabel(.send)
-            .accessibilityLabel("Message, or press and hold to talk")
-            .measuredOnce()
+          SendsOnReturn(text: $draft, send: send) { text in
+            TextField(prompt, text: text, prompt: Text(prompt).foregroundStyle(Slate.mutedForeground), axis: .vertical)
+              .lineLimit(1 ... 12)
+              .slateText(.muted).foregroundStyle(Slate.foreground)
+              .padding(.vertical, 12)
+              .focused($focused).submitLabel(.send)
+              .accessibilityLabel("Message, or press and hold to talk")
+              .measuredOnce()
+          }
         } else {
           // An area kept alive behind the one showing must not answer for it, and a text field escapes the area's own
           // hiding, so a hidden area holds one line's room instead.
@@ -115,8 +134,8 @@ struct Composer: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())
       // As the design has it, holding the message talks; a tap types. While typing, touches are the field's.
-      .modifier(TalkHold(target: id, delay: .milliseconds(450), active: !focused && (!talking || talk.isHeld),
-                         tap: { focused = true }, send: { text in
+      .modifier(TalkHold(target: id, delay: .milliseconds(450), active: !focused && (!talking || talk.isHeld), endsWithField: endsWithField,
+                         typed: sendDictated == nil ? $draft : nil, units: maximumUnits, tap: { focused = true }, send: { text in
                            if let sendDictated {
                              sendDictated(text)
                            } else {
@@ -160,9 +179,13 @@ struct HomeComposer: View {
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
+    let destination = destination
     let mac = destination.map { feed.mac($0) }
-    Composer(id: Self.fieldID, prompt: String(localized: "Ask \(mac?.name ?? "your Mac")"), draft: draft,
-             more: (label: "New task, attach, choose Mac", action: { more(feed) }), commands: destination, beside: beside, send: send)
+    // The draft and Send stay this Mac's, so words said for it can't reach another.
+    Composer(id: Self.fieldID, prompt: String(localized: "Ask \(mac?.name ?? "your Mac")"), draft: draft(for: destination),
+             more: (label: "New task, attach, choose Mac", action: { more(feed) }), commands: destination, beside: beside, endsWithField: false,
+             maximumUnits: { Composer.maximumMessageUnits }) { send(to: destination) }
+      .onChange(of: destination) { talk.end(Self.fieldID, gone: true) }
   }
 
   /// "+": a new task, the "@" shortcuts, or another Mac to send to.
@@ -176,10 +199,10 @@ struct HomeComposer: View {
   }
 
   /// Each Mac keeps its own draft.
-  private var draft: Binding<String> {
-    Binding(get: { destination.map { store.draft(for: $0) } ?? "" }, set: {
-      value in if let destination {
-        store.setDraft(value, for: destination)
+  private func draft(for mac: UUID?) -> Binding<String> {
+    Binding(get: { mac.map { store.draft(for: $0) } ?? "" }, set: { value in
+      if let mac {
+        store.setDraft(value, for: mac)
       }
     })
   }
@@ -193,8 +216,8 @@ struct HomeComposer: View {
     }
   }
 
-  private func send() {
-    guard let macID = destination else { return }
+  private func send(to mac: UUID?) {
+    guard let macID = mac else { return }
     let text = store.draft(for: macID).trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty, text.utf8.count <= RemoteRequest.maximumTextBytes else { return }
     let conversation = UUID().uuidString.lowercased()
@@ -248,10 +271,14 @@ struct SendToSheet: View {
 
 /// Above a composer's text after Edit on dictated words: a reminder to check them before sending.
 struct DictatedLabel: View {
+  static var words: String {
+    String(localized: "Dictated · check before sending")
+  }
+
   var body: some View {
     HStack(spacing: 4) {
       DesignIcon("mic", size: 12)
-      Text("Dictated · check before sending")
+      Text(Self.words)
     }
     .slateCaption()
   }

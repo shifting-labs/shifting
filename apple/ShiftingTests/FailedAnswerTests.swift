@@ -151,6 +151,7 @@ struct FailedAnswerTests {
   /// same request again, so it can't be done twice.
   @Test func cancelAndResendWorkForPicksAndCardsHeldAndSavedAfterARestart() async throws {
     try await aCardIsAnsweredOnlyOnce()
+    try await ownWordsStayUntilTheirAnswerIsSaved()
     try await aMessageSentAgainStaysCleared()
     let f = try FailedFixture()
     defer { f.clean() }
@@ -270,6 +271,7 @@ struct FailedAnswerTests {
     try await anAnswerStillOnItsWaySaysSo()
     try await aHeldLineIsDoneOnlyOnceItsMacSaysSo()
     try await aHeldLineWaitsForAMacThatIsAway()
+    try await aRefusedMessageCanBeReadInItsChatAfterReopening()
     let f = try FailedFixture()
     defer { f.clean() }
     let phone = try await f.launch()
@@ -331,6 +333,44 @@ private extension FailedAnswerTests {
       let entry = try #require(again.entry(id))
       #expect(await !(CardSender(store: again.store, sync: again.sync, overlays: again.overlays).sendAgain(entry)))
       #expect(again.store.clearedAnswers.contains(id) && again.sync.outbox.visibleEntries.count == 2)
+    }
+  }
+
+  /// Own words stay with their question, exactly as they were typed, until their answer is saved, with its Mac online or asleep: a
+  /// second one that isn't taken, or a failed save, leaves them. Once it's saved they're cleared, but never newer ones, another
+  /// question's, nor those still typed when an option is picked.
+  func ownWordsStayUntilTheirAnswerIsSaved() async throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    let key = "\(f.mac.id.uuidString.lowercased())/decision:q1"
+    for asleep in [false, true] {
+      for fails in [false, true] {
+        for (option, newer) in [("answer", nil), ("answer", "Mine, and more"), ("choice.0", nil)] as [(String, String?)] {
+          let phone = try await f.launch()
+          phone.memory.frozen = true
+          try f.show(phone, home: f.home(at: f.millis), asleep: asleep)
+          let card = try #require(phone.home.cards.first { $0.id == key })
+          await f.cloud.failReads(fails)
+          phone.memory.typed = [key: " Mine ", "other": "Mine"]
+          for _ in 1 ... 2 {
+            phone.actions.answer(card, option: option, label: "Mine", text: option == "answer" ? "Mine" : nil)
+          }
+          let label = "asleep \(asleep) fails \(fails) \(option) newer \(newer ?? "none")"
+          #expect(phone.memory.typed == [key: " Mine ", "other": "Mine"], "\(label)")
+          if let newer {
+            phone.memory.typed[key] = newer
+          }
+          while phone.memory.saving[key] != nil {
+            try await Task.sleep(for: .milliseconds(10))
+          }
+          let kept = !fails && option == "answer" && newer == nil ? nil : newer ?? " Mine "
+          #expect(phone.memory.typed[key] == kept && phone.memory.typed["other"] == "Mine", "\(label): \(phone.memory.typed)")
+          #expect(phone.sync.outbox.visibleEntries.count == (fails ? 0 : 1) && (phone.home.cards.first { $0.id == key }?.phase == .idle) == fails, "\(label)")
+          await f.cloud.failReads(false)
+          try f.clearOutbox()
+          await f.cloud.reset()
+        }
+      }
     }
   }
 
@@ -612,6 +652,44 @@ private extension FailedAnswerTests {
     {
       #expect(state.neverRan == again, "\(state)")
     }
+  }
+}
+
+// MARK: Refused messages
+
+private extension FailedAnswerTests {
+  /// Words that guide a reply can be longer than a message. When the reply ends before they're sent, they go as a message, which the
+  /// Mac refuses. Once the app reopens, all of them are still in their chat, with why and a way to send them again, until the user
+  /// clears them. They're only in their own chat.
+  func aRefusedMessageCanBeReadInItsChatAfterReopening() async throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    let chat = UUID().uuidString.lowercased()
+    let words = String(repeating: "a", count: Composer.maximumMessageUnits + 1 - 14) + " What needs me"
+    let refusal = "The Assistant message is too long"
+    var phone = try await f.launch()
+    let id = try phone.sync.outbox.enqueue(.assistantMessage(conversationID: chat, text: words, context: AssistantContext()), grant: f.grant, phone: f.phone)
+    try phone.sync.outbox.adoptLinkReceipt(f.receipt(#require(phone.entry(id)), .rejected, at: f.millis, message: refusal))
+    for launch in 0 ... 1 {
+      if launch == 1 {
+        phone = try await f.launch()
+      }
+      let entry = try #require(phone.entry(id), "launch \(launch)")
+      let sent = try #require(SentMessage(entry, linked: false, now: .now))
+      // The chat was there before, and its read doesn't have the refused message.
+      let progress = ChatProgress([sent], read: ReadViewState(generatedAt: .now), now: .now)
+      #expect(progress.unshown.map(\.message.text) == [words] && progress.unshown.map(\.delivery) == [.failed(.again)] && progress.line == nil, "launch \(launch)")
+      #expect(sent.state.failure(reason: sent.reason, mac: phone.mac(f)) == "Not sent · \(refusal)")
+      guard case let .assistantMessage(conversation, _, _) = entry.request.operation else {
+        Issue.record("not a message")
+        return
+      }
+      #expect(conversation == chat)
+    }
+    // It stays saved for as long as any settled request does.
+    #expect(try #require(phone.entry(id)).isFinal)
+    phone.store.clearAnswer(id)
+    #expect(phone.store.clearedAnswers.contains(id))
   }
 }
 
@@ -915,11 +993,11 @@ private final class FailedFixture {
   }
 
   /// The Mac's signed answer, as the link carries it.
-  func receipt(_ entry: OutboxEntry, _ status: RequestReceipt.Status, at: Int64, revision: Int64 = 1) throws -> SignedPayload {
+  func receipt(_ entry: OutboxEntry, _ status: RequestReceipt.Status, at: Int64, revision: Int64 = 1, message: String? = nil) throws -> SignedPayload {
     try mac.sign(payload: RequestReceipt(requestID: entry.id, grantID: grant.grantID, phoneID: phone.id, macID: mac.id, accountScope: scope,
                                          wireHash: RequestReceipt.hash(of: entry.signedRequest),
                                          requestExpiresAt: Int64((entry.request.expiresAt.timeIntervalSince1970 * 1000).rounded()), revision: revision, status: status,
-                                         protectedOutcome: !status.isTerminal, message: status == .rejected ? "This card has changed" : "Done", acceptedAt: at, updatedAt: at,
+                                         protectedOutcome: !status.isTerminal, message: message ?? (status == .rejected ? "This card has changed" : "Done"), acceptedAt: entry.receipt?.acceptedAt ?? at, updatedAt: at,
                                          expiresAt: millis + 30 * 86_400_000).encoded(), purpose: .remoteReceipt)
   }
 
@@ -939,6 +1017,7 @@ private actor AnswerCloud: CompanionCloud {
   private let scope: String
   private var documents: [String: CloudDocument] = [:]
   private var failing = false
+  private var failingReads = false
   /// Requests this iPhone put there, or tried to.
   private(set) var writes = 0
   private(set) var removals: [String] = []
@@ -957,6 +1036,10 @@ private actor AnswerCloud: CompanionCloud {
     documents = documents.filter { $0.value.kind != .remoteRequest }
     removals = []
     writes = 0
+  }
+
+  func failReads(_ value: Bool) {
+    failingReads = value
   }
 
   func failWrites(_ value: Bool) {
@@ -979,8 +1062,11 @@ private actor AnswerCloud: CompanionCloud {
 
   func ensureChangeSubscription(accountScope _: String) {}
 
-  func document(for key: String, accountScope _: String) -> CloudDocument? {
-    documents[key]
+  func document(for key: String, accountScope _: String) throws -> CloudDocument? {
+    if failingReads {
+      throw CloudKitConnectionError.connectionFailed
+    }
+    return documents[key]
   }
 
   func putDocument(_ document: CloudDocument, accountScope _: String) throws {
