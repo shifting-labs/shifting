@@ -739,9 +739,11 @@ struct OwnWordsField: View {
         if talking {
           TalkPanel(verb: "Answering", now: "Answer")
         } else {
-          TextField("Your answer", text: $text.sendingOnReturn(submit), axis: .vertical).lineLimit(2 ... 5)
-            .shFont(16, 21, relativeTo: .callout).focused($focused).submitLabel(.send)
-            .measuredOnce()
+          SendsOnReturn(text: $text, send: submit) { text in
+            TextField("Your answer", text: text, axis: .vertical).lineLimit(2 ... 5)
+              .shFont(16, 21, relativeTo: .callout).focused($focused).submitLabel(.send)
+              .measuredOnce()
+          }
         }
         // Stays while it talks: without the button nothing sees the finger lift.
         HStack {

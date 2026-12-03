@@ -158,6 +158,61 @@ final class AssistantUITests: XCTestCase {
     }
   }
 
+  /// The keyboard's Send key sends once and empties the field at once, wherever it sends, and pressed again it sends nothing more. Words
+  /// that fail to send are back exactly, without the key's new line. Home's and a chat's field is empty once they went, also when the
+  /// user comes back to it.
+  @MainActor
+  func testTheSendKeySendsOnceAndEmptiesTheField() {
+    continueAfterFailure = false
+    var results: [String: String] = [:]
+    var expected: [String: String] = [:]
+    let words = "Typed words"
+    let empty = ["", "Guide this task", "Continue this work", "Your answer", "Ask Fixture Mac", "Follow up", "Message the task"]
+    for name in ["Guide", "Continue", "Chat", "Task page", "Home", "Own words"] {
+      for sends in ["slow", "fails"] {
+        let key = "\(name), \(sends)"
+        let app = openForSendKey(name, ["--assistant-ui-sends", sends])
+        func box() -> XCUIElement {
+          ["Guide", "Continue", "Own words"].contains(name) ? taskWords(app) : homeField(app)
+        }
+        func shows() -> String {
+          guard box().exists else { return "closed" }
+          let value = box().value as? String ?? ""
+          return empty.contains(value) ? "empty" : value.replacingOccurrences(of: "\n", with: "⏎")
+        }
+        XCTAssertTrue(box().waitForExistence(timeout: 10), key)
+        // Guide's field focuses itself as it opens, and a tap in that moment can close it.
+        if name != "Guide" {
+          box().tap()
+        }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), key)
+        box().typeText(words)
+        app.keyboards.buttons["Send"].firstMatch.tap()
+        _ = waits(1) { false }
+        let first = name == "Own words" ? "closed" : shows()
+        if app.keyboards.buttons["Send"].exists {
+          app.keyboards.buttons["Send"].firstMatch.tap()
+        }
+        let early = sent(app)
+        _ = waits(16) { false }
+        if name == "Own words", sends == "fails" {
+          openOwnWords(app, key)
+        }
+        var after = name == "Own words" && sends == "slow" ? "closed" : shows()
+        if name == "Home", sends == "slow" {
+          app.buttons["Back to Home"].firstMatch.tap()
+          XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 5), key)
+          after += ", Home \(shows())"
+        }
+        results[key] = "\(first), sent [\(early)] · then \(after), sent [\(sent(app))]"
+        let gone = ["Guide", "Continue", "Own words"].contains(name) ? "closed" : name == "Home" ? "empty, Home empty" : "empty"
+        expected[key] = "\(name == "Own words" ? "closed" : "empty"), sent [] · then \(sends == "slow" ? "\(gone), sent [\(words)]" : "\(words), sent []")"
+        app.terminate()
+      }
+    }
+    XCTAssertEqual(results, expected)
+  }
+
   /// Own words whose answer couldn't be saved are still their question's, exactly as they were, typed or dictated, whether its card
   /// stayed, as with its Mac asleep, or went while they were sent. Saved ones aren't back once they're cancelled.
   @MainActor
@@ -511,6 +566,31 @@ final class AssistantUITests: XCTestCase {
     let own = NSPredicate(format: "label != %@", "Message, or press and hold to talk")
     let view = app.textViews.matching(own).firstMatch
     return view.exists ? view : app.textFields.matching(own).firstMatch
+  }
+
+  /// The paired phone's `name` field, not yet typed in. Own words' Mac is asleep, so its question stays.
+  @MainActor
+  private func openForSendKey(_ name: String, _ more: [String]) -> XCUIApplication {
+    switch name {
+    case "Guide": return openTaskField("guide", "Guide", delay: 12, more: more)
+    case "Continue": return openTaskField("continue", "Continue this work", delay: 12, more: more)
+    default: break
+    }
+    let scenario = name == "Own words" ? "question" : name == "Task page" ? "continue" : "guide"
+    let app = launch(["--assistant-ui-fixture", scenario] + more + (name == "Own words" ? ["--assistant-ui-asleep"] : []))
+    XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 15), name)
+    if name == "Home" {
+      return app
+    }
+    app.buttons["Chats"].firstMatch.tap()
+    app.buttons["Example conversation, Fixture Mac"].firstMatch.tapWhenStill()
+    if name == "Task page" {
+      app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Improve repository cache")).firstMatch.tapWhenStill()
+      XCTAssertTrue(app.staticTexts["The stored result is ready for review."].firstMatch.waitForExistence(timeout: 10), name)
+    } else if name == "Own words" {
+      openOwnWords(app, name)
+    }
+    return app
   }
 
   /// Opens own words in its question's Context.

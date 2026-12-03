@@ -89,13 +89,15 @@ struct Composer: View {
           TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 4)
         } else if shown {
           // One line, as the design draws it, typing too; it grows only as the text wraps.
-          TextField(prompt, text: $draft.sendingOnReturn(send), prompt: Text(prompt).foregroundStyle(SH.fg3), axis: .vertical)
-            .lineLimit(1 ... 12)
-            .shFont(17, 22).foregroundStyle(SH.fg)
-            .padding(.vertical, 11)
-            .focused($focused).submitLabel(.send)
-            .accessibilityLabel("Message, or press and hold to talk")
-            .measuredOnce()
+          SendsOnReturn(text: $draft, send: send) { text in
+            TextField(prompt, text: text, prompt: Text(prompt).foregroundStyle(SH.fg3), axis: .vertical)
+              .lineLimit(1 ... 12)
+              .shFont(17, 22).foregroundStyle(SH.fg)
+              .padding(.vertical, 11)
+              .focused($focused).submitLabel(.send)
+              .accessibilityLabel("Message, or press and hold to talk")
+              .measuredOnce()
+          }
         } else {
           // An area kept alive behind the one showing must not answer for it, and a text field escapes the area's own
           // hiding, so a hidden area holds one line's room instead.

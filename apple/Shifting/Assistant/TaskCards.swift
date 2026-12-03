@@ -415,10 +415,12 @@ struct InlineField: View {
           .accessibilityValue(index == 0 ? String(localized: "Recommended") : "")
           .accessibilityHint("Sends this")
         }
-        TextField(kind == .guide ? "Guide this task" : "Continue this work", text: $text.sendingOnReturn { send() }, axis: .vertical).lineLimit(2 ... 6)
-          .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
-          .focused($focused).submitLabel(.send)
-          .measuredOnce()
+        SendsOnReturn(text: $text, send: { send() }) { text in
+          TextField(kind == .guide ? "Guide this task" : "Continue this work", text: text, axis: .vertical).lineLimit(2 ... 6)
+            .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
+            .focused($focused).submitLabel(.send)
+            .measuredOnce()
+        }
       }
       HStack(spacing: 8) {
         Button("Cancel") {
