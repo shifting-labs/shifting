@@ -857,6 +857,7 @@ struct TaskDecisionCard: View {
   var body: some View {
     if let item = Feed(store: store, sync: sync).card(for: decision, memory: memory) {
       AssistantCard(item: item, actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory, inPlace: inPlace))
+        .id(item.id)
     }
   }
 }
