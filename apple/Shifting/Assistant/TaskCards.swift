@@ -444,11 +444,12 @@ struct InlineField: View {
     .id(fieldID)
     // With suggestions, the keyboard waits for a tap in the field, so it doesn't cover them.
     .onOpen { focused = suggestions.isEmpty }
-    // Left empty, it closes back to its button; with words in it, it stays open without the keyboard.
+    // Left empty, it closes back to its button; with words in it, or on their way, it stays open without the keyboard. They come back
+    // here if sending fails.
     .onChange(of: focused) { _, now in
       if now {
         shell.editingField = fieldID
-      } else if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, talk.target != target {
+      } else if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, sending == 0, talk.target != target {
         close()
       }
     }

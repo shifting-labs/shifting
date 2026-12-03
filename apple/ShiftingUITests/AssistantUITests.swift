@@ -224,7 +224,7 @@ final class AssistantUITests: XCTestCase {
       for sends in ["slow", "fails"] {
         let app = openTaskField(scenario, label, delay: 12, more: ["--assistant-ui-sends", sends])
         type("Typed words", app, label)
-        // Sent with the keyboard up, the field would close with it, as it's then empty, and nothing could be held.
+        // With the keyboard up, the chat's message covers Hold to talk.
         hideKeyboard(app)
         showTaskButtons(app, label)
         let send = app.buttons["sendTyped"].firstMatch
@@ -243,6 +243,97 @@ final class AssistantUITests: XCTestCase {
     }
     XCTAssertEqual(results, ["Guide, slow": "Typed words · closed", "Guide, fails": " · Typed words",
                              "Continue this work, slow": "Typed words · closed", "Continue this work, fails": " · Typed words"])
+  }
+
+  /// A message sent from Guide or Continue keeps its field open while it's on its way, also when the keyboard closes over the field,
+  /// which is empty by then. One that fails is there again, word for word.
+  @MainActor
+  func testAFieldStaysOpenUntilItsFailedMessageIsBack() {
+    XCTAssertEqual(sentThenKeyboardClosed("fails"), expected { "open, sent [] · then \($0), sent []" })
+  }
+
+  /// Once its message went, the field closes, and one request was saved.
+  @MainActor
+  func testAFieldClosesOnceItsMessageWent() {
+    XCTAssertEqual(sentThenKeyboardClosed("slow"), expected { "open, sent [] · then closed, sent [\($0)]" })
+  }
+
+  /// Cancel closes a field while its message is on its way. That goes or fails as it would have, and the field stays closed.
+  @MainActor
+  func testCancelClosesAFieldWhileItsMessageIsOnItsWay() {
+    continueAfterFailure = false
+    var results: [String: String] = [:]
+    for (scenario, label) in taskFields {
+      for sends in ["slow", "fails"] {
+        let app = openTaskField(scenario, label, delay: 12, more: ["--assistant-ui-sends", sends])
+        type("Typed words", app, label)
+        sendFromField(app, label)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["holdToTalk"].firstMatch.waitForNonExistence(timeout: 2), "\(label) \(sends)")
+        let early = sent(app)
+        _ = waits(14) { false }
+        results["\(label), \(sends)"] = "sent [\(early)] · then \(app.buttons["holdToTalk"].exists ? "open" : "closed"), sent [\(sent(app))]"
+        app.terminate()
+      }
+    }
+    var expected: [String: String] = [:]
+    for (_, label) in taskFields {
+      expected["\(label), slow"] = "sent [] · then closed, sent [Typed words]"
+      expected["\(label), fails"] = "sent [] · then closed, sent []"
+    }
+    XCTAssertEqual(results, expected)
+  }
+
+  /// How a message leaves Guide or Continue, and its words. The keyboard is closed as it goes, and but for one dictated message it
+  /// opens and closes again before that is sent.
+  private let sendWays = [("typed", "Typed words"), ("dictated", "What needs me"), ("dictated, then typing", "What needs me")]
+
+  /// How Guide and Continue each are while a message is on its way and the keyboard closed, and once that's over.
+  @MainActor
+  private func sentThenKeyboardClosed(_ sends: String) -> [String: String] {
+    continueAfterFailure = false
+    var results: [String: String] = [:]
+    for (scenario, label) in taskFields {
+      for (way, words) in sendWays {
+        let name = "\(label), \(way)"
+        // Long enough for XCTest, which looks about once a second, to see the countdown.
+        let app = openTaskField(scenario, label, delay: 3, more: ["--assistant-ui-sends", sends])
+        if way.hasPrefix("dictated") {
+          holdInTaskField(app, label)
+          XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 10), name)
+          XCTAssertTrue(waits(5) { !app.staticTexts[words].exists && taskWords(app).exists }, "\(name): its countdown ended")
+        } else {
+          type("Typed words", app, label)
+          sendFromField(app, label)
+        }
+        if way != "dictated" {
+          XCTAssertTrue(waits(3) { taskWords(app).value as? String != words }, "\(name): its words left the field")
+          taskWords(app).tap()
+          XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), name)
+          hideKeyboard(app)
+        }
+        // Still on its way: not saved, and its words aren't back.
+        let open = app.buttons["holdToTalk"].exists
+        let back = open && taskWords(app).value as? String == words
+        let during = "\(open ? "open" : "closed")\(back ? " with its words" : ""), sent [\(sent(app))]"
+        _ = waits(14) { false }
+        let after = app.buttons["holdToTalk"].exists ? taskWords(app).value as? String ?? "" : "closed"
+        results[name] = "\(during) · then \(after), sent [\(sent(app))]"
+        app.terminate()
+      }
+    }
+    return results
+  }
+
+  /// What every way of sending comes to, for its words.
+  private func expected(_ outcome: (String) -> String) -> [String: String] {
+    var all: [String: String] = [:]
+    for (_, label) in taskFields {
+      for (way, words) in sendWays {
+        all["\(label), \(way)"] = outcome(words)
+      }
+    }
+    return all
   }
 
   /// One of Continue's suggestions tapped twice while its send is slow goes once. Chosen again after that send went, or failed, it
@@ -381,6 +472,15 @@ final class AssistantUITests: XCTestCase {
     let own = NSPredicate(format: "label != %@", "Message, or press and hold to talk")
     let view = app.textViews.matching(own).firstMatch
     return view.exists ? view : app.textFields.matching(own).firstMatch
+  }
+
+  /// Closes the keyboard, which the chat's message would keep over Guide's or Continue's buttons, and taps the field's Send.
+  @MainActor
+  private func sendFromField(_ app: XCUIApplication, _ label: String) {
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), label)
+    hideKeyboard(app)
+    showTaskButtons(app, label)
+    app.buttons["sendTyped"].firstMatch.tap()
   }
 
   /// Drags the keyboard closed, as a tap on the page could press what's there.
