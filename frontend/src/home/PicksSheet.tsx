@@ -26,12 +26,10 @@ import { REASONS, ReasonTile } from './PickParts';
  * own pull requests wait in Decide's queue instead, so they earn none.
  */
 const POINTS: [fact: string, points: string][] = [
-  ['An issue or ticket assigned to you', '50'],
   ['The next ready item of an Epic', '30'],
   ['A small change linked to your work', '30'],
   ['In one of your areas, more for the busiest', '20–40'],
   ['You kept it for today', '+40'],
-  ['Each day someone has waited, up to four', '+10'],
   ['Finishing it unblocks more of its Epic', '+10'],
   ['New since you last looked', '+10'],
   ['In an area you pinned', '+10'],
@@ -42,7 +40,7 @@ const POINTS: [fact: string, points: string][] = [
 ];
 
 /**
- * "How picks are chosen": the four reasons in plain words and the points behind them, then what the user can change: pin or mute an
+ * "How picks are chosen": the three reasons in plain words and the points behind them, then what the user can change: pin or mute an
  * area, take back a "less like this", turn personal picks off, or forget all of it. A sheet over the Assistant panel; elsewhere over the
  * window.
  */
@@ -93,8 +91,9 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
         </div>
         {error !== null && <div className="picks-sheet__error" role="alert"><TriangleAlert size={13} aria-hidden="true" />{error}</div>}
         <div className="picks-sheet__group">
-          <span className="picks-sheet__name">Four reasons · up to 5 open at once</span>
-          {(Object.keys(REASONS) as PickReason[]).map(reason => {
+          <span className="picks-sheet__name">Three reasons · up to 5 open at once</span>
+          {/* What asks something of the user waits in Decide, so no pick is asked of the user any more. */}
+          {(Object.keys(REASONS) as PickReason[]).filter(reason => reason !== 'asked').map(reason => {
             const off = picks !== null && !picks.personalized && (reason === 'focus' || reason === 'explore');
             return (
               <div key={reason} className={`picks-sheet__reason${off ? ' is-off' : ''}`} title={REASONS[reason].tip}>
