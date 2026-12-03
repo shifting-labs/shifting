@@ -284,15 +284,18 @@ struct SHButtonStyle: ButtonStyle {
 /// A question's answer choice: left-aligned, 46 tall, radius 14.
 struct ChoiceButtonStyle: ButtonStyle {
   var selected = false
+  /// Off, without the brand color; its text isn't faded, so it stays easy to read.
+  var off = false
 
   func makeBody(configuration: Configuration) -> some View {
+    let brand = selected && !off
     configuration.label
       .shFont(16, 21, weight: .medium, relativeTo: .callout)
-      .foregroundStyle(selected ? SH.brandText : SH.fg)
+      .foregroundStyle(off ? SH.fg2 : brand ? SH.brandText : SH.fg)
       .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
       .padding(.horizontal, 14)
-      .background(selected ? SH.brandTint : SH.raised, in: RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? SH.brand : SH.line, lineWidth: 1) }
+      .background(brand ? SH.brandTint : SH.raised, in: RoundedRectangle(cornerRadius: 14))
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(brand ? SH.brand : SH.line, lineWidth: 1) }
       .opacity(configuration.isPressed ? 0.7 : 1)
       .contentShape(RoundedRectangle(cornerRadius: 14))
   }

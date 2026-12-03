@@ -406,14 +406,15 @@ struct InlineField: View {
         TalkPanel(verb: "Sending", now: "Send")
       } else {
         // The Assistant's next steps for this task, the recommended one first in the deeper brand color; a tap sends that text
-        // as if typed.
+        // as if typed, which would clear any words there, so they're off until there are none.
         ForEach(Array(suggestions.enumerated()), id: \.element) { index, suggestion in
           Button { send(suggestion) } label: {
             Text(suggestion).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
           }
-          .buttonStyle(ChoiceButtonStyle(selected: index == 0))
+          .buttonStyle(ChoiceButtonStyle(selected: index == 0, off: suggestionsOff))
+          .disabled(suggestionsOff)
           .accessibilityValue(index == 0 ? String(localized: "Recommended") : "")
-          .accessibilityHint("Sends this")
+          .accessibilityHint(suggestionsOff ? "" : "Sends this")
         }
         SendsOnReturn(text: $text, send: { send() }) { text in
           TextField(kind == .guide ? "Guide this task" : "Continue this work", text: text, axis: .vertical).lineLimit(2 ... 6)
@@ -474,11 +475,16 @@ struct InlineField: View {
     kind == .continue ? detail?.latestResult?.suggestions ?? [] : []
   }
 
-  /// Sends the field's text, or a tapped suggestion the same way, which goes once until that send is over. While the field
-  /// talks, only its words can go: the panel sends them, once their talk is over.
+  /// The field has words, or some are on their way and come back if sending fails.
+  private var suggestionsOff: Bool {
+    sending > 0 || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
+  /// Sends the field's text, or a tapped suggestion the same way, unless suggestions are off. While the field talks, only its words
+  /// can go: the panel sends them, once their talk is over.
   private func send(_ chosen: String? = nil) {
     let value = (chosen ?? text).trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !value.isEmpty, talk.target != target, chosen == nil || sending == 0 else { return }
+    guard !value.isEmpty, talk.target != target, chosen == nil || !suggestionsOff else { return }
     guard let operation = Self.operation(kind, task: task, text: value, store: store, sync: sync) else {
       overlays.show(toast: String(localized: "Refresh the task, then try again"))
       return

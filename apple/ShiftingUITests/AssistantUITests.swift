@@ -430,8 +430,8 @@ final class AssistantUITests: XCTestCase {
     return all
   }
 
-  /// One of Continue's suggestions tapped twice while its send is slow goes once. Chosen again after that send went, or failed, it
-  /// goes again.
+  /// One of Continue's suggestions tapped twice while its send is slow goes once. Chosen again after that send went, it goes again;
+  /// after it failed, its text is in the field, so it goes again only once that's empty.
   @MainActor
   func testASuggestionTappedTwiceGoesOnce() {
     continueAfterFailure = false
@@ -459,10 +459,97 @@ final class AssistantUITests: XCTestCase {
     // It's in the field once it failed, and the field is empty while it's on its way.
     again.tap()
     XCTAssertTrue(waits(20) { taskWords(app).value as? String == "Add tests" }, "the first failed")
+    XCTAssertFalse(again.isEnabled)
+    tapMiddle(again)
+    _ = waits(5) { false }
+    XCTAssertEqual(taskWords(app).value as? String, "Add tests", "a tap while it's off changes nothing")
+    emptyField(app)
+    XCTAssertTrue(waits(5) { again.isEnabled }, "emptied")
     again.tap()
-    XCTAssertTrue(waits(5) { taskWords(app).value as? String != "Add tests" }, "a second try starts")
+    XCTAssertTrue(waits(5) { taskWords(app).value as? String != "Add tests" && !again.isEnabled }, "a second try starts")
     XCTAssertTrue(waits(20) { taskWords(app).value as? String == "Add tests" }, "and fails too")
     XCTAssertEqual(sent(app), "")
+  }
+
+  /// Continue's suggestions are off while its field has words, which a tap on one would clear, and then a tap changes nothing. They're
+  /// on again once it's empty or has only spaces, and never move.
+  @MainActor
+  func testSuggestionsAreOffWhileTheFieldHasWords() {
+    continueAfterFailure = false
+    let app = openTaskField("continue", "Continue this work", delay: 12)
+    let suggestions = ["Add tests", "Update the docs"].map { app.buttons[$0].firstMatch }
+    XCTAssertTrue(suggestions[0].waitForExistence(timeout: 5))
+    XCTAssertEqual(suggestions.map(\.isEnabled), [true, true], "empty")
+    taskWords(app).tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+    _ = waits(1.5) { false }
+    let frames = suggestions.map(\.frame)
+    taskWords(app).typeText("Typed words")
+    _ = waits(1.5) { false }
+    XCTAssertEqual(suggestions.map(\.isEnabled), [false, false], "typed")
+    for (before, now) in zip(frames, suggestions.map(\.frame)) {
+      XCTAssertEqual(before.minY, now.minY, accuracy: 0.5)
+      XCTAssertEqual(before.height, now.height, accuracy: 0.5)
+      XCTAssertEqual(before.width, now.width, accuracy: 0.5)
+    }
+    for suggestion in suggestions {
+      tapMiddle(suggestion)
+      _ = waits(2) { false }
+      XCTAssertEqual(taskWords(app).value as? String, "Typed words", suggestion.label)
+    }
+    XCTAssertEqual(sent(app), "")
+    emptyField(app)
+    XCTAssertTrue(waits(5) { suggestions.allSatisfy(\.isEnabled) }, "emptied")
+    taskWords(app).typeText("  ")
+    _ = waits(1) { false }
+    XCTAssertEqual(suggestions.map(\.isEnabled), [true, true], "only spaces")
+    tapMiddle(suggestions[0])
+    XCTAssertTrue(waits(10) { !sent(app).isEmpty })
+    _ = waits(3) { false }
+    XCTAssertEqual(sent(app), "Add tests")
+  }
+
+  /// While a message is on its way, typed, dictated or itself a suggestion, the suggestions are off and no other goes. If it fails, its
+  /// words are back and they stay off, and a tap on one still changes nothing.
+  @MainActor
+  func testNoSuggestionGoesWhileAMessageIsOnItsWay() {
+    continueAfterFailure = false
+    var results: [String: String] = [:]
+    var expected: [String: String] = [:]
+    for (way, words) in [("typed", "Typed words"), ("dictated", "What needs me"), ("suggestion", "Add tests")] {
+      for sends in ["slow", "fails"] {
+        let name = "\(way), \(sends)"
+        let app = openTaskField("continue", "Continue this work", delay: 3, more: ["--assistant-ui-sends", sends])
+        let other = app.buttons["Update the docs"].firstMatch
+        XCTAssertTrue(other.waitForExistence(timeout: 5), name)
+        switch way {
+        case "typed":
+          type(words, app, name)
+          sendFromField(app, name)
+        case "dictated":
+          holdInTaskField(app, name)
+          XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 10), name)
+          XCTAssertTrue(waits(5) { !app.staticTexts[words].exists && other.exists }, "\(name): its countdown ended")
+        default:
+          tapMiddle(app.buttons[words].firstMatch)
+        }
+        XCTAssertTrue(waits(3) { taskWords(app).value as? String != words }, "\(name): on its way")
+        let during = other.isEnabled ? "on" : "off"
+        tapMiddle(other)
+        _ = waits(14) { false }
+        var after = "closed"
+        if app.buttons["holdToTalk"].exists {
+          after = "\(taskWords(app).value as? String ?? ""), \(other.isEnabled ? "on" : "off")"
+          tapMiddle(other)
+          _ = waits(3) { false }
+          after += ", still \(taskWords(app).value as? String ?? "")"
+        }
+        results[name] = "\(during) · then \(after), sent [\(sent(app))]"
+        expected[name] = "off · then \(sends == "slow" ? "closed, sent [\(words)]" : "\(words), off, still \(words), sent []")"
+        app.terminate()
+      }
+    }
+    XCTAssertEqual(results, expected)
   }
 
   /// Going back from Guide or Continue while its words count down drops them.
@@ -566,6 +653,21 @@ final class AssistantUITests: XCTestCase {
     let own = NSPredicate(format: "label != %@", "Message, or press and hold to talk")
     let view = app.textViews.matching(own).firstMatch
     return view.exists ? view : app.textFields.matching(own).firstMatch
+  }
+
+  /// Empties Guide's or Continue's field, from its end.
+  @MainActor
+  private func emptyField(_ app: XCUIApplication) {
+    taskWords(app).coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.25)).tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+    let count = (taskWords(app).value as? String ?? "").count
+    taskWords(app).typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: count))
+  }
+
+  /// XCTest's own tap fails on a button that's off.
+  @MainActor
+  private func tapMiddle(_ element: XCUIElement) {
+    element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
   }
 
   /// The paired phone's `name` field, not yet typed in. Own words' Mac is asleep, so its question stays.
