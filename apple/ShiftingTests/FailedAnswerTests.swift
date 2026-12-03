@@ -271,6 +271,7 @@ struct FailedAnswerTests {
     try await anAnswerStillOnItsWaySaysSo()
     try await aHeldLineIsDoneOnlyOnceItsMacSaysSo()
     try await aHeldLineWaitsForAMacThatIsAway()
+    try await aRefusedMessageCanBeReadInItsChatAfterReopening()
     let f = try FailedFixture()
     defer { f.clean() }
     let phone = try await f.launch()
@@ -654,6 +655,44 @@ private extension FailedAnswerTests {
   }
 }
 
+// MARK: Refused messages
+
+private extension FailedAnswerTests {
+  /// Words that guide a reply can be longer than a message. When the reply ends before they're sent, they go as a message, which the
+  /// Mac refuses. Once the app reopens, all of them are still in their chat, with why and a way to send them again, until the user
+  /// clears them. They're only in their own chat.
+  func aRefusedMessageCanBeReadInItsChatAfterReopening() async throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    let chat = UUID().uuidString.lowercased()
+    let words = String(repeating: "a", count: Composer.maximumMessageUnits + 1 - 14) + " What needs me"
+    let refusal = "The Assistant message is too long"
+    var phone = try await f.launch()
+    let id = try phone.sync.outbox.enqueue(.assistantMessage(conversationID: chat, text: words, context: AssistantContext()), grant: f.grant, phone: f.phone)
+    try phone.sync.outbox.adoptLinkReceipt(f.receipt(#require(phone.entry(id)), .rejected, at: f.millis, message: refusal))
+    for launch in 0 ... 1 {
+      if launch == 1 {
+        phone = try await f.launch()
+      }
+      let entry = try #require(phone.entry(id), "launch \(launch)")
+      let sent = try #require(SentMessage(entry, linked: false, now: .now))
+      // The chat was there before, and its read doesn't have the refused message.
+      let progress = ChatProgress([sent], read: ReadViewState(generatedAt: .now), now: .now)
+      #expect(progress.unshown.map(\.message.text) == [words] && progress.unshown.map(\.delivery) == [.failed(.again)] && progress.line == nil, "launch \(launch)")
+      #expect(sent.state.failure(reason: sent.reason, mac: phone.mac(f)) == "Not sent · \(refusal)")
+      guard case let .assistantMessage(conversation, _, _) = entry.request.operation else {
+        Issue.record("not a message")
+        return
+      }
+      #expect(conversation == chat)
+    }
+    // It stays saved for as long as any settled request does.
+    #expect(try #require(phone.entry(id)).isFinal)
+    phone.store.clearAnswer(id)
+    #expect(phone.store.clearedAnswers.contains(id))
+  }
+}
+
 // MARK: Held lines
 
 private extension FailedAnswerTests {
@@ -954,11 +993,11 @@ private final class FailedFixture {
   }
 
   /// The Mac's signed answer, as the link carries it.
-  func receipt(_ entry: OutboxEntry, _ status: RequestReceipt.Status, at: Int64, revision: Int64 = 1) throws -> SignedPayload {
+  func receipt(_ entry: OutboxEntry, _ status: RequestReceipt.Status, at: Int64, revision: Int64 = 1, message: String? = nil) throws -> SignedPayload {
     try mac.sign(payload: RequestReceipt(requestID: entry.id, grantID: grant.grantID, phoneID: phone.id, macID: mac.id, accountScope: scope,
                                          wireHash: RequestReceipt.hash(of: entry.signedRequest),
                                          requestExpiresAt: Int64((entry.request.expiresAt.timeIntervalSince1970 * 1000).rounded()), revision: revision, status: status,
-                                         protectedOutcome: !status.isTerminal, message: status == .rejected ? "This card has changed" : "Done", acceptedAt: entry.receipt?.acceptedAt ?? at, updatedAt: at,
+                                         protectedOutcome: !status.isTerminal, message: message ?? (status == .rejected ? "This card has changed" : "Done"), acceptedAt: entry.receipt?.acceptedAt ?? at, updatedAt: at,
                                          expiresAt: millis + 30 * 86_400_000).encoded(), purpose: .remoteReceipt)
   }
 

@@ -753,7 +753,7 @@ struct OwnWordsField: View {
             open = false
           }
           .buttonStyle(SHButtonStyle(fill: false))
-          HoldToTalkButton(target: target) { words in
+          HoldToTalkButton(target: target, typed: $text) { words in
             text = words
             submit()
           } edit: { words in

@@ -11,10 +11,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import ShiftingSync
 import SwiftUI
 
 /// Hold to talk: one recording at a time, owned by the field that started it. Releasing transcribes on the
-/// iPhone, then sends after the Voice delay unless the person cancels or edits first.
+/// iPhone, then sends after the Voice delay unless the person cancels or edits first. Where words are typed already, the
+/// dictated ones go after them instead, and only the person sends them.
 @MainActor @Observable
 final class Talk {
   /// Where a field is, which can close or give way to another before the field has moved away; `agent` is a pull request's agent
@@ -51,6 +53,10 @@ final class Talk {
     let place: Place
     /// Its words send themselves; a field whose words only open or fill another one keeps them.
     let sends: Bool
+    /// The field's own words, as they are when asked; nil for one whose dictated words go elsewhere.
+    let typed: Binding<String>?
+    /// The most UTF-16 units that can be sent from it, as it is when asked.
+    let units: () -> Int
     let send: (String) -> Void
     let edit: (String) -> Void
   }
@@ -80,14 +86,16 @@ final class Talk {
     isHeld && voice.phase == .listening
   }
 
-  func begin(_ target: String, overlays: Overlays, place: Place = .page, sends: Bool = true, send: @escaping (String) -> Void, edit: @escaping (String) -> Void) {
+  func begin(_ target: String, overlays: Overlays, place: Place = .page, sends: Bool = true, typed: Binding<String>? = nil, units: @escaping () -> Int = { .max },
+             send: @escaping (String) -> Void, edit: @escaping (String) -> Void)
+  {
     if phase != nil {
       end()
     }
     VoiceTiming.held.mark()
     self.target = target
     phase = .recording(cancel: false)
-    session = Session(overlays: overlays, place: place, sends: sends, send: send, edit: edit)
+    session = Session(overlays: overlays, place: place, sends: sends, typed: typed, units: units, send: send, edit: edit)
     voice.start { [weak self] ending in self?.ended(ending) }
   }
 
@@ -128,18 +136,44 @@ final class Talk {
   }
 
   func sendNow() {
-    guard case .pending = phase, let session else { return }
+    guard case .pending = phase, let session, !joinTyped(session) else { return }
     let text = text
     end()
     session.send(text)
   }
 
   func edit() {
-    guard case .pending = phase, let session else { return }
-    let (text, target) = (text, target)
+    guard case .pending = phase, let session, !joinTyped(session) else { return }
+    put(text, in: session)
+  }
+
+  /// Typed words with the dictated ones after them, and a space between unless the typed ones end in one or in a new line; nil when
+  /// nothing but spaces is typed.
+  nonisolated static func joined(_ typed: String, _ dictated: String) -> String? {
+    guard !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let last = typed.last else { return nil }
+    return last == " " || last.isNewline ? typed + dictated : "\(typed) \(dictated)"
+  }
+
+  /// Adds the dictated words to the ones typed in the field now, for the person to send; false when none are. The field can change
+  /// while it talks, so this is asked again each time the words would go. Too long together to send, what was typed stays as it is.
+  private func joinTyped(_ session: Session) -> Bool {
+    guard let typed = session.typed, let words = Self.joined(typed.wrappedValue, text) else { return false }
+    // Trimmed, as each field sends it.
+    let sent = words.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard sent.utf8.count <= RemoteRequest.maximumTextBytes, sent.utf16.count <= session.units() else {
+      end(toast: VoiceInputService.tooLong)
+      return true
+    }
+    put(words, in: session)
+    AccessibilityNotification.Announcement(DictatedLabel.words).post()
+    return true
+  }
+
+  private func put(_ words: String, in session: Session) {
+    let target = target
     end()
     reviewing = target
-    session.edit(text)
+    session.edit(words)
   }
 
   func end() {
@@ -225,6 +259,9 @@ final class Talk {
 
   private func transcribed(_ draft: String) {
     text = draft
+    if let session, joinTyped(session) {
+      return
+    }
     let delay = Self.delay
     phase = .pending(left: delay > 0 ? delay : nil)
     guard delay > 0 else { return }
@@ -265,6 +302,8 @@ struct HoldToTalkButton: View {
   @Environment(Overlays.self) private var overlays
   @Environment(\.talkPlace) private var place
   let target: String
+  /// The field's own words, which dictated ones join.
+  var typed: Binding<String>?
   let send: (String) -> Void
   let edit: (String) -> Void
 
@@ -281,7 +320,7 @@ struct HoldToTalkButton: View {
     .background(mine ? (cancelling ? SH.fg3 : SH.bad) : SH.pill, in: Capsule())
     .contentShape(Capsule())
     .animation(.easeOut(duration: 0.12), value: mine)
-    .modifier(TalkHold(target: target, tap: { overlays.show(toast: String(localized: "Hold to talk")) }, send: send, edit: edit))
+    .modifier(TalkHold(target: target, typed: typed, tap: { overlays.show(toast: String(localized: "Hold to talk")) }, send: send, edit: edit))
     .accessibilityElement()
     .accessibilityLabel(mine ? "Stop recording" : "Hold to talk")
     .accessibilityIdentifier("holdToTalk")
@@ -293,7 +332,7 @@ struct HoldToTalkButton: View {
       } else {
         // VoiceOver's double-tap stands in for the finger.
         VoiceTiming.fingerDown.mark()
-        talk.begin(target, overlays: overlays, place: place, send: send, edit: edit)
+        talk.begin(target, overlays: overlays, place: place, typed: typed, send: send, edit: edit)
       }
     }
   }
@@ -377,6 +416,10 @@ struct TalkHold: ViewModifier {
   var sends = true
   /// It ends what it hears as it goes; false for one that only hides, and comes back with its page.
   var endsWithField = true
+  /// The field's own words, which dictated ones join; nil where they go elsewhere.
+  var typed: Binding<String>?
+  /// The most UTF-16 units that can be sent from it.
+  var units: () -> Int = { .max }
   let tap: () -> Void
   let send: (String) -> Void
   let edit: (String) -> Void
@@ -410,7 +453,7 @@ struct TalkHold: ViewModifier {
       )
       .onChange(of: pressed) { _, down in
         if down {
-          press.down(for: delay, voice: talk.voice) { talk.begin(target, overlays: overlays, place: place, sends: sends, send: send, edit: edit) }
+          press.down(for: delay, voice: talk.voice) { talk.begin(target, overlays: overlays, place: place, sends: sends, typed: typed, units: units, send: send, edit: edit) }
         } else {
           press.release()
           if talk.target == target {

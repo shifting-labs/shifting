@@ -38,10 +38,17 @@ struct Composer: View {
   var beside: AnyView?
   /// It ends what it hears as it goes; false for one that only hides while another field is typed in.
   var endsWithField = true
-  /// Sends dictated words alone, where other words may be typed meanwhile; nil puts them in the field, in place of what's there.
+  /// Sends dictated words alone and leaves typed ones as they are; nil puts them in the field, after any typed there.
   var sendDictated: ((String) -> Void)?
+  /// The most UTF-16 units its message can have for dictated words to join typed ones.
+  var maximumUnits: () -> Int = { .max }
   let send: () -> Void
   @FocusState private var focused: Bool
+
+  /// The longest Assistant message a Mac takes, in Java's `String.length()`, which is UTF-16 units. It must match
+  /// `AssistantService.MAXIMUM_TEXT`, which the Mac's `CompanionCommandExecutor` checks before a new chat exists: a message it refuses
+  /// there can't be read again once its chat is left. Both sides' tests use the same samples.
+  static let maximumMessageUnits = 16 * 1024
 
   var body: some View {
     let talking = talk.target == id
@@ -71,6 +78,14 @@ struct Composer: View {
       }
     }
     .onDisappear { shell.shortcutsOpen = false }
+    #if DEBUG
+      // `--ui-typed <count>`: that many letters, which would take a UI test minutes to type.
+      .onAppear {
+        if let count = HomeFixture.argument("--ui-typed").flatMap(Int.init), draft.isEmpty {
+          draft = String(repeating: "a", count: count)
+        }
+      }
+    #endif
   }
 
   /// The pill: "+", the message or the talk panel, and Send or Stop.
@@ -111,7 +126,7 @@ struct Composer: View {
       .contentShape(Rectangle())
       // As the design has it, holding the message talks; a tap types. While typing, touches are the field's.
       .modifier(TalkHold(target: id, delay: .milliseconds(450), active: !focused && (!talking || talk.isHeld), endsWithField: endsWithField,
-                         tap: { focused = true }, send: { text in
+                         typed: sendDictated == nil ? $draft : nil, units: maximumUnits, tap: { focused = true }, send: { text in
                            if let sendDictated {
                              sendDictated(text)
                            } else {
@@ -167,7 +182,8 @@ struct HomeComposer: View {
     let mac = destination.map { feed.mac($0) }
     // The draft and Send stay this Mac's, so words said for it can't reach another.
     Composer(id: Self.fieldID, prompt: String(localized: "Ask \(mac?.name ?? "your Mac")"), draft: draft(for: destination),
-             more: (label: "New task, attach, choose Mac", action: { more(feed) }), commands: destination, beside: beside, endsWithField: false) { send(to: destination) }
+             more: (label: "New task, attach, choose Mac", action: { more(feed) }), commands: destination, beside: beside, endsWithField: false,
+             maximumUnits: { Composer.maximumMessageUnits }) { send(to: destination) }
       .onChange(of: destination) { talk.end(Self.fieldID, gone: true) }
   }
 
@@ -258,10 +274,14 @@ struct SendToSheet: View {
 
 /// Above a composer's text after Edit on dictated words: a reminder to check them before sending.
 struct DictatedLabel: View {
+  static var words: String {
+    String(localized: "Dictated · check before sending")
+  }
+
   var body: some View {
     HStack(spacing: 6) {
       DesignIcon("mic", size: 13)
-      Text("Dictated · check before sending")
+      Text(Self.words)
     }
     .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
   }

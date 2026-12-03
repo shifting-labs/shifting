@@ -46,7 +46,11 @@ hold on; on-device recognition turns the speech into text. Releasing sends that 
 seconds unless **✕**, **Edit**, or **Send now** is tapped first; sliding away
 before releasing discards it, and so does leaving the page, or putting the app
 in the background, before it is sent. **Settings → Voice** sets 3 or 5 seconds or
-**Review before sending**, which waits for **Send** instead. With VoiceOver, a
+**Review before sending**, which waits for **Send** instead. If the field
+already has words, the new ones go after them instead, with no countdown, and
+nothing is sent until **Send**, **Answer** or **Start** is tapped. A task's page
+and a pull request's agent sheet still send spoken words on their own and keep
+the typed ones. With VoiceOver, a
 double-tap starts a clip and another double-tap ends it, followed by the same
 countdown. Recordings and partial transcripts are never stored or uploaded.
 Playback and dictation stop each other. Simulator checks cover cancellation and

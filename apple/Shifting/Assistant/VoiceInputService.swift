@@ -329,7 +329,7 @@ final class VoiceInputService {
     switch event {
     case let .transcript(text, isFinal):
       guard text.utf8.count <= 16384 else {
-        fail(String(localized: "This dictation is too long. Try a shorter message."), .tooLong)
+        fail(Self.tooLong, .tooLong)
         return
       }
       if interimText.isEmpty, !text.isEmpty {
@@ -367,6 +367,10 @@ final class VoiceInputService {
     phase = unavailable ? .unavailable : .failed
     self.message = message
     onEnd?(.failed(message))
+  }
+
+  static var tooLong: String {
+    String(localized: "This dictation is too long. Try a shorter message.")
   }
 
   private static var couldNotStart: String {

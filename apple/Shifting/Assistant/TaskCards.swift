@@ -429,7 +429,7 @@ struct InlineField: View {
           close()
         }
         .buttonStyle(SHButtonStyle(kind: .outline, height: 40, fill: false))
-        HoldToTalkButton(target: target) { value in
+        HoldToTalkButton(target: target, typed: $text) { value in
           text = value
           send()
         } edit: { value in

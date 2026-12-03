@@ -369,7 +369,7 @@ struct FindingSection: View, Equatable {
           }
           .frame(maxWidth: .infinity, alignment: .leading)
           .contentShape(Rectangle())
-          .modifier(TalkHold(target: talkTarget, delay: .milliseconds(450), active: !focused, sends: false, tap: { focused = true }, send: { words in
+          .modifier(TalkHold(target: talkTarget, delay: .milliseconds(450), active: !focused, sends: false, typed: $question, tap: { focused = true }, send: { words in
             question = words
             focused = true
           }, edit: { words in

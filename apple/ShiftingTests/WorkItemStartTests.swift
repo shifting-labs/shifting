@@ -36,13 +36,18 @@ struct WorkItemStartTests {
     #expect(try !captured.matches(read: read(), address: ReadAddress(macID: mac.id, query: .workItem(workspaceID: "other", workItemID: "item")), grant: original, now: now))
   }
 
+  /// Also with words dictated after the title Start begins with, which is there once.
   @Test func anEditedPromptRidesWithTheSameFrozenSource() throws {
     let original = try grant()
-    let captured = try WorkItemStart(read: read(), address: address(), grant: original, prompt: "Only the cart page", now: now)
-    #expect(captured.operation == .startWorkItem(workspaceID: "workspace", workItemID: "item", expectedRevision: 7,
-                                                 source: .issue(issueID: 123, number: 42, updatedAt: 2_000_000_000_001), prompt: "Only the cart page"))
-    #expect(try captured.matches(read: read(), address: address(), grant: original, now: now))
-    #expect(try !captured.matches(read: read(["revision": 8]), address: address(), grant: original, now: now))
+    let dictated = try #require(Talk.joined("Show delivery dates.", "What needs me"))
+    #expect(dictated == "Show delivery dates. What needs me")
+    for prompt in ["Only the cart page", dictated] {
+      let captured = try WorkItemStart(read: read(), address: address(), grant: original, prompt: prompt, now: now)
+      #expect(captured.operation == .startWorkItem(workspaceID: "workspace", workItemID: "item", expectedRevision: 7,
+                                                   source: .issue(issueID: 123, number: 42, updatedAt: 2_000_000_000_001), prompt: prompt))
+      #expect(try captured.matches(read: read(), address: address(), grant: original, now: now))
+      #expect(try !captured.matches(read: read(["revision": 8]), address: address(), grant: original, now: now))
+    }
   }
 
   @Test func replacedRevokedAndOtherAccountGrantsCannotReceiveCapturedAction() throws {

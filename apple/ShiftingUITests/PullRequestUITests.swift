@@ -172,6 +172,48 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
   }
 
+  /// In a finding's Ask, dictated words go after typed ones and wait for its own button, and sliding away leaves what was typed.
+  /// Sample data, which sends nothing.
+  @MainActor
+  func testDictatedWordsJoinTypedOnesInAFindingsAsk() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142", "--ui-voice", "ready", "-talkDelay", "<integer>3</integer>"]
+    app.launch()
+    let label = "Ask the agent about this finding, press and hold to talk"
+    func field() -> XCUIElement {
+      app.textViews[label].exists ? app.textViews[label].firstMatch : app.textFields[label].firstMatch
+    }
+    XCTAssertTrue(app.buttons["Post now"].firstMatch.waitForExistence(timeout: 10))
+    for _ in 0 ..< 8 where !field().exists || field().frame.maxY > app.windows.firstMatch.frame.maxY - 160 {
+      app.swipeUp(velocity: .slow)
+    }
+    field().tap()
+    field().typeText("Typed words")
+    let ask = app.buttons["Ask"].firstMatch
+    XCTAssertTrue(ask.waitForExistence(timeout: 5))
+    // A hold talks only with the keyboard closed.
+    app.staticTexts["Reviewer · private"].firstMatch.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+    for (slide, expected) in [(CGVector(dx: 0, dy: -260), "Typed words"), (CGVector(dx: 3, dy: 0), "Typed words What needs me")] {
+      let finger = field().coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
+      // Past any countdown.
+      _ = XCTWaiter.wait(for: [XCTestExpectation(description: "A moment passes")], timeout: 6)
+      XCTAssertEqual(field().value as? String, expected)
+      XCTAssertFalse(app.staticTexts["Sample data · nothing was sent"].exists, expected)
+    }
+    // XCTest calls a button behind the page's bar hittable, but a tap there reaches the bar.
+    let bar = app.buttons["Add a comment, or press and hold to talk"].firstMatch
+    XCTAssertTrue(bar.waitForExistence(timeout: 3))
+    for _ in 0 ..< 4 where ask.frame.maxY > bar.frame.minY - 16 {
+      app.swipeUp(velocity: .slow)
+    }
+    XCTAssertLessThan(ask.frame.maxY, bar.frame.minY - 16)
+    ask.tap()
+    XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
+  }
+
   /// The design draws the cards' headers and small buttons 30 to 36 points tall; each still takes a tap across 44 × 44.
   @MainActor
   func testCardControlsKeepA44PointTapArea() {

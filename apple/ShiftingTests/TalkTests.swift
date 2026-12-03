@@ -14,6 +14,7 @@
 import AVFoundation
 import Foundation
 @testable import Shifting
+import ShiftingSync
 import SwiftUI
 import Testing
 import UIKit
@@ -90,6 +91,13 @@ struct TalkTests {
     try await theAppSaysOnceThatItDiscardedWhenItIsBack()
     try await whatIsNotLeavingChangesNothing()
     anotherPageOrAreaShowingIsLeaving()
+    dictatedWordsJoinTypedOnesExactly()
+    try await typedWordsAreKeptAndWaitToBeSent()
+    try await wordsTypedMeanwhileAreKept()
+    try await whatEndsDictationLeavesTypedWordsAlone()
+    try await wordsTooLongTogetherStayAsTyped()
+    try await aMessageAsLongAsAMacTakesIsTheLongestToJoin()
+    try await aTypedCommandStaysAsTypedAndASpokenOneIsOnlyWords()
     try await withDelay(0) {
       let driver = VoiceDriverStub()
       let talk = talk(driver)
@@ -398,6 +406,271 @@ struct TalkTests {
   private enum Leaving: CaseIterable {
     /// Closed, for a sent message, Cancel, no words or an ended task; Continue in Guide's place; another task; its page gone.
     case closed, kind, task, page
+  }
+
+  /// A field as Talk sees it: its words, and what it sent.
+  @MainActor
+  private final class Field {
+    var text: String
+    var sent: [String] = []
+    var edits = 0
+
+    init(_ text: String = "") {
+      self.text = text
+    }
+  }
+
+  /// Holds and speaks into `field` up to its words, which the caller then says.
+  private func record(_ field: Field, with driver: VoiceDriverStub, talk: Talk, units: @escaping () -> Int = { .max }) async throws -> VoiceDriverStub.Receive {
+    _ = takeToast()
+    talk.reviewing = nil
+    talk.begin("field", overlays: overlays, typed: Binding(get: { field.text }, set: { field.text = $0 }), units: units,
+               send: { field.sent.append($0) }, edit: { field.text = $0; field.edits += 1 })
+    try await until { talk.isRecording }
+    let receive = try #require(driver.receive)
+    talk.release()
+    try await until { driver.count(.finish) == 1 }
+    return receive
+  }
+
+  private func dictatedWordsJoinTypedOnesExactly() {
+    let cases: [(typed: String, joined: String?)] = [
+      ("", nil), ("   ", nil), (" \n\n ", nil),
+      ("Fix it", "Fix it Use 64"), ("Fix it ", "Fix it Use 64"), ("Fix it  ", "Fix it  Use 64"), ("Fix it\n", "Fix it\nUse 64"), ("Fix it\r\n", "Fix it\r\nUse 64"),
+      ("  Fix\n\n it", "  Fix\n\n it Use 64"), ("Nice 👍🏽", "Nice 👍🏽 Use 64"), ("👨‍👩‍👧", "👨‍👩‍👧 Use 64"), ("修复这个问题", "修复这个问题 Use 64"), ("Fix it.", "Fix it. Use 64"),
+    ]
+    for (typed, joined) in cases {
+      #expect(Talk.joined(typed, "Use 64") == joined, "\(typed.debugDescription)")
+    }
+  }
+
+  /// With words typed, the dictated ones go after them and wait to be sent, whatever the delay, however often they're said. An empty
+  /// field, or one with only spaces, is as before.
+  private func typedWordsAreKeptAndWaitToBeSent() async throws {
+    for delay in [0, 1] {
+      try await withDelay(delay) {
+        for typed in ["Fix it", "", " \n"] {
+          let driver = VoiceDriverStub()
+          let talk = talk(driver)
+          let field = Field(typed)
+          let receive = try await record(field, with: driver, talk: talk)
+          receive(.transcript("Use 64", isFinal: true))
+          receive(.transcript("Use 64", isFinal: true))
+          if typed == "Fix it" {
+            #expect(talk.phase == nil && talk.target == nil && talk.reviewing == "field" && overlays.toast == nil, "delay \(delay)")
+            receive(.transcript("Late", isFinal: true))
+            talk.sendNow()
+            talk.edit()
+            try await Task.sleep(for: .milliseconds(1300))
+            #expect(field.text == "Fix it Use 64" && field.edits == 1 && field.sent.isEmpty, "delay \(delay)")
+          } else {
+            #expect(talk.phase == .pending(left: delay > 0 ? delay : nil) && field.text == typed && field.edits == 0)
+            try await Task.sleep(for: .milliseconds(1300))
+            #expect(field.sent == (delay > 0 ? ["Use 64"] : []) && field.text == typed, "delay \(delay)")
+            talk.sendNow()
+            #expect(field.sent == ["Use 64"] && field.edits == 0 && talk.phase == nil, "delay \(delay)")
+          }
+        }
+      }
+    }
+  }
+
+  /// Words that come into the field after the hold began, also while its dictated ones count down, are kept too: at the end of the
+  /// countdown, on Send now and on Edit. Cleared again meanwhile, the dictated ones go as they would have.
+  private func wordsTypedMeanwhileAreKept() async throws {
+    try await withDelay(1) {
+      for step in ["recording", "countdown", "send now", "edit", "cleared"] {
+        let driver = VoiceDriverStub()
+        let talk = talk(driver)
+        let field = Field(step == "cleared" ? "Fix it" : "")
+        _ = takeToast()
+        talk.begin("field", overlays: overlays, typed: Binding(get: { field.text }, set: { field.text = $0 }), send: { field.sent.append($0) },
+                   edit: { field.text = $0; field.edits += 1 })
+        try await until { talk.isRecording }
+        if step == "recording" {
+          field.text = "Meanwhile"
+        } else if step == "cleared" {
+          field.text = ""
+        }
+        talk.release()
+        try await until { driver.count(.finish) == 1 }
+        driver.receive?(.transcript("Use 64", isFinal: true))
+        if step == "cleared" {
+          #expect(talk.phase == .pending(left: 1))
+          talk.sendNow()
+          #expect(field.sent == ["Use 64"] && field.text.isEmpty && field.edits == 0)
+          continue
+        }
+        if step != "recording" {
+          #expect(talk.phase == .pending(left: 1) && field.edits == 0, "\(step)")
+          field.text = "Meanwhile "
+        }
+        switch step {
+        case "send now": talk.sendNow()
+        case "edit": talk.edit()
+        default: break
+        }
+        try await until { talk.phase == nil }
+        try await Task.sleep(for: .milliseconds(1300))
+        #expect(field.text == "Meanwhile Use 64" && field.edits == 1 && field.sent.isEmpty && talk.reviewing == "field", "\(step)")
+      }
+      // Edit in a field that's still empty puts the dictated words there, as before.
+      let driver = VoiceDriverStub()
+      let talk = talk(driver)
+      let field = Field()
+      try await record(field, with: driver, talk: talk)(.transcript("Use 64", isFinal: true))
+      talk.edit()
+      #expect(field.text == "Use 64" && field.edits == 1 && field.sent.isEmpty)
+    }
+  }
+
+  /// Don't send, sliding away, hearing nothing, a failure and the field going leave what was typed exactly as it was.
+  private func whatEndsDictationLeavesTypedWordsAlone() async throws {
+    let typed = " Fix it \n"
+    try await withDelay(0) {
+      for ending in ["don't send", "slid away", "nothing", "failed", "gone", "discarded"] {
+        let driver = VoiceDriverStub()
+        let talk = talk(driver)
+        let field = Field(ending == "don't send" ? "" : typed)
+        _ = takeToast()
+        talk.begin("field", overlays: overlays, typed: Binding(get: { field.text }, set: { field.text = $0 }), send: { field.sent.append($0) },
+                   edit: { field.text = $0; field.edits += 1 })
+        try await until { talk.isRecording }
+        let receive = try #require(driver.receive)
+        switch ending {
+        case "slid away":
+          talk.arm(true)
+          talk.release()
+        case "discarded": talk.discard()
+        case "gone": talk.end("field", gone: true)
+        default:
+          talk.release()
+          try await until { driver.count(.finish) == 1 }
+          receive(ending == "failed" ? .failed : .transcript(ending == "nothing" ? " " : "Use 64", isFinal: true))
+          if ending == "don't send" {
+            field.text = typed
+            talk.end()
+          }
+        }
+        receive(.transcript("Late", isFinal: true))
+        #expect(talk.phase == nil && field.text == typed && field.edits == 0 && field.sent.isEmpty, "\(ending)")
+        try await until { !driver.isOn }
+      }
+    }
+  }
+
+  /// A typed command keeps every letter, with the dictated words after it, and waits to be sent. Spoken into an empty field, the same
+  /// words go as any others do.
+  private func aTypedCommandStaysAsTypedAndASpokenOneIsOnlyWords() async throws {
+    let commands = ["@repo-app", "@repo-owner/app", "@repo-", "/contribute", "/contribute @repo-app", "@dev", "@reviewer", "@backport"]
+    try await withDelay(1) {
+      for command in commands {
+        for after in ["", " ", "\n"] {
+          let driver = VoiceDriverStub()
+          let talk = talk(driver)
+          let field = Field(command + after)
+          try await record(field, with: driver, talk: talk)(.transcript("What needs me", isFinal: true))
+          #expect(field.text == command + (after.isEmpty ? " " : after) + "What needs me" && field.edits == 1, "\((command + after).debugDescription)")
+          talk.sendNow()
+          #expect(field.sent.isEmpty && talk.phase == nil, "\(command)")
+        }
+        for now in [true, false] {
+          let driver = VoiceDriverStub()
+          let talk = talk(driver)
+          let field = Field()
+          try await record(field, with: driver, talk: talk)(.transcript("\(command) fix it", isFinal: true))
+          #expect(talk.phase == .pending(left: 1) && field.text.isEmpty)
+          if now {
+            talk.sendNow()
+          }
+          try await until { !field.sent.isEmpty }
+          #expect(field.sent == ["\(command) fix it"] && field.edits == 0 && talk.phase == nil, "\(command)")
+        }
+      }
+    }
+  }
+
+  /// The same samples as `TestCompanionCommandExecutor.anAssistantMessageIsCountedInJavaCharacters`, with their UTF-16 units, which
+  /// Java counts, and their UTF-8 bytes. Dictated words join up to the longest message a Mac takes, or the most bytes a request can
+  /// carry, whichever comes first; one unit more, or one byte, and the typed words stay as they are.
+  private func aMessageAsLongAsAMacTakesIsTheLongestToJoin() async throws {
+    let samples: [(text: String, units: Int, bytes: Int)] = [("a", 1, 1), ("\u{4FEE}", 1, 3), ("\u{1F44D}\u{1F3FD}", 4, 8),
+                                                             ("\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}", 8, 18)]
+    #expect(Composer.maximumMessageUnits == 16384)
+    for sample in samples {
+      #expect(sample.text.utf16.count == sample.units && sample.text.utf8.count == sample.bytes && sample.text.count == 1, "\(sample.text)")
+    }
+    let dictated = "Use 64"
+    // What's typed, whose trimmed words with a space and the dictated ones have `units`.
+    func typed(_ sample: (text: String, units: Int, bytes: Int), _ units: Int, before: String = "", after: String = "") -> String {
+      let letters = units - 100 * sample.units - (after.isEmpty ? 1 : after.utf16.count) - dictated.utf16.count
+      return before + String(repeating: sample.text, count: 100) + String(repeating: "a", count: letters) + after
+    }
+    var cases: [(name: String, typed: String, units: Int, joins: Bool)] = []
+    for sample in samples {
+      for extra in [-1, 0, 1] {
+        let length = Composer.maximumMessageUnits + extra
+        cases.append(("\(sample.text) \(extra)", typed(sample, length), Composer.maximumMessageUnits, extra <= 0))
+        // Spaces and lines before the words aren't sent, so they don't count. At the end, a space or line joins them to the dictated ones.
+        cases.append(("\(sample.text) \(extra) around", typed(sample, length, before: " \n "), Composer.maximumMessageUnits, extra <= 0))
+        for after in [" ", "\n", " \n"] {
+          cases.append(("\(sample.text) \(extra) then \(after.debugDescription)", typed(sample, length, after: after), Composer.maximumMessageUnits, extra <= 0))
+        }
+      }
+      // Guiding a reply, only the bytes count.
+      cases.append(("\(sample.text) guiding", typed(sample, Composer.maximumMessageUnits + 1), .max, true))
+    }
+    // Few units but too many bytes, and the other way round. 10920 × 3 bytes, a space and "Use 64" are 32767 bytes.
+    cases.append(("bytes fit", String(repeating: "\u{4FEE}", count: 10920), Composer.maximumMessageUnits, true))
+    cases.append(("bytes don't", String(repeating: "\u{4FEE}", count: 10921), Composer.maximumMessageUnits, false))
+    cases.append(("bytes don't, guiding", String(repeating: "\u{4FEE}", count: 10921), .max, false))
+    try await withDelay(1) {
+      for (name, typed, units, joins) in cases {
+        let driver = VoiceDriverStub()
+        let talk = talk(driver)
+        let field = Field(typed)
+        try await record(field, with: driver, talk: talk, units: { units })(.transcript(dictated, isFinal: true))
+        let space = typed.last == " " || typed.last == "\n" ? "" : " "
+        #expect(field.text == (joins ? typed + space + dictated : typed) && field.edits == (joins ? 1 : 0) && field.sent.isEmpty, "\(name)")
+        #expect(talk.phase == nil && takeToast() == (joins ? nil : "This dictation is too long. Try a shorter message."), "\(name)")
+      }
+      // The limit is the one when the words join, not when the hold began.
+      for (before, after) in [(Int.max, Composer.maximumMessageUnits), (Composer.maximumMessageUnits, Int.max)] {
+        let driver = VoiceDriverStub()
+        let talk = talk(driver)
+        let start = typed(samples[0], Composer.maximumMessageUnits + 1)
+        let field = Field(start)
+        var units = before
+        let receive = try await record(field, with: driver, talk: talk, units: { units })
+        units = after
+        receive(.transcript(dictated, isFinal: true))
+        #expect(field.text == (after == .max ? "\(start) \(dictated)" : start) && field.sent.isEmpty)
+        _ = takeToast()
+      }
+    }
+  }
+
+  /// As long as can be sent, in UTF-8 and without the spaces around it, the words join; any longer, the typed ones stay as they are.
+  private func wordsTooLongTogetherStayAsTyped() async throws {
+    try await withDelay(1) {
+      for (extra, joins) in [(-1, true), (0, true), (1, false)] {
+        for around in ["", " "] {
+          let driver = VoiceDriverStub()
+          let talk = talk(driver)
+          // "é" is 2 bytes; a space and "Use 64" add 7.
+          let room = RemoteRequest.maximumTextBytes - 7 + extra
+          let typed = around + String(repeating: "é", count: room / 2) + (room % 2 == 0 ? "" : "a")
+          let field = Field(typed)
+          try await record(field, with: driver, talk: talk)(.transcript("Use 64", isFinal: true))
+          #expect(talk.phase == nil && field.sent.isEmpty, "\(extra)")
+          #expect(field.text == (joins ? "\(typed) Use 64" : typed) && field.edits == (joins ? 1 : 0), "\(extra)")
+          #expect(takeToast() == (joins ? nil : "This dictation is too long. Try a shorter message."), "\(extra)")
+          if joins {
+            #expect(field.text.trimmingCharacters(in: .whitespacesAndNewlines).utf8.count == RemoteRequest.maximumTextBytes + extra)
+          }
+        }
+      }
+    }
   }
 
   /// Records for `target` up to `step`.

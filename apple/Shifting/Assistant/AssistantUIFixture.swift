@@ -382,7 +382,10 @@
                                             "runningReplyID": replyReads == 1 ? "fixture-asked" : NSNull()],
                            "messages": replyReads == 1 ? [asked] : [asked, reply]])
         }
-        let conversation: [String: Any] = ["id": id, "title": "Example conversation", "updatedAt": now, "expiresAt": now + 604_800_000]
+        // `--assistant-ui-replying`: a reply runs, which words then guide.
+        let replying = ProcessInfo.processInfo.arguments.contains("--assistant-ui-replying")
+        let conversation: [String: Any] = ["id": id, "title": "Example conversation", "updatedAt": now, "expiresAt": now + 604_800_000,
+                                           "runningReplyID": replying ? "fixture-user" : NSNull()]
         guard id.lowercased() == "10000000-0000-4000-8000-000000000001" else { return envelope(["conversation": conversation, "messages": []]) }
         func message(_ id: String, kind: String, text: String, values: [String: Any] = [:]) -> [String: Any] {
           ["id": id, "kind": kind, "text": text, "at": now, "truncated": false, "references": []].merging(values) { _, value in value }

@@ -327,7 +327,7 @@ struct PromptField: View {
             .measuredOnce()
         }
       }
-      HoldToTalkButton(target: target) { words in
+      HoldToTalkButton(target: target, typed: $text) { words in
         text = words
         send()
       } edit: { text = $0 }

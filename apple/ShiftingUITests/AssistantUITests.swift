@@ -292,8 +292,8 @@ final class AssistantUITests: XCTestCase {
     }
   }
 
-  /// With words typed in Guide or Continue, what is said there goes alone, as a real saved request: no Send beside its countdown sends
-  /// the typed words too.
+  /// With words typed in Guide or Continue, what is said there joins them, so a real saved request has both, once: nothing goes by
+  /// itself, and Send, the only way left, sends one message.
   @MainActor
   func testTypedAndDictatedWordsNeverBothGo() {
     continueAfterFailure = false
@@ -302,25 +302,28 @@ final class AssistantUITests: XCTestCase {
       let app = openTaskField(scenario, label, delay: 10)
       type("Typed words", app, label)
       holdInTaskField(app, label)
-      let heard = app.staticTexts["What needs me"]
       let discarded = app.staticTexts["Recording discarded"]
-      _ = waits(5) { heard.exists || discarded.exists }
-      guard heard.exists else {
-        results[label] = discarded.exists ? "Recording discarded" : "Nothing heard"
+      _ = waits(5) { taskWords(app).exists && taskWords(app).value as? String == "Typed words What needs me" || discarded.exists }
+      guard !discarded.exists else {
+        results[label] = "Recording discarded"
         app.terminate()
         continue
       }
-      let send = app.buttons["sendTyped"].firstMatch
-      let offered = send.exists
-      if offered {
-        send.tap()
-      }
-      // Past the end of the countdown.
+      // Past where a countdown would have ended.
       _ = waits(16) { false }
-      results[label] = "\(sent(app)) · Send \(offered ? "offered" : "hidden")"
+      let alone = sent(app)
+      let send = app.buttons["sendTyped"].firstMatch
+      if send.exists {
+        showTaskButtons(app, label)
+        send.doubleTap()
+      }
+      _ = waits(10) { !sent(app).isEmpty }
+      _ = waits(14) { false }
+      results[label] = "by itself [\(alone)] · then [\(sent(app))]"
       app.terminate()
     }
-    XCTAssertEqual(results, ["Guide": "What needs me · Send hidden", "Continue this work": "What needs me · Send hidden"])
+    let expected = "by itself [] · then [Typed words What needs me]"
+    XCTAssertEqual(results, ["Guide": expected, "Continue this work": expected])
   }
 
   /// Once typed words are on their way from Guide or Continue, what is said meanwhile doesn't go by itself: not after they went and
@@ -395,7 +398,7 @@ final class AssistantUITests: XCTestCase {
 
   /// How a message leaves Guide or Continue, and its words. The keyboard is closed as it goes, and but for one dictated message it
   /// opens and closes again before that is sent.
-  private let sendWays = [("typed", "Typed words"), ("dictated", "What needs me"), ("dictated, then typing", "What needs me")]
+  private let sendWays = [("typed", "Typed words"), ("dictated", "What needs me"), ("dictated, then typing", "What needs me"), ("both", "Typed words What needs me")]
 
   /// How Guide and Continue each are while a message is on its way and the keyboard closed, and once that's over.
   @MainActor
@@ -413,6 +416,10 @@ final class AssistantUITests: XCTestCase {
           XCTAssertTrue(waits(5) { !app.staticTexts[words].exists && taskWords(app).exists }, "\(name): its countdown ended")
         } else {
           type("Typed words", app, label)
+          if way == "both" {
+            holdInTaskField(app, label)
+            XCTAssertTrue(waits(5) { taskWords(app).exists && taskWords(app).value as? String == words }, "\(name): joined")
+          }
           sendFromField(app, label)
         }
         if way != "dictated" {
@@ -567,6 +574,46 @@ final class AssistantUITests: XCTestCase {
     XCTAssertEqual(results, expected)
   }
 
+  /// With dictated words in Continue's field, joined to typed ones or put there by Edit, its suggestions are off and a tap on one
+  /// changes nothing, whatever the Voice delay. Send then sends the words once.
+  @MainActor
+  func testSuggestionsAreOffWithDictatedWords() {
+    continueAfterFailure = false
+    var results: [String: String] = [:]
+    var expected: [String: String] = [:]
+    for (delay, typed) in [(12, true), (0, true), (12, false), (0, false)] {
+      let name = "delay \(delay), \(typed ? "joined" : "Edit")"
+      let words = typed ? "Typed words What needs me" : "What needs me"
+      let app = openTaskField("continue", "Continue this work", delay: delay)
+      if typed {
+        type("Typed words", app, name)
+      }
+      holdInTaskField(app, name)
+      if !typed {
+        app.buttons["Edit"].firstMatch.tapWhenStill()
+      }
+      XCTAssertTrue(waits(5) { taskWords(app).exists && taskWords(app).value as? String == words }, name)
+      let suggestion = app.buttons["Add tests"].firstMatch
+      XCTAssertTrue(suggestion.waitForExistence(timeout: 3), name)
+      let state = suggestion.isEnabled ? "on" : "off"
+      tapMiddle(suggestion)
+      _ = waits(3) { false }
+      let kept = taskWords(app).value as? String ?? "closed"
+      let early = sent(app)
+      if app.keyboards.firstMatch.exists {
+        hideKeyboard(app)
+      }
+      showTaskButtons(app, name)
+      app.buttons["sendTyped"].firstMatch.tap()
+      _ = waits(10) { !sent(app).isEmpty }
+      _ = waits(4) { false }
+      results[name] = "\(state) · \(kept), sent [\(early)] · then sent [\(sent(app))]"
+      expected[name] = "off · \(words), sent [] · then sent [\(words)]"
+      app.terminate()
+    }
+    XCTAssertEqual(results, expected)
+  }
+
   /// Going back from Guide or Continue while its words count down drops them.
   @MainActor
   func testGoingBackDropsWhatATaskFieldHeard() {
@@ -583,29 +630,32 @@ final class AssistantUITests: XCTestCase {
     }, ["Guide": "", "Continue this work": ""])
   }
 
-  /// While Guide or Continue talks, its own buttons work: Don't send keeps the typed words, Edit takes the words said, and its Send, as
-  /// the countdown is about to end, sends them once. Nothing is offered beside Transcribing, and typed words are back after it.
+  /// While Guide or Continue talks, its own buttons work: Don't send drops the words said, its Send, as the countdown is about to end,
+  /// sends them once, and Edit takes them. Nothing is offered beside Transcribing, and typed words are back after it.
   @MainActor
   func testATaskFieldsOwnButtonsWorkWhileItTalks() {
     continueAfterFailure = false
     for (scenario, label) in taskFields {
       var app = openTaskField(scenario, label, delay: 12)
-      type("Typed words", app, label)
       holdInTaskField(app, label)
       app.buttons["Don’t send"].firstMatch.tapWhenStill()
-      XCTAssertTrue(waits(5) { taskWords(app).value as? String == "Typed words" && app.buttons["sendTyped"].exists }, label)
-      holdInTaskField(app, label)
-      app.buttons["Edit"].firstMatch.tapWhenStill()
-      XCTAssertTrue(waits(5) { taskWords(app).value as? String == "What needs me" }, label)
+      XCTAssertTrue(waits(5) { taskWords(app).exists && !app.staticTexts["What needs me"].exists && !app.buttons["sendTyped"].exists }, label)
       XCTAssertEqual(sent(app), "", label)
       holdInTaskField(app, label)
-      XCTAssertTrue(app.staticTexts["Sending in 1"].waitForExistence(timeout: 20), label)
+      XCTAssertTrue(waits(20, every: 0.05) { app.staticTexts["Sending in 1"].exists }, label)
       let now = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Send", "sendTyped")).firstMatch
       if now.exists {
         now.tap()
       }
       _ = waits(4) { false }
       XCTAssertEqual(sent(app), "What needs me", label)
+      app.terminate()
+
+      app = openTaskField(scenario, label, delay: 12)
+      holdInTaskField(app, label)
+      app.buttons["Edit"].firstMatch.tapWhenStill()
+      XCTAssertTrue(waits(5) { taskWords(app).value as? String == "What needs me" }, label)
+      XCTAssertEqual(sent(app), "", label)
       app.terminate()
 
       app = openTaskField(scenario, label, delay: 12, voice: "silent")
@@ -635,6 +685,206 @@ final class AssistantUITests: XCTestCase {
       app.terminate()
     }
     return results
+  }
+
+  /// In every field, dictated words go after typed ones. They wait, past any countdown, and one tap on the field's own button sends
+  /// them all as one real saved request.
+  @MainActor
+  func testDictatedWordsJoinTypedOnes() {
+    continueAfterFailure = false
+    var results: [String: String] = [:]
+    for field in talkFields {
+      let app = openField(field)
+      enterWords(app, field, "Typed words")
+      holdToTalk(app, field)
+      _ = waits(5) { fieldWords(app, field).exists && fieldWords(app, field).value as? String != "Typed words" }
+      let joined = fieldWords(app, field).exists ? fieldWords(app, field).value as? String ?? "" : "no field"
+      _ = waits(8) { false }
+      let waiting = sent(app)
+      let kept = fieldWords(app, field).exists ? fieldWords(app, field).value as? String ?? "" : "no field"
+      showFieldButtons(app, field)
+      let button = app.buttons[field.send].firstMatch
+      if button.waitForExistence(timeout: 3) {
+        button.tap()
+      }
+      _ = waits(10) { !sent(app).isEmpty }
+      _ = waits(6) { false }
+      results[field.name] = "\(joined) · \(kept) · waiting [\(waiting)] · sent [\(sent(app))]"
+      app.terminate()
+    }
+    let expected = "Typed words What needs me · Typed words What needs me · waiting [] · sent [Typed words What needs me]"
+    XCTAssertEqual(results, Dictionary(uniqueKeysWithValues: talkFields.map { ($0.name, expected) }))
+  }
+
+  /// In each field that takes commands, one typed, or still being typed with its suggestions open, keeps every letter, with the dictated
+  /// words after it. Nothing is chosen or sent until the person sends it, once, exactly as it reads. The fixture keeps the request, so
+  /// no task or review starts.
+  @MainActor
+  func testDictatedWordsFollowATypedCommand() throws {
+    continueAfterFailure = false
+    let cases = ["Home", "Chat"].flatMap { name in ["@repo-app", "@repo-", "/contribute", "@dev", "@reviewer"].map { (name, $0) } } + [("New task", "/contribute")]
+    var results: [String: String] = [:]
+    for (name, command) in cases {
+      let field = try XCTUnwrap(talkFields.first { $0.name == name })
+      let app = openField(field)
+      fieldWords(app, field).tap()
+      fieldWords(app, field).typeText(command)
+      holdToTalk(app, field)
+      let all = "\(command) What needs me"
+      _ = waits(5) { fieldWords(app, field).value as? String == all }
+      // Past any countdown.
+      _ = waits(7) { false }
+      let kept = fieldWords(app, field).value as? String ?? ""
+      let waiting = sent(app)
+      if command == "@repo-" {
+        capture("Joined command · \(name)")
+      }
+      let button = app.buttons[field.send].firstMatch
+      XCTAssertTrue(button.waitForExistence(timeout: 3), "\(name) \(command)")
+      button.tap()
+      _ = waits(10) { !sent(app).isEmpty }
+      _ = waits(5) { false }
+      results["\(name), \(command)"] = kept == all && waiting.isEmpty && sent(app) == all ? "as it reads, once" : "[\(kept)] waiting [\(waiting)] sent [\(sent(app))]"
+      app.terminate()
+    }
+    XCTAssertEqual(results, results.mapValues { _ in "as it reads, once" })
+    XCTAssertEqual(results.count, cases.count)
+  }
+
+  /// On Home and in a chat, dictated words join up to the longest message a Mac takes. One more letter, and what was typed stays
+  /// exactly as it was, with a line saying why. Guiding a running reply, which isn't a message, they still join. Nothing is sent.
+  @MainActor
+  func testDictatedWordsJoinUpToAMacsLongestMessage() throws {
+    continueAfterFailure = false
+    // A space and "What needs me" are 14 of its 16384 units.
+    let room = 16384 - 14
+    var results: [String: String] = [:]
+    for name in ["Home", "Chat", "Guiding"] {
+      let field = try XCTUnwrap(talkFields.first { $0.name == (name == "Home" ? "Home" : "Chat") })
+      for extra in name == "Guiding" ? [1] : [-1, 0, 1] {
+        let app = openField(field, more: ["--ui-typed", "\(room + extra)"] + (name == "Guiding" ? ["--assistant-ui-replying"] : []))
+        XCTAssertTrue(waits(10) { (fieldWords(app, field).value as? String)?.count == room + extra }, "\(name) \(extra): the letters are there")
+        // Send is named for what it does, once the chat's read says whether a reply runs.
+        XCTAssertTrue(waits(20) { app.buttons["sendTyped"].firstMatch.label == (name == "Guiding" ? "Guide this reply" : "Send") }, name)
+        holdToTalk(app, field)
+        let long = app.staticTexts["This dictation is too long. Try a shorter message."].waitForExistence(timeout: 4)
+        _ = waits(7) { false }
+        let words = fieldWords(app, field).value as? String ?? ""
+        let letters = words.prefix { $0 == "a" }.count
+        results["\(name) \(extra)"] = "\(letters)+\(words.dropFirst(letters)) · \(long ? "too long" : "fits") · sent [\(sent(app))]"
+        app.terminate()
+      }
+    }
+    var expected: [String: String] = [:]
+    for name in ["Home", "Chat"] {
+      for extra in [-1, 0] {
+        expected["\(name) \(extra)"] = "\(room + extra)+ What needs me · fits · sent []"
+      }
+      expected["\(name) 1"] = "\(room + 1)+ · too long · sent []"
+    }
+    expected["Guiding 1"] = "\(room + 1)+ What needs me · fits · sent []"
+    XCTAssertEqual(results, expected)
+  }
+
+  /// In a field with nothing typed, dictation is as before: Don't send drops it, Edit puts it in the field, and its own Send, Answer or
+  /// Start sends it once, before its countdown would.
+  @MainActor
+  func testDictationInAnEmptyFieldIsAsBefore() {
+    continueAfterFailure = false
+    var results: [String: String] = [:]
+    for field in talkFields {
+      for step in ["Don’t send", "Edit", field.now] {
+        let app = openField(field, delay: 8)
+        holdToTalk(app, field)
+        XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10), "\(field.name) \(step)")
+        XCTAssertFalse(app.buttons["sendTyped"].exists, "\(field.name) \(step)")
+        app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", step, "sendTyped")).firstMatch.tapWhenStill()
+        _ = waits(12) { false }
+        let words = step == "Edit" ? fieldWords(app, field).value as? String ?? "" : "-"
+        results["\(field.name), \(step)"] = "\(words) · sent [\(sent(app))]"
+        app.terminate()
+      }
+    }
+    var expected: [String: String] = [:]
+    for field in talkFields {
+      expected["\(field.name), Don’t send"] = "- · sent []"
+      expected["\(field.name), Edit"] = "What needs me · sent []"
+      expected["\(field.name), \(field.now)"] = "- · sent [What needs me]"
+    }
+    XCTAssertEqual(results, expected)
+  }
+
+  /// Sliding away leaves typed words as they are, in every field.
+  @MainActor
+  func testSlidingAwayLeavesTypedWords() {
+    continueAfterFailure = false
+    var results: [String: String] = [:]
+    for field in talkFields {
+      let app = openField(field)
+      enterWords(app, field, "Typed words")
+      holdToTalk(app, field, slide: CGVector(dx: 0, dy: -260))
+      _ = waits(6) { false }
+      results[field.name] = "\(fieldWords(app, field).value as? String ?? "") · sent [\(sent(app))]"
+      app.terminate()
+    }
+    XCTAssertEqual(results, Dictionary(uniqueKeysWithValues: talkFields.map { ($0.name, "Typed words · sent []") }))
+  }
+
+  /// Start, whose words are its issue's title, on sample data, which sends nothing: sliding away leaves them, dictated ones join them,
+  /// nothing goes after any countdown, and it needs its own tap.
+  @MainActor
+  func testDictatedWordsJoinTheTitleInStart() {
+    continueAfterFailure = false
+    let app = launch(["--ui-sample", "--ui-voice", "ready", "-talkDelay", "<integer>3</integer>"])
+    app.showArea("work")
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tapWhenStill()
+    let issue = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show an estimated delivery date")).firstMatch
+    XCTAssertTrue(issue.waitForExistence(timeout: 5))
+    issue.tap()
+    app.buttons["Start task"].firstMatch.tapWhenStill()
+    let start = app.buttons["Start on Studio Mac"]
+    XCTAssertTrue(start.waitForExistence(timeout: 5))
+    let prompt = app.textViews["Prompt"].exists ? app.textViews["Prompt"] : app.textFields["Prompt"]
+    let title = prompt.value as? String ?? ""
+    XCTAssertTrue(title.hasPrefix("Show an estimated delivery date"))
+    // What the sheet says it starts.
+    let shown = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", " · Show an estimated delivery date in the cart")).firstMatch
+    let item = shown.label
+    let finger = app.buttons["holdToTalk"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: -260)), withVelocity: .slow, thenHoldForDuration: 0.4)
+    _ = waits(5) { false }
+    XCTAssertEqual(prompt.value as? String, title, "slid away")
+    finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
+    XCTAssertTrue(waits(5) { prompt.value as? String == "\(title) What needs me" }, prompt.value as? String ?? "")
+    XCTAssertFalse(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 7), "Started by itself")
+    XCTAssertEqual(prompt.value as? String, "\(title) What needs me")
+    XCTAssertEqual(shown.label, item)
+    start.tap()
+    XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
+    XCTAssertFalse(start.exists)
+  }
+
+  /// New task, Guide and own words with typed and dictated words together, in light, dark and at the largest text.
+  @MainActor
+  func testJoinedWordsScreenshots() {
+    for (style, arguments) in [("light", []), ("dark", ["--ui-dark", "--assistant-ui-dark", "-AppleInterfaceStyle", "Dark"]),
+                               ("largest text", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])] as [(String, [String])]
+    {
+      for field in talkFields where ["New task", "Guide", "Own words"].contains(field.name) {
+        let app = openField(field, more: arguments)
+        enterWords(app, field, "Typed words")
+        holdToTalk(app, field)
+        _ = waits(5) { (fieldWords(app, field).value as? String)?.hasSuffix("What needs me") == true }
+        _ = waits(1) { false }
+        capture("Joined · \(field.name) · \(style)")
+        let words = fieldWords(app, field)
+        let button = app.buttons[field.send].firstMatch
+        print("JOINED \(field.name) \(style): words=\(words.exists ? "\(words.frame)" : "none") [\(words.value as? String ?? "")] "
+          + "button=\(button.exists ? "\(button.frame)" : "none") hittable=\(button.exists && button.isHittable)")
+        XCTAssertEqual(words.value as? String, "Typed words What needs me", "\(field.name) \(style)")
+        app.terminate()
+      }
+    }
   }
 
   /// Closing New task, by a tap outside or a swipe down, or choosing another repository there, also when the first is chosen again,
@@ -909,6 +1159,18 @@ final class AssistantUITests: XCTestCase {
     return app
   }
 
+  /// Types into a talk field. Guide's field focuses itself as it opens, and a tap in that first moment can close it (main's own race):
+  /// there the keyboard is waited for and the words go where the focus is. Every other field is tapped first.
+  @MainActor
+  private func enterWords(_ app: XCUIApplication, _ field: TalkField, _ words: String) {
+    if field.name == "Guide" {
+      XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), field.name)
+    } else {
+      fieldWords(app, field).tap()
+    }
+    fieldWords(app, field).typeText(words)
+  }
+
   @MainActor
   private func fieldWords(_ app: XCUIApplication, _ field: TalkField) -> XCUIElement {
     switch field.name {
@@ -1083,11 +1345,11 @@ final class AssistantUITests: XCTestCase {
   }
 
   @MainActor
-  private func waits(_ seconds: TimeInterval, until done: () -> Bool) -> Bool {
+  private func waits(_ seconds: TimeInterval, every interval: TimeInterval = 0.5, until done: () -> Bool) -> Bool {
     let end = Date.now.addingTimeInterval(seconds)
     while !done() {
       guard Date.now < end else { return false }
-      _ = XCTWaiter.wait(for: [XCTestExpectation(description: "A moment passes")], timeout: 0.5)
+      _ = XCTWaiter.wait(for: [XCTestExpectation(description: "A moment passes")], timeout: interval)
     }
     return true
   }
