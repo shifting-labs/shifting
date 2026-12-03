@@ -17,6 +17,9 @@ import SwiftUI
 /// iPhone, then sends after the Voice delay unless the person cancels or edits first.
 @MainActor @Observable
 final class Talk {
+  /// Where a field is, which can close or give way to another before the field has moved away.
+  enum Place { case page, sheet }
+
   enum Phase: Equatable {
     case recording(cancel: Bool)
     case transcribing
@@ -42,6 +45,7 @@ final class Talk {
 
   private struct Session {
     let overlays: Overlays
+    let place: Place
     let send: (String) -> Void
     let edit: (String) -> Void
   }
@@ -69,14 +73,14 @@ final class Talk {
     isHeld && voice.phase == .listening
   }
 
-  func begin(_ target: String, overlays: Overlays, send: @escaping (String) -> Void, edit: @escaping (String) -> Void) {
+  func begin(_ target: String, overlays: Overlays, place: Place = .page, send: @escaping (String) -> Void, edit: @escaping (String) -> Void) {
     if phase != nil {
       end()
     }
     VoiceTiming.held.mark()
     self.target = target
     phase = .recording(cancel: false)
-    session = Session(overlays: overlays, send: send, edit: edit)
+    session = Session(overlays: overlays, place: place, send: send, edit: edit)
     voice.start { [weak self] ending in self?.ended(ending) }
   }
 
@@ -152,6 +156,19 @@ final class Talk {
     }
   }
 
+  /// `place` closed or gave way to another, and may take a moment more to move away. Nothing heard there may send itself meanwhile.
+  func left(_ place: Place) {
+    if session?.place == place {
+      leave()
+    }
+  }
+
+  /// Ends what would send itself, and says so. Words to review first wait for a tap, so they stay.
+  private func leave() {
+    guard phase != nil, phase != .pending(left: nil) else { return }
+    end(toast: String(localized: "Recording discarded"))
+  }
+
   private func end(toast: String) {
     let overlays = session?.overlays
     end()
@@ -201,11 +218,16 @@ final class Talk {
   #endif
 }
 
+extension EnvironmentValues {
+  @Entry var talkPlace = Talk.Place.page
+}
+
 /// The one "Hold to talk" bar every field uses. Holding for 220 ms records; release sends after the Voice delay; sliding
 /// 50 points past the sides or below, or 70 above, cancels. A tap explains it; VoiceOver's double-tap records a clip.
 struct HoldToTalkButton: View {
   @Environment(Talk.self) private var talk
   @Environment(Overlays.self) private var overlays
+  @Environment(\.talkPlace) private var place
   let target: String
   let send: (String) -> Void
   let edit: (String) -> Void
@@ -235,7 +257,7 @@ struct HoldToTalkButton: View {
       } else {
         // VoiceOver's double-tap stands in for the finger.
         VoiceTiming.fingerDown.mark()
-        talk.begin(target, overlays: overlays, send: send, edit: edit)
+        talk.begin(target, overlays: overlays, place: place, send: send, edit: edit)
       }
     }
   }
@@ -311,6 +333,7 @@ final class TalkPress {
 struct TalkHold: ViewModifier {
   @Environment(Talk.self) private var talk
   @Environment(Overlays.self) private var overlays
+  @Environment(\.talkPlace) private var place
   let target: String
   var delay = Duration.milliseconds(220)
   var active = true
@@ -347,7 +370,7 @@ struct TalkHold: ViewModifier {
       )
       .onChange(of: pressed) { _, down in
         if down {
-          press.down(for: delay, voice: talk.voice) { talk.begin(target, overlays: overlays, send: send, edit: edit) }
+          press.down(for: delay, voice: talk.voice) { talk.begin(target, overlays: overlays, place: place, send: send, edit: edit) }
         } else {
           press.release()
           if talk.target == target {

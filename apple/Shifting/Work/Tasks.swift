@@ -306,6 +306,8 @@ struct PromptField: View {
   @Environment(Talk.self) private var talk
   @Binding var text: String
   let target: String
+  /// The repository a task would start in, and so its Mac; nil until it's known.
+  var subject: String?
   let send: () -> Void
 
   var body: some View {
@@ -329,6 +331,13 @@ struct PromptField: View {
         text = words
         send()
       } edit: { text = $0 }
+    }
+    // What is said is for this sheet and its repository, also words to review first, so a task can't start once either has changed.
+    .onDisappear { talk.end(target, gone: true) }
+    .onChange(of: subject) { before, _ in
+      if before != nil {
+        talk.end(target, gone: true)
+      }
     }
   }
 }
@@ -482,7 +491,7 @@ struct NewTaskSheet: View {
           .accessibilityAddTraits(on ? .isSelected : [])
         }
       }
-      PromptField(text: $prompt, target: "newtask") { start(chosen, name: name) }
+      PromptField(text: $prompt, target: "newtask", subject: chosen?.scopedID) { start(chosen, name: name) }
       Button { start(chosen, name: name) } label: {
         Label { Text("Start on \(name)") } icon: { DesignIcon("play", size: 17) }
           .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)

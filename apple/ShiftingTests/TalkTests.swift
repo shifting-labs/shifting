@@ -82,6 +82,9 @@ struct TalkTests {
   @Test func reviewFirstWaitsAndEditHandsTheTextBack() async throws {
     try await endingAFieldStopsItWhateverItDoes()
     try await aClosedTaskFieldEndsOnlyItsOwnTalk()
+    try await aClosingSheetEndsItsTalkAtOnce()
+    try await wordsToReviewGoWithTheirSheet()
+    try await anotherMacOnHomeEndsItsTalk()
     try await withDelay(0) {
       let driver = VoiceDriverStub()
       let talk = talk(driver)
@@ -393,6 +396,153 @@ struct TalkTests {
     case closed, kind, task, page, background
   }
 
+  /// Records for `target` up to `step`.
+  private func reach(_ step: String, _ talk: Talk, _ target: String, _ driver: VoiceDriverStub, place: Talk.Place = .page) async throws {
+    begin(talk, target, place: place)
+    try await until { talk.isRecording }
+    if step != "recording" {
+      talk.release()
+      try await until { driver.count(.finish) == 1 }
+    }
+    if step == "pending" {
+      driver.receive?(.transcript("Use 64", isFinal: true))
+    }
+  }
+
+  /// New task's or Start's sheet ends its talk as it closes or gives way to another, before it has moved away, at each step, so a
+  /// countdown that would end meanwhile sends nothing. Another repository or Mac does too, also when the first comes back. Another
+  /// field's talk goes on, and so does its own while it moves or is drawn again, or its repository has only now been read.
+  private func aClosingSheetEndsItsTalkAtOnce() async throws {
+    await OnScreen.take()
+    defer { OnScreen.free() }
+    defer { overlays.closed = nil }
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    try await withDelay(3) {
+      for closing in ["closed", "replaced", "switched", "switched back"] {
+        for step in ["recording", "transcribing", "pending"] {
+          for target in ["prompt", "chat"] {
+            let driver = VoiceDriverStub()
+            let talk = talk(driver)
+            let card = TaskSheetCard()
+            let window = UIWindow(windowScene: scene)
+            defer { window.isHidden = true }
+            window.rootViewController = UIHostingController(rootView: OverlayHost { Color.clear }.environment(overlays).environment(talk))
+            overlays.sheet { TaskSheetPage(card: card) }
+            window.isHidden = false
+            window.layoutIfNeeded()
+            try await settle()
+            _ = takeToast()
+
+            overlays.closed = { talk.left(.sheet) }
+            try await reach(step, talk, target, driver, place: target == "prompt" ? .sheet : .page)
+            let receive = try #require(driver.receive)
+            let before = talk.phase
+            card.top = 40
+            card.subject = "first"
+            try await settle()
+            #expect(before != nil && talk.phase == before && talk.target == target, "\(step) moved")
+
+            switch closing {
+            case "closed": overlays.dismiss()
+            case "replaced": overlays.sheet { Text(verbatim: "Another") }
+            default:
+              card.subject = "second"
+              try await settle()
+              if closing == "switched back" {
+                card.subject = "first"
+                try await settle()
+              }
+            }
+            // The sheet hasn't moved away yet.
+            let name = "\(closing) \(step) \(target)"
+            if target == "prompt" {
+              #expect(talk.phase == nil && talk.target == nil && takeToast() == "Recording discarded", "\(name)")
+              receive(.transcript("Late", isFinal: true))
+              #expect(talk.phase == nil && talk.text.isEmpty, "\(name)")
+            } else {
+              #expect(talk.phase == before && talk.target == target && overlays.toast == nil, "\(name)")
+              talk.end()
+            }
+            overlays.dismiss()
+            window.rootViewController = nil
+            try await until { !driver.isOn }
+          }
+        }
+      }
+    }
+  }
+
+  /// Words to review first send nothing by themselves, but New task's and Start's go with their sheet, so they can't start a task from
+  /// another one.
+  private func wordsToReviewGoWithTheirSheet() async throws {
+    await OnScreen.take()
+    defer { OnScreen.free() }
+    defer { overlays.closed = nil }
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    try await withDelay(0) {
+      let driver = VoiceDriverStub()
+      let talk = talk(driver)
+      let window = UIWindow(windowScene: scene)
+      defer { window.isHidden = true }
+      window.rootViewController = UIHostingController(rootView: OverlayHost { Color.clear }.environment(overlays).environment(talk))
+      overlays.sheet { TaskSheetPage(card: TaskSheetCard()) }
+      overlays.closed = { talk.left(.sheet) }
+      window.isHidden = false
+      window.layoutIfNeeded()
+      try await settle()
+      try await reach("pending", talk, "prompt", driver, place: .sheet)
+      #expect(talk.phase == .pending(left: nil))
+      overlays.dismiss()
+      try await until { talk.phase == nil }
+      #expect(talk.target == nil)
+      window.rootViewController = nil
+    }
+  }
+
+  /// Switching Mac on Home ends what its message box hears, at each step, also when the first comes back. Another field's goes on.
+  private func anotherMacOnHomeEndsItsTalk() async throws {
+    await OnScreen.take()
+    defer { OnScreen.free() }
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    try await withDelay(0) {
+      for step in ["recording", "transcribing", "pending"] {
+        for target in [HomeComposer.fieldID, "chat"] {
+          let driver = VoiceDriverStub()
+          let talk = talk(driver)
+          let store = try AppStore(defaults: #require(UserDefaults(suiteName: "home-field-\(UUID())")), recentFile: nil, attentionFile: nil)
+          let sync = CompanionSyncService(isEnabled: false)
+          sync.enterSample(store: store, board: .busy)
+          let card = TaskSheetCard()
+          let window = UIWindow(windowScene: scene)
+          defer { window.isHidden = true }
+          window.rootViewController = UIHostingController(rootView: HomeFieldPage(card: card).environment(store).environment(sync).environment(overlays)
+            .environment(Shell()).environment(talk))
+          window.isHidden = false
+          window.layoutIfNeeded()
+          try await settle()
+          _ = takeToast()
+          try await reach(step, talk, target, driver)
+          let before = talk.phase
+          card.top = 40
+          try await settle()
+          #expect(before != nil && talk.phase == before, "\(step) moved")
+          card.mac = SampleData.travel
+          try await settle()
+          card.mac = SampleData.studio
+          try await settle()
+          if target == HomeComposer.fieldID {
+            #expect(talk.phase == nil && takeToast() == "Recording discarded", "\(step)")
+          } else {
+            #expect(talk.phase == before && overlays.toast == nil, "\(step)")
+            talk.end()
+          }
+          window.rootViewController = nil
+          try await until { !driver.isOn }
+        }
+      }
+    }
+  }
+
   /// However Guide or Continue goes, it ends its own talk at each step, and no other field's. One that moves or is drawn again keeps it.
   private func aClosedTaskFieldEndsOnlyItsOwnTalk() async throws {
     await OnScreen.take()
@@ -631,8 +781,8 @@ struct TalkTests {
     Talk(voice: VoiceInputService(driver: driver, notifications: center, clock: clock))
   }
 
-  private func begin(_ talk: Talk, _ target: String = "home") {
-    talk.begin(target, overlays: overlays, send: { _ in Issue.record("Sent") }, edit: { _ in Issue.record("Edited") })
+  private func begin(_ talk: Talk, _ target: String = "home", place: Talk.Place = .page) {
+    talk.begin(target, overlays: overlays, place: place, send: { _ in Issue.record("Sent") }, edit: { _ in Issue.record("Edited") })
   }
 
   private func takeToast() -> String? {
@@ -703,5 +853,31 @@ private struct TaskFieldPage: View {
       }
     }
     .environment(\.scenePhase, card.phase)
+  }
+}
+
+/// New task's or Start's field in its sheet, or Home's, with what its words are for.
+@MainActor @Observable
+private final class TaskSheetCard {
+  /// Unknown until its Mac's repositories are read.
+  var subject: String?
+  var mac: UUID? = SampleData.studio
+  var top: CGFloat = 0
+  var text = ""
+}
+
+private struct TaskSheetPage: View {
+  @Bindable var card: TaskSheetCard
+
+  var body: some View {
+    PromptField(text: $card.text, target: "prompt", subject: card.subject) {}.padding(.top, card.top)
+  }
+}
+
+private struct HomeFieldPage: View {
+  @Bindable var card: TaskSheetCard
+
+  var body: some View {
+    HomeComposer(destination: $card.mac).padding(.top, card.top)
   }
 }

@@ -161,9 +161,12 @@ struct HomeComposer: View {
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
+    let destination = destination
     let mac = destination.map { feed.mac($0) }
-    Composer(id: Self.fieldID, prompt: String(localized: "Ask \(mac?.name ?? "your Mac")"), draft: draft,
-             more: (label: "New task, attach, choose Mac", action: { more(feed) }), commands: destination, beside: beside, send: send)
+    // The draft and Send stay this Mac's, so words said for it can't reach another.
+    Composer(id: Self.fieldID, prompt: String(localized: "Ask \(mac?.name ?? "your Mac")"), draft: draft(for: destination),
+             more: (label: "New task, attach, choose Mac", action: { more(feed) }), commands: destination, beside: beside) { send(to: destination) }
+      .onChange(of: destination) { talk.end(Self.fieldID, gone: true) }
   }
 
   /// "+": a new task, the "@" shortcuts, or another Mac to send to.
@@ -177,10 +180,10 @@ struct HomeComposer: View {
   }
 
   /// Each Mac keeps its own draft.
-  private var draft: Binding<String> {
-    Binding(get: { destination.map { store.draft(for: $0) } ?? "" }, set: {
-      value in if let destination {
-        store.setDraft(value, for: destination)
+  private func draft(for mac: UUID?) -> Binding<String> {
+    Binding(get: { mac.map { store.draft(for: $0) } ?? "" }, set: { value in
+      if let mac {
+        store.setDraft(value, for: mac)
       }
     })
   }
@@ -194,8 +197,8 @@ struct HomeComposer: View {
     }
   }
 
-  private func send() {
-    guard let macID = destination else { return }
+  private func send(to mac: UUID?) {
+    guard let macID = mac else { return }
     let text = store.draft(for: macID).trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty, text.utf8.count <= RemoteRequest.maximumTextBytes else { return }
     let conversation = UUID().uuidString.lowercased()

@@ -622,6 +622,190 @@ final class AssistantUITests: XCTestCase {
     return results
   }
 
+  /// Closing New task, by a tap outside or a swipe down, or choosing another repository there, also when the first is chosen again,
+  /// drops what it heard, while it hears its words and as they count down. No task starts: nothing is saved to send.
+  @MainActor
+  func testLeavingNewTaskStartsNothing() {
+    continueAfterFailure = false
+    let newTask = talkFields[0]
+    var results: [String: String] = [:]
+    for way in ["outside", "swipe", "repository", "repository and back"] {
+      for (voice, sign) in [("late", "Transcribing"), ("ready", "What needs me")] {
+        let app = openField(newTask, delay: 10, voice: voice)
+        holdToTalk(app, newTask)
+        XCTAssertTrue(app.staticTexts[sign].waitForExistence(timeout: 5), "\(way), \(sign)")
+        switch way {
+        case "outside": app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        case "swipe":
+          let title = app.staticTexts["New task"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+          title.press(forDuration: 0.05, thenDragTo: title.withOffset(CGVector(dx: 0, dy: 300)))
+        default:
+          app.buttons["sample/other"].firstMatch.tap()
+          if way == "repository and back" {
+            app.buttons["sample/app"].firstMatch.tap()
+          }
+        }
+        if ["outside", "swipe"].contains(way) {
+          XCTAssertTrue(app.buttons[newTask.send].waitForNonExistence(timeout: 5), "\(way), \(sign): still open")
+        }
+        _ = waits(18) { false }
+        results["\(way), \(sign)"] = sent(app)
+        app.terminate()
+      }
+    }
+    XCTAssertEqual(results, results.mapValues { _ in "" })
+    XCTAssertEqual(results.count, 8)
+  }
+
+  /// Switching Mac in New task and on Home, and closing Start, drop what was heard, while it hears its words and as they count down.
+  /// Sample data sends nothing, and says so for each try.
+  @MainActor
+  func testSwitchingMacOrClosingStartTriesNothing() {
+    continueAfterFailure = false
+    var results: [String: String] = [:]
+    for place in ["New task", "Home", "Start"] {
+      for (voice, sign) in [("late", "Transcribing"), ("ready", "What needs me")] {
+        let app = launch(["--ui-sample", "--ui-voice", voice, "-talkDelay", "<integer>12</integer>"])
+        let name = "\(place), \(sign)"
+        XCTAssertTrue(homeField(app).waitForExistence(timeout: 15), name)
+        var finger = homeField(app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        switch place {
+        case "New task":
+          app.buttons["New task, attach, choose Mac"].tap()
+          app.buttons["New task"].firstMatch.tapWhenStill()
+        case "Start":
+          app.showArea("work")
+          app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tapWhenStill()
+          app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show an estimated delivery date")).firstMatch.tapWhenStill()
+          app.buttons["Start task"].firstMatch.tapWhenStill()
+          XCTAssertTrue(app.buttons["Start on Studio Mac"].waitForExistence(timeout: 5), name)
+          // Its words start as the issue's title; only an empty field counts down.
+          let prompt = app.textViews["Prompt"].exists ? app.textViews["Prompt"] : app.textFields["Prompt"]
+          prompt.tap()
+          prompt.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (prompt.value as? String)?.count ?? 0))
+        default: break
+        }
+        if place != "Home" {
+          let talk = app.buttons["holdToTalk"].firstMatch
+          XCTAssertTrue(talk.waitForExistence(timeout: 5), name)
+          finger = talk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        }
+        finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
+        XCTAssertTrue(app.staticTexts[sign].waitForExistence(timeout: 5), name)
+        switch place {
+        case "New task":
+          app.buttons.matching(NSPredicate(format: "label == %@", "Travel Mac")).allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        case "Home":
+          app.buttons["New task, attach, choose Mac"].tap()
+          app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Choose Mac")).firstMatch.tapWhenStill()
+          app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND (label CONTAINS %@ OR label CONTAINS %@)", "Travel Mac", "Wi-Fi link", "iCloud")).firstMatch
+            .tapWhenStill()
+        default: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        }
+        let tried = app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 22)
+        var words = ""
+        if place == "Home" {
+          XCTAssertEqual(homeField(app).placeholderValue, "Ask Travel Mac", name)
+          words = homeField(app).value as? String == "What needs me" ? ", in the other Mac's draft" : ""
+        } else if place == "New task" {
+          XCTAssertTrue(tried || app.buttons["Start on Travel Mac"].exists, name)
+        }
+        results[name] = (tried ? "tried" : "nothing") + words
+        app.terminate()
+      }
+    }
+    XCTAssertEqual(results, results.mapValues { _ in "nothing" })
+    XCTAssertEqual(results.count, 6)
+  }
+
+  /// A hold from New task's typing, which closes the keyboard and moves its button from under the finger, isn't a close.
+  @MainActor
+  func testAHoldThatClosesTheKeyboardIsKept() {
+    let newTask = talkFields[0]
+    let app = openField(newTask, delay: 10)
+    fieldWords(app, newTask).tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+    let before = app.buttons["holdToTalk"].firstMatch.frame.minY
+    holdToTalk(app, newTask)
+    XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 5))
+    XCTAssertNotEqual(app.buttons["holdToTalk"].firstMatch.frame.minY, before, "the button didn't move")
+    XCTAssertFalse(app.staticTexts["Recording discarded"].exists)
+  }
+
+  /// A field that talks, in the fixture's `scenario`: its button's label, and its panel's.
+  private struct TalkField {
+    let name: String
+    let scenario: String
+    let send: String
+    var now = "Send"
+  }
+
+  private let talkFields = [
+    TalkField(name: "New task", scenario: "fields", send: "Start on Fixture Mac", now: "Start"),
+    TalkField(name: "Home", scenario: "fields", send: "sendTyped"),
+    TalkField(name: "Chat", scenario: "fields", send: "sendTyped"),
+    TalkField(name: "Guide", scenario: "guide", send: "sendTyped"),
+    TalkField(name: "Continue", scenario: "continue", send: "sendTyped"),
+  ]
+
+  @MainActor
+  private func openField(_ field: TalkField, delay: Int = 4, voice: String = "ready", more: [String] = []) -> XCUIApplication {
+    if field.scenario != "fields" {
+      return openTaskField(field.scenario, field.name == "Guide" ? "Guide" : "Continue this work", delay: delay, voice: voice, more: more)
+    }
+    let app = launch(["--assistant-ui-fixture", field.scenario, "--ui-voice", voice, "-talkDelay", "<integer>\(delay)</integer>"] + more)
+    XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 15), field.name)
+    switch field.name {
+    case "New task":
+      app.buttons["New task, attach, choose Mac"].firstMatch.tapWhenStill()
+      app.buttons["New task"].firstMatch.tapWhenStill()
+      // Its repository is read from the Mac first.
+      XCTAssertTrue(app.buttons["sample/app"].firstMatch.waitForExistence(timeout: 20), field.name)
+    case "Chat":
+      app.buttons["Chats"].firstMatch.tap()
+      app.buttons["Example conversation, Fixture Mac"].firstMatch.tapWhenStill()
+      XCTAssertTrue(app.staticTexts["What should I work on next?"].waitForExistence(timeout: 20), field.name)
+    default: break
+    }
+    XCTAssertTrue(fieldWords(app, field).waitForExistence(timeout: 10), field.name)
+    return app
+  }
+
+  @MainActor
+  private func fieldWords(_ app: XCUIApplication, _ field: TalkField) -> XCUIElement {
+    switch field.name {
+    case "New task": app.textViews["Prompt"].exists ? app.textViews["Prompt"] : app.textFields["Prompt"]
+    case "Home", "Chat": homeField(app)
+    default: taskWords(app)
+    }
+  }
+
+  /// Scrolls the buttons of a field in a chat's card out from under the chat's message.
+  @MainActor
+  private func showFieldButtons(_ app: XCUIApplication, _ field: TalkField) {
+    if field.scenario != "fields" {
+      showTaskButtons(app, field.name)
+    }
+  }
+
+  /// Holds to talk in `field`. A message box is held itself, which takes its keyboard closed.
+  @MainActor
+  private func holdToTalk(_ app: XCUIApplication, _ field: TalkField, slide: CGVector = CGVector(dx: 3, dy: 0)) {
+    let finger: XCUICoordinate
+    if ["Home", "Chat"].contains(field.name) {
+      if app.keyboards.firstMatch.exists {
+        hideKeyboard(app)
+      }
+      finger = homeField(app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    } else {
+      showFieldButtons(app, field)
+      let talk = app.buttons["holdToTalk"].firstMatch
+      XCTAssertTrue(talk.waitForExistence(timeout: 5), field.name)
+      finger = talk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    }
+    finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
+  }
+
   private let taskFields = [("guide", "Guide"), ("continue", "Continue this work")]
 
   /// Guide or Continue, open in the conversation of a paired phone.

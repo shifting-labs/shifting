@@ -27,9 +27,16 @@
       case guide, `continue`
       /// Its conversation has the question of a waiting task, which takes own words.
       case question
+      /// Home, a conversation and New task, with two repositories.
+      case fields
 
       var hasTask: Bool {
         self == .guide || self == .continue || self == .question
+      }
+
+      /// Its requests are saved as on a real phone, and go no further than this fixture's iCloud, so nothing runs or starts.
+      var sends: Bool {
+        hasTask || self == .fields
       }
     }
 
@@ -59,7 +66,7 @@
 
     private init(scenario: Scenario) throws {
       self.scenario = scenario
-      if scenario.hasTask {
+      if scenario.sends {
         // Nothing reaches a network: no pictures from a server, and no look for Macs, even if this simulator agreed to that before.
         URLProtocol.registerClass(NoNetwork.self)
         var arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
@@ -87,7 +94,7 @@
       let cloud = try AssistantFixtureCloud(mac: mac, grant: grant, scenario: scenario, sends: HomeFixture.argument("--assistant-ui-sends"))
       self.cloud = cloud
       store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
-      let outboxFile = scenario == .reply || scenario.hasTask ? FileManager.default.temporaryDirectory.appending(path: "ShiftingAssistantReplyFixture.json") : nil
+      let outboxFile = scenario == .reply || scenario.sends ? FileManager.default.temporaryDirectory.appending(path: "ShiftingAssistantReplyFixture.json") : nil
       if let outboxFile, FileManager.default.fileExists(atPath: outboxFile.path) {
         try FileManager.default.removeItem(at: outboxFile)
       }
@@ -157,13 +164,13 @@
         .accessibilityValue(sent)
     }
 
-    /// The words of each request saved to send, the oldest first.
+    /// The words of each request saved to send, the oldest first; one without words is named, so none goes uncounted.
     private var sent: String {
-      sync.outbox.visibleEntries.reversed().compactMap { entry in
+      sync.outbox.visibleEntries.reversed().map { entry in
         switch entry.request.operation {
-        case let .steer(_, text), let .continueTask(_, _, _, text), let .assistantMessage(_, text, _): text
+        case let .steer(_, text), let .continueTask(_, _, _, text), let .assistantMessage(_, text, _), let .startTask(_, text): text
         case let .homeAction(_, option, text, _): text ?? option
-        default: nil
+        default: "another request"
         }
       }.joined(separator: " | ")
     }
@@ -293,7 +300,7 @@
         repliedConversations.insert(id.lowercased())
         return
       }
-      if scenario.hasTask, document.kind == .remoteRequest {
+      if scenario.sends, document.kind == .remoteRequest {
         _ = try SignedPayload.decode(document.payload).verifiedRequest(grant: grant, accountScope: grant.accountScope, destinationMacID: mac.id, now: .now)
         return
       }
@@ -342,8 +349,12 @@
       }
       switch query {
       case .catalog:
-        return envelope(["workspaces": [["id": "fixture-workspace", "name": "Example project", "repository": "sample/app", "watched": true,
-                                         "hostingAccountID": 1, "hostingRepositoryID": 2, "provider": "GITHUB", "serverHost": "github.com"]], "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": []])
+        func workspace(_ id: String, _ repository: String, _ number: Int) -> [String: Any] {
+          ["id": id, "name": "Example project", "repository": repository, "watched": true, "hostingAccountID": 1, "hostingRepositoryID": number,
+           "provider": "GITHUB", "serverHost": "github.com"]
+        }
+        let others = scenario == .fields ? [workspace("fixture-other", "sample/other", 3)] : []
+        return envelope(["workspaces": [workspace("fixture-workspace", "sample/app", 2)] + others, "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": []])
       case .assistantHome:
         // The design's boards: the busy morning, its long-text stress test when dense, the first run when empty.
         let board: SampleHome.Board = scenario == .empty || scenario.hasTask ? .first : scenario == .dense ? .stress : .busy

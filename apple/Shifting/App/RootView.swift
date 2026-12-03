@@ -89,7 +89,9 @@ struct RootView: View {
       overlays = Overlays()
       memory = HomeMemory()
       talk.end()
+      watchLeaving()
     }
+    .onAppear { watchLeaving() }
     .background(TapOutsideEndsEditing())
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in shell.keyboardVisible = true }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in shell.keyboardVisible = false }
@@ -154,6 +156,11 @@ struct RootView: View {
       guard scenePhase == .active, !store.isPreview, sync.accountVerified else { return }
       await sync.startLink(store: store)
     }
+  }
+
+  /// What is said where the user then leaves doesn't send itself.
+  private func watchLeaving() {
+    overlays.closed = { [talk] in talk.left(.sheet) }
   }
 
   /// The pull request a link points to, when one of the Macs' repositories is on that host.
