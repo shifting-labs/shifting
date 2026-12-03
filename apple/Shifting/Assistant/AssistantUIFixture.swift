@@ -25,7 +25,8 @@
       /// phone. `--assistant-ui-sends slow` makes each take 10 seconds, and `fails` makes it fail then. With `--assistant-ui-asleep`
       /// its Mac is asleep.
       case guide, `continue`
-      /// Its conversation has the question of a waiting task, which takes own words.
+      /// Its conversation has the question of a waiting task, which takes own words. With `--assistant-ui-late` its Mac is past today,
+      /// so an answer given today is late.
       case question
       /// Home, a conversation and New task, with two repositories.
       case fields
@@ -363,6 +364,10 @@
           card["id"] = "decision:\(AssistantUIFixture.decisionID)"
           card["taskID"] = AssistantUIFixture.taskID
           home["cards"] = [card]
+        }
+        if ProcessInfo.processInfo.arguments.contains("--assistant-ui-late") {
+          // Two days on in UTC is past today in every time zone.
+          home["day"] = Date(milliseconds: now + 2 * 86_400_000).formatted(.iso8601.year().month().day())
         }
         return home
       case .conversations:

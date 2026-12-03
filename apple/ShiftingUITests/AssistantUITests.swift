@@ -173,6 +173,26 @@ final class AssistantUITests: XCTestCase {
     XCTAssertEqual(sent(app), "choice.0")
   }
 
+  /// An answer still on its way once its Mac's day has passed says so on Home, and its Cancel there takes the answer back.
+  @MainActor
+  func testALateAnswersCancelOnHomeTakesItBack() throws {
+    continueAfterFailure = false
+    let field = try XCTUnwrap(talkFields.first { $0.name == "Own words" })
+    let app = openField(field, more: ["--assistant-ui-late"])
+    app.buttons["Only the 4 recent tables"].firstMatch.tapWhenStill()
+    XCTAssertTrue(waits(10) { sent(app) == "choice.0" })
+    app.buttons["Back to Home"].firstMatch.tapWhenStill()
+    // In its first minute an answer on its way is in the header's Sending; after that its card says it's still on its way.
+    XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Sending")).firstMatch.waitForExistence(timeout: 5))
+    // A late answer's card, with its Cancel, is under Decide.
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Decide")).firstMatch.tapWhenStill()
+    let late = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Still on its way: Only the 4 recent tables")).firstMatch
+    XCTAssertTrue(late.waitForExistence(timeout: 75))
+    app.buttons["Cancel"].firstMatch.tapWhenStill()
+    XCTAssertTrue(waits(10) { sent(app).isEmpty })
+    XCTAssertTrue(waits(10) { !late.exists })
+  }
+
   /// The keyboard's Send key sends once and empties the field at once, wherever it sends, and pressed again it sends nothing more. Words
   /// that fail to send are back exactly, without the key's new line. Home's and a chat's field is empty once they went, also when the
   /// user comes back to it.
