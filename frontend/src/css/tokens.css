@@ -68,7 +68,8 @@
   --info-text: light-dark(oklch(0.55 0.19 258), oklch(0.75 0.13 255));
   --merged: light-dark(#8250df, #8957e5);
   --merged-foreground: oklch(0.99 0 0);
-  --merged-text: light-dark(oklch(0.55 0.2 300), oklch(0.75 0.15 300));
+  /* 0.52 keeps 4.5:1 on --merged-subtle, which 0.55 missed (4.37:1). */
+  --merged-text: light-dark(oklch(0.52 0.2 300), oklch(0.75 0.15 300));
   --draft: light-dark(#6e7781, #6e7681);
   --draft-foreground: #ffffff;
   --closed: light-dark(#cf222e, #da3633);
