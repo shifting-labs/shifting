@@ -86,7 +86,6 @@ struct ConversationView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chrome = $0 }
     }
     .background(Slate.background)
-    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: [address], interval: .seconds(20)))
     // While a reply is on its way, a Mac on the link is asked every two seconds, for up to three minutes: its words were often
@@ -157,7 +156,7 @@ struct ConversationView: View {
         items.append(.bubble(id: message.id, text: message.text, generated: nil))
       case "RECEIPT":
         items.append(.card(id: message.id, AnyView(ReceiptRow(icon: "check", hue: .green, text: "\(message.text) · \(Feed.clock(Date(milliseconds: message.at)))",
-                                                              sub: String(localized: "Assistant")).modifier(HomeCardFrame()))))
+                                                              sub: String(localized: "Assistant")))))
       default:
         if !message.text.isEmpty {
           items.append(.reply(id: message.id, markdown: message.text + (running ? " ▍" : "")))

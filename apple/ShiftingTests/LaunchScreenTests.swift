@@ -25,7 +25,7 @@ struct LaunchScreenTests {
     let name = try #require(launch["UIColorName"] as? String)
     let traits = UITraitCollection(userInterfaceStyle: style)
     let color = try #require(UIColor(named: name, in: .main, compatibleWith: traits))
-    #expect(rgb(color.resolvedColor(with: traits)) == rgb(UIColor(SH.page).resolvedColor(with: traits)))
+    #expect(rgb(color.resolvedColor(with: traits)) == rgb(UIColor(Slate.background).resolvedColor(with: traits)))
 
     // Slate's colors as a browser shows its oklch values, with their alpha, and every face it uses in the app's bundle.
     let dark = style == .dark

@@ -143,7 +143,6 @@ struct PullRequestScreen: View {
       }
     }
     // The agent sheet below hasn't moved to Slate.
-    .environment(\.slate, true)
     .overlay {
       if agent != nil, let head = detail?.expectedHead {
         GeometryReader { geometry in
@@ -281,16 +280,6 @@ struct PullRequestScreen: View {
     let shared = paths.contains { $0 != path && $0.split(separator: "/").last.map(String.init) == name }
     let shown = shared && parts.count > 1 ? "\(parts[parts.count - 2])/\(name)" : name
     return line.map { "\(shown):\($0)" } ?? shown
-  }
-
-  /// A changed file's mark, as GitHub's file list colors them.
-  static func fileStatus(_ status: String) -> (icon: String, color: Color) {
-    switch status {
-    case "added": ("square-plus", SH.ok)
-    case "removed": ("square-minus", SH.bad)
-    case "renamed", "copied": ("square-arrow-right", SH.info)
-    default: ("square-dot", SH.warn)
-    }
   }
 
   /// The changed files read so far; nil before the first page.
@@ -1234,9 +1223,8 @@ struct BranchLine: Layout {
 struct ReadMore<Content: View>: View {
   /// How tall the text shows until opened.
   var folded: CGFloat = 138
-  var below = false
-  /// The color behind the text on a Slate page; nil elsewhere.
-  var ground: Color?
+  /// The color behind the text, which the cut text fades into.
+  var ground = Slate.card
   @ViewBuilder var content: Content
   @State private var expanded = false
   @State private var height: CGFloat = 0
@@ -1253,39 +1241,15 @@ struct ReadMore<Content: View>: View {
         .clipped()
         .overlay(alignment: .bottom) {
           if long, !expanded {
-            LinearGradient(colors: [(ground ?? SH.page).opacity(0), ground ?? SH.page], startPoint: .top, endPoint: .bottom)
-              .frame(height: below ? 72 : 56).allowsHitTesting(false)
+            LinearGradient(colors: [ground.opacity(0), ground], startPoint: .top, endPoint: .bottom)
+              .frame(height: 56).allowsHitTesting(false)
           }
         }
-      if long, ground != nil {
+      if long {
         Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: { expanded ? Text("Show less") : Text("Read more") }
           .buttonStyle(SlateButtonStyle(kind: .ghost))
           .accessibilityValue(expanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
           .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, -16)
-      } else if long, below {
-        Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: {
-          HStack(spacing: 4) {
-            expanded ? Text("Show less") : Text("Read more")
-            DesignIcon(expanded ? "chevron-up" : "chevron-down", size: 15)
-          }
-          .shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.brandText)
-          .padding(.horizontal, 2).frame(minHeight: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityValue(expanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 6)
-      } else if long {
-        Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: {
-          Label { expanded ? Text("Show less") : Text("Read more") } icon: { DesignIcon(expanded ? "arrow-up" : "arrow-down", size: 15) }
-            .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
-            .padding(.horizontal, 16).frame(minHeight: 40)
-            .background(SH.surface, in: Capsule())
-            .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
-        }
-        .buttonStyle(.plain)
-        .accessibilityValue(expanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
-        .padding(.top, expanded ? 10 : -20)
       }
     }
     .frame(maxWidth: .infinity)
@@ -1297,12 +1261,11 @@ struct PullRequestChecks: View {
   let checks: [ReadCheck]
   /// Opens a check with a job.
   var open: ((ReadCheck) -> Void)?
-  @Environment(\.slate) private var slate
 
   var body: some View {
     if checks.isEmpty {
-      Text("No checks").slateText(.muted, if: slate, else: 16, 21, relativeTo: .callout).foregroundStyle(slate ? Slate.mutedForeground : SH.fg2)
-    } else if slate {
+      Text("No checks").slateText(.muted).foregroundStyle(Slate.mutedForeground)
+    } else {
       SlateCard {
         ForEach(Array(checks.enumerated()), id: \.offset) { index, check in
           let look = Self.look(check)
@@ -1323,31 +1286,6 @@ struct PullRequestChecks: View {
           }
         }
       }
-    } else {
-      VStack(spacing: 0) {
-        ForEach(Array(checks.enumerated()), id: \.offset) { _, check in
-          let look = Self.look(check)
-          let opens = check.id != nil && open != nil
-          let row = HStack(spacing: 12) {
-            DesignIcon(look.icon, size: 18).foregroundStyle(look.tone.foreground)
-            Text(check.name).shFont(14.5, 19, mono: true, relativeTo: .subheadline).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
-            Text(Self.time(check)).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).multilineTextAlignment(.trailing)
-            if opens {
-              DesignIcon("chevron-right", size: 17).foregroundStyle(SH.fg3)
-            }
-          }
-          .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 48)
-          .background(SH.page).rowSeparator(inset: 0).contentShape(Rectangle())
-          .accessibilityElement(children: .combine)
-          if opens {
-            Button { open?(check) } label: { row }.buttonStyle(.plain)
-          } else {
-            row
-          }
-        }
-      }
-      .clipShape(RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
     }
   }
 

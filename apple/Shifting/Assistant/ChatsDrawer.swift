@@ -25,14 +25,14 @@ struct ChatsDrawer: View {
     GeometryReader { proxy in
       // The footer sits 30 points above the screen's bottom edge, inside the home indicator's area.
       ZStack(alignment: .leading) {
-        SH.scrim.opacity(shown ? 1 : 0).ignoresSafeArea().onTapGesture(perform: close)
+        Slate.scrim.opacity(shown ? 1 : 0).ignoresSafeArea().onTapGesture(perform: close)
           .accessibilityLabel("Close menu").accessibilityAddTraits(.isButton)
         VStack(alignment: .leading, spacing: 0) {
           HStack(spacing: 8) {
             Text("Shifting").slateText(.h4).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
             SlateIconButton(icon: "x", label: String(localized: "Close menu"), action: close)
           }
-          .padding(.leading, 20).padding(.trailing, 8).padding(.bottom, 8).padding(.top, -SH.headerLift)
+          .padding(.leading, 20).padding(.trailing, 8).padding(.bottom, 8).padding(.top, -Slate.headerLift)
           Button {
             shell.select(.assistant)
             shell.assistantPath = NavigationPath()
@@ -95,7 +95,6 @@ struct ChatsDrawer: View {
         .accessibilityAddTraits(.isModal)
       }
     }
-    .environment(\.slate, true)
     .onAppear { withAnimation(.easeOut(duration: 0.22)) { shown = true } }
   }
 

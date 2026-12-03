@@ -48,7 +48,6 @@ struct VoiceSettings: View {
       }
     }
     .background(Slate.background)
-    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
   }
 

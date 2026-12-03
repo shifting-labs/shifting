@@ -163,14 +163,13 @@ private struct TaskCardHead: View {
 }
 
 struct LoadingLine: View {
-  @Environment(\.slate) private var slate
 
   var body: some View {
     HStack(spacing: 8) {
-      Spinner(size: 16, color: slate ? Slate.mutedForeground : SH.fg2)
+      Spinner(size: 16, color: Slate.mutedForeground)
       Text("Loading")
     }
-    .slateText(.muted, if: slate, else: 15, 20, relativeTo: .subheadline).foregroundStyle(slate ? Slate.mutedForeground : SH.fg2)
+    .slateText(.muted).foregroundStyle(Slate.mutedForeground)
   }
 }
 
@@ -319,11 +318,10 @@ struct ResultCard: View {
 
 /// The design's evidence chips: an icon and short text each, wrapping onto new lines.
 struct Facts: View {
-  @Environment(\.slate) private var slate
   let facts: [Feed.Fact]
 
   var body: some View {
-    if slate, !facts.isEmpty {
+    if !facts.isEmpty {
       FlowRow(spacing: 12, lineSpacing: 4) {
         ForEach(facts, id: \.self) { fact in
           HStack(spacing: 4) {
@@ -333,16 +331,6 @@ struct Facts: View {
         }
       }
       .slateCaption()
-    } else if !facts.isEmpty {
-      FlowRow(spacing: 14, lineSpacing: 6) {
-        ForEach(facts, id: \.self) { fact in
-          HStack(spacing: 5) {
-            DesignIcon(fact.icon, size: 15)
-            Text(fact.text)
-          }
-          .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(fact.tone.foreground)
-        }
-      }
     }
   }
 }
@@ -410,18 +398,6 @@ struct KeepsEditingFieldVisible: ViewModifier {
 
 /// The field that opens inside a card to guide a running task or continue a finished one.
 /// A field's box on a Slate page; elsewhere the field sits bare in its box.
-private struct FieldBox: ViewModifier {
-  let on: Bool
-
-  func body(content: Content) -> some View {
-    if on {
-      content.padding(.horizontal, 12).padding(.vertical, 12).slateField()
-    } else {
-      content
-    }
-  }
-}
-
 struct InlineField: View {
   enum Kind { case guide, `continue` }
 
@@ -444,7 +420,6 @@ struct InlineField: View {
   @Environment(Overlays.self) private var overlays
   @Environment(Talk.self) private var talk
   @Environment(Shell.self) private var shell
-  @Environment(\.slate) private var slate
   let kind: Kind
   let task: TaskSummary
   let detail: ReadTaskDetail?
@@ -454,14 +429,14 @@ struct InlineField: View {
 
   var body: some View {
     // One box for both looks, so its suggestions, field and sending stay one piece of code; only its style follows the page.
-    let shape = RoundedRectangle(cornerRadius: slate ? Slate.insetRadius : 14)
-    VStack(alignment: .leading, spacing: slate ? 8 : 6) {
-      HStack(spacing: slate ? 4 : 6) {
-        DesignIcon(kind == .guide ? "navigation" : "corner-down-right", size: slate ? 12 : 14)
+    let shape = RoundedRectangle(cornerRadius: Slate.insetRadius)
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 4) {
+        DesignIcon(kind == .guide ? "navigation" : "corner-down-right", size: 12)
         Text(kind == .guide ? "Guide" : "Continue")
       }
-      .slateText(.caption, if: slate, else: 13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(slate ? Slate.mutedForeground : SH.brandText)
-      .padding(.horizontal, slate ? 4 : 0).padding(.top, slate ? 4 : 0)
+      .slateText(.caption).foregroundStyle(Slate.mutedForeground)
+      .padding(.horizontal, 4).padding(.top, 4)
       if talk.target == task.scopedID {
         TalkPanel(verb: "Sending", now: "Send")
       } else {
@@ -476,19 +451,15 @@ struct InlineField: View {
           .accessibilityHint("Sends this")
         }
         TextField(kind == .guide ? "Guide this task" : "Continue this work", text: $text.sendingOnReturn { send() },
-                  prompt: slate ? Text(kind == .guide ? "Guide this task" : "Continue this work").foregroundStyle(Slate.mutedForeground) : nil, axis: .vertical)
+                  prompt: Text(kind == .guide ? "Guide this task" : "Continue this work").foregroundStyle(Slate.mutedForeground), axis: .vertical)
           .lineLimit(2 ... 6)
-          .slateText(.muted, if: slate, else: 16, 21, relativeTo: .callout).foregroundStyle(slate ? Slate.foreground : SH.fg)
+          .slateText(.muted).foregroundStyle(Slate.foreground)
           .focused($focused).submitLabel(.send)
-          .modifier(FieldBox(on: slate))
+          .padding(.horizontal, 12).padding(.vertical, 12).slateField()
           .measuredOnce()
       }
       HStack(spacing: 8) {
-        if slate {
-          Button("Cancel", action: cancel).buttonStyle(SlateButtonStyle(kind: .ghost))
-        } else {
-          Button("Cancel", action: cancel).buttonStyle(SHButtonStyle(kind: .outline, height: 40, fill: false))
-        }
+        Button("Cancel", action: cancel).buttonStyle(SlateButtonStyle(kind: .ghost))
         HoldToTalkButton(target: task.scopedID) { value in
           text = value
           send()
@@ -499,9 +470,9 @@ struct InlineField: View {
         SendButton(text: text) { send() }
       }
     }
-    .padding(slate ? EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8) : EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 8))
-    .background(slate ? Slate.muted.opacity(0.4) : .clear, in: shape)
-    .overlay { shape.strokeBorder(slate ? Slate.border : SH.brand, lineWidth: slate ? 1 : 1.5) }
+    .padding(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+    .background(Slate.muted.opacity(0.4), in: shape)
+    .overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
     .id(fieldID)
     // With suggestions, the keyboard waits for a tap in the field, so it doesn't cover them.
     .onOpen { focused = suggestions.isEmpty }
@@ -517,11 +488,7 @@ struct InlineField: View {
 
   /// A suggestion's button: filled when recommended, else outlined, on Slate; the deeper brand color off it.
   @ViewBuilder private func pick(recommended: Bool, @ViewBuilder _ button: () -> some View) -> some View {
-    if slate {
-      button().buttonStyle(SlateButtonStyle(kind: recommended ? .default : .outline, wide: true))
-    } else {
-      button().buttonStyle(ChoiceButtonStyle(selected: recommended))
-    }
+    button().buttonStyle(SlateButtonStyle(kind: recommended ? .default : .outline, wide: true))
   }
 
   private var fieldID: String {

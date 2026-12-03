@@ -213,7 +213,7 @@ struct TopBar<Leading: View, Middle: View, Trailing: View>: View {
       Color.clear.frame(height: 45).overlay { middle }
       Color.clear.frame(width: 45, height: 45).overlay { trailing }
     }
-    .padding(.horizontal, 12).padding(.top, -SH.headerLift).padding(.bottom, 4)
+    .padding(.horizontal, 12).padding(.top, -Slate.headerLift).padding(.bottom, 4)
   }
 }
 
@@ -415,7 +415,7 @@ struct AreaDockBar<Action: View>: View {
   @Environment(Shell.self) private var shell
   let area: Area
   /// The page behind it, which its gradient fades into.
-  var backdrop = SH.page
+  var backdrop = Slate.background
   @ViewBuilder var action: Action
 
   var body: some View {

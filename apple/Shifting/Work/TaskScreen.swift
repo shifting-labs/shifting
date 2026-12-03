@@ -81,7 +81,6 @@ struct TaskScreen: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chrome = $0 }
       }
       .background(Slate.background)
-      .environment(\.slate, true)
       .toolbar(.hidden, for: .navigationBar)
       .modifier(ReadPolling(addresses: store.isPreview ? [] : page.addresses, interval: page.interval))
       // Home's card for the task closes the page; Home reads it often enough, so here it is a background read.
@@ -92,7 +91,7 @@ struct TaskScreen: View {
         SlateEmpty(icon: "square-terminal", title: Self.gone(mac)) {}.padding(16)
         Spacer()
       }
-      .background(Slate.background).environment(\.slate, true).toolbar(.hidden, for: .navigationBar)
+      .background(Slate.background).toolbar(.hidden, for: .navigationBar)
     }
   }
 

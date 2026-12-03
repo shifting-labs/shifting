@@ -543,7 +543,6 @@
           .padding(.horizontal, 16).padding(.top, 20)
       }
       .background(Slate.background)
-      .environment(\.slate, true)
     }
 
     private func row(_ key: String, now: Date) -> StepRowModel {

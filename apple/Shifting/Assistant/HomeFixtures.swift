@@ -266,7 +266,6 @@
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 18)
       }
       .background(Slate.background)
-      .environment(\.slate, true)
       .onAppear(perform: setUp)
     }
 

@@ -100,7 +100,6 @@ struct IssueList: View {
       .refreshable { await reload() }
     }
     .background(Slate.background)
-    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
     // The Macs' work items are Tracked, and they link a host issue to the tasks started from it; their repository lists say
     // which repositories to search.
@@ -472,7 +471,6 @@ struct IssueScreen: View {
       }
     }
     .background(Slate.background)
-    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
     .overlay(alignment: .bottom) {
       if let detail, detail.startAvailability == .available {
@@ -563,7 +561,6 @@ struct HostIssueScreen: View {
       .refreshable { await load() }
     }
     .background(Slate.background)
-    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
     .overlay(alignment: .bottom) {
       if let detail {
@@ -773,7 +770,6 @@ private struct StartTaskSheet: View {
       .buttonStyle(SlateButtonStyle(wide: true))
       .disabled(prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
-    .environment(\.slate, true)
   }
 
   private func send() {

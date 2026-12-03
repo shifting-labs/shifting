@@ -120,7 +120,6 @@ struct ItemSheet: View {
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
       }
     }
-    .environment(\.slate, true)
     .background(Slate.background)
     .modifier(ReadPolling(addresses: query.map { [ReadAddress(macID: sheet.mac, query: $0)] } ?? []))
     .presentationDetents([.fraction(0.86), .large])

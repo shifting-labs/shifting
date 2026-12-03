@@ -107,7 +107,6 @@ struct PatchView: View {
       }
     }
     .background(Slate.background)
-    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: store.isPreview ? [] : [ReadAddress(macID: file.pullRequest.macID, query: query),
                                                              ReadAddress(macID: file.pullRequest.macID, query: discussion)]))

@@ -78,7 +78,6 @@ struct TurnFilePage: View {
       .id(path)
     }
     .background(Slate.background)
-    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: store.isPreview ? [] : [ReadAddress(macID: route.macID, query: query)]))
   }

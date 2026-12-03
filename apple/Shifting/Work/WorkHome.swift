@@ -57,7 +57,6 @@ struct WorkHome: View {
       }
     }
     .background(Slate.background)
-    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: feed.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
     .modifier(ReadPolling(addresses: Self.countReads(store), interval: .seconds(120)))

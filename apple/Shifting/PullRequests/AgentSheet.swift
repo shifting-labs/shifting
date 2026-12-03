@@ -154,7 +154,7 @@ struct AgentSheet: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
         }
         SlateDivider()
-        TaskComposer(task: task, mac: mac, run: run, backdrop: Slate.popover)
+        TaskComposer(task: task, mac: mac, run: run)
           // The sheet reaches the screen's edge, so its composer gets back the home indicator's room.
           .padding(.bottom, shell.keyboardVisible ? 0 : Composer.homeIndicator)
           .disabled(!mac.online).opacity(mac.online ? 1 : 0.4)
@@ -166,7 +166,6 @@ struct AgentSheet: View {
         Spacer()
       }
     }
-    .environment(\.slate, true)
     .frame(height: max(320, height - (full ? 54 : height * 0.4)))
     .background {
       let shape = UnevenRoundedRectangle(topLeadingRadius: Slate.cardRadius, topTrailingRadius: Slate.cardRadius)

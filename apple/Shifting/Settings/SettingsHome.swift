@@ -170,7 +170,6 @@ struct SettingsHome: View {
     .areaBar(background: Slate.background) { TopBar {} middle: {} trailing: {} }
     .safeAreaInset(edge: .bottom, spacing: 0) { AreaDockBar(area: .settings, backdrop: Slate.background) {} }
     .background(Slate.background)
-    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
     .task { notificationsOn = await !DecisionAlertPermission.isDenied() }
     .modifier(ReadPolling(addresses: feed.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
@@ -209,7 +208,6 @@ private struct SettingsPage<Content: View>: View {
       }
     }
     .background(Slate.background)
-    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
   }
 }
@@ -371,7 +369,6 @@ struct PairPage: View {
       }
     }
     .background(Slate.background)
-    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
     .task {
       grantsBefore = Set(sync.paired.map(\.grant.grantID))

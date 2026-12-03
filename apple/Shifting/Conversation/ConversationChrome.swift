@@ -162,7 +162,7 @@ struct ConversationHeader<Status: View>: View {
     }
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     .padding(.horizontal, 4).frame(minHeight: 44)
-    .padding(.top, -SH.headerLift).padding(.bottom, 8)
+    .padding(.top, -Slate.headerLift).padding(.bottom, 8)
     .overlay(alignment: .bottom) { SlateDivider() }
   }
 }

@@ -410,7 +410,6 @@ struct Prose: View {
 
   var body: some View {
     MarkdownView(text: text, size: 16, repository: repository).foregroundStyle(Slate.foreground).textSelection(.enabled)
-      .environment(\.slate, true)
   }
 }
 
@@ -505,7 +504,7 @@ struct SlateHeader<Leading: View, Trailing: View>: View {
     }
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     .padding(.horizontal, 4).frame(minHeight: 44)
-    .padding(.top, -SH.headerLift).padding(.bottom, 8)
+    .padding(.top, -Slate.headerLift).padding(.bottom, 8)
     .overlay(alignment: .bottom) { SlateDivider() }
   }
 }

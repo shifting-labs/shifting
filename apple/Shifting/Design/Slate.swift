@@ -99,6 +99,8 @@ enum Slate {
 
   /// Under sheets, menus and confirms.
   static let scrim = Color.black.opacity(0.4)
+  /// The design puts headers 54 points from the top; the Dynamic Island's safe area is 62.
+  static let headerLift: CGFloat = 8
 
   /// `radius-md` for controls, `radius-lg` for notices and code, `radius-xl` for cards.
   static let controlRadius: CGFloat = 8
@@ -211,23 +213,6 @@ extension View {
   func slateCaption() -> some View {
     slateText(.caption.weight(.regular)).foregroundStyle(Slate.mutedForeground)
   }
-
-  /// Slate's type on a page that has moved to it; a shared view's old type elsewhere.
-  @ViewBuilder func slateText(_ text: SlateText, if slate: Bool, else size: CGFloat, _ line: CGFloat, weight: Font.Weight = .regular, mono: Bool = false,
-                              relativeTo: Font.TextStyle = .body) -> some View
-  {
-    if slate {
-      slateText(text)
-    } else {
-      shFont(size, line, weight: weight, mono: mono, relativeTo: relativeTo)
-    }
-  }
-}
-
-extension EnvironmentValues {
-  /// Whether the page has moved to Slate, so the views it shares with other pages draw Slate's look. It goes away once every
-  /// page has moved.
-  @Entry var slate = false
 }
 
 extension Hue {

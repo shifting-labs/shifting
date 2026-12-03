@@ -96,7 +96,6 @@ struct AssistantHome: View {
       .modifier(KeepsEditingFieldVisible(scroller: scroller))
     }
     .background(Slate.background)
-    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
     .sheet(item: sheet) { ItemSheet(sheet: $0) }
     // The Home reads change any moment, so every 20 seconds; conversations and the catalog every minute.
@@ -586,37 +585,20 @@ struct NoMacs: View {
 }
 
 struct LoadingCards: View {
-  @Environment(\.slate) private var slate
-
   var body: some View {
-    VStack(spacing: slate ? 16 : 12) {
-      ForEach([0.28, 0.35, 0.42], id: \.self) { first in
-        if slate {
-          SlateCard {
-            VStack(alignment: .leading, spacing: 12) {
-              SlateSkeleton(width: 96, height: 16)
-              SlateSkeleton(width: 260, height: 20)
-              SlateSkeleton(width: 160, height: 16)
-            }
-            .padding(16)
-          }
-        } else {
-          VStack(alignment: .leading, spacing: 10) {
-            bar(first, 12)
-            bar(0.88 - first / 3, 16)
-            bar(0.52, 12)
+    VStack(spacing: 16) {
+      ForEach(0 ..< 3, id: \.self) { _ in
+        SlateCard {
+          VStack(alignment: .leading, spacing: 12) {
+            SlateSkeleton(width: 96, height: 16)
+            SlateSkeleton(width: 260, height: 20)
+            SlateSkeleton(width: 160, height: 16)
           }
           .padding(16)
-          .background(SH.surface, in: RoundedRectangle(cornerRadius: 16))
-          .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.line, lineWidth: 1) }
         }
       }
     }
     .accessibilityElement().accessibilityLabel("Loading")
-  }
-
-  private func bar(_ width: CGFloat, _ height: CGFloat) -> some View {
-    GeometryReader { proxy in Capsule().fill(SH.pill).frame(width: proxy.size.width * width) }.frame(height: height)
   }
 }
 

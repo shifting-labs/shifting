@@ -120,7 +120,6 @@ struct OverlayHost<Content: View>: View {
         case let .popover(alignment, top):
           let shape = RoundedRectangle(cornerRadius: Slate.insetRadius)
           item.content
-            .environment(\.slate, true)
             .background(Slate.popover, in: shape)
             .clipShape(shape)
             .overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
@@ -176,7 +175,6 @@ private struct SheetFrame<Content: View>: View {
       // As tall as its content, and scrolling once that passes 70 points below the top of the screen.
       ScrollView {
         VStack(alignment: .leading, spacing: 12) { content }
-          .environment(\.slate, true)
           .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
       }
       .scrollBounceBehavior(.basedOnSize)
@@ -204,11 +202,10 @@ private struct SheetFrame<Content: View>: View {
 
 /// The design's sheet title.
 struct SheetTitle: View {
-  @Environment(\.slate) private var slate
   let text: String
 
   var body: some View {
-    Text(text).slateText(.h4, if: slate, else: 20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(slate ? Slate.foreground : SH.fg)
+    Text(text).slateText(.h4).foregroundStyle(Slate.foreground)
       .accessibilityAddTraits(.isHeader)
   }
 }

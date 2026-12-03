@@ -100,19 +100,18 @@ enum MacReach: Equatable {
 
 /// A Mac's reach as one quiet line: its icon and words in the state's color.
 struct ReachLine: View {
-  @Environment(\.slate) private var slate
   let reach: MacReach
   let denied: Bool
 
   var body: some View {
     let line = reach.line(denied: denied)
-    HStack(spacing: slate ? 4 : 5) {
+    HStack(spacing: 4) {
       if let icon = line.icon {
-        DesignIcon(icon, size: slate ? 12 : 13)
+        DesignIcon(icon, size: 12)
       }
       Text(line.text)
     }
-    .slateText(.caption.weight(.regular), if: slate, else: 13.5, 18, relativeTo: .footnote).foregroundStyle(slate ? line.tone.slate : line.tone.foreground)
+    .slateText(.caption.weight(.regular)).foregroundStyle(line.tone.slate)
     .accessibilityElement(children: .ignore).accessibilityLabel(line.text)
   }
 }

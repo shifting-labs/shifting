@@ -98,7 +98,6 @@ struct PullRequestList: View {
       .refreshable { await load(force: true) }
     }
     .background(Slate.background)
-    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
     // The Macs' repository lists say which repositories to search; this list may open before any other screen read them.
     .modifier(ReadPolling(addresses: feed.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))

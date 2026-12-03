@@ -351,22 +351,21 @@ struct LineOne: Layout {
 
 /// The command in full width: two lines, then an ellipsis; a tap shows the rest.
 struct CommandBox: View {
-  @Environment(\.slate) private var slate
   let command: String
   @Binding var open: Bool
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: Slate.insetRadius)
     Button { open.toggle() } label: {
-      (slate ? Text(command).foregroundStyle(Slate.foreground) : Text(verbatim: "›_ ").foregroundStyle(SH.fg2) + Text(command).foregroundStyle(SH.fg))
-        .slateText(.diff, if: slate, else: 13, 18, mono: true, relativeTo: .footnote)
+      (Text(command).foregroundStyle(Slate.foreground))
+        .slateText(.diff)
         .lineLimit(open ? nil : 2)
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, slate ? 12 : 11).padding(.vertical, slate ? 8 : 7)
+        .padding(.horizontal, 12).padding(.vertical, 8)
         .frame(minHeight: 44)
-        .background(slate ? Slate.muted : SH.raised, in: shape)
-        .overlay { shape.strokeBorder(slate ? Slate.border : SH.line, lineWidth: 1) }
+        .background(Slate.muted, in: shape)
+        .overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -379,7 +378,6 @@ struct CommandBox: View {
 /// A fact that could change the answer: red for risks, amber for warnings, green when good, plain otherwise. Long paths wrap
 /// inside the chip.
 struct FactChip: View {
-  @Environment(\.slate) private var slate
   let fact: HomeFact
 
   var body: some View {
@@ -389,76 +387,37 @@ struct FactChip: View {
     case .ok: .green
     case .neutral: nil
     }
-    if slate {
-      // Like a badge, though a long path wraps inside it; only the icon takes the color.
-      HStack(alignment: .firstTextBaseline, spacing: 4) {
-        DesignIcon(DesignIcon.bundled(fact.icon), size: 12).foregroundStyle((hue ?? .grey).slate).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
-        Text(fact.text).slateText(fact.mono ? .caption.monospaced : .caption)
-      }
-      .foregroundStyle(Slate.foreground)
-      .padding(.horizontal, 8).padding(.vertical, 2)
-      .overlay { RoundedRectangle(cornerRadius: 11).strokeBorder(Slate.border, lineWidth: 1) }
-    } else {
-      HStack(alignment: .firstTextBaseline, spacing: 5) {
-        DesignIcon(DesignIcon.bundled(fact.icon), size: 13).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
-        Text(fact.text).shFont(13, 18, mono: fact.mono, relativeTo: .footnote)
-      }
-      .foregroundStyle(hue?.color ?? SH.fg)
-      .padding(.horizontal, 9).padding(.vertical, 3)
-      .frame(minHeight: 26)
-      .background(hue?.tint(0.17) ?? SH.pill, in: RoundedRectangle(cornerRadius: 13))
+    // Like a badge, though a long path wraps inside it; only the icon takes the color.
+    HStack(alignment: .firstTextBaseline, spacing: 4) {
+      DesignIcon(DesignIcon.bundled(fact.icon), size: 12).foregroundStyle((hue ?? .grey).slate).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+      Text(fact.text).slateText(fact.mono ? .caption.monospaced : .caption)
     }
+    .foregroundStyle(Slate.foreground)
+    .padding(.horizontal, 8).padding(.vertical, 2)
+    .overlay { RoundedRectangle(cornerRadius: 11).strokeBorder(Slate.border, lineWidth: 1) }
   }
 }
 
 /// The inline confirm that takes a risky option's place: what it will do, then Cancel and the action in red.
 struct ConfirmBox: View {
-  @Environment(\.slate) private var slate
   let confirm: HomeOption.Confirm
   let cancel: () -> Void
   let confirmed: () -> Void
 
   var body: some View {
     Group {
-      if slate {
-        VStack(alignment: .leading, spacing: 12) {
-          Text(confirm.question).slateText(.muted).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
-          HStack(spacing: 8) {
-            Button("Cancel", action: cancel).buttonStyle(SlateButtonStyle(kind: .outline, wide: true))
-            Button(confirm.button, action: confirmed).buttonStyle(SlateButtonStyle(kind: .destructive, wide: true))
-          }
+      VStack(alignment: .leading, spacing: 12) {
+        Text(confirm.question).slateText(.muted).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
+        HStack(spacing: 8) {
+          Button("Cancel", action: cancel).buttonStyle(SlateButtonStyle(kind: .outline, wide: true))
+          Button(confirm.button, action: confirmed).buttonStyle(SlateButtonStyle(kind: .destructive, wide: true))
         }
-        .padding(12)
-        .slateInset()
-      } else {
-        tinted
       }
+      .padding(12)
+      .slateInset()
     }
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Confirm \(confirm.button)")
-  }
-
-  private var tinted: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text(confirm.question).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      HStack(spacing: 6) {
-        Button(action: cancel) {
-          Text("Cancel").frame(maxWidth: .infinity, minHeight: 44)
-            .background(SH.surface, in: RoundedRectangle(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(SH.line, lineWidth: 1) }
-            .contentShape(RoundedRectangle(cornerRadius: 12))
-        }
-        Button(action: confirmed) {
-          Text(confirm.button).foregroundStyle(SH.inverse).frame(maxWidth: .infinity, minHeight: 44)
-            .background(Hue.red.color, in: RoundedRectangle(cornerRadius: 12)).contentShape(RoundedRectangle(cornerRadius: 12))
-        }
-      }
-      .buttonStyle(.plain)
-      .shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg)
-    }
-    .padding(10)
-    .background(HomeInk.confirmBox, in: RoundedRectangle(cornerRadius: 12))
   }
 }
 
@@ -588,7 +547,6 @@ struct OwnWordsField: View {
 
 /// A queued or failed answer's card: a tinted tile, what is happening, what it was about, and Cancel or Retry.
 struct ReceiptRow: View {
-  @Environment(\.slate) private var slate
   let icon: String
   let hue: Hue
   let text: String
@@ -597,75 +555,14 @@ struct ReceiptRow: View {
   var act: (() -> Void)?
 
   var body: some View {
-    if slate {
-      SlateCard {
-        NoticeLine(icon: icon, tint: hue.slate, title: text, detail: sub) {
-          if let action, let act {
-            Button(action, action: act).buttonStyle(SlateButtonStyle(kind: .outline))
-          }
+    SlateCard {
+      NoticeLine(icon: icon, tint: hue.slate, title: text, detail: sub) {
+        if let action, let act {
+          Button(action, action: act).buttonStyle(SlateButtonStyle(kind: .outline))
         }
       }
-      .accessibilityElement(children: .contain)
-    } else {
-      row
     }
-  }
-
-  private var row: some View {
-    HStack(spacing: 10) {
-      DesignIcon(icon, size: 16).foregroundStyle(hue.color)
-        .frame(width: 30, height: 30).background(hue.tint(), in: RoundedRectangle(cornerRadius: 9))
-      VStack(alignment: .leading, spacing: 1) {
-        Text(text).shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg)
-        Text(sub).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).lineLimit(1)
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      if let action, let act {
-        Button(action: act) {
-          Text(action).shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg)
-            .padding(.horizontal, 14).frame(minHeight: 44).background(SH.pill, in: Capsule()).contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
-      }
-    }
-    .frame(minHeight: 44)
-    .padding(.top, -4).padding(.bottom, 4)
     .accessibilityElement(children: .contain)
-  }
-}
-
-/// A Home card's frame: the design's 12-point padding inside its 1-point border, 4 at the bottom under the footer's 44-point
-/// targets; a soft shadow, or the purple ring while a notification's landing lights it.
-struct HomeCardFrame: ViewModifier {
-  @Environment(\.slate) private var slate
-  var highlighted = false
-  var stuck = false
-
-  /// On a Slate page what it frames draws its own card.
-  func body(content: Content) -> some View {
-    if slate {
-      content
-    } else {
-      framed(content)
-    }
-  }
-
-  private func framed(_ content: Content) -> some View {
-    content
-      .padding(.top, 13).padding(.horizontal, 13).padding(.bottom, 5)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background(highlighted ? HomeInk.highlight : stuck ? HomeInk.stuckCard : SH.surface, in: RoundedRectangle(cornerRadius: 18))
-      .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(highlighted ? HomeInk.highlightLine : SH.line, lineWidth: 1) }
-      .background {
-        if highlighted {
-          RoundedRectangle(cornerRadius: 18).stroke(Color(red: 124 / 255, green: 58 / 255, blue: 237 / 255).opacity(0.22), lineWidth: 8)
-            .shadow(color: Color(red: 124 / 255, green: 58 / 255, blue: 237 / 255).opacity(0.14), radius: 12, y: 8)
-        } else {
-          RoundedRectangle(cornerRadius: 18).fill(SH.surface).shadow(color: .black.opacity(0.05), radius: 1.5, y: 1)
-        }
-      }
-      .accessibilityElement(children: .contain)
   }
 }
 
@@ -709,10 +606,8 @@ struct AnsweredReceipt: View {
       case .sending:
         ReceiptRow(icon: "check", hue: .green, text: String(localized: "Sending: \(answer.label)"), sub: short,
                    action: answer.cancelling ? nil : String(localized: "Cancel")) { Task { await actions.cancel(answer) } }
-          .modifier(HomeCardFrame())
       case let .sent(_, at) where !untilSent:
         ReceiptRow(icon: "check", hue: .green, text: "\(answer.label) · \(Feed.clock(at))", sub: short)
-          .modifier(HomeCardFrame())
       default:
         EmptyView()
       }

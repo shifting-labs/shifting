@@ -159,24 +159,6 @@ struct KindTile: View {
   }
 }
 
-/// A person's face as the design draws it: the login's first letter on a tint of a colour the login picks.
-struct InitialAvatar: View {
-  let login: String
-  let size: CGFloat
-
-  var body: some View {
-    // A stable pick, so a face keeps its colour across launches.
-    let hue = Self.hues[login.lowercased().unicodeScalars.reduce(0) { $0 + Int($1.value) } % Self.hues.count]
-    Text(login.prefix(1).uppercased())
-      .font(.system(size: size * 0.58, weight: .semibold))
-      .foregroundStyle(hue.color)
-      .frame(width: size, height: size).background(hue.tint(0.24), in: Circle())
-      .accessibilityHidden(true)
-  }
-
-  private static let hues: [Hue] = [.accent, .blue, .green, .amber, .purple]
-}
-
 /// The subject's link on line 1: its type icon in its state's color, which a task's kind already says, its key, the author's face
 /// and a chevron; the key drops the owner, then shortens the repository in the middle, never the number.
 struct SubjectKey: View {

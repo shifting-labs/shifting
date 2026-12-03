@@ -88,7 +88,6 @@ struct TaskList: View {
       .refreshable { await reload(open.addresses) }
     }
     .background(Slate.background)
-    .environment(\.slate, true)
     .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: open.addresses))
     .task(id: words) {
@@ -267,14 +266,14 @@ struct TaskRow: View {
     .accessibilityElement(children: .combine)
   }
 
-  static func look(_ status: TaskStatus) -> (icon: String, color: Color, label: String, tint: Color) {
+  static func look(_ status: TaskStatus) -> (icon: String, label: String) {
     switch status {
-    case .needsInput: ("circle-alert", SH.warn, String(localized: "Needs you"), SH.warnTint)
-    case .running: ("loader", SH.info, String(localized: "Running"), SH.infoTint)
-    case .completed: ("circle-check", SH.ok, String(localized: "Result"), SH.okTint)
-    case .failed: ("circle-x", SH.bad, String(localized: "Failed"), SH.badTint)
-    case .stopped: ("circle-stop", SH.fg2, String(localized: "Stopped"), SH.pill)
-    case .open: ("circle-dashed", SH.fg2, String(localized: "Open"), SH.pill)
+    case .needsInput: ("circle-alert", String(localized: "Needs you"))
+    case .running: ("loader", String(localized: "Running"))
+    case .completed: ("circle-check", String(localized: "Result"))
+    case .failed: ("circle-x", String(localized: "Failed"))
+    case .stopped: ("circle-stop", String(localized: "Stopped"))
+    case .open: ("circle-dashed", String(localized: "Open"))
     }
   }
 }
@@ -303,7 +302,6 @@ extension TaskScreen {
       }
       .padding(16)
     }
-    .environment(\.slate, true)
   }
 }
 
@@ -396,7 +394,6 @@ struct TaskComposer: View {
   let task: TaskSummary
   let mac: MacBadge
   let run: Feed.Run
-  var backdrop = SH.page
   /// The words in the empty field while the task runs, and once it is idle.
   var prompts = (running: String(localized: "Guide this task"), idle: String(localized: "Follow up"))
   /// Its Mac is offline: nothing to stop from here, and what is typed waits on this iPhone.
@@ -408,7 +405,7 @@ struct TaskComposer: View {
     let guiding = task.status == .running
     Composer(id: "task:\(task.scopedID)", prompt: guiding && !away ? prompts.running : prompts.idle, draft: memory.words(wordsID),
              stop: guiding && !away && run.detail?.currentTurn != nil ? (label: "Stop", action: { stop(task, run: run, mac: mac) }) : nil,
-             backdrop: backdrop, sendDictated: { send(task, guiding: guiding, dictated: $0) }) { send(task, guiding: guiding) }
+             sendDictated: { send(task, guiding: guiding, dictated: $0) }) { send(task, guiding: guiding) }
   }
 
   private var wordsID: String {
@@ -493,7 +490,6 @@ struct NewTaskSheet: View {
       .buttonStyle(SlateButtonStyle(wide: true))
       .disabled(chosen == nil || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
-    .environment(\.slate, true)
   }
 
   private func start(_ repository: WatchedRepository?, name: String) {
