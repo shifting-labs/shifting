@@ -161,6 +161,7 @@ struct RootView: View {
   /// What is said where the user then leaves doesn't send itself.
   private func watchLeaving() {
     overlays.closed = { [talk] in talk.left(.sheet) }
+    shell.left = { [talk] in talk.left(.page) }
   }
 
   /// The pull request a link points to, when one of the Macs' repositories is on that host.

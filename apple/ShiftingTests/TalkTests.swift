@@ -85,6 +85,11 @@ struct TalkTests {
     try await aClosingSheetEndsItsTalkAtOnce()
     try await wordsToReviewGoWithTheirSheet()
     try await anotherMacOnHomeEndsItsTalk()
+    try await leavingEndsWhatWouldSendItself()
+    try await leavingAndSendingNeverBothHappen()
+    try await theAppSaysOnceThatItDiscardedWhenItIsBack()
+    try await whatIsNotLeavingChangesNothing()
+    anotherPageOrAreaShowingIsLeaving()
     try await withDelay(0) {
       let driver = VoiceDriverStub()
       let talk = talk(driver)
@@ -391,9 +396,8 @@ struct TalkTests {
   }
 
   private enum Leaving: CaseIterable {
-    /// Closed, for a sent message, Cancel, no words or an ended task; Continue in Guide's place; another task; its page gone; the app
-    /// in the background.
-    case closed, kind, task, page, background
+    /// Closed, for a sent message, Cancel, no words or an ended task; Continue in Guide's place; another task; its page gone.
+    case closed, kind, task, page
   }
 
   /// Records for `target` up to `step`.
@@ -543,6 +547,235 @@ struct TalkTests {
     }
   }
 
+  private enum Left: CaseIterable { case page, sheet, agent, field, hiddenField, app }
+
+  /// Leaving ends what would send itself, at each step, with a delay or review first, and says so once; late words do nothing. Words
+  /// to review first stay. What is said somewhere else goes on, and so does a field that only hides, or whose words don't send.
+  private func leavingEndsWhatWouldSendItself() async throws {
+    for delay in [0, 3] {
+      try await withDelay(delay) {
+        for left in Left.allCases {
+          // The delay only matters once the finger lifts.
+          for step in (delay == 0 ? [] : ["starting", "recording"]) + ["transcribing", "pending"] {
+            // The place it's in, whether its words send, and whether leaving there ends it.
+            for (place, sends) in [(Talk.Place.page, true), (.sheet, true), (.agent, true), (.page, false)] {
+              let driver = VoiceDriverStub { $0.blocks = step == "starting" }
+              let talk = talk(driver)
+              _ = takeToast()
+              talk.begin("field", overlays: overlays, place: place, sends: sends, send: { _ in Issue.record("Sent") }, edit: { _ in Issue.record("Edited") })
+              if step == "starting" {
+                try await until { driver.count(.open) == 1 }
+              } else {
+                try await until { talk.isRecording }
+              }
+              if ["transcribing", "pending"].contains(step) {
+                talk.release()
+                try await until { driver.count(.finish) == 1 }
+              }
+              let receive = driver.receive
+              if step == "pending" {
+                receive?(.transcript("Use 64", isFinal: true))
+              }
+              let before = talk.phase
+              let name = "\(left) \(step) \(place) sends \(sends) delay \(delay)"
+              #expect(before != nil, "\(name)")
+              switch left {
+              case .page: talk.left(.page)
+              case .sheet: talk.left(.sheet)
+              case .agent: talk.left(.agent)
+              case .field: talk.fieldGone("field", ends: true)
+              case .hiddenField: talk.fieldGone("field", ends: false)
+              case .app: center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+              }
+              let held = ["starting", "recording"].contains(step)
+              let reviewed = step == "pending" && delay == 0
+              let here = switch left {
+              case .page: place != .sheet
+              case .sheet: place == .sheet
+              case .agent: place == .agent
+              case .field, .app: true
+              // Nothing sees the finger lift.
+              case .hiddenField: held
+              }
+              // A field that doesn't send still loses its finger with the field, and its microphone with the app.
+              let ends = here && !reviewed && (sends || held && [.field, .hiddenField].contains(left) || left == .app && step != "pending")
+              #expect(talk.phase == (ends ? nil : before) && talk.target == (ends ? nil : "field"), "\(name)")
+              if left == .app {
+                #expect(overlays.toast == nil, "\(name): the app is still away")
+                center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+                #expect(takeToast() == (ends && sends ? "Recording discarded" : nil), "\(name)")
+              } else {
+                #expect(takeToast() == (ends ? "Recording discarded" : nil), "\(name)")
+              }
+              if ends {
+                receive?(.transcript("Late", isFinal: true))
+                #expect(talk.phase == nil && talk.text.isEmpty, "\(name)")
+              }
+              talk.end()
+              driver.proceed()
+              try await until { !driver.isOn && driver.calls.last == .cancel }
+              if ends, step == "starting" {
+                #expect(driver.count(.start) == 0, "\(name): the microphone came on")
+              }
+              _ = takeToast()
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /// Its words go and are never said to be discarded, or are discarded and never go, whichever comes first: Send or leaving, also as the
+  /// countdown ends by itself.
+  private func leavingAndSendingNeverBothHappen() async throws {
+    try await withDelay(1) {
+      for left in [Left.page, .field, .app] {
+        for order in ["sent first", "left first", "countdown's end"] {
+          let driver = VoiceDriverStub()
+          let talk = talk(driver)
+          var sent: [String] = []
+          _ = takeToast()
+          @MainActor func leave() {
+            switch left {
+            case .page: talk.left(.page)
+            case .field: talk.fieldGone("field", ends: true)
+            default: center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+            }
+          }
+          talk.begin("field", overlays: overlays, send: { words in
+            sent.append(words)
+            // As a message sent from Home opens its chat, or a task started closes its sheet.
+            if order == "countdown's end" {
+              leave()
+            }
+          }, edit: { _ in })
+          try await until { talk.isRecording }
+          talk.release()
+          try await until { driver.count(.finish) == 1 }
+          driver.receive?(.transcript("Use 64", isFinal: true))
+          #expect(talk.phase == .pending(left: 1))
+          switch order {
+          case "sent first":
+            talk.sendNow()
+            leave()
+          case "left first":
+            leave()
+            talk.sendNow()
+          default:
+            try await until { !sent.isEmpty }
+          }
+          leave()
+          try await Task.sleep(for: .milliseconds(1300))
+          center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+          let toast = takeToast()
+          #expect(sent == (order == "left first" ? [] : ["Use 64"]) && toast == (order == "left first" ? "Recording discarded" : nil), "\(left) \(order)")
+          #expect(talk.phase == nil)
+          // Nothing more comes of it.
+          center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+          center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+          #expect(overlays.toast == nil && sent.count <= 1)
+        }
+      }
+    }
+  }
+
+  /// However often the app leaves and comes back, and however soon, it says so once, when it's back, and a new hold then works.
+  private func theAppSaysOnceThatItDiscardedWhenItIsBack() async throws {
+    try await withDelay(3) {
+      for leaves in [1, 3] {
+        let driver = VoiceDriverStub()
+        let talk = talk(driver)
+        _ = takeToast()
+        begin(talk)
+        try await until { talk.isRecording }
+        for _ in 0 ..< leaves {
+          center.post(name: UIApplication.willResignActiveNotification, object: nil)
+          center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        }
+        #expect(talk.phase == nil && overlays.toast == nil)
+        center.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        #expect(overlays.toast == nil, "not yet in front")
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        #expect(takeToast() == "Recording discarded")
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        #expect(overlays.toast == nil)
+        try await until { !driver.isOn }
+        begin(talk)
+        try await until { talk.isRecording }
+        talk.end()
+        try await until { !driver.isOn }
+      }
+    }
+  }
+
+  /// An app that is only inactive, as under a prompt, a banner, Control Center or the app switcher, hasn't left, and words to review
+  /// first wait through the background. A call that takes the microphone keeps its own words for it.
+  private func whatIsNotLeavingChangesNothing() async throws {
+    for delay in [0, 3] {
+      try await withDelay(delay) {
+        for step in ["recording", "transcribing", "pending"] {
+          let driver = VoiceDriverStub()
+          let talk = talk(driver)
+          _ = takeToast()
+          try await reach(step, talk, "home", driver)
+          let before = talk.phase
+          center.post(name: UIApplication.willResignActiveNotification, object: nil)
+          center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+          talk.left(.sheet)
+          talk.left(.agent)
+          talk.fieldGone("another", ends: true)
+          #expect(talk.phase == before && talk.target == "home" && overlays.toast == nil, "\(step) \(delay)")
+          if step == "pending", delay == 0 {
+            center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+            center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+            #expect(talk.phase == .pending(left: nil) && talk.text == "Use 64" && overlays.toast == nil)
+          }
+          talk.end()
+          try await until { !driver.isOn }
+        }
+        let driver = VoiceDriverStub()
+        let talk = talk(driver)
+        _ = takeToast()
+        begin(talk)
+        try await until { talk.isRecording }
+        center.post(interruption(.began))
+        try await until { talk.phase == nil }
+        center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        #expect(takeToast() == stopped && overlays.toast == nil)
+        try await until { !driver.isOn }
+      }
+    }
+  }
+
+  /// Only what shows counts: another area, or a page opened or closed in the area showing. Not one kept behind it, nor the same again.
+  private func anotherPageOrAreaShowingIsLeaving() {
+    let shell = Shell()
+    var left = 0
+    shell.left = { left += 1 }
+    func leaves(_ times: Int, _ what: String, _ change: () -> Void) {
+      let before = left
+      change()
+      #expect(left == before + times, "\(what)")
+    }
+    let chat = ChatRoute(macID: SampleData.studio, conversationID: "one")
+    leaves(1, "opened a page") { shell.assistantPath.append(chat) }
+    leaves(1, "opened another") { shell.show(TaskRoute(macID: SampleData.studio, taskID: "one")) }
+    leaves(1, "went back") { shell.assistantPath.removeLast() }
+    leaves(0, "the same path") { shell.assistantPath = shell.assistantPath }
+    leaves(0, "a page behind this area") { shell.workPath.append(chat) }
+    leaves(0, "the same area") { shell.area = .assistant }
+    leaves(0, "folds, the drawer and the keyboard") {
+      shell.drawerOpen = true
+      shell.areasOpen = true
+      shell.keyboardVisible = true
+      shell.editingField = "answer"
+    }
+    leaves(1, "another area") { shell.area = .work }
+    leaves(0, "a page behind that one") { shell.assistantPath.removeLast() }
+    leaves(1, "back in this area") { shell.workPath.removeLast() }
+  }
+
   /// However Guide or Continue goes, it ends its own talk at each step, and no other field's. One that moves or is drawn again keeps it.
   private func aClosedTaskFieldEndsOnlyItsOwnTalk() async throws {
     await OnScreen.take()
@@ -589,7 +822,6 @@ struct TalkTests {
           case .kind: card.kind = .continue
           case .task: card.task = task("two")
           case .page: window.rootViewController = UIViewController()
-          case .background: card.phase = .background
           }
           if target == "guide" {
             try await until { talk.phase == nil }
@@ -836,7 +1068,6 @@ private final class TaskFieldCard {
   var kind = InlineField.Kind.guide
   var task: TaskSummary
   var top: CGFloat = 0
-  var phase = ScenePhase.active
 
   init(_ task: TaskSummary) {
     self.task = task
@@ -852,7 +1083,6 @@ private struct TaskFieldPage: View {
         InlineField(kind: card.kind, task: card.task, detail: nil, close: {}, target: "guide").padding(.top, card.top)
       }
     }
-    .environment(\.scenePhase, card.phase)
   }
 }
 

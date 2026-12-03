@@ -382,7 +382,6 @@ struct InlineField: View {
   @Environment(Overlays.self) private var overlays
   @Environment(Talk.self) private var talk
   @Environment(Shell.self) private var shell
-  @Environment(\.scenePhase) private var scenePhase
   let kind: Kind
   let task: TaskSummary
   let detail: ReadTaskDetail?
@@ -459,12 +458,6 @@ struct InlineField: View {
     // However it goes, nothing is left to show or stop its words. It doesn't go when it moves or draws the panel, as during a hold.
     .onDisappear { talk.end(target, gone: true) }
     .onChange(of: fieldID) { talk.end(target, gone: true) }
-    .onChange(of: scenePhase) { _, phase in
-      // Its countdown would go on, and send, as the app opens again.
-      if phase == .background {
-        talk.end(target, gone: true)
-      }
-    }
   }
 
   private var fieldID: String {

@@ -42,7 +42,7 @@ struct AskPill: View {
     .padding(.horizontal, 14).frame(minHeight: 44)
     .background(listening ? Hue.accent.tint(0.14) : SH.pill, in: Capsule())
     .contentShape(Capsule())
-    .modifier(TalkHold(target: target, delay: .milliseconds(450), tap: { ask(nil) }, send: { ask($0) }, edit: { ask($0) }))
+    .modifier(TalkHold(target: target, delay: .milliseconds(450), sends: false, tap: { ask(nil) }, send: { ask($0) }, edit: { ask($0) }))
     .accessibilityElement()
     .accessibilityLabel("\(placeholder) Press and hold to talk.")
     .accessibilityAddTraits(.isButton)

@@ -17,8 +17,9 @@ import SwiftUI
 /// iPhone, then sends after the Voice delay unless the person cancels or edits first.
 @MainActor @Observable
 final class Talk {
-  /// Where a field is, which can close or give way to another before the field has moved away.
-  enum Place { case page, sheet }
+  /// Where a field is, which can close or give way to another before the field has moved away; `agent` is a pull request's agent
+  /// sheet, which is part of its page.
+  enum Place { case page, sheet, agent }
 
   enum Phase: Equatable {
     case recording(cancel: Bool)
@@ -41,17 +42,23 @@ final class Talk {
   var reviewing: String?
   let voice: VoiceInputService
   @ObservationIgnored private var session: Session?
+  /// Where to say that what was heard was discarded, once the app the user left is open again.
+  @ObservationIgnored private var discarded: Overlays?
   @ObservationIgnored private var countdown: Task<Void, Never>?
 
   private struct Session {
     let overlays: Overlays
     let place: Place
+    /// Its words send themselves; a field whose words only open or fill another one keeps them.
+    let sends: Bool
     let send: (String) -> Void
     let edit: (String) -> Void
   }
 
   init(voice: VoiceInputService = VoiceInputService()) {
     self.voice = voice
+    voice.onLeave = { [weak self] in self?.leftApp() }
+    voice.onReturn = { [weak self] in self?.returned() }
   }
 
   /// The words heard so far, while recording.
@@ -73,14 +80,14 @@ final class Talk {
     isHeld && voice.phase == .listening
   }
 
-  func begin(_ target: String, overlays: Overlays, place: Place = .page, send: @escaping (String) -> Void, edit: @escaping (String) -> Void) {
+  func begin(_ target: String, overlays: Overlays, place: Place = .page, sends: Bool = true, send: @escaping (String) -> Void, edit: @escaping (String) -> Void) {
     if phase != nil {
       end()
     }
     VoiceTiming.held.mark()
     self.target = target
     phase = .recording(cancel: false)
-    session = Session(overlays: overlays, place: place, send: send, edit: edit)
+    session = Session(overlays: overlays, place: place, sends: sends, send: send, edit: edit)
     voice.start { [weak self] ending in self?.ended(ending) }
   }
 
@@ -158,15 +165,43 @@ final class Talk {
 
   /// `place` closed or gave way to another, and may take a moment more to move away. Nothing heard there may send itself meanwhile.
   func left(_ place: Place) {
-    if session?.place == place {
+    if let session, session.place == place || place == .page && session.place == .agent {
       leave()
     }
   }
 
-  /// Ends what would send itself, and says so. Words to review first wait for a tap, so they stay.
+  /// `target` went away. Nothing sees a finger lift any more; `ends` unless it only hides, and comes back with its page.
+  func fieldGone(_ target: String, ends: Bool) {
+    guard self.target == target else { return }
+    if isHeld {
+      discard(.fieldGone)
+    } else if ends {
+      leave()
+    }
+  }
+
+  /// The app went to the background, where a message would go unseen, so it waits for the app to be open again.
+  private func leftApp() {
+    guard sendsItself else { return }
+    discarded = session?.overlays
+    end()
+  }
+
+  private func returned() {
+    discarded?.show(toast: String(localized: "Recording discarded"))
+    discarded = nil
+  }
+
+  /// Ends what would send itself, and says so.
   private func leave() {
-    guard phase != nil, phase != .pending(left: nil) else { return }
-    end(toast: String(localized: "Recording discarded"))
+    if sendsItself {
+      end(toast: String(localized: "Recording discarded"))
+    }
+  }
+
+  /// It records, hears its words or counts down, with nothing more to do before they go. Words to review first wait for a tap.
+  private var sendsItself: Bool {
+    session?.sends == true && phase != nil && phase != .pending(left: nil)
   }
 
   private func end(toast: String) {
@@ -178,6 +213,7 @@ final class Talk {
   /// Every ending the person didn't choose says so.
   private func ended(_ ending: VoiceInputService.Ending) {
     switch ending {
+    case .left where sendsItself: leftApp()
     case .left: end()
     // Slid away already, so whatever the recording came to is discarded.
     case _ where phase == .recording(cancel: true): discard()
@@ -337,6 +373,10 @@ struct TalkHold: ViewModifier {
   let target: String
   var delay = Duration.milliseconds(220)
   var active = true
+  /// Its words send themselves, rather than open or fill another field.
+  var sends = true
+  /// It ends what it hears as it goes; false for one that only hides, and comes back with its page.
+  var endsWithField = true
   let tap: () -> Void
   let send: (String) -> Void
   let edit: (String) -> Void
@@ -370,7 +410,7 @@ struct TalkHold: ViewModifier {
       )
       .onChange(of: pressed) { _, down in
         if down {
-          press.down(for: delay, voice: talk.voice) { talk.begin(target, overlays: overlays, place: place, send: send, edit: edit) }
+          press.down(for: delay, voice: talk.voice) { talk.begin(target, overlays: overlays, place: place, sends: sends, send: send, edit: edit) }
         } else {
           press.release()
           if talk.target == target {
@@ -378,12 +418,9 @@ struct TalkHold: ViewModifier {
           }
         }
       }
-      // Nothing sees the finger lift once the field is gone.
       .onDisappear {
         press.release()
-        if talk.target == target {
-          talk.discard(.fieldGone)
-        }
+        talk.fieldGone(target, ends: endsWithField)
       }
   }
 }

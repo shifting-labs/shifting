@@ -145,6 +145,9 @@ final class VoiceInputService {
   @ObservationIgnored private let driver: any VoiceInputDriver
   @ObservationIgnored private let clock: any _Concurrency.Clock<Duration>
   @ObservationIgnored private let background: BackgroundTime
+  /// The app went to the background, whether or not anything records, and is open again.
+  @ObservationIgnored var onLeave: (@MainActor () -> Void)?
+  @ObservationIgnored var onReturn: (@MainActor () -> Void)?
   @ObservationIgnored private var observers: [VoiceNotificationObservers] = []
   @ObservationIgnored private var deadline: Task<Void, Never>?
   /// Turns the microphone on; canceled, it stops before its next step.
@@ -168,6 +171,9 @@ final class VoiceInputService {
       // Posted on the main thread, and handled before it returns: iOS may suspend the app soon after.
       VoiceNotificationObservers(center: notifications, names: [UIApplication.didEnterBackgroundNotification]) { [weak self] in
         MainActor.assumeIsolated { self?.leave() }
+      },
+      VoiceNotificationObservers(center: notifications, names: [UIApplication.didBecomeActiveNotification]) { [weak self] in
+        MainActor.assumeIsolated { self?.onReturn?() }
       },
       VoiceNotificationObservers(center: notifications, names: [AVAudioSession.interruptionNotification], when: Self.interrupts) { [weak self] in
         Task { @MainActor in self?.loseMicrophone(during: [.starting, .listening], .interrupted) }
@@ -377,6 +383,7 @@ final class VoiceInputService {
       VoiceTiming.leftApp.mark()
       end(.left)
     }
+    onLeave?()
     // This recording, or one that just ended, may still be closing off the main thread, and iOS could suspend the app first.
     guard let settled else { return }
     let stay = BackgroundStay(background)

@@ -71,6 +71,7 @@ final class Shell {
     didSet {
       if area != oldValue {
         returns[area, default: 0] += 1
+        left?()
       }
     }
   }
@@ -85,9 +86,20 @@ final class Shell {
   var editingField: String?
   /// The chat on screen, which the drawer highlights.
   var openChat: ChatRoute?
-  var assistantPath = NavigationPath()
-  var workPath = NavigationPath()
-  var settingsPath = NavigationPath()
+  var assistantPath = NavigationPath() {
+    didSet { pathChanged(assistantPath, from: oldValue, in: .assistant) }
+  }
+
+  var workPath = NavigationPath() {
+    didSet { pathChanged(workPath, from: oldValue, in: .work) }
+  }
+
+  var settingsPath = NavigationPath() {
+    didSet { pathChanged(settingsPath, from: oldValue, in: .settings) }
+  }
+
+  /// Called as soon as another page or area shows in place of the one showing, before that has moved away.
+  @ObservationIgnored var left: (() -> Void)?
   /// Pull requests opened from a task's card, by `scopedID`, with that task's id: the page names it on its back button and
   /// returns to it rather than opening it again.
   var pullRequestOrigins: [String: String] = [:]
@@ -112,6 +124,13 @@ final class Shell {
   }
 
   @ObservationIgnored private var undoTask: Task<Void, Never>?
+
+  /// An area kept behind the one showing can open or close pages unseen.
+  private func pathChanged(_ path: NavigationPath, from before: NavigationPath, in area: Area) {
+    if area == self.area, path != before {
+      left?()
+    }
+  }
 
   struct Undo: Equatable {
     let title: String

@@ -102,7 +102,7 @@ struct PullRequestBar: View {
       .background(SH.pill, in: Capsule())
       .contentShape(Capsule())
       // A tap types; a hold talks, and the words wait in the composer to send.
-      .modifier(TalkHold(target: talkTarget, delay: .milliseconds(450), tap: { open("") }, send: open, edit: open))
+      .modifier(TalkHold(target: talkTarget, delay: .milliseconds(450), sends: false, tap: { open("") }, send: open, edit: open))
       .accessibilityElement(children: .ignore)
       .accessibilityLabel("Add a comment, or press and hold to talk")
       .accessibilityAddTraits(.isButton)

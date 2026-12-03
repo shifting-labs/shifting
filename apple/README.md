@@ -44,7 +44,8 @@ Every composer and card field has a round hold-to-talk button. Holding it for a
 moment asks for dictation permissions the first time, and records from the next
 hold on; on-device recognition turns the speech into text. Releasing sends that text after 3
 seconds unless **✕**, **Edit**, or **Send now** is tapped first; sliding away
-before releasing discards it. **Settings → Voice** sets 3 or 5 seconds or
+before releasing discards it, and so does leaving the page, or putting the app
+in the background, before it is sent. **Settings → Voice** sets 3 or 5 seconds or
 **Review before sending**, which waits for **Send** instead. With VoiceOver, a
 double-tap starts a clip and another double-tap ends it, followed by the same
 countdown. Recordings and partial transcripts are never stored or uploaded.

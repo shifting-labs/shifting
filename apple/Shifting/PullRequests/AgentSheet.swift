@@ -121,6 +121,7 @@ struct AgentSheet: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Shell.self) private var shell
+  @Environment(Talk.self) private var talk
   let request: PullRequestSummary
   let linked: LinkedTasks
   @Binding var role: AgentRole?
@@ -146,7 +147,7 @@ struct AgentSheet: View {
             if full {
               full = false
             } else {
-              role = nil
+              show(nil)
             }
           }
         }
@@ -167,6 +168,7 @@ struct AgentSheet: View {
                                 interval: .seconds(task.status == .running || task.status == .needsInput ? 20 : 60)))
           // Each task's own field: a hold in one must not go on in the other's.
           .id(task.scopedID)
+          .environment(\.talkPlace, .agent)
       } else {
         Spacer()
       }
@@ -203,14 +205,14 @@ struct AgentSheet: View {
       circle(full ? "chevrons-down" : "chevrons-up", label: full ? "Half height" : "Full height") {
         withAnimation(.easeOut(duration: 0.24)) { full.toggle() }
       }
-      circle("x", label: "Close") { withAnimation(.easeOut(duration: 0.24)) { role = nil } }
+      circle("x", label: "Close") { withAnimation(.easeOut(duration: 0.24)) { show(nil) } }
     }
     .padding(.leading, 16).padding(.trailing, 12).padding(.top, 2).padding(.bottom, 8)
   }
 
   private func segment(_ title: LocalizedStringKey, _ value: AgentRole) -> some View {
     let on = role == value
-    return Button { role = value } label: {
+    return Button { show(value) } label: {
       Text(title).shFont(14.5, 19, weight: on ? .semibold : .regular, relativeTo: .subheadline).foregroundStyle(on ? SH.fg : SH.fg2).lineLimit(1)
         .frame(maxWidth: .infinity, minHeight: 34)
         .background(on ? SH.surface : .clear, in: RoundedRectangle(cornerRadius: 8))
@@ -225,6 +227,14 @@ struct AgentSheet: View {
       DesignIcon(icon, size: 18).foregroundStyle(SH.fg).frame(width: 36, height: 36).background(SH.pill, in: Circle())
     }
     .buttonStyle(.plain).accessibilityLabel(label)
+  }
+
+  /// Another role, or none, which closes the sheet; it fades away over a moment, so what is said here ends first.
+  private func show(_ next: AgentRole?) {
+    if next != role {
+      talk.left(.agent)
+    }
+    role = next
   }
 
   @ViewBuilder private func content(_ task: TaskSummary, run: Feed.Run, mac: MacBadge, feed: Feed) -> some View {

@@ -158,6 +158,21 @@ final class AssistantUITests: XCTestCase {
     }
   }
 
+  /// An option chosen while own words wait to send is the only answer saved, as a real request, and the words go nowhere.
+  @MainActor
+  func testAnOptionIsTheOnlyAnswerWhileOwnWordsWait() throws {
+    continueAfterFailure = false
+    let field = try XCTUnwrap(talkFields.first { $0.name == "Own words" })
+    let app = openField(field, delay: 12)
+    holdToTalk(app, field)
+    XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10))
+    app.buttons["Only the 4 recent tables"].firstMatch.tapWhenStill()
+    XCTAssertTrue(waits(10) { !sent(app).isEmpty })
+    // Past the end of the countdown.
+    _ = waits(18) { false }
+    XCTAssertEqual(sent(app), "choice.0")
+  }
+
   /// The keyboard's Send key sends once and empties the field at once, wherever it sends, and pressed again it sends nothing more. Words
   /// that fail to send are back exactly, without the key's new line. Home's and a chat's field is empty once they went, also when the
   /// user comes back to it.
@@ -732,6 +747,111 @@ final class AssistantUITests: XCTestCase {
     XCTAssertFalse(app.staticTexts["Recording discarded"].exists)
   }
 
+  /// Where a field's words count down or are still being heard, leaving its page, by going back, opening another page or another area,
+  /// and leaving the app, also when it's soon open again, drop them. Nothing is saved to send, and one line says so where it can be read.
+  @MainActor
+  func testLeavingDropsDictationInEveryField() {
+    continueAfterFailure = false
+    // Home's areas button hides while its field talks, as in main, so no one switches area in the middle of dictating there.
+    let ways: [(field: String, ways: [String])] = [
+      ("Home", ["page", "app"]), ("Chat", ["back", "app"]), ("Task page", ["back", "app"]), ("Own words", ["back", "app"]),
+      ("Guide", ["back", "app"]), ("Continue", ["back", "app"]), ("New task", ["app"]),
+    ]
+    var results: [String: String] = [:]
+    for (name, ways) in ways {
+      for way in ways {
+        for (voice, sign) in [("late", "Transcribing"), ("ready", "What needs me")] {
+          let field = talkFields.first { $0.name == name } ?? taskPage
+          let app = openField(field, delay: 9, voice: voice)
+          holdToTalk(app, field)
+          XCTAssertTrue(app.staticTexts[sign].waitForExistence(timeout: 5), "\(name), \(way), \(sign)")
+          switch way {
+          case "page":
+            app.buttons["Chats"].firstMatch.tap()
+            app.buttons["Example conversation, Fixture Mac"].firstMatch.tapWhenStill()
+          case "back": app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Back to")).firstMatch.tap()
+          default:
+            XCUIDevice.shared.press(.home)
+            XCTAssertTrue(waits(5) { app.state != .runningForeground })
+            app.activate()
+          }
+          let said = app.staticTexts["Recording discarded"]
+          let once = said.waitForExistence(timeout: 6) && said.waitForNonExistence(timeout: 6)
+          let again = said.waitForExistence(timeout: 12)
+          results["\(name), \(way), \(sign)"] = "\(once && !again ? "said once" : "not said once") · sent [\(sent(app))]"
+          app.terminate()
+        }
+      }
+    }
+    XCTAssertEqual(results, results.mapValues { _ in "said once · sent []" })
+    XCTAssertEqual(results.count, 26)
+  }
+
+  /// Staying sends once, when the countdown ends, also while Home's tabs change, the keyboard opens and closes, and the chat list opens
+  /// over the page.
+  @MainActor
+  func testStayingSendsDictationOnce() {
+    continueAfterFailure = false
+    var results: [String: String] = [:]
+    for (name, change) in [("Home", "nothing"), ("Home", "tabs"), ("Home", "keyboard"), ("Home", "chat list"), ("Chat", "nothing"), ("Task page", "nothing")] {
+      let field = talkFields.first { $0.name == name } ?? taskPage
+      let app = openField(field, delay: 14)
+      if change == "keyboard" {
+        let context = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch
+        XCTAssertTrue(context.waitForExistence(timeout: 20))
+        context.tapWhenStill()
+        app.buttons["Answer in your own words"].firstMatch.tapWhenStill()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        hideKeyboard(app)
+      }
+      holdToTalk(app, field)
+      XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 5), "\(name), \(change)")
+      switch change {
+      case "tabs":
+        for tab in ["Today", "Finished", "Decide"] {
+          app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", tab)).firstMatch.tap()
+        }
+      case "keyboard":
+        // The box hides while another field is typed in.
+        taskWords(app).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        hideKeyboard(app)
+      case "chat list":
+        app.buttons["Chats"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["New chat"].waitForExistence(timeout: 5))
+      default: break
+      }
+      _ = waits(20) { !sent(app).isEmpty }
+      _ = waits(5) { false }
+      results["\(name), \(change)"] = "[\(sent(app))]\(app.staticTexts["Recording discarded"].exists ? " and discarded" : "")"
+      app.terminate()
+    }
+    XCTAssertEqual(results, results.mapValues { _ in "[What needs me]" })
+    XCTAssertEqual(results.count, 6)
+  }
+
+  /// Words to review first wait through the background, and go only when the person sends them.
+  @MainActor
+  func testWordsToReviewWaitThroughTheBackground() throws {
+    continueAfterFailure = false
+    let home = try XCTUnwrap(talkFields.first { $0.name == "Home" })
+    let app = openField(home, delay: 0)
+    holdToTalk(app, home)
+    XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 5))
+    XCUIDevice.shared.press(.home)
+    XCTAssertTrue(waits(5) { app.state != .runningForeground })
+    app.activate()
+    XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 5))
+    _ = waits(4) { false }
+    XCTAssertFalse(app.staticTexts["Recording discarded"].exists)
+    XCTAssertEqual(sent(app), "")
+    app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Send", "sendTyped")).firstMatch.tap()
+    XCTAssertTrue(waits(10) { sent(app) == "What needs me" }, sent(app))
+  }
+
+  /// A task's page, whose message box isn't one of the fields dictated words join.
+  private let taskPage = TalkField(name: "Task page", scenario: "guide", send: "sendTyped")
+
   /// A field that talks, in the fixture's `scenario`: its button's label, and its panel's.
   private struct TalkField {
     let name: String
@@ -742,6 +862,7 @@ final class AssistantUITests: XCTestCase {
 
   private let talkFields = [
     TalkField(name: "New task", scenario: "fields", send: "Start on Fixture Mac", now: "Start"),
+    TalkField(name: "Own words", scenario: "question", send: "sendTyped", now: "Answer"),
     TalkField(name: "Home", scenario: "fields", send: "sendTyped"),
     TalkField(name: "Chat", scenario: "fields", send: "sendTyped"),
     TalkField(name: "Guide", scenario: "guide", send: "sendTyped"),
@@ -750,6 +871,23 @@ final class AssistantUITests: XCTestCase {
 
   @MainActor
   private func openField(_ field: TalkField, delay: Int = 4, voice: String = "ready", more: [String] = []) -> XCUIApplication {
+    if field.name == "Task page" {
+      let app = openTaskField(field.scenario, nil, delay: delay, voice: voice, more: more)
+      app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Improve repository cache")).firstMatch.tapWhenStill()
+      XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Back to")).firstMatch.waitForExistence(timeout: 10))
+      XCTAssertTrue(homeField(app).waitForExistence(timeout: 10))
+      return app
+    }
+    if field.name == "Own words" {
+      // In its conversation, as Home's cards don't take own words.
+      let app = openTaskField(field.scenario, nil, delay: delay, voice: voice, more: more)
+      let context = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch
+      XCTAssertTrue(context.waitForExistence(timeout: 20), field.name)
+      context.tapWhenStill()
+      app.buttons["Answer in your own words"].firstMatch.tapWhenStill()
+      XCTAssertTrue(fieldWords(app, field).waitForExistence(timeout: 10), field.name)
+      return app
+    }
     if field.scenario != "fields" {
       return openTaskField(field.scenario, field.name == "Guide" ? "Guide" : "Continue this work", delay: delay, voice: voice, more: more)
     }
@@ -775,7 +913,7 @@ final class AssistantUITests: XCTestCase {
   private func fieldWords(_ app: XCUIApplication, _ field: TalkField) -> XCUIElement {
     switch field.name {
     case "New task": app.textViews["Prompt"].exists ? app.textViews["Prompt"] : app.textFields["Prompt"]
-    case "Home", "Chat": homeField(app)
+    case "Home", "Chat", "Task page": homeField(app)
     default: taskWords(app)
     }
   }
@@ -783,7 +921,7 @@ final class AssistantUITests: XCTestCase {
   /// Scrolls the buttons of a field in a chat's card out from under the chat's message.
   @MainActor
   private func showFieldButtons(_ app: XCUIApplication, _ field: TalkField) {
-    if field.scenario != "fields" {
+    if field.scenario != "fields", field.name != "Task page" {
       showTaskButtons(app, field.name)
     }
   }
@@ -792,7 +930,7 @@ final class AssistantUITests: XCTestCase {
   @MainActor
   private func holdToTalk(_ app: XCUIApplication, _ field: TalkField, slide: CGVector = CGVector(dx: 3, dy: 0)) {
     let finger: XCUICoordinate
-    if ["Home", "Chat"].contains(field.name) {
+    if ["Home", "Chat", "Task page"].contains(field.name) {
       if app.keyboards.firstMatch.exists {
         hideKeyboard(app)
       }
@@ -810,13 +948,19 @@ final class AssistantUITests: XCTestCase {
 
   /// Guide or Continue, open in the conversation of a paired phone.
   @MainActor
-  private func openTaskField(_ scenario: String, _ label: String, delay: Int, voice: String = "ready", more: [String] = []) -> XCUIApplication {
+  private func openTaskField(_ scenario: String, _ label: String?, delay: Int, voice: String = "ready", more: [String] = []) -> XCUIApplication {
     let app = launch(["--assistant-ui-fixture", scenario, "--ui-voice", voice, "-talkDelay", "<integer>\(delay)</integer>"] + more)
-    XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 15), label)
+    XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 15), scenario)
     app.buttons["Chats"].firstMatch.tap()
     let chat = app.buttons["Example conversation, Fixture Mac"].firstMatch
-    XCTAssertTrue(chat.waitForExistence(timeout: 15), label)
+    XCTAssertTrue(chat.waitForExistence(timeout: 15), scenario)
     chat.tapWhenStill()
+    guard let label else {
+      // A waiting task's question has no Guide: its card's Context, which opens its own words, says the chat is there.
+      let ready = scenario == "question" ? app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch : app.buttons["Guide"].firstMatch
+      XCTAssertTrue(ready.waitForExistence(timeout: 20), scenario)
+      return app
+    }
     let open = app.buttons[label].firstMatch
     XCTAssertTrue(open.waitForExistence(timeout: 20), label)
     open.tapWhenStill()

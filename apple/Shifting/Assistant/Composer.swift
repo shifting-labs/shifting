@@ -36,6 +36,8 @@ struct Composer: View {
   /// What shares the pill's row at its left, such as Home's areas; typing and talking take the whole row, and so do the areas
   /// while they are unfolded.
   var beside: AnyView?
+  /// It ends what it hears as it goes; false for one that only hides while another field is typed in.
+  var endsWithField = true
   /// Sends dictated words alone, where other words may be typed meanwhile; nil puts them in the field, in place of what's there.
   var sendDictated: ((String) -> Void)?
   let send: () -> Void
@@ -108,7 +110,7 @@ struct Composer: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())
       // As the design has it, holding the message talks; a tap types. While typing, touches are the field's.
-      .modifier(TalkHold(target: id, delay: .milliseconds(450), active: !focused && (!talking || talk.isHeld),
+      .modifier(TalkHold(target: id, delay: .milliseconds(450), active: !focused && (!talking || talk.isHeld), endsWithField: endsWithField,
                          tap: { focused = true }, send: { text in
                            if let sendDictated {
                              sendDictated(text)
@@ -165,7 +167,7 @@ struct HomeComposer: View {
     let mac = destination.map { feed.mac($0) }
     // The draft and Send stay this Mac's, so words said for it can't reach another.
     Composer(id: Self.fieldID, prompt: String(localized: "Ask \(mac?.name ?? "your Mac")"), draft: draft(for: destination),
-             more: (label: "New task, attach, choose Mac", action: { more(feed) }), commands: destination, beside: beside) { send(to: destination) }
+             more: (label: "New task, attach, choose Mac", action: { more(feed) }), commands: destination, beside: beside, endsWithField: false) { send(to: destination) }
       .onChange(of: destination) { talk.end(Self.fieldID, gone: true) }
   }
 
