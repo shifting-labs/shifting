@@ -31,7 +31,6 @@ struct AssistantCard: View {
   @State private var confirming: String?
   @State private var draft: String
   @State private var ownWords = false
-  @State private var ownText = ""
   @State private var lit = false
 
   init(item: HomeModel.Card, showsMac: Bool = false, actions: HomeActions, contextOpen: Bool = false, confirming: String? = nil) {
@@ -182,7 +181,7 @@ struct AssistantCard: View {
   }
 
   private var ownWordsField: AnyView {
-    AnyView(OwnWordsField(open: $ownWords, text: $ownText, target: ownWordsTarget) { text in
+    AnyView(OwnWordsField(open: $ownWords, text: typed, target: ownWordsTarget) { text in
       answer("answer", text: text)
     })
   }
@@ -199,6 +198,11 @@ struct AssistantCard: View {
     } else {
       answer(option.id, text: edited)
     }
+  }
+
+  private var typed: Binding<String> {
+    let key = item.id
+    return Binding(get: { memory.typed[key] ?? "" }, set: { memory.typed[key] = $0 })
   }
 
   /// The draft's words when they were edited.
@@ -776,8 +780,8 @@ struct OwnWordsField: View {
 
   private func submit() {
     let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !words.isEmpty else { return }
-    text = ""
+    // They stay until they're saved, so only an open field sends them.
+    guard open, !words.isEmpty else { return }
     open = false
     send(words)
   }

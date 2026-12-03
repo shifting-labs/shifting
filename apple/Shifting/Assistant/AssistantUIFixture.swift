@@ -22,15 +22,19 @@
     enum Scenario: String, Sendable {
       case loaded, dense, empty, loading, failure, stale, offline, reply
       /// Its conversation has the card of a running task, with Guide, or of a finished one, with Continue, which send as on a real
-      /// phone. `--assistant-ui-sends slow` makes each take 10 seconds, and `fails` makes it fail then.
+      /// phone. `--assistant-ui-sends slow` makes each take 10 seconds, and `fails` makes it fail then. With `--assistant-ui-asleep`
+      /// its Mac is asleep.
       case guide, `continue`
+      /// Its conversation has the question of a waiting task, which takes own words.
+      case question
 
       var hasTask: Bool {
-        self == .guide || self == .continue
+        self == .guide || self == .continue || self == .question
       }
     }
 
     nonisolated static let taskID = "10000000-0000-4000-8000-000000000002"
+    nonisolated static let decisionID = "10000000-0000-4000-8000-000000000004"
     let store: AppStore
     let sync: CompanionSyncService
     let isDark = ProcessInfo.processInfo.arguments.contains("--assistant-ui-dark")
@@ -158,6 +162,7 @@
       sync.outbox.visibleEntries.reversed().compactMap { entry in
         switch entry.request.operation {
         case let .steer(_, text), let .continueTask(_, _, _, text), let .assistantMessage(_, text, _): text
+        case let .homeAction(_, option, text, _): text ?? option
         default: nil
         }
       }.joined(separator: " | ")
@@ -186,15 +191,22 @@
       let id = AssistantUIFixture.taskID
       let tasks = try !scenario.hasTask ? [] : [
         SnapshotProjection.Task(id: id, workspaceID: "fixture-workspace", title: "Improve repository cache", repository: "sample/app", kind: .task, targetID: id,
-                                status: scenario == .guide ? .running : .completed, startedAt: now - 60000, agent: "Codex"),
+                                status: scenario == .guide ? .running : scenario == .question ? .waiting : .completed, startedAt: now - 60000, agent: "Codex"),
       ]
       let results = try scenario != .continue ? [] : [
         SnapshotProjection.Attention(id: id, kind: .result, workspaceID: "fixture-workspace", taskID: id, title: "Improve repository cache", occurredAt: now - 30000,
                                      revision: now - 30000, status: .available, expiresAt: now + 3_600_000),
       ]
+      let questions = try scenario != .question ? [] : [
+        SnapshotProjection.Attention(id: AssistantUIFixture.decisionID, kind: .decision, workspaceID: "fixture-workspace", taskID: id,
+                                     turnID: "20000000-0000-4000-8000-000000000002", decisionID: AssistantUIFixture.decisionID, title: "Decision",
+                                     occurredAt: now - 30000, revision: 0, status: .pending, expiresAt: now + 270_000 + 7 * 86_400_000, deadline: now + 270_000, ask: .question),
+      ]
       let snapshot = try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac.id, accountScope: grant.accountScope, macName: grant.macName,
-                                     publishedAt: now, expiresAt: now + 86_400_000,
-                                     snapshot: SnapshotProjection(tasks: tasks, truncated: false, attention: results))
+                                     // As long as a real Mac's: a pending question's row lasts 7 days past its deadline, and none may outlast its status.
+                                     publishedAt: now, expiresAt: now + 30 * 86_400_000,
+                                     snapshot: SnapshotProjection(tasks: tasks, truncated: false, attention: results + questions),
+                                     sleepingSince: ProcessInfo.processInfo.arguments.contains("--assistant-ui-asleep") ? now : nil)
       let grantDocument = try CloudDocument(key: CloudDocument.key(.pairingGrant, id: grant.grantID), kind: .pairingGrant, macID: mac.id,
                                             expiresAt: Date(milliseconds: grant.expiresAt),
                                             payload: mac.sign(payload: grant.encoded(), purpose: .pairingGrant).encoded())
@@ -335,7 +347,13 @@
       case .assistantHome:
         // The design's boards: the busy morning, its long-text stress test when dense, the first run when empty.
         let board: SampleHome.Board = scenario == .empty || scenario.hasTask ? .first : scenario == .dense ? .stress : .busy
-        return SampleHome.home(board, travel: false, now: Date(milliseconds: now)).merging(["generatedAt": now]) { _, new in new }
+        var home = SampleHome.home(board, travel: false, now: Date(milliseconds: now)).merging(["generatedAt": now]) { _, new in new }
+        if scenario == .question, var card = SampleHome.cards(now: Date(milliseconds: now)).first(where: { $0.key == "q1" })?.card {
+          card["id"] = "decision:\(AssistantUIFixture.decisionID)"
+          card["taskID"] = AssistantUIFixture.taskID
+          home["cards"] = [card]
+        }
+        return home
       case .conversations:
         if scenario == .reply {
           return envelope(["conversations": repliedConversations.sorted().map { ["id": $0, "title": "Fixture conversation", "updatedAt": now, "expiresAt": now + 604_800_000] as [String: Any] }])
@@ -371,8 +389,8 @@
         let result: [String: Any] = ["text": "The stored result is ready for review.", "updatedAt": now, "expiresAt": now + 86_400_000, "truncated": false, "turns": 1,
                                      "suggestions": ["Add tests", "Update the docs"]]
         return envelope(["workspaceID": workspaceID, "taskID": requestedTask, "title": "Improve repository cache", "repository": "sample/app", "agent": "Codex", "state": "OPEN",
-                         "taskVersion": 1, "interactive": true, "followUpAvailability": scenario == .guide ? "running" : "available", "updatedAt": now,
-                         "currentTurn": scenario == .guide ? turn as Any : NSNull(), "latestResult": scenario == .guide ? NSNull() : result as Any,
+                         "taskVersion": 1, "interactive": true, "followUpAvailability": scenario == .continue ? "available" : "running", "updatedAt": now,
+                         "currentTurn": scenario == .continue ? NSNull() : turn as Any, "latestResult": scenario == .continue ? result as Any : NSNull(),
                          "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false, "decisions": [], "decisionsUnavailable": false])
       case let .task(workspaceID, requestedTask):
         return envelope(["workspaceID": workspaceID, "taskID": requestedTask, "title": "Improve repository cache", "repository": "sample/app", "agent": "Codex", "state": "OPEN", "taskVersion": 1,

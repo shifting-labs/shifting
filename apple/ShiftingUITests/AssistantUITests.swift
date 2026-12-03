@@ -158,6 +158,45 @@ final class AssistantUITests: XCTestCase {
     }
   }
 
+  /// Own words whose answer couldn't be saved are still their question's, exactly as they were, typed or dictated, whether its card
+  /// stayed, as with its Mac asleep, or went while they were sent. Saved ones aren't back once they're cancelled.
+  @MainActor
+  func testOwnWordsComeBackWhenTheirAnswerIsntSaved() {
+    continueAfterFailure = false
+    var results: [String: String] = [:]
+    for (name, words, more) in [("typed", " Own answer ", ["--assistant-ui-asleep", "--assistant-ui-sends", "fails"]),
+                                ("dictated", "What needs me", ["--assistant-ui-asleep", "--assistant-ui-sends", "fails"]),
+                                ("saved, then cancelled", "Own answer", ["--assistant-ui-asleep", "--assistant-ui-sends", "slow"]),
+                                ("online", "Own answer", ["--assistant-ui-sends", "fails"])]
+    {
+      let app = launch(["--assistant-ui-fixture", "question", "--ui-voice", "ready", "-talkDelay", "<integer>3</integer>"] + more)
+      XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 15), name)
+      app.buttons["Chats"].firstMatch.tap()
+      app.buttons["Example conversation, Fixture Mac"].firstMatch.tapWhenStill()
+      openOwnWords(app, name)
+      if name == "dictated" {
+        holdInTaskField(app, name)
+      } else {
+        type(words, app, name)
+        sendFromField(app, name)
+      }
+      // Its card shows that it waits, or goes, until it's saved or can't be.
+      let context = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch
+      XCTAssertTrue(waits(10) { !context.exists }, name)
+      if name == "saved, then cancelled" {
+        XCTAssertTrue(waits(20) { sent(app) == "Own answer" }, name)
+        app.buttons["Cancel"].firstMatch.tapWhenStill()
+      }
+      XCTAssertTrue(context.waitForExistence(timeout: 20), "\(name): the card is back")
+      let saved = sent(app)
+      openOwnWords(app, name)
+      results[name] = "\(taskWords(app).value as? String ?? "") · sent [\(saved)]"
+      app.terminate()
+    }
+    XCTAssertEqual(results, ["typed": " Own answer  · sent []", "dictated": "What needs me · sent []", "saved, then cancelled": "Your answer · sent []",
+                             "online": "Own answer · sent []"])
+  }
+
   /// Cancel in Guide and in Continue takes back the words waiting to send to a task, so none are there when it opens again.
   @MainActor
   func testCancelTakesBackWordsForATask() {
@@ -472,6 +511,19 @@ final class AssistantUITests: XCTestCase {
     let own = NSPredicate(format: "label != %@", "Message, or press and hold to talk")
     let view = app.textViews.matching(own).firstMatch
     return view.exists ? view : app.textFields.matching(own).firstMatch
+  }
+
+  /// Opens own words in its question's Context.
+  @MainActor
+  private func openOwnWords(_ app: XCUIApplication, _ label: String) {
+    let open = app.buttons["Answer in your own words"].firstMatch
+    let context = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch
+    XCTAssertTrue(context.waitForExistence(timeout: 20), label)
+    if !open.exists {
+      context.tapWhenStill()
+    }
+    open.tapWhenStill()
+    XCTAssertTrue(app.buttons["holdToTalk"].firstMatch.waitForExistence(timeout: 5), label)
   }
 
   /// Closes the keyboard, which the chat's message would keep over Guide's or Continue's buttons, and taps the field's Send.

@@ -351,7 +351,14 @@ struct HomeActions {
     memory.holds.removeAll { $0.key == item.id && $0.phase != .holding }
     memory.keep(item)
     memory.answer = HomeMemory.Answer(key: item.id, mac: item.mac.id, card: item.card.id, option: option, label: label, inPlace: inPlace)
-    save(item.id, .answer(option: option)) { await deliver(card: item.card.id, option: option, text: text, findings: nil, mac: item.mac) }
+    save(item.id, .answer(option: option)) {
+      // Own words that aren't saved stay with their question, as do newer ones.
+      if await deliver(card: item.card.id, option: option, text: text, findings: nil, mac: item.mac),
+         memory.typed[item.id]?.trimmingCharacters(in: .whitespacesAndNewlines) == text
+      {
+        memory.typed[item.id] = nil
+      }
+    }
   }
 
   /// A conversation receipt's Cancel while its answer sends; when its Mac already has it, says so.
@@ -381,14 +388,16 @@ struct HomeActions {
     }
   }
 
-  private func deliver(card: String, option: String, text: String?, findings: [String]?, mac: MacBadge, choice: String? = nil) async {
+  @discardableResult private func deliver(card: String, option: String, text: String?, findings: [String]?, mac: MacBadge, choice: String? = nil) async -> Bool {
     if store.isPreview {
       play("\(mac.id.uuidString.lowercased())/\(card)", option: option, mac: mac)
-    } else if await sync.send(.homeAction(card: card, option: option, text: text, findings: findings ?? []), macID: mac.id, store: store, choice: choice) == nil,
-              let message = sync.message
-    {
-      overlays.show(toast: message)
+    } else if await sync.send(.homeAction(card: card, option: option, text: text, findings: findings ?? []), macID: mac.id, store: store, choice: choice) == nil {
+      if let message = sync.message {
+        overlays.show(toast: message)
+      }
+      return false
     }
+    return true
   }
 
   /// Sample data shows what would happen: queued while its Mac sleeps, else sending, then the Mac taking it.

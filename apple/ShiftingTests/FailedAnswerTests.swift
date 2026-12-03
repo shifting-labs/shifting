@@ -151,6 +151,7 @@ struct FailedAnswerTests {
   /// same request again, so it can't be done twice.
   @Test func cancelAndResendWorkForPicksAndCardsHeldAndSavedAfterARestart() async throws {
     try await aCardIsAnsweredOnlyOnce()
+    try await ownWordsStayUntilTheirAnswerIsSaved()
     try await aMessageSentAgainStaysCleared()
     let f = try FailedFixture()
     defer { f.clean() }
@@ -331,6 +332,44 @@ private extension FailedAnswerTests {
       let entry = try #require(again.entry(id))
       #expect(await !(CardSender(store: again.store, sync: again.sync, overlays: again.overlays).sendAgain(entry)))
       #expect(again.store.clearedAnswers.contains(id) && again.sync.outbox.visibleEntries.count == 2)
+    }
+  }
+
+  /// Own words stay with their question, exactly as they were typed, until their answer is saved, with its Mac online or asleep: a
+  /// second one that isn't taken, or a failed save, leaves them. Once it's saved they're cleared, but never newer ones, another
+  /// question's, nor those still typed when an option is picked.
+  func ownWordsStayUntilTheirAnswerIsSaved() async throws {
+    let f = try FailedFixture()
+    defer { f.clean() }
+    let key = "\(f.mac.id.uuidString.lowercased())/decision:q1"
+    for asleep in [false, true] {
+      for fails in [false, true] {
+        for (option, newer) in [("answer", nil), ("answer", "Mine, and more"), ("choice.0", nil)] as [(String, String?)] {
+          let phone = try await f.launch()
+          phone.memory.frozen = true
+          try f.show(phone, home: f.home(at: f.millis), asleep: asleep)
+          let card = try #require(phone.home.cards.first { $0.id == key })
+          await f.cloud.failReads(fails)
+          phone.memory.typed = [key: " Mine ", "other": "Mine"]
+          for _ in 1 ... 2 {
+            phone.actions.answer(card, option: option, label: "Mine", text: option == "answer" ? "Mine" : nil)
+          }
+          let label = "asleep \(asleep) fails \(fails) \(option) newer \(newer ?? "none")"
+          #expect(phone.memory.typed == [key: " Mine ", "other": "Mine"], "\(label)")
+          if let newer {
+            phone.memory.typed[key] = newer
+          }
+          while phone.memory.saving[key] != nil {
+            try await Task.sleep(for: .milliseconds(10))
+          }
+          let kept = !fails && option == "answer" && newer == nil ? nil : newer ?? " Mine "
+          #expect(phone.memory.typed[key] == kept && phone.memory.typed["other"] == "Mine", "\(label): \(phone.memory.typed)")
+          #expect(phone.sync.outbox.visibleEntries.count == (fails ? 0 : 1) && (phone.home.cards.first { $0.id == key }?.phase == .idle) == fails, "\(label)")
+          await f.cloud.failReads(false)
+          try f.clearOutbox()
+          await f.cloud.reset()
+        }
+      }
     }
   }
 
@@ -939,6 +978,7 @@ private actor AnswerCloud: CompanionCloud {
   private let scope: String
   private var documents: [String: CloudDocument] = [:]
   private var failing = false
+  private var failingReads = false
   /// Requests this iPhone put there, or tried to.
   private(set) var writes = 0
   private(set) var removals: [String] = []
@@ -957,6 +997,10 @@ private actor AnswerCloud: CompanionCloud {
     documents = documents.filter { $0.value.kind != .remoteRequest }
     removals = []
     writes = 0
+  }
+
+  func failReads(_ value: Bool) {
+    failingReads = value
   }
 
   func failWrites(_ value: Bool) {
@@ -979,8 +1023,11 @@ private actor AnswerCloud: CompanionCloud {
 
   func ensureChangeSubscription(accountScope _: String) {}
 
-  func document(for key: String, accountScope _: String) -> CloudDocument? {
-    documents[key]
+  func document(for key: String, accountScope _: String) throws -> CloudDocument? {
+    if failingReads {
+      throw CloudKitConnectionError.connectionFailed
+    }
+    return documents[key]
   }
 
   func putDocument(_ document: CloudDocument, accountScope _: String) throws {

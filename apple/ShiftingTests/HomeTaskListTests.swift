@@ -318,8 +318,10 @@ struct HomeTaskListTests {
     #expect(memory.drafts == [others: "Other task", travels: "Other Mac"])
     #expect(await !(CardSender(store: store, sync: CompanionSyncService(isEnabled: false), overlays: Overlays())
         .send(steer, words: "Keep the old column", task: mine, memory: memory, to: Self.studio)))
+    let answers = [Self.studio, Self.travel].map { "\($0.uuidString.lowercased())/decision:q1" }
+    memory.typed = [answers[0]: "Own words", answers[1]: "Other Mac's"]
     memory.forgetWords(tasks: [], macs: [Self.travel])
-    #expect(memory.drafts == [travels: "Other Mac"])
+    #expect(memory.drafts == [travels: "Other Mac"] && memory.typed == [answers[1]: "Other Mac's"])
     typed.wrappedValue = ""
     memory.words(travels).wrappedValue = ""
     #expect(memory.drafts.isEmpty)
