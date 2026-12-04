@@ -23,8 +23,9 @@ Open `apple/Shifting.xcodeproj`, select the **Shifting** scheme and an iPhone
 simulator, and run. The target supports iOS 17 and later. Xcode automatically
 includes source files under `apple/Shifting` and tests under
 `apple/ShiftingTests` and `apple/ShiftingUITests`; no project generator is needed.
-The app icon reuses [the Shifting logo](../assets/logo.svg), exported as an
-opaque 1024-pixel image with a full background so iOS applies its own icon mask.
+The app icon is [a black-and-gray Shifting logo](../assets/logo-iphone.svg),
+exported as an opaque 1024-pixel image with a full background so iOS applies
+its own icon mask.
 
 The app begins unpaired. Its explicit sample preview is for inspecting the
 native screens. Signed builds support Mac-approved pairing, bounded current
