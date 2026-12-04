@@ -12,9 +12,9 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  AlarmClock, ArrowUpRight, AtSign, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleDot, CircleHelp, CircleMinus, CircleX, Clock, CornerDownRight, Ellipsis, Eye,
+  AlarmClock, ArrowUpRight, AtSign, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck, CircleDot, CircleMinus, CircleX, Clock, Ellipsis, Eye,
   EyeOff, FileDiff, FileText, GitMerge, GitPullRequest, Hourglass, Info, MessageSquareReply, MessagesSquare, Scale, Send, Sparkles, SquareKanban, Sun, Undo2, Wrench,
   type LucideIcon,
 } from 'lucide-react';
@@ -53,7 +53,7 @@ import { fixStep, preparedStep } from './ownSteps';
 import { PickNote, REASONS, pickHistory } from './PickParts';
 import PicksSheet from './PicksSheet';
 import { DayRecap } from './Recaps';
-import { PullDescription, PullNumbers, PullSizeLine, RefChips, StoredMergeFacts, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
+import { PullDescription, PullNumbers, RefChips, StoredMergeFacts, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
 import { dayText, pickKey, waitedText } from './today';
 import { PickKey, openTarget, pullTask, usePickStep, workState } from './TodayList';
 import { ChoiceMenu } from './AttentionList';
@@ -572,7 +572,6 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
             </button>
           ))}
         </div>
-        {!chatting && tab === 'today' && <span className="upfront__meta">{date}</span>}
         <span className="upfront__spacer" />
         {noted !== undefined && (
           <span className="upfront__note" role="status">
@@ -588,12 +587,6 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
         )}
         {noted === undefined && tab === 'decide' && !chatting && position !== null && (
           <span className="upfront__position" title={`${count > 0 && fyi > 0 ? `${fyi} to read · ` : ''}one at a time · people first`}>{position}</span>
-        )}
-        {tab === 'today' && !chatting && (
-          <button type="button" className="upfront__why" aria-haspopup="dialog"
-            title="How picks are chosen: the four reasons, and controls to pin, mute or turn personalization off" onClick={() => setSheet(true)}>
-            <CircleHelp size={13} aria-hidden="true" />Why these
-          </button>
         )}
         {next !== undefined && <>
           <IconButton label="Previous card" title="Previous card" onClick={stepBack}><ChevronLeft size={16} aria-hidden="true" /></IconButton>
@@ -617,17 +610,12 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
         {tab === 'decide' && <Decide queue={queue} now={now} settling={state.settling || decisionInProgress} failedOf={failedOf} onHold={holdCard} onPart={holdPart} onHoldItem={holdItem}
           today={today} attention={attention} />}
         {tab === 'today' && <>
-          {fyi > 0 && state.back === null && (
-            <button type="button" className="upfront-link is-small" title="Results and news that ask nothing of you" onClick={() => pick('decide')}>
-              {fyi} to read in Decide
-            </button>
-          )}
           {state.back !== null && queue[0] !== undefined && (
             <BackBanner back={state.back} verdict={cardVerdict(queue[0])} now={now}
               onStay={() => pick('today')} onGo={() => setState(current => ({ ...current, back: null, tab: null }))} />
           )}
           <Today today={today} picks={picks} tasks={tasks} holds={pickHolds} now={now} hold={hold} undo={undo} heldOf={heldOf} ran={ran} recap={recap} rate={rate} work={work}
-            quiet={count === 0} onWeek={() => pick('week')} />
+            date={date} quiet={count === 0} onWeek={() => pick('week')} onDecide={() => pick('decide')} onPlan={() => setSheet(true)} />
         </>}
         {tab === 'work' && <MyWorkCard work={work} steps={ownWaiting} phase={key => ran(key) ? 'done' : heldOf(key) !== null ? 'held' : 'idle'} reload={today.reload}
           onRun={(entry, step) => {
@@ -858,9 +846,11 @@ export function todayHead(open: AgendaItemDto[], held: (item: AgendaItemDto) => 
   return open.find(held) ?? open.find(item => item.ref === chosen) ?? open.find(item => !busy(item)) ?? open[0];
 }
 
-/** Today: one pick as a card (held in place while its action waits out its hold) with the next two as lines, how many more, and the day's
- * wrap-up once nothing is left. */
-function Today({ today, picks, tasks, holds, now, hold, undo, heldOf, ran, recap, rate, work, quiet, onWeek }: {
+const TODAY: CardKind = { label: 'Today', icon: Sun };
+
+/** Today as one card: the head pick (held in place while its action waits out its hold), the day's line, the next picks as numbered rows, and
+ * the day's wrap-up once nothing is left. */
+function Today({ today, picks, tasks, holds, now, hold, undo, heldOf, ran, recap, rate, work, date, quiet, onWeek, onDecide, onPlan }: {
   today: TodayAgenda;
   picks: AgendaItemDto[];
   tasks: RunningTask[];
@@ -873,9 +863,13 @@ function Today({ today, picks, tasks, holds, now, hold, undo, heldOf, ran, recap
   recap: RecapDto | null;
   rate: (worth: boolean | null) => void;
   work: WorkItem[];
+  date: string;
   /** Nothing waits in Decide either. */
   quiet: boolean;
   onWeek: () => void;
+  onDecide: () => void;
+  /** Opens how picks are chosen. */
+  onPlan: () => void;
 }) {
   const [headRef, setHeadRef] = useState<string | null>(null);
   const open = picks.filter(item => item.status === 'open' && !ran(`pick:${item.ref}`));
@@ -885,47 +879,62 @@ function Today({ today, picks, tasks, holds, now, hold, undo, heldOf, ran, recap
   const [shown] = shownHolds(holds, now).sort((left, right) => (right.doneAt ?? right.at) - (left.doneAt ?? left.at));
   const done = picks.filter(item => item.status === 'done').length;
   const tomorrow = picks.filter(item => item.status === 'tomorrow').length;
-  const meta = [done > 0 ? `${done} done` : '', tomorrow > 0 ? `${tomorrow} tomorrow` : ''].filter(Boolean).join(' · ');
-  if (picks.length === 0) {
-    if (!quiet) return null;
+  const later = tomorrow > 0 ? ` · ${tomorrow} tomorrow` : '';
+  const cardHead = (back?: ReactNode, rule?: ReactNode) => (
+    <CardHead kind={TODAY} lead={<span className="home-today__date">{date}</span>} meta={back ?? (done > 0 && (
+      <span className="home-today__done" title={`${done} of today’s ${picks.length} picks done${later}`}><CircleCheck size={14} aria-hidden="true" />{done}/{picks.length}</span>))}>
+      {rule}
+    </CardHead>
+  );
+  const plan = (
+    <Button variant="ghost" size="sm" type="button" aria-haspopup="dialog" title="How picks are chosen: the three reasons, and controls to pin, mute or turn personalization off"
+      onClick={onPlan}>Change the plan</Button>
+  );
+  const heldRow = shown !== undefined && <HeldRow key={shown.key} held={shown} onToggle={() => undefined} />;
+  if (head !== undefined) {
+    const held = heldOf(`pick:${head.ref}`);
     return (
-      <div className="upfront-quiet">
-        <Sun size={18} className="upfront-quiet__icon" aria-hidden="true" />
-        <span className="upfront-quiet__title">Nothing to decide, nothing picked</span>
-        <span className="upfront-quiet__note">A quiet day loses nothing.</span>
-        <button type="button" className="upfront-link" onClick={onWeek}>See this week</button>
-      </div>
+      <PickHead key={head.ref} item={head} today={today} hold={hold} cardHead={cardHead} plan={plan} heldRow={heldRow}
+        holding={holdingOf(held, now, `${held?.pending ?? ''} · ${head.title}`, () => undo(`pick:${head.ref}`))}>
+        {today.agenda?.calendar != null && <DayLine calendar={today.agenda.calendar} picks={open.length} now={new Date(now)} />}
+        {ordered.length > 1 && (
+          <div className="home-today__rows" role="group" aria-label="Next today">
+            {ordered.slice(1).map((item, index) => {
+              const task = pullTask(tasks, item.target);
+              return <PickRow key={item.ref} item={item} number={index + 2} state={task === undefined ? undefined : workState(task)} onHead={() => setHeadRef(item.ref)} />;
+            })}
+          </div>
+        )}
+      </PickHead>
     );
   }
-  if (open.length === 0 && shown === undefined) {
-    return <>
-      <div className="upfront-caught" role="status">
-        <span className="upfront-caught__tile" aria-hidden="true"><Check size={13} /></span>
-        <span className="upfront-caught__title">All caught up</span>
-        <span className="upfront-caught__facts">{[done > 0 ? `${done} finished` : '', tomorrow > 0 ? `${tomorrow} tomorrow` : ''].filter(Boolean).join(' · ')}</span>
+  return (
+    <article className="home-today" aria-label="Today">
+      {cardHead()}
+      <div className="home-today__body">
+        {heldRow}
+        {picks.length === 0 ? (
+          <div className="upfront-quiet">
+            <Sun size={18} className="upfront-quiet__icon" aria-hidden="true" />
+            <span className="upfront-quiet__title">{quiet ? 'Nothing to decide, nothing picked' : 'Nothing picked for today'}</span>
+            <span className="upfront-quiet__note">{quiet ? 'A quiet day loses nothing.' : 'What waits on you is in Decide.'}</span>
+          </div>
+        ) : shown === undefined && <>
+          <div className="upfront-caught" role="status">
+            <span className="upfront-caught__tile" aria-hidden="true"><Check size={13} /></span>
+            <span className="upfront-caught__title">All caught up</span>
+            <span className="upfront-caught__facts">{[done > 0 ? `${done} finished` : '', tomorrow > 0 ? `${tomorrow} tomorrow` : ''].filter(Boolean).join(' · ')}</span>
+          </div>
+          {recap?.day != null && <DayRecap day={recap.day} today={today} work={work} onRate={rate} onOpen={openTarget} stories={recap.stories} />}
+        </>}
       </div>
-      {recap?.day != null && <DayRecap day={recap.day} today={today} work={work} onRate={rate} onOpen={openTarget} stories={recap.stories} />}
-    </>;
-  }
-  return <>
-    <div className="upfront-group">
-      <span className="upfront-group__label">Today</span>
-      {open.length > 0 && <span className="upfront-group__count">1 of {open.length}</span>}
-      {meta !== '' && <span className="upfront-group__meta">{meta}</span>}
-    </div>
-    {shown !== undefined && <HeldRow key={shown.key} held={shown} onToggle={() => undefined} />}
-    {ordered.slice(0, 1).map(item => {
-      const held = heldOf(`pick:${item.ref}`);
-      return <PickHead key={item.ref} item={item} today={today} now={now} hold={hold}
-        holding={holdingOf(held, now, `${held?.pending ?? ''} · ${item.title}`, () => undo(`pick:${item.ref}`))} />;
-    })}
-    {today.agenda?.calendar != null && open.length > 0 && <DayLine calendar={today.agenda.calendar} picks={open.length} now={new Date(now)} />}
-    {ordered.slice(1, 3).map(item => {
-      const task = pullTask(tasks, item.target);
-      return <PickPeek key={item.ref} item={item} now={now} state={task === undefined ? undefined : workState(task)} onHead={() => setHeadRef(item.ref)} />;
-    })}
-    {open.length > 3 && <div className="upfront-more"><CornerDownRight size={14} aria-hidden="true" />+{open.length - 3} more today · they move up as you finish</div>}
-  </>;
+      <footer className="home-today__foot">
+        {picks.length === 0 && (quiet ? <Button size="sm" type="button" onClick={onWeek}>See this week</Button>
+          : <Button size="sm" type="button" onClick={onDecide}>Go to Decide</Button>)}
+        {plan}
+      </footer>
+    </article>
+  );
 }
 
 const pickTitle = (item: AgendaItemDto) => item.title;
@@ -937,38 +946,30 @@ const pickShort = (item: AgendaItemDto, key: string): string => item.target.repo
 const aboutItem = (item: AgendaItemDto, key: string) =>
   ({ label: item.target.number === null ? key : `#${item.target.number}`, tip: `${key} · ${item.title}` });
 
-/** A pick's reason as a tinted tag with its icon; an explore pick's is dashed. */
-function ReasonTag({ item }: { item: AgendaItemDto }) {
-  const reason = REASONS[item.reason];
-  return <span className={`upfront-reason is-${item.reason}`} title={reason.tip}><reason.icon size={12} aria-hidden="true" />{reason.label}</span>;
-}
-
-/** The size of a pick as a square, small to extra large. */
-function SizeMark({ size }: { size: AgendaItemDto['size'] }) {
-  if (size === null) return null;
-  return <span className="upfront-size" title={`Size ${size}`}><span className={`is-${size.toLowerCase()}`} /></span>;
-}
-
-/** The pick at the head of Today: why it is here, what it is, and its step, held five seconds like every action here. */
-function PickHead({ item, today, now, hold, holding }: {
+/** The pick at the head of Today, as the card: what it is and why now, then its step, held five seconds like every action here. */
+function PickHead({ item, today, hold, holding, cardHead, plan, heldRow, children }: {
   item: AgendaItemDto;
   today: TodayAgenda;
-  now: number;
   hold: ReturnType<typeof useHolds>['hold'];
   /** The pick's action while it waits out its hold, in place of the footer. */
   holding?: Holding;
+  /** The card's header, with Back while the user asks, and the pick's rule. */
+  cardHead: (back?: ReactNode, rule?: ReactNode) => ReactNode;
+  plan: ReactNode;
+  /** The pick an action just left, with its Undo. */
+  heldRow: ReactNode;
+  /** The day's line and the next picks. */
+  children: ReactNode;
 }) {
   const key = pickKey(item.target, 'global', item.where);
   const step = usePickStep(item, key, openTarget, today.start, today.agenda?.generatedAt);
-  // What works on it now and what holds it, as the Today list shows them; a read that needs the user says why in place of the pick's own line.
+  // A read that needs the user says why in place of the pick's own line.
   const read = today.agenda?.reads[item.ref];
   const running = step.rerunning ? 'Its checks are rerunning.' : item.running ?? null;
   const why = read?.why ?? item.why;
-  const waited = item.reason === 'asked' && item.at !== null ? waitedText(item.at, now) : null;
   const refs = pickRefs(item, key);
   const subject = { verdict: pickTitle(item), itemKey: pickShort(item, key), by: [REASONS[item.reason].label, item.size === null ? null : `size ${item.size}`, key].filter(Boolean).join(' · '), refs };
   const held = (words: HoldWords, run: () => Promise<void>) => hold(`pick:${item.ref}`, words, subject, run);
-  const Icon = step.icon;
   const { viewer } = useAsk();
   const ask = useCardAsk({ id: `pick:${item.ref}`, itemRef: item.ref, visible: `pick:${item.ref}`, quick: true,
     agents: cardAgents(item.ref, item.author != null && item.author.toLowerCase() === viewer?.login.toLowerCase()), about: aboutItem(item, key) });
@@ -978,64 +979,53 @@ function PickHead({ item, today, now, hold, holding }: {
     held({ pending: step.reviews ? 'Starting review' : step.reruns ? 'Rerunning checks' : 'Starting', done: step.reviews ? 'Review started' : step.reruns ? 'Checks rerun' : 'Started',
       icon: step.icon, tone: 'link', returns: step.reviews }, step.perform);
   };
+  const state = step.working ? <StatePill text={step.state} spinning /> : running !== null && <span title={running}><StatePill text="Running" tone="accent" spinning /></span>;
   return (
-    <div className={`upfront-pick${step.working ? ' is-working' : ''}${ask.active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
-      <div className="upfront-pick__main">
-        <div className="upfront-pick__line">
-          <ReasonTag item={item} />
-          {step.working ? <StatePill text={step.state} spinning />
-            : running !== null && <span title={running}><StatePill text="Running" tone="accent" spinning /></span>}
-          {item.upNextOf !== null && <span className="upfront-upnext">Up next</span>}
-          <span className="upfront-pick__key" title={key}><PickKey target={item.target} text={key} /></span>
-          <RuleSource history={pickHistory(item, read)} />
-          <span className="upfront__spacer" />
-          {waited !== null && <span className="upfront-pick__wait" title={`Waited ${waited} for you`}><Hourglass size={12} aria-hidden="true" />{waited}</span>}
-          <SizeMark size={item.size} />
-          {ask.back}
-        </div>
-        <span className="upfront-pick__title">{item.title}</span>
-        {ask.thread}
-        {!ask.active && <>
-        <PullSizeLine target={item.target} />
-        {aboutOf(read) !== '' && <span className="upfront-pick__about">{aboutOf(read)}</span>}
-        {why !== '' && <span className="upfront-pick__why">{why}</span>}
-        {item.note != null && <PickNote note={item.note} />}
-        <RefChips refs={refs} onOpen={openRef} compact />
-        {ask.line}
-        </>}
-        {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
+    <article className={`home-today${ask.active ? ' is-asking' : ''}`} aria-label="Today">
+      {cardHead(ask.active ? ask.back : undefined, <RuleSource history={pickHistory(item, read)} />)}
+      {heldRow}
+      <div className="home-today__pick" role="group" aria-label={item.title}>
+        <h2 className="home-today__title"><button type="button" className="pick-open" title={`${key} · Open it here`} onClick={() => openTarget(item.target)}>{item.title}</button></h2>
+        {why !== '' && <p className="home-today__why">{why}</p>}
+        {(state !== false || item.note != null) && <div className="home-today__state">{state}{item.note != null && <PickNote note={item.note} />}</div>}
       </div>
-      {holding !== undefined ? <HoldStatus {...holding} /> : <div className="upfront-pick__foot">
-        <Button variant="outline" size="sm" type="button" className="upfront-button" title="Set aside until tomorrow" onClick={() => held(PICK_WORDS.tomorrow, async () => today.mark(item.ref, 'TOMORROW'))}>
-          <AlarmClock size={14} aria-hidden="true" />Tomorrow
-        </Button>
-        <Button variant="outline" size="icon-sm" type="button" className="upfront-button is-icon" aria-label="Less like this" title="Less like this"
-          onClick={() => held(PICK_WORDS.less, async () => today.mark(item.ref, 'LESS'))}><CircleMinus size={14} aria-hidden="true" /></Button>
-        <Button variant="outline" size="sm" type="button" className="upfront-button" title="Mark it done, such as a review you read and chose not to post"
-          onClick={() => held(PICK_WORDS.done, async () => today.mark(item.ref, 'DONE'))}>
-          <Check size={14} aria-hidden="true" />Done
-        </Button>
-        <Button size="sm" type="button" className="upfront-button is-primary" disabled={step.starting || step.rerunning} title={step.title} onClick={primary}>
-          <Icon size={14} aria-hidden="true" />{step.label}
-        </Button>
-      </div>}
-    </div>
+      {ask.active ? <div className="home-today__talk">{ask.thread}</div> : <div className="home-today__body">{children}</div>}
+      {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
+      {!ask.active && ask.line}
+      {holding !== undefined ? <HoldStatus {...holding} /> : (
+        <footer className="home-today__foot">
+          <Button size="sm" type="button" disabled={step.starting || step.rerunning} title={step.title} onClick={primary}>{step.label}</Button>
+          <Button variant="ghost" size="sm" type="button" title="Set aside until tomorrow" onClick={() => held(PICK_WORDS.tomorrow, async () => today.mark(item.ref, 'TOMORROW'))}>
+            Tomorrow
+          </Button>
+          {plan}
+          <span className="upfront__spacer" />
+          <MoreMenu options={[
+            { id: 'done', label: 'Done', icon: <Check size={14} aria-hidden="true" />, hint: 'leaves today',
+              run: () => held(PICK_WORDS.done, async () => today.mark(item.ref, 'DONE')) },
+            { id: 'less', label: 'Less like this', icon: <CircleMinus size={14} aria-hidden="true" />, hint: 'fewer like it',
+              run: () => held(PICK_WORDS.less, async () => today.mark(item.ref, 'LESS')) },
+          ]} />
+          {!step.opens && (
+            <Button variant="ghost" size="sm" type="button" title={`Open ${key}`} onClick={() => openTarget(item.target)}>Open<ArrowUpRight size={14} aria-hidden="true" /></Button>
+          )}
+        </footer>
+      )}
+    </article>
   );
 }
 
-/** An open pick after the head, one line, saying what works on it; a click makes it the head. */
-function PickPeek({ item, now, state, onHead }: { item: AgendaItemDto; now: number; state?: string; onHead: () => void }) {
+/** An open pick after the head, as a numbered row with why it is here, or what works on it; a click makes it the head. */
+function PickRow({ item, number, state, onHead }: { item: AgendaItemDto; number: number; state?: string; onHead: () => void }) {
   const key = pickKey(item.target, 'global', item.where);
-  const waited = item.reason === 'asked' && item.at !== null ? waitedText(item.at, now) : null;
   return (
-    <button type="button" className="upfront-peek" title={`${item.title} · ${key} · ${item.why}`} onClick={onHead}>
-      <ReasonTag item={item} />
+    <button type="button" className="home-today__row" title={`${item.title} · ${key}`} onClick={onHead}>
+      <span className="home-today__number">{number}</span>
+      <span className="home-today__said">
+        <span className="home-today__row-title">{item.title}</span>
+        {item.why !== '' && <span className="home-today__row-why">{item.why}</span>}
+      </span>
       {state !== undefined && <StatePill text={state} spinning />}
-      <span className="upfront-peek__title">{item.title}</span>
-      <span className="upfront-peek__key">{pickShort(item, key)}</span>
-      <span className="upfront__spacer" />
-      {waited !== null && <span className="upfront-pick__wait"><Hourglass size={12} aria-hidden="true" />{waited}</span>}
-      <ChevronDown size={14} className="upfront-peek__chevron" aria-hidden="true" />
     </button>
   );
 }
@@ -1128,14 +1118,17 @@ function QueueHold({ itemRef, pullRef, canPush, checks, today, hold, buttonClass
   </>;
 }
 
-/** What else a queue card can do, behind its "…": Not interested, which keeps it out for a year. */
-function MoreMenu({ onNotInterested }: { onNotInterested: () => void }) {
+/** One thing a card can do behind its "…". */
+type MoreChoice = { id: string; label: string; icon: ReactNode; hint: string; run: () => void };
+
+/** What else a card can do, behind its "…", such as a queue card's Not interested, which keeps it out for a year. */
+function MoreMenu({ options }: { options: MoreChoice[] }) {
   const [menu, setMenu] = useState<DOMRect | null>(null);
   return <>
     <Button variant="ghost" size="icon-sm" type="button" className="upfront-button is-icon" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={menu !== null}
       onClick={event => setMenu(event.currentTarget.getBoundingClientRect())}><Ellipsis size={16} aria-hidden="true" /></Button>
-    {menu !== null && <ChoiceMenu anchor={menu} label="MORE" options={[{ id: 'less', label: 'Not interested', icon: <CircleMinus size={14} aria-hidden="true" /> }]}
-      hint={() => 'out for a year'} onPick={() => { setMenu(null); onNotInterested(); }} onClose={() => setMenu(null)} />}
+    {menu !== null && <ChoiceMenu anchor={menu} label="MORE" options={options} hint={option => option.hint}
+      onPick={option => { setMenu(null); option.run(); }} onClose={() => setMenu(null)} />}
   </>;
 }
 
@@ -1323,7 +1316,8 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
             <EyeOff size={14} aria-hidden="true" />Dismiss
           </Button>
         )}
-        <MoreMenu onNotInterested={() => held(NOT_INTERESTED, async () => today.mark(item.ref, 'LESS'))} />
+        <MoreMenu options={[{ id: 'less', label: 'Not interested', icon: <CircleMinus size={14} aria-hidden="true" />, hint: 'out for a year',
+          run: () => held(NOT_INTERESTED, async () => today.mark(item.ref, 'LESS')) }]} />
         <span className="upfront__spacer" />
         <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Open it here" onClick={open}>Open<ArrowUpRight size={13} aria-hidden="true" /></Button>
       </div>

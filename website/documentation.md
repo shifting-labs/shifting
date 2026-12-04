@@ -284,21 +284,22 @@ own pull requests' next steps wait in **Decide** instead.
   a calendar connected, a line under the first pick shows your day: what has
   gone by, your busy times, and each pick in the free time it fills, in order,
   with how long you are free now.
-- One pick shows as a card, with the next two as lines; click a line to bring
-  it up. The card says why it is here and what is new on it. Its button takes
-  the step: **Start** starts suggested work with your saved automation, and on
+- Today is one card: the first pick's title and why it is here, then the
+  other picks as numbered rows; click a row to bring it up. Click the title,
+  or **Open**, to open the pick. Its first button takes the step: **Start** starts suggested work with your saved automation, and on
   a pull request in a watched repository, **Review** starts Shifting's review
   of it. Each step waits five seconds with **Undo**. While a
   review or another task works on a pick, the card says what runs, and the
   pick steps behind the next one until the work ends; its button then opens
   the finished review.
-- A review pick finishes once you submit a review on GitHub; **Done** finishes
-  a pick yourself, such as a review you read and chose not to post.
-  **Tomorrow** sets a pick aside; **Less like this** shows fewer like it.
+- A review pick finishes once you submit a review on GitHub; **Done**, under
+  the card's **…**, finishes a pick yourself, such as a review you read and
+  chose not to post. **Tomorrow** sets a pick aside; **Less like this**, also
+  under **…**, shows fewer like it.
 - The list never reorders. When a pick finishes, **Up next** suggests what fits
   after it. Finishing a pick counts toward its area, and opening one counts a
   little.
-- **Why these** opens **How picks are chosen**: the rules, and **Points** with
+- **Change the plan** opens **How picks are chosen**: the rules, and **Points** with
   what each fact adds; a pick shows from 30 points. Pin or mute an area there,
   take back a "less like this", or turn off **Personalized picks**. It also
   lists areas resting from Explore picks after two there were left unfinished;

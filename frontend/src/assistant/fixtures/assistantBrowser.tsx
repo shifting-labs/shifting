@@ -2358,7 +2358,7 @@ async function namesTheRuleBehindEachCard(): Promise<void> {
   try {
     await settle();
     await settle();
-    const pick = element<HTMLElement>('.upfront-pick', picks.host, 'Today shows its head pick');
+    const pick = element<HTMLElement>('.home-today', picks.host, 'Today shows its head pick');
     assert(element<HTMLButtonElement>('.rule-source', pick, 'The pick names its rule').textContent === 'Today’s picks · Suggest', `A pick names Today’s picks: ${pick.textContent}`);
   }
   finally { picks.dispose(); }
@@ -2805,7 +2805,7 @@ async function showsACommentsCode(): Promise<void> {
       const edge = frame.getBoundingClientRect().right;
       const past = [...frame.querySelectorAll<HTMLElement>('*')].filter(node => node.getClientRects().length > 0 && node.getBoundingClientRect().right > edge + 1
         && !hasClippedParent(node, frame)).slice(0, 3).map(node => `${node.tagName}.${node.className}`);
-      assert(past.length === 0 && code().scrollWidth <= code().clientWidth + 1 && frame.scrollWidth <= frame.clientWidth + 1 && Math.round(frame.getBoundingClientRect().height) === 416,
+      assert(past.length === 0 && code().scrollWidth <= code().clientWidth + 1 && frame.scrollWidth <= frame.clientWidth + 1 && frame.getBoundingClientRect().height >= 416,
         `${what}: long paths and code wrap or are cut short inside the frame: ${past.join(' | ')} ${code().scrollWidth}/${code().clientWidth}`);
     };
     check('Wide');
@@ -4046,8 +4046,8 @@ function realLengthViews(): { work: WorkItem[]; recap: RecapDto; lately: LatelyD
 }
 
 /**
- * The frame keeps its place and size whatever it holds: several cards, one or none, and every tab. A card's actions end at the frame's
- * bottom, and the buttons beside the tabs step through the cards both ways.
+ * The frame keeps its place whatever it holds: several cards, one or none, and every tab. Each card is at least 416px and grows with what it
+ * holds. A card's actions end at the frame's bottom, and the buttons beside the tabs step through the cards both ways.
  */
 async function keepsTheCardFrameInPlace(): Promise<void> {
   const view = upFrontFixture({ question: false, waiting: [QUEUE_REVIEW, QUEUE_MERGE, QUEUE_CHANGES], ...realLengthViews() });
@@ -4089,17 +4089,20 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
     await step('Previous card');
     assert(shown() === order[2], `Before the first card comes the last: ${shown()}, expected ${order[2]}`);
 
+    const place = (shape: string) => shape.slice(0, shape.lastIndexOf(','));
+    const tall = () => Math.round(frame().getBoundingClientRect().height);
     for (const tab of ['today', 'work', 'updates', 'week', 'decide']) {
       element<HTMLButtonElement>(`.upfront__tab.is-${tab}`, view.host, `The window has the ${tab} tab`).click();
       await settle();
-      assert(box() === first, `The frame keeps its place on ${tab}: ${box()}, was ${first}`);
+      // Decide's cards here fit its usual size; the other cards grow with what they hold.
+      assert(tab === 'decide' ? box() === first : place(box()) === place(first) && tall() >= 416, `The frame keeps its place on ${tab}: ${box()}, was ${first}`);
       assert(frame().scrollWidth <= frame().clientWidth, `Nothing scrolls sideways on ${tab}: ${frame().scrollWidth}/${frame().clientWidth}`);
-      if (tab === 'work' || tab === 'week' || tab === 'updates') {
+      if (tab !== 'decide') {
         // Each is one card in the frame: its long parts scroll inside it, and its buttons stay at its foot.
         const card = element<HTMLElement>(`.home-${tab}`, view.host, `${tab} shows its card`).getBoundingClientRect();
         const foot = view.host.querySelector(`.home-${tab} > footer`)?.getBoundingClientRect();
         const bottom = frame().getBoundingClientRect().bottom;
-        assert(frame().scrollHeight <= frame().clientHeight + 1 && card.bottom <= bottom && (foot === undefined || foot.bottom <= bottom - 16),
+        assert(frame().scrollHeight <= frame().clientHeight + 1 && card.bottom <= bottom && (foot === undefined || foot.bottom <= bottom),
           `${tab} fits the frame with its buttons: ${Math.round(card.bottom)} ${Math.round(foot?.bottom ?? 0)} ${Math.round(bottom)}`);
         assert(tab !== 'work' || frame().textContent?.includes('1 needs you, and 1 is ready to merge.') === true, `My work says what its steps wait on: ${frame().textContent?.slice(0, 120)}`);
         assert(pastFrame() === '', `Nothing on ${tab} runs past the frame: ${pastFrame()}`);
@@ -4112,7 +4115,7 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
       element<HTMLButtonElement>(`.upfront__tab.is-${tab}`, view.host, `The narrow window has the ${tab} tab`).click();
       await settle();
       const window = element<HTMLElement>('.upfront', view.host, 'The narrow window shows');
-      assert(window.scrollWidth <= window.clientWidth && frame().scrollWidth <= frame().clientWidth && Math.round(frame().getBoundingClientRect().height) === 416,
+      assert(window.scrollWidth <= window.clientWidth && frame().scrollWidth <= frame().clientWidth && tall() >= 416 && (tab !== 'decide' || tall() === 416),
         `Nothing scrolls sideways on ${tab} in a narrow window: ${window.scrollWidth}/${window.clientWidth} ${frame().scrollWidth}/${frame().clientWidth} ${pastFrame()}`);
     }
     const actions = element<HTMLElement>('.upfront-pick__foot', view.host, 'The narrow card has its actions').getBoundingClientRect();
@@ -4135,8 +4138,8 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
 }
 
 /**
- * An opened PR description is there to be read: the frame grows with it, up to the room the window has, with the card's middle as its one
- * scroll; closed, the frame is back to its usual size.
+ * An opened PR description is there to be read: the card grows to all of it, with no scroll of its own, and the page scrolls as one while the
+ * card's actions stay in sight. Closed, the frame is back to its usual size.
  */
 async function growsForAnOpenDescription(): Promise<void> {
   const base = window.bridge;
@@ -4152,17 +4155,25 @@ async function growsForAnOpenDescription(): Promise<void> {
     element<HTMLDetailsElement>('.upfront-pick .sheet__more', view.host, 'The card folds its description').open = true;
     await until(() => view.host.querySelector('.sheet__described .markdown-body') !== null, 'The opened fold draws the description');
     await settle();
-    const room = Math.max(416, innerHeight - 300);
     const text = element<HTMLElement>('.sheet__described > .markdown-body', view.host, 'The description has its text');
     const main = element<HTMLElement>('.upfront-pick__main', view.host, 'The card has its middle');
-    const actions = element<HTMLElement>('.upfront-pick__foot', view.host, 'The card has its actions').getBoundingClientRect();
-    assert(frame().height > 416 && frame().height <= room + 1, `Open, the frame grows up to the window's room: ${frame().height} of ${room}`);
-    assert(text.scrollHeight <= text.clientHeight + 1 && main.scrollHeight > main.clientHeight,
-      `The description has no scroll of its own; the card's middle scrolls the rest: ${text.scrollHeight}/${text.clientHeight} ${main.scrollHeight}/${main.clientHeight}`);
-    assert(actions.bottom <= frame().bottom, `The actions stay in the grown frame: ${actions.bottom}/${frame().bottom}`);
+    const actions = () => element<HTMLElement>('.upfront-pick__foot', view.host, 'The card has its actions').getBoundingClientRect();
+    assert(frame().height > innerHeight && text.scrollHeight <= text.clientHeight + 1 && main.scrollHeight <= main.clientHeight + 1,
+      `Open, the card grows to the whole description, with no scroll of its own: ${Math.round(frame().height)} of ${innerHeight}, `
+        + `${text.scrollHeight}/${text.clientHeight} ${main.scrollHeight}/${main.clientHeight}`);
+    // Home's column is as tall as the window and scrolls as one; the actions stay at its bottom edge until the card's end comes into view.
+    const page = view.host;
+    page.style.height = `${innerHeight}px`;
+    page.style.boxSizing = 'border-box';
+    await settle();
+    assert(actions().bottom <= innerHeight + 1 && actions().top >= frame().top, `The actions stay in sight: ${Math.round(actions().bottom)} of ${innerHeight}`);
+    page.scrollTop = page.scrollHeight;
+    await settle();
     const box = view.host.querySelector<HTMLElement>('.assistant-home__box')?.getBoundingClientRect();
-    assert(box !== undefined && box.top >= frame().bottom && box.bottom <= innerHeight,
-      `The message box stays under the grown card and in the window: ${Math.round(box?.top ?? -1)}-${Math.round(box?.bottom ?? -1)} of ${innerHeight}, card ends ${Math.round(frame().bottom)}`);
+    assert(Math.round(frame().bottom - actions().bottom) <= 2 && box !== undefined && box.top >= frame().bottom,
+      `At the card's end its actions are back in place, and the message box follows the card: ${Math.round(actions().bottom)}/${Math.round(frame().bottom)} ${Math.round(box?.top ?? -1)}`);
+    page.scrollTop = 0;
+    page.style.height = '';
     element<HTMLDetailsElement>('.upfront-pick .sheet__more', view.host, 'The card folds its description').open = false;
     await settle();
     assert(Math.round(frame().height) === 416, `Closed, the frame is back to its usual size: ${frame().height}`);
@@ -4200,17 +4211,21 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
 
     element<HTMLButtonElement>('.upfront__tab.is-today', view.host, 'The window has a Today tab').click();
     await settle();
-    const pick = element<HTMLElement>('.upfront-pick', view.host, 'Today shows its head pick');
-    const title = pick.querySelector('.upfront-pick__title')?.textContent ?? '';
+    const pick = element<HTMLElement>('.home-today', view.host, 'Today shows its head pick');
+    const title = pick.querySelector('.home-today__title')?.textContent ?? '';
     buttonIn(pick, 'Tomorrow')?.click();
     await settle();
-    assert(pick.querySelector('.hold-status__label')?.textContent === `Setting aside · ${title}` && pick.querySelector('.upfront-pick__foot') === null
+    assert(pick.querySelector('.hold-status__label')?.textContent === `Setting aside · ${title}` && pick.querySelector('.home-today__foot') === null
       && view.marks.length === 0, `The pick holds in place, saying what it sets aside: ${pick.textContent}`);
     buttonIn(element<HTMLElement>('.hold-status', pick, 'The pick says it is held'), 'Undo 5s')?.click();
     await settle();
-    assert(pick.querySelector('.hold-status') === null && pick.querySelector('.upfront-pick__foot') !== null && view.marks.length === 0,
+    assert(pick.querySelector('.hold-status') === null && pick.querySelector('.home-today__foot') !== null && view.marks.length === 0,
       'Undo brings the pick’s footer back and marks nothing');
-    buttonIn(pick, 'Done')?.click();
+    element<HTMLButtonElement>('.home-today__foot [aria-label="More"]', pick, 'Done and Less like this wait behind the pick’s “…”').click();
+    await settle();
+    const more = [...document.querySelectorAll<HTMLButtonElement>('.atn-menu__item')];
+    assert(JSON.stringify(more.map(each => each.querySelector('.atn-menu__text')?.textContent)) === '["Done","Less like this"]', `The “…” offers Done and Less like this: ${more.length}`);
+    more[0].click();
     await settle();
     assert(pick.querySelector('.hold-status__label')?.textContent === `Marking done · ${title}` && view.marks.length === 0,
       `Done holds in place like every action, so a review read and not posted can leave Today: ${pick.textContent}`);
@@ -4227,10 +4242,10 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
     await settle();
     element<HTMLButtonElement>('.upfront__tab.is-today', live.host, 'The window has a Today tab').click();
     await settle();
-    const head = element<HTMLElement>('.upfront-pick', live.host, 'Today shows the running pick');
+    const head = element<HTMLElement>('.home-today', live.host, 'Today shows the running pick');
     assert(head.querySelector('[title="Its checks are running."]')?.textContent === 'Running'
       && head.querySelector('.pick-note')?.textContent === 'CI Autofix paused: it may not push here.'
-      && head.querySelector('.upfront-pick__why')?.textContent === 'riley asks you to look again', `The head pick shows what runs, what holds it and the read's why: ${head.textContent}`);
+      && head.querySelector('.home-today__why')?.textContent === 'riley asks you to look again', `The head pick shows what runs, what holds it and the read's why: ${head.textContent}`);
   }
   finally { live.dispose(); }
   // A pick whose review runs waits behind the next one as a line saying so, so Today's card is something to do.
@@ -4239,9 +4254,10 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
     await settle();
     element<HTMLButtonElement>('.upfront__tab.is-today', aside.host, 'The window has a Today tab').click();
     await settle();
-    const line = element<HTMLElement>('.upfront-peek', aside.host, 'The reviewed pick waits as a line');
-    assert(element<HTMLElement>('.upfront-pick', aside.host, 'Today shows a card').getAttribute('aria-label') === AGENDA.items[0].title
-      && line.textContent?.includes(`Reviewing${AGENDA.items[1].title}`) === true, `The next pick leads while the review runs: ${aside.host.textContent}`);
+    const line = element<HTMLElement>('.home-today__row', aside.host, 'The reviewed pick waits as a row');
+    assert(element<HTMLElement>('.home-today__pick', aside.host, 'Today shows a card').getAttribute('aria-label') === AGENDA.items[0].title
+      && line.textContent?.startsWith(`2${AGENDA.items[1].title}`) === true && line.textContent.endsWith('Reviewing'),
+      `The next pick leads while the review runs: ${aside.host.textContent}`);
   }
   finally { aside.dispose(); }
 }
@@ -4419,14 +4435,18 @@ function updateRows(now: number): AttentionItem[] {
 
 /**
  * Updates takes Needs attention's place: what asks something of the user first, with what it asks, the newest in full with its words and
- * file, a line for each other one, Older updates for more, and each one's menu. Mark all read clears them once its hold ends; Undo keeps them.
+ * file, a line for each other one, Older updates for more, Approved by me folded under them, and each one's menu. Mark all read clears them
+ * once its hold ends; Undo keeps them.
  */
 async function listsUpdates(): Promise<void> {
   const clock = Date.now;
   let now = clock();
   Date.now = () => now;
   const timers = controlTimers(HOLD_MS);
-  const attention = updateRows(now);
+  // Pull requests the user approved, which wait to merge, fold under the updates as Approved by me.
+  const approvedRows = updateRows(now).slice(2, 6).map((item, index): AttentionItem => ({ ...item, key: `pr:${51 + index}`, number: 51 + index, title: `Approved change ${51 + index}`,
+    pr: item.pr === undefined || item.pr === null ? item.pr : { ...item.pr, number: 51 + index, handledAction: 'APPROVED', ciStatus: 'PASSING' } }));
+  const attention = [...updateRows(now), ...approvedRows];
   window.localStorage.setItem('shifting.attention.looked.home', String(now - 30 * 86_400_000));
   const base = window.bridge;
   askBridge();
@@ -4456,6 +4476,18 @@ async function listsUpdates(): Promise<void> {
     assert(texts().length === 6 && buttonIn(card, 'Older updates') === undefined, `Older updates shows the rest: ${texts().length}`);
     const width = card.scrollWidth <= card.clientWidth;
     assert(width, 'Nothing in it runs sideways');
+    // Opened, Approved by me shows every row: the card grows with them, with no scroll of its own.
+    const before = element<HTMLElement>('.upfront__body', view.host, 'The window has its frame').getBoundingClientRect().height;
+    element<HTMLButtonElement>('.home-updates__approved', card, 'Approved by me folds under the updates').click();
+    await settle();
+    const list = element<HTMLElement>('[aria-label="Approved by me, waiting to merge"]', card, 'Approved by me opens');
+    const middle = element<HTMLElement>('.home-updates__body', card, 'Updates has its middle');
+    const frame = element<HTMLElement>('.upfront__body', view.host, 'The window has its frame').getBoundingClientRect();
+    assert(list.querySelectorAll('.item-row').length === 4 && list.clientHeight >= list.scrollHeight - 1 && list.clientHeight > 100
+      && middle.scrollHeight <= middle.clientHeight + 1 && frame.height > before,
+      `Approved by me shows its rows, and the card grows with them: ${list.clientHeight}/${list.scrollHeight} ${middle.scrollHeight}/${middle.clientHeight} ${Math.round(before)}→${Math.round(frame.height)}`);
+    element<HTMLButtonElement>('.home-updates__approved', card, 'Approved by me folds under the updates').click();
+    await settle();
     element<HTMLButtonElement>('.home-updates__row [aria-label="More for this update"]', card, 'Each update has its menu').click();
     await settle();
     const offered = [...document.querySelectorAll('.atn-menu .atn-menu__text')].map(each => each.textContent);
@@ -5655,7 +5687,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     if (name === 'upfront-today') {
       element<HTMLButtonElement>('.upfront__tab.is-today', view.host, 'The window has a Today tab').click();
       await new Promise(resolve => setTimeout(resolve, 100));
-      buttonIn(element<HTMLElement>('.upfront-pick', view.host, 'Today shows its head pick'), 'Tomorrow')?.click();
+      buttonIn(element<HTMLElement>('.home-today', view.host, 'Today shows its head pick'), 'Tomorrow')?.click();
     }
     else if (name === 'upfront-ask') {
       changeInput(askInput(view.host), '@dev Who still reads max_retries, and what would each of them need to change before we can remove it?');

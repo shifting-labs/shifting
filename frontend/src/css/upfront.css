@@ -48,25 +48,7 @@
 .upfront__tab:not(.is-on) .upfront__tab-count { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .upfront__tab-dot { width: 6px; height: 6px; border-radius: 4px; background: var(--warning); }
 
-.upfront__meta { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .upfront__spacer { flex: 1; }
-
-.upfront__why {
-  display: inline-flex;
-  height: 26px;
-  align-items: center;
-  gap: 4px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--muted-foreground);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.upfront__why:hover { background: var(--fill); color: var(--foreground); }
 
 /*
  * The next card shows behind the open one, and the edge of the one after it behind that. The room for them above the frame is always
@@ -111,14 +93,20 @@
 @container upfront-stack (max-width: 690px) {
   .upfront__body.is-desk { --desk-height: clamp(560px, 100vh - 300px, 632px); }
 }
-/* In Decide the open card fills the frame: what it says scrolls, and its actions keep their place at the bottom. So does a conversation. */
-.upfront__body:is(.is-decide, .is-chat) { overflow: hidden; padding: 24px; }
-.upfront__body.is-decide > .is-sheet { min-height: 0; flex: 1 1 0; gap: 16px; }
+/* A conversation fills the frame and scrolls inside it. */
+.upfront__body.is-chat { overflow: hidden; padding: 24px; }
+/*
+ * A Decide card is as tall as what it says, at least 416px, with no scroll of its own: past the window, Home scrolls as one page, and the
+ * card's actions stay at the window's bottom edge until its end comes into view. Clip, unlike hidden, lets them stick to Home's scroll.
+ */
+.upfront__body.is-decide { overflow: clip; padding: 24px; }
+.upfront__body.is-decide:not(.is-desk) { height: auto; min-height: 416px; }
+.upfront__body.is-decide > .is-sheet { min-height: 0; flex: 1 1 auto; gap: 16px; }
 .upfront__body.is-decide > .is-sheet > * { flex: none; }
-/* The 3px on each side keep a focus ring in the middle from being cut off. */
+/* The 3px on each side keep a focus ring in the middle from being cut off. Only while the user asks is the middle cut down to scroll. */
 .upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main) {
   min-height: 0;
-  flex: 1 1 0;
+  flex: 1 1 auto;
   gap: 12px;
   margin: -3px;
   padding: 3px;
@@ -127,13 +115,21 @@
 }
 
 .upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main) > * { flex: none; }
-/* An opened PR description is there to be read: the frame grows with it, up to the room the window has, and the card's middle is its
-   one scroll. Closed, the frame is back to its usual size. */
-.upfront__body.is-decide:has(.sheet__more[open]) { height: auto; min-height: 416px; max-height: max(416px, 100vh - 300px); }
-.upfront__body.is-decide:has(.sheet__more[open]) > .is-sheet,
-.upfront__body.is-decide:has(.sheet__more[open]) > .is-sheet > :is(.assistant-card__main, .upfront-pick__main) { flex: 1 1 auto; }
 .upfront__body.is-decide .sheet__described > .markdown-body { max-height: none; overflow-y: visible; }
 .upfront__body.is-decide > .is-sheet > :is(.assistant-actions, .upfront-pick__foot) { padding: 0; }
+/* Every card's buttons, here and on Today, My work, Updates and Week, stay in sight while the rest of a long card is still below the window. */
+.upfront__body:not(.is-desk) > .is-sheet > :is(.assistant-actions, .upfront-pick__foot),
+.upfront__body:not(.is-desk) > :is(.home-today, .home-updates, .home-work, .home-week) > footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-bottom: -24px;
+  padding-bottom: 24px;
+  background: var(--card);
+  /* Home's column keeps room under its scroll that the buttons stop above: the first shadow fills it, so nothing shows under them, and
+     at the card's end the frame cuts it off. Both reach 4px past the sides, over the edges of a bordered block passing under them. */
+  box-shadow: 0 var(--space-5) 0 4px var(--card), 0 0 0 4px var(--card);
+}
 /* Its conversation takes the middle's place. What its buttons send, post or allow stays above it, cut down to that. */
 .upfront__body.is-decide > .is-sheet > .card-thread { min-height: 0; flex: 1 1 0; }
 .upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main)[hidden] { display: none; }
@@ -168,7 +164,6 @@
 .upfront-group { display: flex; min-width: 0; align-items: baseline; gap: 8px; }
 .upfront-group__label { flex: none; color: var(--muted-foreground); font-size: 12px; letter-spacing: normal; text-transform: none; white-space: nowrap; }
 .upfront-group__count { flex: none; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
-.upfront-group__meta { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 
 .upfront-note {
   display: flex;
@@ -398,81 +393,15 @@
 }
 
 .upfront-pick__main { display: flex; min-width: 0; flex-direction: column; gap: 10px; padding: 12px 14px 14px; }
-.upfront-pick__line { display: flex; min-width: 0; align-items: center; gap: 8px; font-size: 12px; line-height: 18px; }
-.upfront-pick__key { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
-.upfront-pick__key > .repo-avatar { margin-right: 4px; vertical-align: middle; }
 .upfront-pick__wait { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
 /* A chore says so quietly beside the step's tag; why is on hover. */
 .upfront-chore { flex: none; font-size: 12px; color: var(--muted-foreground); background: var(--fill); border-radius: var(--radius-sm); padding: 1px 6px;
   white-space: nowrap; cursor: default; }
-.upfront-pick__title { font-size: 14px; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }
 /* A pull request's size sits close under its title. */
 .upfront-pick__size { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: -6px; color: var(--muted-foreground); font-size: 12px; line-height: 16px;
   font-variant-numeric: tabular-nums; }
-.upfront-pick__about { color: var(--foreground); font-size: 14px; line-height: 19px; overflow-wrap: anywhere; text-wrap: pretty; }
-.upfront-pick__why { color: var(--muted-foreground); font-size: 14px; line-height: 19px; overflow-wrap: anywhere; }
 .upfront-pick__refusal { color: var(--destructive); font-size: 12px; }
 .upfront-pick__foot { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 14px 14px; }
-
-.upfront-reason {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 6px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  font-size: 12px;
-  line-height: 16px;
-  white-space: nowrap;
-}
-
-.upfront-reason.is-asked { background: color-mix(in oklab, var(--warning) 18%, transparent); color: var(--warning-text); }
-.upfront-reason:is(.is-unfinished, .is-focus) { background: color-mix(in oklab, var(--primary) 16%, transparent); color: var(--foreground); }
-.upfront-reason.is-explore { border: 1px dashed var(--muted-foreground); color: var(--muted-foreground); }
-
-.upfront-upnext {
-  flex: none;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: color-mix(in oklab, var(--primary) 14%, transparent);
-  color: var(--foreground);
-  font-size: 12px;
-  line-height: 16px;
-  white-space: nowrap;
-}
-
-.upfront-size { display: grid; width: 16px; height: 16px; flex: none; place-items: center; }
-.upfront-size > span { box-sizing: border-box; border: 1.2px solid var(--muted-foreground); border-radius: 2px; }
-.upfront-size > .is-s { width: 5px; height: 5px; }
-.upfront-size > .is-m { width: 7px; height: 7px; }
-.upfront-size > .is-l { width: 9px; height: 9px; }
-.upfront-size > .is-xl { width: 12px; height: 12px; }
-
-.upfront-peek {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  min-height: 40px;
-  box-sizing: border-box;
-  align-items: center;
-  gap: 10px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--card);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.upfront-peek:hover { background: var(--fill); }
-.upfront-peek__title { min-width: 0; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-.upfront-peek__key { flex: none; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
-.upfront-peek__chevron { flex: none; color: var(--muted-foreground); }
-
-.upfront-more { display: flex; min-height: 28px; align-items: center; gap: 8px; padding: 0 4px; color: var(--muted-foreground); font-size: 12px; }
 
 .upfront-caught {
   display: flex;
