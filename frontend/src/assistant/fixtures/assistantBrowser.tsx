@@ -4812,7 +4812,7 @@ async function docksOnHome(): Promise<void> {
     assert(selected(view.host) === 'My work' && JSON.stringify(pills(view.host)) === '["My work","Finished"]' && headers(view.host).length === 0,
       `The dock opens on My work, its tabs My work and Finished, with no section headers: ${selected(view.host)} ${JSON.stringify(pills(view.host))}`);
     const root = document.documentElement;
-    assert(root.dataset.assistantDock === 'open' && root.style.getPropertyValue('--assistant-dock-width') === '540px', 'Home makes room for the dock’s 540 px while it shows');
+    assert(root.dataset.assistantDock === 'open' && root.style.getPropertyValue('--assistant-dock-width') === '400px', 'Home makes room for the dock’s 400 px while it shows');
     dockTab(view.host, 'finished')?.click();
     await settle();
     assert(selected(view.host) === 'Finished' && panel.querySelector('.dock-finished') !== null && headers(view.host).length === 0,
@@ -4832,7 +4832,7 @@ async function docksOnHome(): Promise<void> {
     edge.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 600, buttons: 1 }));
     edge.dispatchEvent(new PointerEvent('pointermove', { clientX: 543, buttons: 1 }));
     await settle();
-    assert(root.style.getPropertyValue('--assistant-dock-width') === '600px' && root.classList.contains('is-resizing-dock'), `57 px left is 60 more: ${root.style.getPropertyValue('--assistant-dock-width')}`);
+    assert(root.style.getPropertyValue('--assistant-dock-width') === '460px' && root.classList.contains('is-resizing-dock'), `57 px left is 60 more: ${root.style.getPropertyValue('--assistant-dock-width')}`);
     edge.dispatchEvent(new PointerEvent('pointermove', { clientX: 0, buttons: 1 }));
     edge.dispatchEvent(new PointerEvent('pointerup', { clientX: 0 }));
     await settle();
@@ -4889,14 +4889,14 @@ async function leavesHomeItsColumn(): Promise<void> {
       window.dispatchEvent(new Event('resize'));
       await settle();
     };
-    assert(mode() === 'over' && width() === 540 && room() === '0px'
+    assert(mode() === 'over' && width() === 400 && room() === '0px'
       && getComputedStyle(element<HTMLElement>('.assistant-float', panel, 'The dock has its body')).boxShadow !== 'none',
       `With 200px to spare, the dock opens over the page's edge at its own width, with a shadow, and Home keeps its column: ${mode()} ${width()} ${room()}`);
-    await resize(920);
-    assert(mode() === 'open' && width() === 420 && room() === '420px',
-      `With 420px to spare, it sits beside Home at that width: ${mode()} ${width()} ${room()}`);
+    await resize(860);
+    assert(mode() === 'open' && width() === 360 && room() === '360px',
+      `With 360px to spare, it sits beside Home at that width: ${mode()} ${width()} ${room()}`);
     await resize(1200);
-    assert(mode() === 'open' && width() === 540 && room() === '540px', `With more, it keeps the width it was given: ${width()} ${room()}`);
+    assert(mode() === 'open' && width() === 400 && room() === '400px', `With more, it keeps the width it was given: ${width()} ${room()}`);
   }
   finally { docked = false; view.dispose(); page.remove(); }
 }

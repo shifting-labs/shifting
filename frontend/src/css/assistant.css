@@ -2061,10 +2061,10 @@
 .assistant-panel.is-docked {
   z-index: 10;
   left: auto;
-  width: min(var(--assistant-dock-width, 540px), 60vw, var(--assistant-dock-room, 100vw));
+  width: min(var(--assistant-dock-width, 400px), 60vw, var(--assistant-dock-room, 100vw));
 }
 
-:root[data-assistant-dock="over"] .assistant-panel.is-docked { width: min(var(--assistant-dock-width, 540px), 60vw); }
+:root[data-assistant-dock="over"] .assistant-panel.is-docked { width: min(var(--assistant-dock-width, 400px), 60vw); }
 :root[data-assistant-dock="over"] .assistant-panel.is-docked .assistant-float { box-shadow: var(--shadow-xl); }
 
 /* Asked for over an item opened on Home, the dock comes above the items, as the floating box does on other pages. */

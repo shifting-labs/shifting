@@ -72,13 +72,13 @@ const BREAK_MS = 15 * 60_000;
 
 /** The dock's width on Home, which the user drags between these bounds; Home narrows to make room. */
 const DOCK_WIDTH_KEY = 'shifting.assistant.dock-width';
-const DOCK_MIN = 420;
+const DOCK_MIN = 340;
 const DOCK_MAX = 760;
-const DOCK_DEFAULT = 540;
+const DOCK_DEFAULT = 400;
 /** What the dock leaves of Home beside it, so the cards keep their width. */
 const HOME_ROOM = 500;
 /** With less room than this beside Home, the dock opens over the page's edge instead. */
-const DOCK_BESIDE = 360;
+const DOCK_BESIDE = 340;
 
 const dockWidth = (width: number): number => Math.max(DOCK_MIN, Math.min(DOCK_MAX, Math.round(width / 10) * 10));
 
