@@ -194,7 +194,7 @@ final class PullRequestUITests: XCTestCase {
     let ask = app.buttons["Ask"].firstMatch
     XCTAssertTrue(ask.waitForExistence(timeout: 5))
     // A hold talks only with the keyboard closed.
-    app.staticTexts["Reviewer · private"].firstMatch.tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "High, Cached rates never expire")).firstMatch.tap()
     XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
     for (slide, expected) in [(CGVector(dx: 0, dy: -260), "Typed words"), (CGVector(dx: 3, dy: 0), "Typed words What needs me")] {
       let finger = field().coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))

@@ -116,11 +116,11 @@ final class FailedAnswerUITests: XCTestCase {
     XCTAssertGreaterThan(app.staticTexts["“Tomorrow” didn’t go through"].frame.height, 30)
   }
 
-  /// At least 44 points each way, and wholly on the screen.
+  /// At least 44 points each way, and wholly on the screen. A button on a half point reads one 3x pixel short.
   @MainActor
   private func checkTarget(_ button: XCUIElement, in app: XCUIApplication) {
-    XCTAssertGreaterThanOrEqual(button.frame.width, 43.9, button.label)
-    XCTAssertGreaterThanOrEqual(button.frame.height, 43.9, button.label)
+    XCTAssertGreaterThanOrEqual(button.frame.width, 43.6, button.label)
+    XCTAssertGreaterThanOrEqual(button.frame.height, 43.6, button.label)
     XCTAssertGreaterThanOrEqual(button.frame.minX, 0, button.label)
     XCTAssertLessThanOrEqual(button.frame.maxX, app.frame.width, button.label)
   }

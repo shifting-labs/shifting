@@ -144,7 +144,7 @@ final class AssistantUITests: XCTestCase {
       XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10), name)
       let answered = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", option ? "Answered: cap at 16" : "Cap at 16")).firstMatch
       if option {
-        app.buttons["Cap at 16"].firstMatch.tapWhenStill()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Cap at 16")).firstMatch.tapWhenStill()
       } else {
         context.tapWhenStill()
         XCTAssertTrue(app.staticTexts["Recording discarded"].waitForExistence(timeout: 3), name)
@@ -166,7 +166,8 @@ final class AssistantUITests: XCTestCase {
     let app = openField(field, delay: 12)
     holdToTalk(app, field)
     XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10))
-    app.buttons["Only the 4 recent tables"].firstMatch.tapWhenStill()
+    // The recommended option reads ", recommended" after its words.
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Only the 4 recent tables")).firstMatch.tapWhenStill()
     XCTAssertTrue(waits(10) { !sent(app).isEmpty })
     // Past the end of the countdown.
     _ = waits(18) { false }
@@ -179,7 +180,8 @@ final class AssistantUITests: XCTestCase {
     continueAfterFailure = false
     let field = try XCTUnwrap(talkFields.first { $0.name == "Own words" })
     let app = openField(field, more: ["--assistant-ui-late"])
-    app.buttons["Only the 4 recent tables"].firstMatch.tapWhenStill()
+    // The recommended option reads ", recommended" after its words.
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Only the 4 recent tables")).firstMatch.tapWhenStill()
     XCTAssertTrue(waits(10) { sent(app) == "choice.0" })
     app.buttons["Back to Home"].firstMatch.tapWhenStill()
     // In its first minute an answer on its way is in the header's Sending; after that its card says it's still on its way.
@@ -897,11 +899,7 @@ final class AssistantUITests: XCTestCase {
         _ = waits(5) { (fieldWords(app, field).value as? String)?.hasSuffix("What needs me") == true }
         _ = waits(1) { false }
         capture("Joined · \(field.name) · \(style)")
-        let words = fieldWords(app, field)
-        let button = app.buttons[field.send].firstMatch
-        print("JOINED \(field.name) \(style): words=\(words.exists ? "\(words.frame)" : "none") [\(words.value as? String ?? "")] "
-          + "button=\(button.exists ? "\(button.frame)" : "none") hittable=\(button.exists && button.isHittable)")
-        XCTAssertEqual(words.value as? String, "Typed words What needs me", "\(field.name) \(style)")
+        XCTAssertEqual(fieldWords(app, field).value as? String, "Typed words What needs me", "\(field.name) \(style)")
         app.terminate()
       }
     }
