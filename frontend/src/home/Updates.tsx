@@ -13,7 +13,7 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, Bell, CheckCheck, ChevronDown, ChevronUp, Ellipsis, Pin, Play } from 'lucide-react';
+import { ArrowUpRight, Bell, Check, CheckCheck, ChevronDown, ChevronUp, Ellipsis, Pin, Play } from 'lucide-react';
 import Avatar from '../Avatar';
 import { CardAge, SourceIcon } from '../cards/Card';
 import { useTeams } from '../teams/useTeams';
@@ -28,7 +28,7 @@ import { setPinned, usePinnedItems } from './pinned';
 import { useHandled, useSnoozeClock } from './useHandled';
 import { useSnoozedAttention } from './useSnoozedAttention';
 import {
-  approvedPullRequestCards, attentionCards, attentionIsNew, attentionRank, attentionSource, attentionSummary, attentionTime, handledEntry, saveHandled,
+  approvedPullRequestCards, attentionCards, attentionIsNew, attentionRank, attentionSource, attentionSummary, attentionTime, handledEntry, loadHandled, saveHandled,
   SNOOZE_OPTIONS, snoozeUntil, visibleAttention, type AttentionItem, type AttentionSummary, type SnoozeId,
 } from './attention';
 
@@ -61,11 +61,12 @@ function Where({ item }: { item: AttentionItem }) {
  * An update after the first, as a line: its item's state and key, who did what, and when. It opens in place to what was said and where,
  * with Open and Ask, and stays open as left.
  */
-function UpdateRow({ item, viewerLogin, asks, menu, asked, onOpen }: {
+function UpdateRow({ item, viewerLogin, asks, buttons, asked, onOpen }: {
   item: AttentionItem;
   viewerLogin: string | null;
   asks: boolean;
-  menu: React.ReactNode;
+  /** Mark as read and the row's menu. */
+  buttons: React.ReactNode;
   asked: (text: string) => React.ReactNode;
   onOpen: (item: AttentionItem) => void;
 }) {
@@ -81,7 +82,7 @@ function UpdateRow({ item, viewerLogin, asks, menu, asked, onOpen }: {
         {asks && <span className="home-updates__ask">{summary.tag.label}</span>}
         <button type="button" className="home-updates__text" title={text} aria-expanded={open} onClick={() => setOpen(!open)}>{text}</button>
         <CardAge at={happened(item)} />
-        {menu}
+        {buttons}
       </div>
       {open && (
         <div className="home-updates__opened">
@@ -106,16 +107,16 @@ type Choice = { id: string; label: string; icon: React.ReactNode; run: () => voi
 /**
  * Updates: what moved on the items that involve you, newest news since your last visit first, and until issues reach Decide, what asks
  * something of you first, with what it asks. The first shows in full; each opens its item, asks about it, or is pinned, snoozed or started
- * from its menu. Mark all read clears them with the marks Needs attention used, five seconds after the click.
+ * from its menu. Mark as read clears one, Mark all read all of them, with the marks Needs attention used, five seconds after the click.
  */
-export default function UpdatesCard({ attention, skip, viewerLogin, marking, onMarkAll, onOpen, onStart }: {
+export default function UpdatesCard({ attention, skip, viewerLogin, marking, onMarkRead, onOpen, onStart }: {
   attention: readonly AttentionItem[];
   /** What the window lists elsewhere, such as the user's own work. */
   skip: (item: AttentionItem) => boolean;
   viewerLogin: string | null;
-  /** The keys a Mark all read still holds: they are gone until it runs or is undone. */
+  /** The keys a mark as read still holds: they are gone until it runs or is undone. */
   marking: ReadonlySet<string>;
-  onMarkAll: (keys: string[], words: HoldWords, run: () => Promise<void>) => void;
+  onMarkRead: (keys: string[], words: HoldWords, run: () => Promise<void>) => void;
   onOpen: (item: AttentionItem) => void;
   onStart?: (item: AttentionItem) => void;
 }) {
@@ -166,16 +167,22 @@ export default function UpdatesCard({ attention, skip, viewerLogin, marking, onM
     </Button>
   );
   const asked = (text: string) => ask.quote === undefined ? null : <AskLine label="Ask about this update" onAsk={() => ask.quote?.(text)} />;
-  const markAll = () => {
-    const keys = items.map(item => item.key);
-    const marked = items;
-    onMarkAll(keys, { pending: `Marking ${keys.length === 1 ? 'it' : `${keys.length}`} as read`, done: 'Marked as read', icon: CheckCheck, tone: 'muted' },
+  const markRead = (marked: readonly AttentionItem[]) => {
+    const keys = marked.map(item => item.key);
+    onMarkRead(keys, { pending: `Marking ${keys.length === 1 ? 'it' : `${keys.length}`} as read`, done: 'Marked as read', icon: CheckCheck, tone: 'muted' },
       async () => {
-        const now = { ...handled };
+        // The marks as they are when the hold ends, so another mark made meanwhile is kept.
+        const now = { ...loadHandled() };
         for (const item of marked) now[item.key] = handledEntry(item, 'ack', null, 'acknowledged');
         saveHandled(now);
       });
   };
+  const buttons = (item: AttentionItem) => <>
+    <Button variant="ghost" size="icon-sm" type="button" aria-label="Mark as read" title="Mark as read" onClick={() => markRead([item])}>
+      <Check size={16} aria-hidden="true" />
+    </Button>
+    {menuButton(item)}
+  </>;
 
   const leadSummary = lead === undefined ? null : attentionSummary(lead, viewerLogin);
   const leadText = lead === undefined || leadSummary === null ? '' : updateText(lead, leadSummary);
@@ -187,7 +194,7 @@ export default function UpdatesCard({ attention, skip, viewerLogin, marking, onM
         <span className="home-updates__since">{fresh ? 'Since your last visit' : 'Nothing new since your last visit'}</span>
         {fresher > 0 && <span className="home-updates__new" title={`${fresher} new since your last visit`}>{fresher} new</span>}
       </>}
-        meta={ask.back ?? (lead !== undefined && <Button variant="ghost" size="sm" type="button" className="upfront-button" onClick={markAll}>
+        meta={ask.back ?? (lead !== undefined && <Button variant="ghost" size="sm" type="button" className="upfront-button" onClick={() => markRead(items)}>
           <CheckCheck size={14} aria-hidden="true" />Mark all read</Button>)} />
       {ask.active ? <div className="home-updates__talk">{ask.thread}</div> : (
         <div className="home-updates__body">
@@ -206,11 +213,11 @@ export default function UpdatesCard({ attention, skip, viewerLogin, marking, onM
             </div>
             <CardAge at={happened(lead)} />
             {asked(said === null ? leadText : `${leadText}: ${said.text}`)}
-            {menuButton(lead)}
+            {buttons(lead)}
           </div>
           <div className="home-updates__list" role="list" aria-label="More updates">
             {rest.map(item => <UpdateRow key={item.key} item={item} viewerLogin={viewerLogin} asks={asksYou(item, viewerLogin, directories ?? [])}
-              menu={menuButton(item)} asked={asked} onOpen={onOpen} />)}
+              buttons={buttons(item)} asked={asked} onOpen={onOpen} />)}
           </div>
           </>}
           {approved.length > 0 && <>

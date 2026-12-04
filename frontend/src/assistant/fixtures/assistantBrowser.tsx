@@ -4492,8 +4492,8 @@ function updateRows(now: number): AttentionItem[] {
 
 /**
  * Updates takes Needs attention's place: what asks something of the user first, with what it asks, the newest in full with its words and
- * file, a line for each other one, Older updates for more, Approved by me folded under them, and each one's menu. Mark all read clears them
- * once its hold ends; Undo keeps them.
+ * file, a line for each other one, Older updates for more, Approved by me folded under them, and each one's menu. Mark as read clears one,
+ * Mark all read all of them, once its hold ends; Undo keeps them.
  */
 async function listsUpdates(): Promise<void> {
   const clock = Date.now;
@@ -4563,14 +4563,26 @@ async function listsUpdates(): Promise<void> {
     [...document.querySelectorAll<HTMLButtonElement>('.atn-menu__item')][1].click();
     await settle();
     assert(texts().length === 5 && !texts().includes('sam approved “Read the end of the table log in parallel”'), `A snoozed update leaves: ${JSON.stringify(texts())}`);
+    // Mark as read takes one update; a second marked before the first runs keeps both away, and both stay read.
+    const read = texts().slice(0, 2);
+    element<HTMLButtonElement>('.home-updates__row [aria-label="Mark as read"]', card, 'Each update can be marked read').click();
+    await settle();
+    element<HTMLButtonElement>('.home-updates__row [aria-label="Mark as read"]', card, 'The next one too').click();
+    await settle();
+    assert(texts().length === 3 && read.every(text => !texts().includes(text)) && barNote(view.host) === 'Marking it as read',
+      `Each leaves at once, the first still gone while the second waits: ${JSON.stringify(texts())} ${barNote(view.host)}`);
+    now += HOLD_MS;
+    assert(timers.tick() === 2, 'Both holds run');
+    await settle();
+    assert(texts().length === 3 && read.every(text => !texts().includes(text)), `Both stay read: ${JSON.stringify(texts())}`);
     buttonIn(card, 'Mark all read')?.click();
     await settle();
-    assert(view.host.querySelector('.home-updates__lead') === null && barNote(view.host) === 'Marking 6 as read' && barUndo(view.host) !== null,
+    assert(view.host.querySelector('.home-updates__lead') === null && barNote(view.host) === 'Marking 4 as read' && barUndo(view.host) !== null,
       `Mark all read takes them away at once and waits with Undo: ${barNote(view.host)}`);
     barUndo(view.host)?.click();
     await settle();
     assert(view.host.querySelector('.upfront__tab.is-updates')?.getAttribute('aria-selected') === 'true' && view.host.querySelector('.home-updates__lead') !== null
-      && texts().length === 5, `Undo brings them back, unmarked, and Updates stays: ${texts().length}`);
+      && texts().length === 3, `Undo brings them back, unmarked, and Updates stays: ${texts().length}`);
     buttonIn(element<HTMLElement>('.home-updates', view.host), 'Mark all read')?.click();
     await settle();
     now += HOLD_MS;

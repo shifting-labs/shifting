@@ -210,8 +210,9 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   it in place, with what was said, where, **Open** and a question mark to ask
   about it; it stays open until you click it again. Each one's **…** pins it to the
   sidebar, snoozes it until the time you pick, or starts development on an
-  issue. **Mark all read**, in the card's head, clears them after five seconds, with **Undo**, and
-  one comes back when something new happens on it. A new review request or
+  issue. The check beside it marks that one read; **Mark all read**, in the
+  card's head, marks them all. Either clears after five seconds, with **Undo**,
+  and an update comes back when something new happens on it. A new review request or
   mention also shows a macOS notification.
 - **Approved by me**, one line at the end of Updates, counts the open PRs you
   approved that wait to merge; click it to list them. A new review request

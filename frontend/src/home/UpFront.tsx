@@ -376,9 +376,12 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const [state, setState] = useState<WindowState>(INITIAL_WINDOW);
   const [sheet, setSheet] = useState(false);
   useRecordDecisions(holds);
-  // A Mark all read waiting out its hold: its updates are gone until it runs or is undone.
-  const [marking, setMarking] = useState<{ key: string; items: ReadonlySet<string> } | null>(null);
-  const markingNow = marking !== null && heldOf(marking.key) !== null ? marking.items : NO_KEYS;
+  // Updates marked read and waiting out their holds, one row or all at once: they are gone until each runs or is undone.
+  const [marking, setMarking] = useState<readonly { key: string; items: readonly string[] }[]>([]);
+  const markingNow = useMemo(() => {
+    const keys = marking.filter(each => heldOf(each.key) !== null).flatMap(each => each.items);
+    return keys.length === 0 ? NO_KEYS : new Set(keys);
+  }, [marking, heldOf]);
   const login = viewer?.login ?? null;
   const waiting = today.agenda?.waiting ?? NO_WAITING;
   // Updates leaves out the user's own work, which My work lists, as Needs attention did, and what waits in Decide.
@@ -632,9 +635,9 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
               refs: pickRefs(entry.item, key) }, step.run);
           }} onUndo={undo} onOpen={openTarget} onAll={() => { window.location.hash = '#/work'; }} />}
         {tab === 'updates' && <UpdatesCard attention={attention} skip={skipUpdate} viewerLogin={login} marking={markingNow} onOpen={item => onOpenUpdate?.(item)}
-          onStart={onStartUpdate} onMarkAll={(items, words, run) => {
-            const key = `${UPDATES_HOLD}${Date.now()}`;
-            setMarking({ key, items: new Set(items) });
+          onStart={onStartUpdate} onMarkRead={(items, words, run) => {
+            const key = `${UPDATES_HOLD}${Date.now()}:${items[0]}`;
+            setMarking(now => [...now.filter(each => heldOf(each.key) !== null), { key, items }]);
             hold(key, words, { verdict: items.length === 1 ? '1 update' : `${items.length} updates`, itemKey: '', by: 'Updates' }, run);
           }} />}
         {tab === 'week' && <WeekCard today={today} recap={recap} onGrowth={onGrowth} onOpen={openTarget} onReport={week => hold(`${WEEK_HOLD}${week}`,
