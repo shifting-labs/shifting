@@ -790,3 +790,15 @@
 .home-caught__row > span:nth-child(2) { flex: 1; min-width: 0; }
 .home-caught__row > svg { flex: none; color: var(--muted-foreground); }
 .home-caught__icon { margin: 0 2px; }
+
+/* Today's lead pick: its number in the day, filled, before its state and key. */
+.home-today__lead { display: flex; min-width: 0; align-items: center; gap: 8px; padding-bottom: 4px; }
+.home-today__lead > .item-line { min-width: 0; flex: 1; }
+.home-today__lead-number { display: grid; width: 20px; height: 20px; flex: none; place-items: center; border-radius: 9999px; background: var(--primary);
+  color: var(--primary-foreground); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.home-today__row-title > .item-key { margin-right: 8px; vertical-align: baseline; }
+.home-today__body > .home-fold { margin: 0 -8px; }
+.home-today__done-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.home-today__done-list > li { display: flex; min-width: 0; align-items: center; gap: 8px; color: var(--muted-foreground); }
+.home-today__done-list > li > svg { flex: none; color: var(--success-text); }
+.home-today__done-list > li > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

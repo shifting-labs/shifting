@@ -300,11 +300,16 @@ own pull requests' next steps wait in **Decide** instead.
   leans toward areas like the ones you came back to after exploring, and away
   from ones you left or asked less of.
 - Up to five picks, fewer on a busy calendar day, and none on a day off. With
-  a calendar connected, a line under the first pick shows your day: what has
+  a calendar connected, a line over the first pick shows your day: what has
   gone by, your busy times, and each pick in the free time it fills, in order,
   with how long you are free now.
-- Today is one card: the first pick's title and why it is here, then the
-  other picks as numbered rows; click a row to bring it up. Click the title,
+- Today is one card: the first pick's number in the day, its state and key,
+  its title and why it is here. A pull request's **Description**,
+  **Comments**, **Conversations** and **Files**, or a Jira ticket's
+  **Description** and **Linked**, fold under it, as on a Decide card. Under its
+  buttons, the other picks are numbered rows with their state and key; click a
+  row to bring it up. **Done** folds what you finished today. If a step can't
+  start, a red box says why, with **Try again**. Click the title, the key,
   or **Open**, to open the pick. Its first button takes the step: **Start** starts suggested work with your saved automation, and on
   a pull request in a watched repository, **Review** starts Shifting's review
   of it. Each step waits five seconds with **Undo**. While a

@@ -56,8 +56,9 @@ import { PickNote, REASONS, pickHistory } from './PickParts';
 import PicksSheet from './PicksSheet';
 import { DayRecap } from './Recaps';
 import { PullFacts, RefChips, StoredMergeFacts, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
+import { Fold } from './Folds';
 import { PullFolds } from './PullFolds';
-import { ItemLine } from './ItemKey';
+import { ItemKey, ItemLine, ItemState } from './ItemKey';
 import { dayText, pickKey, waitedText } from './today';
 import { openTarget, pullTask, usePickStep, workState } from './TodayList';
 import { ChoiceMenu } from './AttentionList';
@@ -936,17 +937,18 @@ function Today({ today, picks, tasks, holds, now, hold, undo, heldOf, ran, recap
   if (head !== undefined) {
     const held = heldOf(`pick:${head.ref}`);
     return (
-      <PickHead key={head.ref} item={head} today={today} hold={hold} cardHead={cardHead} plan={plan} heldRow={heldRow}
-        holding={holdingOf(held, now, `${held?.pending ?? ''} · ${head.title}`, () => undo(`pick:${head.ref}`))}>
-        {today.agenda?.calendar != null && <DayLine calendar={today.agenda.calendar} picks={open.length} now={new Date(now)} />}
+      <PickHead key={head.ref} item={head} number={done + 1} today={today} hold={hold} cardHead={cardHead} plan={plan} heldRow={heldRow}
+        holding={holdingOf(held, now, `${held?.pending ?? ''} · ${head.title}`, () => undo(`pick:${head.ref}`))}
+        day={today.agenda?.calendar != null && <DayLine calendar={today.agenda.calendar} picks={open.length} now={new Date(now)} />}>
         {ordered.length > 1 && (
           <div className="home-today__rows" role="group" aria-label="Next today">
             {ordered.slice(1).map((item, index) => {
               const task = pullTask(tasks, item.target);
-              return <PickRow key={item.ref} item={item} number={index + 2} state={task === undefined ? undefined : workState(task)} onHead={() => setHeadRef(item.ref)} />;
+              return <PickRow key={item.ref} item={item} number={done + index + 2} state={task === undefined ? undefined : workState(task)} onHead={() => setHeadRef(item.ref)} />;
             })}
           </div>
         )}
+        <DoneFold date={date} picks={picks.filter(item => item.status === 'done')} />
       </PickHead>
     );
   }
@@ -988,9 +990,25 @@ const pickShort = (item: AgendaItemDto, key: string): string => item.target.repo
 const aboutItem = (item: AgendaItemDto, key: string) =>
   ({ label: item.target.number === null ? key : `#${item.target.number}`, tip: `${key} · ${item.title}` });
 
-/** The pick at the head of Today, as the card: what it is and why now, then its step, held five seconds like every action here. */
-function PickHead({ item, today, hold, holding, cardHead, plan, heldRow, children }: {
+/** Today's finished picks, folded at the card's end. */
+function DoneFold({ date, picks }: { date: string; picks: AgendaItemDto[] }) {
+  return (
+    <Fold item={`today:${date}`} name="done" label="Done" count={picks.length}>
+      {() => <ul className="home-today__done-list">{picks.map(item => (
+        <li key={item.ref}><Check size={14} aria-hidden="true" /><ItemKey target={item.target} text={pickKey(item.target, 'global', item.where)} /><span>{item.title}</span></li>
+      ))}</ul>}
+    </Fold>
+  );
+}
+
+/**
+ * The pick at the head of Today, as the card: the day's line, then the pick with its number, state and key, why now, and its long parts
+ * folded; then its step, held five seconds like every action here, and the rest of the day under it.
+ */
+function PickHead({ item, number, today, hold, holding, cardHead, plan, heldRow, day, children }: {
   item: AgendaItemDto;
+  /** Its place in the day, counting what is done. */
+  number: number;
   today: TodayAgenda;
   hold: ReturnType<typeof useHolds>['hold'];
   /** The pick's action while it waits out its hold, in place of the footer. */
@@ -1000,7 +1018,9 @@ function PickHead({ item, today, hold, holding, cardHead, plan, heldRow, childre
   plan: ReactNode;
   /** The pick an action just left, with its Undo. */
   heldRow: ReactNode;
-  /** The day's line and the next picks. */
+  /** The day's line. */
+  day: ReactNode;
+  /** The next picks, and what is done. */
   children: ReactNode;
 }) {
   const key = pickKey(item.target, 'global', item.where);
@@ -1022,18 +1042,27 @@ function PickHead({ item, today, hold, holding, cardHead, plan, heldRow, childre
       icon: step.icon, tone: 'link', returns: step.reviews }, step.perform);
   };
   const state = step.working ? <StatePill text={step.state} spinning /> : running !== null && <span title={running}><StatePill text="Running" tone="accent" spinning /></span>;
+  const pull = item.target.kind === 'PULL';
+  const { threads } = useStoredThreads(item.target, pull, undefined);
   return (
     <article className={`home-today${ask.active ? ' is-asking' : ''}`} aria-label="Today">
       {cardHead(ask.active ? ask.back : undefined, <RuleSource history={pickHistory(item, read)} />)}
       {heldRow}
+      {!ask.active && day}
+      {step.refusal !== null && <FailTile why={step.refusal} onRetry={primary} />}
       <div className="home-today__pick" role="group" aria-label={item.title}>
+        <div className="home-today__lead">
+          <span className="home-today__lead-number">{number}</span>
+          <ItemLine target={item.target} text={key} onOpen={() => openTarget(item.target)} />
+        </div>
         <h2 className="home-today__title"><button type="button" className="pick-open" title={`${key} · Open it here`} onClick={() => openTarget(item.target)}>{item.title}</button></h2>
         {why !== '' && <p className="home-today__why">{why}</p>}
         {(state !== false || item.note != null) && <div className="home-today__state">{state}{item.note != null && <PickNote note={item.note} />}</div>}
       </div>
-      {ask.active ? <div className="home-today__talk">{ask.thread}</div> : <div className="home-today__body">{children}</div>}
-      {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
-      {!ask.active && ask.line}
+      {ask.active ? <div className="home-today__talk">{ask.thread}</div> : <>
+        {pull ? <PullFolds item={item.ref} target={item.target} threads={threads} talk={ask.talk} onAsk={ask.quote} />
+          : <>{item.target.kind === 'JIRA' && <TicketFolds item={item.ref} target={item.target} />}{ask.line}</>}
+      </>}
       {holding !== undefined ? <HoldStatus {...holding} /> : (
         <footer className="home-today__foot">
           <Button size="sm" type="button" disabled={step.starting || step.rerunning} title={step.title} onClick={primary}>{step.label}</Button>
@@ -1053,6 +1082,7 @@ function PickHead({ item, today, hold, holding, cardHead, plan, heldRow, childre
           )}
         </footer>
       )}
+      {!ask.active && <div className="home-today__body">{children}</div>}
     </article>
   );
 }
@@ -1063,8 +1093,9 @@ function PickRow({ item, number, state, onHead }: { item: AgendaItemDto; number:
   return (
     <button type="button" className="home-today__row" title={`${item.title} · ${key}`} onClick={onHead}>
       <span className="home-today__number">{number}</span>
+      <ItemState target={item.target} withWord={false} />
       <span className="home-today__said">
-        <span className="home-today__row-title">{item.title}</span>
+        <span className="home-today__row-title"><ItemKey target={item.target} text={key} />{item.title}</span>
         {item.why !== '' && <span className="home-today__row-why">{item.why}</span>}
       </span>
       {state !== undefined && <StatePill text={state} spinning />}

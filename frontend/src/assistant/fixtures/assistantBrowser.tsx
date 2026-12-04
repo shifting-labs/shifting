@@ -2978,6 +2978,10 @@ function reviewComments(name: string, { own = false } = {}) {
   return { ...view, ...shown, calls, control, developing, draft: () => draft, review: () => full, dispose: () => { view.dispose(); window.bridge = base; } };
 }
 
+/** Today's picks read their stored rows and their workspace's host, which a bare bridge lacks. */
+const STORED_ROWS = { listWorkspaces: async () => [], findStoredPullRequest: async () => null, onPullRequestsSynced: () => () => {},
+  getWorkspace: async () => ({ hostingServer: { provider: 'GITHUB' } }) };
+
 /** What a thread an open desk answers says, in order: its first comment, then its replies. */
 const threadPosts = (desk: Element | null) => [...desk?.closest('.home-comment')?.querySelectorAll(':scope > .home-comment__body, .home-comment__reply .home-comment__body') ?? []]
   .map(post => post.textContent);
@@ -4302,7 +4306,7 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
     await settle();
     const line = element<HTMLElement>('.home-today__row', aside.host, 'The reviewed pick waits as a row');
     assert(element<HTMLElement>('.home-today__pick', aside.host, 'Today shows a card').getAttribute('aria-label') === AGENDA.items[0].title
-      && line.textContent?.startsWith(`2${AGENDA.items[1].title}`) === true && line.textContent.endsWith('Reviewing'),
+      && line.textContent?.startsWith('2') === true && line.textContent.includes(AGENDA.items[1].title) && line.textContent.endsWith('Reviewing'),
       `The next pick leads while the review runs: ${aside.host.textContent}`);
   }
   finally { aside.dispose(); }
@@ -4496,7 +4500,7 @@ async function listsUpdates(): Promise<void> {
   window.localStorage.setItem('shifting.attention.looked.home', String(now - 30 * 86_400_000));
   const base = window.bridge;
   askBridge();
-  window.bridge = { ...window.bridge, listWorkspaces: async () => [] } as unknown as Bridge;
+  window.bridge = { ...window.bridge, ...STORED_ROWS } as unknown as Bridge;
   const view = upFrontFixture({ question: false, attention, login: 'alex' });
   try {
     await settle();
@@ -5456,7 +5460,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     document.body.style.background = 'var(--background)';
     window.localStorage.setItem('shifting.attention.looked.home', String(Date.now() - 30 * 86_400_000));
     askBridge();
-    window.bridge = { ...window.bridge, listWorkspaces: async () => [] } as unknown as Bridge;
+    window.bridge = { ...window.bridge, ...STORED_ROWS } as unknown as Bridge;
     const view = upFrontFixture({ question: false, attention: updateRows(Date.now()), login: 'alex' });
     preview = view;
     await new Promise(resolve => setTimeout(resolve, 400));
