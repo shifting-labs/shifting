@@ -458,6 +458,8 @@ public class GitHubActionsClient
         latest.values().forEach(run -> workflows.merge(new WorkflowKey(run.workflowId(), Optional.ofNullable(run.event())), run,
                 (first, second) -> first.id() > second.id() ? first : second));
         return workflows.values().stream()
+                // A pull_request_target run starts from the base branch's workflow file, so no head can cause or fix its startup failure.
+                .filter(run -> !("pull_request_target".equals(run.event()) && "startup_failure".equals(run.conclusion())))
                 .map(run -> toWorkflowRun(pat, pullRequest, run))
                 .sorted(Comparator.comparing(CiRun::name).thenComparingLong(CiRun::id))
                 .collect(toImmutableList());

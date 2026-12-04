@@ -31,16 +31,21 @@ export default function MermaidDiagram({ source }: { source: string }) {
   useEffect(() => {
     let cancelled = false;
     let revision = 0;
+    let drawnDark: boolean | undefined;
     const media = matchMedia('(prefers-color-scheme: dark)');
     const render = () => {
-      const current = ++revision;
       const scheme = getComputedStyle(document.documentElement).colorScheme;
       const dark = scheme === 'dark' || (scheme !== 'light' && media.matches);
+      // The root's style also carries layout variables, which Home's dock rewrites on every resize.
+      if (dark === drawnDark) return;
+      drawnDark = dark;
+      const current = ++revision;
       rendering = rendering.then(async () => {
         if (cancelled || current !== revision) return;
-        // Measure outside collapsed <details>, where SVG text otherwise has zero-sized bounds.
+        // Measure outside collapsed <details>, where SVG text otherwise has zero-sized bounds. Fixed, so the
+        // diagram can't make the page scroll: a page scrollbar narrows the window for the length of the draw.
         const host = document.createElement('div');
-        host.style.cssText = 'position: absolute; visibility: hidden; pointer-events: none;';
+        host.style.cssText = 'position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none;';
         document.body.append(host);
         try {
           const { default: mermaid } = await import('mermaid');

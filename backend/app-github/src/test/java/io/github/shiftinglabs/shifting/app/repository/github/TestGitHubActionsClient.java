@@ -174,6 +174,24 @@ class TestGitHubActionsClient
     }
 
     @Test
+    void baseBranchWorkflowThatNeverStartedDoesNotHoldTheHeadBack()
+    {
+        Fixture fixture = fixture();
+        expectPullRequest(fixture);
+        fixture.apiServer.expect(requestTo(runsUrl(1))).andRespond(withSuccess("""
+                {"total_count":2,"workflow_runs":[
+                  {"id":900,"workflow_id":80,"event":"pull_request_target","name":"Labeler","run_attempt":1,
+                   "status":"completed","conclusion":"startup_failure","head_sha":"%s"},
+                  {"id":901,"workflow_id":81,"event":"pull_request","name":"Build","run_attempt":1,
+                   "status":"completed","conclusion":"success","head_sha":"%s"}]}
+                """.formatted(HEAD_SHA, HEAD_SHA), MediaType.APPLICATION_JSON));
+        CiHeadSnapshot snapshot = fixture.client.inspect(fixture.target(), 7);
+        assertThat(snapshot.runs()).extracting(CiRun::id).containsExactly(901L);
+        assertThat(snapshot.green()).isTrue();
+        fixture.verify();
+    }
+
+    @Test
     void readsTheFullDescriptionIncludingWhitespace()
     {
         Fixture fixture = fixture();
