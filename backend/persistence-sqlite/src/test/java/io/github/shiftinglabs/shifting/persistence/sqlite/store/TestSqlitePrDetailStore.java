@@ -290,7 +290,7 @@ class TestSqlitePrDetailStore
     }
 
     @Test
-    void readsLatestGitHubActivityWithoutUsingLocalOrSubscriptionEvents()
+    void readsLatestGitHubActivityWithoutLocalSubscriptionOrReferenceEvents()
     {
         PrActivitySummary expected = new PrActivitySummary("labeled", Optional.of("maintainer"), NOW.plusSeconds(1),
                 Optional.empty(), Optional.of("stale-ignore"), Optional.empty(), Optional.empty(), Optional.empty(), OptionalInt.empty());
@@ -300,6 +300,9 @@ class TestSqlitePrDetailStore
                 new PrTimelineEvent(3L, "mentioned", "viewer", NOW.plusSeconds(2), null, Optional.empty()),
                 new PrTimelineEvent(4L, "subscribed", "viewer", NOW.plusSeconds(3), null, Optional.empty()),
                 new PrTimelineEvent(5L, "unsubscribed", "viewer", NOW.plusSeconds(4), null, Optional.empty()),
+                // Another pull request, or a commit, mentioning this one changes nothing on it.
+                new PrTimelineEvent(8L, "cross-referenced", "someone", NOW.plusSeconds(6), null, Optional.empty()),
+                new PrTimelineEvent(9L, "referenced", "someone", NOW.plusSeconds(7), null, Optional.empty()),
                 remote(6, null))));
         store.recordLocalTimelineEvent(hostingRepositoryId, PULL_REQUEST.number(),
                 new PrTimelineEvent(null, "ci_autofix", "viewer", NOW.plusSeconds(5), "local work", Optional.of("local:activity")));
@@ -419,7 +422,8 @@ class TestSqlitePrDetailStore
         assertThat(RecordingStatementInspector.STATEMENTS).singleElement().satisfies(sql -> assertThat(NativeSql.list(entities,
                 "EXPLAIN QUERY PLAN " + sql,
                 Object[].class,
-                prId, prId + 1, "mentioned", "subscribed", "unsubscribed", "mentioned", "subscribed", "unsubscribed"))
+                prId, prId + 1, "mentioned", "subscribed", "unsubscribed", "cross-referenced", "referenced",
+                "mentioned", "subscribed", "unsubscribed", "cross-referenced", "referenced"))
                 .extracting(row -> (String) row[3])
                 .filteredOn(step -> step.startsWith("SEARCH") || step.startsWith("SCAN"))
                 .isNotEmpty()

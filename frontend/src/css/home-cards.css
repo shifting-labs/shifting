@@ -523,11 +523,21 @@
   .card-thread__spin { animation: none; }
 }
 
-/* Updates (Updates.tsx): the newest in full, then a line each. The list scrolls inside the card, and its buttons stay under it. */
-.upfront__body:is(.is-updates, .is-work, .is-week) { overflow: hidden; padding: 24px; }
+/*
+ * Today, Updates, My work and Week grow with what they hold, at least 416px, like a Decide card: Home scrolls as one page past the window, and
+ * their buttons stay in sight (upfront.css). An open comment keeps its own height.
+ */
+.upfront__body:is(.is-today, .is-updates, .is-work, .is-week) { overflow: clip; padding: 24px; }
+.upfront__body:is(.is-today, .is-updates, .is-work, .is-week):not(.is-desk) { height: auto; min-height: 416px; }
+.upfront__body:not(.is-desk) > :is(.home-today, .home-updates, .home-work, .home-week),
+.upfront__body:not(.is-desk) > * > :is(.home-today__body, .home-updates__body, .home-work__body, .home-week__body) { flex: 1 1 auto; }
+
+/* Updates (Updates.tsx): the newest in full, then a line each. */
 .home-updates { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; font-size: 14px; line-height: 20px; }
 .home-updates__since { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
 .home-updates__body, .home-updates__talk { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 12px; overflow-x: hidden; overflow-y: auto; }
+/* Nothing in the scrolling middle shrinks, so a list that clips its corners, such as Approved by me, keeps its height. */
+.home-updates__body > * { flex: none; }
 .home-updates__lead { display: flex; min-width: 0; flex: none; align-items: flex-start; gap: 10px; }
 .home-updates__lead > :not(.home-updates__said) { flex: none; }
 .home-updates__said { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: flex-start; gap: 4px; padding-top: 2px; }
@@ -602,6 +612,30 @@
 .home-week__next > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-week__next:hover > span { text-decoration: underline; }
 .home-week__foot { display: flex; min-width: 0; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; }
+
+/* Today (UpFront.tsx): the head pick's title and why, the day's line, then the next picks as numbered rows. */
+.home-today { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; font-size: 14px; line-height: 20px; }
+.home-today__date { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
+.home-today__done { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-today__pick { display: flex; min-width: 0; flex: none; flex-direction: column; gap: 4px; }
+.home-today__title { margin: 0; font-size: 14px; font-weight: inherit; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }
+.home-today__title > .pick-open { width: auto; max-width: 100%; }
+.home-today__title > .pick-open:hover { text-decoration: underline; text-underline-offset: 4px; }
+.home-today__why { margin: 0; color: var(--muted-foreground); overflow-wrap: anywhere; text-wrap: pretty; }
+.home-today__state { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
+.home-today__body, .home-today__talk { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; overflow-x: hidden; overflow-y: auto; }
+.home-today__body > * { flex: none; }
+.home-today__body > .upfront-quiet { margin: auto; }
+.home-today__rows { display: flex; min-width: 0; flex-direction: column; margin: 0 -10px; }
+.home-today__row { display: flex; min-width: 0; align-items: center; gap: 12px; padding: 6px 10px; border: 0; border-radius: var(--radius-md); background: none; color: var(--foreground);
+  font: inherit; text-align: left; cursor: pointer; transition: background-color 0.15s; }
+.home-today__row:hover { background: color-mix(in oklab, var(--muted) 50%, transparent); }
+.home-today__row > :not(.home-today__said) { flex: none; }
+.home-today__number { width: 12px; color: var(--muted-foreground); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.home-today__said { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.home-today__said > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-today__row-why { color: var(--muted-foreground); }
+.home-today__foot { display: flex; min-width: 0; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; }
 
 /* Today's line (DayLine.tsx): gone by, busy, and each pick in the free time it fills, as wide as its time; when each starts under it. */
 .day-line { display: flex; min-width: 0; flex: none; flex-direction: column; gap: 8px; font-size: 14px; line-height: 20px; }

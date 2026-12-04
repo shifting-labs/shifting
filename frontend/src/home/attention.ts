@@ -294,7 +294,7 @@ function commitLines(pr: PullRequestDto): AttentionCommit[] {
 const EVENT_VERBS: Record<string, string> = {
   commented: 'commented', review_thread: 'left a review comment', committed: 'pushed a commit',
   review_request_removed: 'removed a review request', labeled: 'added a label', unlabeled: 'removed a label',
-  renamed: 'changed the title', 'cross-referenced': 'mentioned this', head_ref_force_pushed: 'force-pushed',
+  renamed: 'changed the title', head_ref_force_pushed: 'force-pushed',
   closed: 'closed this', merged: 'merged this', reopened: 'reopened this',
   convert_to_draft: 'converted this to a draft', ready_for_review: 'marked this ready for review',
   milestoned: 'set the milestone', demilestoned: 'removed the milestone',
