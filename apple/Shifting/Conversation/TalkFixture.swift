@@ -18,6 +18,7 @@
 
   /// `--ui-task <state>` opens the task page in one of the Task Conversation design's states, drawn from the design's sample text:
   /// runPlan, planOpen, runNoPlan, waitApproval, waitQuestion, donePR, doneQuiet, review, failed, stuck, stopped, offline, long, stress.
+  /// After the Mac took the question's answer given on the page, its turn running: answered.
   /// With more steps than it shows: runSteps, failedSteps. With a send that may have run: runUnknown, runUncertain.
   /// With nothing read yet: readLoading, readFailed, readOffline, readGone, and for a chat chatLoading and chatFailed.
   /// A chat after a message is sent: chatSending, chatICloud, chatSlow, chatReplying, chatNotSent, chatUnknown.
@@ -155,6 +156,7 @@
                                               answer: "The build stops in checkstyle before any test runs.", seconds: 311)]
       case "waitApproval": return [first, second("running", ["read1", "create1", "pom", "runWait"])]
       case "waitQuestion": return [first, second("running", ["read1", "create1", "pom", "run1"])]
+      case "answered": return [first, Turn(request: "Cap at 16", state: "running", steps: ["read1", "runLive"])]
       case "runNoPlan":
         return [Turn(request: "Why does LargeTableIT time out on CI but not locally?", state: "running", steps: ["searchCI", "ci", "fetch1", "retry1", "subLive"])]
       case "donePR":
@@ -412,6 +414,13 @@
          : ["id": "dismiss", "label": "Dismiss", "done": "Dismissed", "opens": false, "confirm": NSNull()]]
     }
 
+    private static func question(now: Date) -> JSON {
+      card("decision:\(decisionID)", kind: "question", subject: ("task", "waiting", title), since: 120, deadline: 180,
+           verdict: "Cap parallel reads at 16, or use the storage limit of 64?",
+           options: [option(0, "Cap at 16", "Answered: cap at 16"), option(1, "Use 64", "Answered: use 64")],
+           context: ["64 is the per-prefix limit, shared with every other client.", "The benchmark is 3.4 s at 16 and 3.1 s at 64."], now: now)
+    }
+
     private static func home(now: Date, here: Bool) -> JSON {
       let task = ("task", "waiting", title)
       let t58 = "Parallelize manifest reads in storage plugins"
@@ -425,11 +434,7 @@
                             facts: [("globe", "network access", "warn")],
                             options: [option(0, "Allow once", "Allowed once"), option(1, "Allow for this task", "Allowed for this task"), option(2, "Deny", "Denied")],
                             context: ["The benchmark fixture downloads a 40,000-manifest sample table.", "Allowing once keeps the sandbox rule unchanged."], now: now))
-        case "waitQuestion":
-          cards.append(card("decision:\(decisionID)", kind: "question", subject: task, since: 120, deadline: 180,
-                            verdict: "Cap parallel reads at 16, or use the storage limit of 64?",
-                            options: [option(0, "Cap at 16", "Answered: cap at 16"), option(1, "Use 64", "Answered: use 64")],
-                            context: ["64 is the per-prefix limit, shared with every other client.", "The benchmark is 3.4 s at 16 and 3.1 s at 64."], now: now))
+        case "waitQuestion": cards.append(question(now: now))
         case "failed":
           cards.append(card("notice:failed", kind: "failed", subject: ("task", "failed", title), since: 180,
                             verdict: "Checkstyle blocks the build: 2 public methods have no Javadoc.", facts: [("circle-x", "verify failed", "risk")],
@@ -509,8 +514,15 @@
               (ReadAddress(macID: mac, query: .assistantHome), home(now: now, here: true))]
     }
 
-    @MainActor static func apply(store: AppStore, sync: CompanionSyncService, shell: Shell) {
+    @MainActor static func apply(store: AppStore, sync: CompanionSyncService, shell: Shell, memory: HomeMemory) {
       guard let state, state != "steps", state != "changes" else { return }
+      if state == "answered", let data = try? JSONSerialization.data(withJSONObject: question(now: .now)), let asked = try? JSONDecoder().decode(HomeCard.self, from: data) {
+        // Answered on this page half a minute ago, and the Mac has it.
+        let key = "\(mac.uuidString.lowercased())/\(asked.id)"
+        memory.keep(mac: mac, card: asked)
+        memory.answer = HomeMemory.Answer(key: key, mac: mac, card: asked.id, option: "option.0", label: "Cap at 16")
+        memory.previewPhases[key] = .sent(option: "option.0", at: .now.addingTimeInterval(-30))
+      }
       if let unread {
         for query in [ReadQuery.task(workspaceID: workspace, taskID: taskID), .taskTurns(workspaceID: workspace, taskID: taskID, before: nil),
                       .messages(conversationID: conversationID, limit: 50)]

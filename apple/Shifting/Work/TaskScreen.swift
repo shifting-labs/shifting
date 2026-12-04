@@ -175,7 +175,7 @@ struct TaskScreen: View {
                                                             actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory,
                                                                                  inPlace: true)))))
     } else if let answer = memory.answer, answer.inPlace, answer.mac == task.macID {
-      items.append(.card(id: "answered-\(answer.key)", AnyView(AnsweredReceipt(taskID: task.id, macID: task.macID))))
+      items.append(.card(id: "answered-\(answer.key)", AnyView(AnsweredReceipt(taskID: task.id, macID: task.macID, untilSent: true))))
     }
     return items
   }

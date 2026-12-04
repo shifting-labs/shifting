@@ -223,6 +223,15 @@ final class TaskDesignTests: XCTestCase {
     }
   }
 
+  /// An answer given on the page that the Mac has shows once, as the request of the turn it started.
+  @MainActor
+  func testAnAnswerTheMacHasShowsOnce() {
+    let app = launch(["--ui-task", "answered"], dark: false)
+    let shown = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Cap at 16"))
+    XCTAssertTrue(shown.firstMatch.waitForExistence(timeout: 10))
+    XCTAssertEqual(shown.count, 1)
+  }
+
   private func launch(_ arguments: [String], dark: Bool) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = arguments + ["--ui-design-capture", "-AppleICUForce24HourTime", "YES"] + (dark ? ["-AppleInterfaceStyle", "Dark", "--ui-dark"] : [])
