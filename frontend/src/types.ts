@@ -2864,6 +2864,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge
   openCodeTerminal: (host: CodeHostRef, cols: number, rows: number) => Promise<{ terminalId: string; scrollback: string }>;
   /** Runs this lane's own sign-in command in a one-shot login shell; it exits when the sign-in ends. */
   openProviderSignIn: (laneId: string, cols: number, rows: number) => Promise<{ terminalId: string; scrollback: string }>;
+  /** Runs Google's Antigravity CLI installer in that lane's one-shot login shell; cancelProviderSignIn stops it. */
+  openProviderInstall: (laneId: string, cols: number, rows: number) => Promise<{ terminalId: string; scrollback: string }>;
   cancelProviderSignIn: (laneId: string) => Promise<void>;
   writeReviewTerminal: (terminalId: string, data: string) => void;
   resizeReviewTerminal: (terminalId: string, cols: number, rows: number) => void;

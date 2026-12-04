@@ -17,6 +17,7 @@ import ProviderSignInDialog, { type SignInBridge } from './ProviderSignInDialog'
 
 const bridge: SignInBridge = {
   openProviderSignIn: vi.fn(),
+  openProviderInstall: vi.fn(),
   cancelProviderSignIn: vi.fn(),
   writeReviewTerminal: vi.fn(),
   resizeReviewTerminal: vi.fn(),
@@ -43,5 +44,14 @@ describe('provider sign-in dialog', () => {
     expect(renderToStaticMarkup(
       <ProviderSignInDialog laneId="codex" providerName="Codex" bridge={bridge} onClose={vi.fn()} />))
       .toContain('Sign in to Codex');
+  });
+
+  it('names Google’s installer when it installs Antigravity CLI', () => {
+    const markup = renderToStaticMarkup(
+      <ProviderSignInDialog laneId="antigravity" providerName="Antigravity CLI" install bridge={bridge} onClose={vi.fn()} />);
+
+    expect(markup).toContain('Install Antigravity CLI');
+    expect(markup).toContain('Starting Google’s installer…');
+    expect(markup).not.toContain('Sign in');
   });
 });

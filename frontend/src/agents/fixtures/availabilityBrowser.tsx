@@ -114,6 +114,7 @@ async function cancelSignIn() {
     let detached = false;
     const bridge: SignInBridge = {
       openProviderSignIn: () => ready.promise,
+      openProviderInstall: () => ready.promise,
       cancelProviderSignIn: async laneId => { canceled.push(laneId); },
       writeReviewTerminal: () => {}, resizeReviewTerminal: () => {},
       onReviewTerminalEvent: () => () => { detached = true; },

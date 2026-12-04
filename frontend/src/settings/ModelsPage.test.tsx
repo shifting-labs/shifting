@@ -123,6 +123,18 @@ describe('models page', () => {
     expect(render()).not.toContain('>Sign in<');
   });
 
+  it('offers Install on the missing Antigravity CLI row only, not on its accounts', () => {
+    const missing = { ...SETTINGS.providers[0], readiness: 'CLI_MISSING' as const, version: null };
+    const settings = { ...SETTINGS, providers: [
+      { ...missing, id: 'antigravity', label: 'Antigravity' },
+      { ...missing, id: 'antigravity-account-1', label: 'Work' },
+    ] };
+    const html = renderToStaticMarkup(<ModelsPage settings={settings} checking={false} error={null}
+      onCheck={vi.fn()} onChoose={vi.fn()} onInherit={vi.fn()} onAddKey={vi.fn()} onRemoveKey={vi.fn()} />);
+    expect(html.match(/>Install</g)).toHaveLength(1);
+    expect(html).toContain('Not installed · Install agy, then check again');
+  });
+
   it('shows the upgrade command for a CLI below the minimum, since Shifting never upgrades it', () => {
     const diagnostic = 'Codex CLI 0.150.0 is below the minimum version 0.159.3. Run npm install --global @openai/codex@0.159.3';
     const outdated = { ...SETTINGS, providers: [{ ...SETTINGS.providers[0], readiness: 'UNSUPPORTED' as const, version: '0.150.0', diagnostic }] };

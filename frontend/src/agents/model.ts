@@ -97,6 +97,7 @@ export type AgentBridgePort = Pick<Bridge,
   | 'syncPrs'
   | 'refreshAgentProviderReadiness'
   | 'openProviderSignIn'
+  | 'openProviderInstall'
   | 'cancelProviderSignIn'
   | 'writeReviewTerminal'
   | 'resizeReviewTerminal'

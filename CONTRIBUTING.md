@@ -53,9 +53,11 @@ To try an SDK change in Shifting before it is released, install the SDK from its
 checkout with `mvn install`, then build Shifting with
 `-Dshifting-codej.version=` set to the SDK's `-SNAPSHOT` version.
 
-Shifting never installs or updates Antigravity CLI. Install 1.5.10 or newer
-with `curl -fsSL https://antigravity.google/cli/install.sh | bash`, then choose
-**Sign in** and **Check** under **Settings → Agents → Models → Antigravity CLI**.
+Antigravity's terms do not allow shipping `agy`, so **Install** under
+**Settings → Agents → Models → Antigravity CLI** runs Google's installer,
+`curl -fsSL https://antigravity.google/cli/install.sh | bash`, in a terminal on
+the user's click. Shifting never updates it; `agy` updates itself and must be
+1.5.10 or newer. Then choose **Sign in** and **Check**.
 Select it for Development or Review there. If Shifting cannot find `agy` on
 `PATH` or in `~/.local/bin`, set
 `SHIFTING_ANTIGRAVITY_EXECUTABLE` to its absolute path before starting.

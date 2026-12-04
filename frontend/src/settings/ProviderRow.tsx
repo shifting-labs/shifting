@@ -12,11 +12,12 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import type { ReactNode } from 'react';
-import { LogIn, RefreshCw } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Download, LogIn, RefreshCw } from 'lucide-react';
 import { ProviderIcon } from '../agents/ProviderIcon';
+import ProviderSignInDialog from '../agents/ProviderSignInDialog';
 import type { ModelProviderDto } from '../types';
-import { isAntigravityLane, isCodexAccount, isDeepSeekKeyLane, providerAvailable, providerStatusLabel } from './model';
+import { isAntigravityAccount, isCodexAccount, isDeepSeekKeyLane, providerAvailable, providerStatusLabel } from './model';
 import { SettingsRow, StatusDot, dotTone } from './primitives';
 
 export default function ProviderRow({ provider, checking, account = false, onSignIn, onCheck, children }: {
@@ -27,7 +28,10 @@ export default function ProviderRow({ provider, checking, account = false, onSig
   onCheck?: () => void;
   children?: ReactNode;
 }) {
+  const [installing, setInstalling] = useState(false);
   const status = providerStatusLabel(provider.readiness, checking, provider.id);
+  // Accounts share the one agy, which the Antigravity CLI row installs.
+  const canInstall = provider.id === 'antigravity' && provider.readiness === 'CLI_MISSING';
   const available = providerAvailable(provider.readiness);
   const title = provider.id === 'claude' ? `Claude Code${account ? '' : ' CLI'} · Default account`
     : account || isDeepSeekKeyLane(provider.id) ? provider.label : `${provider.label} CLI`;
@@ -36,7 +40,7 @@ export default function ProviderRow({ provider, checking, account = false, onSig
       <StatusDot tone={dotTone(status.tone)} />
       <span>{account && provider.readiness === 'AUTHENTICATION_REQUIRED' && provider.diagnostic ? provider.diagnostic : status.label}
         {(account || provider.id === 'claude') && available && provider.diagnostic ? ` · ${provider.diagnostic}` : ''}
-        {isAntigravityLane(provider.id) && provider.readiness === 'CLI_MISSING' && !checking ? ' · Install agy, then check again' : ''}
+        {isAntigravityAccount(provider.id) && provider.readiness === 'CLI_MISSING' && !checking ? ' · Install agy, then check again' : ''}
         {provider.readiness === 'UNSUPPORTED' && provider.diagnostic ? ` · ${provider.diagnostic}` : ''}
         {provider.version ? ` · v${provider.version}` : ''}</span>
     </span>
@@ -46,9 +50,14 @@ export default function ProviderRow({ provider, checking, account = false, onSig
         <LogIn size={12} strokeWidth={2.2} color="var(--muted-foreground)" /><span>Sign in</span>
       </Button>
     )}
+    {canInstall && <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={() => setInstalling(true)}>
+      <Download size={12} strokeWidth={2.2} color="var(--muted-foreground)" /><span>Install</span>
+    </Button>}
     {onCheck !== undefined && <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={onCheck}>
       <RefreshCw size={12} strokeWidth={2.2} color="var(--muted-foreground)" /><span>{checking ? 'Checking…' : 'Check'}</span>
     </Button>}
     {children}
+    {installing && <ProviderSignInDialog laneId={provider.id} providerName={title} install bridge={window.bridge}
+      onClose={installed => { setInstalling(false); if (installed) onCheck?.(); }} />}
   </SettingsRow>;
 }
