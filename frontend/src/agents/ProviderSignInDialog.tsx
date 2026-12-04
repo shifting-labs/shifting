@@ -18,7 +18,7 @@ import { isAntigravityLane } from '../settings/model';
 import type { Bridge } from '../types';
 import './css/provider-signin.css';
 
-export type SignInBridge = Pick<Bridge, 'openProviderSignIn' | 'cancelProviderSignIn' | 'writeReviewTerminal' | 'resizeReviewTerminal' | 'onReviewTerminalEvent'>;
+export type SignInBridge = Pick<Bridge, 'openProviderSignIn' | 'openProviderInstall' | 'cancelProviderSignIn' | 'writeReviewTerminal' | 'resizeReviewTerminal' | 'onReviewTerminalEvent'>;
 
 /**
  * Runs a provider's own sign-in command in a terminal, so the lane signs into Shifting's provider
@@ -28,30 +28,34 @@ export type SignInBridge = Pick<Bridge, 'openProviderSignIn' | 'cancelProviderSi
  * The shell is one-shot, so its exit is the sign-in's own result. The sign-in still finishes in a
  * browser, and the CLI may ask its own questions first, which is why this is a terminal and not a
  * progress bar.
+ *
+ * With `install`, the same terminal runs Google's Antigravity CLI installer instead.
  */
-export default function ProviderSignInDialog({ laneId, providerName, bridge, onClose }: {
+export default function ProviderSignInDialog({ laneId, providerName, install = false, bridge, onClose }: {
   laneId: string;
   providerName: string;
+  install?: boolean;
   bridge: SignInBridge;
-  onClose: (signedIn: boolean) => void;
+  onClose: (finished: boolean) => void;
 }) {
   const dialogRef = useModalDialog();
   const screen = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<TerminalStatus>({ kind: 'opening' });
   const id = useId();
-  const signedIn = status.kind === 'exited' && status.exitCode === 0;
+  const finished = status.kind === 'exited' && status.exitCode === 0;
 
   useEffect(() => {
     const element = screen.current;
     if (element === null) return;
-    const detach = attachTerminal(element, bridge, (cols, rows) => bridge.openProviderSignIn(laneId, cols, rows), {
+    const open = install ? bridge.openProviderInstall : bridge.openProviderSignIn;
+    const detach = attachTerminal(element, bridge, (cols, rows) => open(laneId, cols, rows), {
       scrollback: 2000, onStatus: setStatus,
     });
     return () => {
       detach();
       void bridge.cancelProviderSignIn(laneId).catch(error => console.warn('Unable to stop provider sign-in', error));
     };
-  }, [bridge, laneId]);
+  }, [bridge, laneId, install]);
 
   return (
     <dialog
@@ -61,23 +65,25 @@ export default function ProviderSignInDialog({ laneId, providerName, bridge, onC
       aria-modal="true"
       onCancel={event => {
         event.preventDefault();
-        onClose(signedIn);
+        onClose(finished);
       }}
       onKeyDown={event => event.stopPropagation()}
     >
-      <h2 id={`${id}-title`} className="sh-signin-dialog__title">Sign in to {providerName}</h2>
+      <h2 id={`${id}-title`} className="sh-signin-dialog__title">{install ? `Install ${providerName}` : `Sign in to ${providerName}`}</h2>
       <p className="sh-signin-dialog__lede" role="status">
-        {status.kind === 'opening' && 'Starting the sign-in…'}
-        {status.kind === 'open' && (isAntigravityLane(laneId)
+        {status.kind === 'opening' && (install ? 'Starting Google’s installer…' : 'Starting the sign-in…')}
+        {status.kind === 'open' && install && 'Google’s installer puts agy in ~/.local/bin.'}
+        {status.kind === 'open' && !install && (isAntigravityLane(laneId)
           ? `Follow the terminal instructions, then choose the intended Google account in your browser. This signs in only to ${providerName}’s separate Shifting profile.`
           : `Choose the intended email in your browser. This signs in only to ${providerName}’s separate Shifting profile.`)}
-        {signedIn && `${providerName} sign-in finished. Close this dialog to check the signed-in account.`}
-        {status.kind === 'exited' && status.exitCode !== 0 && `The sign-in ended with status ${status.exitCode}. Check the account status before trying again.`}
+        {finished && (install ? `${providerName} is installed. Close this dialog to check it.` : `${providerName} sign-in finished. Close this dialog to check the signed-in account.`)}
+        {status.kind === 'exited' && status.exitCode !== 0 && (install ? `The installer ended with status ${status.exitCode}.`
+          : `The sign-in ended with status ${status.exitCode}. Check the account status before trying again.`)}
         {status.kind === 'failed' && (status.error instanceof Error ? status.error.message : String(status.error))}
       </p>
       <div className="sh-signin-dialog__screen" ref={screen} />
       <div className="sh-signin-dialog__actions">
-        <button type="button" className="sh-signin-dialog__button" onClick={() => onClose(signedIn)}>
+        <button type="button" className="sh-signin-dialog__button" onClick={() => onClose(finished)}>
           {status.kind === 'exited' || status.kind === 'failed' ? 'Done' : 'Cancel'}
         </button>
       </div>

@@ -71,6 +71,7 @@ final class Shell {
     didSet {
       if area != oldValue {
         returns[area, default: 0] += 1
+        left?()
       }
     }
   }
@@ -85,9 +86,20 @@ final class Shell {
   var editingField: String?
   /// The chat on screen, which the drawer highlights.
   var openChat: ChatRoute?
-  var assistantPath = NavigationPath()
-  var workPath = NavigationPath()
-  var settingsPath = NavigationPath()
+  var assistantPath = NavigationPath() {
+    didSet { pathChanged(assistantPath, from: oldValue, in: .assistant) }
+  }
+
+  var workPath = NavigationPath() {
+    didSet { pathChanged(workPath, from: oldValue, in: .work) }
+  }
+
+  var settingsPath = NavigationPath() {
+    didSet { pathChanged(settingsPath, from: oldValue, in: .settings) }
+  }
+
+  /// Called as soon as another page or area shows in place of the one showing, before that has moved away.
+  @ObservationIgnored var left: (() -> Void)?
   /// Pull requests opened from a task's card, by `scopedID`, with that task's id: the page names it on its back button and
   /// returns to it rather than opening it again.
   var pullRequestOrigins: [String: String] = [:]
@@ -112,6 +124,13 @@ final class Shell {
   }
 
   @ObservationIgnored private var undoTask: Task<Void, Never>?
+
+  /// An area kept behind the one showing can open or close pages unseen.
+  private func pathChanged(_ path: NavigationPath, from before: NavigationPath, in area: Area) {
+    if area == self.area, path != before {
+      left?()
+    }
+  }
 
   struct Undo: Equatable {
     let title: String
@@ -213,7 +232,7 @@ struct TopBar<Leading: View, Middle: View, Trailing: View>: View {
       Color.clear.frame(height: 45).overlay { middle }
       Color.clear.frame(width: 45, height: 45).overlay { trailing }
     }
-    .padding(.horizontal, 12).padding(.top, -SH.headerLift).padding(.bottom, 4)
+    .padding(.horizontal, 12).padding(.top, -Slate.headerLift).padding(.bottom, 4)
   }
 }
 
@@ -222,7 +241,7 @@ struct HeaderTitle: View {
   let text: LocalizedStringKey
 
   var body: some View {
-    Text(text).shFont(16, 21, weight: .semibold, relativeTo: .headline).lineLimit(1).foregroundStyle(SH.fg)
+    Text(text).slateText(.ui).lineLimit(1).foregroundStyle(Slate.foreground)
       .accessibilityAddTraits(.isHeader)
   }
 }
@@ -296,9 +315,9 @@ private struct AreaBar<Bar: View>: ViewModifier {
   }
 }
 
-/// Assistant · Work · Settings at the bottom of a home, folded into one round button that shows the area's icon. A tap unfolds
-/// them into a row with their names, the selected one on a raised pill; picking one, or a tap on the page, folds them again. Only
-/// a tap changes the area, so a sideways swipe on a home is only ever its own tabs'.
+/// Assistant · Work · Settings in the bar at the bottom of a home, folded into one button that shows the area's icon. A tap unfolds
+/// them into a menu with their names, the selected one checked; picking one, or a tap on the page, folds them again. Only a tap
+/// changes the area, so a sideways swipe on a home is only ever its own tabs'.
 struct AreaDock: View {
   @Environment(Shell.self) private var shell
   @Environment(AppStore.self) private var store
@@ -320,7 +339,7 @@ struct AreaDock: View {
   var body: some View {
     Group {
       if shell.areasOpen {
-        unfolded.transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.6, anchor: .leading)))
+        unfolded.transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.6, anchor: .bottomLeading)))
       } else {
         folded.transition(reduceMotion ? .identity : .opacity)
       }
@@ -329,19 +348,13 @@ struct AreaDock: View {
     .accessibilityHidden(!shown)
   }
 
-  /// One round button with this area's icon; the dot shows on it from any area.
+  /// One button with this area's icon; the dot shows on it from any area.
   private var folded: some View {
     let here = Self.areas.first { $0.area == area } ?? Self.areas[0]
     return Button { fold(false) } label: {
-      DesignIcon(here.icon, size: 20).foregroundStyle(SH.fg)
-        .overlay(alignment: .topTrailing) { dot(on: SH.surface, shown: busy) }
-        .frame(width: 54, height: 54)
-        .background(SH.surface, in: Circle())
-        .overlay { Circle().strokeBorder(SH.line, lineWidth: 1) }
-        .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
-        .contentShape(Circle())
+      DesignIcon(here.icon, size: 20).overlay(alignment: .topTrailing) { dot(on: Slate.secondary, shown: busy) }
     }
-    .buttonStyle(.plain)
+    .buttonStyle(SlateButtonStyle(kind: .secondary, icon: true))
     .accessibilityLabel("Areas")
     .accessibilityValue(busy ? String(localized: "\(here.name), something is running") : here.name)
     .accessibilityHint("Shows Assistant, Work and Settings")
@@ -355,18 +368,11 @@ struct AreaDock: View {
   }
 
   private var unfolded: some View {
-    HStack(spacing: 2) {
+    VStack(spacing: 0) {
       ForEach(Self.areas, id: \.area) { entry in
         tab(entry.area, entry.title, icon: entry.icon)
       }
     }
-    .padding(4)
-    .frame(maxWidth: .infinity, minHeight: 54)
-    .background(SH.surface, in: Capsule())
-    .overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
-    .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
-    // Three names share the row; past this size they would no longer fit.
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Areas")
     .accessibilityIdentifier(shown ? "tabBar" : "")
@@ -375,26 +381,21 @@ struct AreaDock: View {
   private func tab(_ tab: Area, _ title: LocalizedStringKey, icon: String) -> some View {
     let selected = tab == area
     return Button {
-      // The area showing only folds the row again; another one replaces the whole screen, fold and all.
+      // The area showing only folds the menu again; another one replaces the whole screen, fold and all.
       if selected {
         fold(true)
       }
       shell.select(tab)
     } label: {
-      HStack(spacing: 6) {
-        DesignIcon(icon, size: 18)
-          .overlay(alignment: .topTrailing) { dot(on: selected ? HomeInk.selectedTab : SH.surface, shown: tab == .assistant && busy) }
-        Text(title).lineLimit(1).minimumScaleFactor(0.8)
-      }
-      .shFont(14, 18, weight: selected ? .semibold : .medium, relativeTo: .subheadline)
-      .foregroundStyle(selected ? SH.fg : SH.fg2)
-      .frame(maxWidth: .infinity, minHeight: 44)
-      .background {
+      HStack(spacing: 12) {
+        DesignIcon(icon, size: 16).overlay(alignment: .topTrailing) { dot(on: Slate.popover, shown: tab == .assistant && busy) }
+        Text(title).frame(maxWidth: .infinity, alignment: .leading)
         if selected {
-          Capsule().fill(HomeInk.selectedTab).shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
+          DesignIcon("check", size: 16)
         }
       }
-      .contentShape(Capsule())
+      .slateText(selected ? .ui : .muted).foregroundStyle(Slate.foreground)
+      .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityLabel(title)
@@ -405,7 +406,7 @@ struct AreaDock: View {
 
   @ViewBuilder private func dot(on ground: Color, shown: Bool) -> some View {
     if shown {
-      Circle().fill(SH.color(0xBF8700, 0xEAC479)).frame(width: 8, height: 8)
+      Circle().fill(Slate.info).frame(width: 8, height: 8)
         .overlay { Circle().stroke(ground, lineWidth: 2) }
         .offset(x: 4, y: -3)
     }
@@ -427,23 +428,23 @@ extension View {
   }
 }
 
-/// The dock of a home with no composer: the areas at the left, folded or not, and the home's own round button at the right. It
-/// leaves while the keyboard shows.
+/// The dock of a home with no composer: the areas at the left, folded or not, where the composer's bar has them, and the home's own
+/// button at the right. It leaves while the keyboard shows.
 struct AreaDockBar<Action: View>: View {
   @Environment(Shell.self) private var shell
   let area: Area
   /// The page behind it, which its gradient fades into.
-  var backdrop = SH.page
+  var backdrop = Slate.background
   @ViewBuilder var action: Action
 
   var body: some View {
     if !shell.keyboardVisible {
-      HStack(spacing: 8) {
-        AreaDock(area: area).frame(maxWidth: .infinity, alignment: .leading)
+      HStack(alignment: .bottom, spacing: 8) {
+        AreaDock(area: area).slateBar().frame(maxWidth: .infinity, alignment: .leading)
         action
       }
-      // 30 points above the screen's edge, as a composer sits.
-      .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 30 - Composer.homeIndicator)
+      // 28 points above the screen's edge, as Home's composer sits.
+      .padding(.horizontal, 12).padding(.top, 16).padding(.bottom, 28 - Composer.homeIndicator)
       .background(LinearGradient(stops: [.init(color: backdrop, location: 0.6), .init(color: backdrop.opacity(0), location: 1)], startPoint: .bottom, endPoint: .top))
     }
   }

@@ -25,19 +25,17 @@ struct Avatar: View {
   @ScaledMetric private var scale: CGFloat = 1
   @State private var image: UIImage?
 
-  private static let tiles: [(Color, Color)] = [(SH.brandTint, SH.brandText), (SH.infoTint, SH.info), (SH.okTint, SH.ok), (SH.warnTint, SH.warn),
-                                                (SH.mergedTint, SH.merged), (SH.badTint, SH.bad), (SH.pill, SH.fg2)]
-
   var body: some View {
     let name = login ?? repository.split(separator: "/").first.map(String.init) ?? repository
     let side = size * scale
-    let tile = Self.tiles[Self.hash(name) % Self.tiles.count]
-    let shape = RoundedRectangle(cornerRadius: login == nil ? side * 0.28 : side / 2)
+    // Faces are all round, with one or two neutral letters until the image shows.
+    let shape = Circle()
     // Sample data never goes to the network.
     let url = store.isPreview || !store.isOnGitHubCom(repository) ? nil : AvatarImages.url(name)
     ZStack {
-      shape.fill(tile.0)
-      Text(name.prefix(1).uppercased()).font(.system(size: side * 0.58, weight: .bold)).foregroundStyle(tile.1)
+      shape.fill(Slate.muted)
+      Text(name.prefix(login != nil ? 2 : 1).uppercased())
+        .font(.custom("Geist-Regular", fixedSize: side * 0.42)).foregroundStyle(Slate.foreground)
       if let shown = image ?? url.flatMap(AvatarImages.cached) {
         Image(uiImage: shown).resizable().scaledToFill().clipShape(shape)
       }
@@ -49,11 +47,6 @@ struct Avatar: View {
         image = await AvatarImages.load(url)
       }
     }
-  }
-
-  /// The desktop's stable hash, so a name keeps its tile color across launches.
-  static func hash(_ name: String) -> Int {
-    name.lowercased().unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 997 }
   }
 }
 
@@ -132,22 +125,6 @@ enum AvatarImages {
 
   static func file(_ url: URL) -> URL? {
     directory?.appending(path: SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined() + ".png")
-  }
-}
-
-/// A Mac as rows name it: its glyph in its color, its name, and a dot while it's asleep or needs an update.
-struct MacLabel: View {
-  let mac: MacBadge
-  var size: CGFloat = 14
-
-  var body: some View {
-    HStack(spacing: 5) {
-      DesignIcon(mac.icon, size: size).foregroundStyle(mac.color)
-      Text(mac.name).lineLimit(1)
-      if !mac.online || mac.needsUpdate {
-        Circle().fill(mac.dot).frame(width: 7, height: 7)
-      }
-    }
   }
 }
 

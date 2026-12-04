@@ -34,7 +34,6 @@ struct MacBadge: Identifiable, Hashable {
   let needsUpdate: Bool
   let lastContact: Date
 
-  static let palette = [SH.color(0x1B7C83, 0x76C9C2), SH.color(0xBC4C00, 0xF3B17B), SH.color(0x8250DF, 0xC3A1F7)]
   /// How long a Mac can have gone unheard, when this iPhone looks, and still be awake. Its marks come about a minute apart, as an
   /// idle Mac syncs once a minute. One that marks every five minutes does so at its first sync after them, so its marks can be six
   /// minutes apart. Both leave room for a late mark.
@@ -42,12 +41,8 @@ struct MacBadge: Identifiable, Hashable {
     everyMinute ? 3 * 60 : 8 * 60
   }
 
-  var color: Color {
-    Self.palette[colorIndex % Self.palette.count]
-  }
-
   var dot: Color {
-    needsUpdate ? SH.warn : online ? SH.ok : SH.fg3
+    needsUpdate ? Slate.warning : online ? Slate.success : Slate.mutedForeground
   }
 
   func label(now: Date = .now) -> String {
@@ -73,15 +68,16 @@ struct MacBadge: Identifiable, Hashable {
   }
 }
 
-/// One delivery or outcome chip, as `StatusChip` draws it.
+/// One delivery or outcome chip.
 struct Delivery: Equatable {
   let icon: String
   let label: String
   let tone: Tone
   var spinning = false
 
-  var chip: StatusChip {
-    StatusChip(icon: icon, text: label, tone: tone, spinning: spinning)
+  /// An outline badge whose icon alone takes the tone.
+  var badge: SlateBadge {
+    SlateBadge(text: label, icon: icon, tint: tone.slate)
   }
 
   static func of(_ entry: OutboxEntry, mac: MacBadge, done: String = String(localized: "Done"), now: Date = .now) -> Delivery {

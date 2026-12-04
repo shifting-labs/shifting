@@ -56,7 +56,7 @@ final class HomeDesignTests: XCTestCase {
 
   @MainActor
   func testTheLargestTextWrapsWithoutScrollingSideways() {
-    for arguments in [["--ui-home", "busy"], ["--ui-home", "stress"], ["--ui-cards", "stress"]] {
+    for arguments in [["--ui-home", "busy"], ["--ui-home", "stress"], ["--ui-home", "ask2"], ["--ui-cards", "stress"]] {
       let app = XCUIApplication()
       app.launchArguments = arguments + ["--ui-frozen", "--ui-design-capture", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
       app.launch()
@@ -153,6 +153,64 @@ final class HomeDesignTests: XCTestCase {
     XCTAssertTrue(mention.waitForExistence(timeout: 3))
   }
 
+  /// Words typed in a running task's card are on its page too, and stay after going back without sending, however often. What is added
+  /// on the page is in the card.
+  @MainActor
+  func testWordsTypedOnHomeStayAfterTheTasksPage() {
+    continueAfterFailure = false
+    let app = launch(["--ui-home", "taskOpen", "--ui-frozen"], dark: false)
+    let card = app.textFields["Message the agent…"]
+    for _ in 0 ..< 6 where !(card.exists && card.isHittable) {
+      app.swipeUp()
+    }
+    card.tap()
+    card.typeText("Keep the old column")
+    // The card's own View conversation, the first under its field: back from the page, the decision cards above show theirs first.
+    func view() -> XCUIElement {
+      app.buttons.matching(identifier: "View conversation").allElementsBoundByIndex.filter { $0.frame.minY > card.frame.minY }
+        .min { $0.frame.minY < $1.frame.minY } ?? app.buttons["View conversation"].firstMatch
+    }
+    for words in ["Keep the old column", "Keep the old column, and its index"] {
+      tapAboveBar(view(), in: app)
+      let page = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Message, or press and hold to talk")).firstMatch
+      XCTAssertTrue(page.waitForExistence(timeout: 5), words)
+      XCTAssertEqual(page.value as? String, words)
+      if words == "Keep the old column" {
+        page.tap()
+        page.typeText(", and its index")
+      }
+      app.buttons["Back to Home"].firstMatch.tap()
+      XCTAssertTrue(card.waitForExistence(timeout: 5), words)
+      XCTAssertEqual(card.value as? String, "Keep the old column, and its index")
+    }
+  }
+
+  /// A card that flew out is never left blank: its action starts though another swipe has begun since, and when nothing can start, the
+  /// card comes back, with Reduce Motion too. A test can't overlap two real swipes, so the frame blocks taps as a second one would,
+  /// while the card flies out or fades.
+  @MainActor
+  func testACardThatFlewOutStartsItsActionOrComesBack() {
+    for (frame, motion) in [("swOverlap", []), ("swTaken", []), ("swOverlap", ["--ui-reduce-motion"]), ("swTaken", ["--ui-reduce-motion"])] as [(String, [String])] {
+      let app = launch(["--ui-home", frame, "--ui-frozen"] + motion, dark: false)
+      let mention = element(app, "riley asks you to confirm the timeouts come from the reader")
+      XCTAssertTrue(mention.waitForExistence(timeout: 10), frame)
+      drag(app, from: 0.8, to: 0.1, y: mention.frame.midY)
+      if frame == "swOverlap" {
+        XCTAssertTrue(app.buttons["Undo Dismissed"].waitForExistence(timeout: 5), frame)
+        XCTAssertTrue(element(app, "1–2 of 4").exists, frame)
+        app.buttons["Undo Dismissed"].tap()
+      } else {
+        // Its ✕ counts down already, so the swipe starts nothing.
+        XCTAssertFalse(app.buttons["Undo Dismissed"].waitForExistence(timeout: 2), frame)
+        XCTAssertTrue(app.buttons["Undo Dismiss"].waitForExistence(timeout: 5) && app.buttons["Undo Dismiss"].isHittable, frame)
+        app.buttons["Undo Dismiss"].tap()
+      }
+      XCTAssertTrue(element(app, "1–2 of 5").waitForExistence(timeout: 5), frame)
+      XCTAssertTrue(mention.waitForExistence(timeout: 3) && mention.isHittable, frame)
+      app.terminate()
+    }
+  }
+
   /// A Question needs an answer: a swipe only gives a little and starts nothing. ("Answer to move on" is checked on frame sw4.)
   @MainActor
   func testASwipeOnAQuestionOnlyGivesALittle() {
@@ -197,9 +255,10 @@ final class HomeDesignTests: XCTestCase {
       let line = element(app, "delay = base * 2 ** attempt")
       XCTAssertTrue(line.waitForExistence(timeout: 10), mode)
       XCTAssertTrue(app.frame.insetBy(dx: 0, dy: 60).contains(line.frame), "\(line.frame)")
-      // Neither the other commit.py's line 212 nor the top of this one.
+      // Neither the other commit.py's line 212 nor the top of this one. The top may still be built just above the screen.
       XCTAssertFalse(element(app, "lock.expired()").exists)
-      XCTAssertFalse(element(app, "DEFAULT_DELAYS").exists)
+      let top = element(app, "DEFAULT_DELAYS")
+      XCTAssertFalse(top.exists && app.frame.intersects(top.frame), "\(top.exists ? top.frame : .zero)")
       shot("changes-\(mode)-2-line")
       app.buttons["Back"].firstMatch.tap()
       let files = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'plugin/'"))
@@ -333,17 +392,22 @@ final class HomeDesignTests: XCTestCase {
     }
   }
 
-  /// Taps a button once it is clear of the composer floating over the page's end, which would take the tap.
-  private func tapAboveBar(_ button: XCUIElement, in app: XCUIApplication, shot name: String? = nil) {
+  /// Taps a button once it is clear of the composer floating over the page's end, which would take the tap. A card's own field hides
+  /// that composer while its keyboard is up, and the keyboard covers the button, so it closes first. The button is found again at
+  /// each step, as the page moves under it.
+  private func tapAboveBar(_ button: @autoclosure () -> XCUIElement, in app: XCUIApplication, shot name: String? = nil) {
+    if app.keyboards.firstMatch.exists {
+      app.hideKeyboard()
+    }
     let bar = app.buttons["areas"]
-    for _ in 0 ..< 6 where button.frame.maxY > bar.frame.minY - 14 {
+    for _ in 0 ..< 6 where button().frame.maxY > bar.frame.minY - 14 {
       let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
       start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)), withVelocity: .slow, thenHoldForDuration: 0.3)
     }
     if let name {
       shot(name)
     }
-    button.tap()
+    button().tap()
   }
 
   /// A horizontal drag across the screen at one height, between shares of its width.
@@ -402,6 +466,83 @@ final class HomeDesignTests: XCTestCase {
     XCTAssertTrue(capsule.waitForExistence(timeout: 10))
     XCTAssertFalse(capsule.label.isEmpty || capsule.label.hasSuffix("running"), capsule.label)
     shot("now-one")
+    app.terminate()
+  }
+
+  /// A task that finishes with its card open takes the card and one from Tasks' count, and is a closed row when it runs again. One
+  /// that fails keeps its card, uncounted and with Retry instead of Stop, until it's closed. Words typed meanwhile are kept.
+  @MainActor
+  func testAnOpenTasksCardLeavesWhenItFinishesAndStaysWhenItFails() {
+    for dark in [false, true] {
+      let name = dark ? "dark" : "light"
+      let app = launch(["--ui-cards", "taskEnds", "--ui-frozen"], dark: dark)
+      let title = "Fix deprecation warnings"
+      let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(title), Rewriting call sites")).firstMatch
+      XCTAssertTrue(row.waitForExistence(timeout: 20))
+      XCTAssertTrue(app.staticTexts["Tasks, 3"].exists)
+      row.tap()
+      let field = app.textFields["Message the agent…"]
+      XCTAssertTrue(field.waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons["Stop"].isEnabled)
+      shot("task-running-\(name)")
+      field.tap()
+      field.typeText("Keep the old column too")
+      app.buttons["Finish"].tap()
+      // First, as it shows for 2 s.
+      XCTAssertTrue(element(app, "This task changed. Open it to send a message.").waitForExistence(timeout: 3))
+      shot("task-finished-words-\(name)")
+      XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["Tasks, 2"].exists)
+      XCTAssertFalse(app.buttons["Stop"].exists || element(app, title).exists)
+      shot("task-finished-\(name)")
+      app.buttons["Run again"].tap()
+      XCTAssertTrue(row.waitForExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["Tasks, 3"].exists)
+      XCTAssertFalse(field.exists)
+      row.tap()
+      XCTAssertTrue(field.waitForExistence(timeout: 5))
+      XCTAssertEqual(field.value as? String, "Keep the old column too")
+      app.buttons["Fail"].tap()
+      let retry = app.buttons["Retry step 2"]
+      XCTAssertTrue(retry.waitForExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["Tasks, 2"].exists)
+      XCTAssertTrue(element(app, "The last turn failed: the catalog tests stopped.").exists)
+      XCTAssertFalse(field.exists || app.buttons["Stop"].exists)
+      shot("task-failed-\(name)")
+      app.buttons["Close"].firstMatch.tap()
+      XCTAssertTrue(retry.waitForNonExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["Tasks, 2"].exists)
+      app.terminate()
+    }
+  }
+
+  /// Stop asks again once another turn runs or the task's read is gone, so it never stops a turn it wasn't tapped for. A message
+  /// that can't be sent stays in the field, and the phone says why.
+  @MainActor
+  func testStopKeepsItsTurnAndAMessageThatCannotBeSentStays() {
+    let app = launch(["--ui-cards", "taskEnds", "--ui-frozen"], dark: false)
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Fix deprecation warnings, Rewriting call sites")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 20))
+    row.tap()
+    let stop = app.buttons["Stop"]
+    let question = element(app, "Stops the task after the current command.")
+    XCTAssertTrue(stop.waitForExistence(timeout: 5))
+    stop.tap()
+    XCTAssertTrue(question.waitForExistence(timeout: 3))
+    app.buttons["Next turn"].tap()
+    XCTAssertTrue(question.waitForNonExistence(timeout: 3))
+    XCTAssertTrue(stop.isEnabled)
+    stop.tap()
+    XCTAssertTrue(question.waitForExistence(timeout: 3))
+    app.buttons["No read"].tap()
+    XCTAssertTrue(question.waitForNonExistence(timeout: 3))
+    XCTAssertFalse(stop.isEnabled)
+    let field = app.textFields["Message the agent…"]
+    field.tap()
+    field.typeText("Keep the old column too")
+    app.buttons["Send to the agent"].tap()
+    XCTAssertTrue(app.staticTexts["Loading"].waitForExistence(timeout: 3))
+    XCTAssertEqual(field.value as? String, "Keep the old column too")
     app.terminate()
   }
 

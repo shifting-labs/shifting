@@ -49,50 +49,45 @@ struct TaskList: View {
     let gap = store.isPreview ? nil : sync.macListGap(open.addresses)
     let groups = groups(tasks, open: open, feed: feed)
     VStack(spacing: 0) {
-      NavHeader(title: "Tasks", subtitle: store.selectedMacID.map { feed.mac($0).name } ?? String(localized: "All Macs")) { BackButton() } trailing: {
-        GlassButton(icon: "plus", label: "New task") { NewTaskSheet.present(overlays: overlays, feed: feed, store: store) }
+      SlateHeader(title: String(localized: "Tasks"), subtitle: store.selectedMacID.map { feed.mac($0).name } ?? String(localized: "All Macs")) {
+        SlateBackButton()
+      } trailing: {
+        SlateIconButton(icon: "plus", label: String(localized: "New task")) { NewTaskSheet.present(overlays: overlays, feed: feed, store: store) }
       }
-      HStack(spacing: 8) {
-        DesignIcon("search", size: 17)
-        TextField("Search tasks on \(name)", text: $query).shFont(16, 21).foregroundStyle(SH.fg).submitLabel(.search)
-          .accessibilityLabel("Search tasks")
-      }
-      .foregroundStyle(SH.fg2).padding(.horizontal, 12).frame(minHeight: 40)
-      .background(SH.pill, in: RoundedRectangle(cornerRadius: 12))
-      .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 4)
+      SlateSearchField(text: $query, label: "Search tasks", prompt: String(localized: "Search tasks on \(name)"))
+        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
           if let message = gap?.message {
-            NoticeRow(icon: "triangle-alert", text: message, action: String(localized: "Retry")) { Task { await reload(open.addresses) } }
-              .padding(.top, 8)
+            SlateNotice(icon: "triangle-alert", text: message, action: String(localized: "Retry")) { Task { await reload(open.addresses) } }
+              .padding(.horizontal, 16).padding(.top, 8)
           }
           ForEach(groups, id: \.title) { group in
             heading(group.title, count: group.count)
+            SlateDivider()
             ForEach(group.rows) { row in
               Button { shell.workPath.append(row.route) } label: { row.view }.buttonStyle(.plain)
+              SlateDivider()
             }
             if group.left > 0 {
-              Button { pages += 1 } label: {
-                Text("Show 20 more · \(group.left) left").shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.brandText)
-                  .padding(.horizontal, 2).frame(minHeight: 44)
-              }
-              .buttonStyle(.plain)
+              Button("Show 20 more · \(group.left) left") { pages += 1 }
+                .buttonStyle(SlateButtonStyle(kind: .ghost)).padding(.horizontal, 8).padding(.top, 4)
             }
           }
           if groups.isEmpty {
             if gap == .loading {
-              LoadingCards().padding(.top, 8)
+              LoadingCards().padding(.horizontal, 16).padding(.top, 8)
             } else if gap == nil {
               empty(words.isEmpty ? String(localized: "No open tasks on \(name)") : nil)
             }
           }
         }
-        .padding(.horizontal, 16).padding(.bottom, 90)
+        .padding(.bottom, 90)
       }
       .scrollDismissesKeyboard(.interactively)
       .refreshable { await reload(open.addresses) }
     }
-    .background(SH.page)
+    .background(Slate.background)
     .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: open.addresses))
     .task(id: words) {
@@ -131,10 +126,10 @@ struct TaskList: View {
       let asked = decision(task)
       let line = asked.map { $0.isQuestion ? $0.question?.text ?? String(localized: "Asked you a question") : String(localized: "Waiting for your approval") }
       return row(task, TaskRow(title: task.title, line: line ?? String(localized: "Waiting for you"), icon: asked?.isQuestion == true ? "message-circle-question" : "shield-question",
-                               tint: (SH.warn, SH.warnTint), age: .since(asked.map { Date(milliseconds: $0.entry.occurredAt) } ?? task.startedAt ?? task.updatedAt)))
+                               tint: Slate.warningText, age: .since(asked.map { Date(milliseconds: $0.entry.occurredAt) } ?? task.startedAt ?? task.updatedAt)))
     }
     let running = tasks.filter { $0.status == .running }.map { task in
-      row(task, TaskRow(title: task.title, line: feed.run(task).step ?? String(localized: "Running"), icon: "activity", tint: (SH.warn, Self.runTint),
+      row(task, TaskRow(title: task.title, line: feed.run(task).step ?? String(localized: "Running"), icon: "activity", tint: Slate.infoText,
                         age: .ticking(task.startedAt ?? task.updatedAt)))
     }
     let done = tasks.filter { [.completed, .failed, .stopped].contains($0.status) }.map { task -> (Date, Row) in
@@ -142,10 +137,10 @@ struct TaskList: View {
       let result = entry.map { Feed.Result(run: feed.run(task), entry: $0) }
       // A finished task's own end isn't in the Mac's status; its result's time is, else the turn's start stands in.
       let finished = entry.map { Date(milliseconds: $0.occurredAt) } ?? task.startedAt ?? task.updatedAt
-      let look: (icon: String, tint: (Color, Color), line: String) = switch task.status {
-      case .failed: ("circle-x", (SH.bad, SH.badTint), String(localized: "Failed"))
-      case .stopped: ("circle-stop", (SH.fg2, SH.pill), String(localized: "Stopped"))
-      default: (result?.result?.pullRequest == nil ? "check" : "git-pull-request", (SH.ok, SH.okTint), String(localized: "Finished"))
+      let look: (icon: String, tint: Color, line: String) = switch task.status {
+      case .failed: ("circle-x", Slate.destructive, String(localized: "Failed"))
+      case .stopped: ("circle-stop", Slate.mutedForeground, String(localized: "Stopped"))
+      default: (result?.result?.pullRequest == nil ? "check" : "git-pull-request", Slate.successText, String(localized: "Finished"))
       }
       let line = result?.line ?? ""
       return (finished, row(task, TaskRow(title: result?.title ?? task.title, line: line.isEmpty ? look.line : line, icon: look.icon, tint: look.tint,
@@ -154,36 +149,32 @@ struct TaskList: View {
     let limit = 5 + 20 * (pages - 1)
     let older = open.rows.prefix(limit).map { item in
       Row(id: "\(item.macID.uuidString)/\(item.task.taskID)", route: TaskRoute(macID: item.macID, taskID: item.task.taskID, task: item.task.summary(macID: item.macID)),
-          view: TaskRow(title: item.task.title, line: item.task.line, icon: "circle-dashed", tint: (SH.fg2, SH.pill), age: .since(Date(milliseconds: item.task.at))))
+          view: TaskRow(title: item.task.title, line: item.task.line, icon: "circle-dashed", tint: Slate.mutedForeground, age: .since(Date(milliseconds: item.task.at))))
     }
     return [Group(title: String(localized: "Needs you"), count: needs.count, rows: needs), Group(title: String(localized: "Running"), count: running.count, rows: running),
             Group(title: String(localized: "Open"), count: open.total, rows: older, left: max(0, open.total - older.count)),
             Group(title: String(localized: "Done today"), count: done.count, rows: done)].filter { !$0.rows.isEmpty }
   }
 
-  private static let runTint = SH.color(0xFBF1D8, 0x544A30)
-
   private func heading(_ title: String, count: Int) -> some View {
-    HStack(spacing: 6) {
-      Text(title).foregroundStyle(SH.fg)
-      Text(String(count)).fontWeight(.medium).foregroundStyle(SH.fg2).monospacedDigit()
+    HStack(alignment: .firstTextBaseline, spacing: 6) {
+      Text(title).slateText(SlateText(size: 14, line: 20, weight: .semibold, relativeTo: .subheadline)).foregroundStyle(Slate.foreground)
+      Text(String(count)).slateText(.ui).foregroundStyle(Slate.mutedForeground).monospacedDigit()
     }
-    .shFont(15, 20, weight: .semibold, relativeTo: .subheadline)
-    .padding(.horizontal, 2).padding(.top, 10).padding(.bottom, 4)
+    .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 8)
     .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
   }
 
   /// Nothing open: a green check and the Mac's name; a search that found nothing says only that.
   private func empty(_ text: String?) -> some View {
-    VStack(spacing: 8) {
+    VStack {
       if let text {
-        DesignIcon("check", size: 22).foregroundStyle(SH.ok).frame(width: 44, height: 44).background(SH.okTint, in: RoundedRectangle(cornerRadius: 13))
-        Text(text).shFont(17, 22, weight: .medium).foregroundStyle(SH.fg)
+        SlateEmpty(icon: "check", title: text, tint: Slate.successText) {}
       } else {
-        Text("No matches").shFont(17, 22).foregroundStyle(SH.fg2)
+        SlateEmpty(icon: "search", title: String(localized: "No matches")) {}
       }
     }
-    .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 40)
+    .padding(16)
   }
 
   private func reload(_ addresses: [ReadAddress]) async {
@@ -245,39 +236,44 @@ struct TaskRow: View {
   let title: String
   let line: String
   let icon: String
-  /// The tile's icon and wash.
-  let tint: (Color, Color)
+  /// The icon's state color, in a quiet tile.
+  let tint: Color
   let age: Age
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
-    HStack(spacing: 10) {
-      DesignIcon(icon, size: 16).foregroundStyle(tint.0).frame(width: 30, height: 30).background(tint.1, in: RoundedRectangle(cornerRadius: 9))
-      VStack(alignment: .leading, spacing: 0) {
-        Text(MarkdownView.title(title)).shFont(15.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(1)
-        Text(line).shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).lineLimit(1)
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      Group {
-        switch age {
-        case let .since(date): Text(Feed.shortAge(date))
-        case let .ticking(start): Ticker(start: start)
+    // At the largest sizes one line holds a word or two, so the words wrap and the age goes under them.
+    let stacked = typeSize.isAccessibilitySize
+    HStack(spacing: 12) {
+      DesignIcon(icon, size: 16).foregroundStyle(tint).slateTile(32)
+      (stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))) {
+        VStack(alignment: .leading, spacing: 0) {
+          Text(MarkdownView.title(title)).slateText(.ui).foregroundStyle(Slate.foreground).lineLimit(stacked ? 3 : 1)
+          Text(line).slateCaption().lineLimit(stacked ? 2 : 1)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        Group {
+          switch age {
+          case let .since(date): Text(Feed.shortAge(date))
+          case let .ticking(start): Ticker(start: start)
+          }
+        }
+        .slateCaption()
       }
-      .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
     }
-    .padding(.vertical, 6).frame(minHeight: 56)
+    .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 56)
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
   }
 
-  static func look(_ status: TaskStatus) -> (icon: String, color: Color, label: String, tint: Color) {
+  static func look(_ status: TaskStatus) -> (icon: String, label: String) {
     switch status {
-    case .needsInput: ("circle-alert", SH.warn, String(localized: "Needs you"), SH.warnTint)
-    case .running: ("loader", SH.info, String(localized: "Running"), SH.infoTint)
-    case .completed: ("circle-check", SH.ok, String(localized: "Result"), SH.okTint)
-    case .failed: ("circle-x", SH.bad, String(localized: "Failed"), SH.badTint)
-    case .stopped: ("circle-stop", SH.fg2, String(localized: "Stopped"), SH.pill)
-    case .open: ("circle-dashed", SH.fg2, String(localized: "Open"), SH.pill)
+    case .needsInput: ("circle-alert", String(localized: "Needs you"))
+    case .running: ("loader", String(localized: "Running"))
+    case .completed: ("circle-check", String(localized: "Result"))
+    case .failed: ("circle-x", String(localized: "Failed"))
+    case .stopped: ("circle-stop", String(localized: "Stopped"))
+    case .open: ("circle-dashed", String(localized: "Open"))
     }
   }
 }
@@ -285,18 +281,26 @@ struct TaskRow: View {
 extension TaskScreen {
   /// The agent's final message as the Mac shows it, in Markdown at reading weight, with the facts the Mac read.
   static func resultCard(_ result: ReadTaskLatestResult) -> some View {
-    SHCard(strip: nil) {
-      CardKicker(icon: "circle-check", text: "Result", color: SH.ok,
-                 side: StatusChip(text: String(localized: "Finished \(Feed.clock(Date(milliseconds: result.updatedAt)))")))
-      Facts(facts: (result.findings.map { [Feed.fact($0)] } ?? []) + (result.pullRequest.map { [Feed.fact($0)] } ?? []))
-      MarkdownView(text: result.text, size: 16).foregroundStyle(SH.fg).textSelection(.enabled)
-      if result.truncated {
-        HStack(spacing: 6) {
-          DesignIcon("scissors", size: 13)
-          Text("Shortened · full result on the Mac")
-        }
-        .shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
+    SlateCard {
+      HStack(spacing: 8) {
+        DesignIcon("circle-check", size: 16).foregroundStyle(Slate.successText)
+        Text("Result").slateText(.ui).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
+        Text(String(localized: "Finished \(Feed.clock(Date(milliseconds: result.updatedAt)))")).slateCaption()
       }
+      .padding(.horizontal, 16).frame(minHeight: 52)
+      .slateCardHeader()
+      VStack(alignment: .leading, spacing: 12) {
+        Facts(facts: (result.findings.map { [Feed.fact($0)] } ?? []) + (result.pullRequest.map { [Feed.fact($0)] } ?? []))
+        MarkdownView(text: result.text, size: 16).foregroundStyle(Slate.foreground).textSelection(.enabled)
+        if result.truncated {
+          HStack(spacing: 4) {
+            DesignIcon("scissors", size: 12)
+            Text("Shortened · full result on the Mac")
+          }
+          .slateCaption()
+        }
+      }
+      .padding(16)
     }
   }
 }
@@ -306,27 +310,43 @@ struct PromptField: View {
   @Environment(Talk.self) private var talk
   @Binding var text: String
   let target: String
+  /// The repository a task would start in, and so its Mac; nil until it's known.
+  var subject: String?
   let send: () -> Void
 
   var body: some View {
-    VStack(spacing: 8) {
+    let box = RoundedRectangle(cornerRadius: Slate.controlRadius)
+    VStack(spacing: 12) {
       if talk.target == target {
         TalkPanel(verb: "Starting", now: "Start")
-          .padding(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
-          .frame(maxWidth: .infinity, minHeight: 94, alignment: .topLeading)
-          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.brand, lineWidth: 1.5) }
+          .padding(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 6))
+          .frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
+          .overlay { box.strokeBorder(Slate.ring, lineWidth: 1) }
+          .background { box.fill(Slate.popover) }
+          // Slate's focus ring while it listens: the ring color at half strength, 3 points outside the border.
+          .background { box.inset(by: -3).fill(Slate.ring.opacity(0.5)) }
       } else {
-        TextField("What should the agent do?", text: $text.sendingOnReturn(send), axis: .vertical)
-          .lineLimit(3, reservesSpace: true).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
-          .padding(.horizontal, 14).padding(.vertical, 12)
-          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
-          .submitLabel(.send).accessibilityLabel("Prompt")
-          .measuredOnce()
+        SendsOnReturn(owner: target, text: $text, send: send) { text in
+          TextField("What should the agent do?", text: text,
+                    prompt: Text("What should the agent do?").foregroundStyle(Slate.mutedForeground), axis: .vertical)
+            .lineLimit(3, reservesSpace: true).slateText(.muted).foregroundStyle(Slate.foreground)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .overlay { box.strokeBorder(Slate.input, lineWidth: 1) }
+            .submitLabel(.send).accessibilityLabel("Prompt")
+            .measuredOnce()
+        }
       }
-      HoldToTalkButton(target: target) { words in
+      HoldToTalkButton(target: target, typed: $text) { words in
         text = words
         send()
       } edit: { text = $0 }
+    }
+    // What is said is for this sheet and its repository, also words to review first, so a task can't start once either has changed.
+    .onDisappear { talk.end(target, gone: true) }
+    .onChange(of: subject) { before, _ in
+      if before != nil {
+        talk.end(target, gone: true)
+      }
     }
   }
 }
@@ -339,76 +359,79 @@ struct ActivityList: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 6) {
-        Text("Activity").textCase(.uppercase)
-        Text(String(count)).fontWeight(.medium)
+      HStack(spacing: 4) {
+        Text("Activity")
+        Text(String(count)).fontWeight(.regular)
       }
-      .shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2).kerning(0.3)
-      VStack(spacing: 0) {
+      .slateText(.caption).foregroundStyle(Slate.mutedForeground)
+      SlateCard {
         ForEach(steps.indices, id: \.self) { index in
           let step = steps[index]
           let now = step.state == .running
-          HStack(alignment: .center, spacing: 12) {
-            DesignIcon(now ? "activity" : step.icon, size: 16).foregroundStyle(now ? SH.info : step.state == .failed ? SH.bad : SH.fg2)
-              .frame(width: 30, height: 30).background(now ? SH.infoTint : SH.pill, in: RoundedRectangle(cornerRadius: 8))
-            VStack(alignment: .leading, spacing: 1) {
-              Text(step.verb).shFont(13, 17, weight: .semibold, relativeTo: .footnote).foregroundStyle(now ? SH.info : SH.fg2)
-              Text(verbatim: step.target).shFont(14, 19, mono: true, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(2)
+          if index > 0 {
+            SlateDivider()
+          }
+          HStack(spacing: 12) {
+            DesignIcon(now ? "activity" : step.icon, size: 16).foregroundStyle(now ? Slate.infoText : step.state == .failed ? Slate.destructive : Slate.foreground)
+              .slateTile(32)
+            VStack(alignment: .leading, spacing: 0) {
+              Text(step.verb).slateText(.caption).foregroundStyle(now ? Slate.infoText : Slate.mutedForeground)
+              Text(verbatim: step.target).font(SlateText.muted.monospaced.font).foregroundStyle(Slate.foreground).lineLimit(2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(now ? String(localized: "now") : Feed.shortAge(Date(milliseconds: step.at))).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
+            Text(now ? String(localized: "now") : Feed.shortAge(Date(milliseconds: step.at))).slateCaption()
           }
-          .padding(.horizontal, 14).padding(.vertical, 10)
-          .overlay(alignment: .top) {
-            if index > 0 {
-              Rectangle().fill(SH.sep).frame(height: 0.5).padding(.leading, 56)
-            }
-          }
+          .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52)
           .accessibilityElement(children: .combine)
         }
         if count > steps.count {
-          Text("\(count - steps.count) earlier steps on \(mac.name)").shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 10)
-            .overlay(alignment: .top) { Rectangle().fill(SH.sep).frame(height: 0.5) }
+          SlateDivider()
+          Text("\(count - steps.count) earlier steps on \(mac.name)").slateCaption()
+            .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         }
       }
-      .background(SH.page, in: RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
     }
     .padding(.top, 4)
   }
 }
 
-/// The task's composer. It owns the draft, so typing redraws only this bar, not the result and request above it. While a turn
-/// runs, an empty field stops it and words guide it; otherwise words follow up.
+/// The task's composer. Only it reads the task's words, so typing redraws only this bar, not the result and request above it. While
+/// a turn runs, an empty field stops it and words guide it; otherwise words follow up.
 struct TaskComposer: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
+  @Environment(HomeMemory.self) private var memory
   let task: TaskSummary
   let mac: MacBadge
   let run: Feed.Run
-  var backdrop = SH.page
   /// The words in the empty field while the task runs, and once it is idle.
   var prompts = (running: String(localized: "Guide this task"), idle: String(localized: "Follow up"))
   /// Its Mac is offline: nothing to stop from here, and what is typed waits on this iPhone.
   var away = false
   /// While the task runs, Send queues the words to run after this turn, as the Mac's Run next does, instead of steering it.
   var queues = false
-  @State private var draft = ""
 
   var body: some View {
     let guiding = task.status == .running
-    Composer(id: "task:\(task.scopedID)", prompt: guiding && !away ? prompts.running : prompts.idle, draft: $draft,
+    Composer(id: "task:\(task.scopedID)", prompt: guiding && !away ? prompts.running : prompts.idle, draft: memory.words(wordsID),
              stop: guiding && !away && run.detail?.currentTurn != nil ? (label: "Stop", action: { stop(task, run: run, mac: mac) }) : nil,
-             backdrop: backdrop) { send(task, guiding: guiding) }
+             sendDictated: { send(task, guiding: guiding, dictated: $0) }) { send(task, guiding: guiding) }
   }
 
-  private func send(_ task: TaskSummary, guiding: Bool) {
-    let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+  private var wordsID: String {
+    HomeModel.Row.id(mac: task.macID, taskID: task.id)
+  }
+
+  /// Sends the typed words, or dictated ones alone: those leave what was typed as it is.
+  private func send(_ task: TaskSummary, guiding: Bool, dictated: String? = nil) {
+    let text = (dictated ?? memory.words(wordsID).wrappedValue).trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { return }
     guard var operation = InlineField.operation(guiding ? .guide : .continue, task: task, text: text, store: store, sync: sync) else {
       overlays.show(toast: String(localized: "Refresh the task, then try again"))
+      if dictated != nil {
+        memory.putBack(text, wordsID)
+      }
       return
     }
     // The guidance check above proved the read fresh; the queue holds the words at the task version it read.
@@ -416,12 +439,10 @@ struct TaskComposer: View {
       operation = .queueTask(workspaceID: workspace, taskID: task.id, expectedTaskVersion: version, text: text)
     }
     // Taken out as sent, so it can't go twice; back if sending fails.
-    draft = ""
-    Task {
-      if await !CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: task.macID), draft.isEmpty {
-        draft = text
-      }
+    if dictated == nil {
+      memory.words(wordsID).wrappedValue = ""
     }
+    Task { _ = await CardSender(store: store, sync: sync, overlays: overlays).send(operation, words: text, task: wordsID, memory: memory, to: task.macID) }
   }
 
   private func stop(_ task: TaskSummary, run: Feed.Run, mac: MacBadge) {
@@ -454,7 +475,7 @@ struct NewTaskSheet: View {
     let chosen = repositories.first { $0.id == repository } ?? repositories.first
     let name = macs.first { $0.id == mac }?.name ?? ""
     VStack(alignment: .leading, spacing: 12) {
-      Text("New task").shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg)
+      SheetTitle(text: String(localized: "New task"))
       FlowRow(spacing: 8, lineSpacing: 8) {
         ForEach(macs) { badge in
           MacChip(mac: badge, selected: badge.id == mac) {
@@ -463,24 +484,21 @@ struct NewTaskSheet: View {
           }
         }
       }
-      FlowRow(spacing: 6, lineSpacing: 6) {
+      FlowRow(spacing: 8, lineSpacing: 8) {
         ForEach(repositories, id: \.scopedID) { repo in
           let on = repo.id == chosen?.id
           Button { repository = repo.id } label: {
-            Text(repo.name).shFont(13.5, 18, mono: true, relativeTo: .footnote).foregroundStyle(on ? SH.inverse : SH.fg)
-              .padding(.horizontal, 12).frame(minHeight: 36).background(on ? SH.fg : SH.pill, in: Capsule())
+            Text(repo.name).slateText(.caption.weight(.regular).monospaced)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(SlateButtonStyle(kind: on ? .secondary : .outline))
           .accessibilityAddTraits(on ? .isSelected : [])
         }
       }
-      PromptField(text: $prompt, target: "newtask") { start(chosen, name: name) }
+      PromptField(text: $prompt, target: "newtask", subject: chosen?.scopedID) { start(chosen, name: name) }
       Button { start(chosen, name: name) } label: {
-        Label { Text("Start on \(name)") } icon: { DesignIcon("play", size: 17) }
-          .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)
-          .frame(maxWidth: .infinity, minHeight: 52).background(SH.brand, in: Capsule())
+        Label { Text("Start on \(name)") } icon: { DesignIcon("play", size: 16) }
       }
-      .buttonStyle(.plain)
+      .buttonStyle(SlateButtonStyle(wide: true))
       .disabled(chosen == nil || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
   }

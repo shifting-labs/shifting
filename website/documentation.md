@@ -1014,8 +1014,9 @@ account to use.
 Open **Settings → Agents → Models**.
 
 - **Codex, Claude Code, or Antigravity CLI:** choose **Sign in**. Codex comes
-  with Shifting. If Claude Code is missing or too old, or Antigravity CLI
-  (`agy`) is missing, run the command shown, then choose **Check**.
+  with Shifting. If Antigravity CLI (`agy`) is missing, choose **Install**. If
+  Claude Code is missing or too old, run the command shown, then choose
+  **Check**.
 - **API key:** choose **Add API key** and a provider, such as DeepSeek.
   DeepSeek tasks run through Shifting's Codex, with no Codex account.
 - Once it shows **Ready**, pick your Development and Review models. Repository

@@ -2936,6 +2936,39 @@ class TestDefaultAgentTurnService
         service.finishDevelopmentContinuation(task.id(), current.id());
     }
 
+    @Test
+    void cancelActiveStopsNothingOnceItsTurnEnded()
+    {
+        enableDevelopment(ignored -> {});
+        AgentTurn source = service.start(command("Change", "cancel-active"));
+        reportReady(source);
+        driver.complete("Done");
+
+        assertThat(service.cancelActive(source.id())).isEmpty();
+        assertThat(service.ownsDevelopmentContinuation(task.id(), source.id())).isTrue();
+
+        service.startGeneratedTurn(task.id(), new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.AUTO_COMMIT, source.id()), "Commit");
+        AgentTurn following = stores.findActive(task.id()).orElseThrow();
+
+        assertThat(service.cancelActive(source.id())).isEmpty();
+        assertThat(stores.findActive(task.id())).contains(following);
+        assertThat(service.ownsDevelopmentContinuation(task.id(), source.id())).isTrue();
+
+        // Cancelling the same ended turn stops the one that follows it.
+        service.cancel(source.id());
+        assertThat(stores.require(following.id()).cancellationRequestedAt()).isPresent();
+        assertThat(stores.findActive(task.id())).isEmpty();
+    }
+
+    @Test
+    void cancelActiveStopsARunningTurn()
+    {
+        AgentTurn turn = service.start(command("first", "cancel-running"));
+
+        assertThat(service.cancelActive(turn.id()).flatMap(AgentTurn::cancellationRequestedAt)).contains(NOW);
+        assertThat(stores.findActive(task.id())).isEmpty();
+    }
+
     private void enableDevelopment(Consumer<DevelopmentTurnCompletion> listener)
     {
         developmentListener = Optional.of(listener);

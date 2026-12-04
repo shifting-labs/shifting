@@ -49,55 +49,48 @@ struct LinkedTasks {
   }
 }
 
-/// The Developer and Reviewer buttons under a pull request's author: a tinted tile, the role, and its state, with a slow dot
-/// while it runs; the Reviewer counts its open findings.
+/// The Developer and Reviewer rows of a pull request: the role and its state, with a slow dot while it runs, and how many
+/// findings are open. Each opens its conversation in a sheet.
 struct LinkedTaskButtons: View {
   let linked: LinkedTasks
   let open: (AgentRole) -> Void
 
   var body: some View {
-    HStack(spacing: 8) {
+    SlateCard {
       if let developer = linked.developer {
-        let look = TaskRow.look(developer.status)
-        button("Developer", icon: "code-xml", tint: look.tint, color: look.color, state: look.label, live: developer.status == .running, count: nil) {
+        row("Developer", icon: "code-xml", tint: Slate.foreground, state: TaskRow.look(developer.status).label, live: developer.status == .running, count: nil) {
           open(.developer)
         }
       }
       if linked.reviewer != nil {
         let state = linked.reviewing ? String(localized: "Reviewing") : linked.findings > 0 ? String(localized: "Findings") : String(localized: "No findings")
-        button("Reviewer", icon: "sparkles", tint: SH.brandTint, color: SH.brandText, state: state, live: linked.reviewing,
-               count: linked.findings > 0 ? "\(linked.findings)\(linked.moreFindings ? "+" : "")" : nil) { open(.reviewer) }
+        if linked.developer != nil {
+          SlateDivider()
+        }
+        row("Reviewer", icon: "sparkles", tint: Slate.brandText, state: state, live: linked.reviewing,
+            count: linked.findings > 0 ? "\(linked.findings)\(linked.moreFindings ? "+" : "")" : nil) { open(.reviewer) }
       }
     }
   }
 
-  private func button(_ role: LocalizedStringKey, icon: String, tint: Color, color: Color, state: String, live: Bool, count: String?,
-                      action: @escaping () -> Void) -> some View
-  {
+  private func row(_ role: LocalizedStringKey, icon: String, tint: Color, state: String, live: Bool, count: String?, action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      HStack(spacing: 10) {
-        DesignIcon(icon, size: 19).foregroundStyle(color)
-          .frame(width: 38, height: 38).background(tint, in: RoundedRectangle(cornerRadius: 11))
-        VStack(alignment: .leading, spacing: 1) {
-          Text(role).shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(1)
+      ListRow(icon: icon, tint: tint, tile: true, chevron: true) {
+        VStack(alignment: .leading, spacing: 0) {
+          Text(role)
           HStack(spacing: 6) {
             if live {
-              PulsingDot(color: color)
+              PulsingDot(color: Slate.info)
             }
             Text(state).lineLimit(1)
           }
-          .shFont(13, 18, relativeTo: .footnote).foregroundStyle(live ? color : SH.fg2)
+          .slateText(.caption.weight(.regular)).foregroundStyle(Slate.mutedForeground)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+      } trailing: {
         if let count {
-          Text(count).shFont(13, 24, weight: .bold, relativeTo: .footnote).monospacedDigit().foregroundStyle(color)
-            .padding(.horizontal, 7).frame(minWidth: 24, minHeight: 24).background(tint, in: Capsule())
+          SlateBadge(text: count, kind: .secondary)
         }
       }
-      .padding(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 10)).frame(maxWidth: .infinity, minHeight: 56)
-      .background(SH.surface, in: RoundedRectangle(cornerRadius: 16))
-      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.line, lineWidth: 1) }
-      .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityElement(children: .combine)
@@ -118,9 +111,11 @@ struct PulsingDot: View {
 /// the task's state and Mac, what it is doing, its question to answer in place, its result and newest steps, with the task's own
 /// composer pinned below; a Developer | Reviewer switch when both exist.
 struct AgentSheet: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Shell.self) private var shell
+  @Environment(Talk.self) private var talk
   let request: PullRequestSummary
   let linked: LinkedTasks
   @Binding var role: AgentRole?
@@ -134,23 +129,23 @@ struct AgentSheet: View {
     let feed = Feed(store: store, sync: sync)
     let shown = role.flatMap(linked.task)
     VStack(spacing: 0) {
-      Button { withAnimation(.easeOut(duration: 0.24)) { full.toggle() } } label: {
-        Capsule().fill(SH.line).frame(width: 36, height: 5).frame(maxWidth: .infinity).padding(.top, 8).padding(.bottom, 4).contentShape(Rectangle())
-      }
-      .buttonStyle(.plain).accessibilityLabel(full ? "Half height" : "Full height")
-      .gesture(DragGesture(minimumDistance: 12).onEnded { value in
-        withAnimation(.easeOut(duration: 0.24)) {
-          if value.translation.height < -40 {
-            full = true
-          } else if value.translation.height > 40 {
-            if full {
-              full = false
-            } else {
-              role = nil
+      // The header's own button does this at 44 points, so the grabber is for fingers only: a tap or a drag.
+      Capsule().fill(Slate.input).frame(width: 36, height: 5).frame(maxWidth: .infinity).padding(.top, 8).padding(.bottom, 4).contentShape(Rectangle())
+        .onTapGesture { withAnimation(.easeOut(duration: 0.24)) { full.toggle() } }
+        .accessibilityHidden(true)
+        .gesture(DragGesture(minimumDistance: 12).onEnded { value in
+          withAnimation(.easeOut(duration: 0.24)) {
+            if value.translation.height < -40 {
+              full = true
+            } else if value.translation.height > 40 {
+              if full {
+                full = false
+              } else {
+                show(nil)
+              }
             }
           }
-        }
-      })
+        })
       header(shown)
       if let task = shown {
         let mac = feed.mac(task.macID)
@@ -159,19 +154,25 @@ struct AgentSheet: View {
           content(task, run: run, mac: mac, feed: feed)
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
         }
-        TaskComposer(task: task, mac: mac, run: run, backdrop: SH.surface)
+        SlateDivider()
+        TaskComposer(task: task, mac: mac, run: run)
           // The sheet reaches the screen's edge, so its composer gets back the home indicator's room.
           .padding(.bottom, shell.keyboardVisible ? 0 : Composer.homeIndicator)
           .disabled(!mac.online).opacity(mac.online ? 1 : 0.4)
           .modifier(ReadPolling(addresses: store.isPreview ? [] : task.workspaceID.map { [ReadAddress(macID: task.macID, query: .task(workspaceID: $0, taskID: task.id))] } ?? [],
                                 interval: .seconds(task.status == .running || task.status == .needsInput ? 20 : 60)))
+          // Each task's own field: a hold in one must not go on in the other's.
+          .id(task.scopedID)
+          .environment(\.talkPlace, .agent)
       } else {
         Spacer()
       }
     }
     .frame(height: max(320, height - (full ? 54 : height * 0.4)))
-    .background(SH.surface, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28))
-    .shadow(color: .black.opacity(0.2), radius: 15, y: -8)
+    .background {
+      let shape = UnevenRoundedRectangle(topLeadingRadius: Slate.cardRadius, topTrailingRadius: Slate.cardRadius)
+      shape.fill(Slate.popover).shadow(color: .black.opacity(0.12), radius: 12, y: -8).overlay { shape.stroke(Slate.border, lineWidth: 1) }
+    }
     .frame(maxHeight: .infinity, alignment: .bottom)
     .ignoresSafeArea(.container, edges: .bottom)
     .transition(.move(edge: .bottom))
@@ -179,92 +180,99 @@ struct AgentSheet: View {
     .accessibilityLabel(role == .reviewer ? "Reviewer conversation" : "Developer conversation")
   }
 
-  private func header(_ task: TaskSummary?) -> some View {
-    HStack(spacing: 8) {
-      if linked.developer != nil, linked.reviewer != nil {
-        HStack(spacing: 0) {
-          segment("Developer", .developer)
-          segment("Reviewer", .reviewer)
+  /// Which task shows, then the sheet's buttons; at the largest sizes the buttons take a row of their own above it.
+  @ViewBuilder private func header(_ task: TaskSummary?) -> some View {
+    Group {
+      if typeSize.isAccessibilitySize {
+        VStack(alignment: .leading, spacing: 4) {
+          HStack(spacing: 4) {
+            Spacer(minLength: 0)
+            buttons(task)
+          }
+          which
         }
-        .padding(2).background(SH.pill, in: RoundedRectangle(cornerRadius: 10))
-        .frame(maxWidth: .infinity)
       } else {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text(role == .reviewer ? "Reviewer" : "Developer").shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.fg)
-          Text(verbatim: "#\(request.number)").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+        HStack(spacing: 4) {
+          which
+          buttons(task)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
       }
-      if let task {
-        circle("maximize-2", label: "Open task page") { openTask(task) }
-      }
-      circle(full ? "chevrons-down" : "chevrons-up", label: full ? "Half height" : "Full height") {
-        withAnimation(.easeOut(duration: 0.24)) { full.toggle() }
-      }
-      circle("x", label: "Close") { withAnimation(.easeOut(duration: 0.24)) { role = nil } }
     }
-    .padding(.leading, 16).padding(.trailing, 12).padding(.top, 2).padding(.bottom, 8)
+    .padding(.leading, 16).padding(.trailing, 8).padding(.bottom, 8)
+  }
+
+  @ViewBuilder private var which: some View {
+    if linked.developer != nil, linked.reviewer != nil {
+      FlowRow(spacing: 8, lineSpacing: 8) {
+        segment("Developer", .developer)
+        segment("Reviewer", .reviewer)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    } else {
+      HStack(alignment: .firstTextBaseline, spacing: 4) {
+        Text(role == .reviewer ? "Reviewer" : "Developer").foregroundStyle(Slate.foreground)
+        Text(verbatim: "#\(request.number)").foregroundStyle(Slate.mutedForeground)
+      }
+      .slateText(.ui)
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+  @ViewBuilder private func buttons(_ task: TaskSummary?) -> some View {
+    if let task {
+      SlateIconButton(icon: "maximize-2", size: 16, label: String(localized: "Open task page")) { openTask(task) }
+    }
+    SlateIconButton(icon: full ? "chevrons-down" : "chevrons-up", size: 16, label: full ? String(localized: "Half height") : String(localized: "Full height")) {
+      withAnimation(.easeOut(duration: 0.24)) { full.toggle() }
+    }
+    SlateIconButton(icon: "x", size: 16, label: String(localized: "Close")) { withAnimation(.easeOut(duration: 0.24)) { show(nil) } }
   }
 
   private func segment(_ title: LocalizedStringKey, _ value: AgentRole) -> some View {
     let on = role == value
-    return Button { role = value } label: {
-      Text(title).shFont(14.5, 19, weight: on ? .semibold : .regular, relativeTo: .subheadline).foregroundStyle(on ? SH.fg : SH.fg2).lineLimit(1)
-        .frame(maxWidth: .infinity, minHeight: 34)
-        .background(on ? SH.surface : .clear, in: RoundedRectangle(cornerRadius: 8))
-        .shadow(color: .black.opacity(on ? 0.12 : 0), radius: 2, y: 1)
-        .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain).accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+    return Button(title) { show(value) }
+      .buttonStyle(SlateButtonStyle(kind: on ? .secondary : .ghost)).fixedSize()
+      .accessibilityAddTraits(on ? .isSelected : [])
   }
 
-  private func circle(_ icon: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      DesignIcon(icon, size: 18).foregroundStyle(SH.fg).frame(width: 36, height: 36).background(SH.pill, in: Circle())
+  /// Another role, or none, which closes the sheet; it fades away over a moment, so what is said here ends first.
+  private func show(_ next: AgentRole?) {
+    if next != role {
+      talk.left(.agent)
     }
-    .buttonStyle(.plain).accessibilityLabel(label)
+    role = next
   }
 
   @ViewBuilder private func content(_ task: TaskSummary, run: Feed.Run, mac: MacBadge, feed: Feed) -> some View {
     let look = TaskRow.look(task.status)
     VStack(alignment: .leading, spacing: 12) {
-      Text(task.title).shFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
-      FlowRow(spacing: 8, lineSpacing: 6) {
+      Text(task.title).slateText(.h4).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
+      FlowRow(spacing: 8, lineSpacing: 8) {
         let finished = run.detail?.latestResult.map { Date(milliseconds: $0.updatedAt) }
-        HStack(spacing: 6) {
+        badge {
           if task.status == .running {
-            PulsingDot(color: .white)
+            PulsingDot(color: Slate.info)
           } else {
-            DesignIcon(look.icon, size: 15)
+            DesignIcon(look.icon, size: 12).foregroundStyle(Self.tint(task.status))
           }
           Text(verbatim: "\(look.label) · \(Feed.span(Double(task.runSeconds(finishedAt: finished))))")
         }
-        .shFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(.white)
-        .padding(.horizontal, 12).frame(minHeight: 30).background(look.color, in: Capsule())
-        HStack(spacing: 6) {
-          DesignIcon(mac.icon, size: 15).foregroundStyle(mac.color)
+        badge {
+          DesignIcon(mac.icon, size: 12)
           Text(mac.name)
           if !mac.online {
-            Circle().fill(SH.fg3).frame(width: 7, height: 7)
+            Circle().fill(Slate.mutedForeground).frame(width: 6, height: 6)
           }
         }
-        .shFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg)
-        .padding(.leading, 10).padding(.trailing, 12).frame(minHeight: 30).background(SH.pill, in: Capsule())
-        Text(task.agent).shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2).frame(minHeight: 30)
+        Text(task.agent).slateCaption().frame(minHeight: 22)
       }
       if !mac.online {
-        HStack(spacing: 8) {
-          DesignIcon("wifi-off", size: 16)
-          Text("\(mac.name) offline")
-        }
-        .shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg2)
-        .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-        .background(SH.pill, in: RoundedRectangle(cornerRadius: 12))
+        SlateNotice(icon: "wifi-off", text: String(localized: "\(mac.name) offline"))
       }
       HStack(alignment: .top, spacing: 8) {
-        DesignIcon("activity", size: 16).foregroundStyle(SH.fg2).padding(.top, 2)
+        DesignIcon("activity", size: 16).foregroundStyle(Slate.mutedForeground).padding(.top, 2)
         Text(task.status == .stopped ? String(localized: "Stopped") : task.status == .failed ? String(localized: "Failed") : run.line)
-          .shFont(15.5, 21, relativeTo: .callout).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
+          .slateText(.muted).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
       }
       if let decision = feed.decisions.first(where: { $0.task?.id == task.id && $0.mac.id == task.macID }) {
         TaskDecisionCard(decision: decision)
@@ -273,13 +281,27 @@ struct AgentSheet: View {
         TaskScreen.resultCard(result)
       }
       if let turn = run.detail?.currentTurn, let steps = turn.activity, !steps.isEmpty {
-        let count = max(turn.activityCount ?? 0, steps.count)
-        ActivityList(steps: Array(steps.prefix(4)), count: count, mac: mac)
-        if count > 4 {
-          Text(count - 4 == 1 ? String(localized: "1 earlier step") : String(localized: "\(count - 4) earlier steps"))
-            .shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
-        }
+        ActivityList(steps: Array(steps.prefix(4)), count: max(turn.activityCount ?? 0, steps.count), mac: mac)
       }
+    }
+  }
+
+  /// A task's state or Mac as Slate's outline badge, here with a live dot where the badge has only icons.
+  private func badge(@ViewBuilder _ content: () -> some View) -> some View {
+    HStack(spacing: 4) { content() }
+      .slateText(.caption).foregroundStyle(Slate.foreground)
+      .padding(.horizontal, 8).padding(.vertical, 2).frame(minHeight: 22)
+      .overlay { Capsule().strokeBorder(Slate.border, lineWidth: 1) }
+  }
+
+  /// A task state's color on a page that has moved to Slate.
+  static func tint(_ status: TaskStatus) -> Color {
+    switch status {
+    case .needsInput: Slate.warningText
+    case .running: Slate.infoText
+    case .completed: Slate.successText
+    case .failed: Slate.destructive
+    case .stopped, .open: Slate.mutedForeground
     }
   }
 }

@@ -71,6 +71,7 @@ import io.github.shiftinglabs.shifting.app.review.AgentReviewService;
 import io.github.shiftinglabs.shifting.app.review.ReviewFindingService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 import io.github.shiftinglabs.shifting.core.domain.CompanionRequest;
 import io.github.shiftinglabs.shifting.core.domain.HomeDecision;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
@@ -108,6 +109,9 @@ public class CompanionHomeActions
     private static final Duration RESTART_POLL = Duration.ofSeconds(1);
     // Options that set something aside rather than act, which the log draws in grey.
     private static final Set<String> QUIET = ImmutableSet.of("dismiss", "tomorrow", "less", "keep", "stop");
+    private static final String PICK = "pick:";
+    // What a pick's own buttons send; the other options on its id are its Decide card's.
+    private static final Set<String> PICK_OPTIONS = ImmutableSet.of("tomorrow", "less", "start", "review", "rerun");
 
     private final CompanionHomeReader home;
     private final AgentApprovalStore approvals;
@@ -158,7 +162,11 @@ public class CompanionHomeActions
     {
         // What the card was, read before the step runs, as the step may take the card away.
         Optional<CompanionHomeReader.Logged> logged = home.logged(action.card());
-        Option option = home.offered(action.card()).flatMap(offered -> offered.stream().filter(each -> each.id().equals(action.option())).findFirst())
+        Optional<List<Option>> offered = home.offered(action.card());
+        if (offered.isEmpty()) {
+            return gone(action, authorize);
+        }
+        Option option = offered.orElseThrow().stream().filter(each -> each.id().equals(action.option())).findFirst()
                 .orElseThrow(() -> new Refused("This card has changed"));
         require(option.act().isPresent(), "That opens on the phone");
         boolean asks = option.act().orElseThrow() instanceof Ask || option.act().orElseThrow() instanceof AskFinding;
@@ -191,13 +199,11 @@ public class CompanionHomeActions
             case Words value -> Optional.of(words.apply(new ContinueTask(value.workspaceId(), value.taskId(),
                     checked(() -> tasks.find(TaskId.valueOf(value.taskId())).orElseThrow(), "That task is no longer available").version(), value.text().orElseThrow())));
             case StopTurn value -> {
-                turns.cancel(running(value.taskId(), value.turnId(), authorize).id());
+                stop(value.taskId(), value.turnId(), authorize);
                 yield Optional.empty();
             }
             case Restart value -> {
-                AgentTurn turn = running(value.taskId(), value.turnId(), authorize);
-                turns.cancel(turn.id());
-                goOn(turn, value.words());
+                goOn(stop(value.taskId(), value.turnId(), authorize), value.words());
                 yield Optional.empty();
             }
             case Held value -> {
@@ -333,6 +339,30 @@ public class CompanionHomeActions
         return new Outcome(done, result, outcome.map(Outcome::uncertain).orElse(false));
     }
 
+    /**
+     * A tap on a card or pick that is gone. Tomorrow or Less like this on a pick that very option already set aside, on the Mac or by an
+     * earlier tap, is done: it answers as that tap did, with nothing done, logged or learned again. Anything else is refused, so a pick
+     * that became a card, needs the user in a new way or is finished is never set aside by a tap made before.
+     */
+    private Outcome gone(HomeAction action, Runnable authorize)
+    {
+        boolean pick = action.card().startsWith(PICK) && PICK_OPTIONS.contains(action.option());
+        Optional<AgendaDay.Mark> mark = switch (action.option()) {
+            case "tomorrow" -> Optional.of(AgendaDay.Mark.TOMORROW);
+            case "less" -> Optional.of(AgendaDay.Mark.LESS);
+            default -> Optional.empty();
+        };
+        String ref = pick ? action.card().substring(PICK.length()) : "";
+        // The user's own pull request that is also behind its base or conflicting asks for them in Decide.
+        if (pick && action.text().isEmpty() && mark.filter(value -> agenda.setAside(ref, value)).isPresent()
+                && home.home().cards().stream().noneMatch(card -> card.id().equalsIgnoreCase("needs:" + AgendaRefs.id(ref)))) {
+            authorize.run();
+            return new Outcome(action.option().equals("tomorrow") ? "Tomorrow" : "Fewer picks like this",
+                    new CompanionRequest.Result("homeAction", action.card(), Optional.empty()), false);
+        }
+        throw new Refused(pick ? "That pick is no longer on today's list" : "This card has changed");
+    }
+
     /** Keeps the decision for both Finished tabs; the step already ran, so a log that fails only loses its row. */
     private void record(HomeAction action, String done, CompanionHomeReader.Logged card, String label)
     {
@@ -350,12 +380,16 @@ public class CompanionHomeActions
         }
     }
 
-    /** The turn a stuck card names, while it still runs, under the request's authority. */
-    private AgentTurn running(String taskId, String turnId, Runnable authorize)
+    /**
+     * Stops the turn a stuck card names, while it still runs, under the request's authority. It may end on the way to the stop, and its
+     * task go on to a turn the phone had not seen; then nothing is stopped, and nothing goes on from it.
+     */
+    private AgentTurn stop(String taskId, String turnId, Runnable authorize)
     {
         AgentTurn turn = checked(() -> turns.get(TurnId.valueOf(turnId)), "That turn is no longer available");
         require(turn.taskId().toString().equals(taskId) && turn.state().active(), "That turn is no longer running");
         authorize.run();
+        require(turns.cancelActive(turn.id()).isPresent(), "That turn is no longer running");
         return turn;
     }
 

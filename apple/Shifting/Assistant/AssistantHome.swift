@@ -16,7 +16,7 @@ import SwiftUI
 import UIKit
 
 /// The app's first screen, one scroll: the Up front window (Decide, Today, Finished), then the tasks at work. The areas and the
-/// composer float at the bottom; the composer waits as a dashed bar while it sits in a card.
+/// composer share a bar at the bottom; while the composer sits in a card, the bar brings it back.
 struct AssistantHome: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -35,7 +35,7 @@ struct AssistantHome: View {
     ScrollViewReader { scroller in
       ScrollView {
         // Not lazy: a tapped notification scrolls to a card, which a lazy stack may not have made yet; every list here is capped.
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 16) {
           notices
           if feed.isWaitingForMacs {
             LoadingCards().padding(.top, 8)
@@ -49,20 +49,26 @@ struct AssistantHome: View {
           } else {
             Group {
               UpFront(home: home, actions: actions)
-              TasksSection(home: home, actions: actions)
+              TasksSection(home: home, actions: actions) { id in
+                // Once the row has opened into its card, the least scroll that shows all of it above the composer; none when it shows.
+                Task { @MainActor in
+                  try? await Task.sleep(for: .milliseconds(250))
+                  withAnimation(.easeOut(duration: 0.25)) { scroller.scrollTo(id) }
+                }
+              }
             }
             .opacity(home.dimmed ? 0.55 : 1)
             .grayscale(home.dimmed ? 1 : 0)
           }
         }
-        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
+        .padding(.horizontal, 16).padding(.bottom, 16)
       }
       .scrollDismissesKeyboard(.interactively)
       .simultaneousGesture(TapGesture().onEnded { shell.shortcutsOpen = false })
       .foldsAreas(shell)
-      .areaBar(background: SH.page) {
+      .areaBar(background: Slate.background) {
         TopBar {
-          GlassButton(icon: "messages-square", label: "Chats") { shell.drawerOpen = true }
+          SlateIconButton(icon: "messages-square", label: String(localized: "Chats")) { shell.drawerOpen = true }
         } middle: {
           NowCapsule(home: home, actions: actions)
         } trailing: {
@@ -72,11 +78,11 @@ struct AssistantHome: View {
       .safeAreaInset(edge: .bottom, spacing: 0) {
         if feed.isWaitingForMacs || feed.macs.isEmpty {
           // No Mac to ask yet, so no composer: the areas alone.
-          AreaDockBar(area: .assistant) {}
+          AreaDockBar(area: .assistant, backdrop: Slate.background) {}
         } else if memory.asking != nil {
           // Hiding the keyboard keeps the composer in its card; the bar brings it back here, and the areas with it.
           if !shell.keyboardVisible {
-            DashedComposer { withAnimation(.easeOut(duration: 0.2)) { memory.asking = nil } }
+            ComposerReturn { withAnimation(.easeOut(duration: 0.2)) { memory.asking = nil } }
           }
         } else if !shell.keyboardVisible || shell.editingField == HomeComposer.fieldID {
           HomeComposer(destination: currentDestination(feed), beside: AnyView(AreaDock(area: .assistant)))
@@ -89,7 +95,7 @@ struct AssistantHome: View {
       .onChange(of: home.cards.map(\.id)) { land(home, with: scroller) }
       .modifier(KeepsEditingFieldVisible(scroller: scroller))
     }
-    .background(SH.page)
+    .background(Slate.background)
     .toolbar(.hidden, for: .navigationBar)
     .sheet(item: sheet) { ItemSheet(sheet: $0) }
     // The Home reads change any moment, so every 20 seconds; conversations and the catalog every minute.
@@ -153,8 +159,8 @@ struct AssistantHome: View {
   }
 }
 
-/// Where the composer was, while it sits in a card: a dashed bar that brings it back.
-private struct DashedComposer: View {
+/// Where the composer was, while it sits in a card: a bar that brings it back.
+private struct ComposerReturn: View {
   let back: () -> Void
 
   var body: some View {
@@ -163,15 +169,15 @@ private struct DashedComposer: View {
         DesignIcon("arrow-up", size: 16)
         Text("The composer is in the card above")
       }
-      .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
-      .frame(maxWidth: .infinity, minHeight: 54)
-      .background(SH.color(0xFFFFFF, 0.92, 0x1E2025, 0.92), in: Capsule())
-      .overlay { Capsule().strokeBorder(SH.color(0xC4B5FD, 0x6D28D9), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])) }
-      .contentShape(Capsule())
+      .slateText(.muted).foregroundStyle(Slate.mutedForeground)
+      .frame(maxWidth: .infinity, minHeight: 44)
+      .slateBar()
+      .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 8)
-    .background(LinearGradient(stops: [.init(color: SH.page.opacity(0), location: 0), .init(color: SH.page, location: 0.4)], startPoint: .top, endPoint: .bottom))
+    .padding(.horizontal, 12).padding(.top, 16).padding(.bottom, 28 - Composer.homeIndicator)
+    .background(LinearGradient(stops: [.init(color: Slate.background, location: 0.6), .init(color: Slate.background.opacity(0), location: 1)],
+                               startPoint: .bottom, endPoint: .top))
   }
 }
 
@@ -190,21 +196,25 @@ struct HomeActions {
   // MARK: Holds
 
   /// Starts the 5 s hold on a card's or pick's action: its control counts down with Undo and the rest of the card dims; nothing
-  /// leaves the phone until it ends.
-  func hold(_ hold: HomeHold) {
+  /// leaves the phone until it ends. False when nothing started. `endsSwipe`: a card's own swipe chose it, which another swipe that has
+  /// begun since doesn't undo.
+  @discardableResult func hold(_ hold: HomeHold, endsSwipe: Bool = false) -> Bool {
     // A swipe's lift lands on whatever lies under the finger; it is never a tap there.
-    guard memory.hold(hold.key)?.phase != .holding, !memory.swipeMoved else { return }
+    guard memory.hold(hold.key)?.phase != .holding, endsSwipe || !memory.swipeMoved else { return false }
+    var hold = hold
+    hold.seen = listing(hold.mac)
     memory.holds.removeAll { $0.key == hold.key }
     memory.holds.append(hold)
     if memory.asking?.key == hold.key {
       memory.asking = nil
     }
     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-    guard !memory.frozen else { return }
+    guard !memory.frozen else { return true }
     Task { @MainActor in
       try? await Task.sleep(for: .seconds(HomeHold.holdFor))
       release(hold.key, startedAt: hold.startedAt)
     }
+    return true
   }
 
   /// The counting control's Undo: the card is back exactly as it was, and nothing was sent.
@@ -212,17 +222,26 @@ struct HomeActions {
     memory.holds.removeAll { $0.key == key && $0.phase == .holding }
   }
 
-  /// Every hold ends now, as when the user leaves the app.
+  /// Every hold ends now, as the user leaves the app. Its Mac decides each, and keeps what became of it: a line saying one wasn't sent
+  /// could go unread, or be lost if iOS closes the app.
   func releaseAll() {
     for hold in memory.holds where hold.phase == .holding {
-      release(hold.key, startedAt: hold.startedAt)
+      release(hold.key, startedAt: hold.startedAt, leaving: true)
     }
   }
 
-  /// The hold's end: the action leaves the phone, and the card folds into its past-tense line for 10 s.
-  func release(_ key: String, startedAt: Date) {
-    guard let index = memory.holds.firstIndex(where: { $0.key == key && $0.phase == .holding && $0.startedAt == startedAt }) else { return }
+  /// The hold's end: the action leaves the phone, and the card folds into its past-tense line for 10 s. Home checks an action against
+  /// newer reads only while it shows, so one is checked again here.
+  func release(_ key: String, startedAt: Date, leaving: Bool = false) {
+    guard let index = memory.holds.firstIndex(where: { $0.key == key && $0.phase == .holding && $0.startedAt == startedAt }),
+          leaving || !stop(memory.holds[index]) else { return }
     let hold = memory.holds[index]
+    // Answered in its conversation meanwhile, which shows that answer. A row's step, such as Restart, is taken as often as it's offered.
+    if !hold.merges, !hold.item.hasPrefix("row:"), answered(hold.key, item: hold.item, on: Feed(store: store, sync: sync).mac(hold.mac)) {
+      undo(key)
+      overlays.show(toast: String(localized: "This card has changed"))
+      return
+    }
     let at = Date.now
     memory.holds[index].phase = .lingering(at: at)
     perform(hold)
@@ -234,17 +253,22 @@ struct HomeActions {
     }
   }
 
-  /// A lingering line goes at its time; one the user opened waits until it is folded again, and one whose answer is still on its
-  /// way through iCloud until its Mac takes it.
+  /// A lingering line goes at its time; one the user opened waits until it is folded again, and one its Mac hasn't said is done until
+  /// it does (see `confirmed`). A failed one stays until it is cleared or sent again, whatever shows and even once its Mac drops
+  /// its pick.
   func fade(_ key: String, at: Date) {
-    guard let hold = memory.hold(key), hold.phase == .lingering(at: at), !hold.open, !travelling(hold) else { return }
+    guard let hold = memory.hold(key), hold.phase == .lingering(at: at), !hold.open else { return }
+    switch phase(hold) {
+    case .sending, .queued, .failed: return
+    case .idle, .sent, nil: break
+    }
     withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.3)) {
       memory.holds.removeAll { $0.key == key }
     }
   }
 
-  /// The answer reached its Mac through iCloud: its line lingers from now, as one on the link does from its tap.
-  func delivered(_ key: String) {
+  /// Its Mac said it's done, by the link or iCloud: its line lingers from now.
+  func confirmed(_ key: String) {
     guard let index = memory.holds.firstIndex(where: { $0.key == key }), case .lingering = memory.holds[index].phase else { return }
     let at = Date.now
     memory.holds[index].phase = .lingering(at: at)
@@ -255,10 +279,13 @@ struct HomeActions {
     }
   }
 
-  /// The held action's answer, while it is still on its way.
-  func travelling(_ hold: HomeHold) -> Bool {
-    guard !store.isPreview, let entry = Feed.latestAnswer(in: sync.outbox.visibleEntries, mac: hold.mac, card: hold.item) else { return false }
-    return [.localUnsent, .deliveryUnconfirmed, .cloudSubmitted].contains(entry.state())
+  /// Lines confirmed while Home was out of sight, after their time had run out, linger as it shows again.
+  func confirmedMeanwhile(_ keys: Set<String>) {
+    for hold in memory.holds where keys.contains(hold.key) && !hold.open {
+      if case let .lingering(at) = hold.phase, Date.now.timeIntervalSince(at) >= HomeHold.lingerFor {
+        confirmed(hold.key)
+      }
+    }
   }
 
   /// Opens or folds a held or lingering line; a line folded after its time goes.
@@ -276,7 +303,7 @@ struct HomeActions {
     if case let .card(card) = hold.subject {
       memory.keep(mac: hold.mac, card: card)
     }
-    if hold.option == "merge", case let .pick(pick) = hold.subject {
+    if hold.merges, case let .pick(pick) = hold.subject {
       Task { await merge(pick, mac: mac) }
       return
     }
@@ -291,12 +318,6 @@ struct HomeActions {
     case let .card(card): card.options.first { $0.id == hold.option }?.label ?? (card.dismiss.id == hold.option ? card.dismiss.label : nil)
     case let .pick(pick): pick.primary.id == hold.option ? pick.primary.label : nil
     }
-  }
-
-  /// A queued or failed line's Retry: the same action, held again.
-  func retry(_ card: HomeModel.Card, option: String, present: String, past: String, icon: String, hue: Hue) {
-    hold(HomeHold(key: card.id, mac: card.mac.id, subject: .card(card.card), option: option, control: "retry", present: present, past: past, icon: icon, hue: hue,
-                  text: card.answer?.homeText, findings: nil, startedAt: .now))
   }
 
   /// A pick's Merge, with this iPhone's own sign-in, after reading the pull request again as its page does; without a sign-in or a
@@ -329,11 +350,21 @@ struct HomeActions {
     Task { await deliver(card: card, option: option, text: text, findings: nil, mac: mac) }
   }
 
-  /// An answer given in a conversation, which stays there as its receipt row.
+  /// An answer given in a conversation, which stays there as its receipt row. A card already answered here takes no second one.
   func answer(_ item: HomeModel.Card, option: String, label: String, text: String? = nil) {
+    guard !answered(item.id, item: item.card.id, on: item.mac) else { return }
+    // An earlier answer's line must not speak for this one.
+    memory.holds.removeAll { $0.key == item.id && $0.phase != .holding }
     memory.keep(item)
     memory.answer = HomeMemory.Answer(key: item.id, mac: item.mac.id, card: item.card.id, option: option, label: label, inPlace: inPlace)
-    save(item.id, .answer(option: option)) { await deliver(card: item.card.id, option: option, text: text, findings: nil, mac: item.mac) }
+    save(item.id, .answer(option: option)) {
+      // Own words that aren't saved stay with their question, as do newer ones.
+      if await deliver(card: item.card.id, option: option, text: text, findings: nil, mac: item.mac),
+         memory.typed[item.id]?.trimmingCharacters(in: .whitespacesAndNewlines) == text
+      {
+        memory.typed[item.id] = nil
+      }
+    }
   }
 
   /// A conversation receipt's Cancel while its answer sends; when its Mac already has it, says so.
@@ -363,14 +394,16 @@ struct HomeActions {
     }
   }
 
-  private func deliver(card: String, option: String, text: String?, findings: [String]?, mac: MacBadge, choice: String? = nil) async {
+  @discardableResult private func deliver(card: String, option: String, text: String?, findings: [String]?, mac: MacBadge, choice: String? = nil) async -> Bool {
     if store.isPreview {
       play("\(mac.id.uuidString.lowercased())/\(card)", option: option, mac: mac)
-    } else if await sync.send(.homeAction(card: card, option: option, text: text, findings: findings ?? []), macID: mac.id, store: store, choice: choice) == nil,
-              let message = sync.message
-    {
-      overlays.show(toast: message)
+    } else if await sync.send(.homeAction(card: card, option: option, text: text, findings: findings ?? []), macID: mac.id, store: store, choice: choice) == nil {
+      if let message = sync.message {
+        overlays.show(toast: message)
+      }
+      return false
     }
+    return true
   }
 
   /// Sample data shows what would happen: queued while its Mac sleeps, else sending, then the Mac taking it.
@@ -397,21 +430,6 @@ struct HomeActions {
     }
     guard let answer = item.answer else { return }
     if await !(sync.withdraw(answer.id)) {
-      overlays.show(toast: String(localized: "Couldn’t take it back. \(item.mac.name) may already have it."))
-    }
-  }
-
-  /// A failed answer's ✕: one its Mac answered is set aside for good, and one that never arrived is taken back, so its card reads
-  /// as unanswered again.
-  func clear(_ item: HomeModel.Card) async {
-    if store.isPreview {
-      memory.previewPhases[item.id] = nil
-      return
-    }
-    guard let answer = item.answer else { return }
-    if answer.receipt != nil {
-      store.clearAnswer(answer.id)
-    } else if await !(sync.withdraw(answer.id)) {
       overlays.show(toast: String(localized: "Couldn’t take it back. \(item.mac.name) may already have it."))
     }
   }
@@ -480,18 +498,14 @@ private struct FirstRun: View {
   let mac: MacBadge
 
   var body: some View {
-    VStack(spacing: 10) {
-      DesignIcon(mac.icon, size: 28).foregroundStyle(SH.fg)
-        .frame(width: 56, height: 56).background(SH.pill, in: RoundedRectangle(cornerRadius: 17))
-      Text(mac.name).shFont(22, 28, weight: .medium, relativeTo: .title2).foregroundStyle(SH.fg)
-      HStack(spacing: 6) {
-        Circle().fill(Hue.green.color).frame(width: 8, height: 8)
+    SlateEmpty(icon: mac.icon, title: mac.name) {
+      HStack(spacing: 8) {
+        Circle().fill(Slate.success).frame(width: 8, height: 8)
         Text("Connected")
       }
-      .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+      .slateText(.muted).foregroundStyle(Slate.mutedForeground)
     }
-    .frame(maxWidth: .infinity)
-    .padding(.top, 120).padding(.horizontal, 16)
+    .padding(.top, 16)
   }
 }
 
@@ -511,7 +525,7 @@ struct Pulse: View {
   }
 }
 
-/// The header's Mac button: its glyph with a dot, green when normal, amber asleep, red offline. It opens the Mac's settings.
+/// The header's Mac button: its glyph with a dot, green when normal, amber asleep, red offline. It opens the Mac's page over Home.
 private struct MacButton: View {
   @Environment(Shell.self) private var shell
   let feed: Feed
@@ -519,25 +533,21 @@ private struct MacButton: View {
   var body: some View {
     if let mac = feed.macs.first(where: { feed.macState($0) != .normal }) ?? feed.macs.first {
       let state = feed.macState(mac)
-      let dot: Hue = switch state {
-      case .asleep: .amber
-      case .offline: .red
-      case .normal, .stale: .green
+      let dot = switch state {
+      case .asleep: Slate.warning
+      case .offline: Slate.destructive
+      case .normal, .stale: Slate.success
       }
-      Button {
-        shell.select(.settings)
-        shell.settingsPath = NavigationPath([SettingsRoute.mac(mac.id)])
-      } label: {
-        DesignIcon(mac.icon, size: 20).foregroundStyle(SH.fg)
-          .frame(width: 44, height: 44)
-          .glass(in: Circle())
+      // On top of Home, so Back returns here.
+      Button { shell.assistantPath.append(SettingsRoute.mac(mac.id)) } label: {
+        DesignIcon(mac.icon, size: 20)
           .overlay(alignment: .bottomTrailing) {
-            Circle().fill(dot.color).frame(width: 9, height: 9)
-              .overlay { Circle().stroke(SH.surface, lineWidth: 2) }
-              .padding(.trailing, 9).padding(.bottom, 10)
+            Circle().fill(dot).frame(width: 7, height: 7)
+              .overlay { Circle().stroke(Slate.background, lineWidth: 2) }
+              .offset(x: 3, y: 1)
           }
       }
-      .buttonStyle(.plain)
+      .buttonStyle(SlateButtonStyle(kind: .ghost, icon: true))
       .accessibilityLabel(mac.name)
     } else {
       Color.clear.frame(width: 44, height: 44)
@@ -570,38 +580,34 @@ struct NoMacs: View {
   @Environment(Shell.self) private var shell
 
   var body: some View {
-    VStack(spacing: 14) {
-      DesignIcon("monitor-smartphone", size: 44).foregroundStyle(SH.fg2)
-      Text("No Macs yet").shFont(20, 25, weight: .semibold, relativeTo: .title3).foregroundStyle(SH.fg)
+    SlateEmpty(icon: "monitor-smartphone", title: String(localized: "No Macs yet")) {
       Button { shell.select(.settings) } label: {
-        Label { Text("Pair a Mac") } icon: { DesignIcon("plus", size: 16) }
+        HStack(spacing: 8) {
+          DesignIcon("plus", size: 16)
+          Text("Pair a Mac")
+        }
       }
-      .buttonStyle(SHButtonStyle(kind: .primary, fill: false))
+      .buttonStyle(SlateButtonStyle())
     }
-    .frame(maxWidth: .infinity)
-    .padding(.top, 80).padding(.horizontal, 24)
+    .padding(.top, 16)
   }
 }
 
 struct LoadingCards: View {
   var body: some View {
-    VStack(spacing: 12) {
-      ForEach([0.28, 0.35, 0.42], id: \.self) { first in
-        VStack(alignment: .leading, spacing: 10) {
-          bar(first, 12)
-          bar(0.88 - first / 3, 16)
-          bar(0.52, 12)
+    VStack(spacing: 16) {
+      ForEach(0 ..< 3, id: \.self) { _ in
+        SlateCard {
+          VStack(alignment: .leading, spacing: 12) {
+            SlateSkeleton(width: 96, height: 16)
+            SlateSkeleton(width: 260, height: 20)
+            SlateSkeleton(width: 160, height: 16)
+          }
+          .padding(16)
         }
-        .padding(16)
-        .background(SH.surface, in: RoundedRectangle(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.line, lineWidth: 1) }
       }
     }
     .accessibilityElement().accessibilityLabel("Loading")
-  }
-
-  private func bar(_ width: CGFloat, _ height: CGFloat) -> some View {
-    GeometryReader { proxy in Capsule().fill(SH.pill).frame(width: proxy.size.width * width) }.frame(height: height)
   }
 }
 

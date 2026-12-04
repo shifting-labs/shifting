@@ -14,8 +14,8 @@
 import ShiftingSync
 import SwiftUI
 
-/// One file's diff: the path, then each hunk with its header, line numbers, signs and wrapped code. Lines with review threads
-/// carry a marker that opens them under the line; threads whose line is gone sit above the diff.
+/// One file's diff: the path, then each hunk with its header, line numbers and wrapped code. Lines with review threads carry
+/// their count, and a tap opens them under the line; threads whose line is gone sit above the diff.
 struct PatchView: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -37,11 +37,11 @@ struct PatchView: View {
     VStack(spacing: 0) {
       let files = changedFiles
       let index = files.firstIndex { $0.path == file.path }
-      NavHeader(title: (file.path as NSString).lastPathComponent, subtitle: "+\(file.additions) −\(file.deletions)") { BackButton() } trailing: {
+      SlateHeader(title: (file.path as NSString).lastPathComponent, counts: (file.additions, file.deletions)) { SlateBackButton() } trailing: {
         if let index, files.count > 1 {
-          HStack(spacing: 8) {
-            step(files, to: index - 1, icon: "chevron-up", label: "Previous file")
-            step(files, to: index + 1, icon: "chevron-down", label: "Next file")
+          HStack(spacing: 0) {
+            step(files, to: index - 1, icon: "chevron-up", label: String(localized: "Previous file"))
+            step(files, to: index + 1, icon: "chevron-down", label: String(localized: "Next file"))
           }
         }
       }
@@ -49,18 +49,18 @@ struct PatchView: View {
         ScrollView {
           // Lazy: a long diff builds only the lines on screen.
           LazyVStack(alignment: .leading, spacing: 0) {
-            Text(file.path).shFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(SH.fg2).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)
+            FilePathLine(path: file.path)
             if case let .pullRequestPatch(value) = state.data, let patch = value.patch {
               let lines = Self.lines(patch)
               let placed = Self.place(threads, in: lines)
               if !placed.elsewhere.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                  Text("Comments on earlier code").shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2)
+                  Text("Comments on earlier code").slateText(.caption).foregroundStyle(Slate.mutedForeground)
                   ForEach(placed.elsewhere.indices, id: \.self) { index in
                     ReviewThreadCard(thread: placed.elsewhere[index], repository: file.pullRequest.repository)
                   }
                 }
-                .padding(.horizontal, 16).padding(.bottom, 12)
+                .padding(.horizontal, 16).padding(.bottom, 16)
               }
               ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                 let here = placed.byLine[index] ?? []
@@ -86,23 +86,18 @@ struct PatchView: View {
               .onAppear { reveal(lines: lines, placed: placed, scroller: scroller) }
               .onChange(of: placed.byLine.count) { reveal(lines: lines, placed: placed, scroller: scroller) }
             } else if let message = (state.data == nil ? state.message : nil) ?? unavailable(state.data) {
-              VStack(spacing: 12) {
-                Text(message).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2).multilineTextAlignment(.center)
+              SlateEmpty(icon: "file-x", title: message) {
                 Button("Try again") {
                   Task {
                     await sync.release(query, macID: file.pullRequest.macID)
                     await sync.load(query, macID: file.pullRequest.macID, store: store, forceRefresh: true)
                   }
                 }
-                .buttonStyle(SHButtonStyle(fill: false))
+                .buttonStyle(SlateButtonStyle(kind: .outline))
               }
-              .frame(maxWidth: .infinity).padding(.top, 60).padding(.horizontal, 24)
+              .padding(16)
             } else {
-              HStack(spacing: 8) {
-                Spinner(size: 16, color: SH.fg2)
-                Text("Loading the diff")
-              }
-              .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).frame(maxWidth: .infinity).padding(.top, 60)
+              DiffLoading()
             }
           }
           .padding(.bottom, 40)
@@ -111,7 +106,7 @@ struct PatchView: View {
         .id(file.path)
       }
     }
-    .background(SH.page)
+    .background(Slate.background)
     .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: store.isPreview ? [] : [ReadAddress(macID: file.pullRequest.macID, query: query),
                                                              ReadAddress(macID: file.pullRequest.macID, query: discussion)]))
@@ -124,14 +119,14 @@ struct PatchView: View {
 
   private func step(_ files: [ReadPRFile], to index: Int, icon: String, label: String) -> some View {
     let there = files.indices.contains(index)
-    return GlassButton(icon: icon, label: label) {
+    return SlateIconButton(icon: icon, label: label) {
       guard there else { return }
       let next = files[index]
       moved = PatchRoute(pullRequest: file.pullRequest, head: file.head, path: next.path, additions: next.additions, deletions: next.deletions)
       open = []
       placedLine = true
     }
-    .disabled(!there).opacity(there ? 1 : 0.4)
+    .disabled(!there)
   }
 
   private var discussion: ReadQuery {
@@ -202,20 +197,14 @@ struct PatchView: View {
   }
 
   @ViewBuilder private func row(_ line: Line, threads: Int, open: Bool, toggle: @escaping () -> Void) -> some View {
-    switch line.kind {
-    case .hunk:
-      Text(line.text).shFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(SH.info)
-        .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 52).padding(.trailing, 16).padding(.vertical, 8).background(SH.infoTint)
-    case .added, .removed, .context:
-      let code = DiffLine(line: line, threads: threads, open: open)
-      if threads > 0 {
-        Button(action: toggle) { code.contentShape(Rectangle()) }
-          .buttonStyle(.plain)
-          .accessibilityElement(children: .combine)
-          .accessibilityHint(open ? "Hides the review comments" : "Shows the review comments")
-      } else {
-        code.accessibilityElement(children: .combine)
-      }
+    if line.kind == .hunk {
+      FileDiffLine(line: line)
+    } else if threads > 0 {
+      Button(action: toggle) { SlateDiffLine(line: line, threads: threads, open: open).contentShape(Rectangle()) }
+        .buttonStyle(.plain)
+        .accessibilityHint(open ? "Hides the review comments" : "Shows the review comments")
+    } else {
+      SlateDiffLine(line: line)
     }
   }
 
@@ -225,6 +214,17 @@ struct PatchView: View {
     /// The new file's line, or the old one's for a removed line.
     let number: Int?
     let text: String
+  }
+
+  /// What VoiceOver says for a line, since no sign shows whether it was added or removed.
+  nonisolated static func spoken(_ line: Line) -> String {
+    let number = line.number.map { String(localized: "line \($0)") } ?? ""
+    let kind = switch line.kind {
+    case .added: String(localized: "Added")
+    case .removed: String(localized: "Removed")
+    default: ""
+    }
+    return [kind, number, line.text].filter { !$0.isEmpty }.joined(separator: ", ")
   }
 
   /// A review comment's last `count` lines of its diff hunk, numbered, as GitHub shows them above the comment.
@@ -263,30 +263,28 @@ struct PatchView: View {
   }
 }
 
-/// One numbered line of a diff, tinted as added or removed, with the count of review comments on it, if any.
-struct DiffLine: View {
-  let line: PatchView.Line
-  var threads = 0
-  var open = false
+/// A file's whole path, muted, which breaks after a slash rather than inside a folder's name.
+struct FilePathLine: View {
+  let path: String
 
   var body: some View {
-    HStack(alignment: .top, spacing: 8) {
-      Text(line.number.map(String.init) ?? "").foregroundStyle(SH.fg2).frame(width: 30, alignment: .trailing)
-      Text(line.kind == .added ? "+" : line.kind == .removed ? "−" : " ").foregroundStyle(SH.fg2).frame(width: 10)
-      Text(verbatim: line.text).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
-      if threads > 0 {
-        // Review comments on this line: a tap shows or hides them.
-        HStack(spacing: 3) {
-          DesignIcon("message-square", size: 12)
-          Text(verbatim: "\(threads)")
-        }
-        .shFont(12, 16, weight: .semibold, mono: false, relativeTo: .caption).foregroundStyle(open ? .white : SH.info)
-        .padding(.horizontal, 6).frame(minHeight: 20).background(open ? SH.info : SH.infoTint, in: Capsule())
-      }
+    Text(verbatim: path.replacingOccurrences(of: "/", with: "/" + String(UnicodeScalar(0x200B)!)))
+      .slateText(.caption.weight(.regular).monospaced).foregroundStyle(Slate.mutedForeground)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
+      .accessibilityLabel(path)
+  }
+}
+
+/// "Loading the diff" with a spinner, centered under the path.
+struct DiffLoading: View {
+  var body: some View {
+    HStack(spacing: 8) {
+      Spinner(size: 16, color: Slate.mutedForeground)
+      Text("Loading the diff")
     }
-    .shFont(13, 20, mono: true, relativeTo: .footnote)
-    .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 1)
-    .background(line.kind == .added ? SH.okTint : line.kind == .removed ? SH.badTint : .clear)
+    .slateText(.caption.weight(.regular)).foregroundStyle(Slate.mutedForeground)
+    .frame(maxWidth: .infinity, minHeight: 44).padding(.top, 48)
   }
 }
 
@@ -298,61 +296,55 @@ struct ReviewThreadCard: View {
   @State private var unfolded = false
 
   var body: some View {
-    if thread.resolved, !unfolded {
-      Button { unfolded = true } label: {
-        HStack(spacing: 8) {
-          DesignIcon("circle-check", size: 15).foregroundStyle(SH.ok)
-          Text(thread.comments.count == 1 ? String(localized: "Resolved · 1 comment") : String(localized: "Resolved · \(thread.comments.count) comments"))
-            .foregroundStyle(SH.fg2)
-          if let first = thread.comments.first {
-            Text(verbatim: first.actor).foregroundStyle(SH.fg).lineLimit(1)
+    SlateCard {
+      if thread.resolved, !unfolded {
+        Button { unfolded = true } label: {
+          HStack(spacing: 8) {
+            DesignIcon("circle-check", size: 16).foregroundStyle(Slate.successText)
+            Text(thread.comments.count == 1 ? String(localized: "Resolved · 1 comment") : String(localized: "Resolved · \(thread.comments.count) comments"))
+              .foregroundStyle(Slate.mutedForeground)
+            if let first = thread.comments.first {
+              Text(verbatim: first.actor).foregroundStyle(Slate.foreground).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            DesignIcon("chevron-down", size: 16).foregroundStyle(Slate.mutedForeground)
           }
-          Spacer(minLength: 0)
-          DesignIcon("chevron-down", size: 15).foregroundStyle(SH.fg3)
+          .slateText(.muted)
+          .padding(.horizontal, 16).frame(minHeight: 44)
+          .contentShape(Rectangle())
         }
-        .shFont(14, 19, relativeTo: .subheadline)
-        .padding(.horizontal, 12).frame(minHeight: 40)
-        .background(SH.surface, in: RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(SH.line, lineWidth: 1) }
-        .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityHint("Shows the resolved comments")
-    } else {
-      VStack(alignment: .leading, spacing: 10) {
-        if thread.resolved || thread.outdated {
-          HStack(spacing: 6) {
-            if thread.resolved {
-              StatusChip(icon: "circle-check", text: String(localized: "Resolved"), tone: .ok)
-            }
-            if thread.outdated {
-              StatusChip(icon: "clock", text: String(localized: "Outdated"), tone: .warn)
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows the resolved comments")
+      } else {
+        VStack(alignment: .leading, spacing: 12) {
+          if thread.resolved || thread.outdated {
+            HStack(spacing: 8) {
+              if thread.resolved {
+                SlateBadge(text: String(localized: "Resolved"), icon: "circle-check", tint: Slate.successText)
+              }
+              if thread.outdated {
+                SlateBadge(text: String(localized: "Outdated"), icon: "clock", tint: Slate.warningText)
+              }
             }
           }
-        }
-        ForEach(thread.comments.indices, id: \.self) { index in
-          let comment = thread.comments[index]
-          VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-              Avatar(repository: repository, login: comment.actor, size: 20)
-              (Text(comment.actor).fontWeight(.semibold).foregroundColor(SH.fg)
-                + Text(verbatim: comment.at.map { " · \(Feed.age(Date(milliseconds: $0)))" } ?? "").foregroundColor(SH.fg2))
-                .shFont(14, 19, relativeTo: .subheadline).lineLimit(1)
-            }
-            MarkdownView(text: comment.body, size: 15, repository: repository).foregroundStyle(SH.fg).textSelection(.enabled)
-          }
-          .padding(.top, index == 0 ? 0 : 8)
-          .overlay(alignment: .top) {
+          ForEach(thread.comments.indices, id: \.self) { index in
+            let comment = thread.comments[index]
             if index > 0 {
-              Rectangle().fill(SH.sep).frame(height: 0.5)
+              SlateDivider()
+            }
+            VStack(alignment: .leading, spacing: 8) {
+              HStack(spacing: 8) {
+                Avatar(repository: repository, login: comment.actor, size: 24)
+                (Text(comment.actor).font(SlateText.ui.font).foregroundColor(Slate.foreground)
+                  + Text(verbatim: comment.at.map { " · \(Feed.age(Date(milliseconds: $0)))" } ?? ""))
+                  .slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(1)
+              }
+              Prose(text: comment.body, repository: repository)
             }
           }
         }
+        .padding(16)
       }
-      .padding(12)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background(SH.surface, in: RoundedRectangle(cornerRadius: 12))
-      .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(SH.line, lineWidth: 1) }
     }
   }
 }

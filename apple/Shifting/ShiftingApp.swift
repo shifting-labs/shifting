@@ -32,8 +32,8 @@ struct ShiftingApp: App {
       .environment(delegate.store)
       .environment(delegate.sync)
       .environment(delegate.connection)
-      .tint(SH.brand)
-      .foregroundStyle(SH.fg)
+      .tint(Slate.primary)
+      .foregroundStyle(Slate.foreground)
       .preferredColorScheme(scheme)
       #if DEBUG
         .task { await delegate.assistantFixture?.prepare() }

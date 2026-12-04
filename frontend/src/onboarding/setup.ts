@@ -31,5 +31,7 @@ export function setupCommand(provider: ModelProviderDto): string | null {
     return provider.diagnostic.match(/npm install --global @openai\/codex@[\w.+-]+/)?.[0]
       ?? (provider.diagnostic.includes('claude update') ? 'claude update' : null);
   }
+  // The row's Install button runs this one.
+  if (provider.id === 'antigravity' && provider.readiness === 'CLI_MISSING') return null;
   return providerRemedy(provider.readiness, provider.id).command;
 }

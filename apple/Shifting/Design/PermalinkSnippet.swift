@@ -16,17 +16,14 @@ import SwiftUI
 extension EnvironmentValues {
   /// Reads the lines a permalink to code names, with this iPhone's sign-in; nil where nothing can.
   @Entry var codeLines: (@MainActor @Sendable (URL) async -> [String]?)?
-  /// How far an embed reaches past the text on each side: to the page's edges, or a card's.
-  @Entry var snippetBleed: CGFloat = 16
 }
 
 /// A permalink to code alone on its line, embedded as GitHub embeds it, across the page or card between hairlines: a header with the
 /// file, its lines and the commit, which opens it, then up to 4 numbered lines that wrap. Until the lines are read, or without
-/// a sign-in, its short link.
+/// a sign-in, its short link. On a Slate page it is a bordered box inside the text.
 struct PermalinkSnippet: View {
   @Environment(\.codeLines) private var codeLines
   @Environment(\.openURL) private var openURL
-  @Environment(\.snippetBleed) private var snippetBleed
   let url: URL
   let short: AttributedString
   let size: CGFloat
@@ -45,14 +42,14 @@ struct PermalinkSnippet: View {
         VStack(alignment: .leading, spacing: 0) {
           Button { openURL(url) } label: {
             HStack(spacing: 6) {
-              DesignIcon("file-code", size: 14).foregroundStyle(SH.fg2)
-              Text(verbatim: name).foregroundStyle(SH.brandText).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
-              Text(verbatim: String(parts[3].prefix(7))).foregroundStyle(SH.fg2)
+              DesignIcon("file-code", size: 14).foregroundStyle(Slate.mutedForeground)
+              Text(verbatim: name).foregroundStyle(Slate.brandText).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+              Text(verbatim: String(parts[3].prefix(7))).foregroundStyle(Slate.mutedForeground)
             }
-            .shFont(13, 18, mono: true, relativeTo: .footnote)
-            .padding(.horizontal, 10).frame(minHeight: 36)
-            .background(SH.raised)
-            .overlay(alignment: .bottom) { Rectangle().fill(SH.line).frame(height: 1) }
+            .slateText(.caption.monospaced)
+            .padding(.horizontal, 12).frame(minHeight: 44)
+            .background(.clear)
+            .overlay(alignment: .bottom) { Rectangle().fill(Slate.border).frame(height: 1) }
             .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
@@ -60,20 +57,21 @@ struct PermalinkSnippet: View {
           VStack(alignment: .leading, spacing: 0) {
             ForEach(shown.indices, id: \.self) { index in
               HStack(alignment: .top, spacing: 0) {
-                Text(verbatim: "\(range.lowerBound + index)").foregroundStyle(SH.fg3).frame(width: 34, alignment: .trailing).padding(.trailing, 10)
-                Text(verbatim: shown[index]).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 10)
+                Text(verbatim: "\(range.lowerBound + index)").foregroundStyle(Slate.mutedForeground).frame(width: 34, alignment: .trailing).padding(.trailing, 10)
+                Text(verbatim: shown[index]).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 10)
               }
-              .shFont(12.5, 19, mono: true, relativeTo: .caption)
+              .slateText(.diff)
             }
           }
           .padding(.vertical, 4)
           .accessibilityElement(children: .combine)
         }
-        .overlay(alignment: .top) { Rectangle().fill(SH.color(0xE3E3E6, 0x353A43)).frame(height: 0.5) }
-        .overlay(alignment: .bottom) { Rectangle().fill(SH.color(0xE3E3E6, 0x353A43)).frame(height: 0.5) }
-        .padding(.horizontal, -snippetBleed)
+        .overlay(alignment: .top) { Rectangle().fill(.clear).frame(height: 0.5) }
+        .overlay(alignment: .bottom) { Rectangle().fill(.clear).frame(height: 0.5) }
+        .overlay { RoundedRectangle(cornerRadius: Slate.insetRadius).strokeBorder(Slate.border, lineWidth: 1) }
+        .padding(.horizontal, 0)
       } else {
-        Text(short).shFont(size, size + 7)
+        Text(MarkdownView.slate(short, .p)).slateText(.p)
       }
     }
     .task(id: url) {

@@ -175,6 +175,10 @@ export function createPreviewBridge(
       record('openProviderSignIn', laneId);
       throw new Error('Sign-in is unavailable in this preview');
     },
+    openProviderInstall: async (laneId) => {
+      record('openProviderInstall', laneId);
+      throw new Error('Install is unavailable in this preview');
+    },
     cancelProviderSignIn: async laneId => { record('cancelProviderSignIn', laneId); },
     writeReviewTerminal: () => {},
     resizeReviewTerminal: () => {},

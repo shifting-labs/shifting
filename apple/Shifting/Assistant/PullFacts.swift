@@ -37,21 +37,20 @@ struct PullFacts: View {
         HStack(spacing: 12) {
           PullCounts(pull: pull, commits: pull.commits ?? detail?.facts?.commits)
           Spacer(minLength: 4)
-          HStack(spacing: 4) {
-            Text(open ? "Hide" : "Description").fontWeight(.medium).fixedSize()
-            DesignIcon(open ? "chevron-up" : "chevron-down", size: 15)
+          HStack(spacing: 8) {
+            Text(open ? "Hide" : "Description").fixedSize()
+            DesignIcon(open ? "chevron-up" : "chevron-down", size: 16).foregroundStyle(Slate.mutedForeground)
           }
-          .shFont(14, 18, relativeTo: .subheadline).foregroundStyle(SH.brandText)
+          .slateText(.ui).foregroundStyle(Slate.foreground)
         }
-        .padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
+        .frame(minHeight: 44).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
       if open {
-        description(state, detail: detail).padding(.horizontal, 6).padding(.bottom, 4)
+        description(state, detail: detail).padding(.bottom, 4)
       }
     }
-    .padding(.horizontal, -6)
     // The pull request's page reads the same thing, with this iPhone's own sign-in; sample data already has it.
     .task(id: open) {
       if open, !store.isPreview, let query = Self.query(subject) {
@@ -66,9 +65,10 @@ struct PullFacts: View {
       VStack(alignment: .leading, spacing: 8) {
         PullMeta(detail: detail)
         if detail.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-          Text("No description").shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+          Text("No description").slateText(.muted).foregroundStyle(Slate.mutedForeground)
         } else {
-          MarkdownView(text: detail.body, size: 14.5, repository: subject.repository)
+          MarkdownView(text: detail.body, size: 14.5, repository: subject.repository, style: .conversation)
+            .foregroundStyle(Slate.foreground)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
@@ -77,30 +77,22 @@ struct PullFacts: View {
             .clipped()
             .overlay(alignment: .bottom) {
               if long {
-                LinearGradient(colors: [SH.surface.opacity(0), SH.surface], startPoint: .top, endPoint: .bottom).frame(height: 52).allowsHitTesting(false)
+                LinearGradient(colors: [Slate.card.opacity(0), Slate.card], startPoint: .top, endPoint: .bottom).frame(height: 32).allowsHitTesting(false)
               }
             }
           if long {
-            Button(action: readAll) {
-              HStack(spacing: 2) {
-                Text("Read all")
-                DesignIcon("chevron-right", size: 14)
-              }
-              .shFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.brandText)
-              .padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, -4).padding(.top, -6).padding(.bottom, -8)
+            Button("Read all", action: readAll).buttonStyle(SlateButtonStyle(kind: .ghost))
+              .padding(.horizontal, -16).padding(.vertical, -8)
           }
         }
       }
     } else if state.isUnavailable || state.message != nil {
-      Text(state.message ?? String(localized: "Couldn’t read this pull request.")).shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+      Text(state.message ?? String(localized: "Couldn’t read this pull request.")).slateText(.muted).foregroundStyle(Slate.mutedForeground)
         .frame(maxWidth: .infinity, alignment: .leading)
     } else {
       HStack(spacing: 8) {
-        Spinner(size: 15, color: SH.fg2)
-        Text("Reading the pull request…").shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+        Spinner(size: 16, color: Slate.mutedForeground)
+        Text("Reading the pull request…").slateText(.muted).foregroundStyle(Slate.mutedForeground)
       }
       .frame(minHeight: 32)
     }
@@ -136,20 +128,20 @@ struct PullCounts: View {
       if let files = pull.files {
         count("file-diff", files)
       }
-      HStack(spacing: 6) {
-        Text(verbatim: "+\(pull.additions.formatted())").foregroundStyle(Hue.green.color)
-        Text(verbatim: "−\(pull.deletions.formatted())").foregroundStyle(Hue.red.color)
+      HStack(spacing: 8) {
+        Text(verbatim: "+\(pull.additions.formatted())").foregroundStyle(Slate.successText)
+        Text(verbatim: "−\(pull.deletions.formatted())").foregroundStyle(Slate.destructive)
       }
     }
-    .shFont(13.5, 18, relativeTo: .footnote).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+    .slateText(.caption.weight(.regular)).foregroundStyle(Slate.foreground).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Self.spoken(pull, commits: commits))
   }
 
   private func count(_ icon: String, _ value: Int) -> some View {
     HStack(spacing: 4) {
-      DesignIcon(icon, size: 15).foregroundStyle(SH.fg2)
-      Text(verbatim: value.formatted()).foregroundStyle(SH.fg)
+      DesignIcon(icon, size: 16)
+      Text(verbatim: value.formatted())
     }
   }
 
@@ -173,6 +165,7 @@ struct PullGrid: View {
   var checks: CheckCounts?
 
   var body: some View {
+    let shape = RoundedRectangle(cornerRadius: Slate.cardRadius)
     HStack(spacing: 0) {
       if let commits {
         cell(Text(verbatim: commits.formatted()), commits == 1 ? "commit" : "commits", first: true)
@@ -180,28 +173,28 @@ struct PullGrid: View {
       if let files = pull.files {
         cell(Text(verbatim: files.formatted()), files == 1 ? "file" : "files", first: commits == nil)
       }
-      cell(Text(verbatim: "+\(pull.additions.formatted())").foregroundStyle(Hue.green.color) + Text(verbatim: " −\(pull.deletions.formatted())").foregroundStyle(Hue.red.color),
+      cell(Text(verbatim: "+\(pull.additions.formatted())").foregroundStyle(Slate.successText) + Text(verbatim: " −\(pull.deletions.formatted())").foregroundStyle(Slate.destructive),
            "lines", first: commits == nil && pull.files == nil)
       if let checks {
         cell(Text(verbatim: "\(checks.passed)/\(checks.total)"), "checks", first: false)
       }
     }
-    .background(SH.surface, in: RoundedRectangle(cornerRadius: 14))
-    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
+    .background(Slate.card, in: shape)
+    .overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(PullCounts.spoken(pull, commits: commits) + (checks.map { String(localized: ", \($0.passed) of \($0.total) checks passed") } ?? ""))
   }
 
   private func cell(_ value: Text, _ name: LocalizedStringKey, first: Bool) -> some View {
     VStack(spacing: 0) {
-      value.shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-      Text(name).shFont(12.5, 16, relativeTo: .caption).foregroundStyle(SH.fg2).lineLimit(1)
+      value.slateText(.ui).foregroundStyle(Slate.foreground).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+      Text(name).slateCaption().lineLimit(1)
     }
-    .padding(.horizontal, 4).padding(.vertical, 10)
+    .padding(.horizontal, 4).padding(.vertical, 12)
     .frame(maxWidth: .infinity)
     .overlay(alignment: .leading) {
       if !first {
-        Rectangle().fill(SH.sep).frame(width: 1)
+        Rectangle().fill(Slate.border).frame(width: 1)
       }
     }
   }
@@ -214,29 +207,29 @@ struct PullMeta: View {
   var checks = true
 
   var body: some View {
-    FlowRow(spacing: 6, lineSpacing: 6) {
+    FlowRow(spacing: 8, lineSpacing: 8) {
       if let head = detail.headRef, let base = detail.baseRef {
-        DesignIcon("git-branch", size: 14).accessibilityLabel("Branch")
+        DesignIcon("git-branch", size: 16).accessibilityLabel("Branch")
         branch(head)
-        DesignIcon("arrow-right", size: 13).accessibilityLabel("into")
+        DesignIcon("arrow-right", size: 12).accessibilityLabel("into")
         branch(base)
       }
       if checks, let counts = PullRequestScreen.counts(detail.checks) {
         let look: (icon: String, hue: Hue) = counts.failed > 0 ? ("circle-x", .red) : counts.pending > 0 ? ("clock", .amber) : ("circle-check", .green)
         HStack(spacing: 4) {
-          DesignIcon(look.icon, size: 14).foregroundStyle(look.hue.color)
-          Text(verbatim: "\(counts.passed)/\(counts.total)").monospacedDigit().foregroundStyle(SH.fg)
+          DesignIcon(look.icon, size: 16).foregroundStyle(look.hue.slate)
+          Text(verbatim: "\(counts.passed)/\(counts.total)").monospacedDigit().foregroundStyle(Slate.foreground)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(localized: "\(counts.passed) of \(counts.total) checks passed"))
       }
     }
-    .shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
+    .slateCaption()
   }
 
   private func branch(_ name: String) -> some View {
-    Text(name).shFont(12, 16, mono: true, relativeTo: .caption).foregroundStyle(SH.fg).lineLimit(1).truncationMode(.middle)
-      .padding(.horizontal, 6).padding(.vertical, 2).background(SH.pill, in: RoundedRectangle(cornerRadius: 6))
+    Text(name).slateText(.caption.monospaced).foregroundStyle(Slate.foreground).lineLimit(1).truncationMode(.middle)
+      .padding(.horizontal, 6).padding(.vertical, 2).background(Slate.muted, in: RoundedRectangle(cornerRadius: 6))
   }
 }
 
@@ -255,52 +248,44 @@ struct PullDescriptionSheet: View {
     let subject = card.subject
     let detail = PullFacts.detail(PullFacts.read(subject, mac: mac.id, sync: sync))
     VStack(spacing: 0) {
-      HStack(spacing: 6) {
-        DesignIcon(subject.look.icon, size: 15).foregroundStyle(subject.look.hue.color)
-        KeyText(key: subject.ref).shFont(13.5, 18, weight: .medium, relativeTo: .footnote).foregroundStyle(SH.brandText)
+      HStack(spacing: 4) {
+        DesignIcon(subject.look.icon, size: 16).foregroundStyle(subject.tint)
+        KeyText(key: subject.ref).slateText(.ui).foregroundStyle(Slate.foreground)
         Spacer(minLength: 0)
-        Button {
+        SlateIconButton(icon: "arrow-up-right", color: Slate.mutedForeground, label: String(localized: "Open the pull request")) {
           dismiss()
           openPull()
-        } label: {
-          DesignIcon("arrow-up-right", size: 20).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Open the pull request")
-        Button { dismiss() } label: {
-          DesignIcon("x", size: 20).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Close")
+        SlateIconButton(icon: "x", color: Slate.mutedForeground, label: String(localized: "Close")) { dismiss() }
       }
-      .padding(.leading, 16).padding(.trailing, 6).padding(.top, 14)
+      .padding(.leading, 16).padding(.trailing, 4).padding(.top, 16)
       ScrollView {
         VStack(alignment: .leading, spacing: 12) {
           if let title = subject.chipTitle {
-            Text(title).shFont(20, 25, weight: .medium, relativeTo: .title3).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
+            Text(title).slateText(.h4).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
               .accessibilityAddTraits(.isHeader)
           }
           if let author = subject.author {
-            HStack(spacing: 6) {
-              Avatar(repository: subject.repository, login: author, size: 20)
-              Text(author).shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg)
+            HStack(spacing: 8) {
+              Avatar(repository: subject.repository, login: author, size: 24)
+              Text(author).slateText(.muted).foregroundStyle(Slate.foreground)
             }
           }
           PullGrid(pull: pull, commits: pull.commits ?? detail?.facts?.commits, checks: detail.flatMap { PullRequestScreen.counts($0.checks) })
           if let detail {
             PullMeta(detail: detail, checks: false)
-            Rectangle().fill(SH.sep).frame(height: 1)
+            SlateDivider()
             if detail.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-              Text("No description").shFont(15, 21, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+              Text("No description").slateText(.muted).foregroundStyle(Slate.mutedForeground)
             } else {
-              MarkdownView(text: detail.body, size: 15, repository: subject.repository)
+              Prose(text: detail.body, repository: subject.repository)
             }
           }
         }
         .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
       }
       if !card.options.isEmpty {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
           ForEach(Array(card.options.enumerated()), id: \.element.id) { index, option in
             OptionRow(option: option, recommended: index == card.recommended, hold: nil, control: "o\(option.id)") {
               dismiss()
@@ -311,9 +296,9 @@ struct PullDescriptionSheet: View {
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
       }
     }
-    .background(SH.raised)
+    .background(Slate.background)
     .presentationDetents([.fraction(0.86), .large])
     .presentationDragIndicator(.visible)
-    .presentationCornerRadius(28)
+    .presentationCornerRadius(Slate.cardRadius)
   }
 }

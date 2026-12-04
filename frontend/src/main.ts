@@ -33,6 +33,7 @@ import { repositoryAvatar } from './repositoryAvatars';
 import { ARTIFACT_NOTICE } from './notices/contracts';
 import { NoticeHost } from './notices/host';
 import { mcpAuthorizationUrl, mcpConnectionAction, mcpServerId, parseMcpServers } from './settings/mcpContracts';
+import { AGY_INSTALL_COMMAND } from './settings/model';
 import { isAssistantShortcut, isNextTaskShortcut } from './assistantShortcut';
 import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigation';
 import { registerGoogleIpc } from '@shifting/google/main';
@@ -1193,6 +1194,12 @@ function registerIpc(): void {
       if (typeof command !== 'string' || command.trim() === '') throw new Error(`${laneId} reports no sign-in command`);
       return { workingDirectory: os.homedir(), claudeConfigDirectory: null, command };
     });
+  });
+  // Only the fixed installer runs here, on the user's click; it shares the lane's terminal, so the sign-in cancel closes it too.
+  ipcMain.handle('provider:install:open', async (event, laneId: unknown, cols: number, rows: number) => {
+    if (laneId !== 'antigravity') throw new Error('Only Antigravity CLI installs from Shifting');
+    return codeTerminals.open(event.sender, `provider:${laneId}`, cols, rows, async () =>
+      ({ workingDirectory: os.homedir(), claudeConfigDirectory: null, command: AGY_INSTALL_COMMAND }));
   });
   ipcMain.handle('provider:signin:cancel', (event, laneId: unknown) => {
     if (typeof laneId !== 'string' || laneId === '') throw new Error('Malformed provider lane');

@@ -28,19 +28,22 @@ struct FindingsList: View {
 
   var body: some View {
     let shown = open ?? Set(card.findings.prefix(1).map(\.id))
-    VStack(spacing: 6) {
-      ForEach(card.findings, id: \.id) { finding in
-        let asking = memory.asking?.key == key && memory.asking?.finding == finding.id
-        VStack(alignment: .leading, spacing: 0) {
-          header(finding, open: shown.contains(finding.id), shown: shown)
-          if shown.contains(finding.id) {
-            detail(finding, asking: asking).padding(.horizontal, 10).padding(.bottom, 6)
-          }
+    let shape = RoundedRectangle(cornerRadius: Slate.insetRadius)
+    VStack(spacing: 0) {
+      ForEach(Array(card.findings.enumerated()), id: \.element.id) { index, finding in
+        if index > 0 {
+          SlateDivider()
         }
-        .background(SH.raised, in: RoundedRectangle(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(asking ? SH.brandText : SH.line, lineWidth: 1) }
+        header(finding, open: shown.contains(finding.id), shown: shown)
+        if shown.contains(finding.id) {
+          SlateDivider()
+          let asking = memory.asking?.key == key && memory.asking?.finding == finding.id
+          detail(finding, asking: asking).padding(EdgeInsets(top: 12, leading: 12, bottom: asking ? 12 : 4, trailing: 12))
+        }
       }
     }
+    .clipShape(shape)
+    .overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
   }
 
   private func header(_ finding: HomeFinding, open isOpen: Bool, shown: Set<String>) -> some View {
@@ -57,34 +60,34 @@ struct FindingsList: View {
       }
     } label: {
       HStack(spacing: 8) {
-        Text(resolved ? String(localized: "Resolved") : Self.severity(finding))
-          .shFont(12, 20, weight: .medium, relativeTo: .caption).foregroundStyle(Self.hue(finding, resolved: resolved).color)
-          .padding(.horizontal, 7).frame(height: 20).background(Self.hue(finding, resolved: resolved).tint(0.17), in: Capsule()).fixedSize()
-        Text(finding.title).shFont(14.5, 19, relativeTo: .subheadline).foregroundStyle(resolved ? SH.fg2 : SH.fg).lineLimit(2)
+        (resolved ? SlateBadge(text: String(localized: "Resolved")) : SlateBadge.severity(finding.severity, text: Self.severity(finding))).fixedSize()
+        Text(finding.title).slateText(.muted).foregroundStyle(resolved ? Slate.mutedForeground : Slate.foreground).lineLimit(2)
           .frame(maxWidth: .infinity, alignment: .leading).multilineTextAlignment(.leading)
         if memory.inReview(finding, key: key) {
-          DesignIcon("check", size: 15).foregroundStyle(Hue.green.color).accessibilityLabel("In my review")
+          DesignIcon("check", size: 16).foregroundStyle(Slate.mutedForeground).accessibilityLabel("In my review")
         }
-        DesignIcon("chevron-down", size: 15).foregroundStyle(SH.fg2).rotationEffect(.degrees(isOpen ? 180 : 0))
+        DesignIcon("chevron-down", size: 16).foregroundStyle(Slate.mutedForeground).rotationEffect(.degrees(isOpen ? 180 : 0))
       }
-      .padding(.leading, 10).padding(.trailing, 6).padding(.vertical, 6).frame(minHeight: 44).contentShape(Rectangle())
+      .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 44)
+      .background(Slate.muted.opacity(isOpen ? 0.4 : 0)).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityValue(isOpen ? String(localized: "Expanded") : String(localized: "Collapsed"))
   }
 
   private func detail(_ finding: HomeFinding, asking: Bool) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text([finding.label, finding.place].compactMap(\.self).joined(separator: " · ")).shFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(SH.fg2)
+    VStack(alignment: .leading, spacing: 12) {
+      Text([finding.label, finding.place].compactMap(\.self).joined(separator: " · ")).slateText(.caption.monospaced).foregroundStyle(Slate.mutedForeground)
       if !finding.body.isEmpty {
-        Text(finding.body).shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
+        Text(finding.body).slateText(.muted).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
       }
       if let code = finding.suggestion {
+        let shape = RoundedRectangle(cornerRadius: Slate.insetRadius)
         ScrollView(.horizontal, showsIndicators: false) {
-          Text(code).shFont(12.5, 18, mono: true, relativeTo: .caption).foregroundStyle(SH.fg).fixedSize().padding(.horizontal, 10).padding(.vertical, 8)
+          Text(code).slateText(.diff).foregroundStyle(Slate.foreground).fixedSize().padding(.horizontal, 12).padding(.vertical, 8)
         }
-        .background(SH.surface, in: RoundedRectangle(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(SH.line, lineWidth: 1) }
+        .background(Slate.muted, in: shape)
+        .overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
         // The code keeps its lines and scrolls inside its box, as in the design.
         .accessibilityIdentifier("code")
       }
@@ -94,19 +97,17 @@ struct FindingsList: View {
         let inReview = memory.inReview(finding, key: key)
         Grid(horizontalSpacing: 0, verticalSpacing: 0) {
           GridRow {
-            action(String(localized: "Ask the reviewer"), icon: "sparkles", tint: SH.brandText) {
+            action(String(localized: "Ask the reviewer"), icon: "sparkles", tint: Slate.brandText) {
               memory.asking = HomeMemory.Asking(key: key, finding: finding.id)
             }
-            action(String(localized: "View in Changes"), icon: "file-diff", tint: SH.fg2) { actions.viewInChanges(finding, of: card.subject, mac: mac) }
+            action(String(localized: "View in Changes"), icon: "file-diff") { actions.viewInChanges(finding, of: card.subject, mac: mac) }
           }
           GridRow {
-            action(resolved ? String(localized: "Reopen") : String(localized: "Resolve"), icon: "circle-check-big", tint: SH.fg2) {
+            action(resolved ? String(localized: "Reopen") : String(localized: "Resolve"), icon: "circle-check") {
               memory.resolvedHere[finding.id] = !resolved
               actions.send(card: card.id, option: "finding.\(resolved ? "reopen" : "resolve"):\(finding.label)", mac: mac)
             }
-            action(inReview ? String(localized: "In my review") : String(localized: "Add to my review"), icon: inReview ? "check" : "plus",
-                   tint: inReview ? Hue.green.color : SH.fg)
-            {
+            action(inReview ? String(localized: "In my review") : String(localized: "Add to my review"), icon: inReview ? "check" : "plus") {
               var out = memory.outOfReview[key] ?? []
               if inReview {
                 out.insert(finding.id)
@@ -119,33 +120,23 @@ struct FindingsList: View {
             .accessibilityAddTraits(inReview ? .isSelected : [])
           }
         }
-        .padding(.horizontal, -8).padding(.top, -4).padding(.bottom, -2)
+        .padding(.horizontal, -8)
       }
     }
   }
 
-  private func action(_ label: String, icon: String, tint: Color, tap: @escaping () -> Void) -> some View {
+  private func action(_ label: String, icon: String, tint: Color = Slate.foreground, tap: @escaping () -> Void) -> some View {
     Button(action: tap) {
-      HStack(spacing: 6) {
-        DesignIcon(icon, size: 15)
-        Text(label).lineLimit(1).truncationMode(.tail)
+      HStack(spacing: 8) {
+        DesignIcon(icon, size: 16).foregroundStyle(tint)
+        Text(label).font(SlateText.muted.font).lineLimit(1).truncationMode(.tail)
       }
-      .shFont(14, 18, relativeTo: .subheadline).foregroundStyle(tint)
-      .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(SlateButtonStyle(kind: .ghost, wide: true))
   }
 
   static func severity(_ finding: HomeFinding) -> String {
     finding.severity.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? String(localized: "Note")
-  }
-
-  static func hue(_ finding: HomeFinding, resolved: Bool) -> Hue {
-    guard !resolved else { return .grey }
-    switch finding.severity {
-    case "critical", "high": return .red
-    case "medium": return .amber
-    default: return .grey
-    }
   }
 }

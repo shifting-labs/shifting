@@ -43,6 +43,8 @@ struct RootView: View {
           tab(.assistant) {
             NavigationStack(path: $shell.assistantPath) {
               HomeRoot().inTab().navigationDestination(for: ChatRoute.self) { ConversationView(route: $0).inTab() }
+                // A Mac's page from Home's Mac button.
+                .navigationDestination(for: SettingsRoute.self) { SettingsHome.page($0).inTab() }
                 .modifier(DetailPages())
             }
           }
@@ -70,7 +72,7 @@ struct RootView: View {
           ChatsDrawer().transition(.identity)
         }
       }
-      .background(SH.page)
+      .background(Slate.background)
     }
     .environment(shell)
     .environment(overlays)
@@ -89,12 +91,20 @@ struct RootView: View {
       overlays = Overlays()
       memory = HomeMemory()
       talk.end()
+      watchLeaving()
     }
+    .onAppear { watchLeaving() }
     .background(TapOutsideEndsEditing())
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in shell.keyboardVisible = true }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in shell.keyboardVisible = false }
     .onChange(of: sync.hosting.accounts, initial: true) { _, accounts in
       store.phoneAccounts = Set(accounts.map(\.id))
+    }
+    .onChange(of: store.deletedTasks) { _, deleted in memory.forgetWords(tasks: deleted, macs: nil) }
+    .onChange(of: Set(sync.paired.filter { $0.grant.status == .active }.map(\.id))) { _, macs in
+      if !store.isPreview {
+        memory.forgetWords(tasks: [], macs: macs)
+      }
     }
     .onChange(of: store.openAlert, initial: true) { _, alert in
       if let alert {
@@ -148,6 +158,12 @@ struct RootView: View {
       guard scenePhase == .active, !store.isPreview, sync.accountVerified else { return }
       await sync.startLink(store: store)
     }
+  }
+
+  /// What is said where the user then leaves doesn't send itself.
+  private func watchLeaving() {
+    overlays.closed = { [talk] in talk.left(.sheet) }
+    shell.left = { [talk] in talk.left(.page) }
   }
 
   /// The pull request a link points to, when one of the Macs' repositories is on that host.

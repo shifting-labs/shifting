@@ -16,8 +16,8 @@
   import SwiftUI
 
   /// `--ui-home <frame>` draws one of the Assistant Home design's phone frames on sample data; `--ui-cards <board>` draws one of its
-  /// catalog boards (decide, hold, today, finished, tasks, stress). Times read 09:41 like the design's; `--ui-frozen` holds every
-  /// clock and bar still for screenshots.
+  /// catalog boards (decide, hold, today, finished, tasks, taskEnds, stress). Times read 09:41 like the design's; `--ui-frozen`
+  /// holds every clock and bar still for screenshots.
   enum HomeFixture {
     static func argument(_ name: String) -> String? {
       let arguments = ProcessInfo.processInfo.arguments
@@ -38,7 +38,7 @@
       case "ask3", "swGone", "swArea", "swPage": .review
       case "ask1", "ask4", "sw4": .question
       case "ask5", "ask6": .answered
-      case "sw1", "sw2", "sw3", "sw6", "sw7", "sw8": .swipe
+      case "sw1", "sw2", "sw3", "sw6", "sw7", "sw8", "swOverlap", "swTaken": .swipe
       case "sw5": .calm
       case "stress": .stress
       default: SampleHome.Board(rawValue: frame) ?? .busy
@@ -90,7 +90,7 @@
 
     static let studio = SampleData.studio.uuidString.lowercased()
 
-    @MainActor static func apply(memory: HomeMemory, store _: AppStore, shell: Shell) {
+    @MainActor static func apply(memory: HomeMemory, store: AppStore, shell: Shell) {
       memory.frozen = ProcessInfo.processInfo.arguments.contains("--ui-frozen")
       guard let frame else { return }
       let now = Date.now
@@ -116,6 +116,13 @@
         memory.sheet = HomeMemory.Sheet(mac: SampleData.studio, subject: CatalogData.jira)
       case "sheetNote":
         memory.sheet = HomeMemory.Sheet(mac: SampleData.studio, subject: CatalogData.note)
+      case "refused", "refusedAgain", "unanswered":
+        // A saved Tomorrow that failed: refused after the sample's Home was made, refused before it, or never answered.
+        memory.tab = .today
+        let key = "\(studio)/pick:pr:p1"
+        memory.previewPhases[key] = .failed(option: "tomorrow", message: frame == "refused" ? "That pick is no longer on today's list"
+          : frame == "refusedAgain" ? "This card has changed" : nil)
+        memory.previewTravel[key] = AnswerTravel(iCloud: true, sentAt: now, deliveredAt: frame == "refused" ? now : now.addingTimeInterval(-60))
       case "todayBanner":
         memory.tab = .today
         // After Decide's first appear, which clears the banner.
@@ -137,6 +144,25 @@
           default: memory.tab = .finished
           }
         }
+      case "swOverlap", "swTaken":
+        // After a card's swipe ends and before it has flown out, another swipe begins; or the card's own ✕ is held already.
+        Task { @MainActor in
+          while !memory.swipeMoved {
+            try? await Task.sleep(for: .milliseconds(5))
+          }
+          while memory.swipeMoved {
+            try? await Task.sleep(for: .milliseconds(5))
+          }
+          if frame == "swOverlap" {
+            memory.swipeMoved = true
+            try? await Task.sleep(for: .seconds(1))
+            memory.swipeMoved = false
+          } else if let mention = SampleHome.card("mn1", now: now) {
+            memory.holds = [HomeHold(key: "\(studio)/\(mention.id)", mac: SampleData.studio, subject: .card(mention), option: "dismiss", control: "dismiss",
+                                     present: HomeHold.present(mention.dismiss), past: mention.dismiss.done, icon: "eye-off", hue: .grey, text: nil, findings: nil,
+                                     startedAt: .now)]
+          }
+        }
       case "sw3":
         // Let go past the threshold: the Mention's row counts down with 4 s left, and the next card is the head.
         if let mention = SampleHome.card("mn1", now: now) {
@@ -147,7 +173,11 @@
       case "taskOpen":
         memory.tab = .today
         if let row = CatalogData.row(0, mac: CatalogData.mac(0)) {
-          memory.openTasks[row.row.taskID] = row
+          memory.openTasks[row.id] = row
+          // Its View conversation opens the task's page, which reads the task from the store.
+          store.showFixtureTask(TaskSummary(id: row.row.taskID, macID: row.mac.id, title: row.row.title, repository: "owner/repo", agent: "Claude",
+                                            status: .running, currentRequest: "", latestResult: nil, updatedAt: now, elapsedSeconds: 0,
+                                            workspaceID: row.row.workspaceID))
         }
       default:
         break
@@ -231,6 +261,7 @@
               CatalogData.home(cards: [], picks: [], done: 1, tomorrow: 1, board: .busy, mac: CatalogData.mac(0))
             }
           case "tasks": tasks()
+          case "taskEnds": EndingTasks(actions: actions)
           case "stress": stress(actions)
           case "notice": notices()
           default: EmptyView()
@@ -238,12 +269,12 @@
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 18)
       }
-      .background(SH.page)
+      .background(Slate.background)
       .onAppear(perform: setUp)
     }
 
     private func caption(_ text: String) -> some View {
-      Text(text).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.brandText).padding(.horizontal, 2).padding(.top, 12)
+      Text(text).slateCaption().padding(.top, 12)
     }
 
     /// Every card kind in queue order, with Context opened and the reply's draft in its composer.
@@ -415,7 +446,7 @@
       caption("Open running card")
       TaskCatalog(rows: [CatalogData.row(0, mac: CatalogData.mac(31))].compactMap(\.self), open: [0], failure: nil)
       caption("Stop · confirm first")
-      TaskCatalog(rows: [CatalogData.row(0, mac: CatalogData.mac(32))].compactMap(\.self), open: [0], failure: nil, confirmingStop: true)
+      TaskCatalog(rows: [CatalogData.row(0, mac: CatalogData.mac(32))].compactMap(\.self), open: [0], failure: nil, stopping: SampleData.id(61))
       caption("Failed while open · moves to Decide when closed")
       if let row = CatalogData.row(0, mac: CatalogData.mac(33)), let card = CatalogData.card("f1", mac: CatalogData.mac(33)) {
         TaskCatalog(rows: [row], open: [0], failure: card)
@@ -531,8 +562,8 @@
     }
 
     var body: some View {
-      VStack(alignment: .leading, spacing: 10) {
-        Text(caption).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.brandText).padding(.horizontal, 2).padding(.top, 12)
+      VStack(alignment: .leading, spacing: 16) {
+        Text(caption).slateCaption().padding(.top, 12)
         if ready {
           UpFront(home: home(), actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory))
         }
@@ -546,6 +577,65 @@
     }
   }
 
+  /// Home's own Tasks on the sample, whose first task changes at a tap, as its Mac's next Home or task read would say.
+  private struct EndingTasks: View {
+    @Environment(AppStore.self) private var store
+    @Environment(CompanionSyncService.self) private var sync
+    @Environment(HomeMemory.self) private var memory
+    let actions: HomeActions
+
+    var body: some View {
+      HStack {
+        Button("Finish") { end(failed: false) }
+        Button("Fail") { end(failed: true) }
+        Button("Run again") { read { _ in } }
+        Button("Next turn") { turn(SampleData.id(99)) }
+        Button("No read") { turn(nil) }
+      }
+      .font(.footnote).frame(minHeight: 44)
+      // The catalogs' own sample has no tasks.
+      .onAppear { read { _ in } }
+      TasksSection(home: Feed(store: store, sync: sync).home(memory: memory), actions: actions)
+    }
+
+    private func end(failed: Bool) {
+      let task = SampleData.id(41)
+      read { home in
+        home["rows"] = (home["rows"] as? [[String: Any]])?.filter { $0["taskID"] as? String != task }
+        if failed, var cards = home["cards"] as? [[String: Any]], var card = cards.first {
+          card.merge(["id": "notice:failed:\(task)", "kind": "failed", "taskID": task, "verdict": "The last turn failed: the catalog tests stopped.", "facts": [], "links": [],
+                      "command": NSNull(), "deadline": NSNull(), "since": SampleData.ms(.now),
+                      "options": [["id": "retry", "label": "Retry", "done": "Retried", "confirm": NSNull(), "opens": false]]] as [String: Any]) { $1 }
+          cards.append(card)
+          home["cards"] = cards
+        }
+      }
+    }
+
+    /// The task's own read, in this turn or missing, as while it loads.
+    private func turn(_ id: String?) {
+      let query = ReadQuery.task(workspaceID: "app", taskID: SampleData.id(41))
+      var state = ReadViewState()
+      if let id {
+        var task = SampleHome.taskRead(SampleHome.running[0], now: .now)
+        task["currentTurn"] = (task["currentTurn"] as? [String: Any])?.merging(["turnID": id]) { $1 }
+        state.data = (try? JSONSerialization.data(withJSONObject: task)).flatMap { try? ReadData.decode($0, query: query) }
+        state.generatedAt = .distantFuture
+      }
+      sync.reads.adopt(state, query: query, macID: SampleData.studio)
+    }
+
+    private func read(_ change: (inout [String: Any]) -> Void) {
+      var home = SampleHome.home(.busy, travel: false, now: .now)
+      change(&home)
+      guard let json = try? JSONSerialization.data(withJSONObject: home), let data = try? ReadData.decode(json, query: .assistantHome) else {
+        assertionFailure("The ending task's Home read does not decode")
+        return
+      }
+      sync.reads.adopt(ReadViewState(data: data, generatedAt: .distantFuture), query: .assistantHome, macID: SampleData.studio)
+    }
+  }
+
   /// The Tasks section's states: rows, an open running card, its Stop confirm, failed while open, and looking stuck.
   private struct TaskCatalog: View {
     @Environment(AppStore.self) private var store
@@ -555,15 +645,18 @@
     let rows: [HomeModel.Row]
     let open: Set<Int>
     let failure: HomeModel.Card?
-    var confirmingStop = false
+    var stopping: String?
     @State private var memory = HomeMemory()
 
     var body: some View {
       let actions = HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory)
-      VStack(spacing: 10) {
+      SlateCard {
         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+          if index > 0 {
+            SlateDivider()
+          }
           if open.contains(index) {
-            RunningCard(row: row, failure: failure, actions: actions, confirmingStop: confirmingStop)
+            RunningCard(row: row, failed: failure != nil, failure: failure, actions: actions, stopping: stopping)
           } else {
             RunningRow(row: row) {}
           }

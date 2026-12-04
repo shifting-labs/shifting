@@ -23,17 +23,13 @@ struct PullRequestConversationTests {
                 truncated: false, subject: subject, review: review)
   }
 
-  /// A review's line comments follow it as their own entries, and only once; events 32 points apart, cards 10 from the rail's
-  /// lines, back-to-back line comments 12 apart.
-  @Test func reviewsHeadTheirLineCommentsAndRowsKeepTheDrawnSpacing() {
+  /// A review's line comments follow it as their own entries, and only once.
+  @Test func reviewsHeadTheirLineComments() {
     let events = [event(1, "committed"), event(2, "changes_requested", review: "r", subject: "r"), event(3, "review_comment", review: "r", path: "a.ts"),
                   event(4, "review_comment", review: "r", path: "b.ts"), event(5, "commented"), event(6, "merged")]
     let rows = PullRequestTimeline.rows(events)
     #expect(rows.map(\.id) == [1, 2, 3, 4, 5, 6])
-    #expect(rows.map(\.isLine) == [true, true, false, false, false, true] && rows.map(\.isThread) == [false, false, true, true, false, false])
-    #expect(PullRequestTimeline.top(rows[1], after: rows[0]) == 2 && PullRequestTimeline.bottom(rows[1], before: rows[2]) == 2)
-    #expect(PullRequestTimeline.bottom(rows[2], before: rows[3]) == 6 && PullRequestTimeline.top(rows[3], after: rows[2]) == 6)
-    #expect(PullRequestTimeline.top(rows[4], after: rows[3]) == 10 && PullRequestTimeline.top(rows[5], after: rows[4]) == 10)
+    #expect(rows.map(kind).prefix(4) == ["event", "review", "thread", "thread"] && rows.last.map(kind) == "event")
   }
 
   /// A finding shows the last 4 lines of its file's diff down to its line; without the diff, its one line of code.
@@ -63,11 +59,21 @@ struct PullRequestConversationTests {
     #expect(PullRequestScreen.withoutHeading("Description of the change") == "Description of the change")
   }
 
+  private func kind(_ row: PullRequestTimeline.Row) -> String {
+    switch row {
+    case .event: "event"
+    case .review: "review"
+    case .comment: "comment"
+    case .thread: "thread"
+    case .gap: "gap"
+    }
+  }
+
   /// The timeline starts with the pull request being opened, a line on the rail.
   @Test func theTimelineStartsWithTheOpenedLine() {
     let opened = ReadPREvent(id: -2, event: "opened", actor: "riley", at: 0, body: "", thread: nil, truncated: false)
     let rows = PullRequestTimeline.rows([opened, event(1, "commented")])
-    #expect(rows.map(\.id) == [-2, 1] && rows.first?.isLine == true)
+    #expect(rows.map(\.id) == [-2, 1] && rows.first.map(kind) == "event")
   }
 
   /// The card lists open findings and posted ones, which the Mac resolves once sent; a finding's place in your review comes from the

@@ -16,7 +16,7 @@ import SwiftUI
 /// Who and what a pull request or issue involves, read-only, as GitHub's (i) sheet lists them. `reviewers` is nil for an issue,
 /// which has none; `open` opens a linked item's page.
 struct DetailsSheet: View {
-  @Environment(Overlays.self) private var overlays
+  @Environment(\.dynamicTypeSize) private var typeSize
   let repository: String
   let reviewers: [HostingReviewer]?
   let assignees: [String]
@@ -30,44 +30,47 @@ struct DetailsSheet: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      HStack {
-        Text("Details").shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg)
-        Spacer()
-        Button("Done") { overlays.dismiss() }
-          .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.brandText).buttonStyle(.plain).frame(minHeight: 44)
-      }
+      SheetHead(title: String(localized: "Details")) { SheetDone() }
       if let reviewers {
         section("Reviewers", empty: reviewers.isEmpty) {
-          ForEach(reviewers, id: \.login) { reviewer in
+          DividedRows(reviewers) { reviewer in
             let (icon, text, tone) = Self.state(reviewer.state)
-            person(reviewer.login) { StatusChip(icon: icon, text: text, tone: tone).fixedSize() }
+            person(reviewer.login) {
+              // A badge keeps to one line; at the largest sizes its words wrap instead.
+              if typeSize.isAccessibilitySize {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                  DesignIcon(icon, size: 12).foregroundStyle(tone.slate)
+                  Text(text)
+                }
+                .slateText(.caption).foregroundStyle(Slate.foreground)
+              } else {
+                SlateBadge(text: text, icon: icon, tint: tone.slate)
+              }
+            }
           }
         }
       }
       section("Assignees", empty: assignees.isEmpty) {
-        ForEach(assignees, id: \.self) { person($0) { EmptyView() } }
+        DividedRows(assignees) { person($0) { EmptyView() } }
       }
       section("Labels", empty: labels.isEmpty) {
-        FlowRow(spacing: 6, lineSpacing: 6) {
-          ForEach(labels, id: \.self) { label in
-            Text(label).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg)
-              .padding(.horizontal, 10).padding(.vertical, 3).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
-          }
+        FlowRow(spacing: 8, lineSpacing: 8) {
+          ForEach(labels, id: \.self) { SlateBadge(text: $0) }
         }
-        .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
       }
       section("Milestone", empty: milestone == nil) {
-        row { Text(milestone ?? "").shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg) }
+        SheetRow { Text(milestone ?? "") }
       }
       section(linkedTitle, empty: linked.isEmpty) {
-        ForEach(linked, id: \.number) { item in
+        DividedRows(linked) { item in
           Button { open?(item) } label: {
-            row {
-              DesignIcon(linkedPullRequests ? "git-pull-request" : "circle-dot", size: 17).foregroundStyle(item.closed ? SH.merged : SH.ok)
-              Text(verbatim: "\(item.title) #\(item.number)").shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg).lineLimit(2)
+            SheetRow {
+              DesignIcon(linkedPullRequests ? "git-pull-request" : "circle-dot", size: 16).foregroundStyle(item.closed ? Slate.mergedText : Slate.successText)
+              (Text(item.title) + Text(verbatim: " #\(item.number)").foregroundStyle(Slate.mutedForeground)).lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
               if open != nil {
-                DesignIcon("chevron-right", size: 17).foregroundStyle(SH.fg3)
+                DesignIcon("chevron-right", size: 16).foregroundStyle(Slate.mutedForeground)
               }
             }
           }
@@ -90,73 +93,153 @@ struct DetailsSheet: View {
 
   private func section(_ title: LocalizedStringKey, empty: Bool, @ViewBuilder rows: () -> some View) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text(title).textCase(.uppercase).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2).kerning(0.3)
-      VStack(spacing: 0) {
+      SheetLabel(title)
+      SlateCard {
         if empty {
-          row { Text("None").shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2) }
+          SheetRow { Text("None").foregroundStyle(Slate.mutedForeground) }
         } else {
           rows()
         }
       }
-      .background(SH.surface)
-      .clipShape(RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
     }
   }
 
+  /// At the largest sizes the review's badge goes under the name, so the row keeps to the screen.
   private func person(_ login: String, @ViewBuilder trailing: () -> some View) -> some View {
-    row {
-      Avatar(repository: repository, login: login, size: 28)
-      Text(login).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-      trailing()
+    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+    return SheetRow {
+      Avatar(repository: repository, login: login, size: 24)
+      layout {
+        Text(login).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+        trailing().fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
+      }
     }
-  }
-
-  private func row(@ViewBuilder content: () -> some View) -> some View {
-    HStack(spacing: 10, content: content)
-      .padding(.horizontal, 14).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-      .overlay(alignment: .bottom) { Rectangle().fill(SH.sep).frame(height: 0.5) }
-      .contentShape(Rectangle())
   }
 }
 
 /// A pull request's commits, oldest first, as GitHub's Changes lists them: title, short hash, author and age.
 struct CommitsSheet: View {
-  @Environment(Overlays.self) private var overlays
   let repository: String
   let commits: [HostingCommit]
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      HStack {
-        Text("Commits").shFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(SH.fg)
-        Spacer()
-        Button("Done") { overlays.dismiss() }
-          .shFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(SH.brandText).buttonStyle(.plain).frame(minHeight: 44)
-      }
+      SheetHead(title: String(localized: "Commits")) { SheetDone() }
       if commits.isEmpty {
-        Text("Couldn’t read the commits. Try again.").shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+        Text("Couldn’t read the commits. Try again.").slateText(.muted).foregroundStyle(Slate.mutedForeground)
       } else {
-        VStack(spacing: 0) {
-          ForEach(commits, id: \.sha) { commit in
-            HStack(alignment: .top, spacing: 10) {
+        SlateCard {
+          DividedRows(commits) { commit in
+            SheetRow {
               Avatar(repository: repository, login: commit.author, size: 24)
-              VStack(alignment: .leading, spacing: 2) {
-                Text(commit.title).shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(2)
-                Text([String(commit.sha.prefix(7)), commit.author, commit.at.map { Feed.age($0) }].compactMap(\.self).joined(separator: " · "))
-                  .shFont(12.5, 17, relativeTo: .caption).foregroundStyle(SH.fg2)
-              }
-              .frame(maxWidth: .infinity, alignment: .leading)
+              CommitWords(commit: commit).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .overlay(alignment: .bottom) { Rectangle().fill(SH.sep).frame(height: 0.5) }
             .accessibilityElement(children: .combine)
           }
         }
-        .background(SH.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.line, lineWidth: 1) }
       }
+    }
+  }
+}
+
+/// A commit's title, then its short hash, author and age.
+struct CommitWords: View {
+  let commit: HostingCommit
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(commit.title).slateText(.ui).foregroundStyle(Slate.foreground).lineLimit(2)
+      (Text(verbatim: String(commit.sha.prefix(7))).font(SlateText.caption.weight(.regular).monospaced.font)
+        + Text(verbatim: [commit.author, commit.at.map { Feed.age($0) }].compactMap(\.self).map { " · \($0)" }.joined()))
+        .slateCaption()
+    }
+  }
+}
+
+/// A sheet's title row: what comes before the title, the title, and what comes after it.
+struct SheetHead<Leading: View, Trailing: View>: View {
+  let title: String
+  /// Between Cancel and an action, as iOS centers a sheet's title.
+  var centered = false
+  @ViewBuilder var leading: Leading
+  @ViewBuilder var trailing: Trailing
+
+  var body: some View {
+    HStack(spacing: 8) {
+      leading
+      SheetTitle(text: title).frame(maxWidth: .infinity, alignment: centered ? .center : .leading).multilineTextAlignment(centered ? .center : .leading)
+      trailing
+    }
+    .frame(minHeight: 44)
+  }
+}
+
+extension SheetHead where Leading == EmptyView {
+  init(title: String, @ViewBuilder trailing: () -> Trailing) {
+    self.init(title: title, leading: { EmptyView() }, trailing: trailing)
+  }
+}
+
+extension SheetHead where Leading == EmptyView, Trailing == EmptyView {
+  init(title: String) {
+    self.init(title: title, leading: { EmptyView() }, trailing: { EmptyView() })
+  }
+}
+
+/// Done at a sheet's top right.
+struct SheetDone: View {
+  @Environment(Overlays.self) private var overlays
+
+  var body: some View {
+    Button("Done") { overlays.dismiss() }.buttonStyle(SlateButtonStyle(kind: .ghost)).fixedSize()
+  }
+}
+
+/// A quiet label over a sheet's card.
+struct SheetLabel: View {
+  let text: Text
+
+  init(_ key: LocalizedStringKey) {
+    text = Text(key)
+  }
+
+  init(verbatim words: String) {
+    text = Text(verbatim: words)
+  }
+
+  var body: some View {
+    text.slateText(.caption).foregroundStyle(Slate.mutedForeground).padding(.top, 4).accessibilityAddTraits(.isHeader)
+  }
+}
+
+/// A row in a sheet's card: 44 points or more, 12 from the card's sides.
+struct SheetRow<Content: View>: View {
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    HStack(spacing: 12) { content }
+      .slateText(.muted).foregroundStyle(Slate.foreground)
+      .padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+      .contentShape(Rectangle())
+  }
+}
+
+/// A card's rows with a line between each two.
+struct DividedRows<Item, Row: View>: View {
+  let items: [Item]
+  @ViewBuilder var row: (Item) -> Row
+
+  init(_ items: [Item], @ViewBuilder row: @escaping (Item) -> Row) {
+    self.items = items
+    self.row = row
+  }
+
+  var body: some View {
+    ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+      if index > 0 {
+        SlateDivider()
+      }
+      row(item)
     }
   }
 }

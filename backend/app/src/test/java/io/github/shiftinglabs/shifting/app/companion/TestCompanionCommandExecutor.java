@@ -201,6 +201,50 @@ class TestCompanionCommandExecutor
         verifyNoInteractions(assistant);
     }
 
+    /**
+     * The phone stops dictated words from joining typed ones past this length, as a new chat whose message is refused can't be read again there.
+     * Its {@code Composer.maximumMessageUnits} must be the same, and its {@code TalkTests.aMessageAsLongAsAMacTakesIsTheLongestToJoin} has the
+     * same samples, with their UTF-16 units and UTF-8 bytes.
+     */
+    @Test
+    void anAssistantMessageIsCountedInJavaCharacters()
+            throws Exception
+    {
+        assertThat(AssistantService.MAXIMUM_TEXT).isEqualTo(16384);
+        when(setup.preferences()).thenReturn(new SetupPreferences(SetupPreferences.Step.COMPLETE, true));
+        when(assistant.send(anyString(), anyString(), any(), any(), anyString(), any())).thenReturn("message-id");
+        record Sample(String text, int units, int bytes) {}
+
+        for (Sample sample : ImmutableList.of(
+                new Sample("a", 1, 1),
+                new Sample("\u4FEE", 1, 3),
+                new Sample("\uD83D\uDC4D\uD83C\uDFFD", 4, 8),
+                new Sample("\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67", 8, 18))) {
+            assertThat(sample.text().length()).isEqualTo(sample.units());
+            assertThat(sample.text().getBytes(StandardCharsets.UTF_8)).hasSize(sample.bytes());
+            for (int extra : new int[] {-1, 0, 1}) {
+                String text = sample.text().repeat(100) + "a".repeat(AssistantService.MAXIMUM_TEXT + extra - 100 * sample.units());
+                CompanionRequestsFixture test = new CompanionRequestsFixture();
+                Request request = request(new AssistantMessage(ID, text, new AssistantContext(ImmutableList.of(), Optional.empty(), ImmutableList.of())));
+                test.service.accept(CompanionRequestsFixture.signed(request));
+                if (extra <= 0) {
+                    assertThat(executor(test).execute(request, test.rows.get(ID)).result().id()).isEqualTo("message-id");
+                    // Nothing on the way changes it.
+                    verify(assistant).send(eq(ID), eq(text), any(), any(), anyString(), any());
+                }
+                else {
+                    assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                            .hasMessage("The Assistant message is too long");
+                    verify(assistant, never()).send(eq(ID), eq(text), any(), any(), anyString(), any());
+                }
+            }
+        }
+        // Few characters but too many bytes are refused as they arrive.
+        AssistantContext context = new AssistantContext(ImmutableList.of(), Optional.empty(), ImmutableList.of());
+        assertThat(new AssistantMessage(ID, "\u4FEE".repeat(10_922), context).text()).hasSize(10_922);
+        assertThatThrownBy(() -> new AssistantMessage(ID, "\u4FEE".repeat(10_923), context)).hasMessageContaining("too large");
+    }
+
     @Test
     void stopsOnlyTheNamedAssistantReplyAndRejectsAnotherTasksTurn()
             throws Exception
@@ -216,7 +260,7 @@ class TestCompanionCommandExecutor
         when(turns.get(any())).thenReturn(turn);
         assertThatThrownBy(() -> executor(test).execute(request(new Stop(new TaskTarget(ID, MAC))), test.rows.get(ID)))
                 .isInstanceOf(CompanionCommandExecutor.Refused.class);
-        verify(turns, never()).cancel(any());
+        verify(turns, never()).cancelActive(any());
     }
 
     @Test
@@ -397,6 +441,26 @@ class TestCompanionCommandExecutor
     }
 
     @Test
+    void refusesToStopATurnThatHasEnded()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        Request request = request(new Stop(new TaskTarget(MAC, PHONE)));
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(turn.taskId()).thenReturn(TaskId.valueOf(MAC));
+        when(turn.id()).thenReturn(TurnId.valueOf(PHONE));
+        when(turns.get(any())).thenReturn(turn);
+        when(turns.cancelActive(turn.id())).thenReturn(Optional.empty(), Optional.of(turn));
+
+        assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                .hasMessage("That turn is no longer running");
+        assertThat(executor(test).execute(request, test.rows.get(ID)).message()).isEqualTo("Stop requested for the observed turn");
+        // Cancelling an ended turn would stop the turns that follow it.
+        verify(turns, never()).cancel(any());
+    }
+
+    @Test
     void rechecksRevocationAndDeadlineAfterTurnLookupBeforeStopping()
             throws Exception
     {
@@ -411,7 +475,7 @@ class TestCompanionCommandExecutor
             return turn;
         });
         assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
-        verify(turns, never()).cancel(any());
+        verify(turns, never()).cancelActive(any());
         CompanionRequestsFixture expired = new CompanionRequestsFixture();
         expired.service.accept(CompanionRequestsFixture.signed(request));
         Clock clock = mock(Clock.class);
@@ -421,7 +485,7 @@ class TestCompanionCommandExecutor
             return turn;
         }).when(turns).get(any());
         assertThatThrownBy(() -> executor(expired, clock).execute(request, expired.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
-        verify(turns, never()).cancel(any());
+        verify(turns, never()).cancelActive(any());
     }
 
     @Test

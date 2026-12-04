@@ -208,13 +208,13 @@ struct ChatLineRow: View {
     } else if let words = Self.words(line, mac: mac) {
       HStack(spacing: 8) {
         if line == .iCloud(slow: true) {
-          DesignIcon("clock", size: 14)
+          DesignIcon("clock", size: 16)
         } else {
-          Spinner(size: 14, icon: "loader-circle", color: SH.fg2)
+          Spinner(size: 16, icon: "loader-circle", color: Slate.mutedForeground)
         }
         Text(words)
       }
-      .shFont(14, 18, relativeTo: .subheadline).foregroundStyle(SH.fg2).frame(minHeight: 22)
+      .slateText(.muted).foregroundStyle(Slate.mutedForeground).frame(minHeight: 24)
       .frame(maxWidth: .infinity, alignment: line == .replying ? .leading : .trailing)
       .accessibilityElement(children: .combine)
     }

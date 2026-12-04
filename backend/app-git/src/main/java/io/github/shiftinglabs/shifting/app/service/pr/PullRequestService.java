@@ -389,10 +389,7 @@ public class PullRequestService
      */
     public Map<Long, List<PrCommitLine>> findCachedCommitsSinceReview(List<PullRequest> pullRequests)
     {
-        List<PullRequest> moved = pullRequests.stream().filter(pullRequest -> {
-            Instant anchor = reviewAnchor(pullRequest);
-            return anchor != null && pullRequest.headPushedAt() != null && pullRequest.headPushedAt().isAfter(anchor);
-        }).collect(toImmutableList());
+        List<PullRequest> moved = movedSinceReview(pullRequests);
         Map<Long, PrDetailFreshness> freshness = freshness(moved);
         ImmutableMap.Builder<Long, Instant> since = ImmutableMap.builder();
         for (PullRequest pullRequest : moved) {
@@ -401,6 +398,23 @@ public class PullRequestService
             }
         }
         return details.findCommitsAfter(since.buildOrThrow());
+    }
+
+    /**
+     * The same commits as last stored, even while newer activity waits for its details. A check that changes cannot take back a push, so
+     * what only asks whether the author pushed since the review must not lose it for those minutes, as a list of what is new would.
+     */
+    public Map<Long, List<PrCommitLine>> findStoredCommitsSinceReview(List<PullRequest> pullRequests)
+    {
+        return details.findCommitsAfter(movedSinceReview(pullRequests).stream().collect(toImmutableMap(PullRequest::id, PullRequestService::reviewAnchor)));
+    }
+
+    private static List<PullRequest> movedSinceReview(List<PullRequest> pullRequests)
+    {
+        return pullRequests.stream().filter(pullRequest -> {
+            Instant anchor = reviewAnchor(pullRequest);
+            return anchor != null && pullRequest.headPushedAt() != null && pullRequest.headPushedAt().isAfter(anchor);
+        }).collect(toImmutableList());
     }
 
     private static Instant reviewAnchor(PullRequest pullRequest)

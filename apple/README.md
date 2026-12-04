@@ -23,8 +23,16 @@ Open `apple/Shifting.xcodeproj`, select the **Shifting** scheme and an iPhone
 simulator, and run. The target supports iOS 17 and later. Xcode automatically
 includes source files under `apple/Shifting` and tests under
 `apple/ShiftingTests` and `apple/ShiftingUITests`; no project generator is needed.
-The app icon reuses [the Shifting logo](../assets/logo.svg), exported as an
-opaque 1024-pixel image with a full background so iOS applies its own icon mask.
+The app icon is [a black-and-gray Shifting logo](../assets/logo-iphone.svg),
+exported as an opaque 1024-pixel image with a full background so iOS applies
+its own icon mask.
+
+Pages that use the Slate design system take their colors and type from
+`Shifting/Design/Slate.swift` and their components from `SlateViews.swift`.
+`Shifting/Fonts` holds unchanged Geist and Geist Mono files from the official
+[Geist 1.9.2 release](https://github.com/vercel/geist-font/releases/tag/v1.9.2),
+with their SIL Open Font License. A new face also needs an entry under
+`UIAppFonts` in `Config/iPhoneInfo.plist`.
 
 The app begins unpaired. Its explicit sample preview is for inspecting the
 native screens. Signed builds support Mac-approved pairing, bounded current
@@ -41,11 +49,16 @@ finishes. Leaving the conversation or backgrounding the app stops playback. No
 audio file is created, uploaded, or added to task history.
 
 Every composer and card field has a round hold-to-talk button. Holding it for a
-moment asks for dictation permissions the first time, then records; on-device
-recognition turns the speech into text. Releasing sends that text after 3
+moment asks for dictation permissions the first time, and records from the next
+hold on; on-device recognition turns the speech into text. Releasing sends that text after 3
 seconds unless **✕**, **Edit**, or **Send now** is tapped first; sliding away
-before releasing discards it. **Settings → Voice** sets 3 or 5 seconds or
-**Review before sending**, which waits for **Send** instead. With VoiceOver, a
+before releasing discards it, and so does leaving the page, or putting the app
+in the background, before it is sent. **Settings → Voice** sets 3 or 5 seconds or
+**Review before sending**, which waits for **Send** instead. If the field
+already has words, the new ones go after them instead, with no countdown, and
+nothing is sent until **Send**, **Answer** or **Start** is tapped. A task's page
+and a pull request's agent sheet still send spoken words on their own and keep
+the typed ones. With VoiceOver, a
 double-tap starts a clip and another double-tap ends it, followed by the same
 countdown. Recordings and partial transcripts are never stored or uploaded.
 Playback and dictation stop each other. Simulator checks cover cancellation and

@@ -26,7 +26,6 @@ struct MarkdownView: View {
   /// A folded section's blocks, shown instead of `text`'s.
   var folded: [Block]?
   var style = Style.github
-  @ScaledMetric(relativeTo: .subheadline) private var inlineCode: CGFloat = 14
 
   /// GitHub's look for pull requests and comments; a conversation's reply sets blocks closer, inline code smaller, and code
   /// blocks under their language with a copy button, scrolling sideways inside themselves.
@@ -37,12 +36,53 @@ struct MarkdownView: View {
   var body: some View {
     let blocks = folded ?? Self.blocks(text, repository: repository)
     VStack(alignment: .leading, spacing: 0) {
-      ForEach(blocks.indices, id: \.self) { index in
-        block(blocks[index]).padding(.top, index == 0 ? 0 : blocks[index].gap(after: blocks[index - 1], style: style))
+      ForEach(pieces(blocks), id: \.lowerBound) { piece in
+        let index = piece.lowerBound
+        Group {
+          if case let .alert(kind) = blocks[index].kind {
+            alertBox(kind, blocks[piece].dropFirst().map(\.unquoted))
+          } else {
+            block(blocks[index])
+          }
+        }
+        .padding(.top, index == 0 ? 0 : blocks[index].slateGap(after: blocks[index - 1], style: style))
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .tint(SH.brandText)
+    .tint(Slate.brandText)
+  }
+
+  /// Each block alone, or on a Slate page an alert with the quote under it, which share one box.
+  private func pieces(_ blocks: [Block]) -> [Range<Int>] {
+    var pieces: [Range<Int>] = []
+    for index in blocks.indices {
+      if let last = pieces.last, blocks[last.lowerBound].isAlert, blocks[index].quoted, !blocks[index].isAlert {
+        pieces[pieces.count - 1] = last.lowerBound ..< index + 1
+      } else {
+        pieces.append(index ..< index + 1)
+      }
+    }
+    return pieces
+  }
+
+  /// Slate's Alert: the kind's icon and title, then its words at their smaller size, in a bordered box. Only a warning or a caution
+  /// is colored.
+  private func alertBox(_ kind: String, _ words: [Block]) -> some View {
+    let look = Self.alert(kind)
+    let shape = RoundedRectangle(cornerRadius: Slate.insetRadius)
+    return HStack(alignment: .top, spacing: 12) {
+      DesignIcon(look.icon, size: 16).padding(.top, 2)
+        .foregroundStyle(kind == "WARNING" ? Slate.warningText : kind == "CAUTION" ? Slate.destructive : Slate.foreground)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(look.title).slateText(.ui).foregroundStyle(Slate.foreground)
+        if !words.isEmpty {
+          MarkdownView(text: "", size: size, repository: repository, folded: words, style: .conversation).foregroundStyle(Slate.mutedForeground)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .padding(.horizontal, 16).padding(.vertical, 12)
+    .overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
   }
 
   struct Block: Equatable {
@@ -68,11 +108,47 @@ struct MarkdownView: View {
     /// A code block's language, as its fence names it.
     var language: String?
 
-    func gap(after previous: Self, style: Style = .github) -> CGFloat {
+    /// Slate's Prose spacing; a conversation's blocks sit closer.
+    func slateGap(after previous: Self, style: Style) -> CGFloat {
       if case .item = kind, case .item = previous.kind {
-        return 6
+        return 4
       }
-      return style == .conversation ? 10 : 12
+      if style == .conversation {
+        return 8
+      }
+      if case .heading = kind {
+        return 24
+      }
+      return 16
+    }
+
+    var isAlert: Bool {
+      if case .alert = kind {
+        return true
+      }
+      return false
+    }
+
+    var unquoted: Self {
+      var block = self
+      block.quoted = false
+      return block
+    }
+  }
+
+  /// The words' type on a Slate page.
+  private var words: SlateText {
+    style == .conversation ? .muted : .p
+  }
+
+  /// Slate's Prose headings; a conversation's stay as small as its words.
+  private func heading(_ level: Int) -> SlateText {
+    guard style != .conversation else { return .ui }
+    return switch level {
+    case 1: .h2
+    case 2: .h3
+    case 3: .h4
+    default: SlateText(size: 16, line: 24, weight: .semibold, relativeTo: .headline)
     }
   }
 
@@ -80,50 +156,60 @@ struct MarkdownView: View {
     let content = Group {
       switch block.kind {
       case .paragraph:
-        Text(styled(block.text)).shFont(size, size + 7)
+        Text(styled(block.text)).slateText(words)
       case let .heading(level):
-        let heading: CGFloat = level == 1 ? size + 5 : level == 2 ? size + 3 : level == 3 ? size + 1 : size
-        Text(block.text).shFont(heading, heading + 6, weight: .semibold, relativeTo: .headline).padding(.top, 4)
+        let ruled = level == 2 && style == .github
+        Text(Self.slate(block.text, heading(level))).slateText(heading(level))
+          .frame(maxWidth: ruled ? .infinity : nil, alignment: .leading).padding(.bottom, ruled ? 8 : 0)
+          .overlay(alignment: .bottom) {
+            if ruled {
+              SlateDivider()
+            }
+          }
       case .code where style == .conversation:
         CodeBlock(code: String(block.text.characters), language: block.language)
       case .code:
-        Text(block.text).font(.system(size: size - 3, design: .monospaced)).lineSpacing(3)
-          .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(SH.raised, in: RoundedRectangle(cornerRadius: 10))
+        let shape = RoundedRectangle(cornerRadius: Slate.insetRadius)
+        Text(block.text).slateText(SlateText(size: 14, line: 22, mono: true, relativeTo: .subheadline))
+          .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+          .background(Slate.muted, in: shape).overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
       case .rule:
-        Rectangle().fill(SH.line).frame(height: 1).padding(.vertical, 4)
+        Rectangle().fill(Slate.border).frame(height: 1).padding(.vertical, 4)
       case let .item(marker, depth, task):
         HStack(alignment: .firstTextBaseline, spacing: style == .conversation ? 10 : 8) {
           if let task {
-            DesignIcon(task ? "square-check" : "square", size: size - 1).foregroundStyle(task ? SH.ok : SH.fg2)
+            DesignIcon(task ? "square-check" : "square", size: size - 1).foregroundStyle(task ? Slate.foreground : Slate.mutedForeground)
               .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
           } else {
-            Text(marker).monospacedDigit().foregroundStyle(SH.fg2).frame(minWidth: style == .conversation && marker == "•" ? 0 : 14, alignment: .leading)
+            Text(marker).monospacedDigit().foregroundStyle(Slate.mutedForeground).frame(minWidth: style == .conversation && marker == "•" ? 0 : 14, alignment: .leading)
           }
           Text(styled(block.text))
         }
-        .shFont(size, size + 7).padding(.leading, CGFloat(depth) * 18)
+        .slateText(words).padding(.leading, CGFloat(depth) * 18)
       case let .table(columns):
         TableLayout(columns: columns) {
           ForEach(block.rows.indices, id: \.self) { row in
             ForEach(0 ..< columns, id: \.self) { column in
-              Text(column < block.rows[row].count ? block.rows[row][column] : "").fontWeight(row == 0 ? .semibold : .regular)
+              let cell = column < block.rows[row].count ? block.rows[row][column] : ""
+              Text(Self.slate(cell, row == 0 ? .ui : .muted)).font(row == 0 ? SlateText.ui.font : SlateText.muted.font)
+                .foregroundStyle(row == 0 ? Slate.mutedForeground : Slate.foreground)
             }
           }
-          Rectangle().fill(SH.line)
+          Rectangle().fill(Slate.border)
         }
-        .shFont(size - 2, size + 3, relativeTo: .subheadline)
+        .slateText(.muted)
       case let .details(open):
         Disclosure(block: block, open: open, size: size)
       case let .permalink(url):
         PermalinkSnippet(url: url, short: block.text, size: size)
-      case let .alert(kind):
-        let look = Self.alert(kind)
-        Label { Text(look.title) } icon: { DesignIcon(look.icon, size: size - 1) }
-          .shFont(size, size + 7, weight: .medium).foregroundStyle(look.color)
+      case .alert:
+        // Drawn with the quote under it, in one box.
+        EmptyView()
       }
     }
     if block.quoted {
-      content.foregroundStyle(SH.fg2).padding(.leading, 12).overlay(alignment: .leading) { Rectangle().fill(SH.line).frame(width: 3) }
+      content.foregroundStyle(Slate.mutedForeground).padding(.leading, 16)
+        .overlay(alignment: .leading) { Rectangle().fill(Slate.border).frame(width: 2) }
     } else {
       content
     }
@@ -192,10 +278,38 @@ struct MarkdownView: View {
 
   /// A conversation's inline code is set a step smaller than the words around it.
   private func styled(_ text: AttributedString) -> AttributedString {
-    guard style == .conversation else { return text }
+    Self.slate(text, words)
+  }
+
+  /// Text with Slate's faces where they differ from the words around them: code, bold, italic, links and small print. Each run
+  /// names its face, since a bundled font has no bold or italic for iOS to switch to by itself.
+  static func slate(_ text: AttributedString, _ words: SlateText) -> AttributedString {
     var styled = text
-    for run in styled.runs where run.inlinePresentationIntent?.contains(.code) == true {
-      styled[run.range].font = .system(size: inlineCode, design: .monospaced)
+    for run in text.runs {
+      var intent = run.inlinePresentationIntent ?? []
+      if run.swiftUI.font != nil {
+        styled[run.range].swiftUI.font = SlateText.caption.weight(.regular).font
+      }
+      if run.swiftUI.foregroundColor != nil {
+        styled[run.range].swiftUI.foregroundColor = Slate.mutedForeground
+      }
+      if intent.contains(.code) {
+        styled[run.range].swiftUI.font = SlateText(size: words.size * 0.875, line: words.line, mono: true, relativeTo: words.relativeTo).font
+        styled[run.range].swiftUI.backgroundColor = Slate.muted
+        // Muted words on this fill would be 4.4:1 in light.
+        if run.link == nil {
+          styled[run.range].swiftUI.foregroundColor = Slate.foreground
+        }
+      } else if intent.contains(.stronglyEmphasized) {
+        styled[run.range].swiftUI.font = words.weight(.semibold).font
+      } else if intent.contains(.emphasized) {
+        styled[run.range].swiftUI.font = words.italic
+      }
+      if run.link != nil {
+        styled[run.range].swiftUI.underlineStyle = .single
+      }
+      intent.subtract([.code, .stronglyEmphasized, .emphasized])
+      styled[run.range].inlinePresentationIntent = intent.isEmpty ? nil : intent
     }
     return styled
   }
@@ -204,7 +318,7 @@ struct MarkdownView: View {
   private static func code(_ text: AttributedString) -> AttributedString {
     var padded = AttributedString("\u{202F}") + text + AttributedString("\u{202F}")
     padded.inlinePresentationIntent = .code
-    padded.backgroundColor = SH.pill
+    padded.backgroundColor = Slate.muted
     return padded
   }
 
@@ -250,7 +364,7 @@ struct MarkdownView: View {
         var name = AttributedString("\(file)\(lines)")
         name.link = url
         var word = AttributedString(String(localized: " at "))
-        word.foregroundColor = SH.fg2
+        word.foregroundColor = Slate.mutedForeground
         return name + word + at(parts[3])
       }
     }
@@ -321,14 +435,14 @@ struct MarkdownView: View {
     return result
   }
 
-  /// An alert's title, icon and color, as GitHub draws them.
-  static func alert(_ kind: String) -> (title: String, icon: String, color: Color) {
+  /// An alert's title and icon, as GitHub draws them.
+  static func alert(_ kind: String) -> (title: String, icon: String) {
     switch kind {
-    case "TIP": (String(localized: "Tip"), "lightbulb", SH.ok)
-    case "IMPORTANT": (String(localized: "Important"), "info", SH.merged)
-    case "WARNING": (String(localized: "Warning"), "triangle-alert", SH.warn)
-    case "CAUTION": (String(localized: "Caution"), "octagon-alert", SH.bad)
-    default: (String(localized: "Note"), "info", SH.info)
+    case "TIP": (String(localized: "Tip"), "lightbulb")
+    case "IMPORTANT": (String(localized: "Important"), "info")
+    case "WARNING": (String(localized: "Warning"), "triangle-alert")
+    case "CAUTION": (String(localized: "Caution"), "octagon-alert")
+    default: (String(localized: "Note"), "info")
     }
   }
 
@@ -444,7 +558,7 @@ struct MarkdownView: View {
       }
       if small {
         text.swiftUI.font = .footnote
-        text.swiftUI.foregroundColor = SH.fg2
+        text.swiftUI.foregroundColor = Slate.mutedForeground
       }
       return text
     }
@@ -626,11 +740,11 @@ private struct Disclosure: View {
     VStack(alignment: .leading, spacing: 8) {
       Button { toggled.toggle() } label: {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-          DesignIcon("chevron-right", size: size - 3).foregroundStyle(SH.fg2).rotationEffect(.degrees(shown ? 90 : 0))
+          DesignIcon("chevron-right", size: size - 3).foregroundStyle(Slate.mutedForeground).rotationEffect(.degrees(shown ? 90 : 0))
             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
-          Text(block.text).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+          Text(MarkdownView.slate(block.text, .p)).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .shFont(size, size + 7).contentShape(Rectangle())
+        .slateText(.p).frame(minHeight: 44).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityValue(shown ? String(localized: "Expanded") : String(localized: "Collapsed"))
@@ -650,21 +764,21 @@ private struct CodeBlock: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 0) {
-        Text(language ?? "code").shFont(12.5, 17, relativeTo: .caption).foregroundStyle(SH.fg2).frame(maxWidth: .infinity, alignment: .leading)
+        Text(language ?? "code").slateText(.caption).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
         Button {
           UIPasteboard.general.string = code
           overlays.show(toast: String(localized: "Copied"))
         } label: {
-          DesignIcon("copy", size: 15).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
+          DesignIcon("copy", size: 15).foregroundStyle(Slate.foreground).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel("Copy code").padding(.vertical, -4)
       }
       .padding(.leading, 12).frame(minHeight: 36)
       ScrollView(.horizontal, showsIndicators: false) {
-        Text(verbatim: code).shFont(13, 19, mono: true, relativeTo: .footnote).fixedSize().padding(.horizontal, 12).padding(.bottom, 10)
+        Text(verbatim: code).slateText(.diff).fixedSize().padding(.horizontal, 12).padding(.bottom, 10)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(SH.raised, in: RoundedRectangle(cornerRadius: 12))
+    .background(Slate.muted, in: RoundedRectangle(cornerRadius: Slate.insetRadius))
   }
 }

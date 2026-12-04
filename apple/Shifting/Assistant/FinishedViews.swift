@@ -26,19 +26,10 @@ struct FinishedTab: View {
 
   var body: some View {
     if home.work.isEmpty, home.decisions.isEmpty {
-      QueueNote(icon: "history", hue: .green, title: String(localized: "Nothing finished in the last day."))
+      QueueNote(icon: "history", title: String(localized: "Nothing finished in the last day."))
     } else {
       if !home.work.isEmpty {
-        group(String(localized: "Today’s work"), rows: (all ? home.work : Array(home.work.prefix(3))).map(row))
-        if home.work.count > 3 {
-          Button { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { all.toggle() } } label: {
-            Text(all ? String(localized: "Show fewer") : String(localized: "Show all \(home.work.count)"))
-              .shFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.brandText)
-              .padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
-          }
-          .buttonStyle(.plain)
-          .padding(.top, -6)
-        }
+        group(String(localized: "Today’s work"), rows: (all ? home.work : Array(home.work.prefix(3))).map(row), more: home.work.count > 3)
       }
       if !home.decisions.isEmpty {
         group(String(localized: "Decisions · last 24 hours"), rows: home.decisions.map(row))
@@ -57,14 +48,17 @@ struct FinishedTab: View {
     let detail: HoldDetail.Model
   }
 
-  private func group(_ title: String, rows: [Row]) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text(title).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2)
-        .padding(.horizontal, 2).padding(.top, 6).padding(.bottom, 2)
+  /// `more`: the card ends in a row that shows all of the day's work, or three again.
+  private func group(_ title: String, rows: [Row], more: Bool = false) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text(title).slateText(.caption).foregroundStyle(Slate.mutedForeground)
         .accessibilityAddTraits(.isHeader)
-      VStack(spacing: 0) {
+      SlateCard {
         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
           VStack(alignment: .leading, spacing: 0) {
+            if index > 0 {
+              SlateDivider()
+            }
             Button {
               withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
                 if !open.insert(row.id).inserted {
@@ -72,42 +66,43 @@ struct FinishedTab: View {
                 }
               }
             } label: {
-              HStack(spacing: 10) {
-                DesignIcon(row.icon, size: 15).foregroundStyle(row.hue.color)
-                  .frame(width: 28, height: 28).background(row.hue.tint(0.18), in: RoundedRectangle(cornerRadius: 8))
-                VStack(alignment: .leading, spacing: 0) {
-                  (Text(row.outcome).foregroundStyle(SH.fg) + Text(verbatim: " ") + Text(row.title).foregroundStyle(SH.fg2))
-                    .shFont(15, 20, relativeTo: .subheadline).lineLimit(1).truncationMode(.tail)
-                  Text(row.sub).shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2).lineLimit(1).truncationMode(.tail)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Text(row.when).shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2).fixedSize()
+              TileRow {
+                DesignIcon(row.icon, size: 14).foregroundStyle(row.hue.slate)
+              } words: {
+                (Text(row.outcome) + Text(verbatim: " ") + Text(row.title).foregroundStyle(Slate.mutedForeground)).lineLimit(1).truncationMode(.tail)
+                Text(row.sub).slateCaption().lineLimit(1).truncationMode(.tail)
+              } trailing: {
+                Text(row.when).slateCaption().fixedSize()
               }
-              .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 52).contentShape(Rectangle())
+              .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(row.outcome), \(row.title), \(row.when)")
             .accessibilityValue(open.contains(row.id) ? String(localized: "Expanded") : String(localized: "Collapsed"))
             if open.contains(row.id) {
-              HoldDetail(detail: row.detail, actions: actions).padding(.leading, 50).padding(.trailing, 12).padding(.bottom, 12)
-            }
-          }
-          .overlay(alignment: .top) {
-            if index > 0 {
-              Rectangle().fill(SH.sep).frame(height: 0.5)
+              HoldDetail(detail: row.detail, actions: actions).padding(EdgeInsets(top: 4, leading: 52, bottom: 16, trailing: 16))
             }
           }
         }
+        if more {
+          SlateDivider()
+          Button { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { all.toggle() } } label: {
+            HStack(spacing: 8) {
+              Text(all ? String(localized: "Show fewer") : String(localized: "Show all \(home.work.count)")).frame(maxWidth: .infinity, alignment: .leading)
+              DesignIcon("chevron-down", size: 16).foregroundStyle(Slate.mutedForeground).rotationEffect(.degrees(all ? 180 : 0))
+            }
+            .slateText(.ui).foregroundStyle(Slate.foreground)
+            .padding(.horizontal, 16).frame(minHeight: 44).contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+        }
       }
-      .background(SH.surface, in: RoundedRectangle(cornerRadius: 16))
-      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.line, lineWidth: 1) }
-      .clipShape(RoundedRectangle(cornerRadius: 16))
     }
   }
 
   func row(_ item: HomeModel.Item<HomeHandled>) -> Row {
     let handled = item.value
-    let links = [handled.subject].filter { Feed(store: actions.store, sync: actions.sync).canOpen($0, on: item.mac.id) }
+    let links = [handled.subject].filter { Feed(store: actions.store, sync: actions.sync).link($0, on: item.mac.id).opens }
     let look: (String, Hue) = switch handled.kind {
     case .done: handled.outcome.hasPrefix("Merged") ? ("git-merge", .purple) : ("check", .green)
     case .tomorrow: ("sunrise", .grey)
@@ -147,25 +142,6 @@ struct FinishedTab: View {
   }
 }
 
-extension Feed {
-  /// Whether `HomeActions.open` reaches a subject on this Mac: it has the ids its page or sheet reads, and this iPhone knows the
-  /// repository of a pull request or of an issue named by number. A chip for any other would do nothing, or bring up a sheet that
-  /// never stops loading.
-  func canOpen(_ subject: HomeSubject, on macID: UUID) -> Bool {
-    switch subject.kind {
-    case .task: return subject.taskID != nil
-    case .jira: return subject.ticket != nil
-    case .note: return subject.workspaceID != nil && subject.workItemID != nil
-    case .issue:
-      guard let workspace = subject.workspaceID else { return false }
-      return subject.workItemID != nil || subject.number != nil && store.repositoryName(macID: macID, workspaceID: workspace) != nil
-    case .pullRequest:
-      guard let workspace = subject.workspaceID, let number = subject.number else { return false }
-      return sync.pullRequest(macID: macID, workspaceID: workspace, number: number, store: store) != nil
-    }
-  }
-}
-
 /// The day once nothing is left open: how it went, what finished, what waits for tomorrow, Copy stand-up and "Worth it?".
 struct YourDayCard: View {
   @Environment(HomeMemory.self) private var memory
@@ -177,54 +153,50 @@ struct YourDayCard: View {
   var body: some View {
     let day = item.value
     let rated = worth ?? day.worth
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 8) {
-        DesignIcon("calendar-check", size: 15).foregroundStyle(SH.fg)
-          .frame(width: 28, height: 28).background(SH.pill, in: RoundedRectangle(cornerRadius: 8))
-        Text("Your day").shFont(16, 21, weight: .medium, relativeTo: .callout).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
-        Text(Self.date(day.day)).shFont(13, 17, relativeTo: .footnote).foregroundStyle(SH.fg2)
+        DesignIcon("calendar-check", size: 14).foregroundStyle(Slate.foreground).slateTile()
+        Text("Your day").slateText(.ui).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
+        Text(Self.date(day.day)).slateCaption()
       }
-      Text(day.verdict).shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).frame(maxWidth: .infinity, alignment: .leading)
+      Text(day.verdict).slateText(.muted).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
       if !day.finished.isEmpty {
         lines(String(localized: "Finished"), day.finished)
       }
       if !day.open.isEmpty {
         lines(String(localized: "Still open"), day.open)
       }
-      HStack(spacing: 4) {
+      HStack(spacing: 0) {
         Button(action: copy) {
-          HStack(spacing: 6) {
-            DesignIcon("copy", size: 15)
+          HStack(spacing: 8) {
+            DesignIcon("copy", size: 16)
             Text("Copy stand-up")
           }
-          .shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SlateButtonStyle(kind: .ghost))
         Spacer(minLength: 0)
-        Text("Worth it?").shFont(14, 18, relativeTo: .subheadline).foregroundStyle(SH.fg2)
+        Text("Worth it?").slateText(.muted).foregroundStyle(Slate.mutedForeground)
         rate(up: true, rated: rated)
         rate(up: false, rated: rated)
       }
-      .padding(.leading, -8).padding(.trailing, -6)
+      .padding(.leading, -16).padding(.trailing, -12)
       if !day.open.isEmpty {
-        Text("Kept for tomorrow").shFont(15, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.fg)
-          .frame(maxWidth: .infinity, minHeight: 44).background(SH.pill, in: Capsule())
+        Text("Kept for tomorrow").slateText(.ui).foregroundStyle(Slate.secondaryForeground)
+          .frame(maxWidth: .infinity, minHeight: 44).background(Slate.secondary, in: RoundedRectangle(cornerRadius: Slate.controlRadius))
           .accessibilityAddTraits(.isStaticText)
       }
     }
-    .padding(12)
-    .background(SH.surface, in: RoundedRectangle(cornerRadius: 18))
-    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(SH.line, lineWidth: 1) }
+    .modifier(QueueCardFrame(lit: false))
   }
 
   private func lines(_ title: String, _ lines: [HomeYourDay.Line]) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text(title).shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2)
+    VStack(alignment: .leading, spacing: 8) {
+      Text(title).slateCaption()
       ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
         let look = Self.look(line.kind)
         HStack(alignment: .top, spacing: 8) {
-          DesignIcon(look.0, size: 15).foregroundStyle(look.1.color).padding(.top, 2)
-          Text(line.key.map { "\(line.text) · \($0)" } ?? line.text).shFont(14.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg)
+          DesignIcon(look.0, size: 16).foregroundStyle(look.1.slate).padding(.top, 2)
+          Text(line.key.map { "\(line.text) · \($0)" } ?? line.text).slateText(.muted).foregroundStyle(Slate.foreground)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
       }
@@ -238,10 +210,9 @@ struct YourDayCard: View {
       worth = .some(next)
       actions.send(card: item.value.id, option: next.map { $0 ? "worth.up" : "worth.down" } ?? "worth.clear", mac: item.mac)
     } label: {
-      DesignIcon(up ? "thumbs-up" : "thumbs-down", size: 18).foregroundStyle(pressed ? (up ? Hue.green.color : Hue.red.color) : SH.fg2)
-        .frame(width: 44, height: 44).contentShape(Rectangle())
+      DesignIcon(up ? "thumbs-up" : "thumbs-down", size: 20).foregroundStyle(pressed ? (up ? Slate.successText : Slate.destructive) : Slate.mutedForeground)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(SlateButtonStyle(kind: .ghost, icon: true))
     .accessibilityLabel(up ? String(localized: "Worth it") : String(localized: "Not worth it"))
     .accessibilityAddTraits(pressed ? .isSelected : [])
   }
@@ -260,8 +231,8 @@ struct YourDayCard: View {
   static func look(_ kind: HomeYourDay.Line.Kind) -> (String, Hue) {
     switch kind {
     case .shipped: ("git-merge", .purple)
-    case .unblocked: ("eye", .blue)
-    case .learned: ("lightbulb", .amber)
+    case .unblocked: ("eye", .ink)
+    case .learned: ("lightbulb", .ink)
     case .closed: ("circle-check", .green)
     case .tomorrow: ("sunrise", .grey)
     }

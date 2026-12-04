@@ -200,6 +200,19 @@ public interface AgentTurnService
     AgentTurn cancel(TurnId turnId);
 
     /**
+     * Requests cancellation as {@link #cancel} does, but only of a turn that has not ended.
+     *
+     * <p>Cancelling an ended turn also stops the turns its task went on with by itself. A stop that
+     * may arrive late, such as a phone's, must not reach a turn its sender had not seen.
+     *
+     * @param turnId turn to cancel
+     * @return latest durable turn state after recording the request, or empty, with nothing
+     *         stopped, when the turn has ended
+     * @throws AgentTurnNotFoundException when the turn does not exist
+     */
+    Optional<AgentTurn> cancelActive(TurnId turnId);
+
+    /**
      * Describes what stopping the task's provider process would interrupt.
      *
      * <p>The returned generation names the runtime the caller looked at: the active turn when

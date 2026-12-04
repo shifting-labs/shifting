@@ -207,6 +207,22 @@ it('cancels provider sign-in during readiness and stops an active shell before r
   await cancel({ sender }, 'claude');
 });
 
+it('runs only Google’s installer, and only for the Antigravity CLI lane', async () => {
+  await startMain();
+  const sender = { id: 503, isDestroyed: () => false, on: vi.fn(), once: vi.fn(), send: vi.fn() };
+  desktop.spawnPty.mockReturnValue({ onData: vi.fn(), onExit: vi.fn(), kill: vi.fn(), resize: vi.fn(), write: vi.fn() });
+  const install = desktop.handlers.get('provider:install:open');
+  if (!install) throw new Error('Install handler was not registered');
+
+  await expect(install({ sender }, 'claude', 80, 24)).rejects.toThrow('Only Antigravity CLI installs from Shifting');
+  await expect(install({ sender }, 'antigravity-account-1', 80, 24)).rejects.toThrow('Only Antigravity CLI installs from Shifting');
+  expect(desktop.spawnPty).not.toHaveBeenCalled();
+
+  await install({ sender }, 'antigravity', 80, 24);
+  expect(desktop.spawnPty).toHaveBeenCalledWith(expect.any(String), ['-lc', 'curl -fsSL https://antigravity.google/cli/install.sh | bash'], expect.anything());
+  await desktop.handlers.get('provider:signin:cancel')?.({ sender }, 'antigravity');
+});
+
 it('keeps the thread a staged reply answers when it reads the saved review', async () => {
   await startMain();
   const draft: ReviewDraftDto = { repo: 'owner/repo', number: 7, body: '', event: 'COMMENT', reviewPublication: null, postedSummaryFindingIds: [], version: 5,

@@ -84,16 +84,16 @@ enum MacReach: Equatable {
     return .online(route)
   }
 
-  /// The line under a Mac's name.
-  func line(denied: Bool, now: Date = .now) -> (icon: String?, text: String, color: Color) {
+  /// The line under a Mac's name, with the tone of its words.
+  func line(denied: Bool, now: Date = .now) -> (icon: String?, text: String, tone: Tone) {
     switch self {
-    case .needsUpdate: ("triangle-alert", String(localized: "Update Shifting on this Mac"), SH.warn)
-    case .asleep: ("moon", String(localized: "Asleep · iCloud"), SH.warn)
-    case let .offline(lastSeen): ("wifi-off", String(localized: "Offline · last seen \(Feed.ago(lastSeen, now: now))"), SH.fg2)
-    case .online(.looking): (nil, String(localized: "Online"), SH.fg2)
-    case .online(.link): ("wifi", String(localized: "Wi-Fi link"), SH.ok)
+    case .needsUpdate: ("triangle-alert", String(localized: "Update Shifting on this Mac"), .warn)
+    case .asleep: ("moon", String(localized: "Asleep · iCloud"), .warn)
+    case let .offline(lastSeen): ("wifi-off", String(localized: "Offline · last seen \(Feed.ago(lastSeen, now: now))"), .neutral)
+    case .online(.looking): (nil, String(localized: "Online"), .neutral)
+    case .online(.link): ("wifi", String(localized: "Wi-Fi link"), .ok)
     case .online(.reconnecting), .online(.iCloud):
-      ("cloud", denied ? String(localized: "iCloud · Local Network off") : String(localized: "iCloud"), SH.fg2)
+      ("cloud", denied ? String(localized: "iCloud · Local Network off") : String(localized: "iCloud"), .neutral)
     }
   }
 }
@@ -105,34 +105,33 @@ struct ReachLine: View {
 
   var body: some View {
     let line = reach.line(denied: denied)
-    HStack(spacing: 5) {
+    HStack(spacing: 4) {
       if let icon = line.icon {
-        DesignIcon(icon, size: 13)
+        DesignIcon(icon, size: 12)
       }
       Text(line.text)
     }
-    .shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(line.color)
+    .slateText(.caption.weight(.regular)).foregroundStyle(line.tone.slate)
     .accessibilityElement(children: .ignore).accessibilityLabel(line.text)
   }
 }
 
-/// A state's glyph in its color on its tint, as a row's leading tile.
+/// A state's glyph in its color in a quiet tile, as a row's leading tile.
 struct TintTile: View {
   let icon: String
-  let color: Color
-  let tint: Color
+  var color = Slate.foreground
   var spinning = false
 
   var body: some View {
     Group {
       if spinning {
-        Spinner(size: 17, icon: icon, color: color)
+        Spinner(size: 16, icon: icon, color: color)
       } else {
-        DesignIcon(icon, size: 17)
+        DesignIcon(icon, size: 16)
       }
     }
     .foregroundStyle(color)
-    .frame(width: 32, height: 32).background(tint, in: RoundedRectangle(cornerRadius: 9))
+    .slateTile(32)
   }
 }
 
@@ -141,6 +140,6 @@ struct MacTile: View {
   let icon: String
 
   var body: some View {
-    TintTile(icon: icon, color: SH.fg2, tint: SH.pill)
+    TintTile(icon: icon)
   }
 }

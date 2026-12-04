@@ -45,8 +45,8 @@ enum Now: Equatable {
   }
 }
 
-/// The middle of Home's header: the screen's name, or a capsule while something of the user's is in flight. A send that failed
-/// reads red and opens Decide, where its card is; requests on their way and tasks running on a Mac open a short list.
+/// The middle of Home's header: the screen's name, or a button while something of the user's is in flight. A send that failed has a
+/// red icon and opens Decide, where its card is; requests on their way and tasks running on a Mac open a short list.
 struct NowCapsule: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -80,13 +80,13 @@ struct NowCapsule: View {
         capsule(count == 1 ? String(localized: "1 didn’t go through") : String(localized: "\(count) didn’t go through"), opens: false,
                 hint: String(localized: "Shows it in Decide"))
         {
-          DesignIcon("circle-alert", size: 15).foregroundStyle(Hue.red.color).frame(width: 28, height: 28).background(Hue.red.tint(0.18), in: Circle())
+          DesignIcon("circle-alert", size: 16).foregroundStyle(Slate.destructive)
         } action: {
           memory.tab = .decide
         }
       case let .sending(count):
         capsule(count == 1 ? String(localized: "Sending") : String(localized: "Sending \(count)"), opens: true, hint: String(localized: "Shows what is in flight")) {
-          Spinner(size: 15, color: Hue.blue.color).frame(width: 28, height: 28).background(Hue.blue.tint(0.17), in: Circle())
+          Spinner(size: 16, color: Slate.mutedForeground)
         } action: {
           list()
         }
@@ -95,7 +95,7 @@ struct NowCapsule: View {
           working
         } trailing: {
           // The time keeps its width, an hour's too; the title gives way.
-          Ticker(start: since).foregroundStyle(SH.fg2).frame(minWidth: Date.now.timeIntervalSince(since) < 3600 ? minutes : minutes * 1.6).layoutPriority(1)
+          Ticker(start: since).foregroundStyle(Slate.mutedForeground).frame(minWidth: Date.now.timeIntervalSince(since) < 3600 ? minutes : minutes * 1.6).layoutPriority(1)
         } action: {
           list()
         }
@@ -108,7 +108,7 @@ struct NowCapsule: View {
         default: ("check", .green, String(localized: "\(title) finished"))
         }
         capsule(look.words, opens: false, hint: nil) {
-          DesignIcon(look.icon, size: 15).foregroundStyle(look.hue.color).frame(width: 28, height: 28).background(look.hue.tint(0.17), in: Circle())
+          DesignIcon(look.icon, size: 16).foregroundStyle(look.hue.slate)
         } action: {}
       }
     }
@@ -128,7 +128,7 @@ struct NowCapsule: View {
   }
 
   private var working: some View {
-    Pulse(size: 15, color: Hue.amber.color).frame(width: 28, height: 28).background(Hue.amber.tint(0.17), in: Circle())
+    Pulse(size: 16, color: Slate.infoText)
   }
 
   private func capsule(_ words: String, opens: Bool, hint: String?, @ViewBuilder tile: () -> some View, @ViewBuilder trailing: () -> some View = { EmptyView() },
@@ -137,18 +137,14 @@ struct NowCapsule: View {
     Button(action: action) {
       HStack(spacing: 8) {
         tile()
-        Text(words).fontWeight(.medium).lineLimit(1).truncationMode(.tail).foregroundStyle(SH.fg)
+        Text(words).lineLimit(1).truncationMode(.tail)
         trailing()
         if opens {
-          DesignIcon("chevron-down", size: 15).foregroundStyle(SH.fg2)
+          DesignIcon("chevron-down", size: 16).foregroundStyle(Slate.mutedForeground)
         }
       }
-      .shFont(14, 18, relativeTo: .subheadline)
-      .padding(.leading, 6).padding(.trailing, opens ? 10 : 14).frame(height: 40)
-      .background(SH.pill, in: Capsule())
-      .contentShape(Capsule())
     }
-    .buttonStyle(.plain)
+    .buttonStyle(SlateButtonStyle(kind: .outline))
     // The header's middle is narrow; past this size the words would no longer fit beside the buttons.
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     .accessibilityLabel(words)
@@ -157,7 +153,7 @@ struct NowCapsule: View {
   }
 
   private func list() {
-    overlays.popover(.top, top: 42) { NowList(home: home, actions: actions) }
+    overlays.popover(.top, top: 48) { NowList(home: home, actions: actions) }
   }
 
   /// Requests this iPhone sent within the last minute that no Mac has taken yet; after that a card says what became of them.
@@ -182,29 +178,24 @@ struct NowList: View {
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: 0) {
       ForEach(NowCapsule.sending(store: store, sync: sync)) { entry in
         let mac = feed.mac(entry.request.destinationMacID)
-        HStack(spacing: 10) {
-          Spinner(size: 16, color: Hue.blue.color).frame(width: 30, height: 30).background(Hue.blue.tint(0.17), in: RoundedRectangle(cornerRadius: 9))
-          VStack(alignment: .leading, spacing: 0) {
-            Text(words(entry)).shFont(15.5, 20, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(1).truncationMode(.tail)
-            Text("Sending to \(mac.name)").shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).lineLimit(1)
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          Button {
+        TileRow {
+          Spinner(size: 14, color: Slate.foreground)
+        } words: {
+          Text(words(entry)).lineLimit(1).truncationMode(.tail)
+          Text("Sending to \(mac.name)").slateCaption().lineLimit(1)
+        } trailing: {
+          SlateIconButton(icon: "x", color: Slate.mutedForeground, label: String(localized: "Cancel")) {
             Task {
               if await !sync.withdraw(entry.id) {
                 overlays.show(toast: String(localized: "Couldn’t take it back. \(mac.name) may already have it."))
               }
             }
-          } label: {
-            DesignIcon("x", size: 19).foregroundStyle(SH.fg2).frame(width: 44, height: 44).contentShape(Rectangle())
           }
-          .buttonStyle(.plain)
-          .accessibilityLabel("Cancel")
         }
-        .padding(.leading, 12).frame(minHeight: 58)
+        .padding(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 4))
       }
       ForEach(home.rows) { row in
         RunningRow(row: row) {
@@ -217,16 +208,16 @@ struct NowList: View {
         shell.select(.work)
         shell.workPath.append(WorkListRoute.tasks)
       } label: {
-        HStack(spacing: 2) {
-          Text("All tasks")
-          DesignIcon("chevron-right", size: 14)
+        HStack(spacing: 8) {
+          Text("All tasks").frame(maxWidth: .infinity, alignment: .leading)
+          DesignIcon("chevron-right", size: 16).foregroundStyle(Slate.mutedForeground)
         }
-        .shFont(14, 18, weight: .medium, relativeTo: .subheadline).foregroundStyle(SH.brandText)
-        .padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+        .slateText(.ui).foregroundStyle(Slate.foreground)
+        .padding(.horizontal, 16).frame(minHeight: 44).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
+      .overlay(alignment: .top) { SlateDivider() }
     }
-    .padding(8)
     .frame(maxWidth: 420)
   }
 

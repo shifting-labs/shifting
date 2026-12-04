@@ -14,7 +14,7 @@
 import ShiftingSync
 import SwiftUI
 
-/// The Ask pill, a card footer's second row: a tap moves the composer into the card; a press held 0.45 s listens, and on release
+/// The Ask field, a card footer's second row: a tap moves the composer into the card; a press held 0.45 s listens, and on release
 /// its words wait in the card's composer.
 struct AskPill: View {
   @Environment(Talk.self) private var talk
@@ -26,23 +26,17 @@ struct AskPill: View {
     let target = "ask:\(key)"
     let listening = talk.target == target && talk.isRecording
     HStack(spacing: 8) {
-      Group {
-        if listening {
-          Pulse(size: 16, color: SH.brandText)
-        } else {
-          DesignIcon("sparkles", size: 15)
-        }
+      if listening {
+        Pulse(size: 16, color: Slate.foreground)
       }
-      .foregroundStyle(SH.brandText)
       Text(listening ? String(localized: "Listening…") : placeholder).lineLimit(1).truncationMode(.tail)
-        .foregroundStyle(listening ? SH.fg : SH.fg2)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(listening ? Slate.foreground : Slate.mutedForeground)
     }
-    .shFont(15, 20, relativeTo: .subheadline)
-    .padding(.horizontal, 14).frame(minHeight: 44)
-    .background(listening ? Hue.accent.tint(0.14) : SH.pill, in: Capsule())
-    .contentShape(Capsule())
-    .modifier(TalkHold(target: target, delay: .milliseconds(450), tap: { ask(nil) }, send: { ask($0) }, edit: { ask($0) }))
+    .slateText(.muted)
+    .padding(.horizontal, 12)
+    .slateField()
+    .contentShape(Rectangle())
+    .modifier(TalkHold(target: target, delay: .milliseconds(450), sends: false, tap: { ask(nil) }, send: { ask($0) }, edit: { ask($0) }))
     .accessibilityElement()
     .accessibilityLabel("\(placeholder) Press and hold to talk.")
     .accessibilityAddTraits(.isButton)
@@ -113,23 +107,22 @@ struct CardThreadView: View {
   var body: some View {
     let asking = memory.asking?.key == key && memory.asking?.finding == nil
     let messages = messages
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: 16) {
       if asking || open {
         if !messages.isEmpty || replying {
           ThreadList(messages: messages, answerer: String(localized: "Assistant"), replying: replying && asking, macID: mac.id, workspaceID: workspaceID)
         }
       } else if !messages.isEmpty {
         Button { withAnimation(.easeOut(duration: 0.16)) { open = true } } label: {
-          HStack(spacing: 6) {
-            DesignIcon("messages-square", size: 15)
+          HStack(spacing: 8) {
+            DesignIcon("messages-square", size: 16)
             Text(foldLine(messages)).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
-            DesignIcon("chevron-down", size: 14)
+            DesignIcon("chevron-down", size: 16)
           }
-          .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
-          .padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
+          .slateText(.muted).foregroundStyle(Slate.mutedForeground)
+          .frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, -6)
         .accessibilityValue(String(localized: "Collapsed"))
       }
       if asking, memory.asking?.editing == true, let draftTo {
@@ -151,6 +144,8 @@ struct CardThreadView: View {
         }
       }
     }
+    // The gap to the footer, which isn't there while asking; with nothing in it, the thread takes no room.
+    .padding(.bottom, asking || messages.isEmpty ? 0 : 12)
     .modifier(ReadPolling(addresses: conversation.map { [ReadAddress(macID: mac.id, query: .messages(conversationID: $0, limit: 30))] } ?? [],
                           interval: .seconds(replying ? 5 : 20)))
     .onChange(of: asking) { _, now in
@@ -185,7 +180,7 @@ struct FindingThread: View {
     let messages = read + (memory.pendingAsks[pendingKey] ?? []).filter { !mine.contains($0.text) }
       .map { ThreadMessage(id: "pending-\($0.at.timeIntervalSince1970)", mine: true, text: $0.text, at: $0.at) }
     let replying = finding.replying || messages.last?.mine == true
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: 16) {
       if !messages.isEmpty {
         ThreadList(messages: messages, answerer: String(localized: "Reviewer"), replying: replying, macID: mac.id, workspaceID: card.subject.workspaceID)
       }
@@ -201,7 +196,7 @@ struct FindingThread: View {
   }
 }
 
-/// Messages as the design's thread: a 22-point face, the name and time, the words; then who is answering, with a spinner.
+/// Messages as the design's thread: a face, the name and time, the words; then who is answering, with a spinner.
 struct ThreadList: View {
   let messages: [ThreadMessage]
   let answerer: String
@@ -211,39 +206,35 @@ struct ThreadList: View {
   let workspaceID: String?
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 16) {
       ForEach(messages) { message in
         HStack(alignment: .top, spacing: 8) {
           if message.mine {
             ViewerFace(macID: macID, workspaceID: workspaceID)
           } else {
-            ThreadMark(text: "✦", hue: tone)
+            ThreadMark { DesignIcon("sparkles", size: 12).foregroundStyle(Slate.brandText) }
           }
           VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-              Text(message.mine ? String(localized: "You") : answerer).fontWeight(.medium).foregroundStyle(SH.fg)
-              Text(Feed.clock(message.at)).foregroundStyle(SH.fg2)
+              Text(message.mine ? String(localized: "You") : answerer).font(SlateText.ui.font).foregroundStyle(Slate.foreground)
+              Text(Feed.clock(message.at))
             }
-            .shFont(13, 18, relativeTo: .footnote)
+            .slateCaption()
             // Replies are Markdown, with links to the items they name, as in a chat.
-            MarkdownView(text: message.text, size: 15, style: .conversation).foregroundStyle(SH.fg)
+            MarkdownView(text: message.text, size: 15, style: .conversation).foregroundStyle(Slate.foreground)
           }
         }
         .accessibilityElement(children: .combine)
       }
       if replying {
         HStack(spacing: 8) {
-          Spinner(size: 14, icon: "loader-circle", color: SH.fg2)
+          Spinner(size: 16, icon: "loader-circle", color: Slate.mutedForeground)
           Text("\(answerer) is replying…")
         }
-        .shFont(14, 18, relativeTo: .subheadline).foregroundStyle(SH.fg2).padding(.leading, 30).frame(minHeight: 22)
+        .slateText(.muted).foregroundStyle(Slate.mutedForeground).padding(.leading, 4).frame(minHeight: 24)
         .accessibilityElement(children: .combine)
       }
     }
-  }
-
-  private var tone: Hue {
-    answerer == String(localized: "Reviewer") ? .green : .accent
   }
 }
 
@@ -257,20 +248,18 @@ private struct ViewerFace: View {
   var body: some View {
     if let viewer = store.viewer(macID: macID, workspaceID: workspaceID) {
       // As wide as the answerer's mark at every text size, so the words line up.
-      Avatar(repository: viewer.repository, login: viewer.login, size: 22).dynamicTypeSize(.large)
+      Avatar(repository: viewer.repository, login: viewer.login, size: 24).dynamicTypeSize(.large)
     } else {
-      ThreadMark(text: "Y", hue: .blue)
+      ThreadMark { Text("Y").slateText(.caption.weight(.regular)).foregroundStyle(Slate.foreground) }
     }
   }
 }
 
-private struct ThreadMark: View {
-  let text: String
-  let hue: Hue
+private struct ThreadMark<Mark: View>: View {
+  @ViewBuilder var mark: Mark
 
   var body: some View {
-    Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(hue.color)
-      .frame(width: 22, height: 22).background(hue.tint(0.22), in: Circle())
+    mark.frame(width: 24, height: 24).overlay { Circle().strokeBorder(Slate.border, lineWidth: 1) }
   }
 }
 
@@ -279,6 +268,7 @@ private struct ThreadMark: View {
 struct InCardComposer: View {
   @Environment(HomeMemory.self) private var memory
   @Environment(Shell.self) private var shell
+  @Environment(Talk.self) private var talk
   let key: String
   let answerer: String
   var icon = "sparkles"
@@ -289,57 +279,55 @@ struct InCardComposer: View {
   let send: (String) -> Void
   @State private var text = ""
   @FocusState private var focused: Bool
+  /// A quick ask or Send went since the field last had the keyboard, so losing it doesn't close the box over the reply.
+  @State private var sent = false
 
   var body: some View {
     let field = "ask-\(key)"
     VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 5) {
-        Text("To").foregroundStyle(SH.fg2).fixedSize()
-        HStack(spacing: 3) {
+      HStack(spacing: 4) {
+        Text("To").foregroundStyle(Slate.mutedForeground).fixedSize()
+        HStack(spacing: 4) {
           DesignIcon(icon, size: 12)
-          Text(answerer).fontWeight(.medium)
+          Text(answerer).font(SlateText.caption.font)
         }
-        .foregroundStyle(SH.brandText).fixedSize()
-        Text("· \(subject)").foregroundStyle(SH.fg2).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
-        Button { withAnimation(.easeOut(duration: 0.2)) { memory.asking = nil } } label: {
-          Text("Leave").fontWeight(.medium).foregroundStyle(SH.fg).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        // The accent names AI; a drafted reply goes to a pull request.
+        .foregroundStyle(icon == "sparkles" ? Slate.brandText : Slate.foreground).fixedSize()
+        Text("· \(subject)").foregroundStyle(Slate.mutedForeground).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+        Button("Leave") { withAnimation(.easeOut(duration: 0.2)) { memory.asking = nil } }.buttonStyle(SlateButtonStyle(kind: .ghost)).fixedSize()
       }
-      .shFont(13, 18, relativeTo: .footnote)
+      .slateText(.caption.weight(.regular))
+      // One line; past this size its fixed words would push the whole page wider than the screen.
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
       if !quick.isEmpty {
-        FlowRow(spacing: 6, lineSpacing: 8) {
+        FlowRow(spacing: 8, lineSpacing: 8) {
           ForEach(quick, id: \.self) { ask in
-            Button { send(ask) } label: {
-              Text(ask).shFont(14, 18, relativeTo: .subheadline).foregroundStyle(SH.fg).padding(.horizontal, 12).frame(height: 32)
-                .background(SH.surface, in: Capsule()).overlay { Capsule().strokeBorder(SH.line, lineWidth: 1) }
-                .padding(.vertical, 6).contentShape(Rectangle()).padding(.vertical, -6)
-            }
-            .buttonStyle(.plain)
+            Button {
+              sent = true
+              send(ask)
+            } label: { Text(ask).font(SlateText.muted.font) }.buttonStyle(SlateButtonStyle(kind: .outline))
           }
         }
-        .padding(.top, 2).padding(.trailing, 8).padding(.bottom, 4)
+        .padding(.bottom, 8)
       }
-      HStack(spacing: 6) {
-        TextField(placeholder, text: $text, axis: .vertical).lineLimit(1 ... 5)
-          .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
+      HStack(alignment: .bottom, spacing: 8) {
+        TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(Slate.mutedForeground), axis: .vertical).lineLimit(1 ... 5)
+          .slateText(.muted).foregroundStyle(Slate.foreground)
           .focused($focused).submitLabel(.send)
           .onSubmit(submit)
           .measuredOnce()
+          .padding(.vertical, 8)
           .frame(minHeight: 44)
-        Button(action: submit) {
-          DesignIcon("arrow-up", size: 17).foregroundStyle(text.isEmpty ? SH.fg3 : SH.inverse)
-            .frame(width: 36, height: 36).background(text.isEmpty ? SH.pill : SH.fg, in: Circle())
-        }
-        .buttonStyle(.plain)
-        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        .accessibilityLabel("Send")
+        SlateSendButton(label: "Send", action: submit)
+          .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+          .padding(.vertical, 6)
       }
+      .padding(.leading, 12).padding(.trailing, 6)
+      .slateField()
       .modifier(TalkHold(target: field, active: text.isEmpty, tap: { focused = true }, send: { words in text = words; submit() }, edit: { words in text = words }))
     }
-    .padding(.leading, 12).padding(.trailing, 4).padding(.top, 2).padding(.bottom, 4)
-    .background(SH.raised, in: RoundedRectangle(cornerRadius: 16))
-    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SH.brandText, lineWidth: 1) }
+    .padding(EdgeInsets(top: 0, leading: 12, bottom: 8, trailing: 8))
+    .overlay { RoundedRectangle(cornerRadius: Slate.insetRadius).strokeBorder(Slate.foreground, lineWidth: 1) }
     .id(field)
     .onOpen {
       if let typed, text.isEmpty {
@@ -347,9 +335,19 @@ struct InCardComposer: View {
       }
       focused = !memory.frozen
     }
+    // A tap elsewhere leaves an empty box, as the Guide box does; with words in it, it stays open without the keyboard.
     .onChange(of: focused) { _, now in
       if now {
         shell.editingField = field
+        sent = false
+      } else if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, talk.target != field {
+        Task { @MainActor in
+          // After the tap's own button, so a quick ask sent by that tap keeps the box open for its reply.
+          try? await Task.sleep(for: .milliseconds(150))
+          if !focused, !sent, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, talk.target != field {
+            withAnimation(.easeOut(duration: 0.2)) { memory.asking = nil }
+          }
+        }
       }
     }
   }
@@ -358,6 +356,7 @@ struct InCardComposer: View {
     let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !words.isEmpty else { return }
     text = ""
+    sent = true
     send(words)
   }
 }

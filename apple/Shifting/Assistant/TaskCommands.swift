@@ -161,21 +161,17 @@ struct TaskCommandSuggestions: View {
     }
   }
 
-  /// The design's panel: a quiet header, then rows of a tinted tile, a title and one line of description; five rows at most.
+  /// A menu's panel: a quiet label, then rows of an icon's tile, a title and one line of description; five rows at most.
   private func panel(_ title: String, options: [Option]) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text(title).shFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(SH.fg2)
-        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4)
+      Text(title).slateText(.caption).foregroundStyle(Slate.mutedForeground)
+        .padding(EdgeInsets(top: 12, leading: 12, bottom: 4, trailing: 12))
       ForEach(Array(options.prefix(5)), id: \.text) { option in
         Button { pick(option.text) } label: { row(option) }
           .buttonStyle(.plain)
-          .overlay(alignment: .top) { Rectangle().fill(SH.sep).frame(height: 0.5) }
       }
     }
-    .background(SH.surface, in: RoundedRectangle(cornerRadius: 18))
-    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(SH.line, lineWidth: 1) }
-    .clipShape(RoundedRectangle(cornerRadius: 18))
-    .shadow(color: .black.opacity(0.14), radius: 14, y: 8)
+    .suggestionPanel()
     .padding(.horizontal, 4)
     .accessibilityElement(children: .contain).accessibilityLabel(title)
   }
@@ -188,17 +184,16 @@ struct TaskCommandSuggestions: View {
 
   private func row(_ option: Option) -> some View {
     HStack(spacing: 12) {
-      DesignIcon(option.icon, size: 17).foregroundStyle(SH.brandText)
-        .frame(width: 32, height: 32).background(SH.pill, in: RoundedRectangle(cornerRadius: 9))
+      DesignIcon(option.icon, size: 16).foregroundStyle(Slate.foreground).slateTile(32)
       VStack(alignment: .leading, spacing: 0) {
-        Text(verbatim: option.title).shFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(SH.fg).lineLimit(1)
+        Text(verbatim: option.title).slateText(.ui).foregroundStyle(Slate.foreground).lineLimit(1)
         if let detail = option.detail {
-          Text(detail).shFont(13.5, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).lineLimit(1)
+          Text(detail).slateCaption().lineLimit(1)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .padding(.horizontal, 14).padding(.vertical, 8)
+    .padding(.horizontal, 12).padding(.vertical, 8)
     .frame(minHeight: 52)
     .contentShape(Rectangle())
   }
@@ -224,28 +219,28 @@ struct ItemSuggestions: View {
   var body: some View {
     let key = "\(repository.scopedID)|\(query)"
     VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 8) {
-        Text("Merged pull requests")
-          .fontWeight(.semibold).foregroundStyle(SH.fg).layoutPriority(1)
-        Spacer(minLength: 0)
-        Text("Search by title or number").foregroundStyle(SH.fg2)
+      let title = Text("Merged pull requests").foregroundStyle(Slate.foreground)
+      let hint = Text("Search by title or number").foregroundStyle(Slate.mutedForeground)
+      // Side by side while both fit, else the hint goes under the title.
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 8) { title; hint }.lineLimit(1)
+        VStack(alignment: .leading, spacing: 0) { title; hint }
       }
-      .shFont(13, 18, relativeTo: .footnote).lineLimit(1)
-      .padding(.horizontal, 14).padding(.vertical, 10)
+      .slateText(.caption).frame(maxWidth: .infinity, alignment: .leading)
+      .padding(EdgeInsets(top: 12, leading: 12, bottom: 4, trailing: 12))
       if let found, found.key == key {
         if found.items.isEmpty {
           note(String(localized: "Nothing matches"))
         }
         ForEach(found.items.prefix(6), id: \.number) { item in
           Button { pick(ItemSuggestions.label(title: item.title, number: item.number)) } label: {
-            VStack(alignment: .leading, spacing: 1) {
-              Text(item.title).shFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(SH.fg).lineLimit(1)
-              Text(verbatim: "#\(item.number) · \(item.author)").shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+              Text(item.title).slateText(.ui).foregroundStyle(Slate.foreground).lineLimit(1)
+              Text(verbatim: "#\(item.number) · \(item.author)").slateCaption().lineLimit(1)
             }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .padding(.horizontal, 14).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .padding(.horizontal, 12)
             .contentShape(Rectangle())
-            .overlay(alignment: .top) { Rectangle().fill(SH.sep).frame(height: 0.5).padding(.leading, 14) }
           }
           .buttonStyle(.plain)
         }
@@ -253,22 +248,20 @@ struct ItemSuggestions: View {
         note(failed.text)
       } else {
         HStack(spacing: 8) {
-          Spinner(size: 14, color: SH.fg2)
+          Spinner(size: 16, color: Slate.mutedForeground)
           Text("Searching…")
         }
-        .shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
-        .padding(.horizontal, 14).padding(.bottom, 10)
+        .slateCaption()
+        .padding(.horizontal, 12).frame(minHeight: 52)
       }
     }
-    .background(SH.surface, in: RoundedRectangle(cornerRadius: 18))
-    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(SH.line, lineWidth: 1) }
-    .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
+    .suggestionPanel()
     .task(id: key) { await load(key) }
   }
 
   private func note(_ text: String) -> some View {
-    Text(text).shFont(14, 19, relativeTo: .subheadline).foregroundStyle(SH.fg2)
-      .padding(.horizontal, 14).padding(.bottom, 10)
+    Text(text).slateText(.muted).foregroundStyle(Slate.mutedForeground)
+      .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 12)
   }
 
   /// Waits for typing to pause, then asks the host once.
@@ -313,5 +306,17 @@ struct ItemSuggestions: View {
   static func label(title: String, number: Int) -> String {
     let words = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     return "\(words.count > 40 ? String(words.prefix(39)) + "…" : words) #\(number)"
+  }
+}
+
+private extension View {
+  /// A menu's panel as the app's others draw it: the popover fill, its line and a small shadow.
+  func suggestionPanel() -> some View {
+    let shape = RoundedRectangle(cornerRadius: Slate.insetRadius)
+    return frame(maxWidth: .infinity, alignment: .leading)
+      .background(Slate.popover, in: shape)
+      .clipShape(shape)
+      .overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
+      .shadow(color: .black.opacity(0.1), radius: 3, y: 4)
   }
 }

@@ -44,10 +44,10 @@ struct TurnFilePage: View {
       } else {
         nil
       }
-      let counts = file.map { ($0.added, $0.removed) } ?? read.map { ($0.added, $0.removed) }
-      NavHeader(title: (path as NSString).lastPathComponent, subtitle: counts.map { "+\($0.0) −\($0.1)" }) { BackButton() } trailing: {
+      let counts = file.map { (added: $0.added, removed: $0.removed) } ?? read.map { (added: $0.added, removed: $0.removed) }
+      SlateHeader(title: (path as NSString).lastPathComponent, counts: counts) { SlateBackButton() } trailing: {
         if let index, route.files.count > 1 {
-          HStack(spacing: 8) {
+          HStack(spacing: 0) {
             step(to: index - 1, icon: "chevron-up", label: String(localized: "Previous file"))
             step(to: index + 1, icon: "chevron-down", label: String(localized: "Next file"))
           }
@@ -56,29 +56,20 @@ struct TurnFilePage: View {
       ScrollView {
         // Lazy: a long diff builds only the lines on screen.
         LazyVStack(alignment: .leading, spacing: 0) {
-          Text(verbatim: path).shFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(SH.fg2).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)
+          FilePathLine(path: path)
           if case let .taskTurnFile(value) = state.data {
             ForEach(Array(value.lines.enumerated()), id: \.offset) { _, line in
-              if line.kind == .hunk {
-                Text(verbatim: line.text).shFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(SH.info)
-                  .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 52).padding(.trailing, 16).padding(.vertical, 8).background(SH.infoTint)
-              } else {
-                DiffLine(line: PatchView.Line(kind: line.kind == .add ? .added : line.kind == .del ? .removed : .context, number: line.number, text: line.text))
-                  .accessibilityElement(children: .combine)
-              }
+              FileDiffLine(line: PatchView.Line(kind: line.kind == .hunk ? .hunk : line.kind == .add ? .added : line.kind == .del ? .removed : .context,
+                                                number: line.number, text: line.text))
             }
             if value.later > 0 {
-              Text("\(value.later) more lines on the Mac").shFont(13, 18, relativeTo: .footnote).foregroundStyle(SH.fg2).padding(.horizontal, 16).padding(.top, 12)
+              Text("\(value.later) more lines on the Mac").slateText(.caption.weight(.regular)).foregroundStyle(Slate.mutedForeground)
+                .padding(.horizontal, 16).padding(.top, 12)
             }
           } else if let message = state.data == nil ? state.message : nil {
-            Text(message).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg2).multilineTextAlignment(.center)
-              .frame(maxWidth: .infinity).padding(.top, 60).padding(.horizontal, 24)
+            SlateEmpty(icon: "cloud-off", title: message) {}.padding(16)
           } else {
-            HStack(spacing: 8) {
-              Spinner(size: 16, color: SH.fg2)
-              Text("Loading the diff")
-            }
-            .shFont(15, 20, relativeTo: .subheadline).foregroundStyle(SH.fg2).frame(maxWidth: .infinity).padding(.top, 60)
+            DiffLoading()
           }
         }
         .padding(.bottom, 40)
@@ -86,17 +77,17 @@ struct TurnFilePage: View {
       // Another file starts at its top.
       .id(path)
     }
-    .background(SH.page)
+    .background(Slate.background)
     .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: store.isPreview ? [] : [ReadAddress(macID: route.macID, query: query)]))
   }
 
   private func step(to index: Int, icon: String, label: String) -> some View {
     let there = route.files.indices.contains(index)
-    return GlassButton(icon: icon, label: label) {
+    return SlateIconButton(icon: icon, label: label) {
       guard there else { return }
       path = route.files[index].path
     }
-    .disabled(!there).opacity(there ? 1 : 0.4)
+    .disabled(!there)
   }
 }

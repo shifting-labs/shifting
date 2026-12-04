@@ -542,7 +542,7 @@
         ConversationColumn(items: items(now: now), bottom: 24)
           .padding(.horizontal, 16).padding(.top, 20)
       }
-      .background(SH.page)
+      .background(Slate.background)
     }
 
     private func row(_ key: String, now: Date) -> StepRowModel {
