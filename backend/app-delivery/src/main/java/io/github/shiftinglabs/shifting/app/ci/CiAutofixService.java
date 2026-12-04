@@ -912,21 +912,24 @@ public class CiAutofixService
     /**
      * A pause stops repairs, not watching: once GitHub Actions passes at the run's head, say after a rerun someone else started, and
      * none of the run's own work is left unpublished, it resumes and finishes as usual. A run paused by its final checks already saw
-     * this head pass, so it keeps waiting for the user.
+     * this head pass, so it keeps waiting for the user. A development run paused before its first repair has no task or work of its
+     * own; the checkout it would repair in is the development task's, whose edits are not the run's to publish.
      */
     private CiAutofixRun resumeWhenGreen(CiAutofixRun run, Instant now)
     {
-        if (run.finalFixupCheck().isPresent() || run.currentRebaseId().isPresent() || run.pushJournal().isPresent() || run.agentTaskId().isEmpty()
-                || taskService.get(TaskId.valueOf(run.agentTaskId().orElseThrow())).state() != TaskState.OPEN) {
+        if (run.finalFixupCheck().isPresent() || run.currentRebaseId().isPresent() || run.pushJournal().isPresent()
+                || run.agentTaskId().filter(task -> taskService.get(TaskId.valueOf(task)).state() != TaskState.OPEN).isPresent()) {
             return run;
         }
         CiHeadSnapshot snapshot = inspect(remote(run), run);
         if (!snapshot.headSha().equals(run.expectedRemoteHead()) || !snapshot.green()) {
             return run;
         }
-        WorktreeSnapshot worktree = repairWorkspace.inspectWorktree(run);
-        if (worktree.uncommitted() || worktree.gitOperationInProgress() || !worktree.head().equals(run.expectedRemoteHead())) {
-            return run;
+        if (run.agentTaskId().isPresent()) {
+            WorktreeSnapshot worktree = repairWorkspace.inspectWorktree(run);
+            if (worktree.uncommitted() || worktree.gitOperationInProgress() || !worktree.head().equals(run.expectedRemoteHead())) {
+                return run;
+            }
         }
         return store.update(run.resume(now));
     }

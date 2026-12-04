@@ -2513,15 +2513,41 @@ class TestCiAutofixService
         verify(writer, never()).markReady(any(), anyInt());
     }
 
+    @Test
+    void developmentRunPausedBeforeItsFirstRepairFinishesOnceActionsPass()
+    {
+        CiAutofixRun run = greenDevelopmentRun("owned-paused-then-green");
+        when(ci.inspect(any(), anyInt())).thenReturn(developmentSnapshot(ImmutableList.of(stoppedBeforeAnyJob(HEAD))));
+        run = service.advance(run.id());
+        assertThat(run.status()).isEqualTo(Status.PAUSED);
+        assertThat(run.agentTaskId()).isEmpty();
+
+        // The development task's own uncommitted edits are not the run's work and do not hold it back.
+        doReturn(worktree(true, HEAD)).when(worktreeService).inspect(any());
+        when(ci.inspect(any(), anyInt())).thenReturn(developmentSnapshot(greenSnapshot(HEAD, BASE).runs()));
+        run = service.advance(run.id());
+        assertThat(run.status()).isEqualTo(Status.ACTIVE);
+        run = service.advance(service.advance(run.id()).id());
+
+        assertThat(run.finishReason()).contains(FinishReason.GREEN);
+        assertThat(run.agentTaskId()).isEmpty();
+        verify(turnService, never()).start(any());
+    }
+
     private CiAutofixRun greenDevelopmentRun(String key)
     {
         AgentTask parent = developmentParent();
         reserveParent(parent);
-        when(ci.inspect(any(), anyInt())).thenReturn(new CiHeadSnapshot(snapshot.pullRequest(), true, snapshot.author(), snapshot.headRepository(), snapshot.headRef(),
-                HEAD, snapshot.baseRef(), snapshot.baseSha(), snapshot.url(), greenSnapshot(HEAD, BASE).runs()));
+        when(ci.inspect(any(), anyInt())).thenReturn(developmentSnapshot(greenSnapshot(HEAD, BASE).runs()));
         when(gitService.checkFixupPositions(any())).thenReturn(FixupPositionCheck.valid(HEAD));
         doReturn(completion(HEAD)).when(completionService).complete(any());
         return service.startDevelopment(startCommand(key), parent.id(), publishedPr(), NOW);
+    }
+
+    private CiHeadSnapshot developmentSnapshot(List<CiRun> runs)
+    {
+        return new CiHeadSnapshot(snapshot.pullRequest(), true, snapshot.author(), snapshot.headRepository(), snapshot.headRef(),
+                HEAD, snapshot.baseRef(), snapshot.baseSha(), snapshot.url(), runs);
     }
 
     private CiDeliveryChecks deliveryChecks(boolean draft, List<String> waiting, List<String> failures)
