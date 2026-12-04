@@ -73,6 +73,30 @@ export async function run() {
   await waitFor(() => host.querySelector<HTMLImageElement>('.md-mermaid img')?.src !== light);
   await image.decode();
   assert(image.src !== light, 'Theme changes must regenerate the diagram');
+
+  // Home's docked Assistant rewrites variables on the root's style whenever the page's width changes. A draw must keep that
+  // width, and such a write must not draw again, or each sets off the other and the page shakes.
+  details.open = false;
+  // Fill the window exactly, so anything a draw adds below the page makes it scroll.
+  host.style.margin = '0 auto';
+  host.style.minHeight = '100vh';
+  const width = document.documentElement.clientWidth;
+  const widths: number[] = [];
+  const drawing = new MutationObserver(() => widths.push(document.documentElement.clientWidth));
+  drawing.observe(document.body, { childList: true, subtree: true });
+  document.documentElement.style.setProperty('--assistant-dock-room', '1px');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert(widths.length === 0, 'A layout variable on the root must not redraw diagrams');
+  const dark = image.src;
+  document.documentElement.style.colorScheme = 'light';
+  await waitFor(() => image.src !== dark);
+  drawing.disconnect();
+  assert(widths.length > 0 && widths.every(each => each === width), `Drawing must keep the page's width ${width}, saw ${widths.join(', ')}`);
+  document.documentElement.style.removeProperty('--assistant-dock-room');
+  host.style.margin = '20px auto';
+  host.style.minHeight = '';
+  details.open = true;
+
   host.style.width = '360px';
   assert(image.getBoundingClientRect().width <= 360, 'Diagram must fit a narrow pane');
   host.style.width = '';
