@@ -40,6 +40,9 @@ struct HostingAccount: Codable, Hashable, Identifiable, Sendable {
     "\(provider.rawValue)|\(serverHost)|\(login.lowercased())"
   }
 
+  /// Sample data's sign-in, as Settings shows it; nothing is stored.
+  static let sample = HostingAccount(provider: .github, serverHost: "github.com", login: "alex")
+
   var apiBase: URL {
     switch provider {
     // Validated hosts always form a URL.
@@ -163,8 +166,11 @@ final class HostingAccounts {
     }
   }
 
+  /// The sign-in that reads a repository on this exact host: the one its Mac named when this iPhone has it, else the first one on
+  /// that host, as Settings shows it.
   func account(provider: String, serverHost: String, login: String?) -> HostingAccount? {
-    accounts.first { $0.matches(provider: provider, serverHost: serverHost, login: login) }
+    let here = accounts.filter { $0.provider.rawValue == provider && $0.serverHost == serverHost.lowercased() }
+    return here.first { $0.matches(provider: provider, serverHost: serverHost, login: login) } ?? here.first
   }
 
   func token(for account: HostingAccount) -> String? {

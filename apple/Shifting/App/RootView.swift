@@ -78,10 +78,18 @@ struct RootView: View {
     .environment(overlays)
     .environment(talk)
     .environment(memory)
-    // A tapped link to a pull request in a repository a Mac knows opens on this iPhone; any other link opens in the browser.
+    // A tapped link to a pull request in a repository a Mac knows opens on this iPhone, as does a pull request's or issue's own page
+    // on the host of one of this iPhone's sign-ins; any other link opens in the browser.
     .environment(\.openURL, OpenURLAction { url in
-      guard let pull = pullRequest(at: url) else { return .systemAction }
-      shell.open(pullRequest: pull)
+      if let pull = pullRequest(at: url) {
+        shell.open(pullRequest: pull)
+        return .handled
+      }
+      switch phoneLink(url) {
+      case let .pullRequest(pull): shell.open(pullRequest: pull)
+      case let .issue(route): shell.show(route)
+      default: return .systemAction
+      }
       return .handled
     })
     .id("\(store.isPreview)-\(sync.navigationID)")
@@ -175,6 +183,14 @@ struct RootView: View {
     }
     guard let repository = matches.first(where: store.canRead) ?? matches.first else { return nil }
     return sync.pullRequest(macID: repository.macID, workspaceID: repository.id, number: link.number, store: store)
+  }
+
+  /// A link to a pull request or issue of a repository no Mac lists, read with this iPhone's sign-in for the Mac chosen, else the first
+  /// one it can read through.
+  private func phoneLink(_ url: URL) -> HomeLink? {
+    let macs = store.isPreview ? store.macs.map(\.id) : sync.paired.map(\.id).filter { sync.activeGrant($0) != nil }
+    guard let macID = macs.first(where: { $0 == store.selectedMacID }) ?? macs.first else { return nil }
+    return Feed(store: store, sync: sync).phoneLink(url, on: macID)
   }
 
   /// A GitHub pull request (`/owner/name/pull/12`, with any tab after it) or a GitLab merge request

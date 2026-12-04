@@ -21,9 +21,9 @@ enum HomeLink: Equatable {
   case workItem(IssueRoute)
   case issue(HostIssueRoute)
   case sheet
-  /// Outside the app: its Mac watches no repository with it.
+  /// Outside the app: its Mac watches no repository with it, and this iPhone has no sign-in for its host.
   case web(URL)
-  /// Its Mac's repository list isn't here yet, so nothing says where it opens.
+  /// Its Mac's repository list isn't here, and this iPhone kept none, so nothing says where it opens.
   case waiting(String)
   case unavailable
 
@@ -38,7 +38,8 @@ enum HomeLink: Equatable {
 
 extension Feed {
   /// The one rule for where a subject opens, so every button, link and chip agrees. Only its own Mac's list says which repositories
-  /// open in the app: another Mac's repository of the same name may be on another host or read with another account.
+  /// open in the app: another Mac's repository of the same name may be on another host or read with another account. One no Mac
+  /// lists opens in the app too when this iPhone has its own sign-in for that exact host.
   func link(_ subject: HomeSubject, on macID: UUID) -> HomeLink {
     switch subject.kind {
     case .task:
@@ -52,19 +53,32 @@ extension Feed {
         return .workItem(IssueRoute(macID: macID, workspaceID: workspace, id: id))
       }
       return hosted(subject, on: macID) { repository, number in
-        .issue(HostIssueRoute(macID: macID, workspaceID: repository.id, repository: repository.name, number: number))
+        .issue(HostIssueRoute(macID: macID, workspaceID: repository.id, repository: repository.repository, number: number))
       }
     case .pullRequest:
       return hosted(subject, on: macID) { repository, number in
-        .pullRequest(sync.pullRequest(macID: macID, workspaceID: repository.id, number: number, store: store) ?? repository.pullRequest(number))
+        sync.pullRequest(macID: macID, workspaceID: repository.id, number: number, store: store).map(HomeLink.pullRequest) ?? .unavailable
       }
     }
   }
 
-  private func hosted(_ subject: HomeSubject, on macID: UUID, open: (ListedRepository, Int) -> HomeLink) -> HomeLink {
+  /// A link to a pull request or issue that is exactly its own page on the host of one of this iPhone's sign-ins, opened in the app
+  /// for `macID`; nil for any other link.
+  func phoneLink(_ url: URL, on macID: UUID) -> HomeLink? {
+    guard let page = sync.phonePage(url, store: store) else { return nil }
+    let workspaceID = page.repository.workspaceID
+    if page.pullRequest {
+      return sync.pullRequest(macID: macID, workspaceID: workspaceID, number: page.number, store: store).map(HomeLink.pullRequest)
+    }
+    return .issue(HostIssueRoute(macID: macID, workspaceID: workspaceID, repository: page.repository.name, number: page.number))
+  }
+
+  private func hosted(_ subject: HomeSubject, on macID: UUID, open: (ReadWorkspace, Int) -> HomeLink) -> HomeLink {
     guard let number = subject.number else { return .unavailable }
-    if let workspace = subject.workspaceID {
-      if let repository = listed(workspace, on: macID) {
+    // Only this iPhone names a repository no Mac lists.
+    if let workspace = subject.workspaceID, PhoneRepository(workspaceID: workspace) == nil {
+      // Its Mac's list decides once it is here; until then, the one this iPhone kept.
+      if let repository = sync.repository(workspace, macID: macID) {
         return open(repository, number)
       }
       // Without its Mac's list, a repository it watches can't be told from one it doesn't.
@@ -72,7 +86,14 @@ extension Feed {
         return .waiting(sync.versionNotes[macID] ?? String(localized: "Waiting for this Mac's repository list."))
       }
     }
-    return subject.page.map(HomeLink.web) ?? .unavailable
+    guard let page = subject.page else { return .unavailable }
+    // Read here only when the page is that repository's very own, as the ref names it.
+    if let found = sync.phonePage(page, store: store), let hash = subject.ref.lastIndex(of: "#"),
+       found.repository.name.caseInsensitiveCompare(subject.ref[..<hash]) == .orderedSame
+    {
+      return open(found.repository.workspace, number)
+    }
+    return .web(page)
   }
 
   /// Its Mac's list as last read, whether or not the store shows it yet; nil until it is read, and once it expires.
@@ -81,35 +102,6 @@ extension Feed {
       return value
     }
     return nil
-  }
-
-  /// The list decides once it is here. Until then, the repositories shown from the one before still open in the app.
-  private func listed(_ workspace: String, on macID: UUID) -> ListedRepository? {
-    if let catalog = catalog(macID) {
-      return catalog.workspaces.first { $0.id == workspace }.map {
-        ListedRepository(macID: macID, id: $0.id, name: $0.repository, provider: $0.provider, serverHost: $0.serverHost, account: $0.hostingAccountID)
-      }
-    }
-    return store.repositories.first { $0.macID == macID && $0.id == workspace }.map {
-      ListedRepository(macID: macID, id: $0.id, name: $0.name, provider: $0.provider, serverHost: $0.serverHost, account: nil)
-    }
-  }
-}
-
-/// A repository its Mac watches, enough to open one of its pull requests.
-private struct ListedRepository {
-  let macID: UUID
-  let id: String
-  let name: String
-  let provider: String
-  let serverHost: String
-  let account: Int64?
-
-  /// A pull request the store can't make yet, when it doesn't show this repository; its page fills in the rest as it reads the host.
-  func pullRequest(_ number: Int) -> PullRequestSummary {
-    PullRequestSummary(id: String(number), macID: macID, workspaceID: id, repository: name, hostingAccountID: account.map(String.init) ?? "", provider: provider,
-                       serverHost: serverHost, number: number, title: "", author: "", reviewRequester: nil, requestedReviewers: [], reviewRequested: false,
-                       isMine: false, isWatched: true, state: .unknown, summary: "", checksSummary: "", headSHA: "", updatedAt: .distantPast)
   }
 }
 

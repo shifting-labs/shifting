@@ -686,7 +686,7 @@ extension SampleData {
       (618, "Cache snapshot listings across readers", "riley", "", "snapshot-cache", 47, (18420, 9311), CheckCounts(passed: 21, failed: 0, pending: 3)),
     ]
     return [studio, travel].flatMap { mac in
-      reviewedPullRequestReads(mac: mac, generated: generated) + pulls.map { pull in
+      reviewedPullRequestReads(mac: mac, generated: generated) + phonePullRequestReads(mac: mac, generated: generated) + pulls.map { pull in
         let detail = ReadPullRequestDetail(
           version: 1, generatedAt: generated, workspaceID: "app", hostingAccountID: 1, hostingRepositoryID: 1, provider: "GITHUB", serverHost: "github.com",
           id: Int64(pull.number), number: pull.number, title: pull.title, author: pull.author, state: "open", draft: false, body: pull.body, expectedHead: nil,
@@ -702,6 +702,23 @@ extension SampleData {
 
   /// The version of the review card's pull request its findings were checked against.
   static let reviewedHead = fullHead("c7d41e6")
+
+  /// A pull request in a repository no sample Mac watches, on GitHub.com, where the sample is signed in.
+  static let phonePull = (ref: "other/tools#78", title: "Cap the upload size")
+
+  /// Its page, read as this iPhone reads one no Mac lists, for each sample Mac.
+  private static func phonePullRequestReads(mac: UUID, generated: Int64) -> [(ReadAddress, ReadData)] {
+    let workspaceID = "phone|GITHUB|github.com|other/tools"
+    let detail = ReadPullRequestDetail(
+      version: 1, generatedAt: generated, workspaceID: workspaceID, hostingAccountID: 0, hostingRepositoryID: 0, provider: "GITHUB", serverHost: "github.com",
+      id: 78, number: 78, title: phonePull.title, author: "sam", state: "open", draft: false, body: "Refuses uploads over 2 GB before they start.",
+      expectedHead: fullHead("a41f0c2"), requestedReviewers: ["alex"], requestedReviewersComplete: true, viewerCanWrite: true, validatedAt: generated,
+      permissionsValidatedAt: generated, checksValidatedAt: generated, checks: sampleChecks(CheckCounts(passed: 4, failed: 0, pending: 0), generated: generated),
+      checksComplete: true, stale: false, truncated: false, headRef: "upload-limit", baseRef: "main", linkedTask: nil, privateReview: nil, linksComplete: true,
+      cardExpiresAt: nil, facts: HostingPullRequestFacts(commits: 1, additions: 18, deletions: 2)
+    )
+    return [(ReadAddress(macID: mac, query: .pullRequest(workspaceID: workspaceID, number: 78)), .pullRequest(detail))]
+  }
 
   /// The review card's pull request with its changed files, so a finding's View in Changes opens its line: two files share a name.
   private static func reviewedPullRequestReads(mac: UUID, generated: Int64) -> [(ReadAddress, ReadData)] {

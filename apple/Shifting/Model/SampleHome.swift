@@ -251,14 +251,23 @@ enum SampleHome {
     return [("p1", p1), ("p3", p3), ("p4", p4), ("p2", p2), ("p5", p5)]
   }
 
-  /// The second's Mac watches no repository with it, so it sends the page the pick, its key and its chip open.
+  /// The second's and third's Mac watches no repository with them, so it sends the pages their picks, keys and chips open. The second
+  /// and its issue are on GitHub.com, where the sample is signed in, so they open in the app; the third's host has no sign-in here.
   private static func linkPicks(now: Date) -> [JSON] {
+    var phone = pull(SampleData.phonePull.ref, SampleData.phonePull.title, author: "sam")
+    phone["workspaceID"] = NSNull()
+    phone["url"] = "https://github.com/other/tools/pull/78"
+    var phoneIssue = issue("other/tools#79", "Uploads over 2 GB fail", author: "sam")
+    phoneIssue["workspaceID"] = NSNull()
+    phoneIssue["url"] = "https://github.com/other/tools/issues/79"
     var outside = pull("other/repo#77", "Bound the retry queue", author: "yuki")
     outside["workspaceID"] = NSNull()
     outside["url"] = "https://github.example.com/other/repo/pull/77"
     let open = option("open", "Open", "Opened", opens: true)
     return [pick("pr:watched", "focus", subject: pull("owner/repo#612", "Retry catalog commits on lock contention", author: "riley"), size: "M", wait: day,
                  title: "Retry catalog commits on lock contention", why: "your focus this week: storage reliability", primary: open, now: now),
+            pick("pr:phone", "explore", subject: phone, links: [phoneIssue], size: "S", wait: day, title: SampleData.phonePull.title,
+                 why: "sam asked for your review", primary: open, now: now),
             pick("pr:outside", "explore", subject: outside, links: [outside], size: "S", wait: day, title: "Bound the retry queue",
                  why: "yuki asked for a second look", primary: open, now: now)]
   }

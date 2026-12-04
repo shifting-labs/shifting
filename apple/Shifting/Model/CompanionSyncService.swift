@@ -146,10 +146,18 @@ final class CompanionSyncService {
       // Never stale and never expired: the sample doesn't refresh.
       reads.adopt(ReadViewState(data: data, generatedAt: .distantFuture), query: address.query, macID: address.macID)
     }
+    // The sample sends no list: its repositories are the ones kept, until `exitSample`.
+    kept.merge(Dictionary(grouping: SampleData.repositories, by: \.macID).mapValues { repositories in
+      KeptList(generatedAt: 0, workspaces: repositories.map {
+        ReadWorkspace(id: $0.id, name: $0.name, repository: $0.name, watched: true, hostingAccountID: nil, hostingRepositoryID: nil, provider: $0.provider,
+                      serverHost: $0.serverHost, lastMetadataSyncAt: nil)
+      })
+    }) { _, sample in sample }
   }
 
   func exitSample(store: AppStore) {
     store.exitPreview()
+    kept = kept.filter { id, _ in paired.contains { $0.id == id } }
     reads.clear(macID: SampleData.studio)
     reads.clear(macID: SampleData.travel)
   }
@@ -195,6 +203,16 @@ final class CompanionSyncService {
   @ObservationIgnored private let cache: CompanionSnapshotCache
   @ObservationIgnored private let failures: SyncFailures
   @ObservationIgnored private var cacheRestored = false
+  /// Each Mac's repositories as its newest list named them, kept when that read is cleared or expires, so their pages still read
+  /// their hosts while a new list is on its way. Saved for paired Macs; forgetting the Mac or its refusing the list removes them,
+  /// and a repository the Mac deletes leaves it.
+  @ObservationIgnored private var kept: [UUID: KeptList] = [:]
+
+  private struct KeptList: Codable {
+    let generatedAt: Int64
+    var workspaces: [ReadWorkspace]
+  }
+
   // Page cursors and loaded file diffs for pull requests read from GitHub or GitLab; memory only.
   @ObservationIgnored private var hostedCursors: [String: String] = [:]
   @ObservationIgnored private var hostedPatches: [String: (at: Date, patches: [String: String?])] = [:]
@@ -228,6 +246,9 @@ final class CompanionSyncService {
       savedScope = saved.scope
       pending = saved.pending
       paired = saved.paired
+    }
+    if let data = defaults.data(forKey: "keptRepositories"), let saved = try? JSONDecoder().decode([UUID: KeptList].self, from: data) {
+      kept = saved.filter { id, _ in paired.contains { $0.id == id } }
     }
   }
 
@@ -629,6 +650,7 @@ final class CompanionSyncService {
     }
     signInKeys = signInKeys.filter { $0.value.grant.macID != macID }
     paired.removeAll { $0.id == macID }
+    kept[macID] = nil
     store.removeSavedData(macID: macID)
     removeSnapshot(macID)
     showMacs(store: store)
@@ -654,6 +676,8 @@ final class CompanionSyncService {
       await loadHosted(query, macID: macID, grant: grant, store: store, forceRefresh: forceRefresh, renewed: false)
       return
     }
+    // A repository no Mac lists is this iPhone's own: no Mac is asked about it.
+    guard query.workspaceID.flatMap(PhoneRepository.init(workspaceID:)) == nil else { return }
     let current = generation
     do {
       let phone = try await identity()
@@ -663,6 +687,9 @@ final class CompanionSyncService {
       await reads.load(query, grant: grant, phone: phone, via: connection(), forceRefresh: forceRefresh, background: background, viaLink: lane(macID, wait: .seconds(6)))
       try Task.checkCancellation()
       try checkGeneration(current)
+      if query == .catalog {
+        keep(reads.state(query, macID: macID), macID: macID)
+      }
       store.apply(reads.state(query, macID: macID), query: query, macID: macID)
     } catch {
       // Left, or another account: this read is no longer wanted.
@@ -720,7 +747,8 @@ final class CompanionSyncService {
     if !forceRefresh, previous.isHosted, !previous.isCached, previous.message == nil, let at = previous.generatedAt, Date.now.timeIntervalSince(at) < 15 {
       return
     }
-    if reads.state(.catalog, macID: macID).data == nil {
+    // Only a repository this iPhone knows nothing of waits for its Mac's list.
+    if self.repository(workspaceID, macID: macID) == nil {
       await load(.catalog, macID: macID, store: store)
     }
     guard activeGrant(macID)?.grantID == grant.grantID, !Task.isCancelled else { return }
@@ -825,7 +853,7 @@ final class CompanionSyncService {
   }
 
   private func hostedBinding(_ workspaceID: String, macID: UUID) -> HostedBinding {
-    guard case let .catalog(catalog) = reads.state(.catalog, macID: macID).data, let workspace = catalog.workspaces.first(where: { $0.id == workspaceID }) else {
+    guard let workspace = repository(workspaceID, macID: macID) else {
       return .missing("Waiting for this Mac's repository list.", keepsData: true)
     }
     guard let accountID = workspace.hostingAccountID, let repositoryID = workspace.hostingRepositoryID else {
@@ -838,6 +866,50 @@ final class CompanionSyncService {
                       keepsData: false)
     }
     return .ready(client, HostedPullRequests.Repository(workspace: workspace, accountID: accountID, repositoryID: repositoryID), account)
+  }
+
+  /// The repository a page's workspace ID names: on its Mac's list once that list is here, else on the last one this iPhone kept; or,
+  /// for one no Mac lists, the one the ID itself names.
+  func repository(_ workspaceID: String, macID: UUID) -> ReadWorkspace? {
+    if let phone = PhoneRepository(workspaceID: workspaceID) {
+      return phone.workspace
+    }
+    if case let .catalog(catalog) = reads.state(.catalog, macID: macID).data {
+      return catalog.workspaces.first { $0.id == workspaceID }
+    }
+    return kept[macID]?.workspaces.first { $0.id == workspaceID }
+  }
+
+  /// The sign-in that reads a repository's pull requests and issues here; nil without one.
+  func account(workspaceID: String, macID: UUID) -> HostingAccount? {
+    if case let .ready(_, _, account) = hostedBinding(workspaceID, macID: macID) {
+      return account
+    }
+    return nil
+  }
+
+  /// A pull request or issue page this iPhone reads itself: exactly that item's own page on the host of one of its sign-ins, sample
+  /// data's being GitHub.com's. Any other page stays a link, and its host never gets a token.
+  func phonePage(_ url: URL, store: AppStore) -> (repository: PhoneRepository, number: Int, pullRequest: Bool)? {
+    (store.isPreview ? [HostingAccount.sample] : hosting.accounts).lazy.compactMap { PhoneRepository.page(url, on: $0) }.first
+  }
+
+  /// Keeps a Mac's newest repository list, by when the Mac made it, or drops it once the Mac refuses the list.
+  private func keep(_ state: ReadViewState, macID: UUID) {
+    if state.isUnavailable {
+      guard kept.removeValue(forKey: macID) != nil else { return }
+    } else if case let .catalog(catalog) = state.data, catalog.generatedAt > kept[macID]?.generatedAt ?? .min {
+      kept[macID] = KeptList(generatedAt: catalog.generatedAt, workspaces: catalog.workspaces)
+    } else {
+      return
+    }
+    saveKept()
+  }
+
+  private func saveKept() {
+    if let data = try? JSONEncoder().encode(kept.filter { id, _ in paired.contains { $0.id == id } }) {
+      defaults.set(data, forKey: "keptRepositories")
+    }
   }
 
   /// Sends approve, merge, or close to GitHub or GitLab with this iPhone's own sign-in, then reads the pull request again,
@@ -933,21 +1005,17 @@ final class CompanionSyncService {
     return try await client.issue(repository: repository.workspace.repository, number: number)
   }
 
-  /// A pull request page in one Mac's repository: the row already listed, else one the page fills in as it reads the host.
-  /// Nil when that Mac lists no such repository.
-  func pullRequest(macID: UUID, workspaceID: String, number: Int, title: String = "", account: Int64? = nil, store: AppStore) -> PullRequestSummary? {
+  /// A pull request page in one Mac's repository, or in one no Mac lists: the row already listed, else one the page fills in as it
+  /// reads the host. Nil when that Mac lists no such repository.
+  func pullRequest(macID: UUID, workspaceID: String, number: Int, title: String = "", store: AppStore) -> PullRequestSummary? {
     if let listed = store.pullRequests.first(where: { $0.macID == macID && $0.workspaceID == workspaceID && $0.number == number }) {
       return listed
     }
-    guard let repository = store.repositories.first(where: { $0.macID == macID && $0.id == workspaceID }) else { return nil }
-    var account = account
-    if account == nil, case let .catalog(catalog) = reads.state(.catalog, macID: macID).data {
-      account = catalog.workspaces.first { $0.id == workspaceID }?.hostingAccountID
-    }
-    return PullRequestSummary(id: String(number), macID: macID, workspaceID: workspaceID, repository: repository.name, hostingAccountID: account.map(String.init) ?? "",
-                              provider: repository.provider, serverHost: repository.serverHost, number: number, title: title, author: "", reviewRequester: nil,
-                              requestedReviewers: [], reviewRequested: false, isMine: false, isWatched: true, state: .unknown, summary: "", checksSummary: "",
-                              headSHA: "", updatedAt: .now)
+    guard let repository = repository(workspaceID, macID: macID) else { return nil }
+    return PullRequestSummary(id: String(number), macID: macID, workspaceID: workspaceID, repository: repository.repository,
+                              hostingAccountID: repository.hostingAccountID.map(String.init) ?? "", provider: repository.provider, serverHost: repository.serverHost,
+                              number: number, title: title, author: "", reviewRequester: nil, requestedReviewers: [], reviewRequested: false, isMine: false,
+                              isWatched: repository.watched, state: .unknown, summary: "", checksSummary: "", headSHA: "", updatedAt: .now)
   }
 
   /// The host requests a pull request list makes for these repositories, each with this iPhone's sign-in. GitHub searches several
@@ -1044,6 +1112,8 @@ final class CompanionSyncService {
             choice: String? = nil) async -> UUID?
   {
     guard isEnabled, !store.isPreview, let grant = activeGrant(macID) else { return nil }
+    // A repository no Mac lists is this iPhone's own: nothing about it goes to a Mac.
+    guard !operation.workspaceIDs.contains(where: { PhoneRepository(workspaceID: $0) != nil }) else { return nil }
     if let note = versionNotes[macID] {
       if !quiet {
         message = note
@@ -1312,6 +1382,10 @@ final class CompanionSyncService {
       snapshots[grant.macID] = try snapshots[grant.macID]?.removing(update.deletions)
       for marker in update.deletions {
         store.removeDeletedSource(marker)
+        // Saved with the new checkpoint below.
+        if marker.kind == .workspace {
+          kept[grant.macID]?.workspaces.removeAll { $0.id == marker.sourceID }
+        }
       }
     }
     if update.rebuild || paired[index].sources?.source != update.progress.source {
@@ -1443,6 +1517,9 @@ final class CompanionSyncService {
     }
     let state = reads.showSaved(query, grant: grant, phoneID: savedPhoneID) ? reads.state(query, macID: macID) : heldRead(query, grant: grant)
     if let state {
+      if query == .catalog {
+        keep(state, macID: macID)
+      }
       store.fill(state, query: query, macID: macID)
     }
   }
@@ -1513,6 +1590,7 @@ final class CompanionSyncService {
     if let data = try? JSONEncoder().encode(SavedPairings(scope: savedScope, pending: pending, paired: paired)), data.count <= 128 * 1024 {
       defaults.set(data, forKey: "companionPairings")
     }
+    saveKept()
     // The notification service checks a Mac's status against these keys; with none, its notifications stay "Mac · kind".
     let active = paired.filter { $0.grant.status == .active }
     if isEnabled, let scope = savedScope, !active.isEmpty {

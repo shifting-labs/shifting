@@ -159,11 +159,13 @@ struct ShellAlertTests {
         #expect(feed.link(subject(gone, "sample/\(gone)#61", kind: .issue), on: studio) == .unavailable)
       }
     }
-    // `mobile` is only Travel's: each Mac's links follow its own list, whatever the name.
+    // `mobile` is only Travel's: each Mac's links follow its own list, whatever the name. Studio's page for it opens in the app as a
+    // repository no Mac lists, as the sample is signed in to GitHub.com.
     list(ReadViewState(data: catalog(["engine", "mobile"]), generatedAt: .now), travel)
     #expect(feed.link(subject("mobile", "sample/mobile#57"), on: studio) == .unavailable)
-    #expect(feed.link(subject(nil, "sample/mobile#57", url: "https://github.com/sample/mobile/pull/57"), on: studio)
-      == .web(URL(string: "https://github.com/sample/mobile/pull/57")!))
+    guard case let .pullRequest(outside) = feed.link(subject(nil, "sample/mobile#57", url: "https://github.com/sample/mobile/pull/57"), on: studio)
+    else { throw CocoaError(.coderReadCorrupt) }
+    #expect(outside.macID == studio && outside.workspaceID == "phone|GITHUB|github.com|sample/mobile")
     guard case let .pullRequest(theirs) = feed.link(subject("mobile", "sample/mobile#57"), on: travel) else { throw CocoaError(.coderReadCorrupt) }
     #expect(theirs.macID == travel)
     // What its Mac reads itself needs only its ids, and a chip that would only load forever doesn't open.
@@ -190,6 +192,76 @@ struct ShellAlertTests {
       guard case let .assistantHome(read) = try ReadData.decode(Data(home.utf8), query: .assistantHome),
             case let .pullRequest(pull) = try feed.link(#require(read.picks.first).subject, on: studio) else { throw CocoaError(.coderReadCorrupt) }
       #expect(pull.workspaceID == id && pull.repository == "owner/repo" && pull.hostingAccountID == "8")
+    }
+  }
+
+  /// A pull request or issue no Mac lists opens in the app when this iPhone has its own sign-in for that exact host: from Home, with
+  /// the page its Mac sent, and from a link in a chat, a description or a comment. Any other host, port or path stays a link, and so
+  /// gets no token.
+  @Test func repositoriesNoMacListsOpenWithThisPhonesSignIn() throws {
+    let suite = "phone-repositories-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    try defaults.set(JSONEncoder().encode([HostingAccount(provider: .github, serverHost: "github.com", login: "riley"),
+                                           HostingAccount(provider: .gitlab, serverHost: "gitlab.example.com:8443", login: "riley")]), forKey: "hostingAccounts")
+    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let sync = CompanionSyncService(isEnabled: false, defaults: defaults, cacheDirectory: nil,
+                                    hosting: HostingAccounts(defaults: defaults, tokens: MemoryHostingTokens(), session: HostingStub.session))
+    let feed = Feed(store: store, sync: sync)
+    let mac = SampleData.studio
+    let (github, gitlab) = ("phone|GITHUB|github.com|other/repo", "phone|GITLAB|gitlab.example.com:8443|group/team/app")
+    guard case let .pullRequest(pull) = feed.link(subject(nil, url: "https://github.com/other/repo/pull/41"), on: mac),
+          case let .pullRequest(merge) = feed.link(subject(nil, "group/team/app#9", url: "https://gitlab.example.com:8443/group/team/app/-/merge_requests/9"), on: mac)
+    else { throw CocoaError(.coderReadCorrupt) }
+    #expect(pull.macID == mac && pull.workspaceID == github && pull.number == 41 && pull.repository == "other/repo" && pull.provider == "GITHUB"
+      && pull.serverHost == "github.com" && pull.hostingAccountID == "0" && !pull.isWatched)
+    #expect(merge.workspaceID == gitlab && merge.provider == "GITLAB" && merge.serverHost == "gitlab.example.com:8443")
+    #expect(feed.link(subject(nil, "other/repo#61", kind: .issue, url: "https://github.com/other/repo/issues/61"), on: mac)
+      == .issue(HostIssueRoute(macID: mac, workspaceID: github, repository: "other/repo", number: 61)))
+    // No sign-in for that host or port, or a page under another path than its repository's, stays the page its Mac sent.
+    for (ref, page) in [("other/repo#41", "https://github.example.com/other/repo/pull/41"), ("group/team/app#9", "https://gitlab.example.com/group/team/app/-/merge_requests/9"),
+                        ("group/team/app#9", "https://gitlab.example.com:8443/git/group/team/app/-/merge_requests/9")]
+    {
+      let url = try #require(URL(string: page))
+      #expect(feed.link(subject(nil, ref, url: page), on: mac) == .web(url), "\(page)")
+    }
+    // Only this iPhone names a repository no Mac lists; a Mac's subject that does is no workspace of its.
+    #expect(feed.link(subject(github), on: mac) == .unavailable)
+    for id in [github, gitlab] {
+      #expect(PhoneRepository(workspaceID: id)?.workspaceID == id)
+    }
+    for id in ["phone|GITHUB|GitHub.com|other/repo", "phone|GITHUB|github.com|other/repo/more", "phone|GITHUB|github.com|other/..", "phone|GITLAB|gitlab.com|group/-/app",
+               "phone|BITBUCKET|bitbucket.org|other/repo", "phone|GITHUB|github.com/x|other/repo", "workspace", "7C9E6679-7425-40DE-944B-E07FC1F90AE7"]
+    {
+      #expect(PhoneRepository(workspaceID: id) == nil, "\(id)")
+    }
+
+    func chat(_ text: String) throws -> String? {
+      switch try feed.phoneLink(#require(URL(string: text)), on: mac) {
+      case let .pullRequest(pull): "pull \(pull.workspaceID) \(pull.number)"
+      case let .issue(route): "issue \(route.workspaceID) \(route.repository) \(route.number)"
+      case nil: nil
+      default: "other"
+      }
+    }
+    #expect(try chat("https://github.com/other/repo/pull/41") == "pull \(github) 41")
+    #expect(try chat("https://github.com/other/repo/issues/61") == "issue \(github) other/repo 61")
+    #expect(try chat("https://gitlab.example.com:8443/group/team/app/-/merge_requests/9") == "pull \(gitlab) 9")
+    #expect(try chat("https://gitlab.example.com:8443/group/team/app/-/issues/3") == "issue \(gitlab) group/team/app 3")
+    for other in [
+      // Another host, or the same host on another port.
+      "https://github.example.com/other/repo/pull/41", "https://www.github.com/other/repo/pull/41", "https://github.com:8443/other/repo/pull/41",
+      "https://gitlab.example.com/group/team/app/-/merge_requests/9", "https://gitlab.example.com:9443/group/team/app/-/merge_requests/9",
+      // A path before the repository.
+      "https://github.com/enterprise/other/repo/pull/41",
+      // Anything but the item's own page.
+      "http://github.com/other/repo/pull/41", "https://riley@github.com/other/repo/pull/41", "https://github.com/other/repo/pull/41?tab=files",
+      "https://github.com/other/repo/pull/41#discussion", "https://github.com/other/repo/pull/41/files", "https://github.com/other/repo/pull/41/",
+      "https://github.com/other/repo/pull/041", "https://github.com/other/repo/pull/0", "https://github.com/other/repo/commit/41", "https://github.com/other/repo",
+      "https://github.com/other/../repo/pull/41", "https://github.com/other/re%2Fpo/pull/41", "https://github.com/other/repo/merge_requests/41",
+      "https://gitlab.example.com:8443/group/team/app/merge_requests/9", "https://gitlab.example.com:8443/group/-/app/-/issues/3",
+    ] {
+      #expect(try chat(other) == nil, "\(other)")
     }
   }
 

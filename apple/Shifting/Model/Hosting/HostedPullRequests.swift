@@ -287,3 +287,92 @@ struct HostSource {
     return batches.map { Self(client: client, macID: macID, repositories: $0) }
   }
 }
+
+/// A repository no Mac lists, which this iPhone reads on its host with its own sign-in. Its pages carry it as their workspace ID,
+/// `phone|PROVIDER|host|owner/name`, so they open without any Mac's list. That ID never goes to a Mac: what only a Mac has stays off
+/// its pages, and `CompanionSyncService` refuses to send a read or request that names it.
+struct PhoneRepository: Hashable {
+  let provider: HostingAccount.Provider
+  /// As `HostingAccount.serverHost` has it: lowercased, with its port when it has one.
+  let serverHost: String
+  let name: String
+
+  init?(provider: HostingAccount.Provider, serverHost: String, name: String) {
+    guard HostingAccount.host(serverHost) == serverHost, Self.isName(name, provider) else { return nil }
+    self.provider = provider
+    self.serverHost = serverHost
+    self.name = name
+  }
+
+  init?(workspaceID: String) {
+    let parts = workspaceID.split(separator: "|", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
+    guard parts.count == 4, parts[0] == "phone", let provider = HostingAccount.Provider(rawValue: parts[1]) else { return nil }
+    self.init(provider: provider, serverHost: parts[2], name: parts[3])
+  }
+
+  var workspaceID: String {
+    "phone|\(provider.rawValue)|\(serverHost)|\(name)"
+  }
+
+  /// As a Mac's list would name it, with 0 for the account and repository only a Mac has.
+  var workspace: ReadWorkspace {
+    ReadWorkspace(id: workspaceID, name: name, repository: name, watched: false, hostingAccountID: 0, hostingRepositoryID: 0, provider: provider.rawValue,
+                  serverHost: serverHost, lastMetadataSyncAt: nil)
+  }
+
+  /// The pull request or issue a page is, when it is exactly that item's own page on `account`'s host: `https://host/owner/name/pull/12`
+  /// or `/issues/12` on GitHub, `https://host/group/name/-/merge_requests/12` or `/-/issues/12` on GitLab. Another host or port, a sign-in,
+  /// query, fragment, path before the repository or tab after the number, or an escaped character is no such page.
+  static func page(_ url: URL, on account: HostingAccount) -> (repository: PhoneRepository, number: Int, pullRequest: Bool)? {
+    guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.scheme == "https", let host = parts.host?.lowercased(),
+          parts.port.map({ "\(host):\($0)" }) ?? host == account.serverHost, parts.user == nil, parts.password == nil, parts.query == nil,
+          parts.fragment == nil else { return nil }
+    let path = parts.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+    let kinds = account.provider == .github ? ["pull", "issues"] : ["merge_requests", "issues"]
+    let tail = account.provider == .github ? 2 : 3
+    guard path.count > tail + 1, path[0].isEmpty, let kind = kinds.firstIndex(of: path[path.count - 2]), account.provider == .github || path[path.count - 3] == "-",
+          let number = path.last.flatMap(Self.number),
+          let repository = Self(provider: account.provider, serverHost: account.serverHost, name: path[1 ..< path.count - tail].joined(separator: "/"))
+    else { return nil }
+    return (repository, number, kind == 0)
+  }
+
+  private static func number(_ text: String) -> Int? {
+    guard (1 ... 9).contains(text.count), text.first != "0", text.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+    return Int(text)
+  }
+
+  /// owner/name on GitHub, group/name or deeper on GitLab: ASCII letters, digits, dots, dashes and underscores, never `.`, `..` or `-`.
+  private static func isName(_ name: String, _ provider: HostingAccount.Provider) -> Bool {
+    let segments = name.split(separator: "/", omittingEmptySubsequences: false)
+    guard name.utf8.count <= 256, provider == .github ? segments.count == 2 : (2 ... 20).contains(segments.count) else { return false }
+    return segments.allSatisfy { segment in
+      !segment.isEmpty && ![".", "..", "-"].contains(segment) && segment.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) }
+    }
+  }
+}
+
+extension ReadQuery {
+  /// The Mac workspace a read names, if any.
+  var workspaceID: String? {
+    switch self {
+    case .catalog, .conversations, .assistantHome, .messages, .jiraTicket, .openTasks: nil
+    case let .pullRequests(id, _, _), let .pullRequest(id, _), let .workItems(id), let .workItem(id, _), let .taskResults(id), let .task(id, _),
+         let .taskTurns(id, _, _), let .taskStep(id, _, _, _), let .taskTurnFile(id, _, _, _), let .pullRequestDiscussion(id, _, _, _, _),
+         let .pullRequestFiles(id, _, _, _, _), let .pullRequestPatch(id, _, _, _), let .pullRequestReview(id, _, _, _, _): id
+    }
+  }
+}
+
+extension RemoteOperation {
+  /// The Mac workspaces a request names.
+  var workspaceIDs: [String] {
+    switch self {
+    case let .startTask(id, _), let .startWorkItem(id, _, _, _, _), let .continueTask(id, _, _, _), let .openTask(id, _), let .queueTask(id, _, _, _),
+         let .sendQueuedNow(id, _, _, _), let .removeQueued(id, _, _): [id]
+    case let .startReview(target, _), let .findingAction(target, _, _, _, _, _, _), let .submitReview(target, _, _, _): [target.workspaceID]
+    case let .assistantMessage(_, _, context): context.observedPullRequests.map(\.workspaceID)
+    case .stop, .steer, .replyToDecision, .homeAction, .shareSignIn: []
+    }
+  }
+}

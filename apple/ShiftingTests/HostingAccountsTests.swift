@@ -31,10 +31,30 @@ struct HostingAccountsTests {
     let restored = HostingAccounts(defaults: f.defaults, tokens: f.tokens, session: HostingStub.session)
     #expect(restored.accounts == [account])
     #expect(restored.account(provider: "GITHUB", serverHost: "github.com", login: "Example-User") == account)
-    #expect(restored.account(provider: "GITHUB", serverHost: "github.com", login: nil) == nil)
+    #expect(restored.account(provider: "GITHUB", serverHost: "github.com", login: nil) == account)
     #expect(restored.account(provider: "GITLAB", serverHost: "github.com", login: "example-user") == nil)
     restored.remove(account)
     #expect(restored.accounts.isEmpty && restored.token(for: account) == nil)
+  }
+
+  /// A repository is read with the sign-in its Mac named when this iPhone has it, else the first one on that exact host, as Settings
+  /// shows it; never one on another host or port.
+  @Test func aRepositoryReadsWithItsMacsLoginElseTheFirstOnItsHost() async throws {
+    let f = try HostingFixture()
+    defer { f.clean() }
+    var added: [HostingAccount] = []
+    for (host, login) in [("github.com", "riley"), ("github.com", "sam"), ("github.example.com", "riley")] {
+      let token = HostingStub.route { _ in StubResponse(json: #"{"login":"\#(login)"}"#) }
+      defer { HostingStub.forget(token) }
+      try await added.append(f.accounts.add(provider: .github, serverHost: host, token: token))
+    }
+    let (riley, sam, company) = (added[0], added[1], added[2])
+    #expect(f.accounts.account(provider: "GITHUB", serverHost: "github.com", login: "Sam") == sam)
+    #expect(f.accounts.account(provider: "GITHUB", serverHost: "github.com", login: "jordan") == riley)
+    #expect(f.accounts.account(provider: "GITHUB", serverHost: "GitHub.com", login: nil) == riley)
+    #expect(f.accounts.account(provider: "GITHUB", serverHost: "github.example.com", login: "sam") == company)
+    #expect(f.accounts.account(provider: "GITHUB", serverHost: "github.example.com:8443", login: "riley") == nil)
+    #expect(f.accounts.account(provider: "GITLAB", serverHost: "github.com", login: "riley") == nil)
   }
 
   @Test func selfManagedGitLabUsesItsOwnHostAndUsername() async throws {

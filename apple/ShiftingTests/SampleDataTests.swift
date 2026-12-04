@@ -60,8 +60,10 @@ struct SampleDataTests {
     sync.enterSample(store: store, now: now)
     let listed = try #require(store.pullRequests.first { $0.macID == SampleData.studio && $0.workspaceID == "app" })
     #expect(sync.pullRequest(macID: SampleData.studio, workspaceID: "app", number: listed.number, store: store) == listed)
-    let unlisted = try #require(sync.pullRequest(macID: SampleData.studio, workspaceID: "app", number: 9999, title: "Unlisted change", account: 7, store: store))
-    #expect(unlisted.repository == "sample/app" && unlisted.number == 9999 && unlisted.title == "Unlisted change" && unlisted.hostingAccountID == "7")
+    let unlisted = try #require(sync.pullRequest(macID: SampleData.studio, workspaceID: "app", number: 9999, title: "Unlisted change", store: store))
+    // Its account is the one its Mac's list names for that repository.
+    let account = try #require(sync.repository("app", macID: SampleData.studio)).hostingAccountID.map(String.init) ?? ""
+    #expect(unlisted.repository == "sample/app" && unlisted.number == 9999 && unlisted.title == "Unlisted change" && unlisted.hostingAccountID == account)
     #expect(sync.pullRequest(macID: SampleData.studio, workspaceID: "nowhere", number: 1, store: store) == nil)
     try FinishedRowChecks().aSubjectOpensOnlyWithWhatItsPageReads()
     try FinishedRowChecks().aRowLinksItsItemOnItsOwnMac()

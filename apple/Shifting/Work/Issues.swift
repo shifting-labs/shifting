@@ -564,7 +564,9 @@ struct HostIssueScreen: View {
     .toolbar(.hidden, for: .navigationBar)
     .overlay(alignment: .bottom) {
       if let detail {
-        IssueBar(start: startable(tracked) ? { start(detail, tracked: tracked, mac: mac) } : nil, comment: { openComment(detail) })
+        // Only its Mac starts a task; a repository no Mac lists is this iPhone's own.
+        IssueBar(start: PhoneRepository(workspaceID: route.workspaceID) == nil && startable(tracked) ? { start(detail, tracked: tracked, mac: mac) } : nil,
+                 comment: { openComment(detail) })
       }
     }
     .task { await load() }
@@ -646,15 +648,17 @@ struct HostIssueScreen: View {
     AddCommentRow(repository: route.repository, login: login) { openComment(detail) }
   }
 
-  /// This iPhone's sign-in for the repository's host, as the Mac's catalog names it.
+  /// This iPhone's sign-in that reads the repository.
   private var login: String? {
-    guard case let .catalog(catalog) = sync.reads.state(.catalog, macID: route.macID).data else { return store.isPreview ? "alex" : nil }
-    return catalog.workspaces.first { $0.id == route.workspaceID }?.hostingLogin
+    sync.account(workspaceID: route.workspaceID, macID: route.macID)?.login
+  }
+
+  private var gitLab: Bool {
+    sync.repository(route.workspaceID, macID: route.macID)?.provider == "GITLAB"
   }
 
   /// Close for a reason or Reopen, as GitHub's issue menu has them, then Share, Open in browser and Copy link.
   private func more(_ detail: HostingIssueDetail) {
-    let gitLab = store.repositories.first { $0.macID == route.macID && $0.id == route.workspaceID }?.provider == "GITLAB"
     let link = detail.url.flatMap(URL.init(string:))
     var actions: [Overlays.Action] = []
     if detail.issue.closed {
@@ -707,7 +711,6 @@ struct HostIssueScreen: View {
     var seen = Set<String>()
     let people = ([detail.issue.author] + detail.comments.map(\.author))
       .filter { $0.caseInsensitiveCompare(login ?? "") != .orderedSame && seen.insert($0.lowercased()).inserted }
-    let gitLab = store.repositories.first { $0.macID == route.macID && $0.id == route.workspaceID }?.provider == "GITLAB"
     overlays.sheet {
       CommentSheet(repository: route.repository, reference: "\(route.repository) #\(route.number)",
                    signedIn: String(localized: "\(login ?? String(localized: "you")) on \(gitLab ? "GitLab" : "GitHub")"), people: people)

@@ -159,7 +159,7 @@ struct ReadMacFacts: Decodable, Equatable, Sendable {
   let version: String
 }
 
-struct ReadWorkspace: Decodable, Equatable, Sendable {
+struct ReadWorkspace: Codable, Equatable, Sendable {
   let id: String
   let name: String
   let repository: String

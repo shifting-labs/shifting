@@ -35,7 +35,10 @@ struct FinishedRowChecks {
       ReadWorkspace(id: "app", name: "app", repository: "owner/repo", watched: true, hostingAccountID: 1, hostingRepositoryID: 1, provider: "GITHUB",
                     serverHost: "github.com", lastMetadataSyncAt: nil),
     ], circles: [], truncated: false, mac: ReadMacFacts(model: nil, version: "1.0.0"))
-    macs.forEach { store.apply(ReadViewState(data: .catalog(catalog)), query: .catalog, macID: $0) }
+    for mac in macs {
+      store.apply(ReadViewState(data: .catalog(catalog)), query: .catalog, macID: mac)
+      sync.reads.adopt(ReadViewState(data: .catalog(catalog), generatedAt: now), query: .catalog, macID: mac)
+    }
     return store
   }
 
@@ -85,6 +88,8 @@ struct FinishedRowChecks {
       }
     }
     #expect(!feed.link(subject(.pullRequest, number: 41), on: UUID()).opens)
+    // One no list on this iPhone has carries the account its Mac's list names.
+    #expect(sync.pullRequest(macID: macs[0], workspaceID: "app", number: 9999, store: store)?.hostingAccountID == "1")
   }
 
   /// A row links what it was about, finished, set for tomorrow or asked for less of, in the state its Mac gives, and the link opens on

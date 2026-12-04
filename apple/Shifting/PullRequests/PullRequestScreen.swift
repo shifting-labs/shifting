@@ -294,14 +294,16 @@ struct PullRequestScreen: View {
 
   private var addresses: [ReadAddress] {
     guard !store.isPreview else { return [] }
-    var queries = [query, .catalog]
+    var queries: [ReadQuery] = onMac ? [query, .catalog] : [query]
     if let head = detail?.expectedHead {
       // Each next page once the one before says there is more: every file, and the conversation's pages asked for.
       let files = filePages(head)
       let conversation = discussionPages(head)
       queries += (1 ... min(20, max(1, files.count + (files.last?.hasNext == true ? 1 : 0)))).map { filesQuery(head, page: $0) }
       queries += (1 ... min(timelinePages, max(1, conversation.count + (conversation.last?.hasNext == true ? 1 : 0)))).map { discussionQuery(head, page: $0) }
-      queries.append(reviewQuery(head))
+      if onMac {
+        queries.append(reviewQuery(head))
+      }
       // The diff each finding is on and each file opened in Files, from the files already read.
       let findings = if case let .pullRequestReview(review) = section(reviewQuery(head)) {
         review.listed.compactMap(\.path)
@@ -387,10 +389,15 @@ struct PullRequestScreen: View {
     .accessibilityLabel([detail.author, age, role, String(localized: "via \(mac.name)")].compactMap(\.self).joined(separator: ", "))
   }
 
-  /// This iPhone's sign-in for the repository's host, as the Mac's catalog names it.
+  /// This iPhone's sign-in that reads the repository.
   private var login: String? {
-    guard case let .catalog(catalog) = sync.reads.state(.catalog, macID: request.macID).data else { return store.isPreview ? "alex" : nil }
-    return catalog.workspaces.first { $0.id == request.workspaceID }?.hostingLogin
+    sync.account(workspaceID: request.workspaceID, macID: request.macID)?.login
+  }
+
+  /// Its Mac lists the repository, so what only the Mac has shows: the private review and its findings, and the linked tasks. A
+  /// repository no Mac lists is this iPhone's own, and nothing about it goes to a Mac.
+  private var onMac: Bool {
+    PhoneRepository(workspaceID: request.workspaceID) == nil
   }
 
   /// The summary row with the latest state the host reported, for icons and badges.
@@ -527,7 +534,7 @@ struct PullRequestScreen: View {
     if let head = detail.expectedHead, case let linked = linked(head), !linked.isEmpty {
       LinkedTaskButtons(linked: linked) { role in withAnimation(.easeOut(duration: 0.24)) { agent = role } }
     }
-    if let head = detail.expectedHead {
+    if onMac, let head = detail.expectedHead {
       PrivateReviewCard(request: request, head: head, read: section(reviewQuery(head)), mac: mac, paths: (changedFiles(head) ?? []).map(\.path),
                         patch: { path in changedPatch(head, path: path) }, open: { path, line in openPatch(head, path: path, line: line) },
                         act: findingActions(detail), asking: $askingFinding)
@@ -832,7 +839,7 @@ struct PullRequestScreen: View {
     // One button beside the field: Review, or AI review when there is no review to give; ··· offers AI review too.
     return PullRequestBar(request: request, composing: $composing, draft: $draft, people: people(detail),
                           review: reviews ? (count: comments, approved: approved, open: { self.review() }) : nil,
-                          aiReview: !reviews && review?.review == nil ? { confirm(.privateReview, detail: detail) } : nil,
+                          aiReview: onMac && !reviews && review?.review == nil ? { confirm(.privateReview, detail: detail) } : nil,
                           more: { more(detail) }, posting: posting, post: { post(detail) })
   }
 
@@ -903,7 +910,7 @@ struct PullRequestScreen: View {
                            disabled: !open || detail.draft || outcomeChip(detail.facts) != nil) { confirm(.merge, detail: detail) })
       actions.append(.init(title: String(localized: "Update branch"), icon: "git-branch", disabled: !open) { confirm(.updateBranch, detail: detail) })
       actions.append(.init(title: String(localized: "Close"), destructive: true, icon: "git-pull-request-closed", disabled: !open) { confirm(.close, detail: detail) })
-      if open, let head = detail.expectedHead, !reviewRunning(section(reviewQuery(head))) {
+      if onMac, open, let head = detail.expectedHead, !reviewRunning(section(reviewQuery(head))) {
         actions.append(.init(title: String(localized: "AI review"), icon: "sparkles") { confirm(.privateReview, detail: detail) })
       }
     }

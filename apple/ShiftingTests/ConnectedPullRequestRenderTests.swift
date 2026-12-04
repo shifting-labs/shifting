@@ -118,6 +118,117 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     sync.accountChanged(store: store)
   }
 
+  /// A pull request reads its host with this iPhone's sign-in from its Mac's last list, kept when the Mac's data changes and after a
+  /// relaunch: nothing waits for a new list, and the Mac is asked for none.
+  @MainActor
+  func testAPullRequestReadsItsHostWhileItsMacsListIsAway() async throws {
+    let fixture = PRDetailFixture(now: .now)
+    let suite = "PR-kept-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let grant = try fixture.grant()
+    struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
+    try defaults.set(JSONEncoder().encode(Saved(scope: fixture.scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
+    let cloud = try PRRenderCloud(fixture: fixture, grant: grant)
+    let token = HostingStub.route { PRRenderCloud.github($0, fixture: fixture) }
+    defer { HostingStub.forget(token) }
+    let hosting = HostingAccounts(defaults: defaults, tokens: MemoryHostingTokens(), session: HostingStub.session)
+    _ = try await hosting.add(provider: .github, serverHost: "github.com", token: token)
+    func service() -> CompanionSyncService {
+      CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil, makeCloud: { cloud }, identity: { fixture.phone },
+                           publicIdentity: { try fixture.phone.publicIdentity }, hosting: hosting)
+    }
+    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let sync = service()
+    _ = await sync.refresh(store: store)
+    // The Mac's repository list goes to iCloud first; its answer is there when asked again, and this iPhone keeps it.
+    await sync.load(.catalog, macID: fixture.mac.id, store: store)
+    await sync.load(.catalog, macID: fixture.mac.id, store: store)
+    XCTAssertNotNil(sync.reads.state(.catalog, macID: fixture.mac.id).data)
+    // As when the Mac's data changes: this iPhone's reads are cleared, and the Mac is asleep, so no new list comes.
+    sync.reads.clear(macID: fixture.mac.id)
+    let query = ReadQuery.pullRequest(workspaceID: "workspace", number: 12)
+    await sync.load(query, macID: fixture.mac.id, store: store)
+    let read = sync.reads.state(query, macID: fixture.mac.id)
+    XCTAssertNil(read.message)
+    XCTAssertNil(sync.reads.state(.catalog, macID: fixture.mac.id).data)
+    _ = try PullRequestActionContext(read: read, request: fixture.request(), grant: grant, requiresWrite: true)
+
+    // After a relaunch, before any list is read.
+    let fresh = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let relaunched = service()
+    XCTAssertNotNil(relaunched.repository("workspace", macID: fixture.mac.id))
+    _ = await relaunched.refresh(store: fresh)
+    await relaunched.load(query, macID: fixture.mac.id, store: fresh)
+    XCTAssertNil(relaunched.reads.state(query, macID: fixture.mac.id).message)
+    XCTAssertNil(relaunched.reads.state(.catalog, macID: fixture.mac.id).data)
+    _ = try PullRequestActionContext(read: relaunched.reads.state(query, macID: fixture.mac.id), request: fixture.request(), grant: grant, requiresWrite: true)
+    let interests = await cloud.interests
+    XCTAssertEqual(interests.map(\.query), [.catalog])
+    sync.accountChanged(store: store)
+    relaunched.accountChanged(store: fresh)
+  }
+
+  /// A repository no Mac lists is read and acted on with this iPhone's own sign-in, and its ID never reaches a Mac: no read, request
+  /// or outbox entry names it, even when one is asked for. The token goes only to its own account's host.
+  @MainActor
+  func testARepositoryNoMacListsNeverReachesAMac() async throws {
+    let fixture = PRDetailFixture(now: .now)
+    let suite = "PR-phone-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let grant = try fixture.grant()
+    struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
+    try defaults.set(JSONEncoder().encode(Saved(scope: fixture.scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
+    let cloud = try PRRenderCloud(fixture: fixture, grant: grant)
+    let token = HostingStub.route { PRRenderCloud.github($0, fixture: fixture) }
+    defer { HostingStub.forget(token) }
+    let hosting = HostingAccounts(defaults: defaults, tokens: MemoryHostingTokens(), session: HostingStub.session)
+    _ = try await hosting.add(provider: .github, serverHost: "github.com", token: token)
+    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil, makeCloud: { cloud }, identity: { fixture.phone },
+                                    publicIdentity: { try fixture.phone.publicIdentity }, hosting: hosting)
+    _ = await sync.refresh(store: store)
+    let macID = fixture.mac.id
+    let workspaceID = try XCTUnwrap(PhoneRepository(provider: .github, serverHost: "github.com", name: "example/project")).workspaceID
+    let pull = try XCTUnwrap(sync.pullRequest(macID: macID, workspaceID: workspaceID, number: 12, store: store))
+    XCTAssertEqual(pull.hostingAccountID, "0")
+    XCTAssertFalse(pull.isWatched)
+    let query = ReadQuery.pullRequest(workspaceID: workspaceID, number: 12)
+    await sync.load(query, macID: macID, store: store)
+    let read = sync.reads.state(query, macID: macID)
+    guard case let .pullRequest(detail) = read.data else { return XCTFail("no pull request: \(read.message ?? "")") }
+    XCTAssertEqual(detail.workspaceID, workspaceID)
+    let discussion = PullRequestScreen.discussionQuery(pull, head: fixture.head)
+    await sync.load(discussion, macID: macID, store: store)
+    XCTAssertNotNil(sync.reads.state(discussion, macID: macID).data)
+
+    // Approve and comment go to the host, each once.
+    let context = try PullRequestActionContext(read: read, request: pull, grant: grant, requiresWrite: false)
+    let approved = await sync.write(.review(.approve, body: ""), context: context, store: store)
+    XCTAssertEqual(try approved.get(), .reviewed(.approve))
+    let failure = await sync.comment("Looks good.", number: 12, pullRequest: true, workspaceID: workspaceID, macID: macID)
+    XCTAssertNil(failure)
+
+    // What only a Mac has is never asked of it for this repository.
+    await sync.load(.pullRequestReview(workspaceID: workspaceID, number: 12, expectedHead: fixture.head, page: 1, pageSize: 20), macID: macID, store: store)
+    for operation: RemoteOperation in [.startReview(target: context.target, commits: []), .submitReview(target: context.target, reviewID: "review", event: "APPROVE"),
+                                       .startTask(workspaceID: workspaceID, prompt: "Cap the upload size")]
+    {
+      let sent = await sync.send(operation, macID: macID, store: store)
+      XCTAssertNil(sent)
+    }
+    let (interests, requests) = await (cloud.interests, cloud.remoteRequests)
+    XCTAssertTrue(interests.isEmpty)
+    XCTAssertEqual(requests, 0)
+    XCTAssertTrue(sync.outbox.visibleEntries.isEmpty)
+    let sentToHost = HostingStub.requests(token)
+    XCTAssertTrue(sentToHost.allSatisfy { $0.url.hasPrefix("https://api.github.com/") }, "\(sentToHost.map(\.url))")
+    XCTAssertEqual(sentToHost.filter { $0.method == "POST" && !$0.url.hasSuffix("/graphql") }.map(\.url),
+                   ["https://api.github.com/repos/example/project/pulls/12/reviews", "https://api.github.com/repos/example/project/issues/12/comments"])
+    sync.accountChanged(store: store)
+  }
+
   /// A Mac-handed sign-in the host refuses is asked for again, once, and the read retried; a typed one is not.
   @MainActor
   func testARefusedMacSignInIsRenewedOnceAndTheReadRetried() async throws {

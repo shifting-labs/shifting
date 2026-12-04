@@ -306,8 +306,16 @@ asking again.
 A Mac publishes references, not pull-request content: each watched repository
 with its provider, server, owner, name, and hosting-account login; Circle
 definitions; and, for each task or review, the pull request it owns or opened.
-The phone matches a reference to a signed-in account by provider, server, and
-login, then applies the same repository and Circle rules to the data it reads.
+The phone keeps each Mac's last repository list, so a pull request or issue
+page opens while that Mac sleeps or its list is read again. It reads a
+repository with a sign-in on that exact provider and server: the login the Mac
+names when the phone has it, otherwise the first one there. It then applies the
+same repository and Circle rules to the data it reads. A pull request or issue
+in a repository no Mac lists opens on the phone only when its link is exactly
+that item's own page on the server of one of the phone's sign-ins. The phone
+reads it with that sign-in, and nothing about it goes to a Mac, so a Mac's
+reviews, findings and tasks are not offered there. Any other link opens in the
+browser, and its host gets no token.
 A repository whose host has no sign-in on the phone is not shown wherever pull
 requests are read from the host. A server the phone cannot reach, such as a
 company server behind a VPN, is unavailable on the phone; there is no fallback

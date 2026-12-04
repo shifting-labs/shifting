@@ -325,6 +325,40 @@ final class HomeDesignTests: XCTestCase {
     }
   }
 
+  /// A pick in a repository no Mac watches opens in the app when this iPhone is signed in to its host, as the sample is to GitHub.com:
+  /// its Open opens its pull request and its chip its issue, read with that sign-in. The page leaves out what only a Mac has, which the
+  /// watched one offers. The sample sends no repository list, so the watched one opens from the one this iPhone keeps.
+  @MainActor
+  func testAPickNoMacWatchesOpensInTheAppWithThisPhonesSignIn() {
+    let app = launch(["--ui-home", "links", "--ui-frozen", "--ui-links"], dark: false)
+    func offersAIReview() -> Bool {
+      app.buttons["More actions"].firstMatch.tap()
+      XCTAssertTrue(app.buttons["Copy link"].waitForExistence(timeout: 5))
+      let offered = app.buttons["AI review"].exists
+      app.buttons["Cancel"].firstMatch.tap()
+      return offered
+    }
+    showPick(app, "Retry catalog commits on lock contention")
+    tapAboveBar(app.buttons["Open"], in: app)
+    XCTAssertTrue(element(app, "#612").waitForExistence(timeout: 10) && app.buttons["Back"].firstMatch.waitForExistence(timeout: 5))
+    XCTAssertTrue(offersAIReview())
+    app.buttons["Back"].firstMatch.tap()
+
+    showPick(app, "Cap the upload size")
+    tapAboveBar(app.buttons["Open"], in: app, shot: "links-light-phone")
+    XCTAssertTrue(app.buttons["Back"].firstMatch.waitForExistence(timeout: 10))
+    XCTAssertFalse(offersAIReview())
+    shot("links-light-phone-page")
+    XCTAssertFalse(app.staticTexts["https://github.com/other/tools/pull/78"].exists)
+    app.buttons["Back"].firstMatch.tap()
+
+    showPick(app, "Cap the upload size")
+    tapAboveBar(app.buttons.matching(NSPredicate(format: "label CONTAINS 'other/tools#79'")).firstMatch, in: app)
+    XCTAssertTrue(element(app, "other/tools #79").waitForExistence(timeout: 10) && app.buttons["Back"].firstMatch.exists)
+    XCTAssertFalse(app.staticTexts["https://github.com/other/tools/issues/79"].exists)
+    XCTAssertEqual(app.state, .runningForeground)
+  }
+
   /// A watched pull request opens in the app each time: from Today's Open, from Decide's key, after the tabs, after another area and
   /// after a long scroll, while Home is read again every second.
   @MainActor
