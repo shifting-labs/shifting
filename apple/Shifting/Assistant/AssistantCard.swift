@@ -520,10 +520,7 @@ struct OwnWordsField: View {
             focused = true
           }
           if !talking {
-            Button(action: submit) { DesignIcon("arrow-up", size: 16) }
-              .buttonStyle(SlateButtonStyle(icon: true))
-              .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-              .accessibilityLabel("Answer")
+            SendButton(text: text, label: "Answer", action: submit)
           }
         }
       }

@@ -23,24 +23,26 @@ struct SlateButtonStyle: ButtonStyle {
   var wide = false
   /// Holds only an icon, in a 44-point square.
   var icon = false
+  /// Turned off but still easy to read: muted words on the secondary fill, with no border and no fading.
+  var off = false
   @Environment(\.isEnabled) private var isEnabled
 
   func makeBody(configuration: Configuration) -> some View {
     let shape = RoundedRectangle(cornerRadius: Slate.controlRadius)
     let pressed = configuration.isPressed
     configuration.label
-      .slateText(.ui).multilineTextAlignment(.center).foregroundStyle(foreground)
+      .slateText(.ui).multilineTextAlignment(.center).foregroundStyle(off ? Slate.mutedForeground : foreground)
       .padding(.horizontal, icon ? 0 : wide ? 8 : 16)
       .frame(minWidth: 44, maxWidth: wide ? .infinity : nil, minHeight: 44)
       .background {
-        shape.fill(fill(pressed: pressed)).shadow(color: .black.opacity(kind == .outline ? 0.05 : 0), radius: 1, y: 1)
+        shape.fill(off ? Slate.secondary : fill(pressed: pressed)).shadow(color: .black.opacity(kind == .outline && !off ? 0.05 : 0), radius: 1, y: 1)
       }
       .overlay {
-        if kind == .outline {
+        if kind == .outline, !off {
           shape.strokeBorder(Slate.input, lineWidth: 1)
         }
       }
-      .opacity(isEnabled ? 1 : 0.5)
+      .opacity(isEnabled || off ? 1 : 0.5)
       .contentShape(shape)
   }
 

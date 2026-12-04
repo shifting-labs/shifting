@@ -448,7 +448,7 @@ struct InlineField: View {
         // The Assistant's next steps for this task, the recommended one first; a tap sends that text as if typed, which would clear
         // any words there, so they're off until there are none.
         ForEach(Array(suggestions.enumerated()), id: \.element) { index, suggestion in
-          pick(recommended: index == 0 && !suggestionsOff) {
+          pick(recommended: index == 0, off: suggestionsOff) {
             Button { send(suggestion) } label: {
               Text(suggestion).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
             }
@@ -506,9 +506,9 @@ struct InlineField: View {
     .onChange(of: fieldID) { talk.end(target, gone: true) }
   }
 
-  /// A suggestion's button: filled when recommended, else outlined, on Slate; the deeper brand color off it.
-  @ViewBuilder private func pick(recommended: Bool, @ViewBuilder _ button: () -> some View) -> some View {
-    button().buttonStyle(SlateButtonStyle(kind: recommended ? .default : .outline, wide: true))
+  /// A suggestion's button: filled when recommended, else outlined; off, grey on the secondary fill, still easy to read.
+  @ViewBuilder private func pick(recommended: Bool, off: Bool, @ViewBuilder _ button: () -> some View) -> some View {
+    button().buttonStyle(SlateButtonStyle(kind: recommended ? .default : .outline, wide: true, off: off))
   }
 
   private var fieldID: String {
