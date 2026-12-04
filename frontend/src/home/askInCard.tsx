@@ -389,7 +389,15 @@ export function CardThread({ messages, waiting, only, label = 'Conversation', us
 }
 
 /** What a card shows of asking about it: its conversation with the way back, or the line that opens it, and what asks about one line of it. */
-export type CardAsk = { active: boolean; line: ReactNode; thread: ReactNode; back: ReactNode; quote?: (line: string) => void };
+export type CardAsk = {
+  active: boolean;
+  line: ReactNode;
+  thread: ReactNode;
+  back: ReactNode;
+  quote?: (line: string) => void;
+  /** The conversation as a card's Conversations fold shows it: how many messages, who spoke last, the messages, and the way in. */
+  talk: { count: number; last: string | null; messages: ReactNode; open: () => void };
+};
 
 /** Makes a card on screen what Home's composer asks about. Every card about `itemRef` shows its one conversation. */
 export function useCardAsk({ id, itemRef, about, agents, visible, quick = false }: {
@@ -413,5 +421,17 @@ export function useCardAsk({ id, itemRef, about, agents, visible, quick = false 
     thread: active ? <CardThread messages={thread.messages} waiting={thread.waiting} /> : null,
     back: active ? <AskBack /> : null,
     quote: ask.enabled ? line => ask.quote(id, line) : undefined,
+    talk: {
+      count: thread.messages.length,
+      last: thread.waiting !== null ? thread.waiting.name : lastSpeaker(thread.messages),
+      messages: <CardThread messages={thread.messages} waiting={thread.waiting} />,
+      open: () => ask.enter(id),
+    },
   };
+}
+
+/** Who said the last words of a conversation, as a fold names it. */
+function lastSpeaker(messages: ThreadMessage[]): string | null {
+  const last = messages.at(-1);
+  return last === undefined ? null : last.mine ? 'You' : (last.from ?? ASSISTANT).name;
 }

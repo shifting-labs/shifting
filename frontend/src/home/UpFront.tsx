@@ -53,7 +53,8 @@ import { fixStep, preparedStep } from './ownSteps';
 import { PickNote, REASONS, pickHistory } from './PickParts';
 import PicksSheet from './PicksSheet';
 import { DayRecap } from './Recaps';
-import { PullDescription, PullNumbers, RefChips, StoredMergeFacts, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
+import { PullFacts, RefChips, StoredMergeFacts, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
+import { PullFolds } from './PullFolds';
 import { dayText, pickKey, waitedText } from './today';
 import { PickKey, openTarget, pullTask, usePickStep, workState } from './TodayList';
 import { ChoiceMenu } from './AttentionList';
@@ -333,9 +334,9 @@ const HOST: CardHost = {
 };
 
 /**
- * Home's card window: its tabs over one card frame of a fixed size, so nothing that arrives moves the card shown or the composer under it.
+ * Home's card window: its tabs over one card frame, at least 416px tall, that grows with its card; Home scrolls as one page, never the card.
  * Decide shows what waits on the user one item at a time, people first, then the agents' cards, then the user's own pull requests, with the
- * next one behind it; Today one pick with the next two as lines; My work and Week what they say. What the user handled lists in the panel's
+ * next one behind it, a pull request's long parts folded under its facts; Today the day's picks; My work and Week what they say. What the user handled lists in the panel's
  * Finished. Every action waits five seconds before it runs: its card leaves Decide at once, and Undo beside the tabs takes
  * back the newest one still waiting. A card whose action failed comes back first and says why.
  */
@@ -1182,7 +1183,8 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
     avatarUrl: said.actor === row?.author ? row.authorAvatarUrl : null, where: said.path == null ? null : said.line == null ? said.path : `${said.path}:${said.line}` } : null;
   // A reply in a review thread answers that thread, wherever the newest words are, so it quotes only that thread, over its code. Until
   // the thread is found, the card says why it is here instead: other words over this reply would be answered by mistake.
-  const { threads, head, reread } = useStoredThreads(item.target, replyIn !== null || newest?.where != null, read?.newest ?? row?.updatedAt);
+  // Its Comments fold counts the threads too, so a pull request's card always reads them; they are stored, never read from the host.
+  const { threads, head, reread } = useStoredThreads(item.target, item.target.kind === 'PULL' || replyIn !== null || newest?.where != null, read?.newest ?? row?.updatedAt);
   const thread = replyIn !== null ? threadOfComment(threads, replyIn) : said !== null && newest !== null ? threadOfWords(threads, said) : null;
   // A thread that waits for the user's answer opens in full: the one a reply was drafted for, or the one a person asks them in.
   const answering = thread !== null && (draft !== null ? replyIn !== null : card.group === 'people' && item.action !== 'review' && item.action !== 're_review') ? thread : null;
@@ -1239,9 +1241,8 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
   const kind = queueKind(card, draft !== null);
   const reason = why !== '' && why !== kind.label && <p className="home-why">{why}</p>;
   const body = card.fyi ? <>{summary}{reason}</>
-    : draft !== null ? <>{quote || reason}{summary}<PullDescription target={item.target} /></>
-      : card.group === 'people' ? <>{item.action === 'review' || item.action === 're_review' ? summary : quote || summary}<PullNumbers target={item.target} />{reason}
-        <PullDescription target={item.target} /></>
+    : draft !== null ? <>{quote || reason}{summary}</>
+      : card.group === 'people' ? <>{item.action === 'review' || item.action === 're_review' ? summary : quote || summary}<PullFacts target={item.target} />{reason}</>
         : item.action === 'rerun' ? <><CommitsAndChecks commits={row?.commitsSinceReview ?? []} checks={row?.failingChecks ?? []} onAsk={ask.quote} />{reason}</>
           : item.action === 'merge' || item.action === 'mark_ready' ? <><StoredMergeFacts target={item.target} checks={checks} />{reason}</>
             : <>{quote || summary}{reason}{fixFirst && <p className="home-why is-dim">Fix it asks this pull request’s task to make the change and push it.</p>}</>;
@@ -1270,9 +1271,9 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
       <div className="upfront-pick__main" hidden={ask.active}>
         {body}
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
-        {ask.line}
+        {!card.fyi && item.target.kind === 'PULL' ? <PullFolds item={item.ref} target={item.target} threads={threads} talk={ask.talk} onAsk={ask.quote} /> : ask.line}
       </div>
-      {/* What Send reply posts is always in view: only what is above it scrolls, and the conversation goes under it. */}
+      {/* What Send reply posts sits over the buttons, which stay in view; the conversation goes under it. */}
       {draft !== null && (
         <div className="home-reply">
           <label htmlFor={`reply:${card.key}`} className={by === YOU ? undefined : 'is-ai'}>

@@ -212,23 +212,23 @@ async function* home(): AsyncGenerator<number> {
   await wait(400);
   yield 2800;
 
-  // The fold under the reply opens to the pull request's description, as the last detail read stored it.
-  await until(() => host.querySelector('.upfront-pick .sheet__more') !== null, 'The card folds its pull request’s description under the reply');
-  const fold = host.querySelector<HTMLDetailsElement>('.upfront-pick .sheet__more');
-  assert(fold !== null, 'The card folds its pull request’s description');
-  assert(fold.querySelector('.sheet__described') === null, 'A closed description draws nothing, so its links reach no host');
-  fold.open = true;
-  await until(() => fold.querySelector('.sheet__described') !== null, 'It is drawn once it is opened');
-  const described = fold.querySelector<HTMLElement>('.sheet__described');
+  // The Description fold under the reply opens in place to the pull request's description, as the last detail read stored it.
+  const descriptionRow = () => [...host.querySelectorAll<HTMLButtonElement>('.upfront-pick .home-fold__row')].find(row => row.textContent?.startsWith('Description'));
+  await until(() => descriptionRow() !== undefined, 'The card folds its pull request’s description under the reply');
+  const fold = descriptionRow()?.closest<HTMLElement>('.home-fold');
+  assert(fold != null && fold.querySelector('.home-fold__description') === null, 'A closed description draws nothing, so its links reach no host');
+  descriptionRow()?.click();
+  await until(() => fold.querySelector('.home-fold__description') !== null, 'It is drawn once it is opened');
+  const described = fold.querySelector<HTMLElement>('.home-fold__description > .pr-card');
   assert(described?.textContent?.includes('caches them') === true, 'The opened fold shows the description');
   await wait(300);
   described.scrollIntoView({ block: 'nearest' });
-  const [card, sheet] = [described.getBoundingClientRect(), fold.getBoundingClientRect()];
-  assert(described.matches('article.pr-card.pr-description') && described.querySelector('.pr-card__header') !== null
-    && Math.abs(card.left - sheet.left) < 1 && Math.abs(card.width - sheet.width) < 1,
-    `The description is the card its own page draws, across the sheet's width: ${card.left} ${card.width} in ${sheet.left} ${sheet.width}`);
+  const [card, body] = [described.getBoundingClientRect(), fold.querySelector<HTMLElement>('.home-fold__body')?.getBoundingClientRect()];
+  assert(described.matches('article.pr-card.pr-description') && described.querySelector('.pr-card__header') !== null && body !== undefined
+    && Math.abs(card.left - body.left) < 40 && card.width > body.width - 40,
+    `The description is the card its own page draws, across the fold's width: ${card.left} ${card.width} in ${body?.left} ${body?.width}`);
   yield 2600;
-  fold.open = false;
+  descriptionRow()?.click();
 
   yield* act('Send reply', () => upNext() === MERGE.item.title, 'The agent’s question comes next, the user’s own change after it');
   assert(sent[0] === MENTION_READ.actions[0].text, `The drafted reply is what was sent: ${sent[0]}`);

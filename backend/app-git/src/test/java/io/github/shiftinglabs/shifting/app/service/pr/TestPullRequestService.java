@@ -717,6 +717,26 @@ class TestPullRequestService
     }
 
     @Test
+    void readsOnlyStoredCommentsAndReviewsWithWordsWithoutFetchingOrMarkingThePullRequestViewed()
+    {
+        PrTimelineEvent thread = new PrTimelineEvent(40L, "review_thread", "sam", REVIEWED_AT, null, PrTimelinePayload.builder().path("Cache.java").build(), Optional.empty());
+        PrTimelineEvent comment = new PrTimelineEvent(41L, "commented", "sam", REVIEWED_AT, "hi", Optional.empty());
+        PrTimelineEvent review = new PrTimelineEvent(42L, "reviewed", "riley", REVIEWED_AT, "Looks right to me", Optional.empty());
+        PrTimelineEvent silentReview = new PrTimelineEvent(43L, "reviewed", "maya", REVIEWED_AT, " ", Optional.empty());
+        PrTimelineEvent push = new PrTimelineEvent(44L, "committed", "maya", REVIEWED_AT, "Skip smaller limits", Optional.empty());
+        hostedRows.put(hostedKey(20, 7), attentionPullRequest(12L, null, null, null, null));
+        when(detailStore.find(12L)).thenReturn(Optional.of(new StoredPrDetail(
+                rawAt(REVIEWED_AT), ImmutableList.of(), ImmutableList.of(comment, thread, review, silentReview, push), ImmutableList.of(), ImmutableList.of(), false)));
+
+        assertThat(service.findStoredComments(service.prepareRead("owner/repo", 7)))
+                .extracting(PullRequestDetail.ActivityItem::remoteId)
+                .containsExactly(41L, 42L);
+        assertThat(service.findStoredComments(service.prepareRead("owner/repo", 8))).isEmpty();
+
+        verifyNoInteractions(gitHub, summaries, writes, actions, accounts, viewStateStore, diffStore);
+    }
+
+    @Test
     void cacheOnlyReadsDoNotRequireAnAccount()
     {
         assertThat(service.findPullRequestDetail("owner/repo", 7)).isEmpty();

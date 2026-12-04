@@ -122,9 +122,17 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   one that runs out first comes next. Each card starts with what it is, what it
   is about, and its title; click the title or number of a pull request to open
   it here. Below that, each kind shows its own facts. A review request shows the
-  files, lines and commits it changes, with **PR description** for what its
-  author wrote; a failed check shows the newest commits and the checks that
-  failed; an approval shows the command and a ring with the time left. A
+  files and lines it changes, whether its checks pass, and its branch; hover one
+  for its words. A failed check shows the newest commits and the checks that
+  failed; an approval shows the command and a ring with the time left. A pull
+  request's long parts are folded under its facts, a row each: **Description**,
+  **Comments**, **Conversations** (your private talks with agents about it) and
+  **Files**. Click a row to open it in place; the card grows and Home scrolls,
+  and the buttons and the message box stay at the bottom of the window. A card
+  keeps which of its rows you left open. Comments show newest first, each review
+  comment with its file, lines and code; replies, resolved and outdated comments
+  fold under them. Everything shown is what Shifting stored; opening a row
+  never asks GitHub or GitLab. A
   comment on code shows its diff as it was when the comment was made, with the
   line numbers it covers marked. If Shifting can't tell where a comment's lines
   start, it marks only the last one; if no diff is stored, it says so. A fact

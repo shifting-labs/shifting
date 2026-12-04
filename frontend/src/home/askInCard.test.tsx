@@ -175,7 +175,7 @@ describe('A card’s thread', () => {
 });
 
 const asking = (active: boolean): CardAsk => ({ active, line: active ? null : <span>2 messages</span>, thread: active ? <div>The conversation</div> : null,
-  back: active ? <button type="button">Back to the card</button> : null, quote: () => {} });
+  back: active ? <button type="button">Back to the card</button> : null, quote: () => {}, talk: { count: 2, last: 'Reviewer', messages: null, open: () => {} } });
 
 describe('A card’s footer', () => {
   const footer = (scope: HoldScope | null) => renderToStaticMarkup(<HoldContext.Provider value={scope}><ActionBar onAsk={() => {}} /></HoldContext.Provider>);

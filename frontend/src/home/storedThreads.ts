@@ -59,7 +59,7 @@ async function readThreads({ repo, number, workspaceId, accountId }: PullTarget)
   const route = routeOf(workspaceId ?? undefined, accountId ?? undefined);
   const [threads, pull] = await Promise.all([window.bridge.findStoredReviewThreads(repo, number, route),
     Promise.resolve().then(() => window.bridge.findStoredPullRequest(repo, number, route)).catch((): null => null)]);
-  return { threads, head: pull?.headSha ?? null };
+  return { threads: threads ?? NO_THREADS, head: pull?.headSha ?? null };
 }
 
 /**
@@ -84,6 +84,20 @@ export function useStoredThreads({ repo, number, workspaceId, accountId }: PullT
   }, [key, repo, number, workspaceId, accountId, version, again]);
   const reread = useCallback(() => setAgain(value => value + 1), []);
   return key !== null && read.key === key ? { threads: read.threads, head: read.head, reread } : { threads: NO_THREADS, head: null, reread };
+}
+
+/** The comments and worded reviews on the pull request itself, as stored; read again when `version` changes, never from the host. */
+export function useStoredComments({ repo, number, workspaceId, accountId }: PullTarget, version: string | undefined): StoredThread[] {
+  const key = repo === null || number === null ? null : JSON.stringify([repo, number, workspaceId, accountId]);
+  const [read, setRead] = useState<{ key: string | null; comments: StoredThread[] }>({ key: null, comments: NO_THREADS });
+  useEffect(() => {
+    if (key === null || repo === null || number === null) return;
+    let current = true;
+    void Promise.resolve().then(() => window.bridge.findStoredComments(repo, number, routeOf(workspaceId ?? undefined, accountId ?? undefined)))
+      .then(comments => { if (current) setRead({ key, comments: comments ?? NO_THREADS }); }, () => { /* A card without its comments still shows the rest. */ });
+    return () => { current = false; };
+  }, [key, repo, number, workspaceId, accountId, version]);
+  return read.key === key ? read.comments : NO_THREADS;
 }
 
 /**

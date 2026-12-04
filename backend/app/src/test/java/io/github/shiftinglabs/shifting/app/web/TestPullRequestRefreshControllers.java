@@ -324,6 +324,26 @@ class TestPullRequestRefreshControllers
     }
 
     @Test
+    void readsStoredCommentsWithoutOpeningOrRefreshingThePullRequest()
+            throws Exception
+    {
+        PullRequestService pullRequests = pullRequests();
+        PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
+        when(pullRequests.findStoredComments(read("owner/repository", 12))).thenReturn(ImmutableList.of(new PullRequestDetail.ActivityItem(
+                "riley", "commented", Instant.parse("2026-08-20T10:00:00Z"), "Ran it locally", 41L, PrTimelinePayload.builder().build())));
+        var mvc = routed(new PullRequestController(pullRequests, refresh)).build();
+
+        mvc.perform(get("/prs/stored/comments").queryParam("repo", "owner/repository").queryParam("number", "12"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].remoteId").value(41))
+                .andExpect(jsonPath("$[0].body").value("Ran it locally"));
+
+        verify(pullRequests).findStoredComments(read("owner/repository", 12));
+        verifyNoMoreInteractions(ignoreStubs(pullRequests));
+        verifyNoInteractions(refresh);
+    }
+
+    @Test
     void readsStoredDescriptionsWithoutOpeningOrRefreshingThePullRequest()
             throws Exception
     {

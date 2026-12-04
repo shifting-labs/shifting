@@ -324,6 +324,16 @@ public class PullRequestService
                 .orElse(ImmutableList.of());
     }
 
+    /** The words left on the pull request itself, comments and reviews that say something, as a detail read stored them, without contacting the provider. */
+    public List<PullRequestDetail.ActivityItem> findStoredComments(PullRequestRead route)
+    {
+        return findStoredDetail(route)
+                .map(detail -> PullRequestDetailMapper.toActivityItems(detail.timeline().stream()
+                        .filter(event -> "commented".equals(event.event()) || "reviewed".equals(event.event()) && event.body() != null && !event.body().isBlank())
+                        .collect(toImmutableList())))
+                .orElse(ImmutableList.of());
+    }
+
     /** Reads cached avatar URLs without loading full details or contacting the provider. */
     public Map<Long, String> findCachedAuthorAvatarUrls(Set<Long> prIds)
     {

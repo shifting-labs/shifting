@@ -652,3 +652,71 @@
 .day-line__pick, .day-line__at { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .day-line__tag, .day-line__at { font-size: 12px; line-height: 16px; }
 .day-line__at { overflow: hidden; color: var(--muted-foreground); white-space: nowrap; }
+
+/*
+ * A card's long parts, a row each under what it says first. A row opens its part in place and the card grows: Home scrolls as one page,
+ * never the card. The rows sit on one rule, so they read as the card's table of contents.
+ */
+.home-folds { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.home-fold { display: flex; min-width: 0; flex-direction: column; }
+.home-fold__row { display: flex; min-width: 0; min-height: 36px; align-items: center; gap: 8px; padding: 0 8px; border: 0; border-radius: var(--radius-md);
+  background: transparent; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
+.home-fold__row:hover { background: var(--fill); }
+.home-fold__row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.home-fold__row > .chev { flex: none; color: var(--muted-foreground); }
+.home-fold__label { display: inline-flex; flex: none; gap: 6px; }
+.home-fold__count { font-variant-numeric: tabular-nums; }
+.home-fold__hint { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.home-fold__body { display: flex; min-width: 0; flex-direction: column; gap: 12px; padding: 4px 8px 12px 30px; }
+/* A fold inside a fold, such as a thread's replies, lines up with the words it follows. */
+.home-fold__body .home-fold { margin-left: -8px; }
+.home-fold__end, .home-fold__more { align-self: flex-start; }
+.home-fold__end { display: inline-flex; height: 32px; align-items: center; gap: 8px; margin-left: -10px; padding: 0 10px; border: 0; border-radius: var(--radius-md);
+  background: transparent; color: var(--muted-foreground); font: inherit; cursor: pointer; }
+.home-fold__end > .chev { transform: rotate(180deg); }
+.home-fold__end:hover { background: var(--fill); color: var(--foreground); }
+.home-fold__note { margin: 0; color: var(--muted-foreground); }
+.home-fold__description { display: flex; min-width: 0; flex-direction: column; gap: 12px; }
+.home-fold__description > .pr-card { width: 100%; box-sizing: border-box; font-weight: 400; }
+.home-fold__sections { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; line-height: 16px; }
+.home-fold__sections > button { padding: 0; border: 0; background: transparent; color: var(--brand-text); font: inherit; cursor: pointer; }
+.home-fold__sections > button:hover { text-decoration: underline; }
+.home-fold__talk { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
+/* Opened in a card, a comment's code shows whole; the card grows instead of the box scrolling. */
+.home-fold .comment-excerpt { max-height: none; }
+
+/* Comments, newest first: who and when, where in the code, the code, then the words; replies fold under them. */
+.home-comments { display: flex; min-width: 0; flex-direction: column; gap: 16px; }
+.home-comment { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
+.home-comment + .home-comment { padding-top: 16px; border-top: 1px solid var(--border); }
+.home-comment .pr-card__header .ask-line { margin-left: auto; }
+.home-comment__where { min-width: 0; color: var(--muted-foreground); font-family: var(--font-mono); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.home-comment__where > span { font-family: var(--font-sans); }
+.home-comment__body { min-width: 0; font-weight: 400; overflow-wrap: anywhere; }
+.home-comment__tag { display: inline-flex; height: 20px; align-items: center; padding: 0 8px; border: 1px solid var(--border); border-radius: 9999px; color: var(--muted-foreground);
+  font-size: 12px; line-height: 16px; }
+.home-comment__replies { display: flex; min-width: 0; flex-direction: column; gap: 12px; }
+.home-comment__reply { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+
+/* The changed files, a line each: the path wraps rather than scroll sideways. */
+.home-files { display: flex; min-width: 0; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.home-files > li { display: flex; min-width: 0; align-items: baseline; gap: 8px; }
+.home-files code { min-width: 0; font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+:is(.home-files, .home-fold__hint, .home-facts) .is-add { color: var(--success-text); }
+:is(.home-files, .home-fold__hint, .home-facts) .is-del { color: var(--destructive); }
+.home-files > li > :is(.is-add, .is-del) { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* The change at a glance: icons and counts, their sentence on hover. */
+.home-facts { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.home-facts > span { display: inline-flex; min-width: 0; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.home-facts > span > svg { flex: none; color: var(--muted-foreground); }
+.home-facts > span.is-add > svg { color: var(--success-text); }
+.home-facts > span.is-del > svg { color: var(--destructive); }
+.home-facts__words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.home-facts__branch > code { min-width: 0; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Home's composer stays at the window's bottom while a long card goes under it, and the card's buttons stop just above it. Its own
+   padding covers the gap over it, so nothing shows between the two; its history opens upward from there. */
+.mw-home > .assistant-home { position: sticky; bottom: 0; z-index: 2; margin-top: -16px; padding-top: 16px; background: var(--background);
+  box-shadow: 0 var(--space-5) 0 0 var(--background); }
+.mw-home > .assistant-home .assistant-home__history { top: auto; bottom: calc(100% + 6px); }

@@ -2239,6 +2239,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge
     => Promise<{ body: string | null; changedFiles?: number | null; commits?: number | null }>;
   /** The review threads a detail read stored, without reaching the host or marking the PR viewed; empty until one did. */
   findStoredReviewThreads: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDetailDto['recentActivity']>;
+  /** The comments and worded reviews on the pull request itself that a detail read stored, without reaching the host or marking it viewed. */
+  findStoredComments: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDetailDto['recentActivity']>;
   setPrMonitored: (prId: number, monitored: boolean, route?: PullRequestRoute) => Promise<PullRequestDto>;
   setPrAttentionHandled: (handled: import('./home/attention').Handled) => Promise<void>;
   /** The Needs attention marks every build and the assistant share. */

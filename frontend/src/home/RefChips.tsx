@@ -13,15 +13,14 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Bot, ChevronRight, CircleDot, GitPullRequest, Maximize2, NotebookPen, type LucideIcon } from 'lucide-react';
+import { ArrowUpRight, Bot, Check, CircleDot, FileCode2, GitBranch, GitPullRequest, LoaderCircle, Maximize2, NotebookPen, X, type LucideIcon } from 'lucide-react';
 import Avatar from '../Avatar';
 import { SourceIcon } from '../cards/Card';
 import { zoomReference } from '../githubReference';
 import type { AppNotice } from '../notices/contracts';
 import MarkdownBody from '../pulls/MarkdownBody';
-import { CardHeader } from '../pulls/PullOverview';
 import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
-import { MergeFacts, Numbers } from './HomeCard';
+import { MergeFacts } from './HomeCard';
 import { AccountPullRequestScope, WorkspacePullRequestScope } from '../pulls/PullRequestWorkspace';
 import ReferenceCard, { previewMarkdown, stateChip, useHoverCard } from '../ReferenceCard';
 import RepoAvatar from '../RepoAvatar';
@@ -126,12 +125,12 @@ function RefChip({ item, onOpen, compact }: { item: RefItem; onOpen: (ref: RefIt
 }
 
 /** What a stored pull request's last detail read kept beyond its row; undefined while reading, null when no detail read stored it. */
-type Brief = { body: string; changedFiles: number | null; commits: number | null };
+export type Brief = { body: string; changedFiles: number | null; commits: number | null };
 
 export const routeOf = (workspaceId?: string, accountId?: number): PullRequestRoute | undefined => accountId !== undefined ? { accountId } : workspaceId;
 
 /** Reads the brief from what is stored, so a card never reaches the host or marks the pull request viewed; a newer row reads it again. */
-function useStoredBrief(repo: string, number: number, workspaceId: string | undefined, accountId: number | undefined, updatedAt: string | undefined) {
+export function useStoredBrief(repo: string, number: number, workspaceId: string | undefined, accountId: number | undefined, updatedAt: string | undefined) {
   const [brief, setBrief] = useState<Brief | null>();
   useEffect(() => {
     let current = true;
@@ -191,57 +190,41 @@ function StoredPullSize({ repo, number, workspaceId, accountId }: { repo: string
   return <PullSize pull={pull} brief={brief} className="upfront-pick__size" />;
 }
 
-/**
- * A pull request's description as its last detail read stored it, folded under what the change does and, once open, drawn as the card
- * its own page draws; nothing for any other item, or while no read has stored one.
- */
-export function PullDescription({ target }: { target: AgendaTargetDto }) {
+/** What a pull request's card says of it at a glance, as icons and counts with their words on hover: files, lines, checks and branch. */
+export function PullFacts({ target }: { target: AgendaTargetDto }) {
   const { repo, number } = target;
   if (target.kind !== 'PULL' || repo === null || number === null) return null;
-  return <StoredDescription repo={repo} number={number} workspaceId={target.workspaceId ?? undefined} accountId={target.accountId ?? undefined} />;
+  return <StoredFacts repo={repo} number={number} workspaceId={target.workspaceId ?? undefined} accountId={target.accountId ?? undefined} />;
 }
 
-function StoredDescription({ repo, number, workspaceId, accountId }: { repo: string; number: number; workspaceId?: string; accountId?: number }) {
-  const pull = useStoredPullRequest(repo, number, workspaceId, accountId);
-  const brief = useStoredBrief(repo, number, workspaceId, accountId, pull?.updatedAt);
-  // Text that links to code reads it from the host, so only the user's click may draw it.
-  const [open, setOpen] = useState(false);
-  if (brief == null || brief.body.trim() === '') return null;
-  const body = <MarkdownBody body={brief.body} repository={repo} />;
-  return (
-    <details className="sheet__more" onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary><ChevronRight size={12} aria-hidden="true" />PR description</summary>
-      {open && (
-        <article className="pr-card pr-description sheet__described">
-          <CardHeader actor={pull?.author ?? 'Unknown author'} avatarUrl={pull?.authorAvatarUrl} timestamp={pull?.createdAt ?? null} />
-          {workspaceId !== undefined ? <WorkspacePullRequestScope workspaceId={workspaceId}>{body}</WorkspacePullRequestScope>
-            : <AccountPullRequestScope accountId={accountId}>{body}</AccountPullRequestScope>}
-        </article>
-      )}
-    </details>
-  );
-}
+const CHECKS = {
+  PASSING: { icon: Check, words: 'Checks pass', tone: 'is-add' },
+  FAILING: { icon: X, words: 'Checks fail', tone: 'is-del' },
+  PENDING: { icon: LoaderCircle, words: 'Checks are running', tone: '' },
+} as const;
 
-/** The size of the pull request a card is about as numbers, each once known; nothing for any other item. */
-export function PullNumbers({ target }: { target: AgendaTargetDto }) {
-  const { repo, number } = target;
-  if (target.kind !== 'PULL' || repo === null || number === null) return null;
-  return <StoredNumbers repo={repo} number={number} workspaceId={target.workspaceId ?? undefined} accountId={target.accountId ?? undefined} />;
-}
-
-function StoredNumbers({ repo, number, workspaceId, accountId }: { repo: string; number: number; workspaceId?: string; accountId?: number }) {
+function StoredFacts({ repo, number, workspaceId, accountId }: { repo: string; number: number; workspaceId?: string; accountId?: number }) {
   const pull = useStoredPullRequest(repo, number, workspaceId, accountId);
   const brief = useStoredBrief(repo, number, workspaceId, accountId, pull?.updatedAt);
   const files = brief?.changedFiles ?? null;
   const commits = brief?.commits ?? null;
-  const items = [
-    ...files === null ? [] : [{ value: String(files), name: files === 1 ? 'file' : 'files' }],
-    // A row not yet filled from its detail counts no lines.
-    ...pull === null || pull.additions + pull.deletions === 0 ? []
-      : [{ value: `+${pull.additions}`, name: 'added', tone: 'add' as const }, { value: `−${pull.deletions}`, name: 'removed', tone: 'del' as const }],
-    ...commits === null ? [] : [{ value: String(commits), name: commits === 1 ? 'commit' : 'commits' }],
-  ];
-  return items.length === 0 ? null : <Numbers label="Size of the change" items={items} />;
+  // A row not yet filled from its detail counts no lines.
+  const lines = pull !== null && pull.additions + pull.deletions > 0 ? pull : null;
+  const checks = pull?.ciStatus != null && pull.ciStatus !== 'NONE' ? CHECKS[pull.ciStatus] : null;
+  const branch = pull?.headRef ?? null;
+  if (files === null && lines === null && checks === null && branch === null) return null;
+  const CheckIcon = checks?.icon;
+  return (
+    <div className="home-facts" role="list" aria-label="The change at a glance">
+      {files !== null && files > 0 && <span role="listitem" title={`${files} ${files === 1 ? 'file' : 'files'} changed`}><FileCode2 size={16} aria-hidden="true" />{files}</span>}
+      {lines !== null && <span role="listitem" title={`${lines.additions} lines added, ${lines.deletions} removed`}>
+        <span className="is-add">+{lines.additions}</span><span className="is-del">−{lines.deletions}</span></span>}
+      {checks !== null && CheckIcon !== undefined && <span role="listitem" className={checks.tone} title={checks.words}><CheckIcon size={16} aria-hidden="true" />
+        <span className="home-facts__words">{checks.words}</span></span>}
+      {branch !== null && <span role="listitem" className="home-facts__branch" title={commits === null ? branch : `${commits} ${commits === 1 ? 'commit' : 'commits'} on ${branch}`}>
+        <GitBranch size={16} aria-hidden="true" /><code>{branch}</code></span>}
+    </div>
+  );
 }
 
 /** What the stored row of a pull request says a merge has: its review decision, its checks and no conflicts. */

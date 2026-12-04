@@ -20,6 +20,7 @@ import { NEW_ASK, keepDraft } from '../../home/askTarget';
 import type { StoredThread } from '../../home/storedThreads';
 import { EMPTY_TIMELINE_PAYLOAD } from '../../pulls/model';
 import { dropWords } from '../../home/commentWords';
+import { resetFolds } from '../../home/foldState';
 import { HOLD_MS, LINGER_MS } from '../../home/hold';
 import { useTodayAgenda, type TodayAgenda } from '../../home/useTodayAgenda';
 import '../../index.css';
@@ -2012,6 +2013,21 @@ const MENTION_READ: EventReadDto = { subject: QUEUE_MENTION.item.ref, newest: '2
 const QUEUE_CHANGES: WaitingDto = { group: 'work', checks: 'passing', fixable: true, chore: false, item: { ...QUEUE_MERGE.item, ref: 'pr:owner/repository#4023', reason: 'asked',
   action: 'reply', title: 'Route reads by client tags', why: 'sam requested changes', target: target('PULL', { repo: 'owner/repository', number: 4023 }) } };
 
+/** A pull request card's Conversations fold, whose row says how many messages its talk has. */
+const talkRow = (host: HTMLElement) => [...host.querySelectorAll<HTMLButtonElement>('.home-fold__row')].find(row => row.textContent?.startsWith('Conversations'));
+
+/** Goes into a card's conversation from its Conversations fold, as its Continue does. */
+async function enterTalk(host: HTMLElement): Promise<void> {
+  const row = talkRow(host);
+  if (row === undefined) return;
+  if (row.getAttribute('aria-expanded') !== 'true') {
+    row.click();
+    await settle();
+  }
+  buttonIn(host, 'Continue')?.click();
+  await settle();
+}
+
 /**
  * Home's Up front window on a bridge that records what is sent, marked and held: by default a question to decide, and Today's picks.
  *
@@ -2034,6 +2050,8 @@ function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, que
   attention?: AttentionItem[]; results?: Record<string, ResultDigest> } = {}): {
   host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; held: unknown[][]; wrongs: unknown[];
   redraw: () => void; queue: (next: WaitingDto[]) => void; dispose: () => void } {
+  window.localStorage.removeItem('shifting.home-folds');
+  resetFolds();
   const asked = { ...notice(id, 'QUESTION', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
     message: 'Keep max_retries working for one more release?' };
   const words: unknown[][] = [];
@@ -2656,14 +2674,14 @@ async function asksAboutOneLine(): Promise<void> {
       && asked.querySelector('.card-thread__bubble')?.textContent === 'You, to the Reviewer: Is it flaky?', `It shows the line over the question: ${asked.textContent}`);
     press(askInput(view.host), 'Escape');
     await settle();
-    const fold = element<HTMLButtonElement>('.card-thread__fold', view.host, 'Back on the card, one line opens the conversation');
-    assert(view.host.querySelector('.card-thread') === null && fold.textContent?.includes('2 messages') === true && view.host.querySelector('.home-ci') !== null,
-      `Esc goes back to the card: ${fold.textContent}`);
-    fold.click();
-    await settle();
+    await until(() => talkRow(view.host)?.textContent?.includes('Conversations2') === true, 'Back on the card, its Conversations fold holds the talk');
+    assert(view.host.querySelector('.upfront-pick.is-asking') === null && view.host.querySelector('.home-ci') !== null,
+      `Esc goes back to the card: ${talkRow(view.host)?.textContent}`);
+    await enterTalk(view.host);
+    assert(view.host.querySelector('.upfront-pick.is-asking') !== null, 'Continue goes back into the conversation');
     buttonIn(view.host, 'Back to the card')?.click();
     await settle();
-    assert(view.host.querySelector('.card-thread') === null && view.host.querySelector('.card-thread__fold') !== null, 'So does its button');
+    assert(view.host.querySelector('.upfront-pick.is-asking') === null && talkRow(view.host) !== undefined, 'So does its button');
   }
   finally { view.dispose(); }
 }
@@ -2694,7 +2712,7 @@ async function keepsWhatTheButtonsSendInView(): Promise<void> {
     const [reading, below] = [Math.round(foot().bottom), composer()];
     await ask('Is it right?');
     const reply = element<HTMLTextAreaElement>('.home-reply textarea', view.host, 'The card holds the drafted reply');
-    assert(visible(reply) && buttonIn(view.host, 'Send reply') !== undefined && view.host.querySelector<HTMLElement>('.sheet__more')?.offsetHeight !== undefined === false,
+    assert(visible(reply) && buttonIn(view.host, 'Send reply') !== undefined,
       `The reply that Send reply posts stays above the conversation: ${reply.getBoundingClientRect().top}`);
     const thread = element<HTMLElement>('.card-thread', view.host, 'The conversation shows');
     assert(thread.clientHeight >= 60 && Math.round(foot().bottom) === reading && composer() === below,
@@ -3892,7 +3910,7 @@ async function sharesACardsTalk(): Promise<void> {
   try {
     await settle();
     await step('Next card');
-    await until(() => view.host.querySelector('.card-thread__fold')?.textContent?.includes('2 messages') === true, 'The card has its talk with the dev agent');
+    await until(() => talkRow(view.host)?.textContent?.includes('Conversations2') === true, 'The card has its talk with the dev agent');
     assert(askWho(view.host) === 'Assistant' && note() === null, `The Assistant is given nothing of it: ${note()}`);
     pickAgent(view.host, 'Dev agent');
     await settle();
@@ -3987,8 +4005,8 @@ async function fitsWhatIsShared(): Promise<void> {
     await settle();
     for (const width of ['1136px', '760px', '440px']) {
       view.host.style.maxWidth = width;
-      await until(() => view.host.querySelector('.card-thread__fold, .card-thread') !== null, 'The card has its talk');
-      view.host.querySelector<HTMLButtonElement>('.card-thread__fold')?.click();
+      await until(() => talkRow(view.host) !== undefined || view.host.querySelector('.upfront-pick.is-asking') !== null, 'The card has its talk');
+      if (view.host.querySelector('.upfront-pick.is-asking') === null) await enterTalk(view.host);
       pickAgent(view.host, 'Reviewer');
       await until(() => shareNote(view.host)?.textContent === 'Shares the newest 6 of 14', 'The note says how many');
       if (sharePanel(view.host) === null) shareNote(view.host)?.click();
@@ -4138,47 +4156,69 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
 }
 
 /**
- * An opened PR description is there to be read: the card grows to all of it, with no scroll of its own, and the page scrolls as one while the
- * card's actions stay in sight. Closed, the frame is back to its usual size.
+ * A pull request's card keeps its long parts in folds. An open fold is there to be read: the card grows to all of it, with no scroll of
+ * its own, and the page scrolls as one while the card's buttons stay in sight just above the composer. A fold stays open for that pull
+ * request when its card comes back, its changed files are read only once the Files fold opens, and nothing reads the pull request's detail.
  */
-async function growsForAnOpenDescription(): Promise<void> {
+async function growsForAnOpenFold(): Promise<void> {
   const base = window.bridge;
   const { reads } = storedQueue();
   const body = Array.from({ length: 40 }, (_, at) => `Step ${at + 1}: the scan reads one split, keeps the tags it found, and moves on to the next split.`).join('\n\n');
-  window.bridge = { ...base, ...reads, findStoredPullRequestDescription: async () => ({ body, changedFiles: 14, commits: 2 }) } as Bridge;
-  const view = upFrontFixture({ question: false, waiting: [QUEUE_REVIEW] });
+  const read: string[] = [];
+  const opened = { files: 0 };
+  const never = (name: string) => async () => { read.push(name); throw new Error(`${name} must not fill a card`); };
+  window.localStorage.removeItem('shifting.home-folds');
+  resetFolds();
+  window.bridge = { ...base, ...reads, findStoredPullRequestDescription: async () => ({ body, changedFiles: 14, commits: 2 }),
+    fetchPrDiffFiles: async () => { opened.files += 1; return [{ filename: 'core/src/main/java/org/example/cache/TagCache.java', status: 'modified', additions: 40, deletions: 2, patch: null }]; },
+    fetchPullRequestDetailByRef: never('fetchPullRequestDetailByRef'), refreshPullRequestDetailByRef: never('refreshPullRequestDetailByRef') } as unknown as Bridge;
+  const view = upFrontFixture({ question: false, waiting: [QUEUE_REVIEW, QUEUE_MENTION] });
   const frame = () => element<HTMLElement>('.upfront__body', view.host, 'The window has its frame').getBoundingClientRect();
+  const row = (label: string) => [...view.host.querySelectorAll<HTMLButtonElement>('.upfront-pick .home-fold__row')].find(each => each.textContent?.startsWith(label));
   try {
     await settle();
-    await until(() => view.host.querySelector('.upfront-pick .sheet__more') !== null, 'The card folds its pull request’s description');
-    assert(Math.round(frame().height) === 416, `Folded, the frame is its usual size: ${frame().height}`);
-    element<HTMLDetailsElement>('.upfront-pick .sheet__more', view.host, 'The card folds its description').open = true;
-    await until(() => view.host.querySelector('.sheet__described .markdown-body') !== null, 'The opened fold draws the description');
+    await until(() => row('Description') !== undefined && row('Files') !== undefined, 'The card folds its description and its files');
+    const folded = Math.round(frame().height);
+    assert(folded >= 416 && row('Description')?.getAttribute('aria-expanded') === 'false', `Folded, the card is as tall as what it says first: ${folded}`);
+    row('Description')?.click();
+    await until(() => view.host.querySelector('.home-fold__description .markdown-body') !== null, 'The opened fold draws the description');
     await settle();
-    const text = element<HTMLElement>('.sheet__described > .markdown-body', view.host, 'The description has its text');
+    const text = element<HTMLElement>('.home-fold__description .markdown-body', view.host, 'The description has its text');
     const main = element<HTMLElement>('.upfront-pick__main', view.host, 'The card has its middle');
     const actions = () => element<HTMLElement>('.upfront-pick__foot', view.host, 'The card has its actions').getBoundingClientRect();
+    const composer = () => element<HTMLElement>('.assistant-home__box', view.host, 'Home has its composer').getBoundingClientRect();
     assert(frame().height > innerHeight && text.scrollHeight <= text.clientHeight + 1 && main.scrollHeight <= main.clientHeight + 1,
       `Open, the card grows to the whole description, with no scroll of its own: ${Math.round(frame().height)} of ${innerHeight}, `
         + `${text.scrollHeight}/${text.clientHeight} ${main.scrollHeight}/${main.clientHeight}`);
-    // Home's column is as tall as the window and scrolls as one; the actions stay at its bottom edge until the card's end comes into view.
+    // Home's column is as tall as the window and scrolls as one; the composer stays at its bottom and the buttons just above it.
     const page = view.host;
     page.style.height = `${innerHeight}px`;
     page.style.boxSizing = 'border-box';
     await settle();
-    assert(actions().bottom <= innerHeight + 1 && actions().top >= frame().top, `The actions stay in sight: ${Math.round(actions().bottom)} of ${innerHeight}`);
+    assert(composer().bottom <= innerHeight + 1 && actions().bottom <= composer().top + 1 && actions().top >= frame().top,
+      `The buttons stay in sight above the composer: ${Math.round(actions().bottom)} ${Math.round(composer().top)} of ${innerHeight}`);
     page.scrollTop = page.scrollHeight;
     await settle();
-    const box = view.host.querySelector<HTMLElement>('.assistant-home__box')?.getBoundingClientRect();
-    assert(Math.round(frame().bottom - actions().bottom) <= 2 && box !== undefined && box.top >= frame().bottom,
-      `At the card's end its actions are back in place, and the message box follows the card: ${Math.round(actions().bottom)}/${Math.round(frame().bottom)} ${Math.round(box?.top ?? -1)}`);
+    assert(Math.round(frame().bottom - actions().bottom) <= 2 && composer().top >= frame().bottom,
+      `At the card's end its buttons are back in place, and the composer follows the card: ${Math.round(actions().bottom)}/${Math.round(frame().bottom)} ${Math.round(composer().top)}`);
     page.scrollTop = 0;
     page.style.height = '';
-    element<HTMLDetailsElement>('.upfront-pick .sheet__more', view.host, 'The card folds its description').open = false;
+    // Stepping to the next card and back: the description is still open there.
+    element<HTMLButtonElement>('[aria-label="Next card"]', view.host, 'The window steps on').click();
+    await until(() => view.host.querySelector('.home-fold__description') === null, 'The next card shows');
+    element<HTMLButtonElement>('[aria-label="Previous card"]', view.host, 'The window steps back').click();
+    await until(() => view.host.querySelector('.home-fold__description .markdown-body') !== null, 'The description is still open when the card comes back');
+    element<HTMLButtonElement>('.home-fold__end', view.host, 'The description folds from its end').click();
     await settle();
-    assert(Math.round(frame().height) === 416, `Closed, the frame is back to its usual size: ${frame().height}`);
+    assert(Math.round(frame().height) === folded, `Folded again, the card is its folded size: ${frame().height}, was ${folded}`);
+    assert(opened.files === 0, `The files are read only once their fold opens: ${opened.files}`);
+    row('Files')?.click();
+    await until(() => view.host.querySelector('.home-files code')?.textContent === 'core/src/main/java/org/example/cache/TagCache.java', 'The Files fold lists the stored files');
+    const after = Number(opened.files);
+    assert(after === 1 && read.length === 0, `Opening the files read them once, and nothing read the pull request's detail: ${after} ${read.join(', ')}`);
+    row('Files')?.click();
   }
-  finally { view.dispose(); window.bridge = base; }
+  finally { view.dispose(); window.bridge = base; window.localStorage.removeItem('shifting.home-folds'); resetFolds(); }
 }
 
 /**
@@ -4565,7 +4605,7 @@ async function fillsItsCardsFromStoredFacts(): Promise<void> {
       await settle();
       const card = element<HTMLElement>('.upfront-pick', view.host, 'Decide shows a card');
       const kind = card.querySelector('.home-head__kind')?.textContent ?? '';
-      if (kind === 'Review request') await until(() => card.textContent?.includes('+612') === true && card.textContent.includes('14files'), 'The stored size arrives');
+      if (kind === 'Review request') await until(() => card.textContent?.includes('+612') === true && card.textContent.includes('Files14'), 'The stored size arrives');
       if (kind === 'Ready to merge') await until(() => card.textContent?.includes('No conflicts') === true, 'The stored merge facts arrive');
       seen.set(kind, [...card.querySelectorAll('.upfront-pick__main, .home-reply')].map(part => part.textContent).join(' '));
       const dismiss = buttonIn(card, 'Dismiss');
@@ -4578,7 +4618,7 @@ async function fillsItsCardsFromStoredFacts(): Promise<void> {
       const text = seen.get(kind);
       assert(text !== undefined && parts.every(part => text.includes(part)), `${kind} shows ${parts.join(', ')}: ${text ?? [...seen.keys()].join(', ')}`);
     };
-    has('Review request', '14files', '+612added', '−88removed', '2commits', 'riley asked for your review');
+    has('Review request', '+612', '−88', 'Description', 'Files14', 'riley asked for your review');
     has('Reply', 'sam on TagCache.java:88', 'Should the cache be shared?', 'AI draft');
     has('Changes requested', 'riley', 'Please add a test for an empty tag list.');
     has('Check failed', '3f9c2e1', 'Count from the last read', 'catalog-tests', 'catalog-tests-slow');
@@ -5278,7 +5318,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant],
     ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
     ['lists updates', listsUpdates], ['runs my work steps', runsMyWorkSteps], ['docks on Home', docksOnHome], ['leaves Home its column', leavesHomeItsColumn], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
-    ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['grows for an open description', growsForAnOpenDescription], ['centers the send arrow', centersTheSendArrow],
+    ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['grows for an open fold', growsForAnOpenFold], ['centers the send arrow', centersTheSendArrow],
     ['shares a card’s talk between two agents', sharesACardsTalk], ['fits what is shared', fitsWhatIsShared], ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],
     ['never moves words to another card', neverMovesWordsToAnotherCard], ['offers only a card’s own agents', offersOnlyACardsOwnAgents],
     ['asks about one line', asksAboutOneLine], ['keeps what the buttons send in view', keepsWhatTheButtonsSendInView],
@@ -5474,8 +5514,8 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     shared.host.style.maxWidth = name === 'share-narrow' ? '440px' : '1136px';
     await settle();
     element<HTMLButtonElement>('[aria-label="Next card"]', shared.host, 'The window has another card').click();
-    await until(() => shared.host.querySelector('.card-thread__fold') !== null, 'The card has its talk');
-    if (name === 'share-sent') shared.host.querySelector<HTMLButtonElement>('.card-thread__fold')?.click();
+    await until(() => talkRow(shared.host) !== undefined, 'The card has its talk');
+    if (name === 'share-sent') await enterTalk(shared.host);
     pickAgent(shared.host, 'Reviewer');
     changeInput(askInput(shared.host), 'Do you agree with the dev agent?');
     await settle();

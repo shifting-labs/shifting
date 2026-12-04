@@ -1,4 +1,4 @@
-/* Home's card window: its tabs, then one card frame of a fixed size; its cards are the Assistant's own (assistant.css). */
+/* Home's card window: its tabs, then one card frame at least 416px tall that grows with its card; its cards are the Assistant's own (assistant.css). */
 .upfront {
   display: flex;
   min-width: 0;
@@ -52,7 +52,7 @@
 
 /*
  * The next card shows behind the open one, and the edge of the one after it behind that. The room for them above the frame is always
- * kept, and the frame keeps its size whatever it holds, so nothing moves as cards come and go.
+ * kept, and the frame is never shorter than 416px, so a short card coming or going moves nothing.
  */
 .upfront__stack { position: relative; min-width: 0; margin-top: 12px; padding-top: 36px; container: upfront-stack / inline-size; }
 
@@ -115,13 +115,12 @@
 }
 
 .upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main) > * { flex: none; }
-.upfront__body.is-decide .sheet__described > .markdown-body { max-height: none; overflow-y: visible; }
 .upfront__body.is-decide > .is-sheet > :is(.assistant-actions, .upfront-pick__foot) { padding: 0; }
 /* Every card's buttons, here and on Today, My work, Updates and Week, stay in sight while the rest of a long card is still below the window. */
 .upfront__body:not(.is-desk) > .is-sheet > :is(.assistant-actions, .upfront-pick__foot),
 .upfront__body:not(.is-desk) > :is(.home-today, .home-updates, .home-work, .home-week) > footer {
   position: sticky;
-  bottom: 0;
+  bottom: var(--home-composer, 0px);
   z-index: 1;
   margin-bottom: -24px;
   padding-bottom: 24px;
@@ -636,17 +635,6 @@
 .sheet__title > .pick-open:hover { text-decoration: underline; }
 /* A review's verdict, under the pull request it is about. */
 .sheet__verdict { margin: 0; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }
-
-/* The pull request's own description, folded under what the change does. */
-.sheet__more { min-width: 0; max-width: 100%; }
-.sheet__more > summary { display: inline-flex; height: 24px; align-items: center; gap: 4px; margin-left: -6px; padding: 0 6px; border-radius: var(--radius-sm); color: var(--muted-foreground);
-  font-size: 12px; list-style: none; cursor: pointer; }
-.sheet__more > summary::-webkit-details-marker { display: none; }
-.sheet__more > summary:hover { background: var(--fill); color: var(--foreground); }
-.sheet__more[open] > summary > svg { transform: rotate(90deg); }
-/* Open, it is the card the pull request's page draws for its description, in a box of its own height that scrolls. */
-.sheet__more > .sheet__described { width: 100%; box-sizing: border-box; margin: 6px 0 4px; font-weight: 400; }
-.sheet__described > .markdown-body { max-height: 340px; overflow-y: auto; overscroll-behavior: contain; }
 
 /* A sheet's actions: the answer first, Later and Dismiss after it as plain words, and what to open last. */
 .assistant-card.is-sheet > .assistant-actions, .upfront-pick.is-sheet > .upfront-pick__foot { gap: 4px; row-gap: 12px; padding-bottom: 6px; }

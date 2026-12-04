@@ -108,6 +108,16 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
   // Home puts the caret here by itself, so only a click offers the quick questions.
   const [clicked, setClicked] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  // A card's buttons on Home stop just above this box, however tall its words make it.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = root.current;
+    const column = box?.parentElement;
+    if (box == null || column == null) return;
+    const sized = new ResizeObserver(() => column.style.setProperty('--home-composer', `${box.offsetHeight}px`));
+    sized.observe(box);
+    return () => { sized.disconnect(); column.style.removeProperty('--home-composer'); };
+  }, []);
   // With words in the box, the caret stays behind: what is typed next belongs with them, not with another card.
   useLayoutEffect(() => {
     const box = input.current;
@@ -187,7 +197,7 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
   const quick = clicked && picked === null && draft.text === '' && draft.line === '' ? target?.quick ?? [] : [];
   const stop = draft.text.trim() === '' ? target?.onStop : undefined;
   return (
-    <div className="assistant-home" data-ask={id}
+    <div ref={root} className="assistant-home" data-ask={id}
       onKeyDown={event => {
         if (event.defaultPrevented) return;
         if (event.key === 'Escape' && (open !== null || sharing)) {

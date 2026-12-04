@@ -97,6 +97,7 @@ const bridge: Bridge = {
   makeStory: invoke('stories:make'),
   findStoredPullRequestDescription: invoke('prs:stored:description'),
   findStoredReviewThreads: invoke('prs:stored:threads'),
+  findStoredComments: invoke('prs:stored:comments'),
   setPrMonitored: invoke('prs:monitor'),
   setPrAttentionHandled: invoke('prs:attention:handled'),
   getAttentionMarks: invoke('attention:marks'),

@@ -107,6 +107,13 @@ public class PullRequestController
         return pullRequests.findStoredReviewThreads(pullRequests.prepareRead(route, repo, number));
     }
 
+    /** For a card on Home, which must neither reach the provider nor mark the pull request viewed. */
+    @GetMapping("/prs/stored/comments")
+    public List<PullRequestDetail.ActivityItem> storedComments(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
+    {
+        return pullRequests.findStoredComments(pullRequests.prepareRead(route, repo, number));
+    }
+
     @PatchMapping("/prs/{prId}/monitor")
     public PullRequest monitor(@PathVariable long prId, @RequestBody MonitorRequest request, PullRequestRoute route)
     {

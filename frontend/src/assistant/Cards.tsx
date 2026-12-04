@@ -157,7 +157,7 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
   const timer = expiresAt !== undefined && (scope === null || home?.timed !== true || scope.ask?.active === true);
   const aside = side === undefined && !timer ? null
     : <span className="assistant-card__side">{side}{timer && expiresAt !== undefined && <DeadlineTimer expiresAt={expiresAt} />}</span>;
-  // On Home every card has the same parts: what it is, its title, its own middle, which scrolls, then its actions, and an action that failed
+  // On Home every card has the same parts: what it is, its title, its own middle, which grows, then its actions, and an action that failed
   // says why above them. Its conversation takes the middle's place, or goes under one whose buttons act on what it shows.
   if (scope !== null) {
     const { brief, ask, failed } = scope;
