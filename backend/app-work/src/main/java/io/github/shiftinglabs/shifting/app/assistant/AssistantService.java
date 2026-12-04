@@ -486,7 +486,7 @@ public class AssistantService
         skills.add(clip(sentence, SKILL_NAME), sentence, AgentSkillScope.GLOBAL, true);
         append(AssistantItem.receipt(conversationId, clock.instant(), "Saved preference “" + clip(sentence, TITLE) + "”", new AssistantReceipt(
                 AssistantReceipt.Operation.SAVE_PREFERENCE, AssistantReceipt.Outcome.DONE, Optional.of("Every task and the Assistant follow it"), Optional.empty(),
-                Optional.of("settings/skills"), Optional.empty(), Optional.empty(), Optional.empty()), key));
+                Optional.of("settings/rules"), Optional.empty(), Optional.empty(), Optional.empty()), key));
     }
 
     /**

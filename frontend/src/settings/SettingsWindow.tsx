@@ -13,7 +13,7 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { clock } from '@shifting/ui/displayText';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   DevelopmentAutomationDto,
   AgentModelSettingDto,
@@ -32,7 +32,6 @@ import UnwatchWorkspaceDialog from '../workspaces/UnwatchWorkspaceDialog';
 import ModelsPage, { type ModelChoice } from './ModelsPage';
 import ProviderSignInDialog from '../agents/ProviderSignInDialog';
 import McpServersPage from './McpServersPage';
-import SkillsPage from './SkillsPage';
 import RulesPage from './RulesPage';
 import ShortcutsPage from './ShortcutsPage';
 import WorkflowPage from './WorkflowPage';
@@ -135,14 +134,12 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
   }, [report, modelWorkspaceId]);
 
   useEffect(() => {
-    if (section !== 'skills') return;
-    void window.bridge.getAgentSkills().then(setSkills).catch(report);
-  }, [section, report]);
-
-  useEffect(() => {
     if (section !== 'rules') return;
     void window.bridge.getAgentRules().then(setRules).catch(report);
+    void window.bridge.getAgentSkills().then(setSkills).catch(report);
   }, [section, report]);
+  // Stable while the list is, since the Rules page reads each repository's rules again for a new one.
+  const ruleWorkspaces = useMemo(() => workspaces.map(each => ({ id: each.id, repo: `${each.selectedOwner}/${each.selectedRepo}` })), [workspaces]);
 
   useEffect(() => {
     if (section !== 'workflow') return;
@@ -504,34 +501,12 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
                 });
             }} />}
           {section === 'mcp' && <McpServersPage workspaces={workspaces} currentWorkspaceId={workspace?.id} onUse={onUseMcpServer} />}
-          {section === 'skills' && (
-            <SkillsPage
-              skills={skills ?? []}
-              busy={skillsBusy}
-              error={error}
-              onSave={(input, id) => {
-                setSkillsBusy(true);
-                const saved = id === null
-                  ? window.bridge.addAgentSkill(input)
-                  : window.bridge.updateAgentSkill(id, input);
-                return saved.then(setSkills).finally(() => setSkillsBusy(false));
-              }}
-              onToggle={skill => {
-                setSkillsBusy(true);
-                window.bridge.updateAgentSkill(skill.id, { ...skill, enabled: !skill.enabled })
-                  .then(setSkills).catch(report).finally(() => setSkillsBusy(false));
-              }}
-              onRemove={skill => {
-                setSkillsBusy(true);
-                window.bridge.removeAgentSkill(skill.id)
-                  .then(setSkills).catch(report).finally(() => setSkillsBusy(false));
-              }}
-            />
-          )}
           {section === 'rules' && (
             <RulesPage
               rules={rules ?? []}
-              busy={rulesBusy}
+              skills={skills ?? []}
+              workspaces={ruleWorkspaces}
+              busy={rulesBusy || skillsBusy}
               error={error}
               onCheck={text => window.bridge.checkAgentRule(text)}
               onRecord={id => window.bridge.getAgentRuleRuns(id)}
@@ -553,6 +528,24 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
                 setRulesBusy(true);
                 window.bridge.removeAgentRule(rule.id)
                   .then(setRules).catch(report).finally(() => setRulesBusy(false));
+              }}
+              onSkillSave={(input, id) => {
+                setSkillsBusy(true);
+                return window.bridge.updateAgentSkill(id, input).then(setSkills).finally(() => setSkillsBusy(false));
+              }}
+              onSkillToggle={skill => {
+                setSkillsBusy(true);
+                window.bridge.updateAgentSkill(skill.id, { ...skill, enabled: !skill.enabled })
+                  .then(setSkills).catch(report).finally(() => setSkillsBusy(false));
+              }}
+              onSkillRemove={skill => {
+                setSkillsBusy(true);
+                window.bridge.removeAgentSkill(skill.id)
+                  .then(setSkills).catch(report).finally(() => setSkillsBusy(false));
+              }}
+              onAdded={kind => {
+                if (kind === 'act') void window.bridge.getAgentRules().then(setRules).catch(report);
+                if (kind === 'work') void window.bridge.getAgentSkills().then(setSkills).catch(report);
               }}
             />
           )}

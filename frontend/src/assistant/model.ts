@@ -255,7 +255,9 @@ export function pageRoute(page: string): string | null {
     const tab = TABS.find(each => each === (repository[2] ?? 'home'));
     return tab === undefined ? null : workspaceRoute(repository[1], tab);
   }
-  const entry = SETTINGS_ENTRIES.find(each => `settings/${each.section}` === page);
+  // Receipts a released version saved open the Skills page, whose instructions the Rules page now holds.
+  const section = page === 'settings/skills' ? 'settings/rules' : page;
+  const entry = SETTINGS_ENTRIES.find(each => `settings/${each.section}` === section);
   if (entry !== undefined) return isWorkspaceSection(entry.section) ? null : settingsRoute(entry.section);
   return PAGES.some(each => each === page) ? `#/${page}` : null;
 }

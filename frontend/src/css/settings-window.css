@@ -676,6 +676,50 @@
 .setw-rule-run-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .setw-rule-run-date { flex: none; }
 
+.setw-dialog.is-wide { width: 600px; }
+.setw-dialog-body select { width: 100%; }
+.setw-field-optional { font-weight: 400; margin-left: 4px; }
+.setw-rule-what { margin: 8px 0 0; }
+.setw-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.setw-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.setw-chip:hover:not(:disabled) { background: var(--fill); }
+.setw-chip.is-added { color: var(--muted-foreground); border-style: dashed; cursor: default; }
+.setw-rule-where { display: flex; gap: 6px; }
+.setw-rule-where label { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted-foreground); }
+.setw-rule-example {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+.setw-rule-example svg { vertical-align: -2px; margin-right: 4px; color: var(--muted-foreground); }
+.setw-rule-example svg.is-pass { color: var(--success-text); }
+.setw-rule-example svg.is-fail { color: var(--destructive); }
+.setw-rule-example-verdict { color: var(--destructive); margin-bottom: 2px; }
+.setw-rule-example-verdict svg { color: inherit; }
+.setw-dim { color: var(--muted-foreground); }
+.setw-dialog-hint.is-text { display: block; }
+.setw-dialog-hint.is-text svg { vertical-align: -2px; }
+.setw-dialog-hint .setw-link { padding: 0; text-decoration: underline; color: inherit; }
+
 .setw-dialog-foot {
   display: flex;
   align-items: center;
@@ -784,6 +828,7 @@
   .setw-menu-desc,
   .setw-menu-note,
   .setw-dialog-hint,
+  .setw-rule-what,
   .setw-rule-check,
   .setw-rule-record,
   .setw-rule-run-outcome,

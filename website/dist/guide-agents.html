@@ -317,15 +317,36 @@
           <section id="rules">
             <h2>Let rules watch and act on your work</h2>
             <p>
-              A rule names something that happens, such as a review requested
-              from you, and the work Shifting could do then. A new rule only
-              watches: it records what it would have done, and whether you then
-              did that work yourself.
+              <strong>Settings → Agents → Rules</strong> keeps three kinds of
+              rule. <strong>Add a rule</strong> under each section says what
+              that kind does and offers suggestions to start from:
+            </p>
+            <ul>
+              <li>
+                <strong>What the Assistant does</strong>: something happens,
+                such as a review requested from you, and the work Shifting could
+                do then.
+              </li>
+              <li>
+                <strong>What makes a pull request good</strong>: what a brief
+                checks before it says <strong>Good</strong> or <strong>Not
+                good</strong>, for every repository or for one alone.
+              </li>
+              <li>
+                <strong>How you work</strong>: instructions in your own words,
+                such as “Run the module’s tests before you commit”, for every
+                agent and the Assistant, for development tasks, or for reviews.
+                They apply from the next turn.
+              </li>
+            </ul>
+            <p>
+              A rule for the Assistant only watches at first: it records what it
+              would have done, and whether you then did that work yourself.
             </p>
             <p>
-              Shifting comes with eight rules, listed first under
-              <strong>Built in</strong> in <strong>Settings → Agents →
-              Rules</strong>. A drop-down on each row turns it
+              Shifting comes with eight of them, listed first under
+              <strong>What the Assistant does</strong>, each marked
+              <strong>Built in</strong>. A drop-down on each row turns it
               <strong>On</strong> or <strong>Off</strong>, or, for a rule file,
               picks its level:
             </p>
@@ -396,19 +417,28 @@
               <li>
                 Choose <strong>Rules</strong> in the Assistant's composer, or open
                 <strong>Settings → Agents → Rules</strong>. Choose
-                <strong>Paste a rule</strong>.
+                <strong>Add a rule</strong> under <strong>What the Assistant
+                does</strong>.
               </li>
               <li>
-                Between two <code>---</code> lines, name the event
-                (<code>when</code>), the work (<code>does</code>), and what you
-                do when you agree (<code>agrees-when</code>). Write the
-                instructions below them. The box shows an example.
+                Pick a suggestion to fill the form, or choose
+                <strong>When</strong> and then <strong>Do</strong>, which offers
+                only the work that fits. Limit it to repositories, folders, or
+                labels if you like, and say how in your own words.
               </li>
               <li>
-                Choose <strong>Check rule</strong> to see what it reads, then
-                <strong>Save rule</strong>. It starts at <strong>Watch</strong>.
+                Choose <strong>Save rule</strong>. It starts at
+                <strong>Watch</strong>.
               </li>
             </ol>
+            <p>
+              To write the rule file yourself, choose <strong>Paste a rule
+              file</strong> in the same dialog. Between two <code>---</code>
+              lines, name the event (<code>when</code>), the work
+              (<code>does</code>), and what you do when you agree
+              (<code>agrees-when</code>), with the instructions below them.
+              <strong>Check rule</strong> shows what it reads.
+            </p>
             <p>
               To have the Assistant write rules for you, type
               <strong>@rules</strong> in the Assistant, alone or with what to look
@@ -455,9 +485,9 @@
             </p>
             <h3>Activate a rule</h3>
             <p>
-              <strong>Active rules</strong> are separate from
-              <strong>Learning and suggestions</strong>. A good observational
-              record never grants permission on its own.
+              A rule acts only once you activate it, and its row then shows
+              <strong>Act</strong>. A good observational record never grants
+              permission on its own.
             </p>
             <ol>
               <li>Save and check a rule, then choose <strong>Act</strong> in its drop-down.</li>

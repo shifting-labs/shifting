@@ -15,26 +15,16 @@ import { Button } from '@shifting/ui/slate';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Check, CircleSlash, Clock, Eye, Minus, Pencil, PencilLine, ShieldCheck } from 'lucide-react';
 import { plural, shortDate } from '@shifting/ui/displayText';
+import type { BriefRulesDto } from '../artifacts/contracts';
 import { errorMessage } from '../errorMessage';
+import AddRuleDialog, { changeStandards, FOLLOWERS, instructionName, RULE_EVENTS, RULE_KINDS, ruleLines, type RuleKind, type RuleWorkspace } from '../rules/AddRuleDialog';
 import { useAsyncAction } from '../useAsyncAction';
 import type {
-  AgentRuleAction, AgentRuleAgreement, AgentRuleDefinitionDto, AgentRuleDto, AgentRuleEvent, AgentRuleLevel, AgentRuleMode, AgentRuleRunDto, AgentRuleVerdict,
-  AssistantDecisionLevel, AssistantDecisionRecordDto, AssistantPermissionsDto,
+  AgentRuleAction, AgentRuleAgreement, AgentRuleDefinitionDto, AgentRuleDto, AgentRuleLevel, AgentRuleMode, AgentRuleRunDto, AgentRuleVerdict,
+  AgentSkillDto, AgentSkillInput, AgentSkillScope, AssistantDecisionLevel, AssistantDecisionRecordDto, AssistantPermissionsDto,
 } from '../types';
-import { AddAction, Badge, Dialog, Segmented, SelectPill, SettingsCard, SettingsRow, type PillOption, type SegmentedOption } from './primitives';
+import { AddAction, Badge, Dialog, Segmented, SelectPill, SettingsCard, SettingsRow, Toggle, type PillOption, type SegmentedOption } from './primitives';
 import { settingsRoute } from './routes';
-
-/** Each event in the words a rule's row and its check show. */
-export const RULE_EVENTS: Record<AgentRuleEvent, string> = {
-  REVIEW_REQUESTED: 'A review is requested from you',
-  PULL_REQUEST_UPDATED: 'A pull request gets new commits',
-  ISSUE_ASSIGNED: 'An issue is assigned to you',
-  PULL_REQUEST_BEHIND: 'Your pull request falls behind its base',
-  PULL_REQUEST_MERGED: 'Your pull request is merged',
-  PERMISSION_REQUESTED: 'A task requests permission',
-  PULL_REQUEST_READY: 'Your pull request is approved and checks pass',
-  CHORE_WAITING: 'Your pull request has failing checks or a conflict',
-};
 
 const RULE_ACTIONS: Record<AgentRuleAction, string> = {
   REVIEW: 'Reviews the pull request',
@@ -170,8 +160,16 @@ function askedToActivate(): string | null {
   return new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('activate');
 }
 
-export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSave, onActivate, onLevel, onRemove }: {
+/**
+ * Every rule the user gives Shifting, by what it is for: jobs the Assistant does when something happens, what makes a pull request good,
+ * and how agents should work. One Add a rule dialog adds each kind.
+ */
+export default function RulesPage({ rules, skills, workspaces, busy, error, onCheck, onRecord, onSave, onActivate, onLevel, onRemove, onSkillSave, onSkillToggle,
+  onSkillRemove, onAdded }: {
   rules: AgentRuleDto[];
+  skills: AgentSkillDto[];
+  /** The watched repositories, which a pull request rule can apply to alone; keep the array stable, since a new one reads the rules again. */
+  workspaces: RuleWorkspace[];
   busy: boolean;
   error: string | null;
   /** What a text says as a rule, or a rejection saying why it is not one. */
@@ -182,7 +180,15 @@ export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSav
   /** Off, Watch or Suggest as picked; Act opens the Activate dialog instead. */
   onLevel: (rule: AgentRuleDto, level: AgentRuleLevel) => void;
   onRemove: (rule: AgentRuleDto) => void;
+  onSkillSave: (input: AgentSkillInput, id: string) => Promise<void>;
+  onSkillToggle: (skill: AgentSkillDto) => void;
+  onSkillRemove: (skill: AgentSkillDto) => void;
+  /** A rule of this kind was added, so its list is read again. */
+  onAdded: (kind: RuleKind) => void;
 }) {
+  const [adding, setAdding] = useState<RuleKind | null>(null);
+  const [standardsRead, setStandardsRead] = useState(0);
+  const [instruction, setInstruction] = useState<AgentSkillDto | null>(null);
   const [activating, setActivating] = useState<AgentRuleDto | null>(null);
   const [asked, setAsked] = useState(askedToActivate);
   useEffect(() => {
@@ -221,7 +227,7 @@ export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSav
   };
   const row = (rule: AgentRuleDto) => {
     const level: RuleLevel = rule.paused ? 'OFF' : rule.mode;
-    return <SettingsRow key={rule.id} title={rule.rule.name}
+    return <SettingsRow key={rule.id} title={rule.rule.name} badge={rule.builtIn ? <Badge>Built in</Badge> : undefined}
       subtitle={[RULE_EVENTS[rule.rule.event], rule.builtIn ? BUILT_IN_DOES[rule.rule.action] ?? '' : '', record(rule)].filter(part => part !== '').join(' · ')}>
       <Button variant="ghost" type="button" className="setw-btn is-quiet" aria-label={`${rule.builtIn ? 'View' : 'Edit'} ${rule.rule.name}`} disabled={busy} onClick={() => edit(rule)}>
         {rule.builtIn ? <Eye size={12} strokeWidth={2} /> : <Pencil size={12} strokeWidth={2} />}<span>{rule.builtIn ? 'View' : 'Edit'}</span>
@@ -236,25 +242,47 @@ export default function RulesPage({ rules, busy, error, onCheck, onRecord, onSav
       <h1>Rules</h1>
       {error !== null && <div className="setw-error" role="alert">{error}</div>}
 
-      <p className="setw-footnote">Built-in rules come with Shifting, and any of them can be turned off. Active rules authorize matching actions. Learning rules watch your work or prepare suggestions for review.</p>
-      <section aria-label="Built in">
-        <div className="setw-section"><span className="setw-section-title">Built in</span></div>
-        <SettingsCard>
+      <section aria-label={RULE_KINDS.act.title}>
+        <div className="setw-section"><span className="setw-section-title">{RULE_KINDS.act.title}</span>
+          <span className="setw-section-note">When something happens, it does a job</span></div>
+        <SettingsCard footer={<AddAction label="Add a rule" onClick={() => setAdding('act')} />}>
           <BuiltInBehaviors />
           {rules.filter(rule => rule.builtIn).map(row)}
+          {rules.filter(rule => !rule.builtIn).map(row)}
         </SettingsCard>
+        <div className="setw-footnote">New rules start at Watch. Suggestions never activate themselves; only you can authorize a rule.</div>
       </section>
-      {(['AUTO', 'LEARNING'] as const).map(group => {
-        const entries = rules.filter(rule => !rule.builtIn && (group === 'AUTO' ? rule.mode === 'AUTO' : rule.mode !== 'AUTO'));
-        return <section key={group} aria-label={group === 'AUTO' ? 'Active rules' : 'Learning and suggestions'}>
-          <div className="setw-section"><span className="setw-section-title">{group === 'AUTO' ? 'Active rules' : 'Learning and suggestions'}</span></div>
-          <SettingsCard footer={group === 'LEARNING' ? <AddAction label="Paste a rule" onClick={() => setEditing('new')} /> : undefined}>
-            {entries.map(row)}
-            {entries.length === 0 && <div className="setw-row-empty">{group === 'AUTO' ? 'No active rules' : 'No learning rules'}</div>}
-          </SettingsCard>
-        </section>;
-      })}
-      <div className="setw-footnote">Suggestions never activate themselves. Only you can authorize a rule.</div>
+
+      <section aria-label={RULE_KINDS.good.title}>
+        <div className="setw-section"><span className="setw-section-title">{RULE_KINDS.good.title}</span>
+          <span className="setw-section-note">The Brief checks each one</span></div>
+        <SettingsCard footer={<AddAction label="Add a rule" onClick={() => setAdding('good')} />}>
+          <Standards workspaces={workspaces} read={standardsRead} busy={busy} />
+        </SettingsCard>
+        <div className="setw-footnote">A pull request that breaks one is Not good. Counts from the next brief you write.</div>
+      </section>
+
+      <section aria-label={RULE_KINDS.work.title}>
+        <div className="setw-section"><span className="setw-section-title">{RULE_KINDS.work.title}</span>
+          <span className="setw-section-note">Agents and the Assistant follow these</span></div>
+        <SettingsCard footer={<AddAction label="Add a rule" onClick={() => setAdding('work')} />}>
+          {skills.map(skill => <SettingsRow key={skill.id} title={skill.name} subtitle={FOLLOWERS[skill.scope].row}>
+            <Button variant="ghost" type="button" className="setw-btn is-quiet" aria-label={`Edit ${skill.name}`} disabled={busy} onClick={() => setInstruction(skill)}>
+              <Pencil size={12} strokeWidth={2} /><span>Edit</span>
+            </Button>
+            <Toggle on={skill.enabled} label={`Enable ${skill.name}`} disabled={busy} onChange={() => onSkillToggle(skill)} />
+          </SettingsRow>)}
+          {skills.length === 0 && <div className="setw-row-empty">No instructions yet</div>}
+        </SettingsCard>
+        <div className="setw-footnote">Applies from the next turn · a running turn keeps its instructions</div>
+      </section>
+
+      {adding !== null && <AddRuleDialog kind={adding} workspaces={workspaces} onClose={() => setAdding(null)}
+        onPaste={() => { setAdding(null); setEditing('new'); }}
+        onSaved={kind => { if (kind === 'good') setStandardsRead(count => count + 1); else onAdded(kind); }} />}
+      {instruction !== null && <InstructionDialog skill={instruction} onCancel={() => setInstruction(null)}
+        onSave={async input => { await onSkillSave(input, instruction.id); setInstruction(null); }}
+        onRemove={() => { setInstruction(null); onSkillRemove(instruction); }} />}
       {reviewing !== null && <ActivateRule rule={reviewing} onCancel={closeActivation}
         onActivate={async () => { await onActivate(reviewing); closeActivation(); }} />}
 
@@ -302,7 +330,7 @@ function BuiltInBehaviors() {
   return <>
     {problem !== null && <div className="setw-error" role="alert">{problem}</div>}
     {BEHAVIORS.map(behavior => <Fragment key={behavior.key}>
-      <SettingsRow title={behavior.title} subtitle={behavior.subtitle}>
+      <SettingsRow title={behavior.title} badge={<Badge>Built in</Badge>} subtitle={behavior.subtitle}>
         <SelectPill quiet wide ariaLabel={`Run ${behavior.title}`} value={value[behavior.key] ? 'on' : 'off'} label={value[behavior.key] ? 'On' : 'Off'}
           disabled={busy} options={[{ value: 'on', label: 'On', description: 'Runs as described' }, { value: 'off', label: 'Off', description: 'Turned off' }]}
           onSelect={choice => save({ ...value, [behavior.key]: choice === 'on' })} />
@@ -431,5 +459,86 @@ function ActivateRule({ rule, onActivate, onCancel }: { rule: AgentRuleDto; onAc
       {rule.rule.action === 'FIX' && <div>Rechecks the chore before sending it. The task still asks before it pushes, unless Decide for me allows pushes.</div>}
     </div>
     <div className="setw-dialog-hint">Matching actions run without another approval card. Their results include this rule’s name. Set it to Off at any time.</div>
+  </Dialog>;
+}
+
+/** One rule a brief judges by, and the list it is kept in. */
+type Standard = { text: string; workspaceId: string; everywhere: boolean; scope: string };
+
+/** The rules a brief judges pull requests by: those for every repository first, then each watched repository's own. */
+function Standards({ workspaces, read, busy }: { workspaces: RuleWorkspace[]; read: number; busy: boolean }) {
+  const [lists, setLists] = useState<Record<string, BriefRulesDto> | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Standard | null>(null);
+  const [changed, setChanged] = useState(0);
+  useEffect(() => {
+    let current = true;
+    setProblem(null);
+    Promise.all(workspaces.map(async each => [each.id, await window.bridge.getBriefRules(each.id)] as const)).then(
+      found => { if (current) setLists(Object.fromEntries(found)); },
+      (failure: unknown) => { if (current) setProblem(errorMessage(failure)); });
+    return () => { current = false; };
+  }, [workspaces, read, changed]);
+
+  if (problem !== null) return <div className="setw-error" role="alert">{problem}</div>;
+  if (workspaces.length === 0) return <div className="setw-row-empty">Watch a repository to judge its pull requests</div>;
+  if (lists === null) return <div className="setw-row-empty">Loading the rules…</div>;
+  // Every workspace reads the same list for every repository.
+  const first = workspaces[0].id;
+  const standards: Standard[] = [
+    ...ruleLines(lists[first]?.everywhere ?? '').map(text => ({ text, workspaceId: first, everywhere: true, scope: 'Every repository' })),
+    ...workspaces.flatMap(each => ruleLines(lists[each.id]?.repository ?? '').map(text => ({ text, workspaceId: each.id, everywhere: false, scope: `${each.repo} only` }))),
+  ];
+  return <>
+    {standards.map(standard => <SettingsRow key={`${standard.everywhere ? '' : standard.workspaceId}:${standard.text}`} title={standard.text} subtitle={standard.scope}>
+      <Button variant="ghost" type="button" className="setw-btn is-quiet" aria-label={`Edit ${standard.text}`} disabled={busy} onClick={() => setEditing(standard)}>
+        <Pencil size={12} strokeWidth={2} /><span>Edit</span>
+      </Button>
+    </SettingsRow>)}
+    {standards.length === 0 && <div className="setw-row-empty">No rules yet</div>}
+    {editing !== null && <StandardDialog standard={editing} onClose={() => setEditing(null)}
+      onChanged={() => { setEditing(null); setChanged(count => count + 1); }} />}
+  </>;
+}
+
+function StandardDialog({ standard, onChanged, onClose }: { standard: Standard; onChanged: () => void; onClose: () => void }) {
+  const [text, setText] = useState(standard.text);
+  const { busy, error, run } = useAsyncAction();
+  const ready = !busy && text.trim() !== '';
+  const change = (lines: (saved: string[]) => string[]) => run(async () => { await changeStandards(standard.workspaceId, standard.everywhere, lines); onChanged(); });
+  const save = () => { if (ready) void change(lines => ruleLines(lines.map(line => line === standard.text ? text.trim() : line).join('\n'))); };
+  return <Dialog title="Edit rule" confirmLabel="Save rule" confirmDisabled={!ready} onConfirm={save} onCancel={() => { if (!busy) onClose(); }}
+    destructive={<Button variant="destructive" type="button" className="setw-btn is-danger" disabled={busy}
+      onClick={() => { void change(lines => lines.filter(line => line !== standard.text)); }}>Remove rule</Button>}>
+    {error !== null && <div className="setw-error" role="alert">{error}</div>}
+    <div className="setw-field-label">Rule</div>
+    <input aria-label="Rule" value={text} disabled={busy} maxLength={1000} onChange={event => setText(event.target.value)}
+      onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); save(); } }} />
+    <div className="setw-dialog-hint">Applies to {standard.everywhere ? 'every repository' : standard.scope}. Counts from the next brief you write.</div>
+  </Dialog>;
+}
+
+function InstructionDialog({ skill, onSave, onCancel, onRemove }: {
+  skill: AgentSkillDto;
+  onSave: (input: AgentSkillInput) => Promise<void>;
+  onCancel: () => void;
+  onRemove: () => void;
+}) {
+  const [text, setText] = useState(skill.instructions);
+  const [scope, setScope] = useState<AgentSkillScope>(skill.scope);
+  const { busy, error, run } = useAsyncAction();
+  const ready = !busy && text.trim() !== '';
+  // A name the user gave keeps; one taken from the instruction follows it.
+  const name = skill.name === instructionName(skill.instructions) ? instructionName(text) : skill.name;
+  return <Dialog title="Edit rule" confirmLabel="Save rule" confirmDisabled={!ready} onCancel={() => { if (!busy) onCancel(); }}
+    onConfirm={() => { if (ready) void run(() => onSave({ name, instructions: text.trim(), enabled: skill.enabled, scope })); }}
+    destructive={<Button variant="destructive" type="button" className="setw-btn is-danger" disabled={busy} onClick={onRemove}>Remove rule</Button>}>
+    {error !== null && <div className="setw-error" role="alert">{error}</div>}
+    <div className="setw-field-label">Instruction</div>
+    <textarea aria-label="Instruction" rows={5} maxLength={20000} value={text} disabled={busy} onChange={event => setText(event.target.value)} />
+    <div className="setw-field-label">Who follows it</div>
+    <Segmented<AgentSkillScope> label="Who follows it" value={scope} onChange={setScope}
+      options={(['GLOBAL', 'DEVELOPMENT', 'REVIEW'] as const).map(value => ({ value, label: FOLLOWERS[value].label, disabled: busy }))} />
+    <div className="setw-dialog-hint">{FOLLOWERS[scope].hint}, from the next turn.</div>
   </Dialog>;
 }

@@ -198,6 +198,8 @@ describe('opens', () => {
   it('names the route of each page the assistant may open', () => {
     expect(pageRoute('settings/models')).toBe(settingsRoute('models'));
     expect(pageRoute('settings/workflow')).toBe('#/settings/agents/workflow');
+    expect(pageRoute('settings/rules')).toBe('#/settings/agents/rules');
+    expect(pageRoute('settings/skills')).toBe('#/settings/agents/rules');
     expect(pageRoute('pulls')).toBe('#/pulls');
     expect(pageRoute('settings')).toBe('#/settings');
     expect(pageRoute('settings/ws-account')).toBeNull();

@@ -630,7 +630,7 @@ class TestAssistantConversation
         assertThat(kept.text()).isEqualTo("Saved preference “Rebase onto main; never merge main into a branch.”");
         assertThat(kept.key()).contains("preference-offer:" + saved.id());
         assertThat(kept.receipt()).contains(new AssistantReceipt(AssistantReceipt.Operation.SAVE_PREFERENCE, AssistantReceipt.Outcome.DONE,
-                Optional.of("Every task and the Assistant follow it"), Optional.empty(), Optional.of("settings/skills"), Optional.empty(), Optional.empty(), Optional.empty()));
+                Optional.of("Every task and the Assistant follow it"), Optional.empty(), Optional.of("settings/rules"), Optional.empty(), Optional.empty(), Optional.empty()));
         assertThat(store.items(C1).getLast().text()).isEqualTo("Not saved · “Never push on Fridays.”");
         assertThat(store.items(C1).getLast().receipt().orElseThrow().outcome()).isEqualTo(AssistantReceipt.Outcome.REFUSED);
 

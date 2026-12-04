@@ -100,7 +100,7 @@ class AssistantShow
             .put("settings/appearance", "Settings · Appearance")
             .put("settings/browser", "Settings · Browser")
             .put("settings/models", "Settings · Models")
-            .put("settings/skills", "Settings · Skills")
+            .put("settings/rules", "Settings · Rules")
             .put("settings/workflow", "Settings · Workflow")
             .put("settings/features", "Settings · Features")
             .put("settings/github", "Settings · GitHub")

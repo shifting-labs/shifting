@@ -21,7 +21,6 @@ export type SettingsSection =
   | 'shortcuts'
   | 'models'
   | 'mcp'
-  | 'skills'
   | 'rules'
   | 'workflow'
   | 'features'
@@ -78,9 +77,9 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     rows: ['Development', 'Review', 'Providers', 'API keys', 'Add API key'],
   },
   { section: 'mcp', group: 'Agents', label: 'MCP servers', slug: 'mcp', rows: ['Add server', 'Authenticate', 'Connect', 'Repository access'] },
-  { section: 'skills', group: 'Agents', label: 'Skills', slug: 'skills', rows: ['Your instructions', 'Add skill'] },
-  { section: 'rules', group: 'Agents', label: 'Rules', slug: 'rules', rows: ['Built in', 'Today’s picks', 'Read what people ask', 'Decide for me', 'Quiet finishes',
-    'Prepare reviews', 'Start on assigned issues', 'Merge when ready', 'Hand off chores', 'Active rules', 'Learning and suggestions', 'Paste a rule', 'Activate rule'] },
+  { section: 'rules', group: 'Agents', label: 'Rules', slug: 'rules', rows: ['What the Assistant does', 'What makes a pull request good', 'How you work', 'Add a rule',
+    'Built in', 'Today’s picks', 'Read what people ask', 'Decide for me', 'Quiet finishes', 'Prepare reviews', 'Start on assigned issues', 'Merge when ready',
+    'Hand off chores', 'Paste a rule file', 'Activate rule', 'Skills', 'Your instructions', 'Brief'] },
   {
     section: 'github',
     group: 'Integrations',

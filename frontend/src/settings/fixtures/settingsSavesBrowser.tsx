@@ -21,11 +21,14 @@ const preferences: AppPreferencesDto = { theme: 'SYSTEM', taskRetentionDays: 7, 
 
 export async function run() {
   return runScenarios([
-    ['Retain failed skill edits and retry the same text', async () => {
+    ['Retain a failed instruction and retry the same text', async () => {
       const pending = Promise.withResolvers<never>();
       const writes: AgentSkillInput[] = [];
       Object.defineProperty(window, 'bridge', { configurable: true, value: {
-        getAppVersion: async () => ({ version: 'test' }), getAppPreferences: async () => preferences, getAgentSkills: async () => [],
+        getAppVersion: async () => ({ version: 'test' }), getAppPreferences: async () => preferences, getAgentRules: async () => [],
+        getAgentSkills: async () => writes.slice(1).map(input => ({ ...input, id: 'saved' })),
+        getAssistantPermissions: async () => ({ startTasks: false, answerTasks: false, changeWork: false, markAttention: false, changePullRequests: false,
+          decideForMe: false, todayPicks: true, readAsks: true, quietFinishes: true }),
         addAgentSkill: async (input: AgentSkillInput) => {
           writes.push(input);
           if (writes.length === 1) return pending.promise;
@@ -34,21 +37,24 @@ export async function run() {
       } });
       const view = createFixtureRoot();
       try {
-        flushSync(() => view.root.render(<SettingsWindow section="skills" workspace={null} onWorkspacesChanged={() => {}} />));
+        flushSync(() => view.root.render(<SettingsWindow section="rules" workspace={null} onWorkspacesChanged={() => {}} />));
         await settle();
-        button('Add skill', view.host).click(); await settle();
+        button('Add a rule', element('section[aria-label="How you work"]', view.host)).click(); await settle();
         const dialog = element<HTMLDialogElement>('dialog', view.host);
-        changeInput(element<HTMLInputElement>('input', dialog), 'My rule');
-        changeInput(element<HTMLTextAreaElement>('textarea', dialog), 'Keep my carefully written instructions.');
-        await settle(); button('Add skill', dialog).click(); await settle();
-        assert(element<HTMLTextAreaElement>('textarea', dialog).disabled, 'Pending save prevents new edits from being cleared');
+        const instruction = () => element<HTMLTextAreaElement>('textarea[aria-label="Instruction"]', dialog);
+        changeInput(instruction(), 'Keep my carefully written instructions.');
+        await settle(); button('Save rule', dialog).click(); await settle();
+        assert(instruction().disabled, 'Pending save prevents new edits from being cleared');
         pending.reject(new Error('Save unavailable'));
         await until(() => dialog.textContent?.includes('Save unavailable') === true, 'Save failure must remain visible in the dialog');
-        assert(element<HTMLTextAreaElement>('textarea', dialog).value === 'Keep my carefully written instructions.', 'Failed save keeps instructions');
-        assert(element<HTMLInputElement>('input', dialog).value === 'My rule', 'Failed save keeps name');
-        button('Add skill', dialog).click();
-        await until(() => view.host.querySelector('dialog') === null, 'Successful retry closes the editor');
+        assert(instruction().value === 'Keep my carefully written instructions.', 'Failed save keeps the instruction');
+        button('Save rule', dialog).click();
+        await until(() => view.host.querySelector('dialog') === null, 'Successful retry closes the dialog');
         assert(writes.length === 2 && JSON.stringify(writes[0]) === JSON.stringify(writes[1]), 'Retry preserves the full draft');
+        assert(writes[0].name === 'Keep my carefully written instructions' && writes[0].scope === 'GLOBAL' && writes[0].enabled,
+          `It is named from its first line and every agent follows it: ${JSON.stringify(writes[0])}`);
+        await until(() => element('section[aria-label="How you work"]', view.host).textContent?.includes('Keep my carefully written instructions') === true,
+          'The page lists the saved instruction');
       }
       finally { view.dispose(); }
     }],
