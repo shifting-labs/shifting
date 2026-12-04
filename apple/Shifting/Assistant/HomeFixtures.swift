@@ -90,7 +90,7 @@
 
     static let studio = SampleData.studio.uuidString.lowercased()
 
-    @MainActor static func apply(memory: HomeMemory, store _: AppStore, shell: Shell) {
+    @MainActor static func apply(memory: HomeMemory, store: AppStore, shell: Shell) {
       memory.frozen = ProcessInfo.processInfo.arguments.contains("--ui-frozen")
       guard let frame else { return }
       let now = Date.now
@@ -174,6 +174,10 @@
         memory.tab = .today
         if let row = CatalogData.row(0, mac: CatalogData.mac(0)) {
           memory.openTasks[row.id] = row
+          // Its View conversation opens the task's page, which reads the task from the store.
+          store.showFixtureTask(TaskSummary(id: row.row.taskID, macID: row.mac.id, title: row.row.title, repository: "owner/repo", agent: "Claude",
+                                            status: .running, currentRequest: "", latestResult: nil, updatedAt: now, elapsedSeconds: 0,
+                                            workspaceID: row.row.workspaceID))
         }
       default:
         break
