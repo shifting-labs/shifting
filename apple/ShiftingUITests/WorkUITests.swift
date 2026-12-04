@@ -174,6 +174,11 @@ extension XCUIApplication {
     if suggestions.exists {
       top = min(top, suggestions.frame.minY / frame.height - 0.05)
     }
+    // A talk box in the composer, its heard words above its buttons, reaches higher still.
+    let talk = buttons["Don’t send"].firstMatch
+    if talk.exists {
+      top = min(top, talk.frame.minY / frame.height - 0.12)
+    }
     coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: top))
       .press(forDuration: 0.05, thenDragTo: coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.98)))
     XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard closed")
