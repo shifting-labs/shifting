@@ -660,3 +660,12 @@ extension ReadPullRequests {
     }
   }
 }
+
+#if DEBUG
+  extension AppStore {
+    /// A Home frame's task, as the Mac that runs it would report it: the frames' sample Macs report none, so its page couldn't find it.
+    func showFixtureTask(_ task: TaskSummary) {
+      tasks.append(task)
+    }
+  }
+#endif

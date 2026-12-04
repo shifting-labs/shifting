@@ -44,7 +44,7 @@ private struct ReturnField: View {
   @Bindable var model: ReturnModel
 
   var body: some View {
-    SendsOnReturn(text: $model.text, send: model.send) { text in
+    SendsOnReturn(owner: model.shown, text: $model.text, send: model.send) { text in
       TextField("Message", text: text, axis: .vertical).lineLimit(1 ... 6).submitLabel(.send).measuredOnce()
     }
   }
@@ -125,6 +125,44 @@ struct SendsOnReturnTests {
       let sentOnce = model.sent == ["first: Typed words"] && model.text == "more"
       let keptAll = model.sent.isEmpty && model.text == "Typed words\nmore"
       #expect(sentOnce || keptAll, "\(model.sent) [\(model.text)]")
+    }
+  }
+
+  /// Another Mac's draft shows before a Return is handled. The Return is dropped: that draft isn't changed or sent, the same words or
+  /// not, and the first keeps its own. Return then works for either. Back on the first in time, only its own words can go, and once.
+  @Test func aReturnIsOnlyForTheDraftItWasTypedIn() async throws {
+    for other in ["First\n", "First", "Second", ""] {
+      try await withField { model, view in
+        model.drafts = ["first": "First", "second": other]
+        try await settle()
+        view.insertText("\n")
+        model.shown = "second"
+        try await settle()
+        let kept = model.drafts["first"]?.trimmingCharacters(in: .newlines) == "First"
+        #expect(model.sent.isEmpty && model.drafts["second"] == other && kept, "other [\(other)]: sent \(model.sent), drafts \(model.drafts)")
+
+        model.drafts = ["first": "", "second": ""]
+        model.sent = []
+        for mac in ["second", "first"] {
+          model.shown = mac
+          try await settle()
+          view.insertText("Typed words")
+          view.insertText("\n")
+          try await settle()
+          #expect(model.sent.last == "\(mac): Typed words" && model.text.isEmpty && view.text.isEmpty, "\(mac) after [\(other)]: \(model.sent) [\(model.text)]")
+        }
+        #expect(model.sent.count == 2, "\(model.sent)")
+      }
+      try await withField { model, view in
+        model.drafts = ["first": "First", "second": other]
+        try await settle()
+        view.insertText("\n")
+        model.shown = "second"
+        model.shown = "first"
+        try await settle()
+        let kept = model.sent.isEmpty ? model.drafts["first"]?.trimmingCharacters(in: .newlines) == "First" : model.drafts["first"]?.isEmpty == true
+        #expect([[], ["first: First"]].contains(model.sent) && model.drafts["second"] == other && kept, "back, other [\(other)]: sent \(model.sent), drafts \(model.drafts)")
+      }
     }
   }
 

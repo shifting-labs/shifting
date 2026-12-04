@@ -495,7 +495,7 @@ struct OwnWordsField: View {
         if talking {
           TalkPanel(verb: "Answering", now: "Answer")
         } else {
-          SendsOnReturn(text: $text, send: submit) { text in
+          SendsOnReturn(owner: target, text: $text, send: submit) { text in
             TextField("Your answer", text: text, prompt: Text("Your answer").foregroundStyle(Slate.mutedForeground), axis: .vertical)
               .lineLimit(2 ... 5).slateText(.muted).foregroundStyle(Slate.foreground)
               .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 88, alignment: .topLeading)

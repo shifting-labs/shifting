@@ -162,3 +162,20 @@ extension XCUIElement {
     tap()
   }
 }
+
+extension XCUIApplication {
+  /// Drags the keyboard closed down the page, as a tap on the page could press what's there. A command's suggestions sit in the
+  /// composer's own space, where the drag wouldn't reach the page, so it starts above them.
+  func hideKeyboard() {
+    let keyboard = keyboards.firstMatch
+    var top = keyboard.frame.minY / frame.height - 0.2
+    let suggestions = otherElements.matching(NSPredicate(format: "label BEGINSWITH %@ OR label IN %@", "Repositories · ", ["Shortcuts", "Focus"]))
+      .firstMatch
+    if suggestions.exists {
+      top = min(top, suggestions.frame.minY / frame.height - 0.05)
+    }
+    coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: top))
+      .press(forDuration: 0.05, thenDragTo: coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.98)))
+    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard closed")
+  }
+}

@@ -204,6 +204,9 @@ final class PullRequestUITests: XCTestCase {
       XCTAssertEqual(field().value as? String, expected)
       XCTAssertFalse(app.staticTexts["Sample data · nothing was sent"].exists, expected)
     }
+    // A hold leaves the finding's field typed in again, and the page hides its bar while one is.
+    app.staticTexts["Reviewer · private"].firstMatch.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
     // XCTest calls a button behind the page's bar hittable, but a tap there reaches the bar.
     let bar = app.buttons["Add a comment, or press and hold to talk"].firstMatch
     XCTAssertTrue(bar.waitForExistence(timeout: 3))

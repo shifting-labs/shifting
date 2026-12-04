@@ -457,7 +457,7 @@ struct InlineField: View {
           .accessibilityValue(index == 0 ? String(localized: "Recommended") : "")
           .accessibilityHint(suggestionsOff ? "" : "Sends this")
         }
-        SendsOnReturn(text: $text, send: { send() }) { text in
+        SendsOnReturn(owner: fieldID, text: $text, send: { send() }) { text in
           TextField(kind == .guide ? "Guide this task" : "Continue this work", text: text,
                     prompt: Text(kind == .guide ? "Guide this task" : "Continue this work").foregroundStyle(Slate.mutedForeground), axis: .vertical)
             .lineLimit(2 ... 6)

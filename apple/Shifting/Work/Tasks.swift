@@ -326,7 +326,7 @@ struct PromptField: View {
           // Slate's focus ring while it listens: the ring color at half strength, 3 points outside the border.
           .background { box.inset(by: -3).fill(Slate.ring.opacity(0.5)) }
       } else {
-        SendsOnReturn(text: $text, send: send) { text in
+        SendsOnReturn(owner: target, text: $text, send: send) { text in
           TextField("What should the agent do?", text: text,
                     prompt: Text("What should the agent do?").foregroundStyle(Slate.mutedForeground), axis: .vertical)
             .lineLimit(3, reservesSpace: true).slateText(.muted).foregroundStyle(Slate.foreground)

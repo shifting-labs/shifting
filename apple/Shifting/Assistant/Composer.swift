@@ -28,6 +28,8 @@ struct Composer: View {
   var more: (label: LocalizedStringKey, action: () -> Void)?
   /// The Mac whose "@" task commands show above the pill.
   var commands: UUID?
+  /// Whose draft it shows, where one field has several, as Home's does for each Mac.
+  var owner = ""
   /// In place of Send while the field is empty.
   var stop: (label: LocalizedStringKey, action: () -> Void)?
   var sendLabel: LocalizedStringResource = "Send"
@@ -115,7 +117,7 @@ struct Composer: View {
           TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 4)
         } else if shown {
           // One line, as the design draws it, typing too; it grows only as the text wraps.
-          SendsOnReturn(text: $draft, send: send) { text in
+          SendsOnReturn(owner: id + owner, text: $draft, send: send) { text in
             TextField(prompt, text: text, prompt: Text(prompt).foregroundStyle(Slate.mutedForeground), axis: .vertical)
               .lineLimit(1 ... 12)
               .slateText(.muted).foregroundStyle(Slate.foreground)
@@ -183,7 +185,8 @@ struct HomeComposer: View {
     let mac = destination.map { feed.mac($0) }
     // The draft and Send stay this Mac's, so words said for it can't reach another.
     Composer(id: Self.fieldID, prompt: String(localized: "Ask \(mac?.name ?? "your Mac")"), draft: draft(for: destination),
-             more: (label: "New task, attach, choose Mac", action: { more(feed) }), commands: destination, beside: beside, endsWithField: false,
+             more: (label: "New task, attach, choose Mac", action: { more(feed) }), commands: destination, owner: destination?.uuidString ?? "",
+             beside: beside, endsWithField: false,
              maximumUnits: { Composer.maximumMessageUnits }) { send(to: destination) }
       .onChange(of: destination) { talk.end(Self.fieldID, gone: true) }
   }

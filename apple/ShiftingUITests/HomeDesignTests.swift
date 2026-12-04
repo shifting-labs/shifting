@@ -165,8 +165,13 @@ final class HomeDesignTests: XCTestCase {
     }
     card.tap()
     card.typeText("Keep the old column")
+    // The card's own View conversation, the first under its field: back from the page, the decision cards above show theirs first.
+    func view() -> XCUIElement {
+      app.buttons.matching(identifier: "View conversation").allElementsBoundByIndex.filter { $0.frame.minY > card.frame.minY }
+        .min { $0.frame.minY < $1.frame.minY } ?? app.buttons["View conversation"].firstMatch
+    }
     for words in ["Keep the old column", "Keep the old column, and its index"] {
-      tapAboveBar(app.buttons["View conversation"].firstMatch, in: app)
+      tapAboveBar(view(), in: app)
       let page = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Message, or press and hold to talk")).firstMatch
       XCTAssertTrue(page.waitForExistence(timeout: 5), words)
       XCTAssertEqual(page.value as? String, words)
@@ -387,17 +392,22 @@ final class HomeDesignTests: XCTestCase {
     }
   }
 
-  /// Taps a button once it is clear of the composer floating over the page's end, which would take the tap.
-  private func tapAboveBar(_ button: XCUIElement, in app: XCUIApplication, shot name: String? = nil) {
+  /// Taps a button once it is clear of the composer floating over the page's end, which would take the tap. A card's own field hides
+  /// that composer while its keyboard is up, and the keyboard covers the button, so it closes first. The button is found again at
+  /// each step, as the page moves under it.
+  private func tapAboveBar(_ button: @autoclosure () -> XCUIElement, in app: XCUIApplication, shot name: String? = nil) {
+    if app.keyboards.firstMatch.exists {
+      app.hideKeyboard()
+    }
     let bar = app.buttons["areas"]
-    for _ in 0 ..< 6 where button.frame.maxY > bar.frame.minY - 14 {
+    for _ in 0 ..< 6 where button().frame.maxY > bar.frame.minY - 14 {
       let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
       start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)), withVelocity: .slow, thenHoldForDuration: 0.3)
     }
     if let name {
       shot(name)
     }
-    button.tap()
+    button().tap()
   }
 
   /// A horizontal drag across the screen at one height, between shares of its width.

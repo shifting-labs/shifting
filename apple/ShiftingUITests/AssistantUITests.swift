@@ -359,7 +359,7 @@ final class AssistantUITests: XCTestCase {
         let app = openTaskField(scenario, label, delay: 12, more: ["--assistant-ui-sends", sends])
         type("Typed words", app, label)
         // With the keyboard up, the chat's message covers Hold to talk.
-        hideKeyboard(app)
+        app.hideKeyboard()
         showTaskButtons(app, label)
         let send = app.buttons["sendTyped"].firstMatch
         send.doubleTap()
@@ -448,7 +448,7 @@ final class AssistantUITests: XCTestCase {
           XCTAssertTrue(waits(3) { taskWords(app).value as? String != words }, "\(name): its words left the field")
           taskWords(app).tap()
           XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), name)
-          hideKeyboard(app)
+          app.hideKeyboard()
         }
         // Still on its way: not saved, and its words aren't back.
         let open = app.buttons["holdToTalk"].exists
@@ -623,7 +623,7 @@ final class AssistantUITests: XCTestCase {
       let kept = taskWords(app).value as? String ?? "closed"
       let early = sent(app)
       if app.keyboards.firstMatch.exists {
-        hideKeyboard(app)
+        app.hideKeyboard()
       }
       showTaskButtons(app, name)
       app.buttons["sendTyped"].firstMatch.tap()
@@ -918,7 +918,8 @@ final class AssistantUITests: XCTestCase {
         holdToTalk(app, newTask)
         XCTAssertTrue(app.staticTexts[sign].waitForExistence(timeout: 5), "\(way), \(sign)")
         switch way {
-        case "outside": app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        // Below the fixture's badge, whose top 92 points the backdrop doesn't reach, and above the sheet.
+        case "outside": app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
         case "swipe":
           let title = app.staticTexts["New task"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
           title.press(forDuration: 0.05, thenDragTo: title.withOffset(CGVector(dx: 0, dy: 300)))
@@ -964,7 +965,8 @@ final class AssistantUITests: XCTestCase {
           XCTAssertTrue(app.buttons["Start on Studio Mac"].waitForExistence(timeout: 5), name)
           // Its words start as the issue's title; only an empty field counts down.
           let prompt = app.textViews["Prompt"].exists ? app.textViews["Prompt"] : app.textFields["Prompt"]
-          prompt.tap()
+          // From its end, as a tap in the middle leaves the caret before the title and the deletes take nothing.
+          prompt.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.25)).tap()
           prompt.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (prompt.value as? String)?.count ?? 0))
         default: break
         }
@@ -1055,22 +1057,19 @@ final class AssistantUITests: XCTestCase {
     XCTAssertEqual(results.count, 26)
   }
 
-  /// Staying sends once, when the countdown ends, also while Home's tabs change, the keyboard opens and closes, and the chat list opens
-  /// over the page.
+  /// Staying sends once, when the countdown ends, also while Home's tabs change, another field's keyboard opens and closes, and the
+  /// chat list opens over the page.
   @MainActor
   func testStayingSendsDictationOnce() {
     continueAfterFailure = false
     var results: [String: String] = [:]
-    for (name, change) in [("Home", "nothing"), ("Home", "tabs"), ("Home", "keyboard"), ("Home", "chat list"), ("Chat", "nothing"), ("Task page", "nothing")] {
+    for (name, change) in [("Home", "nothing"), ("Home", "tabs"), ("Chat", "keyboard"), ("Home", "chat list"), ("Chat", "nothing"), ("Task page", "nothing")] {
       let field = talkFields.first { $0.name == name } ?? taskPage
-      let app = openField(field, delay: 14)
+      // The other field is a question's own words, which only a chat's card takes: there it's opened first, and its keyboard closed.
+      let app = openField(change == "keyboard" ? talkFields.first { $0.name == "Own words" } ?? field : field, delay: 14)
       if change == "keyboard" {
-        let context = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch
-        XCTAssertTrue(context.waitForExistence(timeout: 20))
-        context.tapWhenStill()
-        app.buttons["Answer in your own words"].firstMatch.tapWhenStill()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        hideKeyboard(app)
+        app.hideKeyboard()
       }
       holdToTalk(app, field)
       XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 5), "\(name), \(change)")
@@ -1083,7 +1082,7 @@ final class AssistantUITests: XCTestCase {
         // The box hides while another field is typed in.
         taskWords(app).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        hideKeyboard(app)
+        app.hideKeyboard()
       case "chat list":
         app.buttons["Chats"].firstMatch.tap()
         XCTAssertTrue(app.buttons["New chat"].waitForExistence(timeout: 5))
@@ -1141,7 +1140,8 @@ final class AssistantUITests: XCTestCase {
   private func openField(_ field: TalkField, delay: Int = 4, voice: String = "ready", more: [String] = []) -> XCUIApplication {
     if field.name == "Task page" {
       let app = openTaskField(field.scenario, nil, delay: delay, voice: voice, more: more)
-      app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Improve repository cache")).firstMatch.tapWhenStill()
+      // The chat's only task: the whole card is its button on Slate, else only its chevron, "Open task".
+      app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label == %@", "Improve repository cache", "Open task")).firstMatch.tapWhenStill()
       XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Back to")).firstMatch.waitForExistence(timeout: 10))
       XCTAssertTrue(homeField(app).waitForExistence(timeout: 10))
       return app
@@ -1152,7 +1152,15 @@ final class AssistantUITests: XCTestCase {
       let context = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch
       XCTAssertTrue(context.waitForExistence(timeout: 20), field.name)
       context.tapWhenStill()
-      app.buttons["Answer in your own words"].firstMatch.tapWhenStill()
+      // At the largest text the opened Context leaves it under the page's top bar, which reaches about 60 points below its Back
+      // button and would take the tap: the page is dragged down first.
+      let answer = app.buttons["Answer in your own words"].firstMatch
+      let back = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Back to")).firstMatch
+      if answer.waitForExistence(timeout: 3), back.exists, answer.frame.midY < back.frame.maxY + 60 {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 250)), withVelocity: .slow, thenHoldForDuration: 0.3)
+      }
+      answer.tapWhenStill()
       XCTAssertTrue(fieldWords(app, field).waitForExistence(timeout: 10), field.name)
       return app
     }
@@ -1212,13 +1220,19 @@ final class AssistantUITests: XCTestCase {
     let finger: XCUICoordinate
     if ["Home", "Chat", "Task page"].contains(field.name) {
       if app.keyboards.firstMatch.exists {
-        hideKeyboard(app)
+        app.hideKeyboard()
       }
       finger = homeField(app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     } else {
       showFieldButtons(app, field)
       let talk = app.buttons["holdToTalk"].firstMatch
       XCTAssertTrue(talk.waitForExistence(timeout: 5), field.name)
+      // At the largest text New task's button sits under the keyboard, where a press types: its sheet is scrolled up to it.
+      let keyboard = app.keyboards.firstMatch
+      for _ in 0 ..< 3 where keyboard.exists && talk.frame.maxY > keyboard.frame.minY {
+        let above = fieldWords(app, field).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: -20))
+        above.press(forDuration: 0.05, thenDragTo: above.withOffset(CGVector(dx: 0, dy: -200)), withVelocity: .slow, thenHoldForDuration: 0.3)
+      }
       finger = talk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     }
     finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
@@ -1295,7 +1309,8 @@ final class AssistantUITests: XCTestCase {
     app.buttons["Chats"].firstMatch.tap()
     app.buttons["Example conversation, Fixture Mac"].firstMatch.tapWhenStill()
     if name == "Task page" {
-      app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Improve repository cache")).firstMatch.tapWhenStill()
+      // The chat's only task: the whole card is its button on Slate, else only its chevron, "Open task".
+      app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label == %@", "Improve repository cache", "Open task")).firstMatch.tapWhenStill()
       XCTAssertTrue(app.staticTexts["The stored result is ready for review."].firstMatch.waitForExistence(timeout: 10), name)
     } else if name == "Own words" {
       openOwnWords(app, name)
@@ -1320,18 +1335,9 @@ final class AssistantUITests: XCTestCase {
   @MainActor
   private func sendFromField(_ app: XCUIApplication, _ label: String) {
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), label)
-    hideKeyboard(app)
+    app.hideKeyboard()
     showTaskButtons(app, label)
     app.buttons["sendTyped"].firstMatch.tap()
-  }
-
-  /// Drags the keyboard closed, as a tap on the page could press what's there.
-  @MainActor
-  private func hideKeyboard(_ app: XCUIApplication) {
-    let top = app.keyboards.firstMatch.frame.minY / app.frame.height
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: top - 0.2))
-      .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.98)))
-    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard closed")
   }
 
   /// Holds Guide's or Continue's Hold to talk, as a finger that moves a little does.
@@ -1506,7 +1512,8 @@ final class AssistantUITests: XCTestCase {
     // The chat says the Mac is replying, under the one message, until the reply's words are there.
     let replying = app.staticTexts["Assistant is replying…"]
     XCTAssertTrue(replying.waitForExistence(timeout: 15))
-    XCTAssertEqual(app.staticTexts.matching(identifier: "Fixture reply check.").count, 1)
+    // By label: the fixture's badge holds the sent words as its value, which an identifier match also counts.
+    XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "Fixture reply check.")).count, 1)
     capture("Replying in new conversation")
     XCTAssertTrue(app.staticTexts["This fixture reply belongs to your new conversation."].waitForExistence(timeout: 45))
     XCTAssertFalse(replying.exists)

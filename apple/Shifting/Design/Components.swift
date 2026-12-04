@@ -172,25 +172,27 @@ struct TrailingFraction: Layout {
 /// its binding twice for one edit, so sending there would store the words again once they had gone. The edit is only noted there,
 /// and taken back and its words sent once it's over. Only the field's own edits are noted, never a draft or dictated words.
 struct SendsOnReturn<Field: View>: View {
+  /// Whose text it is. A Return typed for one is dropped once another's is shown, even if that has the same words.
+  let owner: String
   @Binding var text: String
   let send: () -> Void
   @ViewBuilder let field: (Binding<String>) -> Field
-  /// The text before and after the Send key; emptied once handled, so the same words can be sent again.
+  /// Whose text, and it before and after the Send key; emptied once handled, so the same words can be sent again.
   @State private var returned: [String] = []
 
   var body: some View {
     field(Binding(get: { text }, set: { value in
       if value.count == text.count + 1, value.hasSuffix("\n") {
-        returned = [text, value]
+        returned = [owner, text, value]
       }
       text = value
     }))
     .onChange(of: returned) { _, edit in
-      guard let before = edit.first else { return }
+      guard !edit.isEmpty else { return }
       returned = []
       // What was typed since stays, unsent.
-      guard text == edit.last else { return }
-      text = before
+      guard owner == edit[0], text == edit[2] else { return }
+      text = edit[1]
       send()
     }
   }
