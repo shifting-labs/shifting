@@ -376,6 +376,20 @@ class TestAssistantFollowing
     }
 
     @Test
+    void keepsWhatTheResultCheckedAndLeftUncheckedAsWritten()
+    {
+        String tooLong = "x".repeat(121);
+        answering("{\"summary\":\"Done.\",\"attention\":\"NONE\",\"reason\":\"Nothing waits.\",\"nextStep\":\"NONE\","
+                + "\"checked\":[\" Parser tests pass \",\"Parser tests pass\",\"\",\"" + tooLong + "\"],\"notChecked\":[\"Not run on Windows\"]}");
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+        AssistantReport report = conversations.items(CONVERSATION).getFirst().report().orElseThrow();
+        // A repeated, blank or too long line is left out rather than cut.
+        assertThat(report.checked()).containsExactly("Parser tests pass");
+        assertThat(report.notChecked()).containsExactly("Not run on Windows");
+    }
+
+    @Test
     void leavesOutAnAssessmentWithoutItsAttention()
     {
         answering("{\"summary\":\"The observed checks passed.\",\"reason\":\"Delivery reflects the observed outcome.\",\"nextStep\":\"NONE\"}");

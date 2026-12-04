@@ -698,6 +698,25 @@ class TestPullRequestService
     }
 
     @Test
+    void readsOnlyStoredReviewThreadsWithoutFetchingOrMarkingThePullRequestViewed()
+    {
+        PrTimelineEvent thread = new PrTimelineEvent(40L, "review_thread", "sam", REVIEWED_AT, null,
+                PrTimelinePayload.builder().path("Cache.java").side("RIGHT").startSide("LEFT").build(), Optional.empty());
+        PrTimelineEvent comment = new PrTimelineEvent(41L, "commented", "sam", REVIEWED_AT, "hi", Optional.empty());
+        hostedRows.put(hostedKey(20, 7), attentionPullRequest(12L, null, null, null, null));
+        when(detailStore.find(12L)).thenReturn(Optional.of(new StoredPrDetail(
+                rawAt(REVIEWED_AT), ImmutableList.of(), ImmutableList.of(comment, thread), ImmutableList.of(), ImmutableList.of(), false)));
+
+        assertThat(service.findStoredReviewThreads(service.prepareRead("owner/repo", 7))).singleElement().satisfies(found -> {
+            assertThat(found.remoteId()).isEqualTo(40L);
+            assertThat(found.payload()).isEqualTo(thread.payload());
+        });
+        assertThat(service.findStoredReviewThreads(service.prepareRead("owner/repo", 8))).isEmpty();
+
+        verifyNoInteractions(gitHub, summaries, writes, actions, accounts, viewStateStore, diffStore);
+    }
+
+    @Test
     void cacheOnlyReadsDoNotRequireAnAccount()
     {
         assertThat(service.findPullRequestDetail("owner/repo", 7)).isEmpty();
@@ -1934,6 +1953,28 @@ class TestPullRequestService
         assertThat(PullRequestAttention.activityFingerprints(known)).isEqualTo(PullRequestAttention.activityFingerprints(unknown));
         // The hash a stored row holds for this detail, written when a detail had no commit count: the row still reads as unchanged.
         assertThat(PullRequestAttention.activityFingerprints(unknown).get("raw")).isEqualTo("2aa6a31e400e30ae4b4114034338bc071795f84546885d5633e6f8b80bdd67ba");
+    }
+
+    @Test
+    void timelineFingerprintLeavesOutTheStartSideAndMatchesStoredRows()
+    {
+        // A comment's own words can look like a field of its thread.
+        PrTimelineComment comment = new PrTimelineComment(
+                9L, "sam", null, false, REVIEWED_AT, "why, startSide=null], localEventKey=Optional.empty]?", "url", 1L, null, ImmutableList.of());
+        PrTimelineEvent thread = new PrTimelineEvent(9L, "review_thread", "sam", REVIEWED_AT, null,
+                PrTimelinePayload.builder().path("Foo.java").diffHunk("@@ -1,2 +1,2 @@\n-old\n+new")
+                        .line(2).startLine(1).side("RIGHT").comments(ImmutableList.of(comment)).build(),
+                Optional.empty());
+        StoredPrDetail detail = new StoredPrDetail(rawAt(REVIEWED_AT), ImmutableList.of(), ImmutableList.of(thread), ImmutableList.of(), ImmutableList.of(), false);
+
+        // The hash a stored row holds for this thread, written when a thread had no start side: the row still reads as unchanged.
+        assertThat(PullRequestAttention.activityFingerprints(detail).get("timeline")).isEqualTo("a889f61d7f4615f91785e565f5aeb1a38d31bbdcf7e26badf1f50bd9151f0a6d");
+
+        // Learning the side on a later read is not activity. A change to the thread still is.
+        assertThat(PullRequestAttention.activityFingerprints(withThread(thread.payload().toBuilder().startSide("LEFT").build(), thread)))
+                .isEqualTo(PullRequestAttention.activityFingerprints(detail));
+        assertThat(PullRequestAttention.activityFingerprints(withThread(thread.payload().toBuilder().startSide("LEFT").resolved(true).build(), thread)))
+                .isNotEqualTo(PullRequestAttention.activityFingerprints(detail));
     }
 
     @Test
@@ -4269,6 +4310,12 @@ class TestPullRequestService
     {
         return new PrRawDetail(null, null, null, null, null, null, pullRequest().updatedAt(), null, "body", ImmutableList.of(), null, ImmutableList.of(), null,
                 false, true, "clean", 4, 2, 1, 1, ImmutableList.of("owner/reviewers"), "head", "feature", "main", "base");
+    }
+
+    private static StoredPrDetail withThread(PrTimelinePayload payload, PrTimelineEvent thread)
+    {
+        PrTimelineEvent changed = new PrTimelineEvent(thread.remoteId(), thread.event(), thread.actor(), thread.timestamp(), thread.body(), payload, thread.localEventKey());
+        return new StoredPrDetail(rawAt(REVIEWED_AT), ImmutableList.of(), ImmutableList.of(changed), ImmutableList.of(), ImmutableList.of(), false);
     }
 
     private static PrRawDetail rawAt(Instant updatedAt)

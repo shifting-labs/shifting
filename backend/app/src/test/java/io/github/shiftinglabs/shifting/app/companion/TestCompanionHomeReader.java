@@ -996,7 +996,7 @@ class TestCompanionHomeReader
     private static AssistantReport report(AssistantReport.State state, List<String> options)
     {
         return new AssistantReport(state, "notice", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", TASK), Optional.of(TURN), Optional.empty(), ImmutableList.of(),
-                ImmutableList.of(), Optional.empty(), AssistantReport.Delivery.INTERRUPT, "It asks you.", Optional.empty(), options);
+                ImmutableList.of(), Optional.empty(), AssistantReport.Delivery.INTERRUPT, "It asks you.", Optional.empty(), options, ImmutableList.of(), ImmutableList.of());
     }
 
     private static RunningTask running(String id, Instant startedAt)

@@ -1,6 +1,5 @@
-/* ── Lately and Home's doors ─────────────────────────────────────
-   What the user has been doing (assistant/Lately.tsx) and Home's doors into the Assistant (home/AssistantDoors.tsx): pictures with
-   counts, words on hover, nothing bold. */
+/* ── Lately ──────────────────────────────────────────────────────
+   What the user has been doing (assistant/Lately.tsx): pictures with counts, words on hover, nothing bold. */
 
 /* An area's level: a dot and one ring per level above New, which never fills toward the next. */
 .level-rings {
@@ -59,8 +58,9 @@
 
 .lately-area.is-fading { opacity: 0.72; }
 
+/* In a narrow window the path gives way first, down to its minimum; only then does the bar. */
 .lately-area__path {
-  flex: 0 1 auto;
+  flex: 0 1000 auto;
   min-width: 44px;
   overflow: hidden;
   font-family: var(--font-mono, ui-monospace, Menlo, monospace);
@@ -94,7 +94,8 @@
 .lately-area__share {
   display: flex;
   width: 132px;
-  flex: none;
+  min-width: 72px;
+  flex: 0 1 auto;
   align-items: center;
   gap: 8px;
 }
@@ -191,95 +192,4 @@
 @media (prefers-reduced-motion: reduce) {
   .lately-area__added,
   .lately-thread.is-running > svg { animation: none; }
-}
-
-/* The Assistant panel's tabs on Home: a rounded row of pills, each with a small picture, and the pin at its end. */
-.assistant-doors {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-}
-
-.assistant-doors__tabs { display: flex; min-width: 0; flex: 1; flex-wrap: wrap; align-items: center; gap: 8px; }
-
-.assistant-door {
-  display: inline-flex;
-  height: 24px;
-  box-sizing: border-box;
-  align-items: center;
-  gap: 8px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: 9999px;
-  background: var(--fill);
-  color: var(--foreground);
-  font: inherit;
-  font-size: 12px;
-  line-height: 18px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.assistant-door:hover { background: var(--fill); }
-/* The tab the panel shows. */
-.assistant-door.is-on { border-color: var(--muted-foreground); background: var(--popover); }
-
-.assistant-door__strip {
-  display: inline-flex;
-  width: 64px;
-  height: 6px;
-  gap: 1px;
-}
-
-.assistant-door__strip > span {
-  height: 6px;
-  border-radius: 1.5px;
-}
-
-.assistant-door__dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.assistant-door__icon { color: var(--muted-foreground); }
-.assistant-door__spin { color: var(--muted-foreground); animation: sh-spin 1.6s linear infinite; }
-.assistant-door__growth { color: var(--success-text); }
-
-.assistant-door__count {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--muted-foreground);
-  font-variant-numeric: tabular-nums;
-}
-
-.assistant-door__count.is-reviews > svg { color: var(--warning-text); }
-
-/* Icon-only toggles: no border, a tint on hover; the pin fills while the tab is fixed. */
-.assistant-doors__pin,
-.assistant-doors__panel {
-  display: inline-flex;
-  height: 24px;
-  box-sizing: border-box;
-  flex: none;
-  align-items: center;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 9999px;
-  background: transparent;
-  color: var(--muted-foreground);
-  cursor: pointer;
-}
-
-.assistant-doors__pin:hover:not([aria-pressed="true"]),
-.assistant-doors__panel:hover { background: var(--fill); color: var(--foreground); }
-.assistant-doors__pin[aria-pressed="true"] { background: var(--foreground); color: var(--background); }
-
-@media (prefers-reduced-motion: reduce) {
-  .assistant-door__spin { animation: none; }
 }

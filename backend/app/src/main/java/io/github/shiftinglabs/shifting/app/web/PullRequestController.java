@@ -100,6 +100,13 @@ public class PullRequestController
     /** Empty until a detail read has stored the pull request; an empty body is a pull request with no description. */
     public record StoredDescription(Optional<String> body, Optional<Integer> changedFiles, Optional<Integer> commits) {}
 
+    /** For a card on Home, which must neither reach the provider nor mark the pull request viewed. */
+    @GetMapping("/prs/stored/threads")
+    public List<PullRequestDetail.ActivityItem> storedReviewThreads(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
+    {
+        return pullRequests.findStoredReviewThreads(pullRequests.prepareRead(route, repo, number));
+    }
+
     @PatchMapping("/prs/{prId}/monitor")
     public PullRequest monitor(@PathVariable long prId, @RequestBody MonitorRequest request, PullRequestRoute route)
     {

@@ -19,7 +19,6 @@ import { ZOOM_REFERENCE } from '../githubReference';
 import AppSidebar from '../AppSidebar';
 import type { TaskAttention } from '../agents/attention';
 import WorkItemsScreen from '../workitems/WorkItemsScreen';
-import WatchedReposGrid from '../home/WatchedReposGrid';
 import type { WorkspaceDto } from '../types';
 import { RetiredWorkspaceCards, WorkspaceCards } from './WorkspacesPage';
 import UnwatchWorkspaceDialog from './UnwatchWorkspaceDialog';
@@ -89,27 +88,17 @@ describe('watched repository workspace UI', () => {
     expect(html).not.toMatch(/aria-label="Pull requests"[^>]*disabled/);
   });
 
-  it('shows the same durable ID and state on Home and Workspaces', () => {
+  it('shows the durable ID and state on Workspaces', () => {
     const value = { ...workspace('FORK'), upstreamDefaultBranch: 'master' };
-    const home = renderToStaticMarkup(<WatchedReposGrid
-      workspaces={[value]}
-      loading={false}
-      onOpenWorkspace={() => {}}
-      onWatch={() => {}}
-    />);
     const list = renderToStaticMarkup(<WorkspaceCards
       workspaces={[value]}
       onOpen={() => {}}
     />);
 
-    for (const html of [home, list]) {
-      expect(html).toContain('data-workspace-id="workspace-id"');
-      expect(html).toContain('aria-label="upstream/project"');
-      expect(html).not.toContain('src="https://github.com/upstream.png');
-      expect(html).not.toContain('contributor.png');
-    }
-    expect(home).toContain('class="home-repo-tile__name">project</span>');
-    expect(home).toContain('aria-label="GitHub"');
+    expect(list).toContain('data-workspace-id="workspace-id"');
+    expect(list).toContain('aria-label="upstream/project"');
+    expect(list).not.toContain('src="https://github.com/upstream.png');
+    expect(list).not.toContain('contributor.png');
     expect(list).toContain('class="ws-card-path">master · follows upstream/project</div>');
     expect(list).not.toContain('main · follows');
     // Nothing has synced yet, so the card reports the queued state.

@@ -14,8 +14,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AgendaDto, AgendaItemDto, LatelyAreaDto, LatelyDto } from '../types';
-import { PanelTabRow, reviewsWaiting, shareStrip } from '../home/AssistantDoors';
-import type { WorkItem } from '../home/work';
+import { reviewsWaiting } from '../home/today';
 import { LatelyBlock, type Thread } from './Lately';
 
 const area = (key: string, share: number, extra: Partial<LatelyAreaDto> = {}): LatelyAreaDto => ({
@@ -30,58 +29,10 @@ const pick = (ref: string, status: AgendaItemDto['status'], action: AgendaItemDt
 
 const agenda = (items: AgendaItemDto[]): AgendaDto => ({ day: '2026-11-13', generatedAt: '2026-11-13T09:00:00Z', items, calendar: null, stepUp: null, lesson: null, lessons: {}, stories: {}, reads: {} });
 
-describe('the doors on Home', () => {
-  it('draws the three largest areas in shades of blue and the rest grey', () => {
-    expect(shareStrip({ summary: null, cold: false, since: null, areas: [area('a:x', 42), area('a:y', 21), area('a:z', 12), area('a:w', 5)] }).map(segment => segment.flex)).toEqual([42, 21, 12, 25]);
-    expect(shareStrip({ summary: null, cold: false, since: null, areas: [area('a:x', 60), area('a:y', 40)] })).toHaveLength(2);
-    expect(shareStrip(null)).toEqual([{ flex: 100, color: 'var(--border)' }]);
-  });
-
+describe('the reviews waiting', () => {
   it('counts only the open reviews among today\'s picks', () => {
     expect(reviewsWaiting(agenda([pick('a', 'open', 'review'), pick('b', 'open', 're_review'), pick('c', 'done', 'review'), pick('d', 'open', 'reply')]))).toBe(2);
     expect(reviewsWaiting(null)).toBe(0);
-  });
-
-  const row = (props: Partial<Parameters<typeof PanelTabRow>[0]> = {}) => renderToStaticMarkup(
-    <PanelTabRow shown="mywork" pinned={false} running={0} lately={null} agenda={null} work={[]} onPick={() => {}} onPin={() => {}} {...props} />);
-  const item = (lane: WorkItem['lane']) => ({ lane }) as WorkItem;
-
-  it('leads with My work, with no Today (it stays in Up front): a dot for each lane that holds work and the count, or an inbox', () => {
-    const html = row({ work: [item('needs'), item('needs'), item('review')], agenda: agenda([pick('a', 'open', 'review')]) });
-    expect(html).not.toContain('data-door="today"');
-    expect(html).toContain('<span class="mw-dot is-review"></span><span class="mw-dot is-needs"></span></span>My work<span class="assistant-door__count">3</span>');
-    expect(html).toContain('title="My work: In review · Needs you. The panel’s default view."');
-    expect(row()).toContain('title="My work: nothing open"');
-    expect(row()).toContain('lucide-inbox');
-  });
-
-  it('shows Running only while tasks run, with how many, then Lately with the reviews waiting, then Growth', () => {
-    expect(row()).not.toContain('data-door="running"');
-    const html = row({ running: 2, agenda: agenda([pick('a', 'open', 'review')]) });
-    expect(html.indexOf('data-door="mywork"')).toBeLessThan(html.indexOf('data-door="running"'));
-    expect(html).toContain('Running<span class="assistant-door__count">2</span>');
-    expect(html).toContain('title="This week, then your areas over 14 days; 1 review waits on you"');
-    expect(html).toContain('Growth</button>');
-    expect(html).toContain('role="tablist" aria-label="Assistant panel views"');
-  });
-
-  it('marks the tab the panel shows, and says when the pin fixes it there', () => {
-    const html = row({ shown: 'lately', pinned: true });
-    expect(html).toMatch(/aria-selected="true" class="assistant-door is-on" data-door="lately" title="[^"]* · fixed"/);
-    expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
-    expect(html).toContain('aria-pressed="true" aria-label="Unfix the panel tab"');
-    expect(row()).toContain('aria-pressed="false" aria-label="Fix the panel tab"');
-  });
-
-  it('ends with the fold button after the pin, only while the panel can show', () => {
-    expect(row()).not.toContain('assistant-doors__panel');
-    const open = row({ panelOpen: true, onTogglePanel: () => {} });
-    expect(open.indexOf('assistant-doors__pin')).toBeLessThan(open.indexOf('assistant-doors__panel'));
-    expect(open).toContain('aria-expanded="true" aria-label="Fold the panel"');
-    expect(open).toContain('lucide-panel-right-close');
-    const folded = row({ onTogglePanel: () => {} });
-    expect(folded).toContain('aria-expanded="false" aria-label="Unfold the panel"');
-    expect(folded).toContain('lucide-panel-right-open');
   });
 });
 

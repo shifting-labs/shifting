@@ -519,7 +519,7 @@ class TestGitHubPullRequestOverviewClient
         String comments = IntStream.rangeClosed(1, 100)
                 .mapToObj(id -> """
                         {"id":%d,"path":"a.txt","line":%d,"original_line":200,"start_line":1,"original_start_line":198,
-                         "side":"RIGHT","body":"Comment %d",
+                         "side":"RIGHT","start_side":"LEFT","body":"Comment %d",
                          "created_at":"2026-08-20T10:00:00Z","user":{"login":"alice","avatar_url":"https://avatars/alice"}}
                         """.formatted(id, id, id))
                 .collect(joining(",", "[", "]"));
@@ -550,7 +550,7 @@ class TestGitHubPullRequestOverviewClient
                         {"data":{"repository":{"pullRequest":{"reviewThreads":{
                           "nodes":[{"id":"PRRT_100","isResolved":true,"isOutdated":true,
                             "path":"a.txt","line":null,"originalLine":100,"startLine":null,
-                            "originalStartLine":98,"diffSide":"LEFT","comments":{"nodes":[{"databaseId":100}]}}],
+                            "originalStartLine":98,"diffSide":"RIGHT","startDiffSide":"LEFT","comments":{"nodes":[{"databaseId":100}]}}],
                           "pageInfo":{"hasNextPage":false,"endCursor":"last-thread-page"}
                         }}}}}
                         """, MediaType.APPLICATION_JSON));
@@ -564,6 +564,8 @@ class TestGitHubPullRequestOverviewClient
             assertThat(payload.startLine()).isNull();
             assertThat(payload.originalStartLine()).isNull();
             assertThat(payload.side()).isEqualTo("RIGHT");
+            // One line has no start, whatever the comment says.
+            assertThat(payload.startSide()).isNull();
             assertThat(payload.actorAvatarUrl()).isEqualTo("https://avatars/alice");
             assertThat(payload.comments()).extracting(comment -> comment.body()).containsExactly("Comment 1", "Reply on the next page");
             assertThat(payload.comments().getLast().actorAvatarUrl()).isEqualTo("https://avatars/bob");
@@ -575,6 +577,7 @@ class TestGitHubPullRequestOverviewClient
             assertThat(payload.startLine()).isEqualTo(1);
             assertThat(payload.originalStartLine()).isEqualTo(198);
             assertThat(payload.side()).isEqualTo("RIGHT");
+            assertThat(payload.startSide()).isEqualTo("LEFT");
             assertThat(payload.resolved()).isFalse();
             assertThat(payload.outdated()).isFalse();
         });
@@ -585,7 +588,8 @@ class TestGitHubPullRequestOverviewClient
             assertThat(payload.originalLine()).isEqualTo(100);
             assertThat(payload.startLine()).isNull();
             assertThat(payload.originalStartLine()).isEqualTo(98);
-            assertThat(payload.side()).isEqualTo("LEFT");
+            assertThat(payload.side()).isEqualTo("RIGHT");
+            assertThat(payload.startSide()).isEqualTo("LEFT");
         });
     }
 

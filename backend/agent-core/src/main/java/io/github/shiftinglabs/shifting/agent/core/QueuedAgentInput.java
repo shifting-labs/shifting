@@ -99,10 +99,10 @@ public record QueuedAgentInput(
                 0);
     }
 
-    /** The first line or so of the text, which is all the queue strip shows. */
+    /** The first line or so of the user's words, which is all the queue strip shows. */
     public static String preview(String text)
     {
-        String flat = text.strip().replaceAll("\\s+", " ");
+        String flat = SentWords.of(text).strip().replaceAll("\\s+", " ");
         if (flat.codePointCount(0, flat.length()) <= PREVIEW_LENGTH) {
             return flat;
         }

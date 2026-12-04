@@ -63,7 +63,8 @@ export function useLiveAttention(accountLogin: string | undefined) {
     const changed = () => { void reload(); };
     const issuesChanged = () => { reads.clear(); void reload(); };
     const syncPrs = (event: Event) => {
-      const prs = (event as CustomEvent<PullRequestDto[]>).detail;
+      const prs = (event as CustomEvent<PullRequestDto[] | null | undefined>).detail;
+      if (prs == null) { changed(); return; }
       setCandidates(current => attentionCandidates(prs, current.filter(item => item.type === 'issue'), accountLogin));
       void reload(prs);
     };

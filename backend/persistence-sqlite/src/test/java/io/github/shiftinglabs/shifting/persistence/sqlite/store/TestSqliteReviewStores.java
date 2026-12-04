@@ -261,11 +261,16 @@ class TestSqliteReviewStores
         assertThat(store.listRuns("review-1")).containsExactly(run);
         assertThat(store.findFinding("finding-1")).contains(finding);
         assertThat(store.listFindings("review-1")).containsExactly(finding);
-        // The development task that replied stays on the message; the user's and the reviewer's messages name none.
+        // The development task that replied, or that the user asked, stays on the message; what is between the user and the reviewer names none.
         assertThat(store.listMessages("review-1")).containsExactly(question, answer, developerReply);
         assertThat(store.findMessage("message-3")).map(ReviewMessage::developerTaskId).contains(Optional.of("developer-task"));
-        assertThatThrownBy(() -> new ReviewMessage("message-4", "review-1", Optional.of("finding-1"), ReviewMessage.Author.USER,
-                "Mine", 2, "run-1", Optional.empty(), Optional.empty(), 0, NOW, Optional.of("developer-task")))
+        ReviewMessage asked = new ReviewMessage("message-4", "review-1", Optional.of("finding-1"), ReviewMessage.Author.USER,
+                "Is it fixed?", 2, "run-1", Optional.empty(), Optional.of("queued-1"), 0, NOW.plusSeconds(9), Optional.of("developer-task"));
+        store.insertMessage(asked);
+        entityManager.clear();
+        assertThat(store.findMessage("message-4")).contains(asked);
+        assertThatThrownBy(() -> new ReviewMessage("message-5", "review-1", Optional.empty(), ReviewMessage.Author.USER,
+                "About the whole review", 2, "run-1", Optional.empty(), Optional.empty(), 0, NOW, Optional.of("developer-task")))
                 .isInstanceOf(IllegalArgumentException.class);
 
         // A finding about the whole pull request has no lines, and keeps none through storage; the memories it cites survive.

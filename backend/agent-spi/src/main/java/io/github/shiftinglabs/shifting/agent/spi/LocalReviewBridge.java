@@ -21,12 +21,18 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
-/** Fixed private discussion operations available to agents within one development or review task. */
-public record LocalReviewBridge(BiFunction<Optional<String>, Integer, String> list, Function<Reply, String> reply, Function<Resolution, String> resolve, String instruction)
+/**
+ * Fixed private discussion operations available to agents within one development or review task.
+ *
+ * @param shared reads, by its id, a copy of the user's talk with the reviewer that they shared with a development task
+ */
+public record LocalReviewBridge(BiFunction<Optional<String>, Integer, String> list, Function<Reply, String> reply, Function<Resolution, String> resolve,
+        Optional<Function<String, String>> shared, String instruction)
 {
     public static final String LIST_TOOL = "list_local_review_comments";
     public static final String REPLY_TOOL = "reply_local_review_comment";
     public static final String RESOLVE_TOOL = "resolve_local_review_comment";
+    public static final String SHARED_TOOL = "read_shared_talk";
     public static final int MAXIMUM_BODY_LENGTH = 16_000;
     public static final int MAXIMUM_ID_LENGTH = 100;
     public static final String INSTRUCTION = """
@@ -68,6 +74,7 @@ public record LocalReviewBridge(BiFunction<Optional<String>, Integer, String> li
         requireNonNull(list, "list is null");
         requireNonNull(reply, "reply is null");
         requireNonNull(resolve, "resolve is null");
+        requireNonNull(shared, "shared is null");
         checkText(instruction, "instruction");
     }
 

@@ -20,6 +20,9 @@ import java.util.List;
 /**
  * Event-specific fields for the finite PR overview timeline variants. Fields
  * that do not apply to an event stay null; collection fields are never null.
+ *
+ * @param startSide the diff side a review thread's range starts on, which can differ from the {@code side} it ends on. Null for a thread
+ *         on one line, and for a range stored before this was read. It stays last: the activity fingerprint leaves it out of the text.
  */
 @lombok.Builder(builderClassName = "Builder", builderMethodName = "", toBuilder = true)
 public record PrTimelinePayload(
@@ -51,7 +54,8 @@ public record PrTimelinePayload(
         boolean resolved,
         boolean outdated,
         List<PrReaction> reactions,
-        List<PrTimelineComment> comments)
+        List<PrTimelineComment> comments,
+        String startSide)
 {
     public PrTimelinePayload
     {

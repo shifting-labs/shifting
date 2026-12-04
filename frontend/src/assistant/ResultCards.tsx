@@ -15,11 +15,12 @@ import { Button } from '@shifting/ui/slate';
 import { useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, EyeOff, FlaskConical, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestArrow, GitPullRequestClosed,
-  GitPullRequestDraft, LoaderCircle, MessageCircleQuestion, MessageSquare, MessageSquareReply, RotateCw, ShieldCheck, ShieldX, Terminal,
+  Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, CircleX, EyeOff, FileSearch, FlaskConical, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestArrow, GitPullRequestClosed,
+  GitPullRequestDraft, ListTodo, LoaderCircle, MessageCircleQuestion, MessageSquare, MessageSquareReply, PackageCheck, RotateCw, ShieldCheck, ShieldX, Terminal,
   TriangleAlert, Wrench, X, type LucideIcon,
 } from 'lucide-react';
 import { renderMarkdown } from '../agents/markdown';
+import { Delivered, MergeFacts, type CardKind } from '../home/HomeCard';
 import { requestTaskFix } from '../agents/taskFix';
 import { RULE_RESULT_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
 import { PullRequestWorkspaceProvider, routedPullRequestBridge } from '../pulls/PullRequestWorkspace';
@@ -117,6 +118,19 @@ export function ResultCard({ notice, lane, digest, host, children }: { notice: A
   return <Settled notice={notice}>{card}</Settled>;
 }
 
+const REVIEWED: CardKind = { label: 'Review finished', icon: FileSearch };
+const DELIVERED: CardKind = { label: 'Work delivered', icon: PackageCheck };
+
+/** What a merge needs, from the digest's own counts. */
+function mergeFacts(pull: DigestPull): { value?: string; name: string }[] {
+  const checks = checkCounts(pull.checks);
+  return [
+    ...pull.approvers.length === 0 ? [] : [{ value: String(pull.approvers.length), name: pull.approvers.length === 1 ? 'approval' : 'approvals' }],
+    ...checks.total === 0 || checks.passed < checks.total ? [] : [{ value: `${checks.passed}/${checks.total}`, name: 'checks' }],
+    ...pull.mergeable === true ? [{ name: 'No conflicts' }] : [],
+  ];
+}
+
 type CardProps = { notice: AppNotice; lane: Lane; digest?: ResultDigest; host: CardHost; children?: ReactNode };
 
 /** The receipt's link to where an action happened: the pull request on its host, or the app's page for it. */
@@ -194,15 +208,20 @@ function LinesChip({ pull }: { pull: DigestPull }) {
 }
 
 /** What the review read, ran and found, as chips; on the user's own pull request also its checks and approvals. */
-function ReviewChips({ review, pull }: { review: DigestReview; pull: DigestPull | null }) {
+function ReviewChips({ review, pull, listed = false }: {
+  review: DigestReview;
+  pull: DigestPull | null;
+  /** Its findings show under it with their severity, so only what was read and run does. */
+  listed?: boolean;
+}) {
   const open = openFindings(review);
   const rated = severityCounts(open);
   // Nits and findings about the whole pull request carry no severity; they still count, so the chips add up to the headline.
   const other = open.length - rated.reduce((sum, entry) => sum + entry.count, 0);
   return <>
-    {rated.map(({ severity, count }) => <Chip key={severity} icon={<span className={`assistant-sev-dot is-${severity}`} />}
+    {!listed && rated.map(({ severity, count }) => <Chip key={severity} icon={<span className={`assistant-sev-dot is-${severity}`} />}
       title={`${count} open ${severity}-severity ${count === 1 ? 'finding' : 'findings'}`}>{count} {severity}</Chip>)}
-    {other > 0 && <Chip icon={<span className="assistant-sev-dot is-none" />} title={`${other} open ${other === 1 ? 'finding' : 'findings'} with no severity, such as nits`}>
+    {!listed && other > 0 && <Chip icon={<span className="assistant-sev-dot is-none" />} title={`${other} open ${other === 1 ? 'finding' : 'findings'} with no severity, such as nits`}>
       {rated.length === 0 ? plural(other, 'finding') : `${other} other`}
     </Chip>}
     <FilesChip review={review} />
@@ -313,7 +332,7 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
       </PullRequestWorkspaceProvider>
     </div>, document.body);
   if (review === null) {
-    return <CardRow strip={STRIPS[lane]} verdict={sentence(notice.message)} source={reviewSource(notice, pull, null)} agent={notice.laneId}
+    return <CardRow strip={STRIPS[lane]} verdict={sentence(notice.message)} source={reviewSource(notice, pull, null)} agent={notice.laneId} home={{ kind: REVIEWED }}
       subject={<NoticeSubject notice={notice} />} state={<StatePill text="Result" tone="success" />} side={<Age at={notice.occurredAt} />}
       actions={<ActionBar primary={hasDraft && canOpenDraft ? reviewDraft : null} secondary={[openReview]} onClear={() => clearCard(notice)} />}>
       {children}<RuleReceipt notice={notice} />{manualComments}{sheet}
@@ -355,20 +374,20 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
     .filter(action => action.id !== primary?.id);
   const was = severityCounts(review.findings).map(({ severity, count }) => `${count} ${severity}`).join(' ');
   return (
-    <CardRow strip={STRIPS[lane]}
+    <CardRow strip={STRIPS[lane]} home={{ kind: moved ? { label: 'Review out of date', icon: RotateCw, tone: 'warning' } : REVIEWED, keep: true }}
       verdict={[liveFindings && recommended !== null ? SUGGESTS[recommended] : undefined, reviewVerdict(review, own || pull?.mine === true, recommended === 'merge')].filter(Boolean).join(' ')}
       source={reviewSource(notice, pull, review)} agent={notice.laneId} subject={<NoticeSubject notice={notice} />}
       state={moved ? <StatePill text="Out of date" /> : <ResultPill lane={lane} recommended={recommended} />} side={<Age at={notice.occurredAt} />}
       evidence={moved ? <>
         <Chip icon={<TriangleAlert size={12} aria-hidden="true" />} tone="warn" title={`Reviewed ${sha(review.reviewedHead)} · now ${sha(review.currentHead)}`}>head moved</Chip>
         {was !== '' && <span className="assistant-dim">Was {was}</span>}
-      </> : <ReviewChips review={review} pull={pull} />}
+      </> : <ReviewChips review={review} pull={pull} listed={liveFindings && shownReview !== null && open.length > 0} />}
       actions={<ActionBar primary={primary} secondary={secondary} asking={asking !== null} onClear={() => clearCard(notice)}
         onAsk={askAbout === null ? undefined : () => setAsking(current => current === null ? askSuggestions(digest) : null)} />}>
       {children}
       <RuleReceipt notice={notice} />
       {!moved && open.length > 0 && notice.reviewId !== null && (liveFindings && shownReview !== null
-        ? <ReviewFindings cardKey={notice.id} review={shownReview} findings={open} onReview={setFull} />
+        ? <ReviewFindings cardKey={notice.id} review={shownReview} findings={open} onReview={setFull} mine={digest?.pull?.mine === true} />
         : <Findings notice={notice} review={shownReview} onReview={setFull} findings={open} own={own} host={host}
           onAsk={askAbout === null ? undefined : suggestions => setAsking(suggestions)} />)}
       {manualComments}
@@ -548,6 +567,7 @@ function FindingBox({ finding, full, acts, onOpenAt, repository, workspaceId }: 
  * one click the state recommends, such as Mark ready, Merge, Let Shifting fix CI or push it.
  */
 function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
+  const quote = useHoldScope()?.ask?.quote;
   const [replying, setReplying] = useState(false);
   const pull = digest?.pull ?? null;
   const recommended = recommend(notice, digest);
@@ -596,19 +616,24 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
   const ended = taskEnded(notice);
   const secondary = recommended === 'merge' ? [openPull, ended ? openTask : continueWork] : recommended === 'fix-ci' ? [openChecks, continueWork] : ended ? [openTask]
     : [continueWork, openTask];
+  const facts = pull !== null ? <>
+    <Chip icon={pull.draft ? <GitPullRequestDraft size={12} aria-hidden="true" /> : <GitPullRequest size={12} aria-hidden="true" />} title={pull.draft ? 'Draft pull request' : 'Ready for review'}>
+      {pull.draft ? 'Draft' : 'Ready'}
+    </Chip>
+    <ChecksChip pull={pull} />
+    <ApprovalsChip pull={pull} />
+    <LinesChip pull={pull} />
+  </> : recommended === 'push' ? <Chip icon={<GitCommitHorizontal size={12} aria-hidden="true" />} title={`Committed on ${notice.branch ?? 'its branch'}, not pushed yet`}>
+    {commits !== null && commits > 0 ? `${plural(commits, 'commit')} not pushed` : 'Not pushed'}
+  </Chip> : undefined;
+  const delivered = <Delivered changed={facts} checked={notice.report?.checked ?? []} notChecked={notice.report?.notChecked ?? []} onAsk={quote} />;
   return (
-    <CardRow strip={STRIPS[lane]} verdict={verdict} source={taskSource(notice, pull === null ? notice.branch === undefined ? null : `branch ${notice.branch}` : `PR #${pull.number}`)} agent={notice.laneId}
+    <CardRow strip={STRIPS[lane]} verdict={verdict}
+      home={recommended === 'merge' && pull !== null ? { kind: { label: 'Ready to merge', icon: GitMerge, tone: 'good' }, body: <><MergeFacts facts={mergeFacts(pull)} />{delivered}</> }
+        : recommended === 'fix-ci' ? { kind: { label: 'Check failed', icon: CircleX, tone: 'bad' }, body: delivered } : { kind: DELIVERED, body: delivered }}
+      source={taskSource(notice, pull === null ? notice.branch === undefined ? null : `branch ${notice.branch}` : `PR #${pull.number}`)} agent={notice.laneId}
       subject={<NoticeSubject notice={notice} />} state={<ResultPill lane={lane} recommended={recommended} />} side={<Age at={notice.occurredAt} />}
-      evidence={pull !== null ? <>
-        <Chip icon={pull.draft ? <GitPullRequestDraft size={12} aria-hidden="true" /> : <GitPullRequest size={12} aria-hidden="true" />} title={pull.draft ? 'Draft pull request' : 'Ready for review'}>
-          {pull.draft ? 'Draft' : 'Ready'}
-        </Chip>
-        <ChecksChip pull={pull} />
-        <ApprovalsChip pull={pull} />
-        <LinesChip pull={pull} />
-      </> : recommended === 'push' ? <Chip icon={<GitCommitHorizontal size={12} aria-hidden="true" />} title={`Committed on ${notice.branch ?? 'its branch'}, not pushed yet`}>
-        {commits !== null && commits > 0 ? `${plural(commits, 'commit')} not pushed` : 'Not pushed'}
-      </Chip> : undefined}
+      evidence={facts}
       actions={<ActionBar primary={primary} secondary={secondary} onClear={() => clearCard(notice)} />}>
       {report !== null && report.trim() !== verdict && <ContextDrawer label="Report" text={report} headline={verdict} repository={notice.repository} />}
       {children}
@@ -652,7 +677,7 @@ function FailureCard({ notice, lane, host, children }: CardProps) {
   } };
   const secondary = rule ? [{ id: 'open-pr', label: 'Open PR', run: async () => { if (target !== null) host.show(target); } }] : primary?.id === 'open' ? [] : [openTask];
   return (
-    <CardRow strip={lane === 'next' ? 'failed' : STRIPS[lane]} verdict={verdict}
+    <CardRow strip={lane === 'next' ? 'failed' : STRIPS[lane]} verdict={verdict} home={{ kind: { label: review ? 'Review failed' : 'Failed', icon: CircleX, tone: 'bad' } }}
       source={review ? reviewSource(notice, null, null) : taskSource(notice)} agent={notice.laneId} subject={<NoticeSubject notice={notice} />}
       state={<StatePill text="Failed" tone="danger" />} side={<Age at={notice.occurredAt} />}
       actions={<ActionBar primary={primary} secondary={secondary} onClear={() => clearCard(notice)} />}>
@@ -696,7 +721,7 @@ function RuleResultCard({ notice, lane, digest, host, children }: CardProps) {
   const pull = digest?.pull ?? null;
   const verdict = review === null ? sentence(notice.message) : reviewVerdict(review, false, false);
   return (
-    <CardRow strip={STRIPS[lane]} verdict={verdict}
+    <CardRow strip={STRIPS[lane]} verdict={verdict} home={{ kind: review === null ? DELIVERED : REVIEWED }}
       source={[pullName(notice, pull), notice.repository, ...notice.ruleRun == null ? [`rule ${name}`] : []].join(' · ')}
       rule={notice.ruleRun == null ? undefined : ruleRunHistory(notice.ruleRun, name)} subject={<NoticeSubject notice={notice} />} state={<StatePill text={noticeLabel(notice)} />}
       side={<Age at={notice.occurredAt} />}
@@ -714,7 +739,8 @@ function RuleActionCard({ notice, lane, host, children }: CardProps) {
   const target = pullTarget(notice);
   const failed = notice.kind === 'FAILURE';
   return (
-    <CardRow strip={failed ? 'failed' : STRIPS[lane]} verdict={sentence(notice.message)} source={[heading(notice), notice.repository].join(' · ')}
+    <CardRow strip={failed ? 'failed' : STRIPS[lane]} verdict={sentence(notice.message)} home={{ kind: failed ? { label: 'Failed', icon: CircleX, tone: 'bad' } : DELIVERED }}
+      source={[heading(notice), notice.repository].join(' · ')}
       rule={run == null ? undefined : ruleRunHistory(run, run.authorization?.ruleName ?? 'Rule')}
       subject={<NoticeSubject notice={notice} />} side={<Age at={notice.occurredAt} />}
       state={failed ? <StatePill text="Failed" tone="danger" /> : run?.outcome === 'QUEUED' ? <StatePill text="Queued" tone="accent" spinning /> : <StatePill text="Result" tone="success" />}
@@ -728,8 +754,10 @@ function RuleActionCard({ notice, lane, host, children }: CardProps) {
 
 /** The Epic's next work once a pull request of it merged: nothing to do yet but start it. */
 function NextWorkCard({ notice, lane, host, children }: CardProps) {
+  const home = useHoldScope() !== null;
   return (
-    <CardRow strip={STRIPS[lane]} verdict={`Next in Epic: ${sentence(notice.title)}`} source={notice.repository}
+    <CardRow strip={STRIPS[lane]} verdict={home ? notice.title : `Next in Epic: ${sentence(notice.title)}`} source={notice.repository}
+      home={{ kind: { label: 'Next in Epic', icon: ListTodo } }}
       state={<StatePill text="Next" tone="accent" />} side={<Age at={notice.occurredAt} />}
       actions={<ActionBar secondary={[{ id: 'open', label: 'Open work', run: async () => host.openNotice(notice.id) }]} onClear={() => clearCard(notice)} />}>
       {children}

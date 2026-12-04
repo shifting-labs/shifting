@@ -47,7 +47,8 @@ class TestReviewPrompts
         ReviewRun accepted = run(VALIDATE).ended(ReviewRun.State.ACCEPTED, Optional.empty(), Instant.EPOCH);
         assertThat(ReviewPrompts.question("finding-1", 2, accepted, "Is it a bug?"))
                 .contains("Question about finding-1 (revision 2, reviewed head head)", "Is it a bug?", "review_reply targeting finding-1",
-                        "You may revise or withdraw its finding", "review_save_finding", "review_finish is not needed");
+                        "You may revise or withdraw its finding", "fenced block marked comment (```comment)", "posted nowhere",
+                        "review_save_finding", "review_finish is not needed");
         assertThat(ReviewPrompts.question("summary", 1, accepted, "Why this approach?"))
                 .contains("Question about summary", "review_reply targeting summary")
                 .doesNotContain("change explanation", "Selected card");

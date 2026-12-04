@@ -37,6 +37,7 @@ import io.github.shiftinglabs.shifting.app.workspace.WorkspaceSummary;
 import io.github.shiftinglabs.shifting.core.domain.EventRead;
 import io.github.shiftinglabs.shifting.core.domain.PrActivitySummary;
 import io.github.shiftinglabs.shifting.core.domain.PrCommitLine;
+import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestCheckLog;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
@@ -296,6 +297,28 @@ class TestPullRequestRefreshControllers
 
         verify(pullRequests).findStored(read("owner/repository", 12));
         verify(pullRequests).findStored(read("owner/repository", 13));
+        verifyNoMoreInteractions(ignoreStubs(pullRequests));
+        verifyNoInteractions(refresh);
+    }
+
+    @Test
+    void readsStoredReviewThreadsWithoutOpeningOrRefreshingThePullRequest()
+            throws Exception
+    {
+        PullRequestService pullRequests = pullRequests();
+        PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
+        when(pullRequests.findStoredReviewThreads(read("owner/repository", 12))).thenReturn(ImmutableList.of(new PullRequestDetail.ActivityItem(
+                "sam", "review_thread", Instant.parse("2026-08-20T10:00:00Z"), null, 40L,
+                PrTimelinePayload.builder().path("Cache.java").diffHunk("@@ -86 +86,5 @@").originalStartLine(86).originalLine(90).side("RIGHT").startSide("LEFT").build())));
+        var mvc = routed(new PullRequestController(pullRequests, refresh)).build();
+
+        mvc.perform(get("/prs/stored/threads").queryParam("repo", "owner/repository").queryParam("number", "12"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].remoteId").value(40))
+                .andExpect(jsonPath("$[0].payload.diffHunk").value("@@ -86 +86,5 @@"))
+                .andExpect(jsonPath("$[0].payload.startSide").value("LEFT"));
+
+        verify(pullRequests).findStoredReviewThreads(read("owner/repository", 12));
         verifyNoMoreInteractions(ignoreStubs(pullRequests));
         verifyNoInteractions(refresh);
     }

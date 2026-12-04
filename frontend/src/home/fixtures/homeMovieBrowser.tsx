@@ -158,7 +158,7 @@ function render() {
           <AppSidebar page="home" onNavigate={() => {}} canGoBack={false} canGoForward={false} onBack={() => {}} onForward={() => {}} workspace={null}
             workspaceTab="tasks" onWorkspaceTab={() => {}} browserRailVisible={false} onToggleBrowserRail={() => {}} />
           <main className="app-content">
-            <HomePage assistantChat notices={notices} onSelectRepo={() => {}} onOpenWorkspace={() => {}} />
+            <HomePage assistantChat notices={notices} onSelectRepo={() => {}} />
           </main>
         </div>
       </div>
@@ -177,19 +177,22 @@ const until = async (done: () => boolean, what: string) => {
 };
 const shown = () => host.querySelector('.upfront__body')?.textContent ?? '';
 const upNext = () => host.querySelector('.upfront-next__title')?.textContent ?? null;
+/** The seconds an action still waits, beside the tabs in Decide or in a pick's own card on Today. */
+const waits = (seconds: number) => shown().includes(`acts in ${seconds}s`) || host.querySelector('.upfront__undo')?.textContent === `Undo ${seconds}s`;
+const barNote = () => host.querySelector('.upfront__note-text')?.textContent ?? null;
 const click = (label: string) => {
   const found = [...host.querySelectorAll<HTMLButtonElement>('.upfront__body button')].find(each => each.textContent?.startsWith(label));
   assert(found !== undefined, `Up front offers ${label}: ${shown()}`);
   found.click();
 };
 
-/** One click on the card on screen: its hold counts down in real seconds with Undo, then it runs and the window moves on. */
+/** One click on the card on screen: it counts down in real seconds with Undo, then it runs and the window moves on. */
 async function* act(label: string, after: () => boolean, what: string): AsyncGenerator<number> {
   const before = sent.length;
   click(label);
-  await until(() => shown().includes('acts in 5s'), `${label} waits with Undo`);
+  await until(() => waits(5), `${label} waits with Undo`);
   yield 1000;
-  await until(() => shown().includes('acts in 2s'), `${label} counts down`);
+  await until(() => waits(2), `${label} counts down`);
   yield 700;
   await until(() => sent.length > before, `${label} runs once its hold ends`);
   await until(after, what);
@@ -200,29 +203,30 @@ async function* home(): AsyncGenerator<number> {
   document.body.style.margin = '0';
   render();
   await until(() => shown().includes(MENTION.item.title) && shown().includes('leak tags'), 'Decide shows sam’s question first, with the drafted reply');
-  assert(host.querySelector('.upfront-pick__about')?.textContent === MENTION_READ.intent, 'The card says what the change does and why');
+  assert(host.querySelector('.home-summary p')?.textContent === MENTION_READ.intent, 'The card says what the change does and why');
   notices = [QUESTION];
   render();
   await until(() => upNext() === QUESTION.message, 'The agent’s question waits behind the person');
-  await until(() => host.querySelector('.sheet__title + .upfront-pick__size')?.textContent === '4 files+84−123 commits',
-    'The card shows its pull request’s files, lines and commits under the title');
-  assert(host.querySelector('.upfront-pick__key > .repo-avatar') !== null && host.querySelector('.upfront-pick .upfront-ref .repo-avatar, .upfront-pick .upfront-ref__size') === null,
-    'The repository’s avatar leads the card’s key, and the chip leaves the avatar and size to the card');
+  assert(host.querySelector('.home-head__kind')?.textContent === 'Reply' && host.querySelector('.home-head__source .repo-avatar') !== null,
+    'The header says what the card is, and the repository’s avatar leads its key');
   await wait(400);
   yield 2800;
 
-  // The fold under what the change does opens to the pull request's description, as the last detail read stored it.
-  await until(() => host.querySelector('.upfront-pick .sheet__more') !== null, 'The card folds its pull request’s description under what the change does');
+  // The fold under the reply opens to the pull request's description, as the last detail read stored it.
+  await until(() => host.querySelector('.upfront-pick .sheet__more') !== null, 'The card folds its pull request’s description under the reply');
   const fold = host.querySelector<HTMLDetailsElement>('.upfront-pick .sheet__more');
   assert(fold !== null, 'The card folds its pull request’s description');
+  assert(fold.querySelector('.sheet__described') === null, 'A closed description draws nothing, so its links reach no host');
   fold.open = true;
+  await until(() => fold.querySelector('.sheet__described') !== null, 'It is drawn once it is opened');
   const described = fold.querySelector<HTMLElement>('.sheet__described');
   assert(described?.textContent?.includes('caches them') === true, 'The opened fold shows the description');
   await wait(300);
-  const [card, sheet] = [described.getBoundingClientRect(), fold.closest('.sheet__brief')?.getBoundingClientRect()];
-  assert(described.matches('article.pr-card.pr-description') && described.querySelector('.pr-card__header') !== null && sheet !== undefined
+  described.scrollIntoView({ block: 'nearest' });
+  const [card, sheet] = [described.getBoundingClientRect(), fold.getBoundingClientRect()];
+  assert(described.matches('article.pr-card.pr-description') && described.querySelector('.pr-card__header') !== null
     && Math.abs(card.left - sheet.left) < 1 && Math.abs(card.width - sheet.width) < 1,
-    `The description is the card its own page draws, across the sheet's width: ${card.left} ${card.width} in ${sheet?.left} ${sheet?.width}`);
+    `The description is the card its own page draws, across the sheet's width: ${card.left} ${card.width} in ${sheet.left} ${sheet.width}`);
   yield 2600;
   fold.open = false;
 
@@ -230,11 +234,11 @@ async function* home(): AsyncGenerator<number> {
   assert(sent[0] === MENTION_READ.actions[0].text, `The drafted reply is what was sent: ${sent[0]}`);
   yield 2400;
 
-  yield* act(KEEP, () => upNext() === null && shown().includes(MERGE.item.why), 'The user’s own approved change comes last');
+  yield* act('Send answer 1', () => upNext() === null && shown().includes(MERGE.item.why), 'The user’s own approved change comes last');
   assert(sent[1] === KEEP, `The task gets the chosen answer: ${sent[1]}`);
   yield 2200;
 
-  yield* act('Merge', () => shown().includes('Merged'), 'The merge says it is done');
+  yield* act('Merge', () => barNote() === 'Merged', 'The bar says the merge is done');
   assert(sent[2] === 'merge', `The change merged: ${sent.join(', ')}`);
   yield 1800;
   host.querySelector<HTMLButtonElement>('.upfront__tab.is-today')?.click();
@@ -242,7 +246,7 @@ async function* home(): AsyncGenerator<number> {
   await wait(300);
   yield 2400;
 
-  yield* act('Start', () => host.querySelector('.task-pills')?.textContent?.includes(START.title) === true, 'The started work runs under the composer');
+  yield* act('Start', () => host.querySelector('.run-log')?.textContent?.includes(START.title) === true, 'The started work runs under the composer');
   assert(sent[3] === START.ref, `Start started the pick: ${sent.join(', ')}`);
   yield 3200;
 }

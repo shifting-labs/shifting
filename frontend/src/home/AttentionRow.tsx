@@ -90,7 +90,7 @@ export function itemRelation(item: AttentionItem, match?: TeamAttentionMatch | n
   return 'authored';
 }
 
-function pinTarget(item: AttentionItem): PinnedItem['target'] | null {
+export function pinTarget(item: AttentionItem): PinnedItem['target'] | null {
   if (item.task) return { kind: 'task', workspaceId: item.task.dto.workspaceId, taskId: item.task.dto.id };
   if (item.jira) return { kind: 'jira', ...jiraIssueLocation(item.jira) };
   if (item.type === 'pr') return { kind: 'pull', repo: item.repo, number: item.number, ...pullReferenceRoute(item) };

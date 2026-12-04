@@ -90,8 +90,12 @@ public record AgentReviewProjection(
         }
     }
 
-    /** Saved discussion content with the current delivery identities from its accepted input. */
-    public record MessageView(ReviewMessage message, Optional<String> turnId, Optional<String> messageEventId)
+    /**
+     * Saved discussion content with the current delivery identities from its accepted input.
+     *
+     * @param developerAnswering whether the development agent that was asked still works on it or has it waiting
+     */
+    public record MessageView(ReviewMessage message, Optional<String> turnId, Optional<String> messageEventId, boolean developerAnswering)
     {
         public MessageView
         {

@@ -219,6 +219,12 @@ public class AssistantService
                 waitingIds(conversationId), items, listed.isEmpty() ? ImmutableMap.of() : rows.rows(listed), following.assessing(conversationId));
     }
 
+    /** What became of the conversation's messages to its card's agents, and what the next one to each would share. */
+    public CardTalkView cardTalk(String conversationId, Optional<String> onScreen)
+    {
+        return actions.cardTalk(conversationId, onScreen);
+    }
+
     /** Resolves a bounded display selection without loading the conversation's retained history. */
     public Map<String, AssistantRow> displayRows(List<String> refs)
     {
@@ -238,10 +244,16 @@ public class AssistantService
      */
     public String send(String conversationId, String text, List<String> visible, Optional<String> onScreen, String key)
     {
-        return send(conversationId, text, visible, onScreen, key, () -> {});
+        return send(conversationId, text, visible, onScreen, key, ImmutableList.of(), () -> {});
     }
 
     public String send(String conversationId, String text, List<String> visible, Optional<String> onScreen, String key, Runnable authorize)
+    {
+        return send(conversationId, text, visible, onScreen, key, ImmutableList.of(), authorize);
+    }
+
+    /** @param shared the messages of the talk with the card's other agent that the user shares with words for one of them, by id */
+    public String send(String conversationId, String text, List<String> visible, Optional<String> onScreen, String key, List<String> shared, Runnable authorize)
     {
         checkArgument(AssistantConversation.isId(conversationId), "conversationId is not a conversation id");
         requireNonNull(text, "text is null");
@@ -249,6 +261,7 @@ public class AssistantService
         requireNonNull(authorize, "authorize is null");
         // A repository's command, or words for an agent of the card it was sent from, goes where it says with no model between.
         boolean agent = AssistantActions.isAgentMessage(text);
+        checkArgument(agent || shared.isEmpty(), "Only words for a card's agent can share its talk");
         if (agent || AssistantActions.isTaskCommand(text)) {
             Optional<AssistantItem> sent = store.items(conversationId).stream().filter(item -> item.key().filter(key::equals).isPresent()).findFirst();
             if (sent.isPresent()) {
@@ -258,7 +271,7 @@ public class AssistantService
             admit(conversationId, authorize);
             // Outside append and slot locks: preparing the task's worktree must not block another conversation.
             AssistantItem message = AssistantItem.user(conversationId, clock.instant(), text, visible, onScreen, key);
-            return kept(message, agent ? actions.sendToAgent(conversationId, text, onScreen, key) : actions.startCommand(conversationId, text, key));
+            return kept(message, agent ? actions.sendToAgent(conversationId, text, onScreen, key, shared) : actions.startCommand(conversationId, text, key));
         }
         synchronized (slot) {
             resumeQueued();

@@ -58,12 +58,14 @@ import io.github.shiftinglabs.shifting.app.agent.runtime.LaneFixtures;
 import io.github.shiftinglabs.shifting.app.service.ai.BetterWordsService;
 import io.github.shiftinglabs.shifting.app.service.ai.BetterWordsService.ReplyVoice;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionAnchor;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionMessage;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionQuotes;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionSession;
 import io.github.shiftinglabs.shifting.core.discussion.ReviewCommentAnchor;
+import io.github.shiftinglabs.shifting.core.discussion.TalkAgent;
 import io.github.shiftinglabs.shifting.core.discussion.TaskDiscussion;
 import io.github.shiftinglabs.shifting.core.discussion.TaskDiscussionStore;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
@@ -119,6 +121,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -146,6 +149,7 @@ class TestTaskDiscussionAnswers
     private final List<AgentEventEnvelope> events = new ArrayList<>();
     private final List<String> prompts = new ArrayList<>();
     private final List<Optional<SessionRef>> opened = new ArrayList<>();
+    private final MemoryTalkShareStore copies = new MemoryTalkShareStore();
     private final List<Runnable> held = new ArrayList<>();
     private final List<Boolean> pendingWhenStored = new ArrayList<>();
     private final Map<String, TaskDiscussion> racing = new LinkedHashMap<>();
@@ -523,7 +527,7 @@ class TestTaskDiscussionAnswers
     {
         answered(TurnId.random(), "Done.");
 
-        assertThatThrownBy(() -> service.askComment(new AskCommentCommand("w1", TASK.toString(), REPO, 13, KEY, "")))
+        assertThatThrownBy(() -> service.askComment(new AskCommentCommand("w1", TASK.toString(), REPO, 13, KEY, "", ImmutableList.of())))
                 .isInstanceOf(AgentConflictException.class)
                 .hasMessageContaining("not this task's");
         assertThatThrownBy(() -> service.askComment(askComment("review_comment:999", "")))
@@ -581,9 +585,9 @@ class TestTaskDiscussionAnswers
         assertThat(json.path("comment")).isEqualTo(new ObjectMapper().readTree(comment.snapshot()));
         assertThat(json.path("thread").toString()).isEqualTo(
                 new ObjectMapper().createArrayNode()
-                        .add(new ObjectMapper().createObjectNode().put("from", "agent").put("text", NORMALIZED))
+                        .add(new ObjectMapper().createObjectNode().put("from", "dev agent").put("text", NORMALIZED))
                         .add(new ObjectMapper().createObjectNode().put("from", "you").put("text", "Is it used elsewhere?"))
-                        .add(new ObjectMapper().createObjectNode().put("from", "agent").put("text", "Only in Config."))
+                        .add(new ObjectMapper().createObjectNode().put("from", "dev agent").put("text", "Only in Config."))
                         .toString());
         assertThat(context.getValue()).doesNotContain(DiscussionPrompt.SUMMARY_REQUEST);
         assertThat(rows.get("t1")).isEqualTo(before);
@@ -650,13 +654,13 @@ class TestTaskDiscussionAnswers
         hold = true;
         service.ask(new AskDiscussionCommand("w1", TASK.toString(), "d1", "why per thread?"));
 
-        assertThatThrownBy(() -> service.askComment(new AskCommentCommand("w1", shouted, REPO, 12, KEY, "")))
+        assertThatThrownBy(() -> service.askComment(new AskCommentCommand("w1", shouted, REPO, 12, KEY, "", ImmutableList.of())))
                 .isInstanceOf(AgentConflictException.class)
                 .hasMessageContaining("already answering");
         runHeld();
 
         driver.answers.add(VERDICT);
-        String id = service.askComment(new AskCommentCommand("w1", shouted, REPO, 12, KEY, "")).id();
+        String id = service.askComment(new AskCommentCommand("w1", shouted, REPO, 12, KEY, "", ImmutableList.of())).id();
 
         assertThat(rows.get(id).taskId()).isEqualTo(TASK.toString());
         assertThat(service.list("w1", shouted)).extracting(TaskDiscussionView::id).containsExactlyInAnyOrder("d1", id);
@@ -670,7 +674,7 @@ class TestTaskDiscussionAnswers
         when(reviews.listFindings(REVIEW)).thenReturn(ImmutableList.of());
         driver.answers.add("The author's reply addresses the concern.");
 
-        TaskDiscussionView view = service.askReviewComment(REVIEW, KEY, "Does the reply address my concern?");
+        TaskDiscussionView view = service.askReviewComment(REVIEW, KEY, "Does the reply address my concern?", ImmutableList.of());
 
         assertThat(rows.get(view.id()).messages()).extracting(DiscussionMessage::body)
                 .containsExactly("Does the reply address my concern?", "The author's reply addresses the concern.");
@@ -691,7 +695,7 @@ class TestTaskDiscussionAnswers
         answered(TurnId.random(), "Saved the investigation.");
         driver.answers.add(VERDICT);
 
-        TaskDiscussionView view = service.askReviewComment(REVIEW, KEY, "");
+        TaskDiscussionView view = service.askReviewComment(REVIEW, KEY, "", ImmutableList.of());
 
         TaskDiscussion thread = rows.get(view.id());
         assertThat(thread.taskId()).isEqualTo(REVIEW_TASK.toString());
@@ -710,7 +714,7 @@ class TestTaskDiscussionAnswers
         // A lost session re-seeds from the review's current results.
         when(reviews.listFindings(REVIEW)).thenReturn(ImmutableList.of(finding("The cache leaks entries"), finding("close() runs twice")));
         driver.failResume = true;
-        service.askReviewComment(REVIEW, KEY, "Is close() always called?");
+        service.askReviewComment(REVIEW, KEY, "Is close() always called?", ImmutableList.of());
 
         assertThat(prompts.getLast()).startsWith(DiscussionPrompt.REVIEW_COMMENT_PREAMBLE)
                 .contains("Read the discussion section", "Is close() always called?").doesNotContain("close() runs twice");
@@ -723,10 +727,10 @@ class TestTaskDiscussionAnswers
     {
         hostReview(review(AgentReview.State.OPEN, OptionalInt.of(12), Optional.empty()));
         driver.answers.add(VERDICT);
-        String id = service.askReviewComment(REVIEW, KEY, "").id();
+        String id = service.askReviewComment(REVIEW, KEY, "", ImmutableList.of()).id();
 
         when(reviews.findReview(REVIEW)).thenReturn(Optional.of(review(AgentReview.State.CLOSED, OptionalInt.of(12), Optional.empty())));
-        assertThatThrownBy(() -> service.askReviewComment(REVIEW, KEY, "Still?")).hasMessage("This review has ended, so its threads are read-only");
+        assertThatThrownBy(() -> service.askReviewComment(REVIEW, KEY, "Still?", ImmutableList.of())).hasMessage("This review has ended, so its threads are read-only");
         assertThatThrownBy(() -> service.retryReviewThread(REVIEW, id, "m1")).hasMessage("This review has ended, so its threads are read-only");
         assertThatThrownBy(() -> service.draftReviewReply(REVIEW, id)).hasMessage("This review has ended, so its threads are read-only");
         assertThat(service.listReviewThreads(REVIEW)).extracting(TaskDiscussionView::id).containsExactly(id);
@@ -736,7 +740,7 @@ class TestTaskDiscussionAnswers
         when(tasks.get(REVIEW_TASK)).thenReturn(reviewTask()
                 .complete(new TaskSummary("done", Optional.empty(), AgentMetrics.empty(), Optional.empty(), ImmutableList.of()), NOW, NOW.plusSeconds(60))
                 .withWorktreeRemovedAt(NOW.plusSeconds(60)));
-        assertThatThrownBy(() -> service.askReviewComment(REVIEW, KEY, "Still?")).hasMessage("This review has ended, so its threads are read-only");
+        assertThatThrownBy(() -> service.askReviewComment(REVIEW, KEY, "Still?", ImmutableList.of())).hasMessage("This review has ended, so its threads are read-only");
 
         when(reviews.findReview(REVIEW)).thenReturn(Optional.of(review(AgentReview.State.OPEN, OptionalInt.empty(), Optional.of(new AgentReview.Replay(
                 "replay-1",
@@ -746,9 +750,12 @@ class TestTaskDiscussionAnswers
         assertThatThrownBy(() -> service.askReviewComment(
                 REVIEW,
                 KEY,
-                "")).isInstanceOf(AgentConflictException.class).hasMessage("A replay reviews past code, so it has no private threads");
+                "",
+                ImmutableList.of())).isInstanceOf(AgentConflictException.class).hasMessage("A replay reviews past code, so it has no private threads");
         when(reviews.findReview(REVIEW)).thenReturn(Optional.of(openReview(REVIEW, "w1", REPO, OptionalInt.empty(), REVIEW_TASK.toString(), Optional.of("development-task"), NOW)));
-        assertThatThrownBy(() -> service.askReviewComment(REVIEW, KEY, "")).isInstanceOf(AgentConflictException.class).hasMessage("This review has no pull request");
+        assertThatThrownBy(() -> service.askReviewComment(REVIEW, KEY, "", ImmutableList.of()))
+                .isInstanceOf(AgentConflictException.class)
+                .hasMessage("This review has no pull request");
         assertThatThrownBy(() -> service.listReviewThreads("missing")).isInstanceOf(ReviewNotFoundException.class);
     }
 
@@ -760,7 +767,7 @@ class TestTaskDiscussionAnswers
         String taskThread = service.askComment(askComment(KEY, "")).id();
         hostReview(review(AgentReview.State.OPEN, OptionalInt.of(12), Optional.empty()));
 
-        assertThatThrownBy(() -> service.askReviewComment(REVIEW, "review_comment:999", ""))
+        assertThatThrownBy(() -> service.askReviewComment(REVIEW, "review_comment:999", "", ImmutableList.of()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("not in this pull request");
         assertThatThrownBy(() -> service.resolveReviewThread(REVIEW, taskThread, true, rows.get(taskThread).version()))
@@ -768,7 +775,7 @@ class TestTaskDiscussionAnswers
                 .hasMessageContaining("no longer exists");
 
         driver.answers.add(VERDICT);
-        String reviewThread = service.askReviewComment(REVIEW, KEY, "").id();
+        String reviewThread = service.askReviewComment(REVIEW, KEY, "", ImmutableList.of()).id();
         assertThat(reviewThread).isNotEqualTo(taskThread);
         when(writer.draftReply(anyString(), eq(REPO), eq(Optional.of("w1")), eq(ReplyVoice.REVIEWER))).thenReturn("+1, close() evicts them.");
         assertThat(service.draftReviewReply(REVIEW, reviewThread)).isEqualTo("+1, close() evicts them.");
@@ -847,6 +854,157 @@ class TestTaskDiscussionAnswers
         assertThat(service.listReviewThreads(REVIEW)).isEmpty();
     }
 
+    @Test
+    void eachAgentIsGivenOnlyWhatIsNewToItAndARestartedOneAllOfIt()
+    {
+        hostReview(review(AgentReview.State.OPEN, OptionalInt.of(12), Optional.empty()));
+        assertThat(offered(TalkAgent.REVIEWER).messages()).isEmpty();
+        driver.answers.add("It hides its effect.");
+        service.askComment(askComment(KEY, "Is bob right?"));
+        assertThat(offered(TalkAgent.DEVELOPER).messages()).isEmpty();
+        TalkOffer first = offered(TalkAgent.REVIEWER);
+        assertThat(first.messages()).extracting(DiscussionMessage::body).containsExactly("Is bob right?", "It hides its effect.");
+        assertThat(first.total()).isEqualTo(2);
+        assertThat(first.receiver()).isEmpty();
+
+        // With sharing off, nothing is saved or read, and the next question can still share it.
+        driver.answers.add("Partly.");
+        TaskDiscussionView alone = service.askReviewComment(REVIEW, KEY, "Do you agree with him?", ImmutableList.of());
+        assertThat(alone.messages()).singleElement().satisfies(message -> assertThat(message.shared()).isEmpty());
+        assertThat(prompts.getLast()).startsWith(DiscussionPrompt.REVIEW_COMMENT_PREAMBLE).doesNotContain("shared section");
+        assertThat(savedContext("shared")).isEqualTo("[]");
+        assertThat(copies.listByTask(REVIEW_TASK.toString())).isEmpty();
+        assertThat(offered(TalkAgent.REVIEWER)).isEqualTo(first);
+
+        // A continued conversation gets a question that only names the copy, which its tool returns.
+        driver.answers.add("The name is fine.");
+        TaskDiscussionView shared = service.askReviewComment(REVIEW, KEY, "And with the dev agent?", ids(first));
+        assertThat(shared.messages().getLast().shared()).contains(new TaskDiscussionView.Shared(TalkAgent.DEVELOPER, first.messages()));
+        assertThat(opened.getLast()).isPresent();
+        assertThat(prompts.getLast()).startsWith("Read the shared section").contains("dev agent", "not checked").doesNotContain("It hides its effect.")
+                .endsWith("--- question ---\n\nAnd with the dev agent?");
+        assertThat(savedContext("shared")).contains("\"talkWith\":\"dev agent\",\"checked\":false", "Is bob right?", "It hides its effect.");
+        assertThat(offered(TalkAgent.REVIEWER).messages()).isEmpty();
+        assertThat(service.listReviewThreads(REVIEW).getFirst().messages()).extracting(message -> message.shared().isPresent())
+                .containsExactly(false, false, true, false);
+
+        // Staying with the reviewer shares nothing, and the developer gets what the reviewer said.
+        service.askReviewComment(REVIEW, KEY, "Why?", ImmutableList.of());
+        assertThat(prompts.getLast()).isEqualTo("Why?");
+        assertThat(savedContext("shared")).isEqualTo("[]");
+        TalkOffer back = offered(TalkAgent.DEVELOPER);
+        assertThat(back.messages()).extracting(DiscussionMessage::body)
+                .containsExactly("Do you agree with him?", "Partly.", "And with the dev agent?", "The name is fine.", "Why?", "Answered.");
+        driver.answers.add("Then I would leave it.");
+        service.askComment(askComment(KEY, "What now?", ids(back)));
+        assertThat(prompts.getLast()).contains("the user and the reviewer said").endsWith("What now?");
+
+        // The reviewer's conversation is lost: the next one gets what is new and what it was given before.
+        TalkOffer newest = offered(TalkAgent.REVIEWER);
+        assertThat(newest.messages()).extracting(DiscussionMessage::body).containsExactly("What now?", "Then I would leave it.");
+        driver.failResume = true;
+        service.askReviewComment(REVIEW, KEY, "Settled?", ids(newest));
+        assertThat(prompts.getLast()).startsWith(DiscussionPrompt.REVIEW_COMMENT_PREAMBLE).contains("Read the shared section", "Read the discussion section");
+        assertThat(savedContext("shared")).contains("It hides its effect.", "Then I would leave it.").doesNotContain("The name is fine.");
+    }
+
+    @Test
+    void aFailedQuestionSendsItsOwnCopyAgainAndARefusedOneUsesUpNothing()
+    {
+        hostReview(review(AgentReview.State.OPEN, OptionalInt.of(12), Optional.empty()));
+        service.askComment(askComment(KEY, "Is bob right?"));
+        TalkOffer offer = offered(TalkAgent.REVIEWER);
+        String thread = service.askReviewComment(REVIEW, KEY, "Hello?", ImmutableList.of()).id();
+
+        conflicting.add(thread);
+        assertThatThrownBy(() -> service.askReviewComment(REVIEW, KEY, "Do you agree?", ids(offer))).isInstanceOf(AgentConflictException.class);
+        assertThat(copies.listByTask(REVIEW_TASK.toString())).hasSize(1);
+        assertThat(offered(TalkAgent.REVIEWER)).isEqualTo(offer);
+        assertThat(service.listReviewThreads(REVIEW).getFirst().messages()).allMatch(message -> message.shared().isEmpty());
+
+        driver.result = new TurnResult.Failed(TurnResult.Failure.PROVIDER_ERROR, "The provider stopped", false, Duration.ZERO);
+        service.askReviewComment(REVIEW, KEY, "Do you agree?", ids(offer));
+        DiscussionMessage failed = rows.get(thread).messages().getLast();
+        assertThat(failed.error()).isPresent();
+        assertThat(offered(TalkAgent.REVIEWER).messages()).isEmpty();
+        // What it failed on is not given to the developer, whose side grew meanwhile without reaching this question.
+        assertThat(offered(TalkAgent.DEVELOPER).messages()).extracting(DiscussionMessage::body).containsExactly("Hello?", "Answered.");
+        driver.result = completed("Answered.");
+        service.askComment(askComment(KEY, "Anything else?"));
+
+        service.retryReviewThread(REVIEW, thread, failed.id());
+        assertThat(prompts.getLast()).startsWith(DiscussionPrompt.REVIEW_COMMENT_PREAMBLE).contains("Read the shared section").endsWith("Do you agree?");
+        assertThat(savedContext("shared")).contains("Is bob right?").doesNotContain("Anything else?");
+        assertThat(copies.listByTask(REVIEW_TASK.toString())).hasSize(2);
+    }
+
+    @Test
+    void refusesToShareWhatIsNotPartOfThisTalk()
+    {
+        hostReview(review(AgentReview.State.OPEN, OptionalInt.of(12), Optional.empty()));
+        DiscussionMessage question = new DiscussionMessage("q1", DiscussionMessage.Author.USER, "Why?", NOW, Optional.empty());
+        DiscussionMessage answer = new DiscussionMessage("a1", DiscussionMessage.Author.AGENT, "Because.", NOW, Optional.empty());
+        DiscussionMessage waiting = new DiscussionMessage("q2", DiscussionMessage.Author.USER, "And?", NOW, Optional.empty());
+        // The same comment id on another pull request, and another comment of this one.
+        store(commentThread("other-pr", new ReviewCommentAnchor(REPO, 13, KEY, "{}"), ImmutableList.of(question, answer)));
+        store(commentThread("other-comment", anchor("review_comment:124", "{}"), ImmutableList.of(question, answer)));
+        assertThat(offered(TalkAgent.REVIEWER).messages()).isEmpty();
+        assertRefused("q1", "a1");
+
+        store(commentThread("this-comment", anchor(KEY, "{}"), ImmutableList.of(new DiscussionMessage("q3", DiscussionMessage.Author.USER, "Why here?", NOW, Optional.empty()),
+                new DiscussionMessage("a3", DiscussionMessage.Author.AGENT, "Two writers.", NOW, Optional.empty()), waiting)));
+        assertThat(ids(offered(TalkAgent.REVIEWER))).containsExactly("q3", "a3");
+        assertRefused("q3", "a3", "q2");
+        assertRefused("q3");
+        assertRefused("q3", "a3", "q1", "a1");
+        assertThat(rows.values()).noneMatch(thread -> thread.taskId().equals(REVIEW_TASK.toString()));
+        assertThat(prompts).isEmpty();
+
+        // Nothing is offered through a task that is another agent's, and another workspace holds another talk.
+        assertThatThrownBy(() -> service.offerComment("w1", REPO, 12, KEY, TalkAgent.REVIEWER, Optional.of(TASK.toString()))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.offerComment("w2", REPO, 12, KEY, TalkAgent.REVIEWER, Optional.of(REVIEW_TASK.toString())))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(service.askReviewComment(REVIEW, KEY, "Do you agree?", ImmutableList.of("a3", "q3")).messages()).hasSize(1);
+        assertRefused("q3", "a3");
+    }
+
+    private void assertRefused(String... messages)
+    {
+        assertThatThrownBy(() -> service.askReviewComment(REVIEW, KEY, "Do you agree?", ImmutableList.copyOf(messages)))
+                .isInstanceOf(AgentConflictException.class).hasMessageContaining("messages to share changed");
+    }
+
+    @Test
+    void draftsAReplyFromWhatBothAgentsSaid()
+    {
+        hostReview(review(AgentReview.State.OPEN, OptionalInt.of(12), Optional.empty()));
+        driver.answers.add("It hides its effect.");
+        String developer = service.askComment(askComment(KEY, "Is bob right?")).id();
+        assertThat(rows.get(developer).messages()).hasSize(2);
+        driver.answers.add(VERDICT);
+        String reviewer = service.askReviewComment(REVIEW, KEY, "", ImmutableList.of()).id();
+        when(writer.draftReply(anyString(), eq(REPO), eq(Optional.of("w1")), any())).thenReturn("Good catch.");
+
+        service.draftReviewReply(REVIEW, reviewer);
+        service.draftReply("w1", TASK.toString(), developer);
+
+        ArgumentCaptor<String> contexts = ArgumentCaptor.forClass(String.class);
+        verify(writer, times(2)).draftReply(contexts.capture(), eq(REPO), eq(Optional.of("w1")), any());
+        assertThat(contexts.getAllValues()).allSatisfy(context -> assertThat(context)
+                .contains("{\"from\":\"you\",\"text\":\"Is bob right?\"}", "{\"from\":\"dev agent\",\"text\":\"It hides its effect.\"}", "{\"from\":\"reviewer\",\"text\":")
+                .doesNotContain(DiscussionPrompt.SUMMARY_REQUEST));
+    }
+
+    private TalkOffer offered(TalkAgent to)
+    {
+        return service.offerComment("w1", REPO, 12, KEY, to, Optional.of((to == TalkAgent.REVIEWER ? REVIEW_TASK : TASK).toString()));
+    }
+
+    private static List<String> ids(TalkOffer offer)
+    {
+        return offer.messages().stream().map(DiscussionMessage::id).collect(toImmutableList());
+    }
+
     private String idOf(String key)
     {
         return rows.values().stream().filter(thread -> thread.comment().map(ReviewCommentAnchor::key).filter(key::equals).isPresent())
@@ -911,7 +1069,11 @@ class TestTaskDiscussionAnswers
             pendingWhenStored.add(listed.stream().filter(view -> view.id().equals(inserted.id())).findFirst().orElseThrow().pending());
             return inserted;
         });
+        when(store.listByComment(any())).thenAnswer(call -> rows.values().stream()
+                .filter(row -> row.comment().filter(comment -> comment.key().equals(call.getArgument(0))).isPresent())
+                .collect(toImmutableList()));
         when(tasks.getInteractive("w1", TASK)).thenReturn(task());
+        when(tasks.find(TASK)).thenReturn(Optional.of(task()));
         AgentResourceService resources = mock(AgentResourceService.class);
         when(resources.allocate(any())).thenAnswer(call -> {
             Path root = Path.of("/tmp/shifting-discussion-scratch").resolve(call.getArgument(0).toString());
@@ -934,7 +1096,8 @@ class TestTaskDiscussionAnswers
                 Path.of("/tmp/shifting-discussion-codex"), "claude", Path.of("/tmp/shifting-discussion-claude")), resources,
                 LaneFixtures.lane(AgentLaneId.CLAUDE_CLI, driver.agent));
         return new TaskDiscussionService(store, tasks, agents, logStore, turns, Clock.fixed(NOW, ZoneOffset.UTC), ownership, pullRequests,
-                new ReviewCommentReader(mock(PullRequestStore.class), details), writer, reviews, executor);
+                new ReviewCommentReader(mock(PullRequestStore.class), details), writer, reviews,
+                new TalkShares(copies, agents, mock(ModelSettingsService.class), Clock.fixed(NOW, ZoneOffset.UTC)), executor);
     }
 
     private void hostReview(AgentReview review)
@@ -942,6 +1105,7 @@ class TestTaskDiscussionAnswers
         when(reviews.findReview(REVIEW)).thenReturn(Optional.of(review));
         when(reviews.findReviewByTask(REVIEW_TASK.toString())).thenReturn(Optional.of(review));
         when(tasks.get(REVIEW_TASK)).thenReturn(reviewTask());
+        when(tasks.find(REVIEW_TASK)).thenReturn(Optional.of(reviewTask()));
     }
 
     private static AgentReview review(AgentReview.State state, OptionalInt number, Optional<AgentReview.Replay> replay)
@@ -984,7 +1148,12 @@ class TestTaskDiscussionAnswers
 
     private static AskCommentCommand askComment(String key, String question)
     {
-        return new AskCommentCommand("w1", TASK.toString(), REPO, 12, key, question);
+        return askComment(key, question, ImmutableList.of());
+    }
+
+    private static AskCommentCommand askComment(String key, String question, List<String> shared)
+    {
+        return new AskCommentCommand("w1", TASK.toString(), REPO, 12, key, question, shared);
     }
 
     private static ReviewCommentAnchor anchor(String key, String snapshot)

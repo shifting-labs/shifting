@@ -112,7 +112,7 @@ final class PullRequestAttention
             fingerprints.put("reviews", fingerprint(detail.reviews().stream().map(Object::toString).sorted().collect(toImmutableList())));
         }
         if (detail.timelineComplete()) {
-            fingerprints.put("timeline", fingerprint(detail.timeline().stream().map(Object::toString).sorted().collect(toImmutableList())));
+            fingerprints.put("timeline", fingerprint(detail.timeline().stream().map(PullRequestAttention::textWithoutStartSide).sorted().collect(toImmutableList())));
         }
         if (detail.checkRunsComplete()) {
             fingerprints.put("checks", fingerprint(detail.checkRuns().stream().map(Object::toString).sorted().collect(toImmutableList())));
@@ -141,6 +141,21 @@ final class PullRequestAttention
         String count = ", commits=Optional.empty]";
         checkState(text.endsWith(count), "The detail's text does not end with an empty commit count");
         return text.substring(0, text.length() - count.length()) + "]";
+    }
+
+    /**
+     * Stored rows hold a hash over threads' text with no start side in it, so the side is left out of the text and those rows keep
+     * reading as unchanged. A thread stored without one learns it on a later read, which is no activity.
+     */
+    private static String textWithoutStartSide(PrTimelineEvent event)
+    {
+        String text = new PrTimelineEvent(event.remoteId(), event.event(), event.actor(), event.timestamp(), event.body(),
+                event.payload().toBuilder().startSide(null).build(), event.localEventKey()).toString();
+        // Only the end of the text: a comment's words can hold the same characters.
+        String after = "], localEventKey=" + event.localEventKey() + "]";
+        String side = ", startSide=null" + after;
+        checkState(text.endsWith(side), "The event's text does not end with an empty start side");
+        return text.substring(0, text.length() - side.length()) + after;
     }
 
     private static String fingerprint(Object value)

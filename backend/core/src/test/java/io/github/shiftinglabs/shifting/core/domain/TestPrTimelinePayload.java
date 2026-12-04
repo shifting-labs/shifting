@@ -36,7 +36,7 @@ class TestPrTimelinePayload
                 "avatar", true, true, "APPROVED", "url", "reviewer", "assignee", "label", "color", "old", "new",
                 "sha", "message", "source", "source-url", 42, "milestone",
                 new PrMergeQueueRemoval(Optional.of("failed_checks"), Optional.of("commit-url"), ImmutableList.of()), "file.java", "hunk", 10, 11, 12, 13,
-                "RIGHT", true, true, ImmutableList.of(reaction), ImmutableList.of(comment));
+                "RIGHT", true, true, ImmutableList.of(reaction), ImmutableList.of(comment), "LEFT");
 
         assertThat(PrTimelinePayload.builder(original).build()).isEqualTo(original);
         PrTimelinePayload changed = PrTimelinePayload.builder(original).resolved(false).build();

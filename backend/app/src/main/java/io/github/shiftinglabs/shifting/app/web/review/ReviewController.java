@@ -129,7 +129,7 @@ public class ReviewController
         if (request.checkNotModified(writes.current(AgentReviewService.LIST_TABLES) + "-" + reviews.listedPullRequests(workspaceId))) {
             return null;
         }
-        return reviews.list(workspaceId).stream().map(ReviewHttpModels::review).collect(toImmutableList());
+        return reviews.list(workspaceId).stream().map(ReviewHttpModels::listed).collect(toImmutableList());
     }
 
     @GetMapping(params = {"repo", "number"})

@@ -100,7 +100,8 @@ it.each([false, true])('retains Ask agent history after a development task and l
   });
   expect(results).toEqual([
     'The pull-request page restores earlier Ask agent history and follows up through its original review',
-    'The pull-request page retains closed review history read-only',
+    taskPanel ? 'The pull-request page retains closed review history read-only'
+      : 'The pull-request page keeps a closed review’s answers, and asks the task’s agent next',
   ]);
 }, deadline(30_000));
 

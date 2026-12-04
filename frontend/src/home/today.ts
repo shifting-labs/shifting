@@ -16,6 +16,12 @@ import { issueAttentionKey, pullRequestAttentionKey, type Handled } from './atte
 
 export type TodayScope = 'global' | 'workspace';
 
+/** Reviews waiting on the user among today's open picks. */
+export function reviewsWaiting(agenda: AgendaDto | null): number {
+  const review = (item: AgendaItemDto) => item.status === 'open' && (item.action === 'review' || item.action === 're_review');
+  return (agenda?.items.filter(review).length ?? 0) + (agenda?.waiting ?? []).filter(entry => review(entry.item)).length;
+}
+
 /**
  * Picks no longer open over every pick of the day, as Today counts them everywhere: done, Got it and set aside all close a pick, so the
  * gap is what still waits. FYI lines don't count.

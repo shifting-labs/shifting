@@ -276,13 +276,14 @@ async function sheetChangesThePicks(): Promise<void> {
     button(view.host, 'Why these').click();
     await settle();
     const sheet = element<HTMLElement>('[role="dialog"][aria-label="How picks are chosen"]', view.host, 'Why these opens the sheet over the panel');
-    assert(sheet.textContent?.includes('Someone waits on you') === true, 'The sheet says the four reasons in plain words');
+    assert(sheet.textContent?.includes('Yours, close to done') === true && !sheet.textContent.includes('Someone waits on you'),
+      'The sheet says the three reasons in plain words; what asks something of the user waits in Decide');
     const points = element<HTMLDetailsElement>('.picks-sheet__points', sheet, 'The sheet has the points behind the reasons');
     assert(!points.open, 'The points start folded, so the controls stay near the top');
     flushSync(() => element<HTMLElement>('summary', points, 'The points open from their name').click());
     await settle();
-    assert(points.open && points.querySelectorAll('.picks-sheet__point').length === 13, 'Opened, the points list every fact');
-    assert(points.querySelector('.picks-sheet__point')?.textContent === 'An issue or ticket assigned to you50', 'Each fact says its points');
+    assert(points.open && points.querySelectorAll('.picks-sheet__point').length === 11, 'Opened, the points list every fact');
+    assert(points.querySelector('.picks-sheet__point')?.textContent === 'The next ready item of an Epic30', 'Each fact says its points');
     assert(sheet.scrollWidth <= sheet.clientWidth, 'The points fit the panel without a sideways scroll');
     assert(sheet.textContent?.includes('Explore resting in plugin/metastore') === true, 'An area resting from explore picks is listed with what was learned');
     flushSync(() => [...sheet.querySelectorAll<HTMLButtonElement>('.picks-sheet__chip')][0].click());

@@ -25,7 +25,7 @@ import type { GoogleBridge } from '@shifting/google/contracts';
 import type { JiraBridge, JiraSourceRequest, JiraTaskSource } from './jira/contracts';
 import type { TeamActivityQuery, TeamActivitySnapshot, TeamCircleInput, TeamCreateInput, TeamDirectory, TeamMemberInput } from './teams/types';
 import { AgentEventEnvelope } from './agents/events';
-import type { AskCommentDiscussionRequest, AskDiscussionRequest, DiscussionQuery, DraftDiscussionReplyRequest, OpenDiscussionRequest, ResolveDiscussionRequest, RetryDiscussionRequest, TaskDiscussionDto } from './agents/discussions/contracts';
+import type { AskCommentDiscussionRequest, AskDiscussionRequest, CommentTalkQuery, DiscussionQuery, DraftDiscussionReplyRequest, OpenDiscussionRequest, ResolveDiscussionRequest, RetryDiscussionRequest, SharedMessageDto, TalkAgent, TalkOfferDto, TaskDiscussionDto } from './agents/discussions/contracts';
 import type { CreateLocalReviewRequest, LocalReviewQuery, ReplyLocalReviewRequest, ResolveLocalReviewRequest, RetryLocalReviewRequest } from './pulls/local-review/contracts';
 import type { LocalReviewThreadDto } from './pulls/local-review/types';
 import type {
@@ -341,6 +341,8 @@ export type PullTimelinePayloadDto = {
   startLine: number | null;
   originalStartLine: number | null;
   side: string | null;
+  /** The side a range starts on, which can differ from the side it ends on; null for one line, and for a range stored without it. */
+  startSide?: string | null;
   resolved: boolean;
   outdated: boolean;
   reactions: PullReactionDto[];
@@ -2006,6 +2008,9 @@ export type AssistantReportDto = {
   offer?: 'PUSH' | 'CLOSE' | null;
   /** The Assistant's suggested next messages to the task, its recommendation first. */
   options?: string[];
+  /** What the result's evidence shows was checked, and what it leaves unchecked, as the Assistant read them. */
+  checked?: string[];
+  notChecked?: string[];
 };
 
 /** A Needs attention mark as the backend keeps it; home/attention.ts turns it into the list's own entry. */
@@ -2128,6 +2133,18 @@ export type AssistantViewDto = {
   rows: Record<string, AssistantRowDto>;
 };
 
+/**
+ * What a card's conversation shows of the words sent straight to its agents: their answers by receipt, what each message shared of the
+ * talk with the other agent, and what the next one to each would share, where the card has both.
+ */
+export type CardTalkDto = {
+  answers: { receiptId: string; agent: TalkAgent; ended: boolean; text: string | null; at: string | null }[];
+  shares: { itemId: string; from: TalkAgent; messages: SharedMessageDto[] }[];
+  offers: TalkOfferDto[];
+  /** The next words to the reviewer would start a new review, which is given none of the talk. */
+  startsReview: boolean;
+};
+
 /** One conversation in the Assistant's history, titled by its first message. */
 export type AssistantSummaryDto = { id: string; title: string; updatedAt: string; running: boolean };
 
@@ -2167,6 +2184,9 @@ export type RecentDraftRequest = {
   workspaceId?: string | null;
   body: string;
 };
+
+/** New words for a comment, by how they say it. `LIKE_YOU` is as the user writes on that repository. */
+export type CommentWordChoice = { style: 'LIKE_YOU' | 'SHORTER' | 'CLEARER'; text: string };
 
 export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge & VoiceBridge & CompanionBridge & {
   readAppUpdate: () => Promise<import('./updates/contracts').AppUpdateState>;
@@ -2217,6 +2237,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge
   /** A stored pull request's description and how many files and commits it has, without reaching the host; null until a detail read stored it. */
   findStoredPullRequestDescription: (repo: string, number: number, route?: PullRequestRoute)
     => Promise<{ body: string | null; changedFiles?: number | null; commits?: number | null }>;
+  /** The review threads a detail read stored, without reaching the host or marking the PR viewed; empty until one did. */
+  findStoredReviewThreads: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDetailDto['recentActivity']>;
   setPrMonitored: (prId: number, monitored: boolean, route?: PullRequestRoute) => Promise<PullRequestDto>;
   setPrAttentionHandled: (handled: import('./home/attention').Handled) => Promise<void>;
   /** The Needs attention marks every build and the assistant share. */
@@ -2293,6 +2315,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge
   getPrCheckLog: (repo: string, number: number, jobId: number, route?: PullRequestRoute) => Promise<{ text: string; unavailableReason: string | null }>;
   rerunFailedPrChecks: (repo: string, number: number, route?: PullRequestRoute) => Promise<void>;
   betterWords: (text: string, repository?: string, workspaceId?: string) => Promise<string>;
+  /** Other words for a comment on a pull request. They are only returned: nothing is saved or posted. */
+  commentWords: (text: string, repository: string, number: number, workspaceId?: string) => Promise<CommentWordChoice[]>;
   mergePr: (prId: number, repo: string, number: number, strategy: string, headSha: string, route?: PullRequestRoute) => Promise<void>;
   removePrFromMergeQueue: (repo: string, number: number, autoMerge: boolean, route?: PullRequestRoute) => Promise<void>;
 
@@ -2666,7 +2690,9 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge
   /** One conversation; one nobody wrote in yet is empty. */
   getAssistantConversation: (conversationId: string) => Promise<AssistantViewDto>;
   /** The reply runs in the background; the same key twice adds the message once. A conversation id the panel made up begins a new one. */
-  sendAssistantMessage: (conversationId: string, text: string, visible: string[], onScreen: string | null, key: string) => Promise<{ itemId: string }>;
+  sendAssistantMessage: (conversationId: string, text: string, visible: string[], onScreen: string | null, key: string, shared?: string[]) => Promise<{ itemId: string }>;
+  /** What became of a conversation's messages to the agents of the card `onScreen`, and what the next one to each would share. */
+  cardTalk: (conversationId: string, onScreen: string | null) => Promise<CardTalkDto>;
   stopAssistant: (conversationId: string) => Promise<void>;
   /** Runs the conversation's last message again after a failed reply. */
   retryAssistant: (conversationId: string) => Promise<{ itemId: string }>;
@@ -2730,6 +2756,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge
   resolveTaskDiscussion: (request: ResolveDiscussionRequest) => Promise<TaskDiscussionDto>;
   retryTaskDiscussion: (request: RetryDiscussionRequest) => Promise<TaskDiscussionDto>;
   askTaskDiscussionComment: (request: AskCommentDiscussionRequest) => Promise<TaskDiscussionDto>;
+  /** What the next private question about a pull request comment would share of the talk with the other agent. */
+  commentTalk: (query: CommentTalkQuery) => Promise<TalkOfferDto>;
   draftTaskDiscussionReply: (request: DraftDiscussionReplyRequest) => Promise<string>;
   listLocalReviewComments: (query: LocalReviewQuery) => Promise<LocalReviewThreadDto[]>;
   createLocalReviewComment: (request: CreateLocalReviewRequest) => Promise<LocalReviewThreadDto>;
@@ -2817,7 +2845,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge
   openReviewDiscussion: (reviewId: string, request: Omit<OpenDiscussionRequest, keyof DiscussionQuery>) => Promise<TaskDiscussionDto>;
   askReviewDiscussion: (reviewId: string, discussionId: string, question: string) => Promise<TaskDiscussionDto>;
   /** Asks the review's agent about one comment of the review's own pull request; a blank question asks for the summary. */
-  askReviewCommentThread: (reviewId: string, key: string, question: string) => Promise<TaskDiscussionDto>;
+  askReviewCommentThread: (reviewId: string, key: string, question: string, shared?: string[]) => Promise<TaskDiscussionDto>;
   resolveReviewDiscussion: (reviewId: string, discussionId: string, resolved: boolean, expectedVersion: number) => Promise<TaskDiscussionDto>;
   retryReviewDiscussion: (reviewId: string, discussionId: string, messageId: string) => Promise<TaskDiscussionDto>;
   /** Drafts a reply in the reviewer's voice; nothing is posted. */
@@ -2841,6 +2869,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge
   resizeReviewTerminal: (terminalId: string, cols: number, rows: number) => void;
   onReviewTerminalEvent: (listener: (event: { terminalId: string; data: string } | { terminalId: string; exitCode: number }) => void) => () => void;
   /** A private question on the whole review or one finding; it queues visibly while the agent is busy. The key makes a retry the same question. */
+  /** Asks the dev agent about one private comment, on the user's own pull request only. Its answer joins the comment's talk. */
+  askFindingDeveloper: (reviewId: string, findingId: string, targetRevision: number, message: string, idempotencyKey: string) => Promise<AgentReviewDto>;
   askAgentReview: (
     reviewId: string,
     findingId: string | null,

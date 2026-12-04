@@ -48,6 +48,7 @@ public record GitHubReviewThreadsResponse(Optional<Repository> repository)
             Optional<Integer> startLine,
             Optional<Integer> originalStartLine,
             Optional<String> diffSide,
+            Optional<String> startDiffSide,
             Optional<Comments> comments) {}
 
     public record Comments(List<Comment> nodes)

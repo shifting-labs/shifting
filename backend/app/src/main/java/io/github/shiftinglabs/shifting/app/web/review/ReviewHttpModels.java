@@ -20,6 +20,7 @@ import io.github.shiftinglabs.shifting.app.review.AgentReviewProjection.TaskView
 import io.github.shiftinglabs.shifting.app.review.AgentReviewProjection.TurnView;
 import io.github.shiftinglabs.shifting.app.review.AgentReviewProjection.WorktreeSyncView;
 import io.github.shiftinglabs.shifting.app.review.ReviewConfiguration;
+import io.github.shiftinglabs.shifting.app.review.ReviewDiffAnchors;
 import io.github.shiftinglabs.shifting.app.review.ReviewPublicationService;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.ReviewAnchor;
@@ -50,11 +51,26 @@ import static java.util.Objects.requireNonNull;
 /** The review pane's HTTP shapes. Nothing here carries a token, a filesystem path, or provider JSON. */
 final class ReviewHttpModels
 {
+    /** Enough rows for the app to choose three unchanged lines on each side, past a few changed ones. */
+    private static final int ROWS_AROUND = 8;
+
     private ReviewHttpModels() {}
 
     static ReviewResponse review(AgentReviewProjection projection)
     {
         requireNonNull(projection, "projection is null");
+        return review(projection, projection.runs());
+    }
+
+    /** A review in its workspace's list, which is read every few seconds and shows no code, so its findings come without their rows. */
+    static ReviewResponse listed(AgentReviewProjection projection)
+    {
+        requireNonNull(projection, "projection is null");
+        return review(projection, ImmutableList.of());
+    }
+
+    private static ReviewResponse review(AgentReviewProjection projection, List<ReviewRun> diffs)
+    {
         AgentReview review = projection.review();
         return new ReviewResponse(
                 review.id(),
@@ -70,7 +86,7 @@ final class ReviewHttpModels
                 review.createdAt(),
                 review.closedAt(),
                 projection.runs().stream().map(ReviewHttpModels::run).collect(toImmutableList()),
-                projection.findings().stream().map(ReviewHttpModels::finding).collect(toImmutableList()),
+                projection.findings().stream().map(finding -> finding(finding, diffs)).collect(toImmutableList()),
                 projection.messages().stream().map(ReviewHttpModels::message).collect(toImmutableList()),
                 projection.task(),
                 projection.activeTurn(),
@@ -110,7 +126,7 @@ final class ReviewHttpModels
                 run.endedAt());
     }
 
-    private static FindingResponse finding(ReviewFinding finding)
+    private static FindingResponse finding(ReviewFinding finding, List<ReviewRun> diffs)
     {
         Optional<ReviewAnchor> anchor = finding.anchor();
         return new FindingResponse(
@@ -128,6 +144,7 @@ final class ReviewHttpModels
                 anchor.map(ReviewAnchor::label),
                 anchor.map(ReviewAnchor::excerpt).orElse(ImmutableList.of()),
                 anchor.map(ReviewAnchor::addedLines).orElse(ImmutableList.of()),
+                anchor.map(value -> rows(value, finding.validatedHeadSha(), diffs)).orElse(ImmutableList.of()),
                 finding.evidence(),
                 finding.revision(),
                 finding.state().name(),
@@ -139,6 +156,29 @@ final class ReviewHttpModels
                 finding.memories(),
                 finding.origin().name(),
                 finding.resolvedByTaskId());
+    }
+
+    /** A comment's rows as the diff it was last validated against has them. Another head can hold other code around the same lines. */
+    private static List<DiffRowResponse> rows(ReviewAnchor anchor, String validatedHeadSha, List<ReviewRun> diffs)
+    {
+        return diffs.reversed().stream()
+                .filter(run -> validatedHeadSha.equals(run.sourceRevision()))
+                // Only the comment's own file: a review is read often, and its whole diff can be large.
+                .map(run -> ReviewDiffAnchors.of(run.diff().stream().filter(file -> file.filename().equals(anchor.path())).collect(toImmutableList()))
+                        .rows(anchor, ROWS_AROUND))
+                .filter(rows -> !rows.isEmpty())
+                .findFirst()
+                .orElse(ImmutableList.of()).stream()
+                .map(row -> new DiffRowResponse(
+                        switch (row.kind()) {
+                            case '+' -> "add";
+                            case '-' -> "del";
+                            default -> "context";
+                        },
+                        row.oldLine(),
+                        row.side().equals("RIGHT") ? OptionalInt.of(row.line()) : OptionalInt.empty(),
+                        row.text()))
+                .collect(toImmutableList());
     }
 
     private static MessageResponse message(AgentReviewProjection.MessageView view)
@@ -155,7 +195,8 @@ final class ReviewHttpModels
                 message.queuedInputId(),
                 view.messageEventId(),
                 message.createdAt(),
-                message.developerTaskId());
+                message.developerTaskId(),
+                view.developerAnswering());
     }
 
     static DraftResponse draft(ReviewDraft draft)
@@ -266,6 +307,7 @@ final class ReviewHttpModels
             Optional<String> range,
             List<String> excerpt,
             List<Integer> addedLines,
+            List<DiffRowResponse> rows,
             List<ReviewEvidence> evidence,
             int revision,
             String state,
@@ -278,6 +320,9 @@ final class ReviewHttpModels
             String origin,
             Optional<String> resolvedByTaskId) {}
 
+    /** One row of the diff a comment is about; {@code kind} is add, del or context, and a row has no number on a side it is not on. */
+    record DiffRowResponse(String kind, OptionalInt oldLine, OptionalInt newLine, String content) {}
+
     record MessageResponse(
             String id,
             Optional<String> findingId,
@@ -289,7 +334,8 @@ final class ReviewHttpModels
             Optional<String> queuedInputId,
             Optional<String> messageEventId,
             Instant createdAt,
-            Optional<String> developerTaskId) {}
+            Optional<String> developerTaskId,
+            boolean developerAnswering) {}
 
     record ConfigureRequest(Long expectedVersion, String laneId, String model, Optional<String> effort, Optional<String> serviceTier)
     {

@@ -34,4 +34,7 @@ public interface TaskDiscussionStore
 
     /** Every discussion on one task, oldest first. */
     List<TaskDiscussion> listByTask(String taskId);
+
+    /** The threads on one comment, whichever tasks hold them, oldest first. Ids repeat between hosts, so the caller checks the pull request. */
+    List<TaskDiscussion> listByComment(String key);
 }

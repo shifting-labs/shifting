@@ -13,11 +13,14 @@
  */
 package io.github.shiftinglabs.shifting.app.web.agent;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.discussion.AskCommentCommand;
 import io.github.shiftinglabs.shifting.app.discussion.AskDiscussionCommand;
 import io.github.shiftinglabs.shifting.app.discussion.OpenDiscussionCommand;
+import io.github.shiftinglabs.shifting.app.discussion.TalkOffer;
 import io.github.shiftinglabs.shifting.app.discussion.TaskDiscussionService;
 import io.github.shiftinglabs.shifting.app.discussion.TaskDiscussionView;
+import io.github.shiftinglabs.shifting.core.discussion.TalkAgent;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
 
@@ -52,10 +56,19 @@ public class TaskDiscussionController
         return discussions.open(new OpenDiscussionCommand(workspaceId, taskId, request.turnId(), request.quote(), request.occurrence(), request.question()));
     }
 
+    /** What the next question about a comment would share with the agent asked. {@code taskId} is the task it would go to, where there is one. */
+    @GetMapping("/agent/comment-talk")
+    public TalkOffer offerComment(@RequestParam String workspaceId, @RequestParam String repo, @RequestParam int number, @RequestParam String key,
+            @RequestParam TalkAgent to, @RequestParam Optional<String> taskId)
+    {
+        return discussions.offerComment(workspaceId, repo, number, key, to, taskId);
+    }
+
     @PostMapping("/agent/tasks/{taskId}/discussions/comments")
     public TaskDiscussionView askComment(@PathVariable String taskId, @RequestParam String workspaceId, @RequestBody AskComment request)
     {
-        return discussions.askComment(new AskCommentCommand(workspaceId, taskId, request.repo(), request.number(), request.key(), request.question()));
+        return discussions.askComment(new AskCommentCommand(workspaceId, taskId, request.repo(), request.number(), request.key(), request.question(),
+                request.shared().orElse(ImmutableList.of())));
     }
 
     /** Only drafts: the text reaches the pull request solely through the user's own Comment on the thread's reply editor. */
@@ -89,7 +102,7 @@ public class TaskDiscussionController
 
     public record Resolve(boolean resolved, long expectedVersion) {}
 
-    public record AskComment(String repo, int number, String key, String question) {}
+    public record AskComment(String repo, int number, String key, String question, Optional<List<String>> shared) {}
 
     public record ReplyDraft(String text) {}
 }

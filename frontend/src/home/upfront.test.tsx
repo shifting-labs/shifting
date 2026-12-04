@@ -17,14 +17,16 @@ import { describe, expect, it } from 'vitest';
 import { Choices, HoldStatus } from '../assistant/Cards';
 import type { WaitingCard } from '../assistant/model';
 import type { AppNotice } from '../notices/contracts';
-import { BACK_MS, HOLD_MS, LINGER_MS, holdState, shownHolds, undoSeconds, type Held } from './hold';
+import { CommitsAndChecks, Delivered, MergeFacts, MoveUp, waitLeft } from './HomeCard';
+import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, type Held } from './hold';
 import type { AgendaItemDto, AgentRuleRunDto, AssistantFinishedDto, EventReadDto, WaitingDto } from '../types';
 import { finishedHistory, minutesText } from '../assistant/AssistantRows';
 import { ruleRunHistory } from '../assistant/ResultCards';
 import { pickHistory } from './PickParts';
 import { areaFolder } from './today';
-import { INITIAL_WINDOW, decideGroup, decideQueue, holdChoices, isFyi, nextWindow, passedAfter, pinnedHead, queueHistory, shownTab, steppedQueue, todayHead, upFrontQueue,
-  type WindowState } from './UpFront';
+import { INITIAL_WINDOW, deadlineNext, decideGroup, decideQueue, holdChoices, isFyi, nextWindow, passedAfter, passedBefore, pinnedHead, queueHistory, shownTab, steppedQueue, targetKey,
+  todayHead, upFrontQueue, updateKey, type WindowState } from './UpFront';
+import type { AttentionItem } from './attention';
 
 const notice = (id: string, fields: Partial<AppNotice> = {}): AppNotice => ({
   delivery: 'INTERRUPT', deliveryReason: 'Waits on you.', report: null, id, kind: 'QUESTION', taskId: `task-${id}`, workspaceId: 'ws', turnId: 'turn',
@@ -62,6 +64,17 @@ const ask = (number: number, group: WaitingDto['group'], action: AgendaItemDto['
     workspaceId: 'ws', target: { kind: 'PULL', workspaceId: 'ws', repo: 'owner/repo', number, id: null, connectionId: null, cloudId: null }, where: null, area: null,
     size: 'S', upNextOf: null, explore: null, status, byYou: false, doneText: null, doneAt: null, finish: null,
   },
+});
+
+describe('Decide and Updates', () => {
+  it('call one issue, ticket or pull request by the same key, and a task by none', () => {
+    const target = { workspaceId: 'ws1', repo: null, number: null, id: null, connectionId: null, cloudId: null };
+    expect(targetKey({ ...target, kind: 'ISSUE', repo: 'Owner/Repo', number: 77 })).toBe(updateKey({ type: 'issue', repo: 'owner/repo', number: 77 } as AttentionItem));
+    expect(targetKey({ ...target, kind: 'JIRA', id: '10042', cloudId: 'cloud', connectionId: 'c1' }))
+      .toBe(updateKey({ type: 'issue', repo: '', number: 0, jira: { cloudId: 'cloud', id: '10042' } } as AttentionItem));
+    expect(updateKey({ type: 'task', repo: 'owner/repo', number: 0 } as AttentionItem)).toBeNull();
+    expect(targetKey({ ...target, kind: 'WORK', id: 'w22' })).toBeNull();
+  });
 });
 
 describe('The whole queue', () => {
@@ -109,6 +122,28 @@ describe('The whole queue', () => {
     expect(passedAfter(queue, [], 'first')).toEqual(['first']);
     expect(passedAfter(queue, ['first', 'gone'], 'second')).toEqual(['first', 'gone', 'second']);
     expect(passedAfter(queue, ['first', 'second'], 'third')).toEqual([]);
+  });
+
+  it('puts the nearest deadline next, never over the card on screen, and not once it was passed', () => {
+    const timed = (id: string, at: number, expiresAt: string): WaitingCard => ({ ...decision(id, at), notice: notice(id, { expiresAt }) }) as WaitingCard;
+    const [plain, other] = [decision('plain', 1), decision('other', 2)];
+    const [late, soon] = [timed('late', 3, '2026-11-24T10:30:00Z'), timed('soon', 4, '2026-11-24T10:05:00Z')];
+    expect(keys(deadlineNext([plain, other, late, soon], []))).toEqual(['plain', 'soon', 'other', 'late']);
+    expect(keys(deadlineNext([soon, other, late], []))).toEqual(['soon', 'late', 'other']);
+    // Stepping reaches every card: both deadlines, then the rest.
+    expect(keys(deadlineNext([late, other, plain, soon], ['plain', 'soon']))).toEqual(['late', 'other', 'plain', 'soon']);
+    expect(keys(deadlineNext([plain, other], []))).toEqual(['plain', 'other']);
+    expect(deadlineNext([], [])).toEqual([]);
+  });
+
+  it('steps back to the last card passed, and from the first card to the last', () => {
+    const queue = upFrontQueue([decision('first', 1), decision('second', 2), decision('third', 3)], [], () => false);
+    expect(passedBefore(queue, ['first', 'second'])).toEqual({ head: 'second', passed: ['first'] });
+    // A passed card that left the queue cannot come back.
+    expect(passedBefore(queue, ['first', 'gone'])).toEqual({ head: 'first', passed: [] });
+    expect(passedBefore(queue, [])).toEqual({ head: 'third', passed: ['first', 'second'] });
+    expect(passedBefore(queue.slice(0, 1), [])).toBeNull();
+    expect(passedBefore([], [])).toBeNull();
   });
 });
 
@@ -230,16 +265,53 @@ describe('Hold and linger', () => {
 describe('A question’s options', () => {
   const options = [{ label: 'Only the recent tables' }, { label: 'All tables' }];
 
-  it('fill the picked one, label the recommended one, and show ⌘↵ where a click sends', () => {
-    const html = renderToStaticMarkup(<Choices options={options} label="Which tables?" value={0} recommended={0} disabled={false} onChange={() => {}} onSend={() => {}} />);
-    expect(html).toContain('aria-checked="true"');
+  it('fill the picked one and label the recommended one', () => {
+    const html = renderToStaticMarkup(<Choices options={options} label="Which tables?" value={1} recommended={0} disabled={false} onChange={() => {}} />);
+    expect(html).toContain('class="assistant-choice is-picked"');
     expect(html.match(/Recommended/g)).toHaveLength(1);
-    expect(html).toContain('<kbd>⌘</kbd><kbd>↵</kbd>');
   });
 
-  it('show no keys where a click only picks', () => {
-    const html = renderToStaticMarkup(<Choices options={options} label="Which tables?" value={1} recommended={0} disabled={false} onChange={() => {}} />);
-    expect(html).not.toContain('<kbd>');
+  it('are numbered on Home, each over what it means', () => {
+    const html = renderToStaticMarkup(<HoldContext.Provider value={{ hold: () => {} }}>
+      <Choices options={[{ label: 'Only the recent tables', title: 'Faster, and misses old data' }, options[1]]} label="Which tables?" value={1} recommended={0} disabled={false}
+        onChange={() => {}} />
+    </HoldContext.Provider>);
+    expect(html).toContain('<span class="home-answer__number">1</span><span class="home-answer__text">Only the recent tables<span class="home-answer__about">Faster, and misses old data</span></span>');
+    expect(html).toMatch(/aria-checked="true" class="home-answer is-picked"><span class="home-answer__number">2</);
+    expect(html.match(/Recommended/g)).toHaveLength(1);
+  });
+});
+
+describe('A card’s own facts on Home', () => {
+  it('empties the ring from when the agent asked, and has none when the times make no wait', () => {
+    const at = (minutes: number) => new Date(Date.UTC(2026, 10, 24, 9, minutes)).toISOString();
+    expect(waitLeft(at(0), at(15), Date.parse(at(0)))).toBe(1);
+    expect(waitLeft(at(0), at(15), Date.parse(at(12)))).toBeCloseTo(0.2);
+    expect(waitLeft(at(0), at(15), Date.parse(at(20)))).toBe(0);
+    expect(waitLeft(at(15), at(15), Date.parse(at(15)))).toBeNull();
+    expect(waitLeft('unknown', at(15), Date.parse(at(0)))).toBeNull();
+  });
+
+  it('shows a record as a number only when it counts, between where the rule is and where it would go', () => {
+    const html = renderToStaticMarkup(<MoveUp record="Agreed 12 of 12 times." from="Watch" to="Suggest" about={{ Act: 'Only after you activate it' }} />);
+    expect(html).toContain('<span class="home-levels__count">12/12</span>');
+    expect(html).toContain('aria-current="step"><span class="home-levels__name">Watch<small>Now</small>');
+    expect(html).toContain('class="is-next"><span class="home-levels__name">Suggest');
+    expect(html).toContain('Only after you activate it');
+    expect(renderToStaticMarkup(<MoveUp record="Agreed with you 5 times in a row." from="Suggest" to="Act" />)).not.toContain('home-levels__count');
+  });
+
+  it('leaves out what is not stored', () => {
+    expect(renderToStaticMarkup(<><MergeFacts facts={[]} /><CommitsAndChecks commits={[]} checks={[]} /><Delivered checked={[]} /></>)).toBe('');
+    const checks = renderToStaticMarkup(<CommitsAndChecks commits={[]} checks={['catalog-tests']} onAsk={() => {}} />);
+    expect(checks).toContain('aria-label="Ask about catalog-tests"');
+    expect(checks).not.toContain('Newest commits');
+    expect(renderToStaticMarkup(<Delivered checked={['All 212 client tests']} />)).not.toContain('Changed');
+    // What was not checked has its own row, with an ask about it.
+    const unchecked = renderToStaticMarkup(<Delivered checked={[]} notChecked={['A live connection that drops halfway']} onAsk={() => {}} />);
+    expect(unchecked).toContain('Not checked</dt><dd>A live connection that drops halfway</dd>');
+    expect(unchecked).toContain('aria-label="Ask about what was not checked"');
+    expect(unchecked).not.toContain('is-checked');
   });
 });
 

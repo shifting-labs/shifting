@@ -262,9 +262,7 @@
 .sm-chip.is-outdated { background: var(--warning-subtle); color: var(--warning-text); }
 .sm-check { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; color: var(--foreground); font-size: 12px; }
 .cx__more.is-narrow-only, .cx__more > .is-narrow-only { display: none; }
-/* A narrow card gives its text the whole width; Resolve moves into the menu. */
-.fc.is-narrow :is(.fc__body, .fc__sub) { padding-right: 12px; padding-left: 12px; }
-.fc.is-narrow .fc__foot { padding-left: 4px; }
+/* In a narrow card, Resolve moves into the menu. */
 .fc .sm-menu__i.is-narrow-only { display: none; }
 @container finding (max-width: 439px) {
   .fc__body, .fc__sub { padding-right: 12px; padding-left: 12px; }

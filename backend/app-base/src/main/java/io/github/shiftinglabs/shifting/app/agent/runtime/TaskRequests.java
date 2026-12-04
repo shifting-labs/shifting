@@ -87,7 +87,7 @@ public class TaskRequests
         }
         ImmutableList.Builder<Request> requests = ImmutableList.builder();
         for (AgentEventEnvelope event : said) {
-            String words = ((AgentEventPayload.UserMessage) event.payload()).text().strip();
+            String words = ((AgentEventPayload.UserMessage) event.payload()).words().strip();
             if (!words.isEmpty()) {
                 requests.add(new Request(event.occurredAt(), words, event.turnId().map(Object::toString).map(answers::get)));
             }

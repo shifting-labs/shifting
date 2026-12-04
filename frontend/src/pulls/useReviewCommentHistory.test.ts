@@ -148,4 +148,106 @@ describe('retained review comment history', () => {
       expect(bridge.askReviewCommentThread).not.toHaveBeenCalled();
       expect(source.ask).not.toHaveBeenCalled();
     });
+
+  describe('with both agents', () => {
+    const said = (id: string, author: 'USER' | 'AGENT', body: string, minute: number) =>
+      ({ id, author, body, createdAt: `2026-10-18T02:${String(minute).padStart(2, '0')}:00Z`, error: null });
+    const own = (over: Partial<TaskDiscussionDto> = {}) => thread('developer', { taskId: 'development-task',
+      messages: [said('dq', 'USER', 'Is this right?', 1), said('da', 'AGENT', 'Yes.', 2)], ...over });
+    const reviewed = (id: string, minute: number, over: Partial<TaskDiscussionDto> = {}) => thread(id, { taskId: `${id}-task`,
+      messages: [said(`${id}-q`, 'USER', 'Do you agree?', minute), said(`${id}-a`, 'AGENT', 'Partly.', minute + 1)], ...over });
+    const both = () => ({ ask: vi.fn(async () => {}), offer: vi.fn(async () => ({ to: 'REVIEWER' as const, messages: [], total: 0, receiver: null })) });
+
+    function merged(histories: ReviewCommentHistory[], values = [own()], blocked: string | null = null) {
+      const made = fixture(values);
+      const other = both();
+      const source: PrivateThreadSource = { ...made.source, agent: 'DEVELOPER', taskId: 'development-task' };
+      return { ...made, other, source, value: mergeReviewCommentHistory(source, histories, blocked, made.refresh, made.bridge, other) };
+    }
+
+    it('joins each agent’s conversation, and goes on with the one that spoke last', async () => {
+      const { value, source, bridge, other } = merged([history('open', [reviewed('open', 5)])]);
+      expect(value.agents).toEqual(['DEVELOPER', 'REVIEWER']);
+      expect(value.talks?.get(KEY)?.map(talk => [talk.id, value.agentOf?.(talk)])).toEqual([['developer', 'DEVELOPER'], ['open', 'REVIEWER']]);
+      expect(value.threads.get(KEY)?.id).toBe('open');
+      expect(value.agentFor?.(KEY)).toBe('REVIEWER');
+      expect(value.earlierThreads?.get(KEY)).toBeUndefined();
+
+      await value.ask(KEY, 'Why partly?');
+      expect(bridge.askReviewCommentThread).toHaveBeenLastCalledWith('open', KEY, 'Why partly?');
+      await value.ask(KEY, 'And you?', 'DEVELOPER', ['open-q', 'open-a']);
+      expect(source.ask).toHaveBeenLastCalledWith(KEY, 'And you?', 'DEVELOPER', ['open-q', 'open-a']);
+      await value.ask(KEY, 'Settled?', 'REVIEWER', ['dq', 'da']);
+      expect(bridge.askReviewCommentThread).toHaveBeenLastCalledWith('open', KEY, 'Settled?', ['dq', 'da']);
+      expect(other.ask).not.toHaveBeenCalled();
+
+      await value.offer?.(KEY, 'REVIEWER');
+      await value.offer?.(KEY, 'DEVELOPER');
+      expect(other.offer.mock.calls).toEqual([[KEY, 'REVIEWER', 'open-task'], [KEY, 'DEVELOPER', 'development-task']]);
+      // Each is settled, asked again and drafted from where it is kept.
+      await value.retry(reviewed('open', 5), 'open-q');
+      await value.draftReply(own());
+      expect(bridge.retryReviewDiscussion).toHaveBeenCalledWith('open', 'open', 'open-q');
+      expect(source.draftReply).toHaveBeenCalledOnce();
+    });
+
+    it('asks the reviewer anew once its review ended, and keeps what that one said', async () => {
+      const { value, bridge, other } = merged([history('ended', [reviewed('ended', 5)], 'CLOSED')]);
+      expect(value.talks?.get(KEY)?.map(talk => talk.id)).toEqual(['developer', 'ended']);
+      expect(value.agentFor?.(KEY)).toBe('DEVELOPER');
+      expect(value.statusFor?.(KEY, 'REVIEWER').disabledReason).toBeNull();
+      await value.offer?.(KEY, 'REVIEWER');
+      expect(other.offer).toHaveBeenLastCalledWith(KEY, 'REVIEWER', null);
+      await value.ask(KEY, 'Still?', 'REVIEWER', ['dq', 'da']);
+      expect(other.ask).toHaveBeenCalledWith(KEY, 'Still?', ['dq', 'da']);
+      expect(bridge.askReviewCommentThread).not.toHaveBeenCalled();
+      await expect(value.retry(reviewed('ended', 5), 'ended-q')).rejects.toThrow('read-only');
+
+      // A review that still answers goes on with its own conversation, before an older one that ended.
+      const again = merged([history('ended', [reviewed('ended', 5)], 'CLOSED'), history('open', [reviewed('open', 9, { createdAt: '2026-10-20T01:00:00Z' })])]);
+      expect(again.value.talks?.get(KEY)?.map(talk => talk.id)).toEqual(['developer', 'open']);
+      expect(again.value.earlierThreads?.get(KEY)?.map(talk => talk.id)).toEqual(['ended']);
+      // Without a conversation on this comment, the open review still takes the question.
+      const other2 = merged([history('open', [])]);
+      await other2.value.ask(KEY, 'What do you think?', 'REVIEWER');
+      expect(other2.bridge.askReviewCommentThread).toHaveBeenCalledWith('open', KEY, 'What do you think?');
+    });
+
+    it('holds back only the agent that is busy, and both while the history loads', async () => {
+      const busy = merged([history('open', [reviewed('open', 5, { pending: true })])]);
+      expect(busy.value.statusFor?.(KEY, 'REVIEWER').busy).toBe(true);
+      expect(busy.value.statusFor?.(KEY, 'DEVELOPER').busy).toBe(false);
+      await expect(busy.value.ask(KEY, 'Now?', 'REVIEWER')).rejects.toThrow('another question on this review');
+      await busy.value.ask(KEY, 'Meanwhile?', 'DEVELOPER');
+      expect(busy.source.ask).toHaveBeenCalledWith(KEY, 'Meanwhile?');
+
+      const loading = merged([], [own()], 'Loading private history…');
+      for (const agent of ['DEVELOPER', 'REVIEWER'] as const) await expect(loading.value.ask(KEY, 'Now?', agent)).rejects.toThrow('Loading private history…');
+      expect(loading.other.ask).not.toHaveBeenCalled();
+    });
+
+    it('makes the task only when the dev agent is asked, where the user’s pull request has none', async () => {
+      const made = fixture([reviewed('open', 5)]);
+      const other = both();
+      const value = mergeReviewCommentHistory({ ...made.source, agent: 'REVIEWER', taskId: 'open-task' }, [], null, made.refresh, made.bridge, other);
+      expect(value.agents).toEqual(['REVIEWER', 'DEVELOPER']);
+      expect(value.agentFor?.(KEY)).toBe('REVIEWER');
+      await value.offer?.(KEY, 'DEVELOPER');
+      await value.offer?.(KEY, 'REVIEWER');
+      expect(other.offer.mock.calls).toEqual([[KEY, 'DEVELOPER', null], [KEY, 'REVIEWER', 'open-task']]);
+      await value.ask(KEY, 'More?');
+      expect(made.source.ask).toHaveBeenCalledWith(KEY, 'More?');
+      expect(other.ask).not.toHaveBeenCalled();
+      await value.ask(KEY, 'Can you fix it?', 'DEVELOPER', ['open-q', 'open-a']);
+      expect(other.ask).toHaveBeenCalledWith(KEY, 'Can you fix it?', ['open-q', 'open-a']);
+    });
+
+    it('offers and asks only the one there is without them', async () => {
+      const made = fixture();
+      const value = mergeReviewCommentHistory({ ...made.source, agent: 'REVIEWER' }, [], null, made.refresh, made.bridge);
+      expect([value.agents, value.talks, value.offer]).toEqual([undefined, undefined, undefined]);
+      await expect(value.ask(KEY, 'Fix it?', 'DEVELOPER')).rejects.toThrow('cannot be asked here');
+      expect(made.source.ask).not.toHaveBeenCalled();
+    });
+  });
 });

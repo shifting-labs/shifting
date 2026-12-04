@@ -89,6 +89,7 @@ final class ReviewToolActivity
             case "commit_prs" -> "Looked up pull requests of " + arguments.path("shas").size() + (arguments.path("shas").size() == 1 ? " commit" : " commits");
             case "findings" -> arguments.path("target").asText("").isBlank() ? "Read findings" : "Read finding · " + result.path("title").asText(arguments.path("target").asText());
             case "scope", "investigation", "assignment", "discussion", "evidence" -> "Read " + kind;
+            case "shared" -> "Read what you shared";
             default -> "Read " + kind + page;
         };
     }

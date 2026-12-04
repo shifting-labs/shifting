@@ -150,7 +150,7 @@ public class MemorySources
 
     private static String text(AgentEventEnvelope envelope)
     {
-        return ((AgentEventPayload.UserMessage) envelope.payload()).text();
+        return ((AgentEventPayload.UserMessage) envelope.payload()).words();
     }
 
     /** The quote, or the start of the message the user wrote, within a source's quote limit. */

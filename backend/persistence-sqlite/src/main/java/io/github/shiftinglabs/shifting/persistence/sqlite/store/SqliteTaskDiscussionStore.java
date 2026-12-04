@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.persistence.sqlite.store;
 
 import io.github.shiftinglabs.shifting.agent.core.AgentConflictException;
+import io.github.shiftinglabs.shifting.core.discussion.ReviewCommentAnchor;
 import io.github.shiftinglabs.shifting.core.discussion.TaskDiscussion;
 import io.github.shiftinglabs.shifting.core.discussion.TaskDiscussionStore;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.TaskDiscussionEntity;
@@ -56,6 +57,13 @@ public class SqliteTaskDiscussionStore
     public List<TaskDiscussion> listByTask(String taskId)
     {
         return repository.findByTaskIdOrderByCreatedAtAsc(taskId).stream().map(TaskDiscussionEntity::toDomain).collect(toImmutableList());
+    }
+
+    @Override
+    public List<TaskDiscussion> listByComment(String key)
+    {
+        return repository.findByTurnIdAndQuoteHashOrderByCreatedAtAsc(ReviewCommentAnchor.TURN, ReviewCommentAnchor.hash(key)).stream()
+                .map(TaskDiscussionEntity::toDomain).collect(toImmutableList());
     }
 
     @Override

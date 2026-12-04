@@ -81,8 +81,8 @@ public class TaskTurnWords
         String said = words.orElseThrow();
         return logs.readMarked(taskId, EnumSet.of(LogMark.USER)).stream()
                 .filter(event -> event.turnId().filter(turnId::equals).isPresent() && event.source().equals(AgentEventSource.root())
-                        && event.payload() instanceof AgentEventPayload.UserMessage message && request.test(message.text())
-                        && UserWords.unsaid(message.text(), said).isEmpty())
+                        && event.payload() instanceof AgentEventPayload.UserMessage message && request.test(message.words())
+                        && UserWords.unsaid(message.words(), said).isEmpty())
                 .findAny()
                 .map(_ -> said);
     }

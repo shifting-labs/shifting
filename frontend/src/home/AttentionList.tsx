@@ -361,7 +361,7 @@ const CHECKS: Record<'PASSING' | 'PENDING' | 'FAILING', { icon: LucideIcon; tone
 };
 
 /** A pull request you approved, waiting to merge: who asked and where, then how its checks stand. */
-function ApprovedRow({ item, onOpen }: { item: AttentionItem; onOpen: () => void }) {
+export function ApprovedRow({ item, onOpen }: { item: AttentionItem; onOpen: () => void }) {
   const reference = item.reference ?? `#${item.number}`;
   const where = item.workspaceName || item.repo;
   const ci = item.pr?.ciStatus;
@@ -405,7 +405,7 @@ function readLooked(list: string): number {
  * Leaving the list or its window records the time; coming back after a minute or more starts the next visit from it. A first visit has
  * nothing new.
  */
-function useLookedSince(list: string | null): number {
+export function useLookedSince(list: string | null): number {
   const [since, setSince] = useState(() => list === null ? Infinity : readLooked(list));
   useEffect(() => {
     if (list === null) return;

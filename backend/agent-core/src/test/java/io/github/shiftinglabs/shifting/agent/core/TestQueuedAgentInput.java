@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.agent.core;
 
+import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 
 import static io.github.shiftinglabs.shifting.agent.core.QueuedAgentInput.PREVIEW_LENGTH;
@@ -27,5 +28,16 @@ class TestQueuedAgentInput
         assertThat(QueuedAgentInput.preview(emoji.repeat(PREVIEW_LENGTH))).isEqualTo(emoji.repeat(PREVIEW_LENGTH));
         assertThat(QueuedAgentInput.preview("a" + emoji.repeat(PREVIEW_LENGTH))).isEqualTo("a" + emoji.repeat(PREVIEW_LENGTH - 2) + "…");
         assertThat(QueuedAgentInput.preview("  one\n\ttwo  ")).isEqualTo("one two");
+    }
+
+    @Test
+    void previewsOnlyTheUsersWordsAfterWhatTheirAgentReadsFirst()
+    {
+        for (String link : ImmutableList.of("Private local review comment c1.", "Private learning discussion c1.", "Private review finding f1.", "Private shared talk s1,s2.")) {
+            assertThat(QueuedAgentInput.preview(link + "\nRead it first.\nRules.\n\nUser comment:\nnarrow the lock\n\nUser comment:\nand this"))
+                    .isEqualTo("narrow the lock User comment: and this");
+        }
+        String typed = "Private notes.\n\nUser comment:\nkeep this";
+        assertThat(QueuedAgentInput.preview(typed)).isEqualTo("Private notes. User comment: keep this");
     }
 }

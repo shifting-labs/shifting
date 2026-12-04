@@ -34,4 +34,5 @@ public record GitHubReviewComment(
         @JsonProperty("start_line") Optional<Integer> startLine,
         @JsonProperty("original_start_line") Optional<Integer> originalStartLine,
         Optional<String> side,
+        @JsonProperty("start_side") Optional<String> startSide,
         Optional<GitHubReactions> reactions) {}

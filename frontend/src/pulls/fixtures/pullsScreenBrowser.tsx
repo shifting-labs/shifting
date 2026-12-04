@@ -1373,6 +1373,17 @@ export async function runCheckStatusSync(): Promise<string> {
     assert(badge()?.includes('Passed') && summary() === '1 passed',
       'The list and selected detail must agree after an attention update');
 
+    // A visit to a workspace's pull request and My work's refresh say only that something changed, with no rows.
+    const thrown: string[] = [];
+    const caught = (event: ErrorEvent) => { thrown.push(event.message); };
+    window.addEventListener('error', caught);
+    const readsBeforeBare = listReads;
+    flushSync(() => window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated')));
+    flushSync(() => window.dispatchEvent(new Event('shifting:pr-attention-updated')));
+    window.removeEventListener('error', caught);
+    await settle();
+    assert(thrown.length === 0 && listReads === readsBeforeBare && badge()?.includes('Passed'), `An update without rows must change nothing: ${thrown.join('; ')}`);
+
     detail = { ...detail, ciStatus: 'PENDING', checkRuns: [{ ...check, status: 'in_progress', conclusion: null, category: 'pending' as const }] };
     assert(detailTimer.tick() === 1, 'Settled checks must schedule a detail poll');
     await until(() => summary() === '1 running', 'A full detail poll must display the rerunning checks');
@@ -2128,6 +2139,12 @@ export async function runPrivateThreads(answeredBy: 'task' | 'review' | 'history
       assert(host.textContent?.includes('Why did we keep the original cache?')
         && host.textContent?.includes('The original cache avoids duplicate owner lookups.'),
       'Opening a retained private thread must show its original question and answer');
+      if (answeredBy === 'closed-history' && !taskPanel) {
+        const people = [...host.querySelectorAll<HTMLButtonElement>('.pr-private-people [aria-pressed]')];
+        assert(people.map(person => `${person.textContent}:${person.getAttribute('aria-pressed')}`).join() === 'Dev agent:true,Reviewer:false' && asks[0].disabled === false
+          && host.textContent?.includes('read-only') !== true, `The ended review stays readable, and the task's agent can go on: ${people.map(person => person.outerHTML).join()}`);
+        return 'The pull-request page keeps a closed review’s answers, and asks the task’s agent next';
+      }
       if (answeredBy === 'closed-history') {
         assert(asks[0].disabled && host.querySelector('[aria-label="Private question to the agent"]') === null
           && host.textContent?.includes('read-only'), 'A closed review’s retained history must open without offering a follow-up');
@@ -2135,8 +2152,10 @@ export async function runPrivateThreads(answeredBy: 'task' | 'review' | 'history
       }
     }
     const field = host.querySelector<HTMLTextAreaElement>('[aria-label="Private question to the agent"]');
-    assert(field !== null && host.textContent?.includes('on carol’s comment · only the agent sees this') === true,
-      'Ask agent must bring carol’s private thread forward');
+    const both = host.querySelector('.pr-private-people') !== null;
+    assert(field !== null && both === !taskPanel
+      && host.textContent?.includes(`on carol’s comment · only the ${both ? 'agents see' : 'agent sees'} this`) === true,
+      `Ask agent must bring carol’s private thread forward, with both agents on the user’s own pull request: ${both}`);
     if (retained) { changeInput(field, 'Which lookup does it avoid?'); await settle(); }
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
     await settle();

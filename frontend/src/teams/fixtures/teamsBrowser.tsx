@@ -17,13 +17,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import AppSidebar, { type AppPage } from '../../AppSidebar';
 import { assert, changeInput, settle, element as requiredElement, runScenarios } from '../../fixtures/harness';
 import { pr } from '../../pulls/fixtures/pullRequest';
-import CirclesGrid from '../../home/CirclesGrid';
 import { loadHandled, saveHandled } from '../../home/attention';
 import type { Bridge, HostingServerDto, PullRequestDto, RepositoryIssueSnapshotDto, WorkspaceDto } from '../../types';
 import TeamsPage from '../TeamsPage';
 import { membersOf } from '../activity';
 import type { TeamActivityEvent, TeamActivityQuery, TeamActivitySnapshot, TeamCircle, TeamDirectory, TeamMember, TeamStatistics } from '../types';
-import { GITHUB_ACCOUNT_CHANGED, useTeams } from '../useTeams';
+import { GITHUB_ACCOUNT_CHANGED } from '../useTeams';
 import '../../css/base.css';
 import '../../css/home.css';
 import '../../css/pulls.css';
@@ -256,7 +255,6 @@ async function mount(initial: TeamDirectory | TeamDirectory[] = seededDirectory(
   window.location.hash = home ? '#/home' : '#/teams';
   document.body.innerHTML = '<div id="root"></div>';
   function Surface() {
-    const teams = useTeams();
     const [page, setPage] = useState<AppPage>(home ? 'home' : 'teams');
     useEffect(() => {
       const changed = () => setPage(window.location.hash === '#/home' ? 'home' : 'teams');
@@ -268,9 +266,7 @@ async function mount(initial: TeamDirectory | TeamDirectory[] = seededDirectory(
         onWorkspaceTab={noOp} canGoBack={false} canGoForward={false} onBack={noOp} onForward={noOp}
         browserRailVisible={false} onToggleBrowserRail={noOp} />
       <main className="app-content">{page === 'teams' ? <TeamsPage />
-        : <div style={{ padding: 36 }}><h1>Home</h1>
-          <CirclesGrid key={teams.directories?.[0]?.accountId ?? ''} directories={teams.directories} attention={[]} />
-        </div>}</main>
+        : <div style={{ padding: 36 }}><h1>Home</h1></div>}</main>
     </div>;
   }
   const host = document.getElementById('root');
@@ -529,38 +525,9 @@ async function homeNavigation() {
   assert(f.refreshes === 0, 'Opening circles must use local data without remote collection');
 }
 
-async function homeCreation() {
-  const f = await mount(account([]), { home: true });
-  const trigger = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '+ Add circle');
-  assert(trigger !== undefined, 'Home must offer circle creation');
-  trigger.focus();
-  await click('+ Add circle');
-  assert(document.querySelector('dialog[open]') !== null && window.location.hash === '#/home', 'Home must open the creation dialog in place');
-  assert(document.activeElement?.getAttribute('aria-label') === 'Circle name', 'Opening the dialog must focus its name field');
-  await click('Cancel');
-  assert(document.querySelector('dialog') === null && f.created.length === 0, 'Cancel must close without creating a circle');
-  assert(document.activeElement === trigger, 'Closing the dialog must restore focus to its trigger');
-  await click('+ Add circle');
-  await input('Circle name', 'Home reviewers');
-  await input('Filter cached contributors', 'alice');
-  await press('Filter cached contributors', 'Enter');
-  f.failCreate('Save failed');
-  await click('Create circle');
-  assert(document.querySelector('.cir-alert')?.textContent?.includes('Save failed') === true, 'Home must retain the dialog and show save errors');
-  f.failCreate(null);
-  await click('Create circle');
-  assert(document.querySelector('dialog') === null && window.location.hash === '#/home', 'Saving must close the dialog and stay on Home');
-  assert(document.querySelector('[data-circle-id="circle-1"]')?.textContent?.includes('Home reviewers') === true && f.directory.circles[0]?.members[0]?.login === 'alice',
-    'The new circle and selected people must appear immediately');
-  await click('+ Add circle');
-  await f.switchAccount(account([], 4, 'other'));
-  assert(document.querySelector('dialog') === null && document.querySelector('[data-circle-id]') === null, 'Switching accounts must discard the open dialog and old circles');
-  assert(f.refreshes === 0, 'Creating from Home must not start a collection pass');
-}
-
 export async function run() {
   const scenarios = { firstUse, saveFailure, membersAndUndo, activityWording, insightsDrill, personPanel, needsYou, refreshFailure,
-    accountSwitchDuringRefresh, accountChoice, rememberedView, avatarChoice, homeNavigation, homeCreation };
+    accountSwitchDuringRefresh, accountChoice, rememberedView, avatarChoice, homeNavigation };
   const results = await runScenarios(Object.entries(scenarios), dispose);
   return results;
 }

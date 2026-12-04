@@ -40,7 +40,7 @@ class TestSavedDiscussionContext
         DiscussionContextBridge bridge = SavedDiscussionContext.bridge(() -> {
             reads.incrementAndGet();
             return history;
-        }, "passage", ImmutableList.of());
+        }, "passage", ImmutableList.of(), "[]");
         assertThat(mapper.readTree(bridge.read().apply(new DiscussionContextBridge.Query("source", 0))).path("text").asText()).isEqualTo("passage");
         assertThat(reads).hasValue(0);
         StringBuilder restored = new StringBuilder();
@@ -74,8 +74,8 @@ class TestSavedDiscussionContext
         String source = SavedDiscussionContext.comments(ImmutableList.of(mapper.createObjectNode().put("body", attack).toString(), "{\"body\":\"second\"}"));
         DiscussionContextBridge first = SavedDiscussionContext.bridge(() -> "first history", source, ImmutableList.of(
                 new DiscussionMessage("m1", DiscussionMessage.Author.USER, "why?", Instant.EPOCH, Optional.empty()),
-                new DiscussionMessage("m2", DiscussionMessage.Author.AGENT, "```java\nint x;\n```", Instant.EPOCH, Optional.empty())));
-        DiscussionContextBridge second = SavedDiscussionContext.bridge(() -> "other history", "other passage", ImmutableList.of());
+                new DiscussionMessage("m2", DiscussionMessage.Author.AGENT, "```java\nint x;\n```", Instant.EPOCH, Optional.empty())), "first shared");
+        DiscussionContextBridge second = SavedDiscussionContext.bridge(() -> "other history", "other passage", ImmutableList.of(), "other shared");
         JsonNode comments = mapper.readTree(mapper.readTree(first.read().apply(new DiscussionContextBridge.Query("source", 0))).path("text").asText());
         assertThat(comments.at("/items/0/ref").asText()).isEqualTo("c1");
         assertThat(comments.at("/items/0/comment/body").asText()).isEqualTo(attack);
@@ -84,6 +84,7 @@ class TestSavedDiscussionContext
         assertThat(messages.get(0).path("author").asText()).isEqualTo("USER");
         assertThat(messages.get(1).path("body").asText()).isEqualTo("```java\nint x;\n```");
         assertThat(second.read().apply(new DiscussionContextBridge.Query("history", 0))).contains("other history").doesNotContain("first history");
+        assertThat(second.read().apply(new DiscussionContextBridge.Query("shared", 0))).contains("other shared", "\"referenceOnly\":true").doesNotContain("first shared");
         assertThatThrownBy(() -> new DiscussionContextBridge.Query("another-task", 0)).hasMessageContaining("Unknown");
         assertThatThrownBy(() -> new DiscussionContextBridge.Query("history", -1)).hasMessageContaining("offset");
     }

@@ -95,7 +95,7 @@ class TestAssistantShow
                 mock(AgentApprovalService.class), mock(AgentTaskStore.class), mock(AgentTurnService.class), mock(ItemTaskStarter.class),
                 mock(PullRequestTaskService.class), mock(PullRequestStore.class), workspaces, notices, mock(AgentReviewStore.class), mock(AssistantWork.class),
                 mock(AssistantPullRequests.class), mock(AssistantFindings.class), mapper, clock, mock(AssistantActionGuard.class), mock(AgentReviewService.class),
-                mock(ReviewFindingService.class), mock(WorkspaceHostingService.class));
+                mock(ReviewFindingService.class), mock(WorkspaceHostingService.class), mock(CardTalks.class));
         show = new AssistantShow(actions, rows, workspaces, mapper, clock);
         when(workspaces.findById("ws1")).thenReturn(Optional.of(new Workspace("ws1", "Repository", 1, RepoRef.of("owner", "repository"), Optional.empty(), Optional.empty(), 1,
                 RepoRef.of("owner", "repository"), Workspace.Topology.DIRECT, "master", "https://github.com/owner/repository.git", Optional.empty(), Optional.empty(),

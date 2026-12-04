@@ -71,7 +71,7 @@ import {
   parseProviderUsage,
   parseUsageAccounts,
 } from './agents/contracts';
-import { parseDiscussionReplyDraft, parseTaskDiscussion, parseTaskDiscussions, type AskCommentDiscussionRequest, type AskDiscussionRequest, type DiscussionQuery, type DraftDiscussionReplyRequest, type OpenDiscussionRequest, type ResolveDiscussionRequest, type RetryDiscussionRequest } from './agents/discussions/contracts';
+import { parseDiscussionReplyDraft, parseTalkOffer, parseTaskDiscussion, parseTaskDiscussions, type AskCommentDiscussionRequest, type AskDiscussionRequest, type CommentTalkQuery, type DiscussionQuery, type DraftDiscussionReplyRequest, type OpenDiscussionRequest, type ResolveDiscussionRequest, type RetryDiscussionRequest } from './agents/discussions/contracts';
 import { parseLocalReviewThread, parseLocalReviewThreads, type CreateLocalReviewRequest, type LocalReviewQuery, type ReplyLocalReviewRequest, type ResolveLocalReviewRequest, type RetryLocalReviewRequest } from './pulls/local-review/contracts';
 import { parseAgentEventSequence, parseAgentHistoryPage, parseAgentPendingApprovals } from './agents/events';
 import {
@@ -760,6 +760,9 @@ function registerIpc(): void {
     return response.text;
   });
 
+  ipcMain.handle('agent:comment-words', (_event, text: string, repository: string, number: number, workspaceId?: string) =>
+    backendJson(`${backendBase()}/agent/comment-words`, jsonInit('POST', { text, repository, number, workspaceId })));
+
   // Cherry-pick endpoints sit behind the desktop session filter, and the token
   // stays here: the renderer never sees it, so a page in the embedded GitHub
   // view cannot reach them.
@@ -924,6 +927,11 @@ function registerIpc(): void {
   ipcMain.handle('agent:discussions:ask-comment', async (_event, request: AskCommentDiscussionRequest) => {
     const { taskId, workspaceId, ...body } = request;
     return parseTaskDiscussion(await backendJson(discussionUrl(taskId, workspaceId, '/comments'), jsonInit('POST', body)));
+  });
+  ipcMain.handle('agent:discussions:comment-talk', async (_event, query: CommentTalkQuery) => {
+    const { taskId, ...asked } = query;
+    const parameters = new URLSearchParams({ ...asked, number: String(asked.number), ...taskId === null ? {} : { taskId } });
+    return parseTalkOffer(await backendJson(`${backendBase()}/agent/comment-talk?${parameters}`));
   });
   ipcMain.handle('agent:discussions:draft-reply', async (_event, request: DraftDiscussionReplyRequest) => {
     const { taskId, workspaceId, discussionId } = request;
@@ -1145,8 +1153,8 @@ function registerIpc(): void {
   ipcMain.handle('review:discussions:ask', async (_event, reviewId: string, discussionId: string, question: string) =>
     parseTaskDiscussion(await backendJson(reviewDiscussionUrl(reviewId, `/${encodeURIComponent(discussionId)}/messages`),
       jsonInit('POST', { question }))));
-  ipcMain.handle('review:discussions:ask-comment', async (_event, reviewId: string, key: string, question: string) =>
-    parseTaskDiscussion(await backendJson(reviewDiscussionUrl(reviewId, '/comments'), jsonInit('POST', { key, question }))));
+  ipcMain.handle('review:discussions:ask-comment', async (_event, reviewId: string, key: string, question: string, shared?: string[]) =>
+    parseTaskDiscussion(await backendJson(reviewDiscussionUrl(reviewId, '/comments'), jsonInit('POST', { key, question, shared }))));
   ipcMain.handle('review:discussions:resolve', async (_event, reviewId: string, discussionId: string, resolved: boolean, expectedVersion: number) =>
     parseTaskDiscussion(await backendJson(reviewDiscussionUrl(reviewId, `/${encodeURIComponent(discussionId)}`),
       jsonInit('PATCH', { resolved, expectedVersion }))));
@@ -1246,6 +1254,8 @@ function registerIpc(): void {
       .then(parseLocalRunOutput));
   ipcMain.handle('review:ask', (_event, reviewId: string, findingId: string | null, targetRevision: number, message: string, idempotencyKey: string) =>
     review(`/${encodeURIComponent(reviewId)}/questions`, {}, jsonInit('POST', { findingId, targetRevision, message }, { 'Idempotency-Key': idempotencyKey })));
+  ipcMain.handle('review:ask-developer', (_event, reviewId: string, findingId: string, targetRevision: number, message: string, idempotencyKey: string) =>
+    review(`/${encodeURIComponent(reviewId)}/developer-questions`, {}, jsonInit('POST', { findingId, targetRevision, message }, { 'Idempotency-Key': idempotencyKey })));
   ipcMain.handle('review:message', (_event, reviewId: string, message: string, delivery: string, idempotencyKey: string, turnId?: string) =>
     backendJson(reviewUrl(`/${encodeURIComponent(reviewId)}/messages`),
       jsonInit('POST', { message, delivery, turnId }, { 'Idempotency-Key': idempotencyKey })).then(parseAgentReview));
@@ -1791,8 +1801,11 @@ function registerIpc(): void {
   ipcMain.handle('assistant:conversations', sharedRead(() => backendJson(`${backendBase()}/api/assistant/conversations`, { headers: agentHeaders() })));
   ipcMain.handle('assistant:conversation', (_event, conversationId: unknown) =>
     backendJson(`${backendBase()}/api/assistant/conversations/${encodeURIComponent(String(conversationId))}`, { headers: agentHeaders() }));
-  ipcMain.handle('assistant:send', (_event, conversationId: unknown, text: unknown, visible: unknown, onScreen: unknown, key: unknown) =>
-    backendJson(`${backendBase()}/api/assistant/messages`, jsonInit('POST', { conversationId, text, visible, onScreen, key }, agentHeaders())));
+  ipcMain.handle('assistant:card-talk', (_event, conversationId: unknown, onScreen: unknown) =>
+    backendJson(`${backendBase()}/api/assistant/conversations/${encodeURIComponent(String(conversationId))}/agents${typeof onScreen === 'string'
+      ? `?${new URLSearchParams({ onScreen })}` : ''}`, { headers: agentHeaders() }));
+  ipcMain.handle('assistant:send', (_event, conversationId: unknown, text: unknown, visible: unknown, onScreen: unknown, key: unknown, shared: unknown) =>
+    backendJson(`${backendBase()}/api/assistant/messages`, jsonInit('POST', { conversationId, text, visible, onScreen, key, shared }, agentHeaders())));
   ipcMain.handle('assistant:stop', (_event, conversationId: unknown) =>
     backendJson(`${backendBase()}/api/assistant/stop`, jsonInit('POST', { conversationId }, agentHeaders())));
   ipcMain.handle('assistant:retry', (_event, conversationId: unknown) =>
@@ -1903,6 +1916,8 @@ function registerIpc(): void {
     backendJson(prUrl('/prs/lookup', repo, number, {}, route)));
   ipcMain.handle('prs:stored:description', (_event, repo: string, number: number, route?: PullRequestRoute) =>
     backendJson(prUrl('/prs/stored/description', repo, number, {}, route)));
+  ipcMain.handle('prs:stored:threads', (_event, repo: string, number: number, route?: PullRequestRoute) =>
+    backendJson(prUrl('/prs/stored/threads', repo, number, {}, route)));
   ipcMain.handle('prs:monitor', async (_event, prId: number, monitored: boolean, route?: PullRequestRoute) => {
     if (!Number.isSafeInteger(prId) || prId <= 0 || typeof monitored !== 'boolean') throw new Error('Invalid PR monitor request');
     prNotificationGeneration++;

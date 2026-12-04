@@ -32,7 +32,7 @@ release notes.
    [GitHub Releases](https://github.com/shifting-labs/shifting/releases) and drag it
    to Applications. It needs macOS 14+ and includes Java.
 2. Follow the setup guide to connect GitHub or GitLab and, if you like, an agent.
-3. For GitHub, choose **Home → Repos you watch → + Watch** and pick a repository.
+3. For GitHub, choose **Workspaces → New workspace** and pick a repository.
    For GitLab, follow [Set up a GitLab workspace](#set-up-a-gitlab-workspace).
 4. Open **Pull requests**, select a PR, and choose **Changes** in its top bar.
 
@@ -106,49 +106,68 @@ editor. **⌘** means Command, **⌥** Option, **⇧** Shift, and **⌃** Contro
 
 ## Home and workspaces
 
-Home puts what waits on you first. **Up front**, the window at the top, has
-three tabs: **Decide**, **Today**, and **Finished**. Under it are a row with
-**My work**, **Running** while tasks run, **Lately**, and **Growth**, and, with
-the Assistant on, its message box and your running tasks. **Needs attention**,
-**Repos you watch**, and **Circles** follow. A workspace holds a repository’s
-tasks, PRs, work items, commits, and memory.
+Home puts what waits on you first, one card at a time. The tabs above the card
+are **Decide**, **Today**, **My work**, **Updates**, and **Week**; the card
+keeps its size and place as you switch. With the Assistant on, its message box
+is under the card and your running tasks are under that, one line each. The
+button at the top right opens the [Assistant's
+panel](#assistant), which starts closed, with **My work** and **Finished**. A
+workspace holds a repository’s tasks, PRs, work items, commits, and memory.
 
-- **Decide** shows what waits on you, one card at a time: people first, then
-  the agents' cards, then your own pull requests, then **FYI** lines that ask
-  nothing and send no alert. The bar says where the open card stands, such as
-  **1 of 3**, and **Next** along the bottom steps to the card after it. Each
-  card reads from the top: its title, **What it does**, **Why you**, and what is
-  **Suggested**; on a review request, **Review** or **Re-review** starts
-  Shifting's review. A pull request's card puts its repository's avatar beside
-  its number and the files, lines and commits it changes under its title;
-  **PR description** opens what its author wrote. Click a pull request's title
-  or number to open it here, even while you ask about the card or a step waits.
-  An agent's card shows the agent's logo.
-  A review's card lists its comments, the first one open. Tick a comment to put
-  it **In my review**; one left unticked says **Left out** and stays behind.
-  **Post comment** posts that one comment by itself, **Resolve** closes it
-  privately, and the box under **Private thread** asks the reviewer about it.
-  The box at the bottom of every card asks about the whole card. The answer
-  comes first in the row under it.
-  Every step waits five seconds with **Undo** before it runs. **Hold** brings
-  an item back tomorrow, after the next push, once checks pass, or after your
-  current calendar event; **Got it** clears an ask until someone writes again;
-  **Dismiss** on a pull request keeps it out for a year. A pull request nobody
-  has touched for 60 days doesn't come up at all.
+- **Decide** shows what waits on you, one card at a time: people and the issues
+  or Jira tickets assigned to you first, then the agents' cards, then your own
+  pull requests, then **FYI** lines that ask nothing and send no alert. Beside the tabs is where the open card stands, such
+  as **1 of 3**, with arrows to the previous and next card. The next card shows
+  behind the open one; click it to go there. When a card has a deadline, the
+  one that runs out first comes next. Each card starts with what it is, what it
+  is about, and its title; click the title or number of a pull request to open
+  it here. Below that, each kind shows its own facts. A review request shows the
+  files, lines and commits it changes, with **PR description** for what its
+  author wrote; a failed check shows the newest commits and the checks that
+  failed; an approval shows the command and a ring with the time left. A
+  comment on code shows its diff as it was when the comment was made, with the
+  line numbers it covers marked. If Shifting can't tell where a comment's lines
+  start, it marks only the last one; if no diff is stored, it says so. A fact
+  Shifting hasn't stored is left out. The main button comes first, and **Open**
+  comes last. On a review request, **Review** or **Re-review** starts
+  Shifting's review. On a question, click an answer, then **Send answer** or
+  press **⌘↵**. An agent's card shows the agent's logo.
+  A review's card lists its comments, a row each. Tick a comment to send it
+  with your review, or click it to read it, change it or talk about it. See
+  [Work on a review comment](#work-on-a-review-comment).
+  To ask about a card, type in the box under it. See
+  [Ask about a card](#ask-about-a-card).
+  Every step waits five seconds before it runs. Its card leaves at once, and
+  **Undo** beside the tabs takes back the newest step still waiting, then the
+  one before it. If a step fails, its card comes back first and says why. A
+  reply you edited or an answer you picked comes back with its card.
+  An issue or ticket assigned to you shows as **Assigned to you**; **Start**
+  starts work on it.
+  **Later** brings an item back tomorrow or after your current calendar event,
+  and a pull request also after the next push or once checks pass. When
+  someone asked you for something, **Dismiss** clears it until something new
+  happens on it. **Not interested**, behind **…**, keeps an item out for a year.
+  A pull request, issue or ticket nobody has touched for 60 days doesn't come up
+  at all. **Updates** leaves out what Decide shows.
 - On your own pull request, Decide offers its next step, such as **Rerun
-  checks**, **Fix**, which hands the work to the pull request's task, **Merge**,
-  or **Mark ready**. A step that brings you no gain carries a **Chore** mark;
+  checks**, **Fix it**, which hands the work to the pull request's task,
+  **Merge**, or **Mark ready**. A step that brings you no gain carries a **Chore** mark;
   hover it to see how it can leave your hands. A person's question can come
-  with a drafted reply to edit, then **Send reply**. Click **Your reply** to
-  fold the draft to one line; it stays folded on later cards until you open it.
+  with a drafted reply to edit, then **Send reply**. It says **AI draft** until
+  you change it, and nothing is posted until you send it. See
+  [Reply in a review thread](#reply-in-a-review-thread).
 - **Today** suggests what to work on; see
-  [Plan the day with Today](#plan-the-day-with-today). **Finished** lists what
-  you handled today and decided in the last 24 hours.
+  [Plan the day with Today](#plan-the-day-with-today). **Finished**, in the
+  panel, lists what you handled today and decided in the last 24 hours.
 - **My work** sorts your issues, tickets, tasks, and PRs into **In progress**,
-  **In review**, **Needs you**, and **Ready to merge**. Its button shows the
-  lanes as dots with a count; click it to open the board in the Assistant's
-  panel. A task waiting for your approval or answer counts under the
-  Assistant's **Decision** and keeps its lane here with a mark that opens it.
+  **In review**, **Needs you**, and **Ready to merge**. On Home, its card says
+  what waits on you, counts each stage, and lists up to four next steps on your
+  own pull requests: **Merge**, **Mark ready**, **Fix it**, or **Rerun checks**.
+  Each waits five seconds, with **Undo** in its place. **Show all my work** opens
+  **All my work**, and the Assistant's panel lists the same work beside Home. A
+  task waiting for your approval or answer
+  counts under the Assistant's **Decision** and keeps its lane here with a mark
+  that opens it.
   Incoming comments and
   review feedback on your open, non-draft PRs move them to **Needs you** until
   you reply or push an update; opening a PR does not clear that feedback.
@@ -161,14 +180,18 @@ tasks, PRs, work items, commits, and memory.
   Open issues you opened anywhere on GitHub, updated in the last 30 days,
   wait in **In review**.
   **All my work** lists everything, including finished work.
-- **Needs attention** shows review requests, re-reviews, mentions, and open PRs
-  whose description says they fix an issue you opened, five at a time. What
-  came since you last looked is on top with a dot; **more** shows the next
-  ones. A new review request or mention also shows a macOS notification.
-  **Snooze** hides one until the time you pick.
-- **Approved by me**, one line under it, counts the open PRs you approved that
-  wait to merge; **Show all** lists them. A new review request brings one back
-  for review.
+- **Updates** shows what moved on the items that involve you: review requests,
+  re-reviews, mentions, and open PRs whose description says they fix an issue
+  you opened. What came since your last visit is first, and what asks something
+  of you leads with what it asks, such as **Review requested**. The newest shows
+  in full, with what was said and where. Each one's **…** pins it to the
+  sidebar, snoozes it until the time you pick, or starts development on an
+  issue. **Mark all read** clears them after five seconds, with **Undo**, and
+  one comes back when something new happens on it. A new review request or
+  mention also shows a macOS notification.
+- **Approved by me**, one line at the end of Updates, counts the open PRs you
+  approved that wait to merge; click it to list them. A new review request
+  brings one back for review.
 - Add a workspace as a **Direct clone** or **Personal fork**. **Unwatch** keeps
   local history; **Delete local data** removes it.
 
@@ -231,7 +254,7 @@ one. Task publication creates a merge request through the workspace account.
 GitLab workspaces can be linked as forks and carry backports; each backport opens
 its merge request in the destination workspace's own project.
 
-Home's **My work** and **Needs attention** list merge requests from your GitLab
+Home's **My work** and **Updates** list merge requests from your GitLab
 accounts, and GitLab to-dos arrive as notices. Servers older than GitLab 16.11
 work too; their Epics don't show child items.
 
@@ -243,22 +266,24 @@ methods. Do unsupported operations on the GitLab website.
 
 ### Plan the day with Today
 
-**Today**, in Home's Up front window, lists the few things worth doing first,
-each with one reason. Fixed rules pick them from what Shifting already stores,
-so making the list uses no model. It never writes to GitHub or starts work on
-its own. What people ask of you and your own pull requests' next steps wait in
-**Decide** instead.
+**Today**, a tab on Home, lists the few things worth doing first, each with
+one reason. Fixed rules pick them from what Shifting already stores, so making
+the list uses no model. It never writes to GitHub or starts work on its own.
+What people ask of you, the issues and Jira tickets assigned to you, and your
+own pull requests' next steps wait in **Decide** instead.
 
-- **Asked of you** comes first: an issue or Jira ticket assigned to you. Then
-  **Unfinished**: the next ready item of an Epic. Then **Your focus**: open pull
-  requests, and open issues nobody has taken, in the areas you work in most.
+- **Unfinished** comes first: the next ready item of an Epic. Then **Your
+  focus**: open pull requests, and open issues nobody has taken, in the areas
+  you work in most.
 - At most one **Explore** pick a day: a small change near your work, by someone
   whose changes you often review, in an area you left, or in an area the day's
   summary suggests. Two ignored ones rest that area for 14 days. The summary
   leans toward areas like the ones you came back to after exploring, and away
   from ones you left or asked less of.
-- Up to five picks, fewer on a busy calendar day, and only **Asked of you**
-  picks on a day off.
+- Up to five picks, fewer on a busy calendar day, and none on a day off. With
+  a calendar connected, a line under the first pick shows your day: what has
+  gone by, your busy times, and each pick in the free time it fills, in order,
+  with how long you are free now.
 - One pick shows as a card, with the next two as lines; click a line to bring
   it up. The card says why it is here and what is new on it. Its button takes
   the step: **Start** starts suggested work with your saved automation, and on
@@ -287,10 +312,11 @@ its own. What people ask of you and your own pull requests' next steps wait in
 
 ### Lately, Growth and recaps
 
-- **Lately**, from Home's row, opens on **This week**, or **Last week** on a
-  week's first look. Then it sums up your last 14 days: a short summary, your
-  areas with their share, trend and level, and what waits on you. While you
-  are new it starts from your first action, with **First steps** under it.
+- Home's **Week** tab shows **This week**, or **Last week** on a week's first
+  look: where most of your work went, each area's share of what you finished,
+  your newest medals, and what to learn next. **Write weekly report** drafts
+  the week's report, which opens from the Calendar, five seconds after the
+  click, with **Undo**.
 - Finished work counts as effort from 1 to 14: its size, review rounds, days
   open, failed checks fixed, and your first merge in an area. A review counts
   once its pull request merges. Small finishes show as a line; larger ones as a
@@ -298,7 +324,7 @@ its own. What people ask of you and your own pull requests' next steps wait in
 - Letting a waiting agent go on, by allowing what it asked or answering its
   question, counts as **Unblocked**. Your first step in an area new to you
   counts as **Learned**. Each is effort 1.
-- **Growth**, from Home's row or Lately's header, shows each area's
+- **Growth**, from Week, opens in the panel and shows each area's
   effort week by week. An area is Contributor at 10, Regular at 40, and Go-to
   at 120 once three or more people asked you for reviews there in 90 days.
   Medals mark firsts and levels, and each names the pull request, issue or
@@ -372,15 +398,122 @@ allowance.
    and the messages waiting behind it.
 
 On Home, the Assistant sits beside the page, and you write in Home's own
-message box. Each message opens its conversation in a window over Home; with
-**Async** on, it runs in the background instead. **My work**, **Running**,
-**Lately**, and **Growth** under the box pick the panel's view, the pin keeps
-it there, and ⌘J folds or unfolds the panel. The panel's **Assistant** tab
-lists what it did for you this week. Running tasks show as pills under the
-box; click one for its details. What waits on you is in **Decide**, in Home's
-[Up front](#workspaces) window, one card at a time, and each action there waits
-five seconds with **Undo**. A card's **Ask about this…** moves the message box
-into it.
+message box, under the card. The button at Home's top right
+or ⌘J opens and closes the panel. Its tabs are **My work** and **Finished**.
+Running tasks show under the box, one line each with what the task does now
+and how long it has run. Click a line to see its five newest steps, and
+**Open** for all of it: its plan, **Stop**, a message to the agent, and its
+conversation. What waits on you is in **Decide** on [Home](#workspaces), one
+card at a time, and each action there waits five seconds with **Undo**.
+
+### Work on a review comment
+
+Click a comment on a review's card, or **Read one by one**, to open it in the
+card's place. **All comments** or **Esc** goes back.
+
+- **The left side is what can be posted.** It shows the code, **Evidence** for
+  how the reviewer got there, and the comment itself. Change its words there.
+  The arrows below go back to every earlier version, yours and the reviewer's.
+  Shifting keeps them on this Mac for the last 100 comments you edited.
+- **The right side is your private talk with the reviewer.** It is never
+  posted. Ask in the message box as often as you like. Talking never changes
+  the words on the left. If the reviewer rewords the comment, that becomes one
+  more version. On your own pull request, you can ask the **Dev agent** there
+  too. Both agents read the whole talk.
+
+**Better words** offers other ways to say it: **Like you**, based on review
+comments you typed in this repository, **Shorter**, and **Clearer**. Click one
+to put it in the box, or **Keep mine**. **Like you** needs comments you typed,
+and a version that changes a code name, link, mention, or code block isn't
+offered. You can also ask the reviewer for other words, then click **Use**
+beside its suggestion. If it suggests only words, your comment keeps its code
+blocks. None of this posts anything.
+
+**Add to my review** sends the comment with the rest of your review. Edits you
+make after that save by themselves. If those words were changed somewhere else
+first, Shifting shows you the other ones and you choose which to keep.
+
+**Post now** posts only this comment, after five seconds in which you can
+**Undo**. You can close the comment meanwhile, but leaving Home cancels the
+post. If it can't be posted, the comment is left out again and you can try
+again. If nobody knows whether it was posted, it stays until you check.
+**Resolve** closes a comment without posting anything.
+
+### Reply in a review thread
+
+When someone asks you something in a review thread, its card shows the code and
+their words. If Shifting drafted a reply, edit it and click **Send reply**, or
+click **Talk it over** to open the whole thread. Without a draft, **Reply**
+opens the thread with an empty reply.
+
+- **The left side** shows the code, every comment, and your reply. It is the
+  same reply as on the small card, with its earlier versions and **Better
+  words**.
+- **The right side** is your private talk, which is never posted. On someone
+  else's pull request only its reviewer answers. On your own, choose the
+  **Reviewer** or the **Dev agent**, which can
+  [share the talk](#share-a-talk). **Fix with agent** asks for the change.
+  Your question takes along your reply as it is now, so the agent can reword it.
+
+**Send reply** and **Resolve** wait five seconds with **Undo**. Before a reply
+goes out, Shifting checks the thread again. If someone wrote there or pushed
+after you read it, nothing is sent: the card comes back, keeps your reply, and
+shows what changed.
+
+### Ask about a card
+
+Home's message box asks about the card above it, as its **About** tag says.
+
+1. Choose who answers: the **Assistant**, or the card's **Reviewer** or
+   **Dev agent** where it has one.
+2. Type your question and press **Enter**. To ask about one comment, failed
+   check, or prepared reply, click the question mark beside it first.
+3. Read the answer in the card, and keep asking there. The card's buttons stay
+   in place, and so does what they send or allow, such as your reply or a
+   command. **Esc** or **Back to the card** shows the rest of the card again,
+   with one line that opens the conversation.
+
+Each card keeps its own unsent words and who you chose. Words that could not be
+sent come back to their own card with the reason. A card stays while its
+message box holds words or takes dictation.
+
+To start a conversation that isn't about the card, click the **×** on its
+**About** tag, or press **⌘N**. The conversation takes the cards' place:
+**Back to the cards** or **Esc** leaves it, **Open** shows it in a window, and
+the clock button goes back to an earlier one. The options button at the left of
+the box can run new conversations in the background, and opens **Rules** and
+the Assistant's settings. Commands such as `/contribute` are offered in a new
+conversation.
+
+With the Assistant off, you can still ask about comments and threads privately.
+
+<a id="share-a-talk"></a>
+
+### Share a talk between two agents
+
+On your own pull request, you can talk about a card or a review thread with
+both its **Reviewer** and its **Dev agent**. When you switch, the agent you ask
+next gets what you and the other one said there, and nothing else.
+
+- Before you send, **Shares 2 messages** opens them, word for word. Turn off
+  **Share with this question** to send **Only my words**. You can still share
+  them with a later question. If the agent runs on another account, the list
+  names it.
+- An agent gets each message once. If you stay with the same agent, there is
+  nothing new to share.
+- Only whole questions with finished answers are shared, and none is ever cut.
+  If not all of them fit, it says so, such as **Shares the newest 6 of 9**.
+- After you send, the small number under your question opens what was shared.
+
+Shared messages are for reference, and are marked as not checked. Sharing
+posts nothing. The reviewer still checks the code itself, and its reviews never
+read them. They can't make the dev agent edit, commit, push or post: only your
+own words can. If your message would start a new review, the talk isn't
+included, and the message box says so.
+
+On someone else's pull request, Home only offers the reviewer. If you already
+started a development task there, the private threads on the pull request's
+page offer both agents.
 
 You can also ask it to:
 
@@ -404,13 +537,17 @@ a private, read-only discussion of it; it does not restart the task.
 A permission receipt says **Allowed**, **Denied**, or **Answered**; it does not
 mean the work is done. Each work card updates in place, and its findings and
 evidence stay in the conversation after its notice is cleared. Choose
-**Rules** in the message box to inspect and activate your rules, or type
+**Rules** in the message box, or in its options on Home, to inspect and
+activate your rules, or type
 **@rules** to have the Assistant suggest new ones.
 
 A finished task reaches you only when it matters:
 
 - **Work delivered** — it opened or updated a pull request, or a review reached
-  its verdict. You get one alert; the card leads with what was delivered.
+  its verdict. You get one alert; the card leads with what was delivered, then
+  what changed, what its run shows was **Checked**, and what was **Not
+  checked**, with a button to ask about it. A row with nothing to show is left
+  out.
 - **Question** — it asked you something, or the Assistant read the finish and
   found something only you can do, such as a choice or a go-ahead. The card
   says why it stopped. The Assistant reads the pull request's state itself, so
@@ -548,10 +685,11 @@ contribution, type **/contribute** before or after the repository, as in
 at once with that repository's agent; the Assistant's model doesn't read the
 message, so it needs none of the switches above.
 
-To talk to an agent yourself, start the message with **@dev** or **@reviewer**
-in the composer of a pull request's or a task's card on Home, where **@** lists
-them, or in ⌘J while that pull request or task is open. The Assistant's model
-doesn't read the message:
+To talk to an agent yourself, choose it in Home's message box under a pull
+request's or a task's card, or start the message with **@dev** or
+**@reviewer**; **@** lists the ones the card has. You can also name one in ⌘J
+while that pull request or task is open. The Assistant's model doesn't read the
+message:
 
 - On your own pull request, **@dev** goes to its development task and
   **@reviewer** to its agent review. On someone else's, only **@reviewer**.
@@ -794,6 +932,8 @@ If a review could not finish, use **Try again**.
 ## Ask from a review card
 
 1. On someone else’s review comment, choose **Ask agent** and ask about it.
+   Where the pull request has both agents, choose who to ask. They can
+   [share the talk](#share-a-talk).
 2. **Draft with agent** writes a reply that stays private until you choose
    **Comment**.
 
@@ -1172,14 +1312,15 @@ what happened, why, what the rule did and your answer so far, with a link to
 **Rules**. A card no rule touched, such as your own pull request in **Decide**,
 names none.
 
-**Finished**, at the top of Home, lists what the Assistant did on its own in the
+**Finished**, in Home's panel, lists what the Assistant did on its own in the
 last day under **The Assistant**: the cards Decide for me answered, and the work
 rules did or prepared. Each row names its rule. Open a row to see why, and
 choose **Wrong** on an answer Decide for me gave so it asks you about that kind
 next time.
 
-1. Choose **Rules** in the Assistant's composer, or open **Settings → Agents →
-   Rules**. Choose **Add a rule** under **What the Assistant does**.
+1. Choose **Rules** in the Assistant's composer or in the options of Home's, or
+   open **Settings → Agents → Rules**. Choose **Add a rule** under **What the
+   Assistant does**.
 2. Pick a suggestion to fill the form, or choose **When** and then **Do**,
    which offers only the work that fits. Limit it to repositories, folders, or
    labels if you like, and say how in your own words.

@@ -329,7 +329,7 @@ public class AppNoticeService
         boolean waits = report.delivery() == AssistantReport.Delivery.INTERRUPT;
         return result.withReport(new AssistantReport(AssistantReport.State.COMPLETED, report.noticeId(), report.target(), report.sourceTurnId(), report.assessment(),
                 report.evidence(), report.ruleActions(), report.outcome(), waits ? AssistantReport.Delivery.PASSIVE : report.delivery(),
-                waits ? "The task has ended." : report.deliveryReason(), Optional.empty(), ImmutableList.of()));
+                waits ? "The task has ended." : report.deliveryReason(), Optional.empty(), ImmutableList.of(), report.checked(), report.notChecked()));
     }
 
     /** A finished turn the Assistant found the user must see: a question that says why it stopped and offers the next steps it suggests. */
@@ -337,7 +337,7 @@ public class AppNoticeService
     {
         String id = "question:" + notice.turnId().orElseThrow();
         AssistantReport asked = new AssistantReport(AssistantReport.State.ANSWER_REQUIRED, id, read.target(), read.sourceTurnId(), read.assessment(), read.evidence(),
-                read.ruleActions(), read.outcome(), AssistantReport.Delivery.INTERRUPT, read.deliveryReason(), read.offer(), read.options());
+                read.ruleActions(), read.outcome(), AssistantReport.Delivery.INTERRUPT, read.deliveryReason(), read.offer(), read.options(), read.checked(), read.notChecked());
         return new AppNotice(id, AppNotice.Kind.QUESTION, notice.taskId(), notice.workspaceId(), notice.turnId(), notice.reviewId(), notice.title(), notice.pullRequest(),
                 notice.pullRequestTitle(), notice.branch(), notice.changes(), notice.message(), notice.repository(), notice.laneId(), notice.workItemId(), notice.occurredAt(),
                 Optional.empty()).withReport(asked);

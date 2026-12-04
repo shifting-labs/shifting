@@ -137,7 +137,7 @@ function JiraWorkspaceDialog({ issue, onClose, onAssigned }: { issue: JiraIssue;
     <p>Choose the Shifting workspace for <strong>{issue.key}</strong>. This choice is saved for this ticket.</p>
     <form onSubmit={event => { event.preventDefault(); void assign(); }}>
       <label>Workspace<select required disabled={busy || loading} value={workspaceId} onChange={event => setWorkspaceId(event.target.value)}><option value="" disabled>{loading ? 'Loading workspaces…' : 'Choose the repository for this ticket'}</option>{workspaces.map(value => <option value={value.id} key={value.id}>{value.name} · {value.monitoredOwner}/{value.monitoredRepo}</option>)}</select></label>
-      {!loading && !error && workspaces.length === 0 && <p className="jira-muted">Watch a repository from Home to create a Shifting workspace, then try again.</p>}
+      {!loading && !error && workspaces.length === 0 && <p className="jira-muted">Watch a repository from Workspaces to create a Shifting workspace, then try again.</p>}
       {error && <div className="ws-error" role="alert">{error}</div>}
       <footer className="jira-actions"><Button variant="outline" size="sm" type="button" className="sh-button" disabled={busy} onClick={onClose}>Cancel</Button><Button size="sm" type="submit" className="sh-button sh-button--primary" disabled={busy || loading || !workspaceId || workspaceId === issue.workspace?.id}>{busy ? 'Assigning…' : 'Assign workspace'}</Button></footer>
     </form>

@@ -25,40 +25,23 @@ import type { AgendaTargetDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
 import { useNow } from '../useNow';
 import { sendToTask, StatePill, StopButton, TaskSubjectIcon, useLive } from './Cards';
-import { PANEL_TABS, pickPanelTab, usePanelTabs, type PanelTab } from './panelTabs';
+import { PANEL_TABS, type PanelTab } from './panelTabs';
 import '../css/upfront.css';
 
-const LABELS: Record<PanelTab, string> = { mywork: 'My work', running: 'Running', lately: 'Lately', growth: 'Growth' };
-const TITLES: Record<PanelTab, string> = {
-  mywork: 'My work', running: 'Agent tasks at work', lately: 'This week, then your areas over 14 days',
-  growth: 'Growth: every area over time, with medals',
-};
+const LABELS: Record<PanelTab, string> = { mywork: 'My work', finished: 'Finished' };
+const TITLES: Record<PanelTab, string> = { mywork: 'Everything you are working on, by where its pull requests stand', finished: 'What you handled in the last 24 hours, newest first' };
 
-/**
- * The dock's pills, the tabs Home's row shares: My work, Running while tasks run or while it is open, Lately and Growth. An empty pill is
- * dim and opens nothing; My work shows a dot while Needs you holds work.
- */
-export function DockPills({ open, work, needsYou }: { open: PanelTab | null; work: number; needsYou: boolean }) {
-  const { running } = usePanelTabs();
+/** The panel's tabs. None is pressed while the panel shows a view it was asked for, such as Growth or a running task. */
+export function DockTabs({ open, needsYou, onPick }: { open: PanelTab | null; needsYou: boolean; onPick: (tab: PanelTab) => void }) {
   return (
-    <div className="assistant-pills" role="group" aria-label="Assistant views">
-      {PANEL_TABS.map(tab => {
-        const none = tab === 'running' ? running === 0 : tab === 'mywork' && work === 0;
-        if (tab === 'running' && none && open !== tab) return null;
-        const count = tab === 'running' && running > 0 ? String(running) : null;
-        return (
-          <button key={tab} type="button" data-pill={tab} aria-disabled={none} aria-pressed={open === tab}
-            aria-label={tab === 'running' ? [LABELS[tab], count].filter(Boolean).join(' ') : undefined}
-            className={`assistant-pill${open === tab ? ' is-open' : ''}${none ? ' is-empty' : ''}`}
-            title={none ? 'Nothing here' : tab === 'mywork' && needsYou ? 'Needs you has work' : TITLES[tab]}
-            onClick={() => { if (!none) pickPanelTab(tab); }}>
-            {tab === 'running' && <LoaderCircle size={13} className="assistant-pill__icon" aria-hidden="true" />}
-            <span className="assistant-pill__label">{LABELS[tab]}</span>
-            {count !== null && <span className="assistant-pill__count">{count}</span>}
-            {tab === 'mywork' && needsYou && <span className="assistant-pill__dot" aria-label="Needs you has work" />}
-          </button>
-        );
-      })}
+    <div className="upfront__tabs dock-tabs" role="group" aria-label="Panel">
+      {PANEL_TABS.map(tab => (
+        <button key={tab} type="button" data-tab={tab} aria-pressed={open === tab} className={`upfront__tab${open === tab ? ' is-on' : ''}`}
+          title={tab === 'mywork' && needsYou ? 'Needs you has work' : TITLES[tab]} onClick={() => onPick(tab)}>
+          {LABELS[tab]}
+          {tab === 'mywork' && needsYou && <span className="upfront__tab-dot" aria-label="Needs you has work" />}
+        </button>
+      ))}
     </div>
   );
 }

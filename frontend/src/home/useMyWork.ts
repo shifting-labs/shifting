@@ -135,8 +135,9 @@ export function useMyWork({ ended = false }: { ended?: boolean } = {}) {
     };
     const updated = (event: Event) => {
       request++;
-      const rows = (event as CustomEvent<PullRequestDto[] | undefined>).detail;
-      if (rows === undefined) { reload(); return; }
+      // A CustomEvent sent without rows carries null, a plain Event none at all.
+      const rows = (event as CustomEvent<PullRequestDto[] | null | undefined>).detail;
+      if (rows == null) { reload(); return; }
       setCached(SEED.attention, rows);
       setAttentionPrs(shown => sameJson(shown, rows) ? shown : rows);
       setAttentionError(null);

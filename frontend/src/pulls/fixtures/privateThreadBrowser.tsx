@@ -22,10 +22,11 @@ import '../../css/agent-review.css';
 import { TaskPullRequestView } from '../../agents/TaskPullRequestPanel';
 import { privateThreadSource } from '../PrivateThread';
 import { useTaskDiscussions, type DiscussionBridgePort } from '../../agents/discussions/useTaskDiscussions';
-import { SUMMARY_REQUEST, type AskCommentDiscussionRequest, type TaskDiscussionDto } from '../../agents/discussions/contracts';
+import { SUMMARY_REQUEST, type AskCommentDiscussionRequest, type CommentTalkQuery, type TaskDiscussionDto } from '../../agents/discussions/contracts';
 import type { Bridge } from '../../types';
 import type { FixableComment } from '../../agents/taskFix';
-import { element as fixtureElement, assert, settle } from '../../fixtures/harness';
+import { element as fixtureElement, assert, changeInput, settle, until } from '../../fixtures/harness';
+import { reviewFixture } from '../agent-review/fixtures/review';
 import { remotePullRequest } from '../model';
 import { errorMessage } from '../../errorMessage';
 
@@ -50,14 +51,14 @@ const SUMMARY = JSON.stringify({ ask: 'Rename helper to resolveOwner.', valid: '
 let refresh: () => Promise<void> = async () => {};
 const fixes: FixableComment[] = [];
 
-function Harness({ bridge }: { bridge: DiscussionBridgePort }) {
+function Harness({ bridge, both = false }: { bridge: DiscussionBridgePort; both?: boolean }) {
   const discussions = useTaskDiscussions({ taskId: 'task-1', workspaceId: 'workspace-1' }, { bridge });
   refresh = discussions.refresh;
   return (
     <div className="pull-detail__body" style={{ height: 880 }}>
       <TaskPullRequestView pr={pr} workspaceId="workspace-1" detail={detail} loading={false} error={null}
         onRefresh={async () => {}} onDetailUpdate={() => {}} onDetailChange={() => {}}
-        privateThreads={{ ...privateThreadSource(discussions, pr), fix: async comment => { fixes.push(comment); return 'sent'; } }} />
+        privateThreads={{ ...privateThreadSource(discussions, pr), ...both ? { agent: 'DEVELOPER' as const, taskId: 'task-1' } : {}, fix: async comment => { fixes.push(comment); return 'sent'; } }} />
     </div>
   );
 }
@@ -308,5 +309,137 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     dispose();
     Object.defineProperty(window, 'bridge', { configurable: true, value: originalBridge });
   }
+  try { results.push({ name: await sharesOneTalk() }); }
+  catch (failure) { results.push({ name: 'Both agents share one private talk about a comment', error: errorMessage(failure) }); }
   return results;
+}
+
+/**
+ * Where a pull request has both agents, a comment has one talk with them. The agent the user switches to is given what they and the other
+ * one said there, which the note shows word for word and can leave out of one question.
+ */
+async function sharesOneTalk(): Promise<string> {
+  const at = (minute: number) => `2026-10-01T00:${String(minute).padStart(2, '0')}:00Z`;
+  const review = reviewFixture({ id: 'review-7', repo: 'owner/repo', number: 7, workspaceId: 'workspace-1' });
+  const key = `review_comment:${ROOT}`;
+  const said = (id: string, author: 'USER' | 'AGENT', body: string, minute: number) => ({ id, author, body, createdAt: at(minute), error: null });
+  const thread = (id: string, taskId: string, providerLane: string, messages: TaskDiscussionDto['messages']): TaskDiscussionDto => ({ id, taskId, turnId: 'review-comment',
+    quote: key, occurrence: 1, resolved: false, pending: false, providerLane, version: 1, createdAt: messages[0].createdAt, updatedAt: at(9), replyDraft: null, replyDraftError: null,
+    comment: { repo: 'owner/repo', number: 7, key }, messages });
+  let developer = thread('developer', 'task-1', 'codex', [said('dq', 'USER', 'Is bob right?', 1), said('da', 'AGENT', 'Yes, the name hides what it does.', 2)]);
+  let reviewer = thread('reviewer', review.task.id, 'claude', [said('rq', 'USER', 'Do you agree?', 3), said('ra', 'AGENT', 'Only for the **first** caller.', 4)]);
+  const calls = { offered: [] as CommentTalkQuery[], developer: [] as AskCommentDiscussionRequest[], reviewer: [] as unknown[][], resolved: [] as string[], refuse: false };
+  const talk = [{ id: 'dq', author: 'USER' as const, body: 'Is bob right?', createdAt: at(1) }, { id: 'da', author: 'AGENT' as const, body: 'Yes, the name hides what it does.', createdAt: at(2) }];
+  const unused = async (): Promise<never> => { throw new Error('This fixture only asks about comments'); };
+  const bridge: DiscussionBridgePort = { listTaskDiscussions: async () => [developer], openTaskDiscussion: unused, askTaskDiscussion: unused, retryTaskDiscussion: unused,
+    resolveTaskDiscussion: async request => { calls.resolved.push(request.discussionId); developer = { ...developer, resolved: request.resolved, version: developer.version + 1 }; return developer; },
+    draftTaskDiscussionReply: unused,
+    askTaskDiscussionComment: async request => {
+      calls.developer.push(request);
+      developer = { ...developer, version: developer.version + 1, messages: [...developer.messages, said('dq2', 'USER', request.question, 5), said('da2', 'AGENT', 'It is renamed here.', 6)] };
+      return developer;
+    } };
+  const originalBridge = window.bridge;
+  Object.defineProperty(window, 'bridge', { configurable: true, value: {
+    listAgentReviews: async () => [review],
+    listReviewDiscussions: async () => [reviewer],
+    commentTalk: async (query: CommentTalkQuery) => {
+      calls.offered.push(query);
+      return query.to === 'REVIEWER' ? { to: 'REVIEWER', messages: talk, total: 2, receiver: 'Claude' } : { to: 'DEVELOPER', messages: [], total: 0, receiver: null };
+    },
+    askReviewCommentThread: async (...args: unknown[]) => {
+      calls.reviewer.push(args);
+      if (calls.refuse) throw new Error('The messages to share changed. Check them, then send again');
+      reviewer = { ...reviewer, version: reviewer.version + 1, messages: [...reviewer.messages,
+        { ...said('rq2', 'USER', String(args[2]), 7), ...args[3] === undefined ? {} : { shared: { from: 'DEVELOPER' as const, messages: talk } } }, said('ra2', 'AGENT', 'Agreed.', 8)] };
+      return reviewer;
+    },
+    resolveReviewDiscussion: async (_review: string, id: string, resolved: boolean) => { calls.resolved.push(id); reviewer = { ...reviewer, resolved, version: reviewer.version + 1 }; return reviewer; },
+    getWorkspaceHostingViewer: async () => 'alice',
+    fetchWorkspaceHostingAttention: async () => ({ login: 'alice', pullRequests: [] }),
+    getUserProfile: async () => ({ login: 'alice', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0, followers: 0, following: 0, bio: null, location: null, company: null, email: null }),
+  } as unknown as Bridge });
+  const { host, root, dispose } = createFixtureRoot();
+  host.style.width = '900px';
+  const note = () => host.querySelector<HTMLElement>('.shared-talk__button');
+  const toReviewer = () => calls.reviewer.length;
+  const asked = () => [...host.querySelectorAll<HTMLButtonElement>('.pr-private-people [aria-pressed]')];
+  const picked = () => asked().filter(each => each.getAttribute('aria-pressed') === 'true').map(each => each.textContent).join();
+  const field = () => fixtureElement<HTMLTextAreaElement>('[aria-label="Private question to the agent"]', host, 'The private composer is open');
+  const send = async (question: string) => {
+    changeInput(field(), question);
+    await settle();
+    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
+    await settle();
+  };
+  try {
+    flushSync(() => root.render(<Harness bridge={bridge} both />));
+    await until(() => host.querySelector('.pr-private-chip')?.textContent === 'Local · 2 replies ↑', 'The chip counts both agents’ answers');
+    host.querySelector<HTMLButtonElement>('.pr-private-chip')?.click();
+    await until(() => note() !== null, 'The thread opens with what would be shared');
+    const lines = [...host.querySelectorAll('.pr-private-thread .lrc__msg, .pr-private-thread [class*="lrc__message"]')].map(line => line.textContent ?? '');
+    const text = host.querySelector('.pr-private-thread')?.textContent ?? '';
+    assert(['Is bob right?', 'Yes, the name hides', 'Do you agree?', 'Only for the first caller.'].map(each => text.indexOf(each)).every((place, index, all) => place >= 0 && (index === 0 || place > all[index - 1])),
+      `Both conversations read as one, by time: ${lines.join(' | ') || text}`);
+    assert(text.includes('Dev agent') && text.includes('Reviewer') && text.includes('only the agents see this') && !text.includes('Other saved conversation'), `Each answer names its agent: ${text}`);
+    assert(asked().map(each => each.textContent).join() === 'Dev agent,Reviewer' && picked() === 'Reviewer' && note()?.textContent === 'Shares 2 messages',
+      `The one that spoke last goes on, and is given what it has not seen: ${picked()} ${note()?.textContent}`);
+    assert(JSON.stringify(calls.offered[0]) === JSON.stringify({ workspaceId: 'workspace-1', repo: 'owner/repo', number: 7, key, to: 'REVIEWER', taskId: review.task.id }),
+      `It is read for this comment and this review: ${JSON.stringify(calls.offered[0])}`);
+
+    note()?.click();
+    await settle();
+    const panel = () => host.querySelector<HTMLElement>('.shared-talk__panel');
+    assert(panel()?.querySelector('p')?.textContent === 'The reviewer (Claude) also gets' && panel()?.textContent?.includes('You, to the dev agent') === true
+      && panel()?.textContent?.includes('Yes, the name hides what it does.') === true, `The note opens every message: ${panel()?.textContent}`);
+    for (const width of ['900px', '440px']) {
+      host.style.width = width;
+      await settle();
+      const inside = fixtureElement<HTMLElement>('.pr-private-compose', host, 'The composer has its box').getBoundingClientRect();
+      const edge = panel()?.getBoundingClientRect();
+      const box = field().getBoundingClientRect();
+      assert(edge !== undefined && edge.left >= inside.left - 1 && edge.right <= inside.right + 1 && edge.width >= 240 && edge.bottom <= box.top,
+        `${width}: the list opens in place, over the words and within the thread: ${edge?.left},${edge?.right},${edge?.bottom} in ${inside.left},${inside.right},${box.top}`);
+      const [agent] = asked();
+      const track = fixtureElement<HTMLElement>('.shared-talk__track', host, 'The switch shows').getBoundingClientRect();
+      assert(getComputedStyle(agent).borderTopWidth === '0px' && track.width === 22 && host.querySelector('.shared-talk__away')?.getClientRects().length === 0,
+        `${width}: its buttons and switch have their own styles here: ${getComputedStyle(agent).borderTopWidth} ${track.width}`);
+    }
+    host.style.width = '900px';
+    panel()?.querySelector<HTMLButtonElement>('[role="switch"]')?.click();
+    await settle();
+    assert(note()?.textContent === 'Only my words', `Off, only the words go: ${note()?.textContent}`);
+    await send('In my words only: is it?');
+    assert(toReviewer() === 1 && calls.reviewer[0].length === 3 && panel() === null && note()?.textContent === 'Shares 2 messages',
+      `One question only, and nothing of the talk went with it: ${JSON.stringify(calls.reviewer)} ${note()?.textContent}`);
+
+    calls.refuse = true;
+    const offered = calls.offered.length;
+    await send('And with the dev agent?');
+    assert(field().value === 'And with the dev agent?' && host.querySelector('.pr-thread-reply__error')?.textContent?.includes('messages to share changed') === true
+      && calls.offered.length > offered, `Refused, the question stays, with the reason, and what it shares is read again: ${field().value} ${calls.offered.length}`);
+    calls.refuse = false;
+    await send('And with the dev agent?');
+    assert(JSON.stringify(calls.reviewer.at(-1)) === JSON.stringify(['review-7', key, 'And with the dev agent?', ['dq', 'da']]), `Only ids are sent: ${JSON.stringify(calls.reviewer.at(-1))}`);
+    await until(() => host.querySelector('.shared-talk__count') !== null, 'The question keeps what it shared');
+    host.querySelector<HTMLButtonElement>('.shared-talk__count')?.click();
+    await settle();
+    assert(host.querySelector('.shared-talk__sent')?.textContent?.includes('Yes, the name hides what it does.') === true, 'It opens the saved copy');
+
+    asked()[0].click();
+    await settle();
+    assert(picked() === 'Dev agent' && note() === null, `Nothing is new to the dev agent, so nothing is said: ${picked()} ${note()?.textContent}`);
+    await send('Rename it, then?');
+    assert(calls.developer.length === 1 && calls.developer[0].question === 'Rename it, then?' && calls.developer[0].shared === undefined && picked() === 'Dev agent',
+      `It is asked in its own conversation, and stays picked: ${JSON.stringify(calls.developer)} ${picked()}`);
+
+    button(host, 'Resolve locally').click();
+    await settle();
+    assert(calls.resolved.toSorted().join() === 'developer,reviewer' && toReviewer() === 3, `Resolving settles the whole talk, and posts nothing: ${calls.resolved.join()}`);
+    return 'Both agents share one private talk about a comment';
+  }
+  finally {
+    dispose();
+    Object.defineProperty(window, 'bridge', { configurable: true, value: originalBridge });
+  }
 }

@@ -31,6 +31,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.service.ai.BetterWordsService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionAnchor;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionMessage;
@@ -73,7 +74,8 @@ class TestTaskDiscussionService
     private final TaskDiscussionService service = new TaskDiscussionService(
             store, tasks, agents, logStore, mock(AgentTurnStore.class), Clock.fixed(NOW, ZoneOffset.UTC), mock(TaskPullRequestOwnership.class),
             mock(PullRequestService.class), new ReviewCommentReader(mock(PullRequestStore.class), mock(PrDetailStore.class)),
-            mock(BetterWordsService.class), mock(AgentReviewStore.class));
+            mock(BetterWordsService.class), mock(AgentReviewStore.class),
+            new TalkShares(new MemoryTalkShareStore(), agents, mock(ModelSettingsService.class), Clock.fixed(NOW, ZoneOffset.UTC)));
 
     @Test
     void refusesAskingOnceTheWorktreeIsReleasedAfterCompletion()

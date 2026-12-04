@@ -68,6 +68,27 @@ export function shownHolds(holds: readonly Held[], now: number): Held[] {
   return holds.filter(held => { const state = holdState(held, now); return state === 'running' || state === 'lingering'; });
 }
 
+const kept = new Map<string, unknown>();
+
+/**
+ * A card's own state, such as a picked answer, under a key that starts with the card's. A card leaves the window while its action waits,
+ * so Undo or a failure must bring it back as the user left it.
+ */
+export function useKept<T>(card: string, name: string, initial: T): [T, (value: T) => void] {
+  const key = `${card}\n${name}`;
+  const [value, setValue] = useState<T>(() => kept.has(key) ? kept.get(key) as T : initial);
+  const keep = useCallback((next: T) => {
+    kept.set(key, next);
+    setValue(next);
+  }, [key]);
+  return [value, keep];
+}
+
+/** Lets go of what a card kept, once its action is done. */
+export function forgetKept(card: string): void {
+  for (const key of [...kept.keys()]) if (key.startsWith(`${card}\n`)) kept.delete(key);
+}
+
 /** Holds of one window: each action waits HOLD_MS, then runs; Undo inside the hold cancels it with no side effect. */
 export function useHolds(): {
   holds: Held[];
@@ -95,7 +116,7 @@ export function useHolds(): {
       runs.current.delete(key);
       patch(key, held => ({ ...held, phase: 'running' }));
       void run().then(
-        () => patch(key, held => ({ ...held, phase: 'done', doneAt: Date.now() })),
+        () => { forgetKept(key); patch(key, held => ({ ...held, phase: 'done', doneAt: Date.now() })); },
         (cause: unknown) => patch(key, held => ({ ...held, phase: 'failed', doneAt: Date.now(), error: cause instanceof Error ? cause.message : String(cause) })));
     }, at + HOLD_MS - Date.now()));
     return () => timers.forEach(timer => clearTimeout(timer));
@@ -116,7 +137,17 @@ export function useHolds(): {
   return { holds, hold, undo, toggle, heldOf, ran };
 }
 
-/** A held action as its card shows it, in place of the card's footer: what it is about to do, the seconds left, and Undo. */
+/** An action on one part of a card, such as posting one of its comments. It waits with Undo like any other, and its card stays. */
+export type PartHold = {
+  hold: (words: HoldWords, subject: Partial<HoldSubject>, run: () => Promise<void>) => void;
+  undo: () => void;
+  /** Where the action is; null once it is done or undone. */
+  phase: 'held' | 'running' | 'failed' | null;
+  /** Why it failed. */
+  failed?: string;
+};
+
+/** A held pick as Today's card shows it, in place of the card's footer: what it is about to do, the seconds left, and Undo. */
 export type Holding = { label: string; left: number; onUndo: () => void };
 
 /**
@@ -126,19 +157,18 @@ export type Holding = { label: string; left: number; onUndo: () => void };
 export type HoldScope = {
   hold: (words: HoldWords, run: () => Promise<void>, subject?: Partial<HoldSubject>) => void;
   /**
-   * The pull request the card is about, as its sheet reads from the top: its title, what the change does, and why it waits on the user.
-   * With a title, the card's own verdict follows as what is suggested, and `open` shows the pull request from its title and number.
+   * What the card is about: `source` names it in the header, and `open` shows it from there. A review's card leads with its pull
+   * request's `title`, which opens it too, and its verdict follows.
    */
-  brief?: { title?: string; open?: () => void; about?: ReactNode; why?: string };
-  /** The card's linked items, drawn under its verdict. */
-  refs?: ReactNode;
+  brief?: { source?: string; title?: string; open?: () => void };
   /** An FYI card uses Mark read instead of Dismiss. */
   fyi?: boolean;
   holdButton?: ReactNode;
-  /** Asking about the card: its Ask pill, its thread, and the composer while it holds it. */
+  /** Its conversation with Home's composer. */
   ask?: CardAsk;
-  /** The card's own action, while it waits out its hold. */
-  holding?: Holding;
+  part?: (name: string) => PartHold;
+  /** Why the card's last action failed, which brought the card back. */
+  failed?: string;
 };
 
 export const HoldContext = createContext<HoldScope | null>(null);

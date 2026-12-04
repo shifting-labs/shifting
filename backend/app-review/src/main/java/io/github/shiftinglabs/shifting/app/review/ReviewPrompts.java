@@ -213,7 +213,8 @@ final class ReviewPrompts
         return "Question about " + targetLabel + " (revision " + targetRevision + ", reviewed head " + abbreviate(run.headSha()) + "):\n\n"
                 + message
                 + "\n\nReply privately with review_reply targeting " + targetLabel
-                + ". You may revise or withdraw its finding. After an accepted review, save newly validated bugs or concrete improvements separately "
+                + ". You may revise or withdraw its finding. " + CommentWordsService.SUGGEST
+                + " After an accepted review, save newly validated bugs or concrete improvements separately "
                 + "with review_save_finding and the relevant diff anchors, not as recommendations in this reply. "
                 + "This is a discussion, not a new full review; review_finish is not needed.";
     }

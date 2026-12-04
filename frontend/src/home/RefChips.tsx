@@ -21,6 +21,7 @@ import type { AppNotice } from '../notices/contracts';
 import MarkdownBody from '../pulls/MarkdownBody';
 import { CardHeader } from '../pulls/PullOverview';
 import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
+import { MergeFacts, Numbers } from './HomeCard';
 import { AccountPullRequestScope, WorkspacePullRequestScope } from '../pulls/PullRequestWorkspace';
 import ReferenceCard, { previewMarkdown, stateChip, useHoverCard } from '../ReferenceCard';
 import RepoAvatar from '../RepoAvatar';
@@ -127,7 +128,7 @@ function RefChip({ item, onOpen, compact }: { item: RefItem; onOpen: (ref: RefIt
 /** What a stored pull request's last detail read kept beyond its row; undefined while reading, null when no detail read stored it. */
 type Brief = { body: string; changedFiles: number | null; commits: number | null };
 
-const routeOf = (workspaceId?: string, accountId?: number): PullRequestRoute | undefined => accountId !== undefined ? { accountId } : workspaceId;
+export const routeOf = (workspaceId?: string, accountId?: number): PullRequestRoute | undefined => accountId !== undefined ? { accountId } : workspaceId;
 
 /** Reads the brief from what is stored, so a card never reaches the host or marks the pull request viewed; a newer row reads it again. */
 function useStoredBrief(repo: string, number: number, workspaceId: string | undefined, accountId: number | undefined, updatedAt: string | undefined) {
@@ -203,18 +204,60 @@ export function PullDescription({ target }: { target: AgendaTargetDto }) {
 function StoredDescription({ repo, number, workspaceId, accountId }: { repo: string; number: number; workspaceId?: string; accountId?: number }) {
   const pull = useStoredPullRequest(repo, number, workspaceId, accountId);
   const brief = useStoredBrief(repo, number, workspaceId, accountId, pull?.updatedAt);
+  // Text that links to code reads it from the host, so only the user's click may draw it.
+  const [open, setOpen] = useState(false);
   if (brief == null || brief.body.trim() === '') return null;
   const body = <MarkdownBody body={brief.body} repository={repo} />;
   return (
-    <details className="sheet__more">
+    <details className="sheet__more" onToggle={event => setOpen(event.currentTarget.open)}>
       <summary><ChevronRight size={12} aria-hidden="true" />PR description</summary>
-      <article className="pr-card pr-description sheet__described">
-        <CardHeader actor={pull?.author ?? 'Unknown author'} avatarUrl={pull?.authorAvatarUrl} timestamp={pull?.createdAt ?? null} />
-        {workspaceId !== undefined ? <WorkspacePullRequestScope workspaceId={workspaceId}>{body}</WorkspacePullRequestScope>
-          : <AccountPullRequestScope accountId={accountId}>{body}</AccountPullRequestScope>}
-      </article>
+      {open && (
+        <article className="pr-card pr-description sheet__described">
+          <CardHeader actor={pull?.author ?? 'Unknown author'} avatarUrl={pull?.authorAvatarUrl} timestamp={pull?.createdAt ?? null} />
+          {workspaceId !== undefined ? <WorkspacePullRequestScope workspaceId={workspaceId}>{body}</WorkspacePullRequestScope>
+            : <AccountPullRequestScope accountId={accountId}>{body}</AccountPullRequestScope>}
+        </article>
+      )}
     </details>
   );
+}
+
+/** The size of the pull request a card is about as numbers, each once known; nothing for any other item. */
+export function PullNumbers({ target }: { target: AgendaTargetDto }) {
+  const { repo, number } = target;
+  if (target.kind !== 'PULL' || repo === null || number === null) return null;
+  return <StoredNumbers repo={repo} number={number} workspaceId={target.workspaceId ?? undefined} accountId={target.accountId ?? undefined} />;
+}
+
+function StoredNumbers({ repo, number, workspaceId, accountId }: { repo: string; number: number; workspaceId?: string; accountId?: number }) {
+  const pull = useStoredPullRequest(repo, number, workspaceId, accountId);
+  const brief = useStoredBrief(repo, number, workspaceId, accountId, pull?.updatedAt);
+  const files = brief?.changedFiles ?? null;
+  const commits = brief?.commits ?? null;
+  const items = [
+    ...files === null ? [] : [{ value: String(files), name: files === 1 ? 'file' : 'files' }],
+    // A row not yet filled from its detail counts no lines.
+    ...pull === null || pull.additions + pull.deletions === 0 ? []
+      : [{ value: `+${pull.additions}`, name: 'added', tone: 'add' as const }, { value: `−${pull.deletions}`, name: 'removed', tone: 'del' as const }],
+    ...commits === null ? [] : [{ value: String(commits), name: commits === 1 ? 'commit' : 'commits' }],
+  ];
+  return items.length === 0 ? null : <Numbers label="Size of the change" items={items} />;
+}
+
+/** What the stored row of a pull request says a merge has: its review decision, its checks and no conflicts. */
+export function StoredMergeFacts({ target, checks }: { target: AgendaTargetDto; checks: string | null }) {
+  const { repo, number } = target;
+  if (target.kind !== 'PULL' || repo === null || number === null) return null;
+  return <MergeRow repo={repo} number={number} workspaceId={target.workspaceId ?? undefined} accountId={target.accountId ?? undefined} checks={checks} />;
+}
+
+function MergeRow({ repo, number, workspaceId, accountId, checks }: { repo: string; number: number; workspaceId?: string; accountId?: number; checks: string | null }) {
+  const pull = useStoredPullRequest(repo, number, workspaceId, accountId);
+  return <MergeFacts facts={[
+    ...pull?.reviewDecision === 'APPROVED' ? [{ name: 'Approved' }] : [],
+    ...checks === 'passing' ? [{ name: 'Checks pass' }] : [],
+    ...pull?.mergeable === true ? [{ name: 'No conflicts' }] : [],
+  ]} />;
 }
 
 /** The change's size: files, lines added and removed, and commits, each once known. A row not yet filled from its detail counts no lines. */

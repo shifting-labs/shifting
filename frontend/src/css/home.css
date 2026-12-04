@@ -36,6 +36,12 @@
   margin-inline: auto;
 }
 
+/* Home's window is one column as wide as its card; the panel's button sits at the page's own edge above it. */
+.home-main.is-window > * { max-width: 720px; }
+/* The words to post and the private talk stand side by side. */
+.home-main.is-window:has(.upfront__body.is-desk) > :not(.home-top) { max-width: 1080px; }
+.home-main.is-window > .home-top { display: flex; max-width: none; min-height: 36px; justify-content: flex-end; }
+
 /* Shared card base for Home. */
 .home-card {
   background: var(--card);
@@ -862,107 +868,6 @@
 /* Section title (used by PullRequestPreview) */
 
 /* Edit profile modal */
-/* ── Section header + 2-col card grids (repos / teams) ───────────── */
-.home-section__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--space-2);
-}
-
-.home-section__title {
-  font-size: 12px;
-  letter-spacing: normal;
-  text-transform: none;
-  color: var(--muted-foreground);
-}
-
-.home-section__action {
-  background: none;
-  border: none;
-  font-size: 12px;
-  letter-spacing: 0.5px;
-  color: var(--foreground);
-  cursor: pointer;
-  padding: 2px 4px;
-}
-
-.home-section__action:hover {
-  color: var(--foreground);
-}
-
-.home-repo-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-
-.home-repo-tile {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 12px 12px;
-  background: var(--card);
-  cursor: pointer;
-  min-width: 0;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
-}
-
-.home-repo-tile:hover {
-  border-color: var(--border);
-  box-shadow: var(--shadow-md);
-}
-
-.home-repo-tile:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-.home-repo-tile__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.home-repo-tile__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex: none;
-}
-
-.home-repo-tile__name {
-  flex: 1;
-  min-width: 0;
-  font-size: 14px;
-  font-weight: 450;
-  color: var(--foreground);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.home-repo-tile__stats {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--muted-foreground);
-}
-
-.home-circle-tile__people {
-  display: inline-flex;
-  align-items: center;
-  /* .cir-avatars overlaps its avatars with a negative right margin. */
-  gap: 10px;
-}
-
-.home-repo-tile__stats b {
-  color: var(--foreground);
-  font-weight: 600;
-}
-
 /* ── Contribution card ──────────────────────────────────────────────
    Lead card: graph left, compact bio right. */
 .home-contrib {
@@ -1101,8 +1006,8 @@
 
 .host-mark { flex: none; color: var(--foreground); }
 
-/* The docked Assistant is Home's right column while it shows; its width is the user's (assistant.css). */
-:root[data-assistant-dock="open"] .home-page { padding-right: min(var(--assistant-dock-width), 60vw); }
+/* The docked Assistant is Home's right column while it shows, as wide as the user made it and Home can spare (assistant.css). */
+:root[data-assistant-dock="open"] .home-page { padding-right: min(var(--assistant-dock-width), 60vw, var(--assistant-dock-room, 100vw)); }
 
 /* Home's Needs attention as its design draws it: the head, then one list of rows on the card colour, each row an icon, the title with its
    key, state and Today, then who, where and what happened, and its age. Circles' and the workspace's lists keep the shared rows. */

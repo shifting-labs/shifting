@@ -163,13 +163,13 @@ export default function AppSidebar({
   useLayoutEffect(() => {
     if (pickerOpen) pickerMenu.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [pickerOpen]);
-  const sidebar = useResizablePane(260, 200, 420);
+  const sidebar = useResizablePane(320, 200, 420);
   const memoryNeeds = useMemoryNeeds(workspace?.id ?? null, workspaceTab) ?? 0;
 
   const historyControls = (
     <div className="app-sidebar__history" role="group" aria-label="View history">
-      <button type="button" aria-label="Back" title="Back (⌘[)" disabled={!canGoBack} onClick={onBack}>‹</button>
-      <button type="button" aria-label="Forward" title="Forward (⌘])" disabled={!canGoForward} onClick={onForward}>›</button>
+      <button type="button" aria-label="Back" title="Back (⌘[)" disabled={!canGoBack} onClick={onBack}><ChevronLeft aria-hidden="true" /></button>
+      <button type="button" aria-label="Forward" title="Forward (⌘])" disabled={!canGoForward} onClick={onForward}><ChevronRight aria-hidden="true" /></button>
     </div>
   );
 
@@ -332,7 +332,7 @@ export default function AppSidebar({
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           onClick={() => setCollapsed(value => !value)}
         >
-          <PanelLeft size={14} strokeWidth={1.7} aria-hidden="true" />
+          <PanelLeft aria-hidden="true" />
         </button>
         <div className="app-sidebar__spacer" />
         {!collapsed && historyControls}

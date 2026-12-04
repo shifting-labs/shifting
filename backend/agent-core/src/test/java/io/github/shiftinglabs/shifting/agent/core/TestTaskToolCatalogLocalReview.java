@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -55,24 +56,28 @@ class TestTaskToolCatalogLocalReview
                 operations.add(resolution.commentId() + "|" + resolution.resolved() + "|" + resolution.operationKey());
                 return "resolution accepted";
             },
+            Optional.of(id -> {
+                checkArgument(id.equals("copy-1"), "No shared talk with this id is available here");
+                return "a shared talk";
+            }),
             LocalReviewBridge.INSTRUCTION + LocalReviewBridge.FINDINGS_INSTRUCTION);
     private final TaskToolCatalog catalog = TaskToolCatalog.builder()
             .localReviews(taskId -> taskId.equals("task-1") && available.get() ? Optional.of(bridge) : Optional.empty())
             .build();
 
     @Test
-    void aTaskWithLocalReviewGetsItsThreeToolsAndTheBridgesInstruction()
+    void aTaskWithLocalReviewGetsItsToolsAndTheBridgesInstruction()
             throws Exception
     {
         TaskToolCatalog.SessionTools offered = catalog.forSession("task-1", FULL, NO_APPROVALS);
 
         assertThat(offered.tools()).extracting(Tool::name)
-                .containsExactly(LocalReviewBridge.LIST_TOOL, LocalReviewBridge.REPLY_TOOL, LocalReviewBridge.RESOLVE_TOOL);
-        // A child may read and answer the task's private comments like the root.
-        assertThat(offered.tools()).allMatch(Tool::subagents);
+                .containsExactly(LocalReviewBridge.LIST_TOOL, LocalReviewBridge.REPLY_TOOL, LocalReviewBridge.RESOLVE_TOOL, LocalReviewBridge.SHARED_TOOL);
+        // A child may read and answer the task's private comments like the root, and only the root reads what the user shared with it.
+        assertThat(offered.tools()).extracting(Tool::subagents).containsExactly(true, true, true, false);
         // Where subagents only read, they may list comments but only the main agent replies or resolves.
         assertThat(catalog.forSession("task-1", FULL.withReadOnlySubagents(true), NO_APPROVALS).tools()).extracting(Tool::subagents)
-                .containsExactly(true, false, false);
+                .containsExactly(true, false, false, false);
         assertThat(offered.instructions()).isEqualTo(bridge.instruction());
         assertThat(new ObjectMapper().readTree(offered.tools().get(1).inputSchema()).path("required").toString()).isEqualTo("[\"commentId\",\"body\",\"operationKey\"]");
         assertThat(catalog.forSession("task-2", FULL, NO_APPROVALS)).isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
@@ -100,6 +105,9 @@ class TestTaskToolCatalogLocalReview
         assertThatThrownBy(() -> tools.get(LocalReviewBridge.REPLY_TOOL).call("{\"commentId\":\"foreign-comment\",\"body\":\"Answer\",\"operationKey\":\"foreign\"}"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Local review operation failed: Comment belongs to another task");
+        assertThat(tools.get(LocalReviewBridge.SHARED_TOOL).call("{\"id\":\"copy-1\"}")).isEqualTo("a shared talk");
+        assertThatThrownBy(() -> tools.get(LocalReviewBridge.SHARED_TOOL).call("{\"id\":\"copy-2\"}"))
+                .hasMessage("Local review operation failed: No shared talk with this id is available here");
         available.set(false);
         assertThatThrownBy(() -> tools.get(LocalReviewBridge.LIST_TOOL).call("{}")).hasMessage("Local review is unavailable for this task");
     }
@@ -127,6 +135,11 @@ class TestTaskToolCatalogLocalReview
             assertThatThrownBy(() -> tools.get(LocalReviewBridge.LIST_TOOL).call(invalid)).as(invalid)
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageStartingWith("Invalid " + LocalReviewBridge.LIST_TOOL + " arguments: ");
+        }
+        for (String invalid : ImmutableList.of("{}", "{\"id\":1}", "{\"id\":\" \"}", "{\"id\":\"copy-1\",\"taskId\":\"task-2\"}",
+                "{\"id\":\"" + "a".repeat(LocalReviewBridge.MAXIMUM_ID_LENGTH + 1) + "\"}")) {
+            assertThatThrownBy(() -> tools.get(LocalReviewBridge.SHARED_TOOL).call(invalid)).as(invalid).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageStartingWith("Invalid " + LocalReviewBridge.SHARED_TOOL + " arguments: ");
         }
         assertThatThrownBy(() -> tools.get(LocalReviewBridge.RESOLVE_TOOL).call("{\"commentId\":\"comment-1\",\"resolved\":\"true\",\"operationKey\":\"wrong-type\"}"))
                 .hasMessage("Invalid " + LocalReviewBridge.RESOLVE_TOOL + " arguments: resolved must be a boolean");

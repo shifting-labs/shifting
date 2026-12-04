@@ -265,7 +265,7 @@ export default function TaskSidePanel({
       .then(value => setReview(current => current?.id === shown.id ? mergeReviewFindings(current, value) : current), () => {});
   }, [activeTurn]);
   const privateThreads = discussions === undefined || pullRequest === null || task?.interactive !== true ? undefined
-    : { ...privateThreadSource(discussions, pullRequest, undefined, workspaceId), fix: onFixComment, fixDisabledReason: onAskAgentDisabled };
+    : { ...privateThreadSource(discussions, pullRequest, undefined, workspaceId), agent: 'DEVELOPER' as const, taskId: task.id, fix: onFixComment, fixDisabledReason: onAskAgentDisabled };
   const agentCount = agents.length + expiredChildren.length;
   const shownUtilities = utilityTabs.filter(utility => (utility === 'agents' ? showAgents : discussions !== undefined));
   const related = useRelatedPullRequests(task?.interactive === true ? workspaceId : undefined, task?.interactive === true ? task.id : undefined);

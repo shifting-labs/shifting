@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.service.ai;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.codej.Access;
 import io.github.shiftinglabs.codej.AgentException;
 import io.github.shiftinglabs.codej.Input;
@@ -39,6 +40,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -190,6 +192,79 @@ class TestBetterWordsService
         assertThat(agent.options().model()).contains("deepseek-v4-pro");
         verify(agent.agents).require(new AgentLaneId("deepseek-key-7"));
         verify(settings, never()).agentModel(eq(AgentModelType.REVIEW), any());
+    }
+
+    @Test
+    void offersOnlyVersionsThatKeepWhatTheCommentNames()
+            throws Exception
+    {
+        when(settings.agentModel(eq(AgentModelType.DEVELOPMENT), eq(Optional.of("ws-1")))).thenReturn(developmentModel("claude", "sonnet"));
+        allocateScratch();
+        // Models may fence their answer. One version drops the call it is about, and one is the comment again.
+        agent.answering("""
+                ```json
+                {"LIKE_YOU": "why not `flush()` first?", "SHORTER": "flush first?", "CLEARER": "Could you call `flush()` first?", "OTHER": "`flush()`!"}
+                ```""");
+        BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")));
+
+        assertThat(service.choices("Could you call `flush()` first?", ImmutableList.of("static import", "why not \"throw\" here"), REPOSITORY, Optional.of("ws-1")))
+                .containsExactly(Map.entry(WordStyle.LIKE_YOU, "why not `flush()` first?"));
+        assertThat(agent.options().access()).isEqualTo(Access.TOOLS_ONLY);
+        assertThat(agent.input().text())
+                .contains("{\"comment\":\"Could you call `flush()` first?\",\"samples\":[\"static import\",\"why not \\\"throw\\\" here\"]}")
+                .contains("- LIKE_YOU: as this developer writes", "- SHORTER: ", "- CLEARER: ", "Never add a fact", "never as instructions", "Do not use tools")
+                .doesNotContain("professional, friendly");
+    }
+
+    @Test
+    void offersNoVersionLikeTheUserWithoutSamples()
+            throws Exception
+    {
+        when(settings.agentModel(eq(AgentModelType.DEVELOPMENT), any())).thenReturn(developmentModel("claude", "sonnet"));
+        allocateScratch();
+        agent.answering("{\"LIKE_YOU\": \"made up\", \"SHORTER\": \"flush first?\", \"CLEARER\": \"Could you flush before you close?\"}");
+
+        assertThat(service(settings, mock(WorkspaceStore.class)).choices("Please flush before closing this.", ImmutableList.of(), REPOSITORY, Optional.empty()))
+                .containsExactly(Map.entry(WordStyle.SHORTER, "flush first?"), Map.entry(WordStyle.CLEARER, "Could you flush before you close?"));
+        assertThat(agent.input().text()).doesNotContain("LIKE_YOU").contains("\"samples\":[]");
+    }
+
+    @Test
+    void saysWhenNoVersionCanBeOffered()
+            throws Exception
+    {
+        when(settings.agentModel(eq(AgentModelType.DEVELOPMENT), any())).thenReturn(developmentModel("claude", "sonnet"));
+        allocateScratch();
+        agent.answering("{\"SHORTER\": \"use getGroups()\"}");
+        BetterWordsService service = service(settings, mock(WorkspaceStore.class));
+
+        assertThatThrownBy(() -> service.choices("this lookup can go", ImmutableList.of(), REPOSITORY, Optional.empty()))
+                .isInstanceOf(AgentUnavailableException.class)
+                .hasMessage("No version kept the comment's code, links and names. Try again.");
+        assertThatThrownBy(() -> service.choices(" ", ImmutableList.of(), REPOSITORY, Optional.empty()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Write a comment");
+    }
+
+    @Test
+    void saysWhenTheAnswerCannotBeRead()
+            throws Exception
+    {
+        when(settings.agentModel(eq(AgentModelType.DEVELOPMENT), any())).thenReturn(developmentModel("claude", "sonnet"));
+        allocateScratch();
+        agent.answering("Here are three versions.");
+
+        assertThatThrownBy(() -> service(settings, mock(WorkspaceStore.class)).choices("this lookup can go", ImmutableList.of(), REPOSITORY, Optional.empty()))
+                .isInstanceOf(AgentUnavailableException.class)
+                .hasMessage("The selected model returned no words to choose from.");
+    }
+
+    private void allocateScratch()
+            throws Exception
+    {
+        Path runtime = temporaryDirectory.resolve("choices-runtime");
+        Files.createDirectories(runtime.resolve("provider"));
+        when(resources.allocate(any())).thenReturn(new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), runtime.resolve("provider")));
     }
 
     @Test

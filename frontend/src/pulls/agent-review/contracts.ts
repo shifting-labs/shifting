@@ -13,6 +13,7 @@
  */
 /** Wire shapes for the Agent review tab. Parsed once, so a malformed field never reaches a card. */
 
+import type { DiffRow } from '../../diffParse';
 import { count, object, oneOf, optionalCount, optionalText, text } from '../wireParse';
 
 type ReviewRunState = 'RUNNING' | 'ACCEPTED' | 'INCOMPLETE' | 'STOPPED' | 'FAILED';
@@ -89,6 +90,8 @@ export type ReviewFindingDto = {
   excerpt: string[];
   /** The right-side excerpt lines the change added; the other right-side lines are context. */
   addedLines?: number[];
+  /** The diff around its lines, from the head it was validated at; empty when that is not stored, and in the workspace's list. */
+  rows?: DiffRow[];
   evidence: ReviewEvidenceDto[];
   revision: number;
   state: ReviewFindingState;
@@ -124,8 +127,10 @@ export type ReviewMessageDto = {
   queuedInputId: string | null;
   messageEventId?: string | null;
   createdAt: string;
-  /** The development task whose agent wrote this reply on a finding; absent for you and for the reviewer. */
+  /** The development task whose agent wrote this reply on a finding, or that your question went to; absent between you and the reviewer. */
   developerTaskId?: string | null;
+  /** The development agent you asked still works on it or has it waiting. */
+  developerAnswering?: boolean;
 };
 
 export type ReviewModelSelection = { laneId: string; model: string; effort: string | null; serviceTier: string | null };
@@ -418,6 +423,15 @@ function parseFinding(value: unknown): ReviewFindingDto {
         }),
     excerpt: strings(finding.excerpt),
     addedLines: list(finding.addedLines).filter((item): item is number => typeof item === 'number'),
+    rows: finding.rows == null ? [] : list(finding.rows).map(value => {
+      const row = object(value, 'finding row');
+      return {
+        kind: oneOf(row.kind, ['context', 'add', 'del'] as const, 'finding row kind'),
+        oldLine: optionalCount(row.oldLine, 'finding row old line'),
+        newLine: optionalCount(row.newLine, 'finding row new line'),
+        content: text(row.content, 'finding row content'),
+      };
+    }),
     evidence: list(finding.evidence).map(parseEvidence),
     revision: count(finding.revision, 'finding revision'),
     state: oneOf(finding.state, ['OPEN', 'RESOLVED', 'WITHDRAWN'] as const, 'finding state'),
@@ -448,6 +462,7 @@ function parseMessage(value: unknown): ReviewMessageDto {
     messageEventId: optionalText(message.messageEventId),
     createdAt: text(message.createdAt, 'message time'),
     developerTaskId: optionalText(message.developerTaskId),
+    ...message.developerAnswering === true ? { developerAnswering: true } : {},
   };
 }
 

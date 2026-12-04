@@ -25,8 +25,8 @@ import static java.util.Objects.requireNonNull;
  * @param findingId the finding discussed, or empty for the whole review
  * @param queuedInputId the queue row carrying a user question while the agent was busy; a question
  *        with a queue row and no turn is still waiting
- * @param developerTaskId the development task whose agent replied to the finding; empty for the
- *        user and for the review's own agent
+ * @param developerTaskId the development task whose agent replied to the finding, or which the user
+ *        asked about it; empty where the question or the answer is the review's own
  */
 public record ReviewMessage(
         String id,
@@ -56,7 +56,7 @@ public record ReviewMessage(
         checkArgument(version >= 0, "version is negative");
         requireNonNull(createdAt, "createdAt is null");
         requireNonNull(developerTaskId, "developerTaskId is null");
-        checkArgument(developerTaskId.isEmpty() || (author == Author.AGENT && findingId.isPresent()), "Only an agent's reply to a finding names a development task");
+        checkArgument(developerTaskId.isEmpty() || findingId.isPresent(), "Only a message on a finding names a development task");
     }
 
     public enum Author

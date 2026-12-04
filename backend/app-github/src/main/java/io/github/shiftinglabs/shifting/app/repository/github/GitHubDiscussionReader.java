@@ -488,7 +488,7 @@ final class GitHubDiscussionReader
                   repository(owner:$owner,name:$repo) {
                     pullRequest(number:$number) {
                       reviewThreads(first:100,after:$after) {
-                        nodes { id isResolved isOutdated path line originalLine startLine originalStartLine diffSide
+                        nodes { id isResolved isOutdated path line originalLine startLine originalStartLine diffSide startDiffSide
                           comments(first:1) { nodes { databaseId } }
                         }
                         pageInfo { hasNextPage endCursor }
@@ -584,6 +584,7 @@ final class GitHubDiscussionReader
                         .startLine(details.map(GitHubReviewThreadsResponse.Thread::startLine).orElse(root.startLine()).orElse(null))
                         .originalStartLine(details.map(GitHubReviewThreadsResponse.Thread::originalStartLine).orElse(root.originalStartLine()).orElse(null))
                         .side(details.map(GitHubReviewThreadsResponse.Thread::diffSide).orElse(root.side()).orElse(null))
+                        .startSide(details.map(GitHubReviewThreadsResponse.Thread::startDiffSide).orElse(root.startSide()).orElse(null))
                         .resolved(details.map(GitHubReviewThreadsResponse.Thread::isResolved).orElse(false))
                         .outdated(details.map(GitHubReviewThreadsResponse.Thread::isOutdated).orElse(root.line().isEmpty()))
                         .comments(replies)

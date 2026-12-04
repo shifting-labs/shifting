@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useCallback, useRef, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { Mic } from 'lucide-react';
 import SharedComposer, { type ComposerProps } from '@shifting/ui/Composer';
 import { IconButton } from '@shifting/ui/cards';
@@ -67,7 +67,10 @@ function strip(dictation: Dictation): ReactNode {
 }
 
 /** The shared composer plus dictation; hosts still own the draft, and dictated words reach it as if typed. */
-export default function Composer({ inputRef, header, children, onKeyDown, onKeyUp, onChange, onPointerDown, onSubmit, submitEnabled, disabled, ...props }: ComposerProps) {
+export default function Composer({ inputRef, header, children, onKeyDown, onKeyUp, onChange, onPointerDown, onSubmit, submitEnabled, disabled, onDictating, ...props }: ComposerProps & {
+  /** Whether words are being spoken that this composer is still to show; they are lost if it leaves the screen. */
+  onDictating?: (dictating: boolean) => void;
+}) {
   const field = useRef<HTMLTextAreaElement | null>(null);
   // An automatic send presses Send as a click does, so a disabled Send stays unpressed.
   const dictation = useDictation(field, disabled === true, () => { if (submitEnabled) onSubmit(); });
@@ -76,6 +79,8 @@ export default function Composer({ inputRef, header, children, onKeyDown, onKeyU
     if (typeof inputRef === 'function') inputRef(node);
     else if (inputRef) (inputRef as RefObject<HTMLTextAreaElement | null>).current = node;
   }, [inputRef]);
+  const dictating = dictation.view.kind === 'listening' || dictation.view.kind === 'finishing';
+  useEffect(() => onDictating?.(dictating), [dictating, onDictating]);
   const line = strip(dictation);
   const listening = dictation.view.kind === 'listening';
   const mic = dictation.available

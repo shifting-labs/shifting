@@ -1300,7 +1300,8 @@
 :root .pr-overview__branches + .pr-overview__branches { margin-top: 12px; }
 :root .pr-overview__branches > button { color: var(--foreground); }
 :root .pr-overview__branches > button[data-variant='default'] { color: var(--primary-foreground); }
-:root .pr-overview__branches > :is(.pr-epic-link, .pr-learn) { width: auto; padding: 0 10px; font-size: 14px; }
+/* As specific as the 32px icon-button rule above, and later, so these labelled buttons keep their words on one line. */
+:root .pr-overview__branches > button:is(.pr-epic-link, .pr-learn) { width: auto; padding: 0 10px; font-size: 14px; }
 :root .pr-overview__branches .pr-private-toggle[aria-pressed='true'] { background: var(--accent); color: var(--foreground); }
 :root .pr-overview__branches code { max-width: 440px; border-radius: var(--radius-md); color: var(--foreground); }
 :root .pr-overview__head-branch { align-items: center; border-radius: var(--radius-md); background: none; }

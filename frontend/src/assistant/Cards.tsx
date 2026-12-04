@@ -14,14 +14,15 @@
 import { Button } from '@shifting/ui/slate';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  Activity, ArrowUpRight, Check, ChevronDown, ChevronRight, Circle, CircleArrowUp, CircleCheck, CircleDot, Clock, EyeOff, FolderPen, GitCommitHorizontal, Globe, ListTodo, LoaderCircle, MessageCircle,
-  MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldCheck, ShieldOff, Sparkles, Square, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
+  Activity, ArrowUpRight, Check, ChevronDown, ChevronRight, Circle, CircleArrowUp, CircleCheck, CircleDot, CirclePause, Clock, EyeOff, FileCheck, FolderPen, GitCommitHorizontal, Globe, ListTodo, LoaderCircle, MessageCircle,
+  MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldAlert, ShieldCheck, ShieldOff, Sparkles, Square, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
   type LucideIcon,
 } from 'lucide-react';
-import { HOLD_MS, useHoldScope, type HoldSubject, type HoldWords, type Holding } from '../home/hold';
+import { Answers, AskLine, CardHead, DeadlineRing, MoveUp, waitLeft, type CardKind } from '../home/HomeCard';
+import { HOLD_MS, useHoldScope, useKept, type HoldSubject, type HoldWords, type Holding } from '../home/hold';
 import { clock, plural } from '@shifting/ui/displayText';
 import { relativeTime } from '@shifting/ui/relativeTime';
-import { latestStep, PendingApprovalCard, shellCommand, type ApprovalDecider, type TaskStep } from '../agents/AgentConversation';
+import { latestStep, newestSteps, PendingApprovalCard, shellCommand, type ApprovalDecider, type TaskStep } from '../agents/AgentConversation';
 import { DECIDE_FOR_ME } from '../agents/contracts';
 import { useAssistantSuggestion } from '../agents/assistantSuggestion';
 import { approvalDecisions, approvalQuestions } from '../agents/model';
@@ -49,6 +50,18 @@ import { clearLater, clearingTitle, receiptOf, settle, undoClear, useSettled, ty
 
 const STEP_POLL_MS = 2000;
 const OPEN_HERE = 'Open it here';
+const QUESTION: CardKind = { label: 'Question', icon: MessageCircleQuestion };
+const MOVE_UP: CardKind = { label: 'Move up?', icon: CircleArrowUp };
+
+/** How Home shows a card: what kind it is, and its own middle in place of its evidence. Elsewhere the card keeps its usual look. */
+export type HomeView = {
+  kind: CardKind;
+  body?: ReactNode;
+  /** The middle shows the time left, so the header does only while the user asks. */
+  timed?: boolean;
+  /** Its buttons send, post or allow what its middle shows, so its conversation never hides it. */
+  keep?: boolean;
+};
 
 export const heading = (notice: AppNotice): string => notice.pullRequestTitle ?? notice.title;
 
@@ -111,7 +124,7 @@ export type Tone = 'accent' | 'warn' | 'danger' | 'success' | 'muted' | 'purple'
  * One card of the Assistant, its content the full width: a line led by its kind as a tinted badge and what it is about, its age or
  * deadline at the end; then the verdict, its evidence as chips, anything the card adds, and its footer of actions.
  */
-export function CardRow({ strip, state, tip, verdict, source, agent, rule, subject, side, expiresAt, evidence, children, actions, urgent = false, id }: {
+export function CardRow({ strip, state, tip, verdict, source, agent, rule, subject, side, expiresAt, evidence, children, actions, home, urgent = false, id }: {
   strip?: Strip;
   /** The card's kind, such as Question or Result, as a StatePill. */
   state?: ReactNode;
@@ -131,71 +144,53 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
   children?: ReactNode;
   /** The card's footer: an ActionBar or ActionRow. */
   actions?: ReactNode;
+  home?: HomeView;
   urgent?: boolean;
   id?: string;
 }) {
-  // In Home's Up front window the card also shows the items it links to, under its verdict, and a thread when asked about; while the
-  // composer is in the card, or the card's action waits out its hold, that takes the footer's place.
   const scope = useHoldScope();
-  const refs = scope?.refs;
-  const ask = scope?.ask;
-  const holding = scope?.holding;
-  const footer = actions ?? (scope?.holdButton === undefined ? undefined : <ActionRow />);
-  // A sheet that leads with the pull request's title names it in this line by its number alone, which opens it as the title does.
-  const from = scope?.brief?.title === undefined ? source : source.replace(` ${scope.brief.title}`, '');
-  const open = scope?.brief?.title === undefined ? undefined : scope.brief.open;
-  const number = open === undefined ? undefined : /^PR #\d+/.exec(from)?.[0];
-  const line = (
-    <div className="assistant-card__line">
-      {state}{subject}<span className="assistant-card__source" title={source}>
-        {number !== undefined && <button type="button" className="pick-number" title={OPEN_HERE} onClick={open}>{number}</button>}{from.slice(number?.length ?? 0)}
-      </span>
-      {agent !== undefined && providerBrand(agent) !== null
-        && <span className="assistant-card__agent" role="img" aria-label={laneLabel(agent)} title={laneLabel(agent)}><ProviderIcon id={agent} size={13} /></span>}
-      {rule !== undefined && <RuleSource history={rule} />}
-      {(side !== undefined || expiresAt !== undefined) && <span className="assistant-card__side">{side}{expiresAt !== undefined && <DeadlineTimer expiresAt={expiresAt} />}</span>}
-    </div>
-  );
-  // In the window the card is one sheet read from the top: what it is, its title, then each thing to know beside its label.
+  const made = <>
+    {agent !== undefined && providerBrand(agent) !== null
+      && <span className="assistant-card__agent" role="img" aria-label={laneLabel(agent)} title={laneLabel(agent)}><ProviderIcon id={agent} size={13} /></span>}
+    {rule !== undefined && <RuleSource history={rule} />}
+  </>;
+  const timer = expiresAt !== undefined && (scope === null || home?.timed !== true || scope.ask?.active === true);
+  const aside = side === undefined && !timer ? null
+    : <span className="assistant-card__side">{side}{timer && expiresAt !== undefined && <DeadlineTimer expiresAt={expiresAt} />}</span>;
+  // On Home every card has the same parts: what it is, its title, its own middle, which scrolls, then its actions, and an action that failed
+  // says why above them. Its conversation takes the middle's place, or goes under one whose buttons act on what it shows.
   if (scope !== null) {
-    const brief = scope.brief;
-    const title = brief?.title;
-    const why = brief?.why ?? '';
+    const { brief, ask, failed } = scope;
     return (
       <div className={`assistant-card is-sheet${urgent ? ' is-urgent' : ''}${ask?.active === true ? ' is-asking' : ''}`}
         data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
-        <div className="assistant-card__main">
-          {line}
-          {title === undefined ? <h3 className="sheet__title assistant-card__verdict" title={tip}>{plainLine(verdict)}</h3> : <SheetTitle title={title} onOpen={open} />}
-          {(brief?.about != null || why !== '' || title !== undefined) && <dl className="sheet__brief">
-            {brief?.about != null && <Brief label="What it does">{brief.about}</Brief>}
-            {why !== '' && <Brief label="Why you">{why}</Brief>}
-            {title !== undefined && <Brief label="Suggested">
-              <span className="assistant-card__verdict" title={tip}>{plainLine(verdict)}</span>
-              {evidence !== undefined && <div className="assistant-evidence">{evidence}</div>}
-            </Brief>}
-          </dl>}
-          {title === undefined && refs}
-          {title === undefined && evidence !== undefined && <div className="assistant-evidence">{evidence}</div>}
+        <CardHead kind={home?.kind ?? { label: 'Result', icon: FileCheck }} source={brief?.source ?? source} tip={source} onOpen={brief?.open}
+          meta={<>{aside}{ask?.back}</>}>{made}</CardHead>
+        {brief?.title === undefined ? <h3 className="sheet__title assistant-card__verdict" title={tip}>{plainLine(verdict)}</h3>
+          : <SheetTitle title={brief.title} onOpen={brief.open} />}
+        {/* Hidden, not removed, so what was open or typed in it is still there afterwards. */}
+        <div className="assistant-card__main" hidden={ask?.active === true && home?.keep !== true}>
+          {brief?.title !== undefined && <p className="sheet__verdict assistant-card__verdict" title={tip}>{plainLine(verdict)}</p>}
+          {home?.body ?? (evidence !== undefined && <div className="assistant-evidence">{evidence}</div>)}
           {children}
-          {ask?.thread}
+          {ask?.line}
         </div>
-        {ask?.active === true ? ask.composer : holding !== undefined ? <HoldStatus {...holding} /> : footer}
+        {ask?.thread}
+        {failed !== undefined && <p className="assistant-card__fail" role="alert">{failed}</p>}
+        {actions ?? (scope.holdButton === undefined ? undefined : <ActionRow />)}
       </div>
     );
   }
+  const line = <div className="assistant-card__line">{state}{subject}<span className="assistant-card__source" title={source}>{source}</span>{made}{aside}</div>;
   return (
-    <div className={`assistant-card${urgent ? ' is-urgent' : ''}${ask?.active === true ? ' is-asking' : ''}`}
-      data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
+    <div className={`assistant-card${urgent ? ' is-urgent' : ''}`} data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
       <div className="assistant-card__main">
         {line}
         <div className="assistant-card__verdict" title={tip}>{plainLine(verdict)}</div>
-        {refs}
         {evidence !== undefined && <div className="assistant-evidence">{evidence}</div>}
         {children}
-        {ask?.thread}
       </div>
-      {ask?.active === true ? ask.composer : holding !== undefined ? <HoldStatus {...holding} /> : footer}
+      {actions}
     </div>
   );
 }
@@ -204,14 +199,6 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
 export function SheetTitle({ title, onOpen }: { title: string; onOpen?: () => void }) {
   return <h3 className="sheet__title">{onOpen === undefined ? title
     : <button type="button" className="pick-open" title={OPEN_HERE} onClick={onOpen}>{title}</button>}</h3>;
-}
-
-/**
- * One thing to know on a sheet, beside its label: what a change does, why it waits on the user, what is suggested. A row whose text
- * turns out empty, such as a change no read has described yet, is not shown (upfront.css).
- */
-export function Brief({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="sheet__row"><dt className="sheet__label">{label}</dt><dd className="sheet__text">{children}</dd></div>;
 }
 
 /**
@@ -330,8 +317,8 @@ export function useCardAct(): (words: HoldWords, run: () => Promise<void>, subje
 /**
  * A card's footer: up to two secondary actions and Ask on the left; Dismiss and the one recommended primary on the right, the primary
  * last. An action that asks first swaps the row for its question; a failed action says why under the row. In Home's Up front window
- * every action but an open waits in the hold instead, which is its own chance to take it back, an FYI card's Dismiss reads Mark read, and a
- * card with its own Ask pill drops this Ask.
+ * every action but an open waits in the hold instead, which is its own chance to take it back, an FYI card's Dismiss reads Mark read, and
+ * Home's composer asks in place of this Ask.
  */
 export function ActionBar({ primary: given, secondary = [], onAsk, asking = false, onClear, extra }: {
   primary?: CardAction | null;
@@ -366,34 +353,35 @@ export function ActionBar({ primary: given, secondary = [], onAsk, asking = fals
   }
   const button = (action: CardAction, main: boolean) => {
     const Icon = action.icon;
-    return <Button variant={main ? 'default' : 'outline'} size="sm" key={action.id} type="button" className={`assistant-button${main ? ' is-primary' : ''}`} data-action={action.id} disabled={busy || action.blocked !== undefined}
+    return <Button variant={main ? 'default' : scope === null ? 'outline' : 'ghost'} size="sm" key={action.id} type="button" className={`assistant-button${main ? ' is-primary' : ''}`} data-action={action.id} disabled={busy || action.blocked !== undefined}
       title={action.blocked} onClick={() => click(action)}>
       {Icon !== undefined && <Icon size={13} aria-hidden="true" />}{action.label}
     </Button>;
   };
+  const shown = secondary.slice(0, 2);
+  // On Home what only opens something ends the row, and the other actions follow the main one.
+  const acts = scope === null ? [] : shown.filter(action => !OPENS.has(action.id));
   return <ActionRow error={error}
     start={<>
-      {secondary.slice(0, 2).map(action => button(action, false))}
-      {extra}
+      {shown.filter(action => !acts.includes(action)).map(action => button(action, false))}
+      {scope === null && extra}
       {onAsk !== undefined && scope?.ask === undefined && <button type="button" className="assistant-text-button" aria-expanded={asking} onClick={onAsk}><MessageCircleQuestion size={12} aria-hidden="true" />Ask</button>}
     </>}
     dismiss={dismiss !== undefined && <button type="button" className="assistant-text-button is-dismiss" title="Hide it without acting" onClick={dismiss}>
       <EyeOff size={14} aria-hidden="true" />Dismiss
     </button>}
-    end={primary != null && button(primary, true)} />;
+    end={<>{scope !== null && extra}{primary != null && button(primary, true)}{acts.map(action => button(action, false))}</>} />;
 }
 
 /**
  * A card's footer: what to look at on the left, Dismiss and the answer on the right; a failure says why on a line of its own. In Home's
- * Up front window the card's Ask box takes a row of its own, then the answer leads, Hold and Dismiss follow it, and what to look at ends
- * the row.
+ * Up front window the answer leads, Later and Dismiss follow it, and what to look at ends the row.
  */
 export function ActionRow({ start, end, dismiss, error = null }: { start?: ReactNode; end?: ReactNode; dismiss?: ReactNode; error?: string | null }) {
   const scope = useHoldScope();
   const fail = error !== null && <div className="assistant-card__fail" role="alert">{error}</div>;
   if (scope !== null) {
     return <div className="assistant-actions is-sheet">
-      {scope.ask?.pill}
       {end}
       {scope.holdButton}
       {dismiss}
@@ -412,8 +400,19 @@ export function ActionRow({ start, end, dismiss, error = null }: { start?: React
 }
 
 /** Opens the work a decision came from, where it can also be answered in words. */
-const ViewConversation = ({ onOpen }: { onOpen: () => void }) =>
-  <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={onOpen}>View conversation</Button>;
+function ViewConversation({ onOpen }: { onOpen: () => void }) {
+  const home = useHoldScope() !== null;
+  return <Button variant={home ? 'ghost' : 'outline'} size="sm" type="button" className="assistant-button" title={home ? 'View the conversation' : undefined} onClick={onOpen}>
+    {home ? <>Open<ArrowUpRight size={13} aria-hidden="true" /></> : 'View conversation'}
+  </Button>;
+}
+
+/** Sends the answer picked on a Home question card. */
+function SendAnswer({ index, disabled, onSend }: { index: number; disabled: boolean; onSend: () => void }) {
+  return <Button size="sm" type="button" className="assistant-button is-primary" title="Send the answer you picked (⌘↵)" disabled={disabled} onClick={onSend}>
+    <Send size={13} aria-hidden="true" />Send answer {index + 1}
+  </Button>;
+}
 
 /**
  * A long message under its headline: one line that peeks at it, past the headline when that is the message's own first sentence, and opens
@@ -438,28 +437,26 @@ export function ContextDrawer({ text, headline, repository, label = 'Context' }:
 }
 
 /**
- * The agent's answers to one question, one row each and all the same width. The recommended one starts picked, filled, and says so.
- * On Home a click on any one sends that one and ⌘↵ sends the picked one; elsewhere a click picks and the footer's Send choice sends.
+ * The agent's answers to one question. The recommended one starts picked. A click picks, and the footer's button sends; on Home the
+ * answers are numbered, ⌘↵ sends too, and each says what it means under it.
  */
-export function Choices({ options, label, value, recommended = 0, disabled, onChange, onSend }: {
+export function Choices({ options, label, value, recommended = 0, disabled, onChange }: {
   options: { label: string; title?: string }[]; label: string; value: number;
   /** The agent's or the Assistant's pick, labelled Recommended. */
   recommended?: number;
   disabled: boolean; onChange: (index: number) => void;
-  /** Sends the clicked answer at once; without it a click only picks. */
-  onSend?: (index: number) => void;
 }) {
+  const home = useHoldScope() !== null;
   if (options.length === 0) return null;
+  if (home) return <Answers options={options} label={label} value={value} recommended={recommended} disabled={disabled} onPick={onChange} />;
   return <div className="assistant-choices" role="radiogroup" aria-label={label}>
     {options.map((option, index) => {
       const on = index === value;
       return <button key={option.label} type="button" role="radio" aria-checked={on} className={`assistant-choice${on ? ' is-picked' : ''}`} disabled={disabled}
-        title={onSend === undefined ? option.title : `Send “${option.label}”${on ? ' (⌘↵)' : ''}${option.title === undefined ? '' : `\n${option.title}`}`}
-        onClick={() => { onChange(index); onSend?.(index); }}>
+        title={option.title} onClick={() => onChange(index)}>
         {on ? <CircleCheck size={16} className="assistant-choice__icon" aria-hidden="true" /> : <Circle size={16} className="assistant-choice__icon" aria-hidden="true" />}
         <span className="assistant-choice__label">{option.label}</span>
         {index === recommended && <span className="assistant-choice__tag">Recommended</span>}
-        {on && onSend !== undefined && <span className="assistant-choice__keys" aria-label="Command Enter"><kbd>⌘</kbd><kbd>↵</kbd></span>}
       </button>;
     })}
   </div>;
@@ -544,6 +541,8 @@ export function StopButton({ turnId, stop: plain = false }: {
   /** A running card's own Stop, in the danger colour; the confirmation is the same. */
   stop?: boolean;
 }) {
+  // On Home it is a stuck card's main button, yet ⌘↵ never presses it: it only opens the question below.
+  const main = useHoldScope() !== null;
   const [asking, setAsking] = useState(false);
   const [state, setState] = useState<'idle' | 'stopping' | 'stopped'>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -558,7 +557,7 @@ export function StopButton({ turnId, stop: plain = false }: {
     {plain
       ? <Button variant="outline" size="sm" type="button" className="assistant-button is-stop text-destructive" disabled={state === 'stopping'} title={error ?? 'Stop this task; nothing it changed is merged'}
         onClick={() => setAsking(true)}><Square size={12} aria-hidden="true" />Stop</Button>
-      : <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={state === 'stopping'} title={error ?? undefined} onClick={() => setAsking(true)}>Stop work…</Button>}
+      : <Button variant={main ? 'default' : 'outline'} size="sm" type="button" className="assistant-button" disabled={state === 'stopping'} title={error ?? undefined} onClick={() => setAsking(true)}>Stop work…</Button>}
     {asking && (
       <ConfirmDialog title="Stop this work?" confirmLabel="Stop work" destructive busy={state === 'stopping'} onConfirm={stop} onCancel={() => setAsking(false)}>
         The current turn in this task stops. Its saved changes stay, and other work continues.
@@ -683,7 +682,7 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
   const [approval, setApproval] = useState<AgentPendingApprovalDto | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [answering, setAnswering] = useState(false);
-  const [choice, setChoice] = useState<number | null>(null);
+  const [choice, setChoice] = useKept<number | null>(notice.id, 'choice', null);
   const { taskId, turnId, reviewId } = notice;
   const approvalId = notice.id.slice(APPROVAL_NOTICE.length);
   const expiresAt = notice.expiresAt ?? approval?.expiresAt;
@@ -738,23 +737,25 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
     // The Assistant's pick fills the choice until the user makes one.
     const suggested = single === null || suggestion?.pick !== 'ANSWER' ? -1 : single.options.findIndex(option => option.label === suggestion.answers[single.question]);
     const chosen = choice ?? Math.max(suggested, 0);
-    const picked = single === null ? undefined : single.options[Math.min(chosen, single.options.length - 1)];
+    const at = single === null ? -1 : Math.min(chosen, single.options.length - 1);
+    const picked = single?.options[at];
     const send = (label: string) => {
       if (single === null || allow === undefined) return;
       const options = single.options.map(option => option.label);
       answer(sentWords(label), approval.approvalId, allow, { [single.question]: label }, { options, chosen: options.indexOf(label), recommended: Math.max(suggested, 0) });
     };
     return (
-      <CardRow strip="decide" id={notice.id} urgent={urgent}
+      <CardRow strip="decide" id={notice.id} urgent={urgent} home={{ kind: QUESTION, keep: true }}
         verdict={single === null ? `${agent} has ${plural(questions.length, 'question')} before it goes on.` : single.question} source={source} agent={notice.laneId}
         subject={<NoticeSubject notice={notice} />} state={<StatePill text="Question" />} expiresAt={expiresAt}
         actions={<ActionRow start={<ViewConversation onOpen={onOpen} />}
-          end={scope === null && single !== null && allow !== undefined && picked !== undefined && <Button size="sm" type="button" className="assistant-button is-primary"
-            disabled={answering} onClick={() => send(picked.label)}><Send size={13} aria-hidden="true" />Send choice</Button>} />}>
+          end={single !== null && allow !== undefined && picked !== undefined && (scope !== null
+            ? <SendAnswer index={at} disabled={answering} onSend={() => send(picked.label)} />
+            : <Button size="sm" type="button" className="assistant-button is-primary" disabled={answering} onClick={() => send(picked.label)}>
+              <Send size={13} aria-hidden="true" />Send choice</Button>)} />}>
         {single !== null && allow !== undefined
           ? <Choices options={single.options.map(option => ({ label: option.label, title: option.description || undefined }))} label={single.question}
-            value={chosen} recommended={Math.max(suggested, 0)} disabled={answering} onChange={setChoice}
-            onSend={scope === null ? undefined : index => send(single.options[index].label)} />
+            value={at} recommended={Math.max(suggested, 0)} disabled={answering} onChange={setChoice} />
           : <div className="assistant-question-form"><PendingApprovalCard approval={approval} onDecide={decide} /></div>}
         {single !== null && suggested >= 0 && suggestion !== null && <EvidenceLine icon={Sparkles}>
           <RuleSource history={decideHistory(`Picked “${single.options[suggested].label}”; one click agrees`, suggestion.because)} />{suggestion.because}
@@ -767,9 +768,24 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
   const outside = approval !== undefined && !approval.sandboxed;
   // The command and what it needs as chips, the reason in the card's tooltip; its decisions in the footer, Allow last as the primary.
   const why = lines?.why ?? null;
-  const allowLast = [...decisions.filter(choice => choice.decision !== 'ALLOW'), ...decisions.filter(choice => choice.decision === 'ALLOW')];
+  const allows = decisions.filter(choice => choice.decision === 'ALLOW');
+  const others = decisions.filter(choice => choice.decision !== 'ALLOW');
+  // Home's main button comes first and Deny last; elsewhere Allow ends the row.
+  const ordered = scope === null ? [...others, ...allows]
+    : [...allows, ...others.filter(choice => choice.decision !== 'DENY'), ...others.filter(choice => choice.decision === 'DENY')];
   return (
     <CardRow strip="decide" id={notice.id} urgent={urgent} tip={outside ? approval?.title : why ?? undefined}
+      home={{ kind: { label: outside ? 'Outside sandbox' : 'Approval', icon: ShieldAlert, tone: 'warning' }, keep: true,
+        timed: lines !== null && expiresAt !== undefined && waitLeft(notice.occurredAt, expiresAt, 0) !== null, body: lines === null ? undefined : (
+        <div className="home-approval">
+          <div className="home-approval__what">
+            {lines.runs !== null && <code title="The exact command it asks to run">{lines.runs}</code>}
+            {why !== null && <p className="home-approval__why">“{why}”</p>}
+            {lines.needs.map(need => <span key={need.text} className="home-approval__need"><need.icon size={16} aria-hidden="true" />{need.text}</span>)}
+          </div>
+          {expiresAt !== undefined && <DeadlineRing since={notice.occurredAt} expiresAt={expiresAt} />}
+        </div>
+      ) }}
       verdict={approval === undefined || lines === null ? heading(notice) : approvalVerdict(agent, approval, lines)} source={source} agent={notice.laneId} subject={<NoticeSubject notice={notice} />}
       state={<StatePill text={outside ? 'Outside sandbox' : 'Approval'} />} expiresAt={expiresAt}
       evidence={lines !== null && (lines.runs !== null || lines.needs.length > 0) ? <>
@@ -778,7 +794,7 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
       </> : undefined}
       actions={approval !== undefined && decisions.length > 0
         ? <ActionRow start={<ViewConversation onOpen={onOpen} />}
-          end={allowLast.map(choice => <Button variant={choice.decision === 'ALLOW' ? 'default' : 'outline'} size="sm" key={choice.offered} type="button" className={`assistant-button${choice.decision === 'ALLOW' ? ' is-primary' : ''}`} disabled={answering}
+          end={ordered.map(choice => <Button variant={choice.decision === 'ALLOW' ? 'default' : scope === null ? 'outline' : 'ghost'} size="sm" key={choice.offered} type="button" className={`assistant-button${choice.decision === 'ALLOW' ? ' is-primary' : ''}`} disabled={answering}
             aria-label={`${choice.label}: ${approval.title}`} onClick={() => answer(decisionWords(choice.decision, choice.label), approval.approvalId, choice.decision)}>
             {choice.decision === 'ALLOW' && <Check size={13} aria-hidden="true" />}{choice.label}
           </Button>)} /> : undefined}>
@@ -806,6 +822,7 @@ export function NoticeCard(props: NoticeCardProps) {
 
 /** Replies Auto-Review fix holds before they post: each under the comment it answers, then post them now or keep them back. */
 function RepliesCard({ notice, onOpen, onClear }: NoticeCardProps) {
+  const quote = useHoldScope()?.ask?.quote;
   const [replies, setReplies] = useState<HeldReviewReplyDto[] | null>(null);
   const left = useTimeLeft(notice.expiresAt);
   const { taskId, workspaceId } = notice;
@@ -825,6 +842,7 @@ function RepliesCard({ notice, onOpen, onClear }: NoticeCardProps) {
   const postAt = replies?.[0]?.postAt;
   return (
     <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={notice.message}
+      home={{ kind: { label: noticeLabel(notice), icon: MessageSquareReply, tone: 'warning' }, keep: true }}
       source={decisionSource(notice)} agent={notice.laneId} subject={<NoticeSubject notice={notice} />} state={<StatePill text={noticeLabel(notice)} />} expiresAt={notice.expiresAt}
       actions={replies === null ? undefined : <ActionBar primary={{ id: 'post', label: 'Post now', icon: MessageSquareReply, run: answer(window.bridge.postHeldReviewReplies) }}
         secondary={[{ id: 'keep', label: 'Don’t post', run: answer(window.bridge.keepHeldReviewReplies) }, { id: 'open', label: 'Open task', run: async () => onOpen() }]} />}>
@@ -838,6 +856,7 @@ function RepliesCard({ notice, onOpen, onClear }: NoticeCardProps) {
               ? <CircleCheck size={13} aria-label="Fixed; the thread is resolved after the reply" />
               : <MessageCircle size={13} aria-label="Not changed; the thread stays open" />}
             <span>{reply.reply}</span>
+            {quote !== undefined && <AskLine label="Ask about this reply" onAsk={() => quote(`Reply${reply.author === null ? '' : ` to ${reply.author}`}: ${reply.reply}`)} />}
           </div>
         </li>)}
       </ul>}
@@ -850,6 +869,7 @@ function RepliesCard({ notice, onOpen, onClear }: NoticeCardProps) {
  * it in Settings, where the click that authorizes it stays, or not now.
  */
 function RuleCard({ notice, onClear }: NoticeCardProps) {
+  const home = useHoldScope() !== null;
   // `rule:<id>` asks to move up to Suggest, and `rule:<id>:activate` to activate.
   const [rule, step] = notice.taskId.slice(RULE_NOTICE.length).split(':');
   const answer = (choose: (id: string) => Promise<unknown>) => async () => { await choose(rule); onClear(); };
@@ -859,10 +879,11 @@ function RuleCard({ notice, onClear }: NoticeCardProps) {
     const review = async () => { window.location.hash = `${settingsRoute('rules')}?activate=${encodeURIComponent(rule)}`; };
     return (
       <CardRow strip="decide" id={notice.id} verdict={`${notice.title} is ready to activate.`} source="Rule · Suggesting"
+        home={{ kind: MOVE_UP, body: <MoveUp record={used} from="Suggest" to="Act" about={RULE_LEVELS} /> }}
         state={<StatePill text={noticeLabel(notice)} tone="accent" />}
         actions={<ActionBar primary={{ id: 'activate', label: 'Review and activate', icon: CircleArrowUp, run: review }}
           secondary={[{ id: 'keep', label: 'Not now', run: answer(id => window.bridge.keepAgentRuleObserving(id)) }]} />}>
-        {used !== '' && <EvidenceLine icon={Activity}>{used}</EvidenceLine>}
+        {!home && used !== '' && <EvidenceLine icon={Activity}>{used}</EvidenceLine>}
       </CardRow>
     );
   }
@@ -870,19 +891,25 @@ function RuleCard({ notice, onClear }: NoticeCardProps) {
   const record = notice.message.replace(/\s*Move it to Suggest\?\s*$/, '');
   return (
     <CardRow strip="decide" id={notice.id} verdict={`${notice.title} is ready to move up to Suggest.`} source="Rule · Watching"
+      home={{ kind: MOVE_UP, body: <MoveUp record={record} from="Watch" to="Suggest" about={RULE_LEVELS} /> }}
       state={<StatePill text={noticeLabel(notice)} tone="accent" />}
       actions={<ActionBar primary={{ id: 'move-up', label: 'Move to Suggest', icon: CircleArrowUp, run: answer(id => window.bridge.moveAgentRuleUp(id)) }}
         secondary={[{ id: 'keep', label: 'Keep watching', run: answer(id => window.bridge.keepAgentRuleObserving(id)) }]} />}>
-      {record !== '' && <EvidenceLine icon={Activity}>{record}</EvidenceLine>}
+      {!home && record !== '' && <EvidenceLine icon={Activity}>{record}</EvidenceLine>}
     </CardRow>
   );
 }
 
+/** A rule acts only once the user activates it, in Settings. */
+const RULE_LEVELS = { Act: 'Only after you activate it' };
+
 const DECISION_LEVELS: readonly AssistantDecisionLevel[] = ['WATCH', 'SUGGEST', 'ACT'];
-const LEVEL_NAMES: Record<AssistantDecisionLevel, string> = { WATCH: 'Watch', SUGGEST: 'Suggest', ACT: 'Act' };
+const LEVEL_NAMES = { WATCH: 'Watch', SUGGEST: 'Suggest', ACT: 'Act' } as const satisfies Record<AssistantDecisionLevel, string>;
+const DECIDE_LEVELS = { Watch: 'Only notes what it would pick', Suggest: 'Shows its pick on the card', Act: 'Decides these for you' };
 
 /** A kind of decision whose record lets the Assistant do more for the user: move it up, or keep it where it is for now. */
 function DecideCard({ notice, onClear }: NoticeCardProps) {
+  const home = useHoldScope() !== null;
   // The notice names the kind and the level it would move to: `decide:REVIEW_REPLIES:ACT`.
   const [kind, next] = notice.taskId.slice(DECIDE_NOTICE.length).split(':');
   const to = DECISION_LEVELS.find(level => level === next);
@@ -893,12 +920,19 @@ function DecideCard({ notice, onClear }: NoticeCardProps) {
   const record = notice.message.replace(/\s*(?:Let it decide these for you|Show its pick on these cards)\?\s*$/, '');
   return (
     <CardRow strip="decide" id={notice.id} verdict={`${notice.title} is ready to move up to ${LEVEL_NAMES[to]}.`} source="Decide for me"
+      home={{ kind: MOVE_UP, body: <MoveUp record={record} from={LEVEL_NAMES[from]} to={LEVEL_NAMES[to]} about={DECIDE_LEVELS} /> }}
       state={<StatePill text={noticeLabel(notice)} tone="accent" />}
       actions={<ActionBar primary={{ id: 'move-up', label: `Move to ${LEVEL_NAMES[to]}`, icon: CircleArrowUp, run: answer(to) }}
         secondary={[{ id: 'keep', label: 'Not now', run: answer(from) }]} />}>
-      {record !== '' && <EvidenceLine icon={Activity}>{record}</EvidenceLine>}
+      {!home && record !== '' && <EvidenceLine icon={Activity}>{record}</EvidenceLine>}
     </CardRow>
   );
+}
+
+/** The step a turn stopped on, while its task's history has one. */
+function StoppedOn({ taskId }: { taskId: string }) {
+  const { step } = useLive(taskId);
+  return step === null ? null : <div className="home-approval__need" title={step.text}><CirclePause size={16} aria-hidden="true" />{step.text}</div>;
 }
 
 /**
@@ -909,7 +943,7 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
   const answering = useAsyncAction();
   const [answerKey] = useState(() => crypto.randomUUID());
   const left = useTimeLeft(notice.expiresAt);
-  const [choice, setChoice] = useState<number | null>(null);
+  const [choice, setChoice] = useKept<number | null>(notice.id, 'choice', null);
   const offer = notice.report?.offer ?? null;
   const commits = useTaskCommits(notice, offer === 'PUSH');
   const stuck = notice.kind === 'STUCK';
@@ -940,16 +974,17 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
       else void act(sentWords(options[index]), run, { options, chosen: index, recommended: Math.max(suggested, 0) });
     };
     return (
-      <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={verdict} source={decisionSource(notice)} agent={notice.laneId}
+      <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={verdict} source={decisionSource(notice)} agent={notice.laneId} home={{ kind: QUESTION, keep: true }}
         subject={<NoticeSubject notice={notice} />} state={<StatePill text="Question" />} expiresAt={notice.expiresAt}
         actions={<ActionRow error={answering.error} start={<ViewConversation onOpen={onOpen} />}
           dismiss={<button type="button" className="assistant-text-button is-dismiss" title="Hide it without acting"
             onClick={scope === null ? onClear : () => void act(DISMISS_WORDS, async () => onClear())}><EyeOff size={14} aria-hidden="true" />Dismiss</button>}
-          end={scope === null && picked >= 0 && <Button size="sm" type="button" className="assistant-button is-primary" disabled={answering.busy}
-            onClick={() => send(picked)}><Send size={13} aria-hidden="true" />Send choice</Button>} />}>
+          end={picked >= 0 && (scope !== null ? <SendAnswer index={picked} disabled={answering.busy} onSend={() => send(picked)} />
+            : <Button size="sm" type="button" className="assistant-button is-primary" disabled={answering.busy} onClick={() => send(picked)}>
+              <Send size={13} aria-hidden="true" />Send choice</Button>)} />}>
         {details.trim() !== verdict.trim() && <ContextDrawer text={details} headline={verdict} repository={notice.repository} />}
         <Choices options={options.map(label => ({ label }))} label={verdict} value={picked} recommended={Math.max(suggested, 0)} disabled={answering.busy}
-          onChange={setChoice} onSend={scope === null ? undefined : send} />
+          onChange={setChoice} />
         {suggested >= 0 && suggestion !== null && <EvidenceLine icon={Sparkles}>
           <RuleSource history={decideHistory(`Picked “${options[suggested]}”; one click agrees`, suggestion.because)} />{suggestion.because}
         </EvidenceLine>}
@@ -961,13 +996,18 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
   const verdict = stuck ? 'This turn looks stuck.' : notice.kind === 'QUEUE_PAUSED' ? 'Queued messages are paused.' : notice.kind === 'CI_ATTENTION' ? 'CI Autofix needs you.'
     : firstSentence(notice.message, 200);
   const line = stuck || held ? notice.message : notice.message.slice(verdict.length).trim();
+  // Home's header already says what kind it is, so there what happened is the title.
+  const told = scope !== null && (stuck || held) && line !== '' ? firstSentence(line, HEADLINE) : null;
+  const rest = told === null ? line : line.slice(told.replace(/…$/, '').length).trim();
   return (
-    <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={verdict}
+    <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={told ?? verdict}
+      home={{ kind: notice.kind === 'RECOVERY' ? { label: noticeLabel(notice), icon: TriangleAlert, tone: 'bad' } : notice.kind === 'QUESTION' ? QUESTION
+        : { label: noticeLabel(notice), icon: CirclePause, tone: 'warning' }, body: stuck ? <StoppedOn taskId={notice.taskId} /> : undefined }}
       source={decisionSource(notice)} agent={notice.laneId} subject={<NoticeSubject notice={notice} />}
       state={<StatePill text={noticeLabel(notice)} urgent={stuck || notice.kind === 'RECOVERY'} />} expiresAt={notice.expiresAt}
-      actions={<ActionBar primary={held ? null : open} secondary={held ? [open] : []} onClear={onClear}
+      actions={<ActionBar primary={held || stuck && scope !== null ? null : open} secondary={held || stuck && scope !== null ? [open] : []} onClear={onClear}
         extra={stuck && notice.turnId !== null ? <StopButton turnId={notice.turnId} /> : undefined} />}>
-      {line !== '' && <EvidenceLine icon={Activity}>{line}</EvidenceLine>}
+      {rest !== '' && <EvidenceLine icon={Activity}>{rest}</EvidenceLine>}
     </CardRow>
   );
 }
@@ -1008,7 +1048,10 @@ export function OfferLine({ notice, offer, commits }: { notice: AppNotice; offer
   </div>;
 }
 
-type Live = { step: TaskStep | null; turnId: string | null; plan: PlanStep[] | null; output: string[] | null };
+type Live = { step: TaskStep | null; steps: TaskStep[]; turnId: string | null; plan: PlanStep[] | null; output: string[] | null };
+
+/** How many of a task's newest steps its line under Home's composer opens to. */
+const SHOWN_STEPS = 5;
 
 /** The newest command of the current turn and the last lines it printed. */
 function latestOutput(turns: TranscriptTurn[]): string[] | null {
@@ -1018,16 +1061,16 @@ function latestOutput(turns: TranscriptTurn[]): string[] | null {
   return [`$ ${shellCommand(command.command)}`, ...lines];
 }
 
-/** The task's newest step, its current turn, its plan and its latest output, from its latest history page. */
+/** The task's newest step and its few before it, its current turn, its plan and its latest output, from its latest history page. */
 export function useLive(taskId: string): Live {
-  const [live, setLive] = useState<Live>({ step: null, turnId: null, plan: null, output: null });
+  const [live, setLive] = useState<Live>({ step: null, steps: [], turnId: null, plan: null, output: null });
   useEffect(() => pollVisible(async () => {
     try {
       const events: AgentEventEnvelope[] = (await window.bridge.readAgentHistory(taskId)).events;
       // ponytail: latestStep projects the same events again; fold the two into one projection if many tasks run at once.
       const turns = projectTranscript(events);
-      setLive({ step: latestStep(events), turnId: events.findLast(event => event.turnId !== null)?.turnId ?? null, plan: currentPlan(turns)?.steps ?? null,
-        output: latestOutput(turns) });
+      setLive({ step: latestStep(events), steps: newestSteps(turns, events, SHOWN_STEPS), turnId: events.findLast(event => event.turnId !== null)?.turnId ?? null,
+        plan: currentPlan(turns)?.steps ?? null, output: latestOutput(turns) });
     }
     catch { /* The last step stays through a failed read. */ }
   }, STEP_POLL_MS), [taskId]);

@@ -85,13 +85,14 @@ public class AgendaService
     public static final int EARLIER_DAYS = 14;
     private static final Duration REFILL = Duration.ofMinutes(10);
     private static final int RETAINED_DAYS = 30;
-    private static final int FYI_LINES = 10;
     // A calendar not read yet, which Today shows as not checked.
     private static final String UNREAD = "unavailable";
     private static final Duration BUSY_KEPT = Duration.ofMinutes(10);
     private static final String PEOPLE = "people";
     private static final String WORK = "work";
     private static final String NOTICE_HOLD_PREFIX = "notice:";
+    /** Besides pull requests, what Decide's queue holds until a time: issues and tickets. */
+    private static final Set<AgendaRefs.Kind> HELD_KINDS = Sets.immutableEnumSet(AgendaRefs.Kind.ISSUE, AgendaRefs.Kind.JIRA);
 
     private final AgendaStore store;
     private final AgendaReader reader;
@@ -192,7 +193,8 @@ public class AgendaService
         requireNonNull(time, "time is null");
         requireNonNull(pullRef, "pullRef is null");
         boolean notice = ref.startsWith(NOTICE_HOLD_PREFIX);
-        checkArgument(AgendaRefs.kind(ref) == AgendaRefs.Kind.PR || notice && !AgendaRefs.id(ref).isBlank(), "A hold needs a pull request or a notice");
+        boolean pullRequest = AgendaRefs.kind(ref) == AgendaRefs.Kind.PR;
+        checkArgument(pullRequest || HELD_KINDS.contains(AgendaRefs.kind(ref)) || notice && !AgendaRefs.id(ref).isBlank(), "A hold needs a pull request, issue, ticket or notice");
         checkArgument(pullRef.isEmpty() || notice && until.equals("push"), "Only a notice held until its next push takes a pullRef");
         switch (until) {
             case "tomorrow" -> picks.hold(ref, PickSettings.Hold.Kind.TIME, Optional.of(nextMorning()), pullRef);
@@ -201,6 +203,7 @@ public class AgendaService
                 picks.hold(ref, PickSettings.Hold.Kind.TIME, time, pullRef);
             }
             case "push" -> {
+                checkArgument(pullRequest || notice, "Only a pull request or a notice can be held until a push");
                 if (notice) {
                     AgendaRefs.Numbered pull = pullRef.filter(value -> AgendaRefs.kind(value) == AgendaRefs.Kind.PR).flatMap(AgendaRefs::numbered)
                             .filter(value -> value.number() > 0 && value.workspaceId().filter(String::isBlank).isEmpty())
@@ -210,7 +213,7 @@ public class AgendaService
                 picks.hold(ref, PickSettings.Hold.Kind.PUSH, Optional.empty(), pullRef);
             }
             case "checks" -> {
-                checkArgument(!notice, "Only a pull request can be held until its checks pass");
+                checkArgument(pullRequest, "Only a pull request can be held until its checks pass");
                 picks.hold(ref, PickSettings.Hold.Kind.CHECKS, Optional.empty(), pullRef);
             }
             default -> throw new IllegalArgumentException("until is tomorrow, time, push or checks");
@@ -503,8 +506,8 @@ public class AgendaService
 
     /**
      * What waits on the user besides the agents, read fresh on each look and never held to a slot: people's asks, then the user's own pull
-     * requests whose next step is theirs, the longest waiting first in each. Closed, cleared, held and Not interested items stay out, and so
-     * does a pull request nobody touched in {@link Picks#IDLE}; an FYI keeps its line.
+     * requests whose next step is theirs, the longest waiting first in each. People's asks include the issues and tickets assigned to the user.
+     * Closed, cleared, held and Not interested items stay out, and so does one nobody touched in {@link Picks#IDLE}; an FYI keeps its line.
      */
     private Queue queue()
     {
@@ -558,10 +561,10 @@ public class AgendaService
     {
         AgendaReader.Waiting found = reader.waiting();
         Instant now = clock.instant();
-        Predicate<AgendaSnapshot.RefInfo> active = info -> !Picks.idle(info.target(), info.at(), now);
+        Predicate<AgendaSnapshot.RefInfo> active = info -> !Picks.quiet(info.at(), now);
         List<Queued> entries = new ArrayList<>();
         for (AgendaSnapshot.Ask ask : found.asks()) {
-            if (Picks.PEOPLE.contains(ask.why()) && !settings.dismissed(ask.ref())) {
+            if (!settings.dismissed(ask.ref())) {
                 Optional.ofNullable(found.refs().get(ask.ref())).filter(active).flatMap(info -> Picks.askItem(ask, info, settings, Optional.empty()))
                         .ifPresent(item -> entries.add(new Queued(PEOPLE, item, Optional.ofNullable(found.pulls().get(item.ref())), AgendaDone.Status.OPEN)));
             }
@@ -619,16 +622,7 @@ public class AgendaService
         Picks.Context context = new Picks.Context(profile, placed, grown, growth.reviewed(now), picks.get(), day.since(), now, Picks.freeHours(day.calendar()), earlier);
         Picks.Slots slots = Picks.slots(day.calendar(), settings.schedule().workingDay(day.day().getDayOfWeek()), profile.known());
         Set<String> closed = statuses.entrySet().stream().filter(entry -> !entry.getValue().open()).map(Map.Entry::getKey).collect(toImmutableSet());
-        List<Picks.Candidate> candidates = Picks.candidates(snapshot, context);
-        Set<String> fyi = reads.find(candidates.stream().filter(candidate -> candidate.item().reason() == AgendaItem.Reason.ASKED).map(candidate -> candidate.item().ref())
-                .collect(toImmutableSet())).values().stream().filter(read -> !read.needsYou()).map(EventRead::subject).collect(toImmutableSet());
-        List<AgendaItem> picked = Picks.fill(day.items(), closed, Sets.difference(finished, day.finished()),
-                candidates.stream().filter(candidate -> !fyi.contains(candidate.item().ref())).toList(), slots, now);
-        // An ask whose newest activity asks nothing joins the list without a slot, and shows as an FYI line.
-        // ponytail: FYI_LINES new lines a fill, no daily cap; add one if a busy day floods the group
-        Set<String> listed = picked.stream().map(AgendaItem::ref).collect(toImmutableSet());
-        List<AgendaItem> items = Stream.concat(picked.stream(), candidates.stream().map(Picks.Candidate::item)
-                .filter(item -> fyi.contains(item.ref()) && !listed.contains(item.ref())).limit(FYI_LINES)).collect(toImmutableList());
+        List<AgendaItem> items = Picks.fill(day.items(), closed, Sets.difference(finished, day.finished()), Picks.candidates(snapshot, context), slots);
         return day.filled(now, finished, items, day.stepUp().or(() -> Picks.stepUp(snapshot, context, items)));
     }
 

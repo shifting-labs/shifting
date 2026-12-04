@@ -70,6 +70,7 @@ import java.util.OptionalInt;
 
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -234,6 +235,10 @@ class TestAgendaReader
         AgendaSnapshot snapshot = reader().read(LocalDate.parse("2026-10-16"), SINCE, ImmutableList.of(), AgendaCalendar.of("off"));
 
         assertThat(snapshot.asks()).extracting(AgendaSnapshot.Ask::ref).containsExactly("issue:ws1:owner/repository#8");
+        // Decide's queue reads the same ask, with the issue it opens.
+        AgendaReader.Waiting waiting = reader().waiting();
+        assertThat(waiting.asks()).extracting(AgendaSnapshot.Ask::ref, AgendaSnapshot.Ask::why).containsExactly(tuple("issue:ws1:owner/repository#8", "assigned_issue"));
+        assertThat(waiting.refs().get("issue:ws1:owner/repository#8").target()).isEqualTo(AgendaTarget.issue("owner/repository", 8, "ws1"));
         // The user's own issue and one someone else took are not theirs to pick up.
         assertThat(snapshot.others()).singleElement().satisfies(other -> {
             assertThat(other.ref()).isEqualTo("issue:ws1:owner/repository#7");
