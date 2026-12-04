@@ -250,7 +250,7 @@ struct CardFold: View {
 /// A comment as a card: the face, name, age and the author's badges with ··· and the fold beside them, the text, then its
 /// reactions. A bot has a square face and a "bot" badge.
 struct CommentSection: View {
-  @Environment(\.openURL) private var openURL
+  @Environment(Shell.self) private var shell
   let event: ReadPREvent
   let request: PullRequestSummary
   let author: String
@@ -286,7 +286,7 @@ struct CommentSection: View {
           Button { UIPasteboard.general.string = text } label: { Label { Text("Copy text") } icon: { DesignIcon("copy", size: 16) } }
           if let link {
             Button { UIPasteboard.general.url = link } label: { Label { Text("Copy link") } icon: { DesignIcon("link", size: 16) } }
-            Button { openURL(link) } label: { Label { Text("Open on GitHub") } icon: { DesignIcon("arrow-up-right", size: 16) } }
+            Button { shell.openOutside(link) } label: { Label { Text("Open on GitHub") } icon: { DesignIcon("arrow-up-right", size: 16) } }
           }
         } label: {
           DesignIcon("ellipsis", size: 20).foregroundStyle(Slate.mutedForeground).frame(width: 44, height: 44).contentShape(Rectangle())

@@ -888,9 +888,9 @@ final class CompanionSyncService {
     return nil
   }
 
-  /// A pull request or issue page this iPhone reads itself: exactly that item's own page on the host of one of its sign-ins, sample
-  /// data's being GitHub.com's. Any other page stays a link, and its host never gets a token.
-  func phonePage(_ url: URL, store: AppStore) -> (repository: PhoneRepository, number: Int, pullRequest: Bool)? {
+  /// A pull request or issue this iPhone reads itself: a link to it on exactly the host of one of its sign-ins, sample data's being
+  /// GitHub.com's. Any other page stays a link, and its host never gets a token.
+  func phonePage(_ url: URL, store: AppStore) -> (repository: PhoneRepository, link: ItemLink)? {
     (store.isPreview ? [HostingAccount.sample] : hosting.accounts).lazy.compactMap { PhoneRepository.page(url, on: $0) }.first
   }
 

@@ -741,7 +741,8 @@ extension SampleData {
     let detail = ReadPullRequestDetail(
       version: 1, generatedAt: generated, workspaceID: "app", hostingAccountID: 1, hostingRepositoryID: 1, provider: "GITHUB", serverHost: "github.com",
       id: Int64(number), number: number, title: "Retry catalog commits on lock contention", author: "riley", state: "open", draft: false,
-      body: "Retries a commit while another writer holds the catalog lock.", expectedHead: head, requestedReviewers: [], requestedReviewersComplete: true,
+      body: "Retries a commit while another writer holds the catalog lock. Uploads stay under [the upload cap](https://github.com/other/tools/pull/78/files).",
+      expectedHead: head, requestedReviewers: [], requestedReviewersComplete: true,
       viewerCanWrite: true, validatedAt: generated, permissionsValidatedAt: generated, checksValidatedAt: generated,
       checks: sampleChecks(CheckCounts(passed: 12, failed: 0, pending: 0), generated: generated), checksComplete: true, stale: false, truncated: false,
       headRef: "retry-commits", baseRef: "main", linkedTask: nil, privateReview: nil, linksComplete: true, cardExpiresAt: nil,

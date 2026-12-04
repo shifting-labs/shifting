@@ -62,15 +62,31 @@ extension Feed {
     }
   }
 
-  /// A link to a pull request or issue that is exactly its own page on the host of one of this iPhone's sign-ins, opened in the app
-  /// for `macID`; nil for any other link.
-  func phoneLink(_ url: URL, on macID: UUID) -> HomeLink? {
-    guard let page = sync.phonePage(url, store: store) else { return nil }
-    let workspaceID = page.repository.workspaceID
-    if page.pullRequest {
-      return sync.pullRequest(macID: macID, workspaceID: workspaceID, number: page.number, store: store).map(HomeLink.pullRequest)
+  /// Where a tapped link to a pull request or issue opens in the app, with the pull request tab it names: in the repository a Mac
+  /// lists under its host and name, else in one on exactly the host of one of this iPhone's sign-ins, read for `macID`. Nil for any
+  /// other link, which leaves the app.
+  func page(for url: URL, on macID: UUID?) -> (link: HomeLink, tab: PullRequestScreen.Tab?)? {
+    for provider in [HostingAccount.Provider.github, .gitlab] {
+      guard let link = ItemLink(url, provider: provider) else { continue }
+      let host = link.host.hasPrefix("www.") ? String(link.host.dropFirst(4)) : link.host
+      let listed = store.repositories.filter {
+        let server = $0.serverHost.isEmpty ? (provider == .gitlab ? "gitlab.com" : "github.com") : $0.serverHost
+        return $0.provider == provider.rawValue && server.caseInsensitiveCompare(host) == .orderedSame
+          && $0.name.caseInsensitiveCompare(link.repository) == .orderedSame
+      }
+      if let repository = listed.first(where: store.canRead) ?? listed.first {
+        return open(link, macID: repository.macID, workspaceID: repository.id, repository: repository.name)
+      }
     }
-    return .issue(HostIssueRoute(macID: macID, workspaceID: workspaceID, repository: page.repository.name, number: page.number))
+    guard let macID, let page = sync.phonePage(url, store: store) else { return nil }
+    return open(page.link, macID: macID, workspaceID: page.repository.workspaceID, repository: page.repository.name)
+  }
+
+  private func open(_ link: ItemLink, macID: UUID, workspaceID: String, repository: String) -> (link: HomeLink, tab: PullRequestScreen.Tab?)? {
+    guard link.pullRequest else {
+      return (link: .issue(HostIssueRoute(macID: macID, workspaceID: workspaceID, repository: repository, number: link.number)), tab: nil)
+    }
+    return sync.pullRequest(macID: macID, workspaceID: workspaceID, number: link.number, store: store).map { (link: HomeLink.pullRequest($0), tab: link.tab) }
   }
 
   private func hosted(_ subject: HomeSubject, on macID: UUID, open: (ReadWorkspace, Int) -> HomeLink) -> HomeLink {
@@ -87,7 +103,7 @@ extension Feed {
       }
     }
     guard let page = subject.page else { return .unavailable }
-    // Read here only when the page is that repository's very own, as the ref names it.
+    // Read here only when the page is that repository's very own, as the ref names it; `page` already checked the rest of it.
     if let found = sync.phonePage(page, store: store), let hash = subject.ref.lastIndex(of: "#"),
        found.repository.name.caseInsensitiveCompare(subject.ref[..<hash]) == .orderedSame
     {

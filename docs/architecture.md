@@ -310,12 +310,14 @@ The phone keeps each Mac's last repository list, so a pull request or issue
 page opens while that Mac sleeps or its list is read again. It reads a
 repository with a sign-in on that exact provider and server: the login the Mac
 names when the phone has it, otherwise the first one there. It then applies the
-same repository and Circle rules to the data it reads. A pull request or issue
-in a repository no Mac lists opens on the phone only when its link is exactly
-that item's own page on the server of one of the phone's sign-ins. The phone
-reads it with that sign-in, and nothing about it goes to a Mac, so a Mac's
-reviews, findings and tasks are not offered there. Any other link opens in the
-browser, and its host gets no token.
+same repository and Circle rules to the data it reads. A tapped link to a pull
+request or issue, or to a tab or comment of one, opens on the phone, on the
+Files or Checks tab it names, when a Mac lists its repository. In a repository
+no Mac lists it opens only when the link is on exactly the server of one of the
+phone's sign-ins, port included. The phone reads it with that sign-in, and
+nothing about it goes to a Mac, so a Mac's reviews, findings and tasks are not
+offered there. Any other link, and Open in browser, opens in the browser, and
+its host gets no token.
 A repository whose host has no sign-in on the phone is not shown wherever pull
 requests are read from the host. A server the phone cannot reach, such as a
 company server behind a VPN, is unavailable on the phone; there is no fallback

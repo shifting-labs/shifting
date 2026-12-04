@@ -526,7 +526,6 @@ struct HostIssueScreen: View {
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
   @Environment(Shell.self) private var shell
-  @Environment(\.openURL) private var openURL
   let route: HostIssueRoute
   @State private var detail: HostingIssueDetail?
   @State private var failure: String?
@@ -670,7 +669,11 @@ struct HostIssueScreen: View {
       actions.append(.init(title: String(localized: "Close as not planned"), icon: "circle-slash") { setState(.notPlanned) })
     }
     actions.append(.init(title: String(localized: "Share"), icon: "share", disabled: link == nil) { link.map(Overlays.share) })
-    actions.append(.init(title: String(localized: "Open in browser"), icon: "external-link", disabled: link == nil) { link.map { openURL($0) } })
+    actions.append(.init(title: String(localized: "Open in browser"), icon: "external-link", disabled: link == nil) {
+      if let link {
+        shell.openOutside(link)
+      }
+    })
     actions.append(.init(title: String(localized: "Copy link"), icon: "link", disabled: link == nil) {
       UIPasteboard.general.url = link
       overlays.show(toast: String(localized: "Link copied"))

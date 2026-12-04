@@ -320,24 +320,14 @@ struct PhoneRepository: Hashable {
                   serverHost: serverHost, lastMetadataSyncAt: nil)
   }
 
-  /// The pull request or issue a page is, when it is exactly that item's own page on `account`'s host: `https://host/owner/name/pull/12`
-  /// or `/issues/12` on GitHub, `https://host/group/name/-/merge_requests/12` or `/-/issues/12` on GitLab. Another host or port, a sign-in,
-  /// query, fragment, path before the repository or tab after the number, or an escaped character is no such page.
-  static func page(_ url: URL, on account: HostingAccount) -> (repository: PhoneRepository, number: Int, pullRequest: Bool)? {
-    guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.scheme == "https", let host = parts.host?.lowercased(),
-          parts.port.map({ "\(host):\($0)" }) ?? host == account.serverHost, parts.user == nil, parts.password == nil, parts.query == nil,
-          parts.fragment == nil else { return nil }
-    let path = parts.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-    let kinds = account.provider == .github ? ["pull", "issues"] : ["merge_requests", "issues"]
-    let tail = account.provider == .github ? 2 : 3
-    guard path.count > tail + 1, path[0].isEmpty, let kind = kinds.firstIndex(of: path[path.count - 2]), account.provider == .github || path[path.count - 3] == "-",
-          let number = path.last.flatMap(Self.number),
-          let repository = Self(provider: account.provider, serverHost: account.serverHost, name: path[1 ..< path.count - tail].joined(separator: "/"))
-    else { return nil }
-    return (repository, number, kind == 0)
+  /// The pull request or issue a link is, when it is on exactly `account`'s host, port included, as `ItemLink` reads it.
+  static func page(_ url: URL, on account: HostingAccount) -> (repository: PhoneRepository, link: ItemLink)? {
+    guard let link = ItemLink(url, provider: account.provider), link.host == account.serverHost,
+          let repository = Self(provider: account.provider, serverHost: account.serverHost, name: link.repository) else { return nil }
+    return (repository, link)
   }
 
-  private static func number(_ text: String) -> Int? {
+  static func number(_ text: String) -> Int? {
     guard (1 ... 9).contains(text.count), text.first != "0", text.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
     return Int(text)
   }
@@ -348,6 +338,44 @@ struct PhoneRepository: Hashable {
     guard name.utf8.count <= 256, provider == .github ? segments.count == 2 : (2 ... 20).contains(segments.count) else { return false }
     return segments.allSatisfy { segment in
       !segment.isEmpty && ![".", "..", "-"].contains(segment) && segment.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) }
+    }
+  }
+}
+
+/// A tapped link to a pull request or issue in the shape `provider` gives it: `/owner/name/pull/12` or `/issues/12` on GitHub,
+/// `/group/name/-/merge_requests/12` or `/-/issues/12` on GitLab, with any tab after the number and any trailing slash, query or
+/// fragment. Nothing is read from the link: its host only picks a repository a Mac lists, or one on the host of this iPhone's sign-in.
+struct ItemLink: Equatable {
+  /// Lowercased, with the port the link names.
+  let host: String
+  let repository: String
+  let number: Int
+  let pullRequest: Bool
+  /// Files for `/files` (GitLab's `/diffs`), Checks for `/checks` (`/pipelines`); nil for the page itself or another tab.
+  let tab: PullRequestScreen.Tab?
+
+  init?(_ url: URL, provider: HostingAccount.Provider) {
+    guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), ["http", "https"].contains(parts.scheme?.lowercased()),
+          let host = parts.host?.lowercased(), !host.isEmpty, parts.user == nil, parts.password == nil else { return nil }
+    var path = parts.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+    guard path.first == "" else { return nil }
+    path.removeFirst()
+    if path.last == "" {
+      path.removeLast()
+    }
+    // The kind's place: after owner/name on GitHub, after the `-` that ends the repository's path on GitLab.
+    let at = provider == .github ? 2 : (path.firstIndex(of: "-") ?? 0) + 1
+    let kinds = provider == .github ? ["pull", "issues"] : ["merge_requests", "issues"]
+    guard at >= (provider == .github ? 2 : 3), path.count > at + 1, let kind = kinds.firstIndex(of: path[at]), let number = PhoneRepository.number(path[at + 1])
+    else { return nil }
+    self.host = parts.port.map { "\(host):\($0)" } ?? host
+    repository = path[..<(provider == .github ? at : at - 1)].joined(separator: "/")
+    self.number = number
+    pullRequest = kind == 0
+    tab = switch pullRequest ? path.dropFirst(at + 2).first : nil {
+    case "files", "diffs": .files
+    case "checks", "pipelines": .checks
+    default: nil
     }
   }
 }

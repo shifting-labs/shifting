@@ -237,9 +237,9 @@ struct ShellAlertTests {
     }
 
     func chat(_ text: String) throws -> String? {
-      switch try feed.phoneLink(#require(URL(string: text)), on: mac) {
-      case let .pullRequest(pull): "pull \(pull.workspaceID) \(pull.number)"
-      case let .issue(route): "issue \(route.workspaceID) \(route.repository) \(route.number)"
+      switch try feed.page(for: #require(URL(string: text)), on: mac) {
+      case let (.pullRequest(pull), tab)?: "pull \(pull.workspaceID) \(pull.number)\(tab.map { " \($0)" } ?? "")"
+      case let (.issue(route), _)?: "issue \(route.workspaceID) \(route.repository) \(route.number)"
       case nil: nil
       default: "other"
       }
@@ -248,21 +248,32 @@ struct ShellAlertTests {
     #expect(try chat("https://github.com/other/repo/issues/61") == "issue \(github) other/repo 61")
     #expect(try chat("https://gitlab.example.com:8443/group/team/app/-/merge_requests/9") == "pull \(gitlab) 9")
     #expect(try chat("https://gitlab.example.com:8443/group/team/app/-/issues/3") == "issue \(gitlab) group/team/app 3")
+    // A tab, a comment, a trailing slash or a query still opens the item, on Files or Checks when the link names them.
+    for page in ["https://github.com/other/repo/pull/41/commits", "https://github.com/other/repo/pull/41#issuecomment-3", "https://github.com/other/repo/pull/41/",
+                 "https://github.com/other/repo/pull/41?tab=files", "http://github.com/other/repo/pull/41"]
+    {
+      #expect(try chat(page) == "pull \(github) 41", "\(page)")
+    }
+    #expect(try chat("https://github.com/other/repo/pull/41/files") == "pull \(github) 41 files")
+    #expect(try chat("https://github.com/other/repo/pull/41/checks") == "pull \(github) 41 checks")
+    #expect(try chat("https://github.com/other/repo/issues/61#issuecomment-3") == "issue \(github) other/repo 61")
+    #expect(try chat("https://gitlab.example.com:8443/group/team/app/-/merge_requests/9/diffs") == "pull \(gitlab) 9 files")
     for other in [
       // Another host, or the same host on another port.
       "https://github.example.com/other/repo/pull/41", "https://www.github.com/other/repo/pull/41", "https://github.com:8443/other/repo/pull/41",
       "https://gitlab.example.com/group/team/app/-/merge_requests/9", "https://gitlab.example.com:9443/group/team/app/-/merge_requests/9",
       // A path before the repository.
       "https://github.com/enterprise/other/repo/pull/41",
-      // Anything but the item's own page.
-      "http://github.com/other/repo/pull/41", "https://riley@github.com/other/repo/pull/41", "https://github.com/other/repo/pull/41?tab=files",
-      "https://github.com/other/repo/pull/41#discussion", "https://github.com/other/repo/pull/41/files", "https://github.com/other/repo/pull/41/",
-      "https://github.com/other/repo/pull/041", "https://github.com/other/repo/pull/0", "https://github.com/other/repo/commit/41", "https://github.com/other/repo",
-      "https://github.com/other/../repo/pull/41", "https://github.com/other/re%2Fpo/pull/41", "https://github.com/other/repo/merge_requests/41",
-      "https://gitlab.example.com:8443/group/team/app/merge_requests/9", "https://gitlab.example.com:8443/group/-/app/-/issues/3",
+      // A sign-in in the link, or not a pull request or issue.
+      "https://riley@github.com/other/repo/pull/41", "https://github.com/other/repo/pull/041", "https://github.com/other/repo/pull/0",
+      "https://github.com/other/repo/commit/41", "https://github.com/other/repo", "https://github.com/other/../repo/pull/41", "https://github.com/other/re%2Fpo/pull/41",
+      "https://github.com/other/repo/merge_requests/41", "https://gitlab.example.com:8443/group/team/app/merge_requests/9",
+      "https://gitlab.example.com:8443/group/-/app/-/issues/3",
     ] {
       #expect(try chat(other) == nil, "\(other)")
     }
+    // Without a Mac to read it on, the link leaves the app.
+    #expect(try feed.page(for: #require(URL(string: "https://github.com/other/repo/pull/41")), on: nil) == nil)
   }
 
   /// The browser gets only the subject's own page, from its Mac: GitHub, a company's GitHub or GitLab, and nothing else.
@@ -318,18 +329,65 @@ struct ShellAlertTests {
     #expect(opened == [page, page] && shell.assistantPath.isEmpty)
   }
 
-  /// Pull request links open on the phone; issues, commits and other pages stay links.
-  @Test func pullRequestLinksNameTheirRepositoryAndNumber() throws {
-    func link(_ text: String) throws -> String? {
-      try RootView.pullRequestLink(#require(URL(string: text))).map { "\($0.host) \($0.repository) \($0.number)" }
+  /// A link to a pull request or issue names its host, repository and number, and the tab it is on, in whichever form it was pasted.
+  @Test func itemLinksNameTheirRepositoryNumberAndTab() throws {
+    func link(_ text: String, _ provider: HostingAccount.Provider = .github) throws -> String? {
+      try ItemLink(#require(URL(string: text)), provider: provider)
+        .map { "\($0.host) \($0.repository) \($0.pullRequest ? "pull" : "issue") \($0.number)\($0.tab.map { " \($0)" } ?? "")" }
     }
-    #expect(try link("https://github.com/example/project/pull/12") == "github.com example/project 12")
-    #expect(try link("https://www.github.com/example/project/pull/12/files") == "github.com example/project 12")
-    #expect(try link("https://gitlab.example.com/group/sub/project/-/merge_requests/7") == "gitlab.example.com group/sub/project 7")
-    for other in ["https://github.com/example/project/issues/12", "https://github.com/example/project/commit/abc1234", "https://github.com/example/project/pull/0",
-                  "mailto:someone@example.com"]
+    #expect(try link("https://github.com/example/project/pull/12") == "github.com example/project pull 12")
+    #expect(try link("https://www.github.com/example/project/pull/12/files") == "www.github.com example/project pull 12 files")
+    #expect(try link("https://github.com/example/project/pull/12/files/4e1c9a2..a41f0c2") == "github.com example/project pull 12 files")
+    #expect(try link("https://github.com/example/project/pull/12/checks?check_run_id=1") == "github.com example/project pull 12 checks")
+    #expect(try link("http://GitHub.com/example/project/pull/12/") == "github.com example/project pull 12")
+    for page in ["https://github.com/example/project/pull/12/commits", "https://github.com/example/project/pull/12#issuecomment-3",
+                 "https://github.com/example/project/pull/12?tab=files", "https://github.com/example/project/pull/12/commits/4e1c9a2"]
+    {
+      #expect(try link(page) == "github.com example/project pull 12", "\(page)")
+    }
+    #expect(try link("https://github.com/example/project/issues/7#issuecomment-3") == "github.com example/project issue 7")
+    #expect(try link("https://github.com/example/project/issues/7/") == "github.com example/project issue 7")
+    #expect(try link("https://gitlab.example.com:8443/group/sub/project/-/merge_requests/7/diffs", .gitlab) == "gitlab.example.com:8443 group/sub/project pull 7 files")
+    #expect(try link("https://gitlab.example.com/group/project/-/merge_requests/7/pipelines", .gitlab) == "gitlab.example.com group/project pull 7 checks")
+    #expect(try link("https://gitlab.example.com/group/project/-/issues/3#note_9", .gitlab) == "gitlab.example.com group/project issue 3")
+    for other in ["https://github.com/example/project/commit/abc1234", "https://github.com/example/project/pull/0", "https://github.com/example/project/pull/012",
+                  "https://github.com/example/project/pull/12x", "https://github.com/example/project/pulls", "https://github.com/example/project/issues/new",
+                  "https://github.com/enterprise/example/project/pull/12", "https://riley@github.com/example/project/pull/12", "ftp://github.com/example/project/pull/12",
+                  "mailto:someone@example.com", "/example/project/pull/12", "https://github.com/example/project/-/merge_requests/7"]
     {
       #expect(try link(other) == nil, "\(other)")
     }
+    for other in ["https://gitlab.example.com/group/project/merge_requests/7", "https://gitlab.example.com/group/-/project/-/issues/3",
+                  "https://gitlab.example.com/-/merge_requests/7", "https://gitlab.example.com/group/project/pull/7"]
+    {
+      #expect(try link(other, .gitlab) == nil, "\(other)")
+    }
+  }
+
+  /// A tapped link opens in the repository a Mac lists under its host and name, whoever reads it: a pull request on the tab it names,
+  /// an issue on its page. One no Mac lists opens only for a Mac to read it on.
+  @Test func tappedLinksOpenInTheRepositoryAMacLists() throws {
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "tapped-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let sync = CompanionSyncService(isEnabled: false)
+    sync.enterSample(store: store)
+    let feed = Feed(store: store, sync: sync)
+    func tap(_ text: String, on mac: UUID? = nil) throws -> String? {
+      switch try feed.page(for: #require(URL(string: text)), on: mac) {
+      case let (.pullRequest(pull), tab)?: "pull \(pull.macID == SampleData.studio ? "studio" : "travel") \(pull.workspaceID) \(pull.number)\(tab.map { " \($0)" } ?? "")"
+      case let (.issue(route), _)?: "issue \(route.macID == SampleData.studio ? "studio" : "travel") \(route.workspaceID) \(route.repository) \(route.number)"
+      case nil: nil
+      default: "other"
+      }
+    }
+    #expect(try tap("https://github.com/sample/app/pull/142") == "pull studio app 142")
+    #expect(try tap("https://www.github.com/sample/app/pull/142/files") == "pull studio app 142 files")
+    #expect(try tap("https://github.com/sample/app/pull/9999#issuecomment-1") == "pull studio app 9999")
+    #expect(try tap("https://github.com/Sample/App/issues/7#issuecomment-1") == "issue studio app sample/app 7")
+    #expect(try tap("https://gitlab.com/sample/mobile/-/merge_requests/5/diffs") == "pull travel mobile 5 files")
+    #expect(try tap("https://github.com/sample/mobile/pull/5") == nil)
+    #expect(try tap("https://github.com/other/tools/pull/78") == nil)
+    #expect(try tap("https://github.com/other/tools/pull/78/files", on: SampleData.studio) == "pull studio phone|GITHUB|github.com|other/tools 78 files")
+    #expect(try tap("https://github.com/other/tools/issues/79/", on: SampleData.studio) == "issue studio phone|GITHUB|github.com|other/tools other/tools 79")
+    #expect(try tap("https://github.example.com/other/tools/pull/78", on: SampleData.studio) == nil)
   }
 }

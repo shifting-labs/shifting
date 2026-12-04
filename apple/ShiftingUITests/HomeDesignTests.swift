@@ -342,6 +342,15 @@ final class HomeDesignTests: XCTestCase {
     tapAboveBar(app.buttons["Open"], in: app)
     XCTAssertTrue(element(app, "#612").waitForExistence(timeout: 10) && app.buttons["Back"].firstMatch.waitForExistence(timeout: 5))
     XCTAssertTrue(offersAIReview())
+    // A link in its description to a pull request no Mac watches opens that one here, on the Files tab it names.
+    let link = app.links["the upload cap"].firstMatch
+    XCTAssertTrue(link.waitForExistence(timeout: 5))
+    tapAboveBar(link, in: app)
+    XCTAssertTrue(element(app, "#78").waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Files'")).firstMatch.isSelected)
+    XCTAssertEqual(app.state, .runningForeground)
+    app.buttons["Back"].firstMatch.tap()
+    XCTAssertTrue(element(app, "#612").waitForExistence(timeout: 5))
     app.buttons["Back"].firstMatch.tap()
 
     showPick(app, "Cap the upload size")
