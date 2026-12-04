@@ -44,8 +44,10 @@ describe('A card’s kind facts', () => {
     const waiting = thread(11, 'E.java', [comment(11, 'you', 'And here?')]);
     const solved = thread(12, 'F.java', [comment(12, 'you', 'Typo.')], { resolved: true });
     expect(text(renderToStaticMarkup(<SinceReview commits={3} threads={[answered, solved, spill]} viewer="you" />)))
-      .toBe('Since your review: 3 commits. Your 2 comments: 1 resolved, 1 answered.');
-    expect(text(renderToStaticMarkup(<SinceReview commits={0} threads={[waiting]} viewer="you" />))).toBe('Your 1 comment waits for an answer.');
+      .toBe('3 commits were pushed since your review. 1 of your 2 comments was resolved, and 1 was answered.');
+    expect(text(renderToStaticMarkup(<SinceReview commits={0} threads={[waiting]} viewer="you" />))).toBe('Your comment waits for an answer.');
+    expect(text(renderToStaticMarkup(<SinceReview commits={1} threads={[solved]} viewer="you" />)))
+      .toBe('1 commit was pushed since your review. Your comment was resolved.');
     expect(renderToStaticMarkup(<SinceReview commits={0} threads={[spill]} viewer="you" />)).toBe('');
   });
 });

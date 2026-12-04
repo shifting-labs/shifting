@@ -58,15 +58,21 @@ export function ChangesAsked({ asked, viewer }: { asked: readonly StoredThread[]
   );
 }
 
-/** What happened since the user's review: the commits pushed, and what became of their own comments. Zeros are left out. */
+const was = (count: number) => count === 1 ? 'was' : 'were';
+
+/** What happened since the user's review, in whole sentences: the commits pushed, and what became of their own comments. Zeros are left out. */
 export function SinceReview({ commits, threads, viewer }: { commits: number; threads: readonly StoredThread[]; viewer: string | undefined }) {
   const mine = threads.filter(thread => same(startedBy(thread), viewer));
   const resolved = mine.filter(thread => thread.payload.resolved === true).length;
   const answered = mine.filter(thread => thread.payload.resolved !== true && !same(thread.payload.comments.at(-1)?.actor, viewer)).length;
+  // "Your comment", "All 3 of your comments" or "2 of your 3 comments".
+  const ofMine = (count: number) => count < mine.length ? `${count} of your ${mine.length} comments`
+    : mine.length === 1 ? 'Your comment' : `All ${mine.length} of your comments`;
+  const first = resolved > 0 ? { count: resolved, words: 'resolved' } : { count: answered, words: 'answered' };
   const parts = [
-    commits > 0 ? `Since your review: ${counted(commits, 'commit')}.` : '',
-    mine.length === 0 ? '' : resolved + answered === 0 ? `Your ${counted(mine.length, 'comment')} ${mine.length === 1 ? 'waits' : 'wait'} for an answer.`
-      : `Your ${counted(mine.length, 'comment')}: ${[resolved > 0 ? `${resolved} resolved` : '', answered > 0 ? `${answered} answered` : ''].filter(Boolean).join(', ')}.`,
+    commits > 0 ? `${counted(commits, 'commit')} ${was(commits)} pushed since your review.` : '',
+    mine.length === 0 ? '' : first.count === 0 ? `Your ${mine.length === 1 ? 'comment waits for an answer' : `${mine.length} comments wait for answers`}.`
+      : `${ofMine(first.count)} ${was(first.count)} ${first.words}${resolved > 0 && answered > 0 ? `, and ${answered} ${was(answered)} answered` : ''}.`,
   ].filter(Boolean);
   return parts.length === 0 ? null : <p className="home-why">{parts.join(' ')}</p>;
 }
