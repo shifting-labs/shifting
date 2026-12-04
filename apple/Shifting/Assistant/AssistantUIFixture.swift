@@ -169,7 +169,7 @@
     private var sent: String {
       sync.outbox.visibleEntries.reversed().map { entry in
         switch entry.request.operation {
-        case let .steer(_, text), let .continueTask(_, _, _, text), let .assistantMessage(_, text, _), let .startTask(_, text): text
+        case let .steer(_, text), let .continueTask(_, _, _, text), let .queueTask(_, _, _, text), let .assistantMessage(_, text, _), let .startTask(_, text): text
         case let .homeAction(_, option, text, _): text ?? option
         default: "another request"
         }
