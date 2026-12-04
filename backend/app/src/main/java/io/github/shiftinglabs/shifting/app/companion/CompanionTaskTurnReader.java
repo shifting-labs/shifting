@@ -331,7 +331,7 @@ public class CompanionTaskTurnReader
             case COMPLETED, CANCELLED, INTERRUPTED -> ImmutableList.of();
             case ACCEPTED, RUNNING, FAILED -> {
                 List<Step> newest = newest(steps, TURN_STEPS);
-                // The phone's dock times the newest step still running, so one that newer steps passed keeps a place.
+                // The phone times the newest step still running, so one that newer steps passed keeps a place.
                 yield newest.stream().anyMatch(CompanionTaskTurnReader::running) ? newest
                         : newest(steps, LIVE_STEPS).stream().filter(CompanionTaskTurnReader::running).reduce((first, last) -> last)
                                 .<List<Step>>map(live -> ImmutableList.<Step>builder().add(live).addAll(newest.subList(1, newest.size())).build())

@@ -38,7 +38,7 @@ struct TaskScreen: View {
     if let task = store.tasks.first(where: { $0.macID == route.macID && $0.id == route.taskID }) ?? route.task {
       let page = TaskPage(task: task, feed: feed, sync: sync, memory: memory, earlier: earlier)
       let items = items(page, task: task, mac: mac)
-      let bottom = ConversationColumn.end(chrome: chrome, dock: page.running && page.offline == nil, plan: page.detail?.currentTurn?.plan != nil,
+      let bottom = ConversationColumn.end(chrome: chrome, dock: page.plan != nil,
                                           banner: page.failed.contains { !closed.contains($0.id) } || Self.fixtureFailed(store) != nil)
       ScrollViewReader { scroller in
         ScrollView {
@@ -66,9 +66,8 @@ struct TaskScreen: View {
           } else if let failed = Self.fixtureFailed(store) {
             banner(failed.state, reason: failed.reason, mac: mac) {} dismiss: {}
           }
-          if page.running, page.offline == nil, let step = page.liveStep {
-            LiveDock(plan: page.detail?.currentTurn?.plan, verb: step.verb, target: step.shownTarget, since: step.startedAt, stuck: page.stuck != nil,
-                     open: Self.fixtureDockOpen(store))
+          if let plan = page.plan {
+            LiveDock(plan: plan, open: Self.fixtureDockOpen(store))
               .padding(.horizontal, 12).padding(.bottom, 8)
           }
           TaskComposer(task: task, mac: mac, run: page.run, prompts: (running: String(localized: "Running · type to steer"), idle: String(localized: "Message the task")),
@@ -428,15 +427,10 @@ struct TaskPage {
     .seconds(task.status == .running || task.status == .needsInput ? 20 : 60)
   }
 
-  /// The running turn's newest step, which the dock times.
-  var liveStep: StepRowModel? {
-    guard let turn = turns.last(where: { $0.state == .running }), let step = turn.steps.last(where: { $0.state == .running }) ?? turn.steps.last else {
-      return detail?.currentTurn?.activity?.first.map { step in
-        row(ReadTaskStepRow(id: 1, kind: step.rowKind, tool: nil, target: step.target, state: step.state.rowState, at: step.at, durationMs: nil, added: nil, removed: nil),
-            turnID: detail?.currentTurn?.turnID ?? "")
-      }
-    }
-    return row(step, turnID: turn.turnID)
+  /// The running turn's plan, which the dock shows over the composer.
+  var plan: [ReadTaskPlanStep]? {
+    guard running, offline == nil, let plan = detail?.currentTurn?.plan, !plan.isEmpty else { return nil }
+    return plan
   }
 
   func row(_ step: ReadTaskStepRow, turnID: String) -> StepRowModel {

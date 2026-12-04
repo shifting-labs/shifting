@@ -211,6 +211,18 @@ final class TaskDesignTests: XCTestCase {
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "value CONTAINS %@", "Report the timings, Pending")).firstMatch.waitForExistence(timeout: 5))
   }
 
+  /// The step a running turn is on shows once, as its newest row; the dock over the composer carries only the plan.
+  @MainActor
+  func testTheRunningStepShowsOnce() {
+    for (state, live) in [("runNoPlan", "Compare CI and local JVM flags"), ("runPlan", "./mvnw test -pl :catalog")] {
+      let app = launch(["--ui-task", state], dark: false)
+      let shown = app.staticTexts.matching(NSPredicate(format: "label == %@", live))
+      XCTAssertTrue(shown.firstMatch.waitForExistence(timeout: 10), state)
+      XCTAssertEqual(shown.count, 1, state)
+      app.terminate()
+    }
+  }
+
   private func launch(_ arguments: [String], dark: Bool) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = arguments + ["--ui-design-capture", "-AppleICUForce24HourTime", "YES"] + (dark ? ["-AppleInterfaceStyle", "Dark", "--ui-dark"] : [])

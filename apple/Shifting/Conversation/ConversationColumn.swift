@@ -106,10 +106,10 @@ struct ConversationColumn: View {
   static let end = "conversation-end"
 
   /// The space under the column's last item, for the composer, dock and banner floating over it: the design's 110 for the
-  /// composer, plus 62 for the dock and 26 more with a plan, or what they measure when larger text makes them taller. The design
-  /// counts from the screen's edge; the scroll ends at the home indicator's line.
-  static func end(chrome: CGFloat, dock: Bool = false, plan: Bool = false, banner: Bool = false) -> CGFloat {
-    max(110 + (dock ? 62 + (plan ? 26 : 0) : 0) + (banner ? 52 : 0) - Composer.homeIndicator, chrome + 12)
+  /// composer, plus 62 for the dock, or what they measure when larger text makes them taller. The design counts from the screen's
+  /// edge; the scroll ends at the home indicator's line.
+  static func end(chrome: CGFloat, dock: Bool = false, banner: Bool = false) -> CGFloat {
+    max(110 + (dock ? 62 : 0) + (banner ? 52 : 0) - Composer.homeIndicator, chrome + 12)
   }
 
   @ViewBuilder private func view(_ item: TalkItem) -> some View {
