@@ -596,25 +596,34 @@
 .home-week { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; font-size: 14px; line-height: 20px; }
 .home-week__when { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
 .home-week__line { margin: 0; color: var(--foreground); text-wrap: pretty; }
-.home-week__body { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; justify-content: space-between; gap: 12px; overflow-x: hidden; overflow-y: auto; }
+.home-week__body { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 20px; overflow-x: hidden; overflow-y: auto; }
 .home-week__talk { min-height: 0; flex: 1 1 0; overflow-y: auto; }
-.home-week__areas { display: grid; flex: none; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.home-week__area { display: flex; min-width: 0; flex-direction: column; }
-.home-week__percent { font-size: 24px; line-height: 32px; font-variant-numeric: tabular-nums; }
-.home-week__name { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
-.home-week__medals { display: grid; flex: none; gap: 8px; grid-template-columns: repeat(5, minmax(0, 1fr)); padding-top: 14px; border-top: 1px solid var(--border); }
-.home-week__medal { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 4px; }
+.home-week__section { display: flex; min-width: 0; flex: none; flex-direction: column; gap: 10px; }
+.home-week__label { margin: 0; color: var(--muted-foreground); font-size: 12px; font-weight: inherit; line-height: 16px; }
+/* Each area's share as a bar: its name, the bar, its percent. */
+.home-week__shares { display: flex; min-width: 0; flex-direction: column; gap: 10px; }
+.home-week__share { display: grid; min-width: 0; grid-template-columns: minmax(0, 150px) minmax(0, 1fr) 40px; align-items: center; gap: 12px; }
+.home-week__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-week__bar { display: block; height: 8px; overflow: hidden; border-radius: 9999px; background: var(--muted); }
+.home-week__bar > span { display: block; height: 100%; background: var(--foreground); }
+.home-week__percent { color: var(--muted-foreground); font-variant-numeric: tabular-nums; text-align: right; }
+/* The newest medals, a tile each with its name and where it was earned. */
+.home-week__medals { display: flex; min-width: 0; flex-wrap: wrap; gap: 8px; }
+.home-week__medal { display: flex; min-width: 0; flex: 1 1 200px; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.home-week__medal > svg, .home-week__medal > img { flex: none; }
+.home-week__medal-said { display: flex; min-width: 0; flex-direction: column; }
 .home-week__medal-name { display: flex; max-width: 100%; align-items: center; gap: 6px; }
 .home-week__medal-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-week__medal-where { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .home-week__new { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--warning); }
-.home-week__more { display: grid; min-height: 84px; place-items: center; padding: 0; border: 0; border-radius: var(--radius-md); background: none; color: var(--muted-foreground);
-  font: inherit; cursor: pointer; }
-.home-week__more:hover { background: color-mix(in oklab, var(--muted) 50%, transparent); color: var(--foreground); }
-.home-week__next { display: flex; min-width: 0; flex: none; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: var(--foreground); font: inherit; text-align: left;
-  cursor: pointer; }
-.home-week__next > svg { flex: none; color: var(--muted-foreground); }
-.home-week__next > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-week__next:hover > span { text-decoration: underline; }
+.home-week__more { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--muted-foreground); font: inherit; cursor: pointer; }
+.home-week__more:hover { color: var(--foreground); text-decoration: underline; }
+/* What to learn next: its title, which opens it, and why. */
+.home-week__learn { display: flex; min-width: 0; gap: 10px; }
+.home-week__learn-said { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: flex-start; gap: 4px; }
+.home-week__next { max-width: 100%; padding: 0; border: 0; background: none; color: var(--foreground); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.home-week__next:hover { text-decoration: underline; }
+.home-week__why { color: var(--muted-foreground); overflow-wrap: anywhere; text-wrap: pretty; }
 .home-week__foot { display: flex; min-width: 0; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; }
 
 /* Today (UpFront.tsx): the head pick's title and why, the day's line, then the next picks as numbered rows. */

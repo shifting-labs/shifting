@@ -343,8 +343,9 @@ own pull requests' next steps wait in **Decide** instead.
 ### Lately, Growth and recaps
 
 - Home's **Week** tab shows **This week**, or **Last week** on a week's first
-  look: where most of your work went, each area's share of what you finished,
-  your newest medals, and what to learn next. **Write weekly report** drafts
+  look: where most of your work went, then **Where the week went**, a bar for
+  each area's share of what you finished, your two newest medals with where
+  you earned them, and **Learn next** with why. **Write weekly report** drafts
   the week's report, which opens from the Calendar, five seconds after the
   click, with **Undo**.
 - Finished work counts as effort from 1 to 14: its size, review rounds, days

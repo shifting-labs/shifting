@@ -21,8 +21,9 @@ import { useCardAsk } from './askInCard';
 import { areaNames } from './today';
 import type { TodayAgenda } from './useTodayAgenda';
 
-const AREAS = 3;
-const MEDALS_SHOWN = 4;
+const AREAS = 5;
+/** The newest medals the card shows; the rest are in Growth. */
+const MEDALS_SHOWN = 2;
 /** The milestones that are levels, as the week's recap names them. */
 const LEVELS: Record<string, string> = { contributor: 'Contributor', regular: 'Regular', 'go-to': 'Go-to' };
 
@@ -72,33 +73,51 @@ export default function WeekCard({ today, recap, onGrowth, onOpen, onReport }: {
       {ask.active ? <div className="home-week__talk">{ask.thread}</div> : (
         <div className="home-week__body">
           {shares.length > 0 && (
-            <div className="home-week__areas" role="list" aria-label="Share of your finished work by area">
-              {shares.map(each => (
-                <div key={each.area} role="listitem" className="home-week__area" title={each.area}>
-                  <span className="home-week__percent">{each.percent}%</span><span className="home-week__name">{name(each.area)}</span>
-                </div>
-              ))}
-            </div>
+            <section className="home-week__section" aria-label="Where the week went">
+              <h3 className="home-week__label">Where the week went</h3>
+              <div className="home-week__shares" role="list" aria-label="Share of your finished work by area">
+                {shares.map(each => (
+                  <div key={each.area} role="listitem" className="home-week__share" title={`${each.percent}% of what you finished this week was in ${each.area}`}>
+                    <span className="home-week__name">{name(each.area)}</span>
+                    <span className="home-week__bar" aria-hidden="true"><span style={{ width: `${each.percent}%` }} /></span>
+                    <span className="home-week__percent">{each.percent}%</span>
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
           {medals.length > 0 && (
-            <div className="home-week__medals" role="list" aria-label="Medals">
-              {medals.slice(0, MEDALS_SHOWN).map(each => (
-                <div key={`${each.kind}:${each.area}:${each.at}`} role="listitem" className="home-week__medal"
-                  title={`${MEDALS[each.kind].name}: earned in ${name(each.area)} on ${new Date(each.at).toLocaleDateString()}`}>
-                  <Medal kind={each.kind} size={60} />
-                  <span className="home-week__medal-name"><span>{MEDALS[each.kind].name}</span>
-                    {Date.parse(each.at) > seen && <span className="home-week__new" role="img" aria-label="new" />}</span>
-                </div>
-              ))}
+            <section className="home-week__section" aria-label="Newest medals">
+              <h3 className="home-week__label">Newest medals</h3>
+              <div className="home-week__medals" role="list" aria-label="Medals">
+                {medals.slice(0, MEDALS_SHOWN).map(each => (
+                  <div key={`${each.kind}:${each.area}:${each.at}`} role="listitem" className="home-week__medal"
+                    title={`${MEDALS[each.kind].name}: earned in ${name(each.area)} on ${new Date(each.at).toLocaleDateString()}`}>
+                    <Medal kind={each.kind} size={36} />
+                    <span className="home-week__medal-said">
+                      <span className="home-week__medal-name"><span>{MEDALS[each.kind].name}</span>
+                        {Date.parse(each.at) > seen && <span className="home-week__new" role="img" aria-label="new" />}</span>
+                      <span className="home-week__medal-where">{name(each.area)}</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
               {medals.length > MEDALS_SHOWN && (
                 <button type="button" className="home-week__more" aria-label={`Show all ${medals.length} medals`} onClick={onGrowth}>{medals.length - MEDALS_SHOWN} more</button>
               )}
-            </div>
+            </section>
           )}
           {next !== undefined && (
-            <button type="button" className="home-week__next" title={next.why} onClick={() => onOpen(next.target)}>
-              <Compass size={14} aria-hidden="true" /><span>{`Learn next: ${next.title}`}</span>
-            </button>
+            <section className="home-week__section" aria-label="Learn next">
+              <h3 className="home-week__label">Learn next</h3>
+              <div className="home-week__learn">
+                <span className="home-head__tile" aria-hidden="true"><Compass size={16} /></span>
+                <span className="home-week__learn-said">
+                  <button type="button" className="home-week__next" title={`Open ${next.title}`} onClick={() => onOpen(next.target)}>{next.title}</button>
+                  {next.why !== '' && <span className="home-week__why">{next.why}</span>}
+                </span>
+              </div>
+            </section>
           )}
         </div>
       )}
