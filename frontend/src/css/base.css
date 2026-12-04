@@ -683,8 +683,8 @@ samp {
 .app-sidebar {
   position: relative;
   display: flex;
-  width: 260px;
-  flex: 0 0 260px;
+  width: 320px;
+  flex: 0 0 320px;
   min-height: 0;
   flex-direction: column;
   border-right: 1px solid var(--border);
