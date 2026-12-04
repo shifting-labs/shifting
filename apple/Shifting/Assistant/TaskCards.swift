@@ -415,7 +415,7 @@ struct InlineField: View {
           .accessibilityValue(index == 0 ? String(localized: "Recommended") : "")
           .accessibilityHint(suggestionsOff ? "" : "Sends this")
         }
-        SendsOnReturn(text: $text, send: { send() }) { text in
+        SendsOnReturn(owner: fieldID, text: $text, send: { send() }) { text in
           TextField(kind == .guide ? "Guide this task" : "Continue this work", text: text, axis: .vertical).lineLimit(2 ... 6)
             .shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
             .focused($focused).submitLabel(.send)

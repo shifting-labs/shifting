@@ -739,7 +739,7 @@ struct OwnWordsField: View {
         if talking {
           TalkPanel(verb: "Answering", now: "Answer")
         } else {
-          SendsOnReturn(text: $text, send: submit) { text in
+          SendsOnReturn(owner: target, text: $text, send: submit) { text in
             TextField("Your answer", text: text, axis: .vertical).lineLimit(2 ... 5)
               .shFont(16, 21, relativeTo: .callout).focused($focused).submitLabel(.send)
               .measuredOnce()

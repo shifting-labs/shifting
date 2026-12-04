@@ -318,7 +318,7 @@ struct PromptField: View {
           .frame(maxWidth: .infinity, minHeight: 94, alignment: .topLeading)
           .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(SH.brand, lineWidth: 1.5) }
       } else {
-        SendsOnReturn(text: $text, send: send) { text in
+        SendsOnReturn(owner: target, text: $text, send: send) { text in
           TextField("What should the agent do?", text: text, axis: .vertical)
             .lineLimit(3, reservesSpace: true).shFont(16, 21, relativeTo: .callout).foregroundStyle(SH.fg)
             .padding(.horizontal, 14).padding(.vertical, 12)
