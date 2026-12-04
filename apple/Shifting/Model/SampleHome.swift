@@ -177,7 +177,7 @@ enum SampleHome {
                    context: ["Mentioned by riley in a comment.", "The stack traces point at ManifestReader.readAll."], now: now)
     let rp1 = card("pick:pr:owner/repo#41", "reply", subject: pull("owner/repo#41", t41, author: "riley"), wait: 2 * hour,
                    verdict: "riley asks whether the reader pool is bounded. A reply is drafted.", options: [option("reply", "Post reply", "Reply posted")],
-                   context: ["riley commented on ManifestReader.java:88, asking whether the pool can grow without a limit.", "It can’t: the pool is created with storage.reader.threads."],
+                   context: ["riley commented on ManifestReader.java:88, asking whether the pool can grow without a limit, and asks for two small edits and a test that fills the pool before merging.", "It can’t: the pool is created with storage.reader.threads."],
                    draft: "Yes, it’s capped at storage.reader.threads (default 8). I’ll add a test that checks the cap.", pull: (2, 4, 96, 12), now: now)
     let f1 = card("result:f1", "failed", subject: pull("owner/repo#52", "Read manifests through the new snapshot reader", author: "yuki"), wait: 6 * minute,
                   verdict: "Two integration tests time out on the new reader.", facts: [("circle-x", "2 of 9 checks failing", "risk", false), ("file-diff", "+420 −30", "neutral", true)],

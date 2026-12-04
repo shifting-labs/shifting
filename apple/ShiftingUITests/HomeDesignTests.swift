@@ -537,7 +537,7 @@ final class HomeDesignTests: XCTestCase {
   }
 
   /// A pull request's card gives its size in one row. Its description opens under the row, cut with Read all when it is long, and
-  /// Read all opens the whole of it in a sheet with a way to the pull request.
+  /// Read all opens the whole of it in a sheet with a way to the pull request. Its Context opens whole, however long.
   @MainActor
   func testAPullRequestCardOpensItsDescription() {
     let app = launch(["--ui-cards", "decide", "--ui-frozen"], dark: false)
@@ -553,6 +553,12 @@ final class HomeDesignTests: XCTestCase {
     app.buttons["Close"].firstMatch.tap()
     XCTAssertTrue(app.buttons["Open the pull request"].waitForNonExistence(timeout: 3))
     shot("pull-description")
+    let line = "riley commented on ManifestReader.java:88, asking whether the pool can grow without a limit, and asks for two small edits "
+      + "and a test that fills the pool before merging."
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Context' AND label CONTAINS 'ManifestReader.java:88'")).firstMatch.tap()
+    let context = app.staticTexts.matching(NSPredicate(format: "label == %@", line)).firstMatch
+    XCTAssertTrue(context.waitForExistence(timeout: 3))
+    XCTAssertGreaterThan(context.frame.height, 60, "Context shows all of its line")
     app.terminate()
   }
 

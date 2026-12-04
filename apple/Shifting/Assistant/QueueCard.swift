@@ -756,13 +756,14 @@ struct ContextRow: View {
       .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
       if open {
         VStack(alignment: .leading, spacing: 8) {
+          // Every line it needs, whatever height it's offered: Context says what the work is, so it is never cut.
           ForEach(Array(card.context.enumerated()), id: \.offset) { _, line in
-            Text(line).frame(maxWidth: .infinity, alignment: .leading)
+            Text(line).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
           }
           if let asked = card.asked {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
               Text("Asked by").frame(width: 84, alignment: .leading)
-              Text(asked).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
+              Text(asked).foregroundStyle(Slate.foreground).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             }
           }
           if let task = card.taskID {
