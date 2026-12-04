@@ -1008,10 +1008,15 @@ final class CompanionSyncService {
   /// A pull request page in one Mac's repository, or in one no Mac lists: the row already listed, else one the page fills in as it
   /// reads the host. Nil when that Mac lists no such repository.
   func pullRequest(macID: UUID, workspaceID: String, number: Int, title: String = "", store: AppStore) -> PullRequestSummary? {
-    if let listed = store.pullRequests.first(where: { $0.macID == macID && $0.workspaceID == workspaceID && $0.number == number }) {
+    let repository = repository(workspaceID, macID: macID)
+    if var listed = store.pullRequests.first(where: { $0.macID == macID && $0.workspaceID == workspaceID && $0.number == number }) {
+      // Recent may have saved it without one.
+      if listed.hostingAccountID.isEmpty, let account = repository?.hostingAccountID {
+        listed.hostingAccountID = String(account)
+      }
       return listed
     }
-    guard let repository = repository(workspaceID, macID: macID) else { return nil }
+    guard let repository else { return nil }
     return PullRequestSummary(id: String(number), macID: macID, workspaceID: workspaceID, repository: repository.repository,
                               hostingAccountID: repository.hostingAccountID.map(String.init) ?? "", provider: repository.provider, serverHost: repository.serverHost,
                               number: number, title: title, author: "", reviewRequester: nil, requestedReviewers: [], reviewRequested: false, isMine: false,

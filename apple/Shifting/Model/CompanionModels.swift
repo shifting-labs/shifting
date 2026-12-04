@@ -93,7 +93,7 @@ struct PullRequestSummary: Codable, Identifiable, Hashable, Sendable {
   let macID: UUID
   let workspaceID: String
   let repository: String
-  let hostingAccountID: String
+  var hostingAccountID: String
   let provider: String
   let serverHost: String
   let number: Int

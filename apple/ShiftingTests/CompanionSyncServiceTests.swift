@@ -1588,7 +1588,8 @@ struct CompanionSyncServiceTests {
     let store = first.store()
     let claim = try await first.join(first, service: service, store: store)
     try await second.join(first, service: service, store: store)
-    try first.linked(service).workspaces = ["app", "library"]
+    let own = try first.linked(service)
+    (own.workspaces, own.account) = (["app", "library"], 7)
     let channel = try second.linked(service, phone: first.phone)
     channel.workspaces = ["app"]
     for fixture in [first, second] {
@@ -1624,6 +1625,23 @@ struct CompanionSyncServiceTests {
       #expect(listed(first, store) == left && listed(second, store) == others, "round \(round)")
     }
     #expect(gone != .source || store.macs.contains { $0.id == first.mac.id })
+    if gone == .workspace {
+      // The repository that stays keeps its account while its Mac's list is read again, so a pull request opened there can be acted
+      // on. A row without one, as Recent may have saved it, gets it too.
+      #expect(service.reads.state(.catalog, macID: first.mac.id).data == nil)
+      func opened() -> PullRequestSummary? {
+        service.pullRequest(macID: first.mac.id, workspaceID: "app", number: 41, store: store)
+      }
+      var row = try #require(opened())
+      #expect(row.hostingAccountID == "7")
+      let subject = HomeSubject(kind: .pullRequest, state: .open, ref: "owner/app#42", title: nil, author: "riley", workspaceID: "app", number: 42, taskID: nil,
+                                workItemID: nil, ticket: nil)
+      guard case let .pullRequest(linked) = Feed(store: store, sync: service).link(subject, on: first.mac.id) else { throw CocoaError(.coderReadCorrupt) }
+      #expect(linked.number == 42 && linked.hostingAccountID == "7")
+      row.hostingAccountID = ""
+      store.rememberOpenedPullRequest(row)
+      #expect(store.pullRequests.contains(row) && opened()?.hostingAccountID == "7")
+    }
     let relaunched = first.service()
     let shown = first.store()
     try relaunched.showSaved(store: shown, phone: first.phone.publicIdentity)
@@ -1759,6 +1777,8 @@ private final class AnsweringMac: LinkChannel {
   var delay: Duration = .zero
   /// The repositories its catalog lists, by workspace ID, with a Circle of them all.
   var workspaces: [String] = []
+  /// The hosting account it reads them with.
+  var account: Int64?
   var source: SourceRevision?
   private(set) var answered = 0
   private var sent: [LinkMessage] = []
@@ -1777,8 +1797,10 @@ private final class AnsweringMac: LinkChannel {
       Task { @MainActor in
         try await Task.sleep(for: delay)
         let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+        let hosting: [String: Any] = account.map { ["hostingAccountID": $0, "hostingRepositoryID": 70] } ?? [:]
         let listed: [[String: Any]] = workspaces.map {
           ["id": $0, "name": $0, "repository": "owner/\($0)", "watched": true, "provider": "GITHUB", "serverHost": "github.com"]
+            .merging(hosting) { _, new in new }
         }
         let circles: [[String: Any]] = workspaces.isEmpty ? [] : [["id": "team", "hostingAccountID": 1, "provider": "GITHUB", "serverHost": "github.com", "name": "Team",
                                                                    "repositories": workspaces.map { "owner/\($0)" }, "memberLogins": ["alex"]]]
