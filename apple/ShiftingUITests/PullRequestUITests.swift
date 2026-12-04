@@ -232,8 +232,9 @@ final class PullRequestUITests: XCTestCase {
                     app.buttons["Reply, or press and hold to talk"], app.buttons["Fold comment"]]
     for control in controls.map(\.firstMatch) {
       XCTAssertTrue(control.exists, control.description)
-      XCTAssertGreaterThanOrEqual(control.frame.width, 44, control.label)
-      XCTAssertGreaterThanOrEqual(control.frame.height, 44, control.label)
+      // A frame comes back from pixel positions, so a 44-point side can read a hair under 44 where it starts between pixels.
+      XCTAssertGreaterThanOrEqual(control.frame.width, 44 - 0.001, control.label)
+      XCTAssertGreaterThanOrEqual(control.frame.height, 44 - 0.001, control.label)
     }
   }
 
