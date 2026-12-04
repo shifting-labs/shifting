@@ -34,6 +34,27 @@ struct RequestPresentationTests {
     #expect(try RequestPresentation(entry: f.entry(status: .accepted), now: later).title == "Accepted by Mac")
     #expect(try RequestPresentation(entry: f.entry(), now: later).title == "Dispatched by Mac")
   }
+
+  /// An answer tapped on a task's page says where it is on its way to the agent, until a step after it, or its turn's end, shows.
+  @Test func anAnswerSaysWhereItIsUntilAStepAfterItShows() throws {
+    let f = ReceiptPresentationFixture()
+    let soon = f.now.addingTimeInterval(5)
+    func stage(_ entry: OutboxEntry, linked: Bool = true, turns: [ReadTaskTurn] = []) -> TaskDelivery.Stage? {
+      TaskDelivery(entry, linked: linked, turns: turns, now: soon)?.stage
+    }
+    #expect(try stage(f.entry(status: nil)) == .onPhone)
+    #expect(try stage(f.entry(status: nil, delivery: .unconfirmed), linked: false) == .sending(iCloud: true))
+    #expect(try stage(f.entry(status: nil, delivery: .unconfirmed)) == .sending(iCloud: false))
+    #expect(try stage(f.entry(status: nil, delivery: .cloudSubmitted)) == .inICloud)
+    #expect(try stage(f.entry(status: .accepted)) == .received)
+    let handed = Int64(f.now.timeIntervalSince1970 * 1000)
+    let working = try TaskDelivery(f.entry(), linked: true, turns: f.turns(stepAt: handed - 1), now: soon)
+    #expect(working?.stage == .working && working?.receivedAt == f.now && working?.workingAt == f.now)
+    #expect(try stage(f.entry(), turns: f.turns(stepAt: handed)) == nil)
+    #expect(try stage(f.entry(), turns: f.turns(stepAt: handed - 1, endedAt: handed)) == nil)
+    #expect(try stage(f.entry(status: .rejected)) == nil)
+    #expect(try TaskDelivery(f.entry(status: .accepted), linked: true, turns: [], now: f.now.addingTimeInterval(600)) == nil)
+  }
 }
 
 private struct ReceiptPresentationFixture {
@@ -60,5 +81,21 @@ private struct ReceiptPresentationFixture {
     }
     return try OutboxEntry(signedRequest: signed, macPublicKey: mac.publicIdentity.publicKey, phonePublicKey: phone.publicIdentity.publicKey,
                            delivery: delivery, signedReceipt: signedReceipt)
+  }
+
+  /// A running turn whose newest step began at `stepAt`, or, with `endedAt`, a turn that ended then.
+  func turns(stepAt: Int64, endedAt: Int64? = nil) throws -> [ReadTaskTurn] {
+    let task = "0b4e4d7c-0d5c-4c5e-9d0a-3b1a2f6e7d81"
+    let steps: [[String: Any]] = endedAt == nil ? [["id": 1, "kind": "run", "tool": NSNull(), "target": "./gradlew test", "state": "running", "at": stepAt,
+                                                    "durationMs": NSNull(), "added": NSNull(), "removed": NSNull()]] : []
+    let turn: [String: Any] = ["turnID": "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b", "state": endedAt == nil ? "running" : "completed", "startedAt": stepAt - 1000,
+                               "endedAt": endedAt ?? NSNull() as Any, "request": NSNull(), "steps": steps, "stepCount": steps.count, "answer": NSNull(),
+                               "files": [Any](), "fileCount": 0, "truncated": false, "stoppedByYou": false]
+    let data = try JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": 1, "workspaceID": "workspace", "taskID": task, "turns": [turn],
+                                                           "earlier": false, "truncated": false])
+    guard case let .taskTurns(value) = try ReadData.decode(data, query: .taskTurns(workspaceID: "workspace", taskID: task, before: nil)) else {
+      throw CocoaError(.coderInvalidValue)
+    }
+    return value.turns
   }
 }

@@ -322,6 +322,8 @@ struct TaskPage {
   /// Messages the Mac holds as Run next, by their queued input, until they run or are taken back.
   let held: [(entry: OutboxEntry, inputID: String)]
   let failed: [OutboxEntry]
+  /// Where the answer tapped on this page is on its way to the agent, until a step after it shows.
+  let delivery: TaskDelivery?
   /// When its Mac went offline.
   let offline: Date?
   let feedShowsMacs: Bool
@@ -392,6 +394,13 @@ struct TaskPage {
     }
     .reversed()
     let mac = feed.mac(task.macID)
+    if let answer = memory.answer, answer.inPlace, answer.mac == task.macID, let kept = memory.kept[answer.key],
+       (kept.card.taskID ?? kept.card.subject.taskID) == task.id, let entry = feed.latestAnswer(mac: mac, card: answer.card)
+    {
+      delivery = TaskDelivery(entry, linked: LinkFacts(store: feed.store, sync: sync).route(task.macID) == .link, turns: turns, now: feed.now)
+    } else {
+      delivery = nil
+    }
     if case let .offline(since) = feed.macState(mac) {
       offline = since
     } else {
@@ -465,5 +474,49 @@ struct TaskPage {
     case let .steer(_, text), let .continueTask(_, _, _, text), let .queueTask(_, _, _, text): text
     default: ""
     }
+  }
+}
+
+/// Where an answer stands on its way to the agent, from this iPhone's outbox: its save, the link or iCloud, and the Mac's two
+/// receipts, accepted once the Mac has it and completed once the Mac handed it to the agent.
+struct TaskDelivery: Equatable {
+  enum Stage: Equatable {
+    /// Saved on this iPhone and not out yet, as while its Mac is away.
+    case onPhone
+    /// Leaving this iPhone: by the link, or by iCloud when `iCloud`.
+    case sending(iCloud: Bool)
+    /// iCloud has it; the Mac hasn't fetched it yet.
+    case inICloud
+    /// The Mac has it and is handing it to the agent.
+    case received
+    /// The agent has it, and no step after it has reached this iPhone yet.
+    case working
+  }
+
+  let stage: Stage
+  /// The tap, by this iPhone's clock.
+  let sentAt: Date
+  /// When the Mac had it, and when it handed it to the agent, by the Mac's clock.
+  let receivedAt: Date?
+  let workingAt: Date?
+
+  /// Nil once it failed, which the page's banner says; once a step after it, or the end of its turn, has reached this iPhone; and
+  /// ten minutes after the tap, as for a failed send's banner.
+  init?(_ entry: OutboxEntry, linked: Bool, turns: [ReadTaskTurn], now: Date = .now) {
+    guard now.timeIntervalSince(entry.request.createdAt) < 600 else { return nil }
+    switch entry.state(now: now) {
+    case .localUnsent: stage = .onPhone
+    case .deliveryUnconfirmed: stage = .sending(iCloud: entry.throughICloud(linked: linked))
+    case .cloudSubmitted: stage = .inICloud
+    case .accepted: stage = .received
+    case .completed:
+      let handed = entry.receipt?.updatedAt ?? 0
+      guard !turns.contains(where: { turn in turn.steps.contains { $0.at >= handed } || (turn.endedAt ?? 0) >= handed }) else { return nil }
+      stage = .working
+    case .rejected, .uncertain, .expiredUnsent, .outcomeUnknown: return nil
+    }
+    sentAt = entry.request.createdAt
+    receivedAt = entry.receipt.map { Date(milliseconds: $0.acceptedAt) }
+    workingAt = entry.receipt.flatMap { $0.status == .completed ? Date(milliseconds: $0.updatedAt) : nil }
   }
 }
