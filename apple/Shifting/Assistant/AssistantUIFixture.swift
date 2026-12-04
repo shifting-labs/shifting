@@ -45,7 +45,7 @@
     nonisolated static let decisionID = "10000000-0000-4000-8000-000000000004"
     let store: AppStore
     let sync: CompanionSyncService
-    let isDark = ProcessInfo.processInfo.arguments.contains("--assistant-ui-dark")
+    static let isDark = ProcessInfo.processInfo.arguments.contains("--assistant-ui-dark")
     private let cloud: AssistantFixtureCloud
     private let phone: DeviceIdentity
     private let grant: PairingGrant

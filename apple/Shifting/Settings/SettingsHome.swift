@@ -25,9 +25,31 @@ enum Appearance: String, CaseIterable {
 
   static let key = "appearance"
 
-  var scheme: ColorScheme? {
-    switch self {
-    case .automatic: nil
+  /// The choice saved on this iPhone, read where SwiftUI's storage isn't.
+  static var saved: Appearance {
+    UserDefaults.standard.string(forKey: key).flatMap(Appearance.init) ?? .automatic
+  }
+
+  /// The look shown for this choice; in debug builds a UI test's `--ui-dark` or an Assistant fixture's look wins, so design captures
+  /// don't depend on it.
+  @MainActor var shown: Appearance {
+    #if DEBUG
+      if ProcessInfo.processInfo.arguments.contains("--ui-dark") {
+        return .dark
+      }
+      if AssistantUIFixture.launchScenario != nil {
+        return AssistantUIFixture.isDark ? .dark : .light
+      }
+    #endif
+    return self
+  }
+
+  /// Gives a window this look, or leaves it to the iPhone. It is on the window before SwiftUI first draws in it and reaches all
+  /// of it. `preferredColorScheme` reached it only after that draw, so a view that copied the look then began in the iPhone's:
+  /// Home's tab, kept in a controller of its own, opened dark under Light and stayed so until something drew it again.
+  @MainActor func put(on window: UIWindow) {
+    window.overrideUserInterfaceStyle = switch self {
+    case .automatic: .unspecified
     case .light: .light
     case .dark: .dark
     }

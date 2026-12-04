@@ -34,7 +34,7 @@ struct ShiftingApp: App {
       .environment(delegate.connection)
       .tint(Slate.primary)
       .foregroundStyle(Slate.foreground)
-      .preferredColorScheme(scheme)
+      .onChange(of: appearance) { UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.forEach(appearance.shown.put) }
       #if DEBUG
         .task { await delegate.assistantFixture?.prepare() }
       #endif
@@ -46,19 +46,5 @@ struct ShiftingApp: App {
           }
         }
     }
-  }
-
-  /// This iPhone's Appearance choice; in debug builds a UI test's `--ui-dark` or an Assistant fixture's look wins, so design
-  /// captures don't depend on it.
-  private var scheme: ColorScheme? {
-    #if DEBUG
-      if ProcessInfo.processInfo.arguments.contains("--ui-dark") {
-        return .dark
-      }
-      if let fixture = delegate.assistantFixture {
-        return fixture.isDark ? .dark : .light
-      }
-    #endif
-    return appearance.scheme
   }
 }

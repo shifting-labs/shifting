@@ -76,8 +76,17 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
   }
 
   private var accountChanges: AnyCancellable?
+  private var windowKeys: AnyCancellable?
 
   func application(_ application: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+    // The app's window becomes key before SwiftUI first draws in it.
+    windowKeys = NotificationCenter.default.publisher(for: UIWindow.didBecomeKeyNotification).sink { note in
+      MainActor.assumeIsolated {
+        if let window = note.object as? UIWindow {
+          Appearance.saved.shown.put(on: window)
+        }
+      }
+    }
     if sync.isEnabled, !isAssistantFixture {
       sync.showSaved(store: store, phone: try? DeviceIdentityStore(role: .phone).loadPublicIdentity())
       application.registerForRemoteNotifications()
