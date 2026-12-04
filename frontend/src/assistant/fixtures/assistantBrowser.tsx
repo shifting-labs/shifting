@@ -4135,6 +4135,42 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
 }
 
 /**
+ * An opened PR description is there to be read: the frame grows with it, up to the room the window has, with the card's middle as its one
+ * scroll; closed, the frame is back to its usual size.
+ */
+async function growsForAnOpenDescription(): Promise<void> {
+  const base = window.bridge;
+  const { reads } = storedQueue();
+  const body = Array.from({ length: 40 }, (_, at) => `Step ${at + 1}: the scan reads one split, keeps the tags it found, and moves on to the next split.`).join('\n\n');
+  window.bridge = { ...base, ...reads, findStoredPullRequestDescription: async () => ({ body, changedFiles: 14, commits: 2 }) } as Bridge;
+  const view = upFrontFixture({ question: false, waiting: [QUEUE_REVIEW] });
+  const frame = () => element<HTMLElement>('.upfront__body', view.host, 'The window has its frame').getBoundingClientRect();
+  try {
+    await settle();
+    await until(() => view.host.querySelector('.upfront-pick .sheet__more') !== null, 'The card folds its pull request’s description');
+    assert(Math.round(frame().height) === 416, `Folded, the frame is its usual size: ${frame().height}`);
+    element<HTMLDetailsElement>('.upfront-pick .sheet__more', view.host, 'The card folds its description').open = true;
+    await until(() => view.host.querySelector('.sheet__described .markdown-body') !== null, 'The opened fold draws the description');
+    await settle();
+    const room = Math.max(416, innerHeight - 300);
+    const text = element<HTMLElement>('.sheet__described > .markdown-body', view.host, 'The description has its text');
+    const main = element<HTMLElement>('.upfront-pick__main', view.host, 'The card has its middle');
+    const actions = element<HTMLElement>('.upfront-pick__foot', view.host, 'The card has its actions').getBoundingClientRect();
+    assert(frame().height > 416 && frame().height <= room + 1, `Open, the frame grows up to the window's room: ${frame().height} of ${room}`);
+    assert(text.scrollHeight <= text.clientHeight + 1 && main.scrollHeight > main.clientHeight,
+      `The description has no scroll of its own; the card's middle scrolls the rest: ${text.scrollHeight}/${text.clientHeight} ${main.scrollHeight}/${main.clientHeight}`);
+    assert(actions.bottom <= frame().bottom, `The actions stay in the grown frame: ${actions.bottom}/${frame().bottom}`);
+    const box = view.host.querySelector<HTMLElement>('.assistant-home__box')?.getBoundingClientRect();
+    assert(box !== undefined && box.top >= frame().bottom && box.bottom <= innerHeight,
+      `The message box stays under the grown card and in the window: ${Math.round(box?.top ?? -1)}-${Math.round(box?.bottom ?? -1)} of ${innerHeight}, card ends ${Math.round(frame().bottom)}`);
+    element<HTMLDetailsElement>('.upfront-pick .sheet__more', view.host, 'The card folds its description').open = false;
+    await settle();
+    assert(Math.round(frame().height) === 416, `Closed, the frame is back to its usual size: ${frame().height}`);
+  }
+  finally { view.dispose(); window.bridge = base; }
+}
+
+/**
  * On Home a click picks an answer, and Send answer sends it: the card leaves Decide at once and Undo waits beside the tabs, bringing the card
  * back with its pick. A pick on Today still waits out its hold in its own card.
  */
@@ -5210,7 +5246,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant],
     ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
     ['lists updates', listsUpdates], ['runs my work steps', runsMyWorkSteps], ['docks on Home', docksOnHome], ['leaves Home its column', leavesHomeItsColumn], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
-    ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['centers the send arrow', centersTheSendArrow],
+    ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['grows for an open description', growsForAnOpenDescription], ['centers the send arrow', centersTheSendArrow],
     ['shares a card’s talk between two agents', sharesACardsTalk], ['fits what is shared', fitsWhatIsShared], ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],
     ['never moves words to another card', neverMovesWordsToAnotherCard], ['offers only a card’s own agents', offersOnlyACardsOwnAgents],
     ['asks about one line', asksAboutOneLine], ['keeps what the buttons send in view', keepsWhatTheButtonsSendInView],

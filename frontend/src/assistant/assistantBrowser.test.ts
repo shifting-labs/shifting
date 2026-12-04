@@ -54,5 +54,5 @@ it('floats the Assistant over the page, opens one view per pill, answers decisio
     `,
   });
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
-  expect(results).toHaveLength(73);
+  expect(results).toHaveLength(74);
 }, deadline(SCREENSHOTS ? 180_000 : 80_000));

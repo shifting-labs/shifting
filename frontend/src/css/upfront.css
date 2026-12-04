@@ -127,6 +127,12 @@
 }
 
 .upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main) > * { flex: none; }
+/* An opened PR description is there to be read: the frame grows with it, up to the room the window has, and the card's middle is its
+   one scroll. Closed, the frame is back to its usual size. */
+.upfront__body.is-decide:has(.sheet__more[open]) { height: auto; min-height: 416px; max-height: max(416px, 100vh - 300px); }
+.upfront__body.is-decide:has(.sheet__more[open]) > .is-sheet,
+.upfront__body.is-decide:has(.sheet__more[open]) > .is-sheet > :is(.assistant-card__main, .upfront-pick__main) { flex: 1 1 auto; }
+.upfront__body.is-decide .sheet__described > .markdown-body { max-height: none; overflow-y: visible; }
 .upfront__body.is-decide > .is-sheet > :is(.assistant-actions, .upfront-pick__foot) { padding: 0; }
 /* Its conversation takes the middle's place. What its buttons send, post or allow stays above it, cut down to that. */
 .upfront__body.is-decide > .is-sheet > .card-thread { min-height: 0; flex: 1 1 0; }
