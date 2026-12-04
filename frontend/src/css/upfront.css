@@ -121,6 +121,28 @@
      at the card's end the frame cuts it off. Both reach 4px past the sides, over the edges of a bordered block passing under them. */
   box-shadow: 0 var(--space-5) 0 4px var(--card), 0 0 0 4px var(--card);
 }
+/*
+ * On Today the picks follow the buttons, and that band would cover the first of them, so there it shows only while the buttons stick. They
+ * stop as high above the composer as everywhere else.
+ */
+.upfront__body > .home-today > footer:not(:last-child) {
+  bottom: calc(var(--home-composer, 0px) + 24px);
+  margin-bottom: 0;
+  padding-bottom: 0;
+  box-shadow: 0 0 0 4px var(--card);
+  container-type: scroll-state;
+}
+.upfront__body > .home-today > footer:not(:last-child)::after {
+  position: absolute;
+  top: 100%;
+  right: -4px;
+  left: -4px;
+  height: calc(24px + var(--space-5));
+  background: var(--card);
+}
+@container scroll-state(stuck: bottom) {
+  .upfront__body > .home-today > footer:not(:last-child)::after { content: ''; }
+}
 /* Its conversation takes the middle's place. What its buttons send, post or allow stays above it, cut down to that. */
 .upfront__body.is-decide > .is-sheet > .card-thread { min-height: 0; flex: 1 1 0; }
 .upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main)[hidden] { display: none; }

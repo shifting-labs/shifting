@@ -4312,6 +4312,23 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
     assert(element<HTMLElement>('.home-today__pick', aside.host, 'Today shows a card').getAttribute('aria-label') === AGENDA.items[0].title
       && line.textContent?.startsWith('2') === true && line.textContent.includes(AGENDA.items[1].title) && line.textContent.endsWith('Reviewing'),
       `The next pick leads while the review runs: ${aside.host.textContent}`);
+    // The band under the buttons, which hides what passes under them while they stick, never covers the first row at rest.
+    const foot = element<HTMLElement>('.home-today > footer', aside.host, 'The pick has its buttons');
+    const row = line.getBoundingClientRect();
+    const atRow = document.elementFromPoint(row.left + 40, row.top + 4);
+    assert(line.contains(atRow) && getComputedStyle(foot, '::after').content === 'none', `The first row shows whole under the buttons: ${atRow?.className}`);
+    // A short window, with the composer out of the way: the buttons stick to its bottom.
+    const composer = element<HTMLElement>('.assistant-home', aside.host, 'Home has its composer');
+    composer.style.display = 'none';
+    aside.host.style.height = `${Math.round(foot.getBoundingClientRect().bottom - aside.host.getBoundingClientRect().top - 30)}px`;
+    aside.host.style.boxSizing = 'border-box';
+    await settle();
+    const stuck = foot.getBoundingClientRect();
+    const under = document.elementFromPoint(stuck.left + 40, stuck.bottom + 2);
+    assert(getComputedStyle(foot, '::after').content !== 'none' && foot === under,
+      `While the buttons stick, the band covers what passes under them: ${getComputedStyle(foot, '::after').content} ${under?.className}`);
+    aside.host.style.height = '';
+    composer.style.display = '';
   }
   finally { aside.dispose(); }
 }
