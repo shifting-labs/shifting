@@ -14,15 +14,14 @@
 import { Button } from '@shifting/ui/slate';
 import { ChevronRight, ListTodo } from 'lucide-react';
 import { Fragment } from 'react';
-import type { AgendaTargetDto, WaitingDto } from '../types';
+import type { AgendaTargetDto, PullRequestDto, WaitingDto } from '../types';
 import { CardHead } from './HomeCard';
+import { ItemKey, ItemState } from './ItemKey';
 import { useCardAsk } from './askInCard';
 import { nextStep, type OwnStep } from './ownSteps';
 import { pickKey } from './today';
 import { WORK_LANES, workPrStatus, type WorkItem } from './work';
 
-/** How many next steps the card offers; the rest wait in the panel's My work. */
-const STEPS = 4;
 const ORDER = ['progress', 'review', 'needs', 'ready'] as const;
 
 /**
@@ -41,9 +40,38 @@ export function workSentence(steps: readonly WaitingDto[], counts: Record<(typeo
 
 export type StepPhase = 'idle' | 'held' | 'done';
 
+/** How many items each stage lists; the rest are in the panel's My work. */
+const PER_STAGE = 4;
+
+/** One line of the card: an item, where it lives and its state, then its next step and the one thing to do now. */
+type Row = { key: string; target: AgendaTargetDto; label: string; title: string; pull: Pick<PullRequestDto, 'state' | 'draft'> | null; next: string; entry: WaitingDto | null };
+
+const same = (one: string | null, other: string | null) => one !== null && other !== null && one.toLowerCase() === other.toLowerCase();
+
+/** Each stage's lines: its open work, a next step of the user's own pull request on the line of the work it belongs to, steps first. */
+function stageRows(work: readonly WorkItem[], steps: readonly WaitingDto[], statusOf: (entry: WaitingDto) => string): Record<(typeof ORDER)[number], Row[]> {
+  const rows: Record<(typeof ORDER)[number], Row[]> = { progress: [], review: [], needs: [], ready: [] };
+  const used = new Set<WaitingDto>();
+  for (const item of work.filter(each => each.ended === null)) {
+    const entry = steps.find(step => item.prs.some(pr => same(pr.repo, step.item.target.repo) && pr.number === step.item.target.number)) ?? null;
+    if (entry !== null) used.add(entry);
+    const [pr] = item.prs;
+    rows[item.lane].push({ key: item.key, label: item.label, title: item.title, entry,
+      target: pr === undefined ? item.target : { kind: 'PULL', repo: pr.repo, number: pr.number, workspaceId: pr.workspaceId, accountId: pr.accountId, id: null, connectionId: null, cloudId: null },
+      pull: pr === undefined ? null : { state: pr.state === 'draft' ? 'open' : pr.state, draft: pr.state === 'draft' },
+      next: entry !== null ? statusOf(entry) : item.next ?? (pr === undefined ? '' : workPrStatus(pr).text) });
+  }
+  for (const entry of steps.filter(step => !used.has(step))) {
+    rows[entry.item.action === 'merge' ? 'ready' : 'needs'].push({ key: `wait:${entry.item.ref}`, target: entry.item.target,
+      label: pickKey(entry.item.target, 'global', entry.item.where), title: entry.item.title, pull: null, next: statusOf(entry), entry });
+  }
+  for (const lane of ORDER) rows[lane].sort((one, other) => Number(other.entry !== null) - Number(one.entry !== null));
+  return rows;
+}
+
 /**
- * My work: how the user's work stands by stage, then at most four next steps on their own pull requests, each run five seconds after its
- * click, with Undo in its place until then. All my work lists everything.
+ * My work: how the user's work stands by stage, then each stage's work, a line each with its next step and the one thing to do now. A step
+ * of their own pull request runs five seconds after its click, with Undo in its place until then. Show all my work lists everything.
  */
 export default function MyWorkCard({ work, steps, phase, reload, onRun, onUndo, onOpen, onAll }: {
   work: WorkItem[];
@@ -64,9 +92,36 @@ export default function MyWorkCard({ work, steps, phase, reload, onRun, onUndo, 
     const pr = work.flatMap(item => item.prs).find(each => each.repo.toLowerCase() === repo?.toLowerCase() && each.number === number);
     return pr === undefined ? entry.item.why : workPrStatus(pr).text;
   };
+  const rows = stageRows(work, steps, statusOf);
+  const line = (row: Row) => {
+    const { entry } = row;
+    const key = entry === null ? row.key : `wait:${entry.item.ref}`;
+    const step = entry === null ? null : nextStep(entry, row.label, reload);
+    const now = phase(key);
+    return (
+      <div key={row.key} role="listitem" className={`home-work__item${entry !== null ? ' home-work__step' : ''}`}>
+        <span className="home-work__head">
+          <ItemState target={row.target} pull={row.pull} withWord={false} />
+          {row.label !== '' && <ItemKey target={row.target} text={row.label} />}
+          <button type="button" className="home-work__title" title={`${row.title}${row.label === '' ? '' : ` · ${row.label}`}`} onClick={() => onOpen(row.target)}>{row.title}</button>
+        </span>
+        <span className="home-work__why">{now === 'held' && step !== null ? step.words.pending : row.next}</span>
+        {step === null ? (
+          <Button variant="ghost" size="sm" type="button" title={`Open ${row.label || row.title}`} onClick={() => onOpen(row.target)}>Open</Button>
+        ) : entry !== null && (
+          <Button variant="outline" size="sm" type="button" disabled={now === 'done'} title={now === 'held' ? 'Take it back before anything happens' : step.title}
+            onClick={() => { if (now === 'held') onUndo(key); else onRun(entry, step); }}>
+            {now === 'held' ? 'Undo' : now === 'done' ? step.words.done : step.label}
+          </Button>
+        )}
+      </div>
+    );
+  };
   return (
     <article className={`home-work${ask.active ? ' is-asking' : ''}`} aria-label="My work">
-      <CardHead kind={{ label: 'My work', icon: ListTodo }} meta={ask.back} />
+      <CardHead kind={{ label: 'My work', icon: ListTodo }} meta={ask.back ?? (
+        <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Everything you work on, finished work too" onClick={onAll}>Show all my work</Button>
+      )} />
       <p className="home-work__line">{workSentence(steps, counts)}</p>
       {ask.active ? <div className="home-work__talk">{ask.thread}</div> : (
         <div className="home-work__body">
@@ -81,40 +136,18 @@ export default function MyWorkCard({ work, steps, phase, reload, onRun, onUndo, 
               </Fragment>
             ))}
           </div>
-          {steps.length > 0 && (
-            <div className="home-work__steps" role="list" aria-label="Your next steps">
-              {steps.slice(0, STEPS).map(entry => {
-                const key = `wait:${entry.item.ref}`;
-                const short = pickKey(entry.item.target, 'global', entry.item.where);
-                const step = nextStep(entry, short, reload);
-                const now = phase(key);
-                return (
-                  <div key={key} role="listitem" className="home-work__step">
-                    <button type="button" className="home-work__title" title={`${entry.item.title} · ${short}`} onClick={() => onOpen(entry.item.target)}>
-                      {entry.item.title}
-                    </button>
-                    <span className="home-work__why">{now === 'held' && step !== null ? step.words.pending : statusOf(entry)}</span>
-                    {step === null ? (
-                      <Button variant="ghost" size="sm" type="button" title={`Open ${short}`} onClick={() => onOpen(entry.item.target)}>Open</Button>
-                    ) : (
-                      <Button variant="ghost" size="sm" type="button" disabled={now === 'done'} title={now === 'held' ? 'Take it back before anything happens' : step.title}
-                        onClick={() => { if (now === 'held') onUndo(key); else onRun(entry, step); }}>
-                        {now === 'held' ? 'Undo' : now === 'done' ? step.words.done : step.label}
-                      </Button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          {ORDER.filter(lane => rows[lane].length > 0).map(lane => (
+            <section key={lane} className="home-work__lane" aria-label={WORK_LANES.find(each => each.id === lane)?.name}>
+              <h3 className="home-work__lane-name">{WORK_LANES.find(each => each.id === lane)?.name}</h3>
+              <div role="list" className="home-work__items">{rows[lane].slice(0, PER_STAGE).map(line)}</div>
+              {rows[lane].length > PER_STAGE && (
+                <Button variant="ghost" size="sm" type="button" className="upfront-button home-work__more" onClick={onAll}>{rows[lane].length - PER_STAGE} more</Button>
+              )}
+            </section>
+          ))}
         </div>
       )}
       {!ask.active && ask.line}
-      {!ask.active && (
-        <footer className="home-work__foot">
-          <Button size="sm" type="button" title="Everything you work on, finished work too" onClick={onAll}>Show all my work</Button>
-        </footer>
-      )}
     </article>
   );
 }

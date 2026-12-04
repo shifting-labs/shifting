@@ -118,10 +118,11 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
     sized.observe(box);
     return () => { sized.disconnect(); column.style.removeProperty('--home-composer'); };
   }, []);
-  // With words in the box, the caret stays behind: what is typed next belongs with them, not with another card.
+  // With words in the box, the caret stays behind: what is typed next belongs with them, not with another card. Keeping it never moves
+  // the page under a card taller than the window.
   useLayoutEffect(() => {
     const box = input.current;
-    if (caret.current) box?.focus();
+    if (caret.current) box?.focus({ preventScroll: true });
     return () => { caret.current = document.activeElement === box && askDraft(id).text === ''; };
   }, [caret, id]);
   const holds = draft.text.trim() !== '' || draft.line !== '' || dictating;

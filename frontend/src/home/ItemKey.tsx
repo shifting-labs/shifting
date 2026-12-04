@@ -83,7 +83,7 @@ function PullState({ repo, number, target, withWord }: { repo: string; number: n
  * An item's state: the icon with its word in a small tinted badge on a card, the icon alone in a row with the word on hover. A pull request
  * row already loaded is used as it is, with no read of its own.
  */
-export function ItemState({ target, withWord = true, pull }: { target: Target; withWord?: boolean; pull?: PullRequestDto | null }) {
+export function ItemState({ target, withWord = true, pull }: { target: Target; withWord?: boolean; pull?: Pick<PullRequestDto, 'state' | 'draft'> | null }) {
   if (target.kind === 'PULL' && pull != null) {
     const state = pullRequestState(pull);
     return <StateMark state={state === null ? null : PULL_STATES[state] ?? null} withWord={withWord} />;

@@ -4439,13 +4439,16 @@ async function runsMyWorkSteps(): Promise<void> {
       && JSON.stringify([...card().querySelectorAll('.home-work__count')].map(each => each.textContent)) === '["4","4","4","4"]',
       `It says what its steps wait on, and counts each stage: ${card().textContent?.slice(0, 160)}`);
     const rows = () => [...card().querySelectorAll<HTMLElement>('.home-work__step')].map(row => [row.querySelector('.home-work__title')?.textContent,
-      row.querySelector('.home-work__why')?.textContent, row.querySelector('button:last-child')?.textContent]);
-    assert(JSON.stringify(rows()) === JSON.stringify([['Retry the commit on conflict', 'Approved, and checks pass', 'Merge'], ['Route reads by client tags', 'sam requested changes', 'Fix it']]),
-      `Its next steps are the user's own pull requests, oldest wait first, with what each needs: ${JSON.stringify(rows())}`);
-    const fix = () => [...card().querySelectorAll<HTMLButtonElement>('.home-work__step > button:last-child')][1];
+      row.querySelector('.home-work__why')?.textContent, row.querySelector(':scope > button:last-child')?.textContent]);
+    assert(JSON.stringify(rows()) === JSON.stringify([['Route reads by client tags', 'sam requested changes', 'Fix it'], ['Retry the commit on conflict', 'Approved, and checks pass', 'Merge']]),
+      `The user's own pull requests' next steps lead their stages, with what each needs: ${JSON.stringify(rows())}`);
+    const lanes = [...card().querySelectorAll('.home-work__lane')].map(lane => [lane.getAttribute('aria-label'), lane.querySelectorAll('.home-work__item').length]);
+    assert(JSON.stringify(lanes) === '[["In progress",4],["In review",4],["Needs you",4],["Ready to merge",4]]' && [...card().querySelectorAll('.home-work__more')].map(each => each.textContent).join() === '1 more,1 more',
+      `Each stage lists its work, at most four, and says how many more the panel has: ${JSON.stringify(lanes)}`);
+    const fix = () => [...card().querySelectorAll<HTMLButtonElement>('.home-work__step > button:last-child')][0];
     fix().click();
     await settle();
-    assert(fix().textContent === 'Undo' && rows()[1][1] === 'Starting the fix' && barNote(view.host) === 'Starting the fix', `It waits, with Undo in its place: ${JSON.stringify(rows())}`);
+    assert(fix().textContent === 'Undo' && rows()[0][1] === 'Starting the fix' && barNote(view.host) === 'Starting the fix', `It waits, with Undo in its place: ${JSON.stringify(rows())}`);
     fix().click();
     await settle();
     assert(fix().textContent === 'Fix it' && fixed.length === 0 && view.host.querySelector('.upfront__tab.is-work')?.getAttribute('aria-selected') === 'true',

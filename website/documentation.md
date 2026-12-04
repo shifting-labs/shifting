@@ -180,9 +180,11 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   panel, lists what you handled today and decided in the last 24 hours.
 - **My work** sorts your issues, tickets, tasks, and PRs into **In progress**,
   **In review**, **Needs you**, and **Ready to merge**. On Home, its card says
-  what waits on you, counts each stage, and lists up to four next steps on your
-  own pull requests: **Merge**, **Mark ready**, **Fix it**, or **Rerun checks**.
-  Each waits five seconds, with **Undo** in its place. **Show all my work** opens
+  what waits on you and counts each stage, then lists each stage's work, up to
+  four with how many more: its state, key and title, its next step, and one
+  button. On your own pull requests that button takes the step, such as
+  **Merge**, **Mark ready**, **Fix it**, or **Rerun checks**, and those lead
+  their stage. Each waits five seconds, with **Undo** in its place. **Show all my work**, in the card's head, opens
   **All my work**, and the Assistant's panel lists the same work beside Home. A
   task waiting for your approval or answer
   counts under the Assistant's **Decision** and keeps its lane here with a mark

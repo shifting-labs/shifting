@@ -568,23 +568,29 @@
 /* My work (MyWorkCard.tsx): one line, the stages, then at most four next steps; the way to all of it stays under them. */
 .home-work { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; font-size: 14px; line-height: 20px; }
 .home-work__line { margin: 0; color: var(--foreground); text-wrap: pretty; }
-.home-work__body { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; justify-content: space-between; gap: 12px; overflow-x: hidden; overflow-y: auto; }
+.home-work__body { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; }
 .home-work__talk { min-height: 0; flex: 1 1 0; overflow-y: auto; }
-.home-work__stages { display: flex; min-width: 0; flex: none; align-items: center; gap: 8px; }
-.home-work__stage { display: flex; min-width: 0; flex: 1 1 0; flex-direction: column; }
-.home-work__stage + .home-work__stage, .home-work__to + .home-work__stage { padding-left: 16px; }
-.home-work__count { font-size: 24px; line-height: 32px; font-variant-numeric: tabular-nums; }
-.home-work__name { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
+/* The stages as chips, each its name and count, in the order work moves through them. */
+.home-work__stages { display: flex; min-width: 0; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.home-work__stage { display: inline-flex; height: 24px; box-sizing: border-box; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--border); border-radius: 9999px; }
+.home-work__count { color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
+.home-work__name { order: -1; color: var(--foreground); font-size: 12px; white-space: nowrap; }
 .home-work__to { flex: none; color: var(--muted-foreground); }
-.home-work__steps { display: flex; min-width: 0; flex: none; flex-direction: column; border-top: 1px solid var(--border); }
-.home-work__step { display: flex; min-width: 0; height: 40px; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); }
-.home-work__step:last-child { border-bottom-color: transparent; }
-.home-work__step > button:last-child { width: 84px; flex: none; color: var(--foreground); }
+/* Each stage's work: a line each, its next step and its one action under it. */
+.home-work__lane { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.home-work__lane-name { margin: 0 0 4px; color: var(--muted-foreground); font-size: 12px; font-weight: inherit; line-height: 16px; }
+.home-work__items { display: flex; min-width: 0; flex-direction: column; }
+.home-work__item { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; margin: 0 -8px; padding: 6px 8px;
+  border-radius: var(--radius-md); }
+.home-work__head { display: flex; min-width: 0; grid-column: 1 / -1; align-items: center; gap: 8px; }
+.home-work__head > :not(.home-work__title, .item-key) { flex: none; }
+.home-work__head > .item-key { max-width: 50%; flex: 0 1 auto; }
 .home-work__title { min-width: 0; flex: 1; padding: 0; overflow: hidden; border: 0; background: none; color: var(--foreground); font: inherit; text-align: left; text-overflow: ellipsis;
   white-space: nowrap; cursor: pointer; }
 .home-work__title:hover { text-decoration: underline; }
-.home-work__why { max-width: 40%; flex: none; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
-.home-work__foot { display: flex; min-width: 0; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; }
+.home-work__why { min-width: 0; padding-left: 24px; color: var(--muted-foreground); overflow-wrap: anywhere; text-wrap: pretty; }
+.home-work__item > button:last-child { flex: none; }
+.home-work__more { align-self: flex-start; margin-left: -10px; color: var(--muted-foreground); }
 
 /* Week (WeekCard.tsx): one line, the areas' shares, the newest medals, then what to learn next. */
 .home-week { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; font-size: 14px; line-height: 20px; }
