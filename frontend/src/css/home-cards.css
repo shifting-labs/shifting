@@ -69,7 +69,9 @@
 .comment-excerpt .pull-diff-code > tbody > tr:is(.is-add, .is-del) > .is-line { color: inherit; }
 .comment-excerpt .pull-diff-code > tbody > tr.is-add > td { background: color-mix(in oklab, var(--success-text) 12%, transparent); }
 .comment-excerpt .pull-diff-code > tbody > tr.is-del > td { background: color-mix(in oklab, var(--destructive) 10%, transparent); }
-.comment-excerpt .pull-diff-code > tbody > tr.is-covered > .is-line { background: color-mix(in oklab, var(--warning) 35%, var(--card)); color: var(--card-foreground); }
+.comment-excerpt .pull-diff-code > tbody > tr.is-covered > .is-line { background: var(--fill); color: var(--card-foreground); }
+.comment-excerpt .pull-diff-code > tbody > tr.is-add.is-covered > .is-line { background: color-mix(in oklab, var(--success-text) 30%, transparent); }
+.comment-excerpt .pull-diff-code > tbody > tr.is-del.is-covered > .is-line { background: color-mix(in oklab, var(--destructive) 25%, transparent); }
 .comment-excerpt .pull-diff-code > tbody > tr.is-gap > td { padding: 3px 12px 3px 94px; background: transparent; color: var(--muted-foreground); font-family: var(--font-sans); font-size: 12px; }
 .comment-excerpt .pull-diff-code tr.is-gap:hover > td { background: var(--accent); color: var(--accent-foreground); }
 /* Over a reply, which keeps its place above the actions, the code leaves room for the words. */
@@ -690,6 +692,8 @@
 .home-fold__end:hover { background: var(--fill); color: var(--foreground); }
 .home-fold__note { margin: 0; color: var(--muted-foreground); }
 .home-fold__description { display: flex; min-width: 0; flex-direction: column; gap: 12px; }
+/* The description is a page of its own, so it takes the card's whole width rather than the fold's indent. */
+.home-fold__body:has(> .home-fold__description) { padding-left: 8px; }
 .home-fold__description > .pr-card { width: 100%; box-sizing: border-box; font-weight: 400; }
 .home-fold__sections { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; line-height: 16px; }
 .home-fold__sections > button { padding: 0; border: 0; background: transparent; color: var(--brand-text); font: inherit; cursor: pointer; }

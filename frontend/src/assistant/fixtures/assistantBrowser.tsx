@@ -3017,8 +3017,8 @@ async function keepsAPrivateTalkPrivate(): Promise<void> {
     assert(marked === '|141,|142,|143', `Its lines are marked in their diff: ${marked}`);
     assert(box().value === LONG_COMMENT && view.host.querySelector('.comment-words > label')?.textContent === 'Your comment on lines 141–143Reviewer’s words' && count() === null,
       `Its box has the words that would post, and whose they are: ${view.host.querySelector('.comment-words > label')?.textContent}`);
-    assert(box().clientHeight >= 110 && (view.host.querySelector('.comment-desk .comment-excerpt')?.clientHeight ?? 0) >= 58,
-      `Five lines of the words and some of their code always show: ${box().clientHeight} ${view.host.querySelector('.comment-desk .comment-excerpt')?.clientHeight}`);
+    assert(box().clientHeight >= Math.min(110, box().scrollHeight) && (view.host.querySelector('.comment-desk .comment-excerpt')?.clientHeight ?? 0) >= 58,
+      `Five lines of the words, or all of them, and some of their code always show: ${box().clientHeight} ${box().scrollHeight} ${view.host.querySelector('.comment-desk .comment-excerpt')?.clientHeight}`);
     assert(element<HTMLElement>('.upfront__body', view.host, 'The window has its frame').getBoundingClientRect().width >= before, 'The window makes room for both sides');
 
     // It opens in place, under its row; the card around it stays, and takes no ⌘↵.
@@ -4194,6 +4194,10 @@ async function growsForAnOpenFold(): Promise<void> {
     await until(() => view.host.querySelector('.home-fold__description .markdown-body') !== null, 'The opened fold draws the description');
     await settle();
     const text = element<HTMLElement>('.home-fold__description .markdown-body', view.host, 'The description has its text');
+    const sheet = element<HTMLElement>('.home-fold__description > .pr-card', view.host, 'The description is drawn as its own page').getBoundingClientRect();
+    const edge = (row('Description')?.getBoundingClientRect().left ?? 0) + 8;
+    assert(Math.abs(sheet.left - edge) <= 1 && Math.abs(sheet.right - (frame().right - (edge - frame().left))) <= 1,
+      `The description takes the card's whole width, not the fold's indent: ${Math.round(sheet.left)}-${Math.round(sheet.right)} in ${Math.round(frame().left)}-${Math.round(frame().right)}`);
     const main = element<HTMLElement>('.upfront-pick__main', view.host, 'The card has its middle');
     const actions = () => element<HTMLElement>('.upfront-pick__foot', view.host, 'The card has its actions').getBoundingClientRect();
     const composer = () => element<HTMLElement>('.assistant-home__box', view.host, 'Home has its composer').getBoundingClientRect();

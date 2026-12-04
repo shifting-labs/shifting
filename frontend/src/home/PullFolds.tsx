@@ -32,6 +32,8 @@ import { setFold, useFold } from './foldState';
 const SHOWN_COMMENTS = 4;
 /** How many changed files show before the rest fold. */
 const SHOWN_FILES = 3;
+/** Past this many replies, a thread draws them only once asked, so a very long one costs nothing until it is read. */
+const MANY_REPLIES = 20;
 
 type Where = { repo: string; number: number; workspaceId?: string; accountId?: number };
 
@@ -186,7 +188,7 @@ function Comments({ item, where, threads, comments, onAsk, desk, onDesk }: {
     else if (outdated.some(opened)) setFold(item, 'comments:outdated', true);
     else if (current.slice(SHOWN_COMMENTS).some(each => each.kind === 'thread' && opened(each.thread))) setFold(item, 'comments:earlier', true);
   }, [desk, item, resolved, outdated, current]);
-  const thread = (each: StoredThread) => <Thread key={`t:${each.remoteId}`} item={item} where={where} thread={each} desk={desk} onDesk={onDesk} />;
+  const thread = (each: StoredThread) => <Thread key={`t:${each.remoteId}`} where={where} thread={each} desk={desk} onDesk={onDesk} />;
   const said = (each: Said) => each.kind === 'thread' ? thread(each.thread)
     : <Comment key={`c:${each.comment.remoteId}`} where={where} comment={each.comment} onAsk={onAsk} />;
   return (
@@ -214,10 +216,10 @@ function Comments({ item, where, threads, comments, onAsk, desk, onDesk }: {
 }
 
 /**
- * A review thread: where it is, the code it is on, its first comment, and its replies folded under it. Reply and Ask privately open its
- * desk at its end, with its replies open above.
+ * A review thread: where it is, the code it is on, its first comment, and all its replies under it. Reply and Ask privately open its
+ * desk at its end.
  */
-function Thread({ item, where, thread, desk, onDesk }: { item: string; where: Where; thread: StoredThread } & Desk) {
+function Thread({ where, thread, desk, onDesk }: { where: Where; thread: StoredThread } & Desk) {
   const [first, ...replies] = thread.payload.comments;
   const diff = threadDiff(thread.payload);
   const path = thread.payload.path;
@@ -225,13 +227,10 @@ function Thread({ item, where, thread, desk, onDesk }: { item: string; where: Wh
   const place = diff !== null ? diff.range : line != null ? `Line ${line}` : 'The whole file';
   const who = first?.actor ?? thread.actor ?? 'Unknown';
   const text = first?.body ?? thread.body ?? '';
-  const names = [...new Set(replies.map(reply => reply.actor).filter((name): name is string => name !== null))];
-  const repliesFold = `replies:${thread.remoteId ?? first?.remoteId}`;
   const desked = desk !== null && desk === threadStart(thread);
-  // The desk answers the whole thread, so its replies show above it.
-  useEffect(() => {
-    if (desked && replies.length > 0) setFold(item, repliesFold, true);
-  }, [desked, item, repliesFold, replies.length]);
+  const [asked, setAsked] = useState(false);
+  // The desk answers the whole thread, so a long thread's replies show above it too.
+  const shown = asked || desked || replies.length <= MANY_REPLIES;
   return (
     <article className="home-comment" aria-label={`${who} on ${path ?? 'the pull request'}`}>
       <CardHeader actor={who} avatarUrl={first?.actorAvatarUrl} timestamp={first?.timestamp ?? thread.timestamp}
@@ -243,19 +242,19 @@ function Thread({ item, where, thread, desk, onDesk }: { item: string; where: Wh
       {path !== null && <div className="home-comment__where" title={path}>{path}<span> · {place}</span></div>}
       {diff !== null && diff.rows.length > 0 && <CommentExcerpt diff={diff} />}
       {text.trim() !== '' && <MarkdownBody body={text} repository={where.repo} className="home-comment__body" />}
-      {replies.length > 0 && (
-        <Fold item={item} name={repliesFold}
-          label={`${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}`} hint={names.join(', ')}>
-          {() => <div className="home-comment__replies">
-            {replies.map(reply => (
-              <div key={reply.remoteId ?? reply.timestamp ?? ''} className="home-comment__reply">
-                <CardHeader actor={reply.actor ?? 'Unknown'} avatarUrl={reply.actorAvatarUrl} avatarSize={20} timestamp={reply.timestamp} />
-                {reply.body != null && reply.body.trim() !== '' && <MarkdownBody body={reply.body} repository={where.repo} className="home-comment__body" />}
-              </div>
-            ))}
-          </div>}
-        </Fold>
-      )}
+      {replies.length > 0 && (shown ? (
+        <div className="home-comment__replies">
+          {replies.map(reply => (
+            <div key={reply.remoteId ?? reply.timestamp ?? ''} className="home-comment__reply">
+              <CardHeader actor={reply.actor ?? 'Unknown'} avatarUrl={reply.actorAvatarUrl} avatarSize={20} timestamp={reply.timestamp} />
+              {reply.body != null && reply.body.trim() !== '' && <MarkdownBody body={reply.body} repository={where.repo} className="home-comment__body" />}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Button variant="ghost" size="sm" type="button" className="upfront-button home-fold__more" onClick={() => setAsked(true)}>
+          Show {replies.length} replies</Button>
+      ))}
       {desked && <DeskSlot />}
     </article>
   );

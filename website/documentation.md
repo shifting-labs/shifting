@@ -138,8 +138,8 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   **Files**. Click a row to open it in place; the card grows and Home scrolls,
   and the buttons and the message box stay at the bottom of the window. A card
   keeps which of its rows you left open. Comments show newest first, each review
-  comment with its file, lines and code; replies, resolved and outdated comments
-  fold under them. Everything shown is what Shifting stored; opening a row
+  comment with its file, lines and code, and all its replies under it; resolved
+  and outdated comments fold apart. Everything shown is what Shifting stored; opening a row
   never asks GitHub or GitLab. A
   comment on code shows its diff as it was when the comment was made, with the
   line numbers it covers marked. If Shifting can't tell where a comment's lines

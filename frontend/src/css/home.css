@@ -36,8 +36,7 @@
   margin-inline: auto;
 }
 
-/* Home's window is one column as wide as its card; the panel's button sits at the page's own edge above it. */
-.home-main.is-window > * { max-width: 720px; }
+/* The panel's button sits at the page's own edge above Home's one column. */
 .home-main.is-window > .home-top { display: flex; max-width: none; min-height: 36px; justify-content: flex-end; }
 
 /* Shared card base for Home. */
