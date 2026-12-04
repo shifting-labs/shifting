@@ -409,7 +409,9 @@ final class HomeDesignTests: XCTestCase {
     // A link in its description to a pull request no Mac watches opens that one here, on the Files tab it names.
     let link = app.links["the upload cap"].firstMatch
     XCTAssertTrue(link.waitForExistence(timeout: 5))
-    tapAboveBar(link, in: app)
+    // This page has no areas button to clear. A link that wraps reads as one frame around both its lines, whose middle can fall on
+    // other words, so the tap goes to its last line's start, which is always the link's own.
+    link.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 8, dy: link.frame.height - 8)).tap()
     XCTAssertTrue(element(app, "#78").waitForExistence(timeout: 10))
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Files'")).firstMatch.isSelected)
     XCTAssertEqual(app.state, .runningForeground)
