@@ -535,7 +535,7 @@
 :is(.home-updates__title, .home-updates__text, .home-updates__file, .home-updates__approved) { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .home-updates__title { max-width: 100%; color: var(--foreground); overflow-wrap: anywhere; text-wrap: pretty; }
 :is(.home-updates__title, .home-updates__text, .home-updates__file):hover { text-decoration: underline; }
-.home-updates__quote { display: -webkit-box; margin: 0; overflow: hidden; color: var(--muted-foreground); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.home-updates__quote { margin: 0; color: var(--muted-foreground); overflow-wrap: anywhere; text-wrap: pretty; }
 .home-updates__file {
   max-width: 100%;
   overflow: hidden;
@@ -548,9 +548,17 @@
 }
 .home-updates__ask { flex: none; color: var(--muted-foreground); font-size: 12px; line-height: 16px; white-space: nowrap; }
 .home-updates__list { display: flex; min-width: 0; flex: none; flex-direction: column; border-top: 1px solid var(--border); }
-.home-updates__row { display: flex; min-width: 0; min-height: 37px; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); }
-.home-updates__row > :not(.home-updates__text) { flex: none; }
-.home-updates__row > svg { color: var(--muted-foreground); }
+.home-updates__row { display: flex; min-width: 0; flex-direction: column; border-bottom: 1px solid var(--border); }
+.home-updates__line { display: flex; min-width: 0; min-height: 37px; align-items: center; gap: 10px; }
+.home-updates__line > :not(.home-updates__text, .home-updates__where) { flex: none; }
+/* A row's item, its state and key, in the same muted line as where it lives on a card. */
+.home-updates__where { display: inline-flex; min-width: 0; max-width: 40%; flex: 0 1 auto; align-items: center; gap: 6px; }
+.home-updates__said > .home-updates__where { max-width: 100%; }
+.home-updates__new { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* An update opened in place: what was said, where, then Open and Ask. */
+.home-updates__opened { display: flex; min-width: 0; flex-direction: column; gap: 6px; padding: 0 0 12px 22px; }
+.home-updates__path { color: var(--muted-foreground); font-family: var(--font-mono); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.home-updates__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: -10px; }
 .home-updates__text { min-width: 0; flex: 1; overflow: hidden; color: var(--foreground); text-overflow: ellipsis; white-space: nowrap; }
 .home-updates__approved { display: flex; min-width: 0; min-height: 37px; flex: none; align-items: center; gap: 8px; color: var(--muted-foreground); }
 .home-updates__approved:hover { color: var(--foreground); }

@@ -202,10 +202,13 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
 - **Updates** shows what moved on the items that involve you: review requests,
   re-reviews, mentions, and open PRs whose description says they fix an issue
   you opened. What came since your last visit is first, and what asks something
-  of you leads with what it asks, such as **Review requested**. The newest shows
-  in full, with what was said and where. Each one's **…** pins it to the
+  of you leads with what it asks, such as **Review requested**. The card's head
+  counts what is new. The newest shows in full, with what was said and where;
+  each other one is a line with its item's state and key. Click a line to open
+  it in place, with what was said, where, **Open** and a question mark to ask
+  about it; it stays open until you click it again. Each one's **…** pins it to the
   sidebar, snoozes it until the time you pick, or starts development on an
-  issue. **Mark all read** clears them after five seconds, with **Undo**, and
+  issue. **Mark all read**, in the card's head, clears them after five seconds, with **Undo**, and
   one comes back when something new happens on it. A new review request or
   mention also shows a macOS notification.
 - **Approved by me**, one line at the end of Updates, counts the open PRs you

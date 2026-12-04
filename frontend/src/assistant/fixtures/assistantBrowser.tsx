@@ -4521,6 +4521,16 @@ async function listsUpdates(): Promise<void> {
     const texts = () => [...view.host.querySelectorAll('.home-updates__text')].map(each => each.textContent);
     assert(texts().length === 4 && texts()[0] === 'sam approved “Read the end of the table log in parallel”',
       `Four more follow, a line each, “this” as the title: ${JSON.stringify(texts())}`);
+    // A row opens in place, to what was said and Open, under its item's key; it folds again the same way.
+    const row = element<HTMLElement>('.home-updates__row', card, 'An update has its row');
+    element<HTMLButtonElement>('.home-updates__text', row, 'The row opens').click();
+    await settle();
+    assert(row.querySelector('.home-updates__opened') !== null && buttonIn(row, 'Open') !== undefined
+      && row.querySelector('.home-updates__where .item-key')?.textContent?.endsWith('#') === false && card.querySelector('.home-head [class*="upfront-button"]')?.textContent === 'Mark all read',
+      `It opens in place, and Mark all read sits in the card's head: ${row.textContent}`);
+    element<HTMLButtonElement>('.home-updates__text', row, 'The row folds').click();
+    await settle();
+    assert(row.querySelector('.home-updates__opened') === null, 'It folds again');
     buttonIn(card, 'Older updates')?.click();
     await settle();
     assert(texts().length === 6 && buttonIn(card, 'Older updates') === undefined, `Older updates shows the rest: ${texts().length}`);

@@ -13,7 +13,7 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { useMemo, useState } from 'react';
-import { Bell, CheckCheck, ChevronDown, ChevronUp, Ellipsis, Pin, Play } from 'lucide-react';
+import { ArrowUpRight, Bell, CheckCheck, ChevronDown, ChevronUp, Ellipsis, Pin, Play } from 'lucide-react';
 import Avatar from '../Avatar';
 import { CardAge, SourceIcon } from '../cards/Card';
 import { useTeams } from '../teams/useTeams';
@@ -21,6 +21,8 @@ import { ApprovedRow, ChoiceMenu, useLookedSince } from './AttentionList';
 import { pinTarget } from './AttentionRow';
 import { AskLine, CardHead } from './HomeCard';
 import { useCardAsk } from './askInCard';
+import { useFold } from './foldState';
+import { ItemKey, ItemState } from './ItemKey';
 import type { HoldWords } from './hold';
 import { setPinned, usePinnedItems } from './pinned';
 import { useHandled, useSnoozeClock } from './useHandled';
@@ -43,6 +45,56 @@ export function updateText(item: AttentionItem, summary: Pick<AttentionSummary, 
   // "reviewed" names no object, but reads best taking the title as one: "sam reviewed “title”".
   const did = THIS.test(summary.verb) ? summary.verb.replace(THIS, title) : summary.verb === 'reviewed' ? `reviewed ${title}` : `${summary.verb} on ${title}`;
   return `${summary.actor.name} ${did}`;
+}
+
+/** Where an update's item lives, as its mark and key show it. */
+const whereOf = (item: AttentionItem) => ({ kind: item.jira !== undefined ? 'JIRA' as const : item.type === 'pr' ? 'PULL' as const : item.type === 'task' ? 'WORK' as const : 'ISSUE' as const,
+  repo: item.repo === '' ? null : item.repo, number: item.number, workspaceId: item.workspaceId, accountId: item.accountId ?? null });
+const keyOf = (item: AttentionItem) => item.reference ?? (item.repo === '' ? `#${item.number}` : `${item.repo}#${item.number}`);
+
+/** An item's state and where it lives, before what moved on it. */
+function Where({ item }: { item: AttentionItem }) {
+  return <span className="home-updates__where"><ItemState target={whereOf(item)} pull={item.pr} withWord={false} /><ItemKey target={whereOf(item)} text={keyOf(item)} /></span>;
+}
+
+/**
+ * An update after the first, as a line: its item's state and key, who did what, and when. It opens in place to what was said and where,
+ * with Open and Ask, and stays open as left.
+ */
+function UpdateRow({ item, viewerLogin, asks, menu, asked, onOpen }: {
+  item: AttentionItem;
+  viewerLogin: string | null;
+  asks: boolean;
+  menu: React.ReactNode;
+  asked: (text: string) => React.ReactNode;
+  onOpen: (item: AttentionItem) => void;
+}) {
+  const [open, setOpen] = useFold(`update:${item.key}`, 'open');
+  const summary = attentionSummary(item, viewerLogin);
+  const text = updateText(item, summary);
+  const said = summary.detail?.kind === 'quote' || summary.detail?.kind === 'text' ? summary.detail : null;
+  const file = said?.kind === 'quote' ? said.file : null;
+  return (
+    <div role="listitem" className={`home-updates__row${open ? ' is-open' : ''}`}>
+      <div className="home-updates__line">
+        <Where item={item} />
+        {asks && <span className="home-updates__ask">{summary.tag.label}</span>}
+        <button type="button" className="home-updates__text" title={text} aria-expanded={open} onClick={() => setOpen(!open)}>{text}</button>
+        <CardAge at={happened(item)} />
+        {menu}
+      </div>
+      {open && (
+        <div className="home-updates__opened">
+          {said !== null && <p className="home-updates__quote">{said.kind === 'quote' ? `“${said.text}”` : said.text}</p>}
+          {file !== null && <span className="home-updates__path" title={file}>{file}</span>}
+          <div className="home-updates__actions">
+            <Button variant="ghost" size="sm" type="button" className="upfront-button" onClick={() => onOpen(item)}>Open<ArrowUpRight size={14} aria-hidden="true" /></Button>
+            {asked(said === null ? text : `${text}: ${said.text}`)}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** When the update itself happened, which a pull request's or ticket's latest event says; otherwise when the item last moved. */
@@ -90,6 +142,7 @@ export default function UpdatesCard({ attention, skip, viewerLogin, marking, onM
       approved: approvedPullRequestCards(reminders, handled, viewerLogin, at).filter(item => !skip(item)) };
   }, [clock, directories, viewerLogin, reminders, handled, skip, marking, shown, since]);
   const fresh = items.some(item => attentionIsNew(item, since));
+  const fresher = items.filter(item => attentionIsNew(item, since)).length;
   const [lead, ...rest] = items;
   const startable = (item: AttentionItem) => onStart !== undefined && item.type === 'issue' && item.canStartDevelopment !== false && item.issueState !== 'closed'
     && (item.jira === undefined || item.jira.status.category !== 'done' && item.jira.task === null);
@@ -130,8 +183,12 @@ export default function UpdatesCard({ attention, skip, viewerLogin, marking, onM
   const file = said?.kind === 'quote' ? said.file : null;
   return (
     <article className={`home-updates${ask.active ? ' is-asking' : ''}`} aria-label="Updates">
-      <CardHead kind={{ label: 'Updates', icon: Bell }} lead={<span className="home-updates__since">{fresh ? 'Since your last visit' : 'Nothing new since your last visit'}</span>}
-        meta={ask.back} />
+      <CardHead kind={{ label: 'Updates', icon: Bell }} lead={<>
+        <span className="home-updates__since">{fresh ? 'Since your last visit' : 'Nothing new since your last visit'}</span>
+        {fresher > 0 && <span className="home-updates__new" title={`${fresher} new since your last visit`}>{fresher} new</span>}
+      </>}
+        meta={ask.back ?? (lead !== undefined && <Button variant="ghost" size="sm" type="button" className="upfront-button" onClick={markAll}>
+          <CheckCheck size={14} aria-hidden="true" />Mark all read</Button>)} />
       {ask.active ? <div className="home-updates__talk">{ask.thread}</div> : (
         <div className="home-updates__body">
           {lead === undefined || leadSummary === null ? <div className="upfront-note" role="status">No updates right now.</div> : <>
@@ -139,6 +196,7 @@ export default function UpdatesCard({ attention, skip, viewerLogin, marking, onM
             {leadSummary.actor !== null ? <Avatar login={leadSummary.actor.name} avatarUrl={leadSummary.actor.avatarUrl} size={28} />
               : <span className="home-updates__icon"><SourceIcon source={attentionSource(lead)} size={16} /></span>}
             <div className="home-updates__said">
+              <Where item={lead} />
               {asksYou(lead, viewerLogin, directories ?? []) && <span className="home-updates__ask">{leadSummary.tag.label}</span>}
               <button type="button" className="home-updates__title" title={leadText} onClick={() => onOpen(lead)}>{leadText}</button>
               {said !== null && <p className="home-updates__quote">{said.kind === 'quote' ? `“${said.text}”` : said.text}</p>}
@@ -151,20 +209,8 @@ export default function UpdatesCard({ attention, skip, viewerLogin, marking, onM
             {menuButton(lead)}
           </div>
           <div className="home-updates__list" role="list" aria-label="More updates">
-            {rest.map(item => {
-              const summary = attentionSummary(item, viewerLogin);
-              const text = updateText(item, summary);
-              return (
-                <div key={item.key} role="listitem" className="home-updates__row">
-                  <SourceIcon source={attentionSource(item)} size={14} />
-                  {asksYou(item, viewerLogin, directories ?? []) && <span className="home-updates__ask">{summary.tag.label}</span>}
-                  <button type="button" className="home-updates__text" title={text} onClick={() => onOpen(item)}>{text}</button>
-                  <CardAge at={happened(item)} />
-                  {asked(text)}
-                  {menuButton(item)}
-                </div>
-              );
-            })}
+            {rest.map(item => <UpdateRow key={item.key} item={item} viewerLogin={viewerLogin} asks={asksYou(item, viewerLogin, directories ?? [])}
+              menu={menuButton(item)} asked={asked} onOpen={onOpen} />)}
           </div>
           </>}
           {approved.length > 0 && <>
@@ -180,10 +226,9 @@ export default function UpdatesCard({ attention, skip, viewerLogin, marking, onM
         </div>
       )}
       {!ask.active && ask.line}
-      {!ask.active && lead !== undefined && (
+      {!ask.active && more && (
         <footer className="home-updates__foot">
-          <Button size="sm" type="button" onClick={markAll}>Mark all read</Button>
-          {more && <Button variant="ghost" size="sm" type="button" onClick={() => setShown(count => count + MORE)}>Older updates</Button>}
+          <Button variant="ghost" size="sm" type="button" onClick={() => setShown(count => count + MORE)}>Older updates</Button>
         </footer>
       )}
       {menu !== null && (
