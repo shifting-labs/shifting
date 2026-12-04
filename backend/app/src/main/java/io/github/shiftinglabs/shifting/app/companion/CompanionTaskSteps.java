@@ -126,6 +126,10 @@ final class CompanionTaskSteps
                     String key = found.kind.equals("retry") ? "retry"
                             : event.source().providerThreadId().orElse("") + "\n" + event.source().providerItemId().orElse(event.eventId().toString());
                     Building known = steps.get(key);
+                    if (known == null && event.payload() instanceof AgentEventPayload.ToolActivity tool && tool.name().equals("Task")) {
+                        // Claude reports a long command, monitor or subagent again as a task in the same words: that is the step it tracks.
+                        known = steps.values().stream().filter(step -> step.target.equals(found.target)).reduce((first, last) -> last).orElse(null);
+                    }
                     if (known == null) {
                         steps.put(key, found);
                     }

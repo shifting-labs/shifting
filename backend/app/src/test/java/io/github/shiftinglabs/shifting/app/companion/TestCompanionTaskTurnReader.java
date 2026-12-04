@@ -472,6 +472,23 @@ class TestCompanionTaskTurnReader
     }
 
     @Test
+    void claudesTaskReportOnACommandIsThatCommandsStep()
+    {
+        AgentTurn running = turn(0);
+        when(turns.list(id)).thenReturn(ImmutableList.of(running));
+        started(running);
+        add(running, item("toolu_1"), new AgentEventPayload.CommandActivity(ActivityState.STARTED, ImmutableList.of("/bin/zsh", "-lc", "git status --short"), Optional.empty(),
+                Optional.empty(), false, Optional.empty(), Optional.empty(), ImmutableList.of(), false, Optional.of("Check local commits and the remote branch")));
+        tool(running, "b1", "Task", ActivityState.STARTED, "Check local commits and the remote branch", Optional.empty());
+
+        assertThat(reader.turns("workspace", id.toString(), Optional.empty()).turns().getFirst().steps())
+                .extracting(step -> step.kind() + " " + step.target() + " " + step.state()).containsExactly("run Check local commits and the remote branch running");
+        tool(running, "b1", "Task", ActivityState.COMPLETED, "Check local commits and the remote branch", Optional.empty());
+        assertThat(reader.turns("workspace", id.toString(), Optional.empty()).turns().getFirst().steps())
+                .extracting(step -> step.kind() + " " + step.target() + " " + step.state()).containsExactly("run Check local commits and the remote branch done");
+    }
+
+    @Test
     void aTurnsRetriesAreOneRowWithTheLatestAttemptAndWhenTheNextStarts()
     {
         AgentTurn running = turn(0);
