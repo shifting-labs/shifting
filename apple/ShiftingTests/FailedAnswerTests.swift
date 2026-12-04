@@ -876,6 +876,8 @@ private final class FailedFixture {
   private let folder = FileManager.default.temporaryDirectory.appending(path: "failed-answers-\(UUID())", directoryHint: .isDirectory)
   private let source: SourceRevision
   private var ticks = 0
+  /// Each launch's requests, which still save themselves again once iCloud takes them.
+  private var outboxes: [RemoteOutbox] = []
 
   var millis: Int64 {
     Int64(now.timeIntervalSince1970 * 1000)
@@ -914,10 +916,14 @@ private final class FailedFixture {
                                         identity: { phone }, publicIdentity: { try phone.publicIdentity })
     await sync.refresh(store: store)
     _ = try #require(sync.activeGrant(mac.id))
+    outboxes.append(sync.outbox)
     return Phone(store: store, sync: sync)
   }
 
+  /// The next launch starts with no saved requests. The earlier ones stop first, as when the app quits: a request still on its way to
+  /// iCloud saves the file again once it gets there, and the next launch would find it answered.
   func clearOutbox() throws {
+    outboxes.forEach { $0.suspend() }
     try? FileManager.default.removeItem(at: outboxFile)
   }
 
