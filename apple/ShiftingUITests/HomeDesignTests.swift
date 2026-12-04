@@ -223,7 +223,9 @@ final class HomeDesignTests: XCTestCase {
     XCTAssertFalse(element(app, "Dismissing").exists)
   }
 
-  /// A swipe off a card switches the tabs, Decide to Today and back; one from the screen's left edge never does.
+  /// A swipe off a card switches the tabs, Decide to Today to Finished and back. On Finished it starts on a row where Today's card
+  /// was, in the gap between the two lists, on the empty page under them above the composer, or between the window and Tasks. One
+  /// from a Tasks row, the composer or the screen's left edge never does.
   @MainActor
   func testASwipeOffACardSwitchesTheTabs() {
     let app = launch(["--ui-home", "swipe", "--ui-frozen"], dark: false)
@@ -235,11 +237,41 @@ final class HomeDesignTests: XCTestCase {
     let today = element(app, "1 of 4 · 1 done")
     XCTAssertTrue(today.waitForExistence(timeout: 5))
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Today'")).firstMatch.isSelected)
+    let merged = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Merged, Cache manifest lists per snapshot'")).firstMatch
+    let last = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Marked read, Updated the catalog docs'")).firstMatch
+    for place in ["row", "gap", "page"] {
+      drag(app, from: 0.85, to: 0.15, y: row)
+      XCTAssertTrue(last.waitForExistence(timeout: 5) && today.waitForNonExistence(timeout: 5), place)
+      let bar = app.buttons["areas"].frame.minY
+      let y = switch place {
+      case "row": merged.frame.midY
+      case "gap": (app.buttons["Show all 5"].frame.maxY + element(app, "Decisions · last 24 hours").frame.minY) / 2
+      default: (last.frame.maxY + bar) / 2
+      }
+      XCTAssertLessThan(last.frame.maxY + 40, bar, "Finished leaves no empty page above the composer")
+      drag(app, from: 0.15, to: 0.85, y: y)
+      XCTAssertTrue(today.waitForExistence(timeout: 5), place)
+    }
+    drag(app, from: 0.5, to: 0.95, y: app.buttons["areas"].frame.midY)
+    XCTAssertFalse(head.waitForExistence(timeout: 2), "composer")
     drag(app, from: 0.15, to: 0.85, y: row)
     XCTAssertTrue(head.waitForExistence(timeout: 5))
     drag(app, from: 0.01, to: 0.8, y: row)
     XCTAssertTrue(head.waitForExistence(timeout: 2))
     XCTAssertFalse(today.exists)
+    app.terminate()
+
+    let busy = launch(["--ui-home", "finished", "--ui-frozen"], dark: false)
+    let task = busy.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Fix deprecation warnings'")).firstMatch
+    XCTAssertTrue(task.waitForExistence(timeout: 10))
+    busy.swipeUp()
+    let busyToday = element(busy, "1 of 4 · 1 done")
+    drag(busy, from: 0.15, to: 0.85, y: task.frame.midY)
+    XCTAssertFalse(busyToday.waitForExistence(timeout: 2), "Tasks row")
+    let shown = busy.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Marked read, Updated the catalog docs'")).firstMatch
+    let tasks = busy.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Tasks, '")).firstMatch
+    drag(busy, from: 0.15, to: 0.85, y: (shown.frame.maxY + tasks.frame.minY) / 2)
+    XCTAssertTrue(busyToday.waitForExistence(timeout: 5), "above Tasks")
   }
 
   /// A drag up from a card's question box scrolls Home, as one from the page's margin does, and doesn't open the box. The slow one

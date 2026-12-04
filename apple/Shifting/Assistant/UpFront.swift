@@ -127,7 +127,6 @@ struct UpFront: View {
   /// How far the shown tab's content follows the finger; the tab beside it comes in from that side.
   @State private var pan: CGFloat = 0
   @State private var width: CGFloat = 0
-  @State private var height: CGFloat = 0
   /// The open cards' frames: a swipe that starts on one moves the card instead.
   @State private var cardFrames: [String: CGRect] = [:]
 
@@ -147,10 +146,8 @@ struct UpFront: View {
       }
     }
     .id("upfront")
-    .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
-      let width = size.width
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
       self.width = width
-      height = size.height
       #if DEBUG
         // A design capture poses the window mid-swipe.
         if let posed = HomeFixture.pan(page: width + 16) {
@@ -159,6 +156,9 @@ struct UpFront: View {
       #endif
     }
     .coordinateSpace(.named(Self.space))
+    // SwiftUI gives the tab swipe only touches on this view, so it reaches down past the empty page under the window to the
+    // composer. What lies on that page, such as Tasks, is in front and keeps its touches.
+    .contentShape(.interaction, Rectangle().size(width: width, height: 10000))
     .modifier(tabSwipe(tab, page: page))
     .onChange(of: queues.cards.count + queues.swiping) { before, count in arrived(before: before, count: count, tab: tab, queues: queues) }
     .onChange(of: tab, initial: true) { _, tab in
@@ -227,14 +227,13 @@ struct UpFront: View {
 
   // MARK: Tab swipe
 
-  /// Never on a card, while the composer is in a card, or while a hold counts down; SidewaysSwipe keeps clear of the screen's left
-  /// edge (iOS's back).
+  /// From the window or the empty page under it, never on a card or Tasks, while the composer is in a card, or while a hold counts
+  /// down; SidewaysSwipe keeps clear of the screen's left edge (iOS's back).
   private func tabSwipe(_ tab: HomeMemory.Tab, page: CGFloat) -> SidewaysSwipe {
     SidewaysSwipe { start in
       // The window sits 16 points in, so 4 points into it is 20 from the screen's edge.
-      // The pan sees touches beyond the window too, such as on Tasks below it, which never switch the tabs.
-      let blocked = memory.asking != nil || memory.holds.contains { $0.phase == .holding } || start.x < 4 || page <= 16
-        || !CGRect(x: 0, y: 0, width: width, height: height).contains(start) || cardFrames.values.contains { $0.contains(start) }
+      let blocked = memory.asking != nil || memory.holds.contains { $0.phase == .holding } || start.x < 4 || start.x > width || start.y < 0
+        || page <= 16 || cardFrames.values.contains { $0.contains(start) }
       if !blocked {
         memory.swipeMoved = true
       }
