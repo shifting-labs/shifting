@@ -36,10 +36,11 @@ import { useNow } from '../useNow';
 import { isOwnWork, type WorkItem } from './work';
 import type { AttentionItem } from './attention';
 import { AskBack, useAsk, useCardAsk } from './askInCard';
-import { NEW_ASK, focusComposer, showCommentIn, showConversationIn, useOpenComment } from './askTarget';
+import { NEW_ASK, focusComposer, showConversationIn, useOpenComment } from './askTarget';
 import { CommentExcerpt } from '../pulls/CodeExcerpt';
 import { threadDiff } from '../pulls/commentDiff';
-import { answeredIn, requireThreadSeen, threadOfComment, threadOfWords, threadSeen, threadStart, useStoredThreads } from './storedThreads';
+import { answeredIn, requireThreadSeen, threadOfComment, threadOfWords, threadSeen, threadStart, useStoredThreads, type StoredThread } from './storedThreads';
+import { setFold } from './foldState';
 import { AI_DRAFT, YOU, dropWords, keepWords, useCommentWords, whoseWords, withWording } from './commentWords';
 import { ThreadDesk } from './ThreadDesk';
 import { cardAgents } from './cardAgents';
@@ -403,7 +404,8 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const ordered = steppedQueue(natural, passed);
   const queue = deadlineNext(tab === 'decide' ? pinnedHead(ordered, asked ?? onScreen.current) : ordered, passed);
   // An open comment of the card on screen takes its place, wider and taller.
-  const desk = !chatting && tab === 'decide' && openComment !== null && openComment === askId && queue[0] !== undefined && openComment.startsWith(`${queue[0].key}:`);
+  // A comment open under its card keeps ⌘↵ for its own words.
+  const desk = !chatting && tab === 'decide' && openComment !== null && openComment === askId;
   const stepNext = () => {
     const [first, second] = queue;
     if (first === undefined || second === undefined) return;
@@ -606,8 +608,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
           {'notice' in next && next.notice.expiresAt !== undefined && <DeadlineTimer expiresAt={next.notice.expiresAt} />}
         </button>
       )}
-      <div className={`upfront__body is-${chatting ? 'chat' : tab}${desk ? ' is-desk' : ''}`} ref={head}>
-        {desk && <div className="upfront__desk" ref={showCommentIn} />}
+      <div className={`upfront__body is-${chatting ? 'chat' : tab}`} ref={head}>
         {chatting ? <ConversationCard /> : <>
         {tab === 'decide' && <Decide queue={queue} now={now} settling={state.settling || decisionInProgress} failedOf={failedOf} onHold={holdCard} onPart={holdPart} onHoldItem={holdItem}
           today={today} attention={attention} />}
@@ -1196,11 +1197,21 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
   const replyKey = `reply:${card.key}:${replyTo ?? 'pull'}`;
   const words = useCommentWords(replyKey, draft === null ? { by: YOU, text: '' } : { by: AI_DRAFT, text: draft }, null, true);
   const { by, text: reply } = words.versions[words.at];
-  const deskId = `${card.key}:thread`;
-  const openThread = () => {
-    enter(deskId);
-    focusComposer();
+  // Any review thread opens its desk right under it, in the Comments fold: the words to post, and the private talk about them.
+  const deskPrefix = `${card.key}:thread:`;
+  const deskStart = askId?.startsWith(deskPrefix) === true ? Number(askId.slice(deskPrefix.length)) : null;
+  const deskThread = deskStart === null ? null : threads.find(each => threadStart(each) === deskStart) ?? null;
+  const ownWords = deskStart !== null && deskStart === replyTo;
+  const deskKey = deskStart === null || ownWords ? replyKey : `reply:${card.key}:${deskStart}`;
+  const deskWords = useCommentWords(deskKey, { by: YOU, text: '' }, null, true);
+  const openDesk = (to: StoredThread, how: 'reply' | 'ask') => {
+    const start = threadStart(to);
+    if (start === null) return;
+    setFold(item.ref, 'comments', true);
+    enter(`${deskPrefix}${start}`);
+    if (how === 'ask') focusComposer();
   };
+  const openThread = () => { if (answering !== null) openDesk(answering, 'ask'); };
   const sendReply = () => {
     const body = reply.trim();
     const seen = thread === null ? null : threadSeen(thread, head);
@@ -1215,6 +1226,18 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
       // Answered, it stays out until someone writes again. It is posted by now, so no failure here may ask for it a second time.
       await window.bridge.gotItPick(item.ref).catch((): null => null);
       today.reload();
+    });
+  };
+  const replyInThread = (to: StoredThread, start: number) => {
+    const body = deskWords.versions[deskWords.at].text.trim();
+    const seen = threadSeen(to, head);
+    if (repo === null || number === null || body === '') return;
+    onPart(card.key, subject)(`reply:${start}`).hold({ pending: 'Sending reply', done: 'Reply sent', icon: Send, tone: 'link' }, {}, async () => {
+      await requireThreadSeen(item.target, start, seen);
+      await window.bridge.replyToReviewComment(repo, number, start, body, route);
+      dropWords(deskKey);
+      await window.bridge.refreshAllPullRequestDetailByRef(repo, number, route).catch((): null => null);
+      reread();
     });
   };
   // The prepared step of the user's own pull request, or a reply to send; anything else takes the pick's own step.
@@ -1251,13 +1274,15 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
             : <>{quote || summary}{reason}{fixFirst && <p className="home-why is-dim">Fix it asks this pull request’s task to make the change and push it.</p>}</>;
   return (
     <div className={`upfront-pick is-sheet${step.working ? ' is-working' : ''}${ask.active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
-      {askId === deskId && answering !== null && replyTo !== null && (
-        <ThreadDesk key={`${deskId}:${replyTo}`} id={deskId} target={item.target} source={aboutItem(item, key).label} tip={key} onOpen={open} thread={answering} head={head} answered={answered}
+      {deskThread !== null && deskStart !== null && (
+        <ThreadDesk key={askId} id={askId ?? ''} target={item.target} source={aboutItem(item, key).label} tip={key} onOpen={open} thread={deskThread} head={head}
+          answered={ownWords ? answered : answeredIn(deskThread, viewer?.login)}
           mine={card.group === 'work' || row != null && viewer !== null && row.author?.toLowerCase() === viewer.login.toLowerCase()}
-          words={words} onWords={next => keepWords(replyKey, next)} send={{ title: `Post your reply in its review thread on ${key}, after 5 seconds with Undo`, run: sendReply }}
-          resolving={onPart(card.key, subject)('resolve')} onResolve={async () => {
+          words={ownWords ? words : deskWords} onWords={next => keepWords(deskKey, next)}
+          send={{ title: `Post your reply in its review thread on ${key}, after 5 seconds with Undo`, run: ownWords ? sendReply : () => replyInThread(deskThread, deskStart) }}
+          resolving={onPart(card.key, subject)(`resolve:${deskStart}`)} onResolve={async () => {
             if (repo === null || number === null) return;
-            await window.bridge.setReviewThreadResolved(repo, number, replyTo, !answering.payload.resolved, route);
+            await window.bridge.setReviewThreadResolved(repo, number, deskStart, !deskThread.payload.resolved, route);
             await window.bridge.refreshAllPullRequestDetailByRef(repo, number, route).catch((): null => null);
             reread();
           }} />
@@ -1275,10 +1300,12 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
       <div className="upfront-pick__main" hidden={ask.active}>
         {body}
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
-        {!card.fyi && item.target.kind === 'PULL' ? <PullFolds item={item.ref} target={item.target} threads={threads} talk={ask.talk} onAsk={ask.quote} /> : ask.line}
+        {!card.fyi && item.target.kind === 'PULL' ? <PullFolds item={item.ref} target={item.target} threads={threads} talk={ask.talk} onAsk={ask.quote}
+          desk={deskThread === null ? null : deskStart} onDesk={openDesk} /> : ask.line}
       </div>
-      {/* What Send reply posts sits over the buttons, which stay in view; the conversation goes under it. */}
-      {draft !== null && (
+      {/* What Send reply posts sits over the buttons, which stay in view; the conversation goes under it. An open desk on the same thread
+          holds these words already. */}
+      {draft !== null && !ownWords && (
         <div className="home-reply">
           <label htmlFor={`reply:${card.key}`} className={by === YOU ? undefined : 'is-ai'}>
             {by !== YOU && <Sparkles size={14} aria-hidden="true" />}{by === YOU ? 'Your reply' : whoseWords(by)} · not posted

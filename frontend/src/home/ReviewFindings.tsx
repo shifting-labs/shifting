@@ -27,7 +27,7 @@ import { severityOf } from '../pulls/agent-review/parts';
 import { useFindingActions } from '../pulls/agent-review/useFindingActions';
 import { DEV, REVIEWER, namedFirst, useAsk, withoutName, type CardAgent } from './askInCard';
 import { focusComposer, returnWords, useAskTarget, useShownPlace } from './askTarget';
-import { ReviewTick } from './CommentDesk';
+import { DeskSlot, ReviewTick } from './CommentDesk';
 import { useHoldScope } from './hold';
 import { keepWords, keptWords, useWordsRevision, withWordsNow } from './commentWords';
 import { FindingDesk, boxText, findingStanding, listedText, useSavedEdits, wordsKey } from './FindingDesk';
@@ -161,6 +161,7 @@ export function ReviewFindings({ cardKey, review, findings, onReview, mine: own 
                 {severity !== null && <span className={`comment-desk__level is-${severity.toLowerCase()}`}>{severity}</span>}
                 <ChevronRight size={16} aria-hidden="true" />
               </button>
+              {asked?.id === finding.id && <DeskSlot />}
             </div>
           );
         })}

@@ -85,14 +85,6 @@
 }
 
 .upfront__body > :is(.upfront-note, .upfront-quiet):only-child { margin: auto; }
-/* An open comment takes its card's place, taller where the window has room. The card waits out of sight and out of reach. */
-.upfront__body.is-desk { --desk-height: clamp(416px, 100vh - 300px, 536px); height: var(--desk-height); }
-.upfront__body.is-desk > :not(.upfront__desk) { display: none; }
-.upfront__desk { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; }
-/* Narrow, the talk goes under the words, which takes more height. */
-@container upfront-stack (max-width: 690px) {
-  .upfront__body.is-desk { --desk-height: clamp(560px, 100vh - 300px, 632px); }
-}
 /* A conversation fills the frame and scrolls inside it. */
 .upfront__body.is-chat { overflow: hidden; padding: 24px; }
 /*
@@ -100,7 +92,7 @@
  * card's actions stay at the window's bottom edge until its end comes into view. Clip, unlike hidden, lets them stick to Home's scroll.
  */
 .upfront__body.is-decide { overflow: clip; padding: 24px; }
-.upfront__body.is-decide:not(.is-desk) { height: auto; min-height: 416px; }
+.upfront__body.is-decide { height: auto; min-height: 416px; }
 .upfront__body.is-decide > .is-sheet { min-height: 0; flex: 1 1 auto; gap: 16px; }
 .upfront__body.is-decide > .is-sheet > * { flex: none; }
 /* The 3px on each side keep a focus ring in the middle from being cut off. Only while the user asks is the middle cut down to scroll. */
@@ -117,8 +109,8 @@
 .upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main) > * { flex: none; }
 .upfront__body.is-decide > .is-sheet > :is(.assistant-actions, .upfront-pick__foot) { padding: 0; }
 /* Every card's buttons, here and on Today, My work, Updates and Week, stay in sight while the rest of a long card is still below the window. */
-.upfront__body:not(.is-desk) > .is-sheet > :is(.assistant-actions, .upfront-pick__foot),
-.upfront__body:not(.is-desk) > :is(.home-today, .home-updates, .home-work, .home-week) > footer {
+.upfront__body > .is-sheet > :is(.assistant-actions, .upfront-pick__foot),
+.upfront__body > :is(.home-today, .home-updates, .home-work, .home-week) > footer {
   position: sticky;
   bottom: var(--home-composer, 0px);
   z-index: 1;

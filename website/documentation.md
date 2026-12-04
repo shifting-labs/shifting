@@ -419,8 +419,9 @@ card at a time, and each action there waits five seconds with **Undo**.
 
 ### Work on a review comment
 
-Click a comment on a review's card, or **Read one by one**, to open it in the
-card's place. **All comments** or **Esc** goes back.
+Click a comment on a review's card, or **Read one by one**, to open it right
+under its row. The rest of the card stays as it was. **All comments** or
+**Esc** closes it.
 
 - **The left side is what can be posted.** It shows the code, **Evidence** for
   how the reviewer got there, and the comment itself. Change its words there.
@@ -457,9 +458,13 @@ their words. If Shifting drafted a reply, edit it and click **Send reply**, or
 click **Talk it over** to open the whole thread. Without a draft, **Reply**
 opens the thread with an empty reply.
 
-- **The left side** shows the code, every comment, and your reply. It is the
-  same reply as on the small card, with its earlier versions and **Better
-  words**.
+The thread opens in place, in the card's **Comments**: its code, its first
+comment, and every reply, with your reply and the private talk at its end.
+Every thread there has **Reply** and **Ask privately** too. **Close** or
+**Esc** closes it.
+
+- **The left side** is your reply. It is the same reply as on the small card,
+  with its earlier versions and **Better words**.
 - **The right side** is your private talk, which is never posted. On someone
   else's pull request only its reviewer answers. On your own, choose the
   **Reviewer** or the **Dev agent**, which can

@@ -52,6 +52,7 @@ export const openFolds = (item: string): readonly string[] => all().get(item) ??
 export function setFold(item: string, name: string, open: boolean): void {
   const map = all();
   const now = map.get(item) ?? [];
+  if (now.includes(name) === open) return;
   const next = open ? [...now.filter(each => each !== name), name] : now.filter(each => each !== name);
   map.delete(item);
   if (next.length > 0) map.set(item, next);

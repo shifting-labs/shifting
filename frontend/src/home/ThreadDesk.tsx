@@ -11,16 +11,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, MessageCircleReply, Send, Undo2 } from 'lucide-react';
-import { relativeTime } from '@shifting/ui/relativeTime';
 import { Button } from '@shifting/ui/slate';
-import Avatar from '../Avatar';
 import { sharedIds, useTalkOffer } from '../agents/SharedTalk';
 import { commentSummaryText, isSummaryRequest, type TalkAgent } from '../agents/discussions/contracts';
 import { retryTarget } from '../agents/discussions/DiscussionFooter';
-import { renderMarkdown } from '../agents/markdown';
 import { errorMessage } from '../errorMessage';
 import { FixWithAgent, privateThreadKey } from '../pulls/PrivateThread';
 import { findCodeTask, loadAgentReviewContext } from '../pulls/PullsScreen';
@@ -30,7 +27,7 @@ import { usePullCommentThreads } from '../pulls/usePullCommentThreads';
 import type { AgendaTargetDto, AgentTaskDto, PullTimelineCommentDto } from '../types';
 import { DEV, REVIEWER, TALK_AGENTS, namedFirst, useAsk, withoutName, type Answerer, type CardAgent, type ThreadMessage } from './askInCard';
 import { keepDraft, returnWords, useAskDraft, useAskTarget, useShownPlace } from './askTarget';
-import { CommentDesk, CommentPlace, PrivateTalk, WordsBox, focusWords, useBetterWords, type CommentDetail } from './CommentDesk';
+import { CommentDesk, PrivateTalk, WordsBox, focusWords, useBetterWords } from './CommentDesk';
 import { AI_DRAFT, YOU, pickedWording, withWordsNow, withWording, type CommentWords } from './commentWords';
 import type { CardKind } from './HomeCard';
 import type { PartHold } from './hold';
@@ -142,8 +139,9 @@ export function changedSince(opened: { comments: readonly (number | null)[]; hea
 }
 
 /**
- * A review thread open in the window: its code, what people wrote there, and the user's reply on the left, and the private talk about it
- * on the right. Only Send reply and Resolve reach the host, each after five seconds with Undo. Mount it while its card asks about it.
+ * The desk at the end of a review thread in its card, where its code and what people wrote already show: the user's reply on the left and
+ * the private talk about it on the right. Only Send reply and Resolve reach the host, each after five seconds with Undo. Mount it while
+ * its card asks about it.
  */
 export function ThreadDesk({ id, target, source, tip, onOpen, thread, head, answered, mine, words, onWords, send, resolving, onResolve }: {
   /** What the composer holds its words under. */
@@ -172,7 +170,6 @@ export function ThreadDesk({ id, target, source, tip, onOpen, thread, head, answ
   const diff = threadDiff(payload);
   const talk = useThreadTalk(target, thread, answered ?? payload.comments.at(-1) ?? null, mine);
   const [refused, setRefused] = useState<string | null>(null);
-  const [detail, setDetail] = useState<CommentDetail>('code');
   const [opened] = useState(() => ({ comments: payload.comments.map(each => each.remoteId), head }));
   const changed = changedSince(opened, thread, head, ask.viewer?.login);
   const { text } = words.versions[words.at];
@@ -212,39 +209,12 @@ export function ThreadDesk({ id, target, source, tip, onOpen, thread, head, answ
     started.current = true;
     if (empty) focusWords();
   }, [shown, empty]);
-  // The newest comment shows from its start, and what people wrote before it is above.
-  const posts = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const newest = posts.current?.lastElementChild;
-    if (posts.current !== null && newest instanceof HTMLElement) posts.current.scrollTop = newest.offsetTop;
-  }, [payload.comments.length, place, detail]);
   if (place === null) return null;
   const held = resolving.phase === 'held';
   const resolveWord = payload.resolved ? 'Reopen' : 'Resolve';
   return createPortal(
-    <CommentDesk kind={THREAD} source={source} tip={tip} onOpen={onOpen} back={{ label: 'Back to the card', onBack: ask.leave }}
+    <CommentDesk kind={THREAD} source={source} tip={tip} onOpen={onOpen} back={{ label: 'Close', onBack: ask.leave }} inline
       words={<>
-        <CommentPlace diff={diff} file={payload.path} whole="Whole file" detail={better.choosing ? null : detail} onDetail={next => { better.close(); setDetail(next); }}
-          level={<>
-            {payload.outdated && <span title="The code changed after this thread began. This is the code it began on.">Outdated</span>}
-            {payload.resolved && <span>Resolved</span>}
-          </>} />
-        {payload.comments.length > 1 && <span className="comment-thread__count">{payload.comments.length} comments, the newest at the bottom</span>}
-        <div ref={posts} className="comment-thread" role="list" aria-label="The thread" tabIndex={0}>
-          {payload.comments.map((post, index) => {
-            const own = post.actor !== null && post.actor.toLowerCase() === ask.viewer?.login.toLowerCase();
-            return (
-              <div key={post.remoteId ?? index} className="comment-thread__post" role="listitem">
-                <Avatar login={post.actor ?? 'unknown'} avatarUrl={post.actorAvatarUrl} size={24} />
-                <div>
-                  <span className="comment-thread__who">{[own ? 'You' : post.actor ?? 'Unknown', post.timestamp === null ? null : relativeTime(post.timestamp)].filter(Boolean).join(' · ')}</span>
-                  {/* Plain links only: a card never reaches the host to fill itself. */}
-                  <div className="card-thread__text">{renderMarkdown(post.body ?? '', null, true)}</div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
         {changed !== null && <p className="comment-desk__note is-new" role="status">{changed} Your reply is as you left it.</p>}
         <WordsBox label={answered?.actor == null ? 'Your reply' : `Your reply to ${answered.actor}`} words={words} locked={false}
           onWrite={next => onWords(withWording(words, { by: YOU, text: next }, null))} onTurn={at => onWords({ ...words, at })}>

@@ -2975,6 +2975,10 @@ function reviewComments(name: string, { own = false } = {}) {
   return { ...view, ...shown, calls, control, developing, draft: () => draft, review: () => full, dispose: () => { view.dispose(); window.bridge = base; } };
 }
 
+/** What a thread an open desk answers says, in order: its first comment, then its replies. */
+const threadPosts = (desk: Element | null) => [...desk?.closest('.home-comment')?.querySelectorAll(':scope > .home-comment__body, .home-comment__reply .home-comment__body') ?? []]
+  .map(post => post.textContent);
+
 /** What can take the keyboard where the cards are. */
 const reachable = (host: ParentNode) => [...host.querySelectorAll<HTMLElement>('.upfront__body :is(button, a, input, textarea, summary, [tabindex="0"])')]
   .filter(node => node.getClientRects().length > 0);
@@ -3010,10 +3014,10 @@ async function keepsAPrivateTalkPrivate(): Promise<void> {
       `Five lines of the words and some of their code always show: ${box().clientHeight} ${view.host.querySelector('.comment-desk .comment-excerpt')?.clientHeight}`);
     assert(element<HTMLElement>('.upfront__body', view.host, 'The window has its frame').getBoundingClientRect().width >= before, 'The window makes room for both sides');
 
-    // The card under it is out of sight, out of the keyboard's way, and takes no ⌘↵.
+    // It opens in place, under its row; the card around it stays, and takes no ⌘↵.
     const desked = desk();
-    assert(desked !== null && reachable(view.host).length > 8 && reachable(view.host).every(node => desked.contains(node)),
-      `Only the open comment takes the keyboard: ${reachable(view.host).filter(node => desked?.contains(node) !== true).map(node => node.textContent).join(' | ')}`);
+    assert(desked !== null && view.row(1).contains(desked) && reachable(view.host).some(node => !desked.contains(node)),
+      `The open comment is under its row: ${desked?.parentElement?.parentElement?.className}`);
     (document.activeElement as HTMLElement | null)?.blur();
     commandEnter();
     await settle();
@@ -3081,7 +3085,7 @@ async function savesEditsWithoutReplacingOthers(): Promise<void> {
     changeInput(box(), 'Can we drop the entry after commit()?');
     await settle();
     buttonIn(view.host, 'Add to my review')?.click();
-    await until(() => view.host.querySelector('.review-tick[aria-pressed="true"]')?.textContent === 'In my review', 'It joins the review');
+    await until(() => view.host.querySelector('.comment-desk .review-tick[aria-pressed="true"]')?.textContent === 'In my review', 'It joins the review');
     assert(JSON.stringify(calls.added) === '["f1"]' && view.draft().items[0].body === 'Can we drop the entry after commit()?' && count() === '2/2',
       `With the words in the box, not the reviewer's: ${JSON.stringify(view.draft().items[0].body)} ${count()}`);
     assert(buttonIn(view.host, 'Post now') === undefined && buttonIn(view.host, 'Next comment') !== undefined && buttonIn(view.host, 'Add to my review') === undefined,
@@ -3162,7 +3166,7 @@ async function savesEditsWithoutReplacingOthers(): Promise<void> {
         assert(code.height >= 58 && code.bottom <= words.top + 1 && covered.top >= code.top - 1 && covered.top < code.bottom - 10,
           `${width}: the words never cover the code, and its first line is in view: ${[code.top, code.bottom, words.top, covered.top].map(Math.round).join()}`);
         assert(box().scrollHeight <= box().clientHeight + 1 || box().clientHeight % 22 === 11, `${width}: words that go on are cut at half a line: ${box().clientHeight}`);
-        assert(words.height >= 90 && words.top > edge.top && words.bottom <= foot.top + 1 && foot.bottom <= edge.bottom && talk.height >= 96 && talk.bottom <= foot.top + 1,
+        assert(words.height >= 90 && words.top > edge.top && words.bottom <= foot.top + 1 && foot.bottom <= edge.bottom && talk.height >= 40 && talk.top >= words.bottom && talk.bottom <= foot.top + 1,
           `${width}: the words, the talk and the actions are all in view: ${[words.top, words.bottom, talk.top, talk.bottom, foot.top, foot.bottom, edge.bottom].map(Math.round).join()}`);
       }
     }
@@ -3514,20 +3518,19 @@ async function talksAThreadOver(): Promise<void> {
     changeInput(small, 'Everyone gets the error.');
     await settle();
     buttonIn(card(), 'Talk it over')?.click();
-    await until(() => desk() !== null && view.host.querySelectorAll('.comment-thread__post').length === 3, 'The thread opens with all it says');
-    const posts = [...view.host.querySelectorAll('.comment-thread__post')].map(post => post.querySelector('.card-thread__text')?.textContent);
+    await until(() => threadPosts(desk()).length === 3, 'The thread opens with all it says, its replies too');
+    const posts = threadPosts(desk());
+    const thread = desk()?.closest('.home-comment');
     assert(posts[0] === 'Does this hold when the cache is empty?' && posts[2] === view.asked && desk()?.getAttribute('aria-label') === 'Review thread'
-      && view.host.querySelector('.comment-desk__place')?.textContent === 'ConcurrentPartitionedFooterCacheLoader.javaRemoved line 86 to line 90Hide code'
-      && view.host.querySelectorAll('.comment-desk tr.is-covered').length === 6, `In order, over its code: ${JSON.stringify(posts)} ${view.host.querySelector('.comment-desk__place')?.textContent}`);
-    assert(view.host.querySelector('.comment-thread__count')?.textContent === '3 comments, the newest at the bottom', 'It says how many there are, where not all of them fit');
-    const list = element<HTMLElement>('.comment-thread', view.host, 'The thread has its comments').getBoundingClientRect();
-    const newest = element<HTMLElement>('.comment-thread__post:last-child', view.host, 'It has a newest one').getBoundingClientRect();
-    assert(newest.top >= list.top - 1 && newest.top < list.bottom - 20, `The newest one is in view from its start, with its author: ${Math.round(newest.top - list.top)} of ${Math.round(list.height)}`);
+      && thread?.querySelector('.home-comment__where')?.textContent?.endsWith('/ConcurrentPartitionedFooterCacheLoader.java · Removed line 86 to line 90') === true
+      && thread.querySelectorAll('.comment-excerpt tr.is-covered').length === 6,
+      `In order, over its code: ${JSON.stringify(posts)} ${desk()?.getAttribute('aria-label')} ${thread?.querySelectorAll('.comment-excerpt tr.is-covered').length}`);
+    const newest = [...thread?.querySelectorAll('.home-comment__reply') ?? []].at(-1)?.getBoundingClientRect();
+    assert(card().contains(desk()) && newest !== undefined && newest.bottom <= (desk()?.getBoundingClientRect().top ?? 0) + 1,
+      'It opens in the card, at the end of its thread, under the newest reply');
     const label = () => view.host.querySelector('.comment-words > label')?.textContent;
     assert(box().value === 'Everyone gets the error.' && label() === 'Your reply to samYour words' && view.host.querySelector('.comment-words__count')?.textContent === '2/2',
       `The reply is the one from the small card, with the draft before it: ${label()} "${box().value}"`);
-    const desked = desk();
-    assert(desked !== null && reachable(view.host).every(node => desked.contains(node)), 'Only the open thread takes the keyboard');
     await until(() => askWho(view.host) === 'Reviewer' && view.host.querySelector<HTMLButtonElement>('.comment-desk__starters > button')?.disabled === false, 'Its reviewer can be asked');
     assert(askPeople(view.host).length === 1 && view.host.querySelector('.home-ask__private') !== null && buttonIn(view.host, 'Fix with agent') === undefined,
       `Someone else's pull request has only its reviewer, and no fix: ${askPeople(view.host).map(each => each.textContent).join()}`);
@@ -3542,8 +3545,8 @@ async function talksAThreadOver(): Promise<void> {
       `Talking changes and sends nothing: "${box().value}" ${JSON.stringify(calls)}`);
     buttonIn(view.host, 'Use')?.click();
     await until(() => box().value === 'they get the same error and the next read tries again', 'Use puts the words in the reply');
-    buttonIn(view.host, 'Back to the card')?.click();
-    await until(() => desk() === null, 'The card comes back');
+    buttonIn(desk(), 'Close')?.click();
+    await until(() => desk() === null, 'The thread closes');
     assert(element<HTMLTextAreaElement>('.home-reply textarea', card(), 'It has the reply').value === 'they get the same error and the next read tries again'
       && card().querySelector('.home-reply > label')?.textContent === 'Reviewer’s words · not posted', `With the words that would be sent: ${card().querySelector('.home-reply')?.textContent}`);
     assert(calls.sent.length === 0 && calls.forbidden.length === 0, `Nothing was sent, and no task was used: ${JSON.stringify(calls.forbidden)}`);
@@ -3683,7 +3686,7 @@ async function sendsAReplyOnlyOverWhatWasSeen(): Promise<void> {
       `It read everything from the host first, and sent nothing: ${JSON.stringify(calls)}`);
     assert(element<HTMLTextAreaElement>('.home-reply textarea', card(), 'The card has the reply').value === 'My own answer', 'The reply is as it was left');
     await open();
-    await until(() => view.host.querySelectorAll('.comment-thread__post').length === 4, 'It shows what was written');
+    await until(() => threadPosts(desk()).length === 4, 'It shows what was written');
     assert(box().value === 'My own answer', 'The reply is still there');
 
     // Commits while it is open are said, and the next send goes out over what is on screen.

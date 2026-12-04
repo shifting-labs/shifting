@@ -22,6 +22,7 @@ import type { CommentWordChoice } from '../types';
 import { CardThread, type Answerer, type ThreadMessage } from './askInCard';
 import { CardHead, type CardKind } from './HomeCard';
 import { YOU, whoseWords, type CommentWords } from './commentWords';
+import { showCommentIn } from './askTarget';
 
 /** What an open comment shows besides its words: one at a time, so its words always have room. */
 export type CommentDetail = 'code' | 'evidence' | null;
@@ -30,7 +31,7 @@ export type CommentDetail = 'code' | 'evidence' | null;
  * An open comment in the window. What can be posted is on the left, and only its buttons post it. The private talk is on the right, and
  * nothing in it is ever posted. Talking never hides or changes the words on the left.
  */
-export function CommentDesk({ kind, pager, source, tip, onOpen, include, back, words, talk, footer }: {
+export function CommentDesk({ kind, pager, source, tip, onOpen, include, back, words, talk, footer, inline = false }: {
   kind: CardKind;
   /** Which comment of how many, with the way to the others. */
   pager?: ReactNode;
@@ -43,20 +44,25 @@ export function CommentDesk({ kind, pager, source, tip, onOpen, include, back, w
   words: ReactNode;
   talk: ReactNode;
   footer: ReactNode;
+  /** Open under its comment in a card, which already shows what it is and its code: no header of its own, and Close at its end. */
+  inline?: boolean;
 }) {
+  const backButton = <Button variant="ghost" size="sm" type="button" className="ask-back" title={`${back.label} (Esc)`} onClick={back.onBack}>{back.label}</Button>;
   return (
-    <article className="comment-desk" aria-label={kind.label}>
-      <CardHead kind={kind} lead={pager} source={source} tip={tip} onOpen={onOpen} meta={<>
-        {include}
-        <Button variant="ghost" size="sm" type="button" className="ask-back" title={`${back.label} (Esc)`} onClick={back.onBack}>{back.label}</Button>
-      </>} />
+    <article className={`comment-desk${inline ? ' is-inline' : ''}`} aria-label={kind.label}>
+      {!inline && <CardHead kind={kind} lead={pager} source={source} tip={tip} onOpen={onOpen} meta={<>{include}{backButton}</>} />}
       <div className="comment-desk__sides">
         <section className="comment-desk__words" aria-label="Words that can be posted">{words}</section>
         <section className="comment-desk__talk" aria-label="Private talk">{talk}</section>
       </div>
-      <footer className="comment-desk__foot">{footer}</footer>
+      <footer className="comment-desk__foot">{footer}{inline && backButton}</footer>
     </article>
   );
+}
+
+/** Where an open comment shows: right under it, in the card, which grows to hold it. */
+export function DeskSlot() {
+  return <div className="home-desk" ref={showCommentIn} />;
 }
 
 /** Where the comment is, with its code or its evidence folded behind a word. */

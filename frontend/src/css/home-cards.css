@@ -250,7 +250,7 @@
 .card-thread__text :is(p, ul, ol) { margin: 0 0 6px; }
 .card-thread__text > :last-child { margin-bottom: 0; }
 /* Nothing in a card is bold, whatever an agent wrote. */
-:is(.card-thread, .comment-thread, .comment-desk__evidence, .home-chat) :is(.card-thread__text, .markdown-body, .agt-md) :is(strong, b, th, h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: inherit; line-height: inherit; }
+:is(.card-thread, .comment-desk__evidence, .home-chat) :is(.card-thread__text, .markdown-body, .agt-md) :is(strong, b, th, h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: inherit; line-height: inherit; }
 .card-thread__text.is-failed { color: var(--destructive); }
 .card-thread__typing { display: flex; height: 22px; align-items: center; gap: 8px; }
 .card-thread__spin { animation: upfront-spin 1.6s linear infinite; }
@@ -337,7 +337,6 @@
  */
 .comment-desk__words { --words-room: calc(var(--desk-height) - 283px); }
 .comment-desk__words:where(:has(> .comment-excerpt:not(.is-missing), > .comment-desk__evidence)) { --words-room: clamp(88px, var(--desk-height) - 333px, 176px); }
-.comment-desk__words:where(:has(> .comment-thread)) { --words-room: clamp(44px, var(--desk-height) - 448px, 88px); }
 .comment-desk__words:where(:has(> .comment-choices)) { --words-room: 88px; }
 .comment-desk .comment-excerpt { max-height: none; }
 .comment-desk__words > :is(.comment-excerpt:not(.is-missing), .comment-desk__evidence) { flex: 0 1 auto; }
@@ -398,15 +397,6 @@
 .comment-words__row { display: flex; align-items: center; gap: 2px; margin: -2px -6px -4px; }
 .comment-words__count { color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
 
-/* What people wrote in a thread, the newest in view. Its code and the reply keep their places around it. */
-.comment-thread { position: relative; display: flex; min-height: 72px; flex-direction: column; gap: 10px; overflow-x: hidden; overflow-y: auto; }
-.comment-desk__words > .comment-thread { flex: 1 1 72px; }
-.comment-desk__words:has(> .comment-thread) > .comment-excerpt { max-height: 112px; }
-.comment-thread:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.comment-thread__count { margin-bottom: -6px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
-.comment-thread__post { display: flex; min-width: 0; flex: none; align-items: flex-start; gap: 10px; }
-.comment-thread__post > div { min-width: 0; padding-top: 2px; }
-.comment-thread__who { display: block; color: var(--muted-foreground); line-height: 20px; overflow-wrap: anywhere; }
 .comment-desk__note.is-new { color: var(--foreground); }
 
 .comment-desk__foot > .pr-ask-agent {
@@ -528,9 +518,9 @@
  * their buttons stay in sight (upfront.css). An open comment keeps its own height.
  */
 .upfront__body:is(.is-today, .is-updates, .is-work, .is-week) { overflow: clip; padding: 24px; }
-.upfront__body:is(.is-today, .is-updates, .is-work, .is-week):not(.is-desk) { height: auto; min-height: 416px; }
-.upfront__body:not(.is-desk) > :is(.home-today, .home-updates, .home-work, .home-week),
-.upfront__body:not(.is-desk) > * > :is(.home-today__body, .home-updates__body, .home-work__body, .home-week__body) { flex: 1 1 auto; }
+.upfront__body:is(.is-today, .is-updates, .is-work, .is-week) { height: auto; min-height: 416px; }
+.upfront__body > :is(.home-today, .home-updates, .home-work, .home-week),
+.upfront__body > * > :is(.home-today__body, .home-updates__body, .home-work__body, .home-week__body) { flex: 1 1 auto; }
 
 /* Updates (Updates.tsx): the newest in full, then a line each. */
 .home-updates { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; font-size: 14px; line-height: 20px; }
@@ -690,6 +680,10 @@
 .home-comment { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
 .home-comment + .home-comment { padding-top: 16px; border-top: 1px solid var(--border); }
 .home-comment .pr-card__header .ask-line { margin-left: auto; }
+/* A plain line in a card: no band, nothing bold, and it wraps before anything runs past the edge. */
+:root .home-comment .pr-card__header { min-height: 24px; flex-wrap: wrap; gap: 4px 8px; padding: 0; border: 0; border-radius: 0; background: none; }
+:root .home-comment .pr-card__header strong { color: var(--foreground); font-weight: inherit; }
+.home-comment .pr-card__header time { white-space: nowrap; }
 .home-comment__where { min-width: 0; color: var(--muted-foreground); font-family: var(--font-mono); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
 .home-comment__where > span { font-family: var(--font-sans); }
 .home-comment__body { min-width: 0; font-weight: 400; overflow-wrap: anywhere; }
@@ -742,3 +736,27 @@
 .item-state.is-draft, .item-state.is-todo { color: var(--draft); }
 .item-state.is-merged { color: var(--merged-text); }
 .item-state.is-closed { color: var(--closed); }
+
+/*
+ * An open comment shows right under it in its card, which grows to hold it: the words to post beside the private talk, or above it where
+ * the card is narrow. Nothing in it scrolls on its own.
+ */
+.home-desk { display: flex; min-width: 0; flex-direction: column; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--background); container: home-desk / inline-size; }
+.home-desk:empty { display: none; }
+.comment-row:has(> .home-desk) { flex-wrap: wrap; }
+.comment-row > .home-desk { flex: 1 0 100%; margin: 8px 0 4px; }
+.home-desk .comment-desk { flex: none; }
+.home-desk .comment-desk__sides { flex: none; flex-direction: row; flex-wrap: wrap; row-gap: 12px; }
+.home-desk :is(.comment-desk__words, .comment-desk__talk) { flex: 1 1 280px; overflow: visible; }
+.home-desk .comment-desk__words { --words-room: 264px; }
+.home-desk .comment-desk__starters { flex: none; overflow: visible; }
+.home-desk .comment-desk__starters::before { content: none; }
+.home-desk .comment-desk__talk > .card-thread { flex: none; overflow: visible; }
+/* A finding's code needs the desk's whole width, so its talk goes under it. */
+.home-desk .comment-desk:not(.is-inline) .comment-desk__words { flex-basis: 100%; }
+@container home-desk (max-width: 600px) {
+  .home-desk .comment-desk__talk { padding: 12px 0 0; border-top: 1px solid var(--border); border-left: 0; }
+}
+.home-desk .comment-desk:not(.is-inline) .comment-desk__talk { padding: 12px 0 0; border-top: 1px solid var(--border); border-left: 0; }
+.home-comment .pr-card__header .home-comment__actions { display: inline-flex; gap: 2px; margin-left: auto; }
