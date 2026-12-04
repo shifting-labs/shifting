@@ -1501,6 +1501,35 @@ final class AssistantUITests: XCTestCase {
     capture("Connected conversation")
   }
 
+  /// A chat's pull request card opens its page when its Mac lists the repository; otherwise it says why it can't.
+  @MainActor
+  func testAPullRequestCardOpensOrSaysWhy() {
+    continueAfterFailure = false
+    for (arguments, reason) in [(["--assistant-ui-no-catalog"], "Waiting for this Mac's repository list."), ([], "Its Mac couldn’t show this item.")] {
+      let app = launch(["--assistant-ui-fixture", "loaded"] + arguments)
+      XCTAssertTrue(decideTab(app).waitForExistence(timeout: 10))
+      XCTAssertTrue(app.staticTexts["Run the schema migration on the staging catalog?"].waitForExistence(timeout: 10))
+      app.buttons["Chats"].firstMatch.tap()
+      app.buttons["Example conversation, Fixture Mac"].tap()
+      let card = app.buttons["Pull request #43, Retry the upload"]
+      XCTAssertTrue(card.waitForExistence(timeout: 10))
+      // The other card names its repository once the list is here.
+      let listed = app.buttons["Pull request sample/app#42, Cache manifest lists"]
+      if arguments.isEmpty {
+        XCTAssertTrue(listed.waitForExistence(timeout: 30))
+      }
+      card.tap()
+      XCTAssertTrue(app.staticTexts[reason].waitForExistence(timeout: 5), reason)
+      XCTAssertTrue(card.exists)
+      capture(reason)
+      if arguments.isEmpty {
+        listed.tap()
+        XCTAssertTrue(app.staticTexts["sample/app #42"].waitForExistence(timeout: 5))
+      }
+      app.terminate()
+    }
+  }
+
   @MainActor
   func testSendingFromHomeOpensTheNewConversationsReply() {
     continueAfterFailure = false

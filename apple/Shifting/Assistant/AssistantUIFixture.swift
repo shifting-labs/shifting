@@ -319,6 +319,10 @@
           return
         }
       }
+      // Its Mac hasn't sent its repository list.
+      if interest.query == .catalog, ProcessInfo.processInfo.arguments.contains("--assistant-ui-no-catalog") {
+        return
+      }
       let now = interest.createdAt
       let data = try response(interest.query, at: now).map { try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]) }
       let projection = try ReadProjection(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), interest: interest, generatedAt: now, status: data == nil ? .unavailable : .ok, data: data)
@@ -400,6 +404,10 @@
           message("fixture-proposal", kind: "DRAFT", text: "Prepare a focused search task.", values: ["proposal": ["kind": "DRAFT", "body": "Improve keyboard navigation in search results and verify selection remains visible.", "repository": "sample/app", "workspaceID": "fixture-workspace", "workItemID": workItemID, "truncated": false], "references": [reference("workItem", title: "Improve search")]]),
           message("fixture-result", kind: "RECEIPT", text: "The Mac created the task.", values: ["result": ["operation": "START_TASK", "outcome": "DONE", "detail": "The stored task is ready to inspect."], "references": [reference("task", title: "Improve repository cache")]]),
           message("fixture-refused", kind: "RECEIPT", text: "The proposal was not executed.", values: ["result": ["operation": "START_TASK", "outcome": "REFUSED", "detail": "The source work item changed before admission."]]),
+          message("fixture-pulls", kind: "REPLY", text: "Two pull requests are ready.", values: ["references": [
+            reference("pullRequest", title: "Cache manifest lists"),
+            reference("pullRequest", title: "Retry the upload").merging(["workspaceID": "elsewhere", "number": 43]) { _, new in new },
+          ]]),
         ]])
       case let .task(workspaceID, requestedTask) where scenario.hasTask:
         taskRead = true

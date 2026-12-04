@@ -176,9 +176,7 @@ struct ConversationView: View {
           cards.append(.pullRequest(id: id, ref: repository.map { "\($0)#\(number)" } ?? "#\(number)", title: reference.title,
                                     draft: pull?.draft ?? (reference.state == "draft"), checks: pull?.checks.map { (passed: $0.passed, total: $0.total) })
           {
-            if let pull {
-              shell.show(pull)
-            }
+            feed.open(pullRequest: number, title: reference.title, workspaceID: reference.workspaceID, on: route.macID, shell: shell, overlays: overlays)
             })
         }
       }

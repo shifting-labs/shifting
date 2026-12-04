@@ -702,9 +702,16 @@ struct HostIssueScreen: View {
       DetailsSheet(repository: route.repository, reviewers: nil, assignees: detail.assignees, labels: detail.issue.labels, milestone: detail.milestone,
                    linkedTitle: "Linked pull requests", linkedPullRequests: true, linked: detail.linked)
       { item in
-        guard let pull = sync.pullRequest(macID: route.macID, workspaceID: route.workspaceID, number: item.number, title: item.title, store: store) else { return }
-        overlays.dismiss()
-        shell.show(pull)
+        // A repository no Mac lists is this iPhone's own, and so are its pull requests.
+        if PhoneRepository(workspaceID: route.workspaceID) != nil,
+           let pull = sync.pullRequest(macID: route.macID, workspaceID: route.workspaceID, number: item.number, title: item.title, store: store)
+        {
+          overlays.dismiss()
+          shell.open(pullRequest: pull)
+          return
+        }
+        Feed(store: store, sync: sync).open(pullRequest: item.number, title: item.title, workspaceID: route.workspaceID, on: route.macID, shell: shell,
+                                            overlays: overlays)
       }
     }
   }

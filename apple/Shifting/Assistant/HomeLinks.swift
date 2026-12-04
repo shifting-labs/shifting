@@ -29,9 +29,15 @@ enum HomeLink: Equatable {
 
   /// A button, link or chip for it opens something now.
   var opens: Bool {
+    reason == nil
+  }
+
+  /// Why it opens nothing.
+  var reason: String? {
     switch self {
-    case .waiting, .unavailable: false
-    default: true
+    case let .waiting(reason): reason
+    case .unavailable: String(localized: "Its Mac couldn’t show this item.")
+    default: nil
     }
   }
 }
@@ -57,7 +63,8 @@ extension Feed {
       }
     case .pullRequest:
       return hosted(subject, on: macID) { repository, number in
-        sync.pullRequest(macID: macID, workspaceID: repository.id, number: number, store: store).map(HomeLink.pullRequest) ?? .unavailable
+        sync.pullRequest(macID: macID, workspaceID: repository.id, number: number, title: subject.title ?? "", store: store).map(HomeLink.pullRequest)
+          ?? .unavailable
       }
     }
   }
@@ -87,6 +94,20 @@ extension Feed {
       return (link: .issue(HostIssueRoute(macID: macID, workspaceID: workspaceID, repository: repository, number: link.number)), tab: nil)
     }
     return sync.pullRequest(macID: macID, workspaceID: workspaceID, number: link.number, store: store).map { (link: HomeLink.pullRequest($0), tab: link.tab) }
+  }
+
+  /// Opens a pull request that only its repository and number name, such as a chat's card or an issue's linked one, by the same rule
+  /// as a Home subject, or says why not. It has no page to open on the web.
+  func open(pullRequest number: Int, title: String, workspaceID: String, on macID: UUID, shell: Shell, overlays: Overlays) {
+    let subject = HomeSubject(kind: .pullRequest, state: .open, ref: "#\(number)", title: title, author: nil, workspaceID: workspaceID, number: number,
+                              taskID: nil, workItemID: nil, ticket: nil)
+    let target = link(subject, on: macID)
+    if case let .pullRequest(pull) = target {
+      overlays.dismiss()
+      shell.open(pullRequest: pull)
+    } else if let reason = target.reason {
+      overlays.show(toast: reason)
+    }
   }
 
   private func hosted(_ subject: HomeSubject, on macID: UUID, open: (ReadWorkspace, Int) -> HomeLink) -> HomeLink {

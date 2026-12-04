@@ -476,8 +476,7 @@ struct HomeActions {
     case let .issue(route): shell.show(route)
     case .sheet: memory.sheet = HomeMemory.Sheet(mac: mac.id, subject: subject)
     case let .web(url): openOutside(url)
-    case let .waiting(reason): overlays.show(toast: reason)
-    case .unavailable: overlays.show(toast: String(localized: "Its Mac couldn’t show this item."))
+    case .waiting, .unavailable: overlays.show(toast: link.reason ?? "")
     }
   }
 

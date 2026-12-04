@@ -127,6 +127,25 @@ struct ShellAlertTests {
     func list(_ state: ReadViewState, _ mac: UUID) {
       sync.reads.adopt(state, query: .catalog, macID: mac)
     }
+    let missing = "Its Mac couldn’t show this item."
+    // A chat's card, and an issue's linked pull request in its Details sheet, which closes only for a page.
+    let (shell, overlays) = (Shell(), Overlays())
+    func tap(_ workspace: String, on mac: UUID, says reason: String?) {
+      for inSheet in [false, true] {
+        shell.assistantPath = NavigationPath()
+        overlays.dismiss()
+        if inSheet {
+          overlays.sheet { EmptyView() }
+        }
+        feed.open(pullRequest: 4100, title: "Linked", workspaceID: workspace, on: mac, shell: shell, overlays: overlays)
+        #expect(overlays.toast?.text == reason && shell.assistantPath.count == (reason == nil ? 1 : 0), "\(workspace)")
+        #expect((overlays.current != nil) == (inSheet && reason != nil), "\(workspace)")
+        // Its timer would go on into other tests.
+        if let toast = overlays.toast {
+          overlays.hide(toast: toast.id)
+        }
+      }
+    }
     let failed = "This view could not be refreshed. Showing the last received data, if available."
     for state in [ReadViewState(), ReadViewState(isWaiting: true), ReadViewState(message: failed), ReadViewState(isUnavailable: true),
                   ReadViewState(data: catalog(["app", "late"]), generatedAt: .now.addingTimeInterval(-25 * 3600))]
@@ -140,6 +159,8 @@ struct ShellAlertTests {
       #expect(pull.macID == studio && pull.workspaceID == "app" && pull.repository == "sample/app")
       #expect(feed.link(subject(nil, url: page), on: studio) == web)
       #expect(feed.link(subject(nil), on: studio) == .unavailable)
+      tap("late", on: studio, says: "Waiting for this Mac's repository list.")
+      tap("app", on: studio, says: nil)
     }
     // The last list read is the list, even once a newer read fails. It decides over the store, which still shows `docs` and `engine`.
     for state in [ReadViewState(data: catalog(["app", "new"], host: "github.example.com"), generatedAt: .now),
@@ -152,7 +173,9 @@ struct ShellAlertTests {
       #expect(pull.macID == studio && pull.id == "41" && pull.repository == "sample/new" && pull.serverHost == "github.example.com" && pull.hostingAccountID == "7")
       #expect(feed.link(subject("new", "sample/new#61", kind: .issue), on: studio)
         == .issue(HostIssueRoute(macID: studio, workspaceID: "new", repository: "sample/new", number: 61)))
+      tap("new", on: studio, says: nil)
       for gone in ["docs", "engine"] {
+        tap(gone, on: studio, says: missing)
         #expect(feed.link(subject(gone, url: page), on: studio) == web)
         // An older Mac sends no page.
         #expect(feed.link(subject(gone), on: studio) == .unavailable)
@@ -166,8 +189,12 @@ struct ShellAlertTests {
     guard case let .pullRequest(outside) = feed.link(subject(nil, "sample/mobile#57", url: "https://github.com/sample/mobile/pull/57"), on: studio)
     else { throw CocoaError(.coderReadCorrupt) }
     #expect(outside.macID == studio && outside.workspaceID == "phone|GITHUB|github.com|sample/mobile")
+    // Only this iPhone names its own repositories, so a card from a Mac that does opens nothing.
+    tap(outside.workspaceID, on: studio, says: missing)
     guard case let .pullRequest(theirs) = feed.link(subject("mobile", "sample/mobile#57"), on: travel) else { throw CocoaError(.coderReadCorrupt) }
     #expect(theirs.macID == travel)
+    tap("mobile", on: studio, says: missing)
+    tap("mobile", on: travel, says: nil)
     // What its Mac reads itself needs only its ids, and a chip that would only load forever doesn't open.
     #expect(feed.link(subject("gone", kind: .issue, workItem: "item"), on: studio) == .workItem(IssueRoute(macID: studio, workspaceID: "gone", id: "item")))
     #expect(feed.link(subject(nil, kind: .task, task: "task"), on: studio) == .task(TaskRoute(macID: studio, taskID: "task")))
