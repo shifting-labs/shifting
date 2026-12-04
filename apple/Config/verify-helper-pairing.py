@@ -1,4 +1,4 @@
-"""Run the helper's pure pairing lifecycle tests without an app, Keychain, or CloudKit."""
+"""Run the helper's pure pairing lifecycle and input tests without an app, Keychain, or CloudKit."""
 
 import json
 from pathlib import Path
@@ -15,8 +15,10 @@ with tempfile.TemporaryDirectory(prefix="shifting-helper-pairing-") as directory
     tests = package / "Tests/HelperPairingTests"
     source.mkdir(parents=True)
     tests.mkdir(parents=True)
-    shutil.copyfile(apple / "ShiftingMacHelper/HelperPairingSession.swift", source / "HelperPairingSession.swift")
-    shutil.copyfile(apple / "ShiftingMacHelperTests/HelperPairingSessionTests.swift", tests / "HelperPairingSessionTests.swift")
+    for name in ["HelperPairingSession", "HelperInput", "HelperProtocol", "HelperSources"]:
+        shutil.copyfile(apple / f"ShiftingMacHelper/{name}.swift", source / f"{name}.swift")
+    for name in ["HelperPairingSessionTests", "HelperInputTests"]:
+        shutil.copyfile(apple / f"ShiftingMacHelperTests/{name}.swift", tests / f"{name}.swift")
     dependency = json.dumps(str(apple / "Packages/ShiftingSync"))
     (package / "Package.swift").write_text('''// swift-tools-version: 6.0
 import PackageDescription

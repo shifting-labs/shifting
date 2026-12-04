@@ -20,8 +20,6 @@ import ShiftingSync
 @main
 @MainActor
 struct ConnectionHelper {
-  nonisolated static let maximumFrameBytes = 512 * 1024
-
   static func main() {
     signal(SIGPIPE, SIG_IGN)
     let output = HelperOutput()
@@ -67,57 +65,8 @@ struct ConnectionHelper {
   }
 
   private nonisolated static func readRequests(_ transport: CompanionTransport, output: HelperOutput) async throws {
-    var line = Data()
-    var discarding = false
-    // One sync's read results publish side by side; any other request waits until they finish, so it still sees them in order.
-    var publishing: [Task<Void, any Error>] = []
-    for try await byte in FileHandle.standardInput.bytes {
-      if byte == 10 {
-        if !discarding {
-          if let request = try? JSONDecoder().decode(HelperRequest.self, from: line) {
-            if request.operation.isControl, line.count > 64 * 1024 {
-              try await output.reply(HelperResponse(id: request.id, status: .requestTooLarge))
-            } else if request.operation.isLink {
-              // Beside a running iCloud turn: the transport takes it at that turn's next await.
-              Task { try? await output.reply(transport.perform(request)) }
-            } else if case .publishReadResult = request.operation {
-              if publishing.count == 4 {
-                try await publishing.removeFirst().value
-              }
-              publishing.append(Task { try await output.reply(transport.perform(request)) })
-            } else {
-              for task in publishing {
-                try await task.value
-              }
-              publishing.removeAll()
-              if case .synchronize = request.operation {
-                await output.beginSynchronization()
-              }
-              try await output.reply(transport.perform(request))
-            }
-          } else {
-            try await output.reply(HelperResponse(status: .invalidRequest))
-          }
-        }
-        line.removeAll(keepingCapacity: true)
-        discarding = false
-      } else if !discarding {
-        if line.count == maximumFrameBytes {
-          try await output.reply(HelperResponse(status: .requestTooLarge))
-          line.removeAll(keepingCapacity: true)
-          discarding = true
-        } else {
-          line.append(byte)
-        }
-      }
-    }
-    for task in publishing {
-      try await task.value
-    }
-    // A truncated frame must not trigger an operation when its writer exits.
-    if !line.isEmpty {
-      try await output.reply(HelperResponse(status: .invalidRequest))
-    }
+    try await HelperInput.serve(FileHandle.standardInput.bytes, perform: { await transport.perform($0) }, reply: { try await output.reply($0) },
+                                synchronizing: { await output.beginSynchronization() })
   }
 }
 
@@ -175,7 +124,7 @@ private actor HelperOutput {
     encoder.dateEncodingStrategy = .millisecondsSince1970
     encoder.outputFormatting = .sortedKeys
     var data = try encoder.encode(response)
-    guard data.count <= ConnectionHelper.maximumFrameBytes else { throw HelperError.invalidRequest }
+    guard data.count <= HelperInput.maximumFrameBytes else { throw HelperError.invalidRequest }
     data.append(10)
     try FileHandle.standardOutput.write(contentsOf: data)
   }
