@@ -82,6 +82,8 @@ public class SqlitePrDetailStore
 {
     /** Commits a list shows at most; a card names a handful and counts the rest. */
     private static final int MAX_COMMITS_PER_PULL_REQUEST = 20;
+    // Subscriptions, and another item or commit mentioning this one, change nothing on the pull request itself.
+    private static final Set<String> NOT_ACTIVITY = ImmutableSet.of("mentioned", "subscribed", "unsubscribed", "cross-referenced", "referenced");
 
     private final PrDetailJpaRepository detailRepo;
     private final PrReviewJpaRepository reviewRepo;
@@ -274,7 +276,7 @@ public class SqlitePrDetailStore
             return ImmutableMap.of();
         }
         Map<Long, PrActivitySummary> latest = new HashMap<>();
-        for (ActivityCandidate event : timelineRepo.findLatestActivityCandidates(prIds, ImmutableSet.of("mentioned", "subscribed", "unsubscribed"))) {
+        for (ActivityCandidate event : timelineRepo.findLatestActivityCandidates(prIds, NOT_ACTIVITY)) {
             PrTimelinePayload payload = Optional.ofNullable(event.getPayload()).orElseGet(PrTimelinePayload::empty);
             // An inline comment names the file and line it was left on; an outdated one keeps its original line.
             Optional<String> path = Optional.ofNullable(payload.path());
