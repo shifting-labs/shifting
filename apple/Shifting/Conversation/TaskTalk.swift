@@ -31,7 +31,7 @@ enum TalkPiece: Equatable {
   }
 
   /// How many of its newest steps a running or failed turn shows.
-  static let newestSteps = 5
+  static let newestSteps = 10
 
   /// The pieces of these turns, oldest first. `result` is the task's latest result, whose turn carries the pull request it opened.
   static func of(_ turns: [ReadTaskTurn], result: ReadTaskLatestResult?) -> [TalkPiece] {

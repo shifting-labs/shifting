@@ -77,7 +77,7 @@ import static java.util.Objects.requireNonNull;
 public class CompanionTaskTurnReader
 {
     static final int PAGE_TURNS = 5;
-    static final int TURN_STEPS = 5;
+    static final int TURN_STEPS = 10;
     // How far back a running turn's step still running is looked for.
     private static final int LIVE_STEPS = 20;
     static final int SUBAGENT_STEPS = 20;

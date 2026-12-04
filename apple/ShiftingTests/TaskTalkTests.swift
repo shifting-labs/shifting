@@ -50,20 +50,20 @@ struct TaskTalkTests {
   func aRunningOrFailedTurnShowsItsNewestSteps(state: String) throws {
     let turns = try decode([turn(first, state: state, steps: (1 ... 20).map { step($0, "read") }, answer: nil, seconds: 64, stepCount: 34)])
     guard case let .steps(_, steps) = TalkPiece.of(turns.turns, result: nil)[1] else { Issue.record("Expected steps"); return }
-    #expect(steps.map(\.id) == [16, 17, 18, 19, 20] && steps.count == TalkPiece.newestSteps)
+    #expect(steps.map(\.id) == Array(11 ... 20) && steps.count == TalkPiece.newestSteps)
   }
 
   /// Before any turn arrives, the task's own details, which list its newest steps first, show as many.
   @Test func theTasksOwnStepsAreAsFew() {
-    let activity = (1 ... 8).map { ReadTaskActivityStep(kind: .read, target: "src/Step\($0).java", state: .done, at: Int64(9 - $0)) }
+    let activity = (1 ... 12).map { ReadTaskActivityStep(kind: .read, target: "src/Step\($0).java", state: .done, at: Int64(13 - $0)) }
     let turn = ReadTaskCurrentTurn(turnID: first, state: "RUNNING", createdAt: 1, startedAt: 1, elapsedMilliseconds: 1, cancellationRequested: false, request: nil,
-                                   plan: nil, planTruncated: false, subagents: nil, subagentsTruncated: false, activity: activity, activityCount: 8)
+                                   plan: nil, planTruncated: false, subagents: nil, subagentsTruncated: false, activity: activity, activityCount: 12)
     let detail = ReadTaskDetail(version: 1, generatedAt: 1, workspaceID: "workspace", taskID: taskID, title: "Task", repository: "owner/repo", agent: "Codex",
                                 state: "OPEN", taskVersion: 1, interactive: true, followUpAvailability: .running, updatedAt: 1, originalRequest: nil,
                                 currentTurn: turn, latestResult: nil, queuedInputs: [], queueTruncated: false, subagents: [], subagentsTruncated: false,
                                 decisions: [], decisionsUnavailable: false, truncated: false)
     guard case let .steps(_, steps) = TalkPiece.fallback(detail).last else { Issue.record("Expected steps"); return }
-    #expect(steps.map(\.target) == (1 ... 5).reversed().map { "src/Step\($0).java" })
+    #expect(steps.map(\.target) == (1 ... 10).reversed().map { "src/Step\($0).java" })
   }
 
   /// The Mac sends a finished or stopped turn no step rows: its line and its time come from the counts, with zeros left out.

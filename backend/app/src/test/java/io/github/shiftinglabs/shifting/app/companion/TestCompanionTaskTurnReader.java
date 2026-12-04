@@ -313,7 +313,7 @@ class TestCompanionTaskTurnReader
     }
 
     @Test
-    void aFailedTurnSendsItsFiveNewestStepsNoneOfThemRunning()
+    void aFailedTurnSendsItsTenNewestStepsNoneOfThemRunning()
     {
         AgentTurn failed = finished(turn(0), TurnState.FAILED);
         when(turns.list(id)).thenReturn(ImmutableList.of(failed));
@@ -327,7 +327,7 @@ class TestCompanionTaskTurnReader
 
         Turn turn = reader.turns("workspace", id.toString(), Optional.empty()).turns().getFirst();
 
-        assertThat(turn.steps()).hasSize(5);
+        assertThat(turn.steps()).hasSize(10);
         assertThat(turn.steps().getLast().id()).isEqualTo(unfinished);
         assertThat(turn.steps()).allSatisfy(step -> assertThat(step.state()).isEqualTo("done"));
         assertThat(turn.stepCount()).isGreaterThan(2500);
@@ -351,7 +351,7 @@ class TestCompanionTaskTurnReader
     }
 
     @Test
-    void aRunningTurnSendsItsFiveNewestStepsAndTheOneStillRunning()
+    void aRunningTurnSendsItsTenNewestStepsAndTheOneStillRunning()
     {
         AgentTurn running = turn(0);
         when(turns.list(id)).thenReturn(ImmutableList.of(running));
@@ -360,21 +360,21 @@ class TestCompanionTaskTurnReader
         // The phone's dock times the newest step still running, which newer ones have passed.
         long live = command(running, "live", ActivityState.STARTED, Optional.empty(), Optional.empty());
         List<Long> newer = new ArrayList<>();
-        IntStream.range(0, 8).forEach(index -> newer.add(command(running, "run-" + index, ActivityState.COMPLETED, Optional.of("ok"), Optional.of(0))));
+        IntStream.range(0, 13).forEach(index -> newer.add(command(running, "run-" + index, ActivityState.COMPLETED, Optional.of("ok"), Optional.of(0))));
 
         Turn passed = reader.turns("workspace", id.toString(), Optional.empty()).turns().getFirst();
-        assertThat(passed.steps()).extracting(Step::id).containsExactly(live, newer.get(4), newer.get(5), newer.get(6), newer.get(7));
-        assertThat(passed.stepCount()).isEqualTo(10);
+        assertThat(passed.steps()).extracting(Step::id).containsExactlyElementsOf(ImmutableList.<Long>builder().add(live).addAll(newer.subList(4, 13)).build());
+        assertThat(passed.stepCount()).isEqualTo(15);
 
         long newest = command(running, "newest", ActivityState.STARTED, Optional.empty(), Optional.empty());
         assertThat(reader.turns("workspace", id.toString(), Optional.empty()).turns().getFirst().steps()).extracting(Step::id)
-                .containsExactly(newer.get(4), newer.get(5), newer.get(6), newer.get(7), newest);
+                .containsExactlyElementsOf(ImmutableList.<Long>builder().addAll(newer.subList(4, 13)).add(newest).build());
 
         // One that never reported its end gives way after 20 newer steps.
         command(running, "newest", ActivityState.COMPLETED, Optional.of("ok"), Optional.of(0));
-        IntStream.range(8, 30).forEach(index -> newer.add(command(running, "run-" + index, ActivityState.COMPLETED, Optional.of("ok"), Optional.of(0))));
+        IntStream.range(13, 35).forEach(index -> newer.add(command(running, "run-" + index, ActivityState.COMPLETED, Optional.of("ok"), Optional.of(0))));
         assertThat(reader.turns("workspace", id.toString(), Optional.empty()).turns().getFirst().steps()).extracting(Step::id)
-                .containsExactlyElementsOf(newer.subList(newer.size() - 5, newer.size()));
+                .containsExactlyElementsOf(newer.subList(newer.size() - 10, newer.size()));
     }
 
     @Test
