@@ -291,7 +291,7 @@ function opensFromSheet(card: HTMLElement): string {
   const listener = (event: Event) => { opened.push((event as CustomEvent).detail); };
   window.addEventListener('shifting:zoom-reference', listener);
   try {
-    element<HTMLElement>('.pick-number', card, 'The number is a button').click();
+    element<HTMLElement>('.item-line__open, .pick-number', card, 'The number is a button').click();
     title.click();
   }
   finally { window.removeEventListener('shifting:zoom-reference', listener); }

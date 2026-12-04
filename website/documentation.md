@@ -119,9 +119,11 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   pull requests, then **FYI** lines that ask nothing and send no alert. Beside the tabs is where the open card stands, such
   as **1 of 3**, with arrows to the previous and next card. The next card shows
   behind the open one; click it to go there. When a card has a deadline, the
-  one that runs out first comes next. Each card starts with what it is, what it
-  is about, and its title; click the title or number of a pull request to open
-  it here. Below that, each kind shows its own facts. A review request shows the
+  one that runs out first comes next. Each card starts with what it is; under
+  that, the item's state, such as **Open** or **Draft**, and where it lives: the
+  GitHub, GitLab or Jira mark, or a laptop for an item only on this Mac, before
+  its key, such as `owner/repo#123`, `group/project!45` or `DEMO-7`. Then its
+  title; click the title or the key to open it here. Below that, each kind shows its own facts. A review request shows the
   files and lines it changes, whether its checks pass, and its branch; hover one
   for its words. A failed check shows the newest commits and the checks that
   failed; an approval shows the command and a ring with the time left. A pull

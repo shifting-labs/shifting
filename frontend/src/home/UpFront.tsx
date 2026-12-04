@@ -55,8 +55,9 @@ import PicksSheet from './PicksSheet';
 import { DayRecap } from './Recaps';
 import { PullFacts, RefChips, StoredMergeFacts, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
 import { PullFolds } from './PullFolds';
+import { ItemLine } from './ItemKey';
 import { dayText, pickKey, waitedText } from './today';
-import { PickKey, openTarget, pullTask, usePickStep, workState } from './TodayList';
+import { openTarget, pullTask, usePickStep, workState } from './TodayList';
 import { ChoiceMenu } from './AttentionList';
 import type { TodayAgenda } from './useTodayAgenda';
 import '../css/upfront.css';
@@ -737,6 +738,8 @@ function DecisionCard({ card, today, onHold, onPart, failed }: {
     // The header names the pull request, else the task; a rule's own card links to nothing. A review's card leads with the pull request
     // it read, and its verdict follows.
     brief: { source: pull?.key ?? (refs.length === 0 ? undefined : notice.title), open: pull !== undefined ? () => openRef(pull) : refs.length === 0 ? undefined : open,
+      line: pull === undefined || pull.target.repo === null || pull.target.number === null ? undefined
+        : <ItemLine target={pull.target} text={`${pull.target.repo}#${pull.target.number}`} onOpen={() => openRef(pull)} />,
       title: notice.reviewId !== null && card.lane !== undefined ? notice.pullRequestTitle ?? undefined : undefined },
     holdButton: <QueueHold itemRef={`notice:${notice.id}`} pullRef={pullRef} canPush={pullRef !== undefined} checks={null} today={today} hold={hold}
       buttonClass="assistant-button" />,
@@ -1259,7 +1262,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
             reread();
           }} />
       )}
-      <CardHead kind={kind} tip={key} source={<PickKey target={item.target} text={key} />} onOpen={open}
+      <CardHead kind={kind} tip={key}
         meta={<>
           {waited !== null && <span className="upfront-pick__wait" title={`Waited ${waited} for you`}><Hourglass size={14} aria-hidden="true" />{waited}</span>}
           {ask.back}
@@ -1267,6 +1270,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
         {card.entry.chore && <ChoreMark action={item.action} />}
         {history !== null && <RuleSource history={history} />}
       </CardHead>
+      <ItemLine target={item.target} text={key} onOpen={open} />
       <SheetTitle title={item.title} onOpen={open} />
       <div className="upfront-pick__main" hidden={ask.active}>
         {body}

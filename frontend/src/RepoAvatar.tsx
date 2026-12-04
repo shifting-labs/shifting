@@ -107,10 +107,11 @@ const HOST_MARKS = {
 };
 
 /** Which host a workspace lives on, as that host's mark before its avatar. */
-export function HostMark({ gitlab, size = 13, className }: { gitlab: boolean; size?: number; className?: string }) {
+export function HostMark({ gitlab, size = 13, className, muted = false }: { gitlab: boolean; size?: number; className?: string; muted?: boolean }) {
   const { color, path } = HOST_MARKS[gitlab ? 'gitlab' : 'github'];
   return (
-    <svg className={className ? `host-mark ${className}` : 'host-mark'} width={size} height={size} viewBox="0 0 24 24" fill={color} aria-label={gitlab ? 'GitLab' : 'GitHub'} role="img">
+    <svg className={className ? `host-mark ${className}` : 'host-mark'} width={size} height={size} viewBox="0 0 24 24" fill={muted ? 'currentColor' : color}
+      aria-label={gitlab ? 'GitLab' : 'GitHub'} role="img">
       <path d={path} />
     </svg>
   );

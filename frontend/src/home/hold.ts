@@ -160,7 +160,7 @@ export type HoldScope = {
    * What the card is about: `source` names it in the header, and `open` shows it from there. A review's card leads with its pull
    * request's `title`, which opens it too, and its verdict follows.
    */
-  brief?: { source?: string; title?: string; open?: () => void };
+  brief?: { source?: string; title?: string; open?: () => void; line?: ReactNode };
   /** An FYI card uses Mark read instead of Dismiss. */
   fyi?: boolean;
   holdButton?: ReactNode;

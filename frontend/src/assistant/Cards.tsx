@@ -164,8 +164,9 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
     return (
       <div className={`assistant-card is-sheet${urgent ? ' is-urgent' : ''}${ask?.active === true ? ' is-asking' : ''}`}
         data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
-        <CardHead kind={home?.kind ?? { label: 'Result', icon: FileCheck }} source={brief?.source ?? source} tip={source} onOpen={brief?.open}
-          meta={<>{aside}{ask?.back}</>}>{made}</CardHead>
+        <CardHead kind={home?.kind ?? { label: 'Result', icon: FileCheck }} source={brief?.line !== undefined ? undefined : brief?.source ?? source} tip={source}
+          onOpen={brief?.open} meta={<>{aside}{ask?.back}</>}>{made}</CardHead>
+        {brief?.line}
         {brief?.title === undefined ? <h3 className="sheet__title assistant-card__verdict" title={tip}>{plainLine(verdict)}</h3>
           : <SheetTitle title={brief.title} onOpen={brief.open} />}
         {/* Hidden, not removed, so what was open or typed in it is still there afterwards. */}

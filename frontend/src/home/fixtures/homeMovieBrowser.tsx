@@ -207,8 +207,8 @@ async function* home(): AsyncGenerator<number> {
   notices = [QUESTION];
   render();
   await until(() => upNext() === QUESTION.message, 'The agent’s question waits behind the person');
-  assert(host.querySelector('.home-head__kind')?.textContent === 'Reply' && host.querySelector('.home-head__source .repo-avatar') !== null,
-    'The header says what the card is, and the repository’s avatar leads its key');
+  assert(host.querySelector('.home-head__kind')?.textContent === 'Reply' && host.querySelector('.upfront-pick .item-line .item-key .host-mark') !== null,
+    'The header says what the card is, and under it the host’s mark leads its key');
   await wait(400);
   yield 2800;
 

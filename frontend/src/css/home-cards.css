@@ -720,3 +720,25 @@
 .mw-home > .assistant-home { position: sticky; bottom: 0; z-index: 2; margin-top: -16px; padding-top: 16px; background: var(--background);
   box-shadow: 0 var(--space-5) 0 0 var(--background); }
 .mw-home > .assistant-home .assistant-home__history { top: auto; bottom: calc(100% + 6px); }
+
+/*
+ * Where an item lives and what it is. The provider's mark and the key sit together, muted, so they never compete with the state: a small
+ * tinted badge with its word on a card, the icon alone in a row.
+ */
+.item-line { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.item-line__open { display: inline-flex; min-width: 0; max-width: 100%; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; cursor: pointer; }
+.item-line__open:hover .item-key__text { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
+.item-line__open:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.item-line__label { font-weight: 400; }
+.item-line__more { color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.item-key { display: inline-flex; min-width: 0; align-items: center; gap: 4px; color: var(--muted-foreground); font-family: var(--font-mono); font-size: 12px; line-height: 16px;
+  white-space: nowrap; }
+.item-key__mark { flex: none; }
+.item-key__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.item-state { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 6px; border-radius: 9999px;
+  background: color-mix(in oklab, currentColor 12%, transparent); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.item-state.is-icon { height: auto; padding: 0; background: none; }
+.item-state.is-open { color: var(--success-text); }
+.item-state.is-draft, .item-state.is-todo { color: var(--draft); }
+.item-state.is-merged { color: var(--merged-text); }
+.item-state.is-closed { color: var(--closed); }
