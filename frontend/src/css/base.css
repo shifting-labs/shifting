@@ -762,23 +762,12 @@ samp {
 .app-sidebar__lights:hover svg,
 .app-sidebar__lights:has(:focus-visible) svg { opacity: 1; }
 
-.app-sidebar__toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-left: 12px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--muted-foreground);
-}
-
-.app-sidebar__toggle:hover { color: var(--foreground); }
+.app-sidebar__toggle { margin-left: 8px; }
 
 .app-sidebar__history {
   display: flex;
-  height: 32px;
-  flex: 0 0 32px;
+  height: 38px;
+  flex: 0 0 38px;
   align-items: center;
   gap: 0;
   padding: 0 8px 4px;
@@ -790,22 +779,27 @@ samp {
   padding: 0;
 }
 
+/* The same 34px icon buttons as the top bar beside the sidebar. */
+.app-sidebar__toggle,
 .app-sidebar__history button {
   display: inline-flex;
-  width: 20px;
-  height: 26px;
+  width: 34px;
+  height: 34px;
+  flex: none;
   align-items: center;
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--foreground);
-  font-size: 20px;
-  line-height: 1;
 }
 
-.app-sidebar__history button:hover:not(:disabled) { background: var(--accent); }
+.app-sidebar__toggle > svg,
+.app-sidebar__history svg { width: 18px; height: 18px; stroke-width: 2; }
+.app-sidebar__toggle:hover,
+.app-sidebar__history button:hover:not(:disabled) { background: var(--sidebar-accent); }
+.app-sidebar__toggle:focus-visible,
 .app-sidebar__history button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .app-sidebar__history button:disabled { color: var(--muted-foreground); cursor: default; }
 
@@ -954,11 +948,13 @@ samp {
 .app-sidebar.is-collapsed .app-sidebar__lights,
 .app-sidebar.is-collapsed .app-sidebar__traffic .app-sidebar__spacer,
 .app-sidebar.is-collapsed .app-sidebar__label,
-.app-sidebar.is-collapsed .app-sidebar__badge,
+.app-sidebar.is-collapsed .app-sidebar__badge { display: none; }
 .app-sidebar.is-collapsed .app-sidebar__ws-head { justify-content: center; padding: 8px 0 10px; }
 .app-sidebar.is-collapsed .app-sidebar__traffic { justify-content: center; padding: 0; }
 .app-sidebar.is-collapsed .app-sidebar__toggle { margin-left: 0; }
-.app-sidebar.is-collapsed .app-sidebar__history { justify-content: center; padding-right: 4px; padding-left: 4px; }
+.app-sidebar.is-collapsed .app-sidebar__history { justify-content: center; padding-right: 2px; padding-left: 2px; }
+/* Two full-width buttons cannot share the folded width. */
+.app-sidebar.is-collapsed .app-sidebar__history button { width: 22px; }
 /* Home, Workspaces and Recent stay above the work surfaces. */
 .app-sidebar__rule {
   height: 1px;
@@ -1009,8 +1005,12 @@ samp {
 .app-sidebar.is-collapsed .app-sidebar__search,
 .app-sidebar.is-collapsed .app-sidebar__picker { display: none; }
 
-.app-sidebar.is-collapsed .app-sidebar__nav { padding: 6px; }
-.app-sidebar.is-collapsed .app-sidebar__item { justify-content: center; gap: 0; padding: 8px 0; }
+/* Folded, every row is an icon button like the top bar's. */
+.app-sidebar.is-collapsed .app-sidebar__nav { padding: 6px 7px; }
+.app-sidebar.is-collapsed .app-sidebar__item { height: 34px; flex: none; justify-content: center; gap: 0; padding: 0; }
+.app-sidebar.is-collapsed > .app-sidebar__item { width: auto; margin: 0 7px; }
+.app-sidebar.is-collapsed .app-sidebar__item > span:first-child { width: 18px; flex-basis: 18px; color: var(--foreground); }
+.app-sidebar.is-collapsed .app-sidebar__item svg { width: 18px; height: 18px; stroke-width: 2; }
 
 .find-bar {
   position: fixed;

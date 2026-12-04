@@ -172,8 +172,14 @@ export async function run(): Promise<{ name: string }[]> {
     assert(icon !== null && icon !== undefined && sidebar !== null, 'Collapsed Jira keeps its icon');
     const bounds = icon.getBoundingClientRect();
     const sidebarBounds = sidebar.getBoundingClientRect();
-    assert(bounds.width === 16 && bounds.left >= sidebarBounds.left && bounds.right <= sidebarBounds.right, 'The Jira outline fits the collapsed sidebar');
+    assert(bounds.width === 18 && bounds.left >= sidebarBounds.left && bounds.right <= sidebarBounds.right, 'The Jira outline fits the collapsed sidebar');
     assert(getComputedStyle(icon).fill === 'none', 'The Jira icon stays an outline');
+    assert([...sidebar.querySelectorAll('.app-sidebar__label, .app-sidebar__lights')].every(part => getComputedStyle(part).display === 'none'),
+      'The collapsed sidebar shows no labels or window buttons');
+    for (const control of sidebar.querySelectorAll<HTMLElement>('[aria-label="Jira"], [aria-label="Expand sidebar"], [aria-label="Back"]')) {
+      const box = control.getBoundingClientRect();
+      assert(box.height === 34 && box.left >= sidebarBounds.left && box.right <= sidebarBounds.right, `${control.ariaLabel} is a top-bar-sized button inside the collapsed sidebar`);
+    }
 
     const go = async (target: AppNavigationTarget, hash = `#/${target}`) => {
       navigate(target);
