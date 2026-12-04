@@ -178,7 +178,7 @@ const until = async (done: () => boolean, what: string) => {
 const shown = () => host.querySelector('.upfront__body')?.textContent ?? '';
 const upNext = () => host.querySelector('.upfront-next__title')?.textContent ?? null;
 /** The seconds an action still waits, beside the tabs in Decide or in a pick's own card on Today. */
-const waits = (seconds: number) => shown().includes(`acts in ${seconds}s`) || host.querySelector('.upfront__undo')?.textContent === `Undo ${seconds}s`;
+const waits = (seconds: number) => shown().includes(`acts in ${seconds}s`) || host.querySelector('.upfront__undo') !== null && host.querySelector('.upfront__note-left')?.textContent === `${seconds}s`;
 const barNote = () => host.querySelector('.upfront__note-text')?.textContent ?? null;
 const click = (label: string) => {
   const found = [...host.querySelectorAll<HTMLButtonElement>('.upfront__body button')].find(each => each.textContent?.startsWith(label));

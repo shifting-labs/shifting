@@ -128,8 +128,13 @@
 .is-sheet.is-asking :is(.home-ring, .home-answer:not(.is-picked)) { display: none; }
 .upfront-pick__main > .card-thread { max-height: 200px; }
 /* The newest action still waiting, with its Undo, or the one that just ran; it takes the place of where the open card stands. */
-.upfront__note { display: inline-flex; min-width: 0; max-width: 260px; flex: 0 1 auto; align-items: center; gap: 4px; color: var(--muted-foreground); font-size: 14px; white-space: nowrap; }
+.upfront__note { display: inline-flex; min-width: 0; max-width: 400px; flex: 0 1 auto; align-items: center; gap: 4px; color: var(--muted-foreground); font-size: 14px; white-space: nowrap; }
 .upfront__note-text { overflow: hidden; text-overflow: ellipsis; }
+.upfront__note-key { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.upfront__note-left { flex: none; font-variant-numeric: tabular-nums; }
+.upfront__ring { flex: none; fill: none; stroke-width: 2; }
+.upfront__ring > circle { stroke: var(--border); }
+.upfront__ring > .upfront__ring-left { stroke: var(--foreground); stroke-linecap: round; transition: stroke-dasharray 1s linear; }
 
 .upfront__undo {
   display: inline-flex;

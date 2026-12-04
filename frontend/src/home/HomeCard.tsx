@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import type { CSSProperties, ReactNode } from 'react';
-import { ArrowRight, Check, CircleAlert, CircleCheck, CircleX, FolderPen, GitCommitHorizontal, MessageCircleQuestion, Sparkles, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, CircleAlert, CircleCheck, CircleX, FolderPen, GitCommitHorizontal, MessageCircleQuestion, RotateCcw, Sparkles, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { Button } from '@shifting/ui/slate';
 import Avatar from '../Avatar';
 import { useNow } from '../useNow';
@@ -126,6 +126,21 @@ export function DeadlineRing({ since, expiresAt }: { since: string; expiresAt: s
     <div className={`home-ring${left < 120_000 ? ' is-urgent' : ''}`} role="timer" title="The agent stops waiting when the time is up" style={{ '--left': share } as CSSProperties}>
       <svg viewBox="0 0 136 136" aria-hidden="true"><circle cx="68" cy="68" r="62" pathLength="1" /><circle className="home-ring__left" cx="68" cy="68" r="62" pathLength="1" /></svg>
       <span className="home-ring__text"><span className="home-ring__time">{leftText(left)}</span><span>{left <= 0 ? 'expired' : 'left'}</span></span>
+    </div>
+  );
+}
+
+/** Why a card's last action failed, which brought it back, in a tinted tile: nothing was done, and the card's own buttons still work. */
+export function FailTile({ why, onRetry }: { why: string; onRetry?: () => void }) {
+  return (
+    <div className="home-fail" role="alert">
+      <span className="home-head__tile is-bad" aria-hidden="true"><TriangleAlert size={16} /></span>
+      <div className="home-fail__body">
+        <p>{why}</p>
+        {onRetry !== undefined && <span className="home-fail__actions">
+          <Button variant="ghost" size="sm" type="button" className="upfront-button" onClick={onRetry}><RotateCcw size={14} aria-hidden="true" />Try again</Button>
+        </span>}
+      </div>
     </div>
   );
 }

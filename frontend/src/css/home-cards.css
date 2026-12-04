@@ -760,3 +760,33 @@
 }
 .home-desk .comment-desk:not(.is-inline) .comment-desk__talk { padding: 12px 0 0; border-top: 1px solid var(--border); border-left: 0; }
 .home-comment .pr-card__header .home-comment__actions { display: inline-flex; gap: 2px; margin-left: auto; }
+
+/* Why the card came back: a tinted tile, the reason, and what can be done next. */
+.home-fail { display: flex; min-width: 0; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.home-fail__body { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 8px; }
+.home-fail__body > p { margin: 0; overflow-wrap: anywhere; }
+.home-fail__actions { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -10px; }
+
+/* Each change asked for, numbered, with its file and line over its first words. */
+.home-asked { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
+.home-asked > ol { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.home-asked li { display: flex; min-width: 0; gap: 8px; }
+.home-asked__number { display: grid; flex: none; width: 20px; height: 20px; box-sizing: border-box; place-items: center; border: 1px solid var(--border); border-radius: 9999px;
+  color: var(--muted-foreground); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.home-asked__text { display: flex; min-width: 0; flex-direction: column; overflow-wrap: anywhere; }
+.home-asked__where { color: var(--muted-foreground); font-family: var(--font-mono); font-size: 12px; line-height: 16px; }
+
+/* A ticket's linked tickets: how each is linked, its key and its title. */
+.home-linked { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.home-linked > li { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; overflow-wrap: anywhere; }
+.home-linked__relation { color: var(--muted-foreground); font-size: 12px; }
+.home-linked code { color: var(--muted-foreground); font-size: 12px; }
+
+/* Decide with nothing left: rows to where the next things are. */
+.home-caught__rows { display: flex; flex-direction: column; margin: 0 -8px; }
+.home-caught__row { display: flex; min-height: 36px; align-items: center; gap: 8px; padding: 0 8px; border: 0; border-radius: var(--radius-md); background: none;
+  color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.home-caught__row:hover { background: var(--accent); }
+.home-caught__row > span:nth-child(2) { flex: 1; min-width: 0; }
+.home-caught__row > svg { flex: none; color: var(--muted-foreground); }
+.home-caught__icon { margin: 0 2px; }

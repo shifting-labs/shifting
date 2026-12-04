@@ -238,7 +238,7 @@ describe('A card as a sheet in Up front', () => {
       const html = row(scope);
       for (const button of buttons) expect(html).toContain(button);
     }
-    expect(row(failed)).toContain('<p class="assistant-card__fail" role="alert">Couldn’t finish “Submitting”: no connection</p>');
+    expect(row(failed)).toMatch(/<div class="home-fail" role="alert">.*<p>Couldn’t finish “Submitting”: no connection<\/p>/);
     // With no title to lead with, the header still opens what the card is about.
     expect(row({ hold: () => {}, brief: { source: 'Rename the retry setting', open } })).toContain('>Rename the retry setting</button>');
   });

@@ -125,8 +125,14 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   its key, such as `owner/repo#123`, `group/project!45` or `DEMO-7`. Then its
   title; click the title or the key to open it here. Below that, each kind shows its own facts. A review request shows the
   files and lines it changes, whether its checks pass, and its branch; hover one
-  for its words. A failed check shows the newest commits and the checks that
-  failed; an approval shows the command and a ring with the time left. A pull
+  for its words. **Review again** also says how many commits came since your
+  review and what became of your comments. **Changes requested** lists each
+  change asked for, numbered, with its file and line. **Draft ready** shows its
+  checks, its description's checklist, how long it has been a draft, and what is
+  left on the list. A failed check shows the newest commits and the checks that
+  failed; an approval shows the command and a ring with the time left. A Jira
+  ticket shows when it is due and what it blocks, with **Description** and
+  **Linked** rows from the copy Shifting keeps. A pull
   request's long parts are folded under its facts, a row each: **Description**,
   **Comments**, **Conversations** (your private talks with agents about it) and
   **Files**. Click a row to open it in place; the card grows and Home scrolls,
@@ -148,9 +154,12 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   To ask about a card, type in the box under it. See
   [Ask about a card](#ask-about-a-card).
   Every step waits five seconds before it runs. Its card leaves at once, and
-  **Undo** beside the tabs takes back the newest step still waiting, then the
-  one before it. If a step fails, its card comes back first and says why. A
-  reply you edited or an answer you picked comes back with its card.
+  beside the tabs a ring empties while the step and its key, such as
+  **Starting review owner/repo#482**, count down. **Undo** there takes back the
+  newest step still waiting, then the one before it. If a step fails, its card
+  comes back first with why in a red box, and **Try again**. A reply you edited
+  or an answer you picked comes back with its card. With nothing left, Decide
+  says **All caught up** and links to Today and Updates.
   An issue or ticket assigned to you shows as **Assigned to you**; **Start**
   starts work on it.
   **Later** brings an item back tomorrow or after your current calendar event,

@@ -2768,7 +2768,7 @@ const commentedThread = (id: number, asked: string, at: string, more: Partial<Pu
 
 /**
  * A comment on code shows its diff, from what is stored. A reply in a thread quotes that thread over its own code, even when the newest
- * words on the pull request are in another one, and no code shows for words that more than one thread could hold.
+ * words on the pull request are in another one. Changes asked for show one line each, with their file and line.
  */
 /** A reply to one thread of a pull request, then changes asked for on another; a card keeps its edited reply, so each use takes its own numbers. */
 function commentedCards(first = 5701, second = first + 1) {
@@ -2844,14 +2844,17 @@ async function showsACommentsCode(): Promise<void> {
     }
 
     element<HTMLButtonElement>('[aria-label="Next card"]', view.host, 'The window has a next card').click();
-    await until(() => card().getAttribute('aria-label') === 'Changes one place' && view.host.querySelector('.comment-excerpt') !== null, 'The changes asked for show their code');
-    assert(who()?.textContent === 'sam on ConcurrentPartitionedFooterCacheLoader.java, ends on line 90' && code().querySelectorAll('tr.is-covered').length === 1,
-      `Where the start's side is not stored, only the last line is marked: ${who()?.textContent}`);
-    // A submitted review posts its comments at one instant: with two that fit, no code is better than the wrong one.
+    const asks = () => [...card().querySelectorAll('.home-asked li')].map(each => each.textContent);
+    await until(() => card().getAttribute('aria-label') === 'Changes one place' && asks().length === 1, 'The changes asked for show, one line each');
+    assert(card().querySelector('.home-asked > p')?.textContent === 'sam asked for 1 change:'
+      && asks()[0] === '1ConcurrentPartitionedFooterCacheLoader.java · 90Please round both to a whole second.' && card().querySelector('.home-quote__text') === null,
+      `Each with its file and line, over what is asked there now: ${JSON.stringify(asks())}`);
+    // A submitted review asks in several threads at once: each is a change of its own.
     threads[5702] = [...threads[5702], commentedThread(90, 'Another comment of the same review', at)];
     view.queue([{ ...changes, item: { ...changes.item, target: { ...changes.item.target, workspaceId: 'again' } } }]);
-    await until(() => view.host.querySelector('.comment-excerpt') === null && card().querySelector('.home-quote__text') !== null, 'With two threads that fit, the words show without code');
-    assert(reads.every(args => args[0] === 'owner/repository') && reads.length >= 2, `The threads come from what is stored: ${JSON.stringify(reads)}`);
+    await until(() => asks().length === 2, 'Both changes show');
+    assert(card().querySelector('.home-asked > p')?.textContent === 'sam asked for 2 changes:' && reads.every(args => args[0] === 'owner/repository') && reads.length >= 2,
+      `The threads come from what is stored: ${JSON.stringify(reads)}`);
   }
   finally { dispose(); }
 }
@@ -3021,7 +3024,7 @@ async function keepsAPrivateTalkPrivate(): Promise<void> {
     (document.activeElement as HTMLElement | null)?.blur();
     commandEnter();
     await settle();
-    assert(document.querySelector('.assistant-review-overlay') === null && view.host.querySelector('.assistant-card__fail, .home-failed') === null && desk() !== null,
+    assert(document.querySelector('.assistant-review-overlay') === null && view.host.querySelector('.assistant-card__fail, .home-fail, .home-failed') === null && desk() !== null,
       '⌘↵ presses nothing of the card that waits');
 
     // The composer is private: it asks, and has nothing that could post or start anything else.
@@ -3681,7 +3684,7 @@ async function sendsAReplyOnlyOverWhatWasSeen(): Promise<void> {
     await until(() => desk() === null && barUndo(view.host) !== null, 'The reply waits, with Undo in the bar');
     view.writes('sam', 'Never mind, I found the test.');
     assert(timers.tick() > 0, 'Its time comes');
-    await until(() => view.host.querySelector('.upfront-pick .assistant-card__fail')?.textContent?.includes('changed after you read it. Nothing was sent') === true, 'The card comes back and says why');
+    await until(() => view.host.querySelector('.upfront-pick .home-fail p')?.textContent?.includes('changed after you read it. Nothing was sent') === true, 'The card comes back and says why');
     assert(sent() === 0 && calls.refreshed.length === 1 && JSON.stringify(calls.refreshed[0].slice(0, 2)) === JSON.stringify(['owner/repository', 5911]),
       `It read everything from the host first, and sent nothing: ${JSON.stringify(calls)}`);
     assert(element<HTMLTextAreaElement>('.home-reply textarea', card(), 'The card has the reply').value === 'My own answer', 'The reply is as it was left');
@@ -4245,7 +4248,7 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
       `A click only picks: ${shown().textContent}`);
     buttonIn(shown(), 'Send answer 2')?.click();
     await settle();
-    assert(card() === null && barNote(view.host) === 'Sending: Remove it' && barUndo(view.host)?.textContent === 'Undo 5s' && view.words.length === 0,
+    assert(card() === null && barNote(view.host) === 'Sending: Remove it' && barUndo(view.host)?.textContent === 'Undo' && view.host.querySelector('.upfront__note-left')?.textContent === '5s' && view.words.length === 0,
       `The card leaves at once, nothing is sent, and Undo waits beside the tabs: ${view.host.textContent}`);
     barUndo(view.host)?.click();
     await settle();
@@ -4378,7 +4381,7 @@ async function takesActionsBackNewestFirst(): Promise<void> {
     skipped = HOLD_MS;
     assert(timers.tick() > 0, 'Both run once their five seconds are over');
     await until(() => shown() === MENTION, 'The card whose action failed comes back first');
-    assert(reviews.join() === 'started' && sent.length === 0 && card(MENTION).querySelector('[role="alert"]')?.textContent === 'Couldn’t finish “Sending reply”: no connection'
+    assert(reviews.join() === 'started' && sent.length === 0 && card(MENTION).querySelector('.home-fail p')?.textContent === 'Couldn’t finish “Sending reply”: no connection'
       && reply().value === WORDS && barNote(view.host) === 'Review started',
       `It says why and keeps the words, and the bar says what did run: ${card(MENTION).textContent} ${reply().value} ${barNote(view.host)}`);
 
@@ -5444,7 +5447,8 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'upfront-review'
   | 'ask-approval' | 'ask-reply' | 'ask-line' | 'ask-options' | 'ask-chat' | 'code-reply' | 'code-changes'
   | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'comment-words' | 'thread-open' | 'thread-narrow'
-  | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'share-comment' | 'dock' | 'updates'): Promise<void> {
+  | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'share-comment' | 'dock' | 'updates' | 'upfront-caught'
+  | 'upfront-changes'): Promise<void> {
   if (name === 'updates') {
     // Updates with the newest in full, on its own.
     preview?.dispose();
@@ -5650,6 +5654,26 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     await new Promise(resolve => setTimeout(resolve, 300));
     element<HTMLElement>('[aria-label="Done by the Assistant in the last 24 hours"] .upfront-list__row', view.host, 'Finished lists the Assistant’s work').click();
     await new Promise(resolve => setTimeout(resolve, 300));
+    return;
+  }
+  if (name === 'upfront-caught' || name === 'upfront-changes') {
+    // Decide with nothing left; or the user's own change with two changes asked for, from its stored threads.
+    preview?.dispose();
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--background)';
+    const base = window.bridge;
+    const at = '2026-10-15T08:00:00Z';
+    const asked = [commentedThread(80, 'Spill at 80% of the limit, so the last page still fits.', at, { path: 'core/src/main/java/SortBuffer.java', originalLine: 120 }),
+      commentedThread(90, 'Cover the spill path with a tiny memory limit in the tests.', at, { path: 'core/src/test/java/TestSortBuffer.java', originalLine: 12 })];
+    window.bridge = { ...base, findStoredReviewThreads: async () => asked } as unknown as Bridge;
+    const view = upFrontFixture({ question: false, waiting: name === 'upfront-changes' ? [QUEUE_CHANGES] : [] });
+    preview = { dispose: () => { view.dispose(); window.bridge = base; } };
+    await new Promise(resolve => setTimeout(resolve, 400));
+    // An empty Decide hands over to Today by itself; the user can still go back to it.
+    if (name === 'upfront-caught') {
+      element<HTMLButtonElement>('.upfront__tab.is-decide', view.host, 'The window has a Decide tab').click();
+      await new Promise(resolve => setTimeout(resolve, 300));
+    }
     return;
   }
   if (name === 'upfront-queue' || name === 'upfront-reply' || name === 'upfront-history' || name === 'upfront-chore') {

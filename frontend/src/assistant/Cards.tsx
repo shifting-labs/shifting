@@ -18,7 +18,7 @@ import {
   MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldAlert, ShieldCheck, ShieldOff, Sparkles, Square, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
   type LucideIcon,
 } from 'lucide-react';
-import { Answers, AskLine, CardHead, DeadlineRing, MoveUp, waitLeft, type CardKind } from '../home/HomeCard';
+import { Answers, AskLine, CardHead, DeadlineRing, FailTile, MoveUp, waitLeft, type CardKind } from '../home/HomeCard';
 import { HOLD_MS, useHoldScope, useKept, type HoldSubject, type HoldWords, type Holding } from '../home/hold';
 import { clock, plural } from '@shifting/ui/displayText';
 import { relativeTime } from '@shifting/ui/relativeTime';
@@ -169,6 +169,7 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
         {brief?.line}
         {brief?.title === undefined ? <h3 className="sheet__title assistant-card__verdict" title={tip}>{plainLine(verdict)}</h3>
           : <SheetTitle title={brief.title} onOpen={brief.open} />}
+        {failed !== undefined && <FailTile why={failed} />}
         {/* Hidden, not removed, so what was open or typed in it is still there afterwards. */}
         <div className="assistant-card__main" hidden={ask?.active === true && home?.keep !== true}>
           {brief?.title !== undefined && <p className="sheet__verdict assistant-card__verdict" title={tip}>{plainLine(verdict)}</p>}
@@ -177,7 +178,6 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
           {ask?.line}
         </div>
         {ask?.thread}
-        {failed !== undefined && <p className="assistant-card__fail" role="alert">{failed}</p>}
         {actions ?? (scope.holdButton === undefined ? undefined : <ActionRow />)}
       </div>
     );
