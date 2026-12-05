@@ -318,8 +318,10 @@ final class CompanionSyncService {
     paired.first { !grants.contains($0.grant.grantID) && $0.grant.status == .active }
   }
 
-  /// Returns true once the nonsecret claim is retained, even if cloud submission is uncertain.
-  func pair(code: String, macID: UUID, phoneName: String, store: AppStore) async -> Bool {
+  /// Returns true once the nonsecret claim is retained, even if cloud submission is uncertain. With `approvalLooks`, a sent claim's
+  /// grant is looked for that often until the Mac approves or the code expires, still pairing, so the pair screen goes from
+  /// Pairing… straight to the paired Mac.
+  func pair(code: String, macID: UUID, phoneName: String, store: AppStore, approvalLooks: Duration? = nil) async -> Bool {
     guard isEnabled, !store.isPreview, !isPairing else { return false }
     guard pending.count < 8, paired.count < 32 else {
       message = "Remove an old pairing before adding another Mac."
@@ -348,6 +350,9 @@ final class CompanionSyncService {
       pending.append(entry)
       persist()
       await submit(entry, scope: scope, generation: current)
+      if let approvalLooks, pending.first(where: { $0.id == entry.id })?.submitted == true {
+        try await awaitGrant(entry, phone: phone.publicIdentity, scope: scope, cloud: cloud, generation: current, store: store, every: approvalLooks)
+      }
       return true
     } catch is CancellationError {
       return false
@@ -1377,6 +1382,24 @@ final class CompanionSyncService {
     }
     persist()
     return true
+  }
+
+  /// The Mac's grant, read every `every` until it comes or the claim expires. The Mac sends it as soon as its user approves, but
+  /// this iPhone gets no push for a Mac it isn't paired with yet. A read that fails is tried again at the next look.
+  private func awaitGrant(_ entry: PendingPairing, phone: DevicePublicIdentity, scope: String, cloud: any CompanionCloud, generation current: UUID,
+                          store: AppStore, every: Duration) async throws
+  {
+    while clock() < entry.expiresAt {
+      do {
+        if try await adoptGrant(entry, phone: phone, scope: scope, cloud: cloud, generation: current, store: store) {
+          return
+        }
+      } catch {
+        try checkGeneration(current)
+      }
+      try await Task.sleep(for: every)
+    }
+    message = Self.safeMessage(PairingError.expired)
   }
 
   private func submit(_ entry: PendingPairing, scope: String, generation current: UUID) async {

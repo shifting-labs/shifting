@@ -1099,6 +1099,70 @@ struct CompanionSyncServiceTests {
     #expect(service.message == nil && store.tasks.isEmpty)
   }
 
+  /// The pair screen shows Pairing… while pairing and the Mac once it's newly paired: after the sixth digit one of them always
+  /// shows, and the Mac's approval is taken at the next look rather than the app's next refresh.
+  @Test func thePairScreenShowsPairingUntilTheMacApprovesThenTheMac() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    try await fixture.cloud.offer(fixture.invitation, mac: fixture.mac)
+    let pairing = Task { await service.pair(code: "123456", macID: fixture.mac.id, phoneName: "Test iPhone", store: store, approvalLooks: .milliseconds(20)) }
+    for _ in 0 ..< 400 where service.pending.first?.submitted != true {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    // The claim is in iCloud and the Mac hasn't approved yet.
+    for _ in 0 ..< 10 {
+      #expect(service.isPairing && service.newlyPaired(since: []) == nil)
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    try await fixture.grant(claim: PairingClaimPayload.decode(#require(service.pending.first).claim.payload))
+    for _ in 0 ..< 400 where service.newlyPaired(since: []) == nil {
+      #expect(service.isPairing)
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(await pairing.value)
+    #expect(!service.isPairing && service.pending.isEmpty && service.newlyPaired(since: [])?.id == fixture.mac.id)
+  }
+
+  /// A claim the Mac never approves ends Pairing… when its code expires, saying why.
+  @Test func pairingStopsWaitingWhenTheCodeExpires() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let clock = TestClock(.now)
+    let service = fixture.service(clock: clock)
+    let store = fixture.store()
+    try await fixture.cloud.offer(fixture.invitation, mac: fixture.mac)
+    let pairing = Task { await service.pair(code: "123456", macID: fixture.mac.id, phoneName: "Test iPhone", store: store, approvalLooks: .milliseconds(10)) }
+    for _ in 0 ..< 400 where service.pending.first?.submitted != true {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(service.isPairing)
+    clock.now = try #require(service.pending.first).expiresAt
+    #expect(await pairing.value)
+    #expect(!service.isPairing && service.paired.isEmpty && service.message == PairingError.expired.localizedDescription)
+  }
+
+  /// Leaving the pair screen ends Pairing… but keeps the claim, so the next refresh still takes the Mac's approval.
+  @Test func leavingThePairScreenKeepsTheClaimForTheNextRefresh() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    try await fixture.cloud.offer(fixture.invitation, mac: fixture.mac)
+    let pairing = Task { await service.pair(code: "123456", macID: fixture.mac.id, phoneName: "Test iPhone", store: store, approvalLooks: .milliseconds(10)) }
+    for _ in 0 ..< 400 where service.pending.first?.submitted != true {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    pairing.cancel()
+    #expect(await !pairing.value)
+    let entry = try #require(service.pending.first)
+    #expect(!service.isPairing)
+    try await fixture.grant(claim: PairingClaimPayload.decode(entry.claim.payload))
+    await service.refresh(store: store)
+    #expect(service.pending.isEmpty && service.newlyPaired(since: [])?.id == fixture.mac.id)
+  }
+
   /// Pairing a known Mac again gives it a new grant under the same Mac ID; the pair screen moves on once that grant arrives.
   @Test func aKnownMacPairedAgainCountsAsNewlyPaired() async throws {
     let fixture = try SyncFixture()

@@ -306,6 +306,8 @@ struct PairPage: View {
   @State private var failed: String?
   /// Grants on this iPhone when the page opened.
   @State private var grantsBefore: Set<UUID> = []
+  /// The sixth digit's pairing, which waits for the Mac's approval while this page shows.
+  @State private var pairing: Task<Void, Never>?
 
   #if DEBUG
     /// A UI fixture's Mac, shown as just paired with the Local Network explainer on sample data.
@@ -397,6 +399,7 @@ struct PairPage: View {
       guard sync.isEnabled, !store.isPreview else { return }
       await sync.discoverPairingMacs(store: store)
     }
+    .onDisappear { pairing?.cancel() }
   }
 
   private var keypad: some View {
@@ -446,7 +449,7 @@ struct PairPage: View {
     code += key
     guard code.count == 6 else { return }
     let entered = code
-    Task {
+    pairing = Task {
       // A code made after this screen opened, or an iCloud sign-in since, needs another look for Macs first.
       while sync.isDiscoveringMacs, !Task.isCancelled {
         try? await Task.sleep(for: .milliseconds(100))
@@ -460,11 +463,16 @@ struct PairPage: View {
           ?? (macs.isEmpty ? String(localized: "No Mac has a code waiting. Create one on your Mac, then try again.") : String(localized: "Choose the Mac that shows this code."))
         return
       }
-      if await sync.pair(code: entered, macID: mac, phoneName: UIDevice.current.name, store: store) {
-        await sync.refresh(store: store, asked: true)
+      // Pairing… lasts until the Mac approves: the paired page shows first, and its Mac's status follows, even after Done.
+      if await sync.pair(code: entered, macID: mac, phoneName: UIDevice.current.name, store: store, approvalLooks: .seconds(2)),
+         sync.newlyPaired(since: grantsBefore) != nil
+      {
+        Task { await sync.refresh(store: store, asked: true) }
       } else {
-        failed = sync.message ?? String(localized: "That code didn’t work. Check it on your Mac.")
         code = ""
+        // Left the page: the claim stays, and a later refresh still takes the Mac's approval.
+        guard !Task.isCancelled else { return }
+        failed = sync.message ?? String(localized: "That code didn’t work. Check it on your Mac.")
       }
     }
   }
