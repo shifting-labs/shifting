@@ -242,6 +242,38 @@ final class HomeDesignTests: XCTestCase {
     XCTAssertFalse(today.exists)
   }
 
+  /// A drag up from a card's question box scrolls Home, as one from the page's margin does, and doesn't open the box. The slow one
+  /// outlasts the press that listens.
+  @MainActor
+  func testADragFromAQuestionBoxScrollsHome() {
+    for (speed, velocity) in [("slow", .slow), ("default", .default), ("fast", .fast)] as [(String, XCUIGestureVelocity)] {
+      for place in ["margin", "box"] {
+        let name = "\(place), \(speed)"
+        let app = launch(["--ui-home", "busy", "--ui-frozen"], dark: false)
+        let box = element(app, "Ask about this decision")
+        XCTAssertTrue(box.waitForExistence(timeout: 10), name)
+        let before = box.frame
+        XCTAssertLessThan(before.maxY, app.buttons["areas"].frame.minY, "\(name): the composer covers the box")
+        let start = app.coordinate(withNormalizedOffset: .zero)
+          .withOffset(CGVector(dx: place == "margin" ? app.frame.width - 8 : before.midX, dy: before.midY))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -300)), withVelocity: velocity, thenHoldForDuration: 0.2)
+        XCTAssertGreaterThan(before.minY - box.frame.minY, 200, name)
+        XCTAssertFalse(app.buttons["Leave"].exists, name)
+        app.terminate()
+      }
+    }
+  }
+
+  /// A tap on a card's question box opens it.
+  @MainActor
+  func testATapOnAQuestionBoxOpensIt() {
+    let app = launch(["--ui-home", "busy", "--ui-frozen"], dark: false)
+    let box = element(app, "Ask about this decision")
+    XCTAssertTrue(box.waitForExistence(timeout: 10))
+    box.tap()
+    XCTAssertTrue(app.buttons["Leave"].waitForExistence(timeout: 5))
+  }
+
   /// A review card's View in Changes opens its finding's own file at its line, screens below that file's top, though another changed
   /// file has the same name. Back shows the pull request's Files, then Home.
   @MainActor

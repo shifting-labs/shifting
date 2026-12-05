@@ -86,7 +86,8 @@ struct PullRequestBar: View {
 
   private var idle: some View {
     HStack(spacing: 8) {
-      Group {
+      // One container, not a Group: a Group gives each child its own TalkHold, so the panel replacing the field ends the hold.
+      ZStack(alignment: .leading) {
         if talk.target == talkTarget {
           TalkPanel(verb: "Writing", now: "Write")
         } else {

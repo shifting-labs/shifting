@@ -13,6 +13,7 @@
  */
 import ShiftingSync
 import SwiftUI
+import UIKit.UIGestureRecognizerSubclass
 
 /// Hold to talk: one recording at a time, owned by the field that started it. Releasing transcribes on the
 /// iPhone, then sends after the Voice delay unless the person cancels or edits first. Where words are typed already, the
@@ -405,8 +406,8 @@ final class TalkPress {
 
 /// Press and hold to talk into `target`, as on Hold to talk and, as the design has it, a composer's text: recording starts
 /// after `delay`; sliding 50 points past the sides or below, or 70 above, cancels; release sends after the Voice delay. A
-/// shorter press that lifts where it went down is `tap`; one a scroll view takes over is a scroll, never a tap. Inactive, it
-/// leaves every touch to what it covers.
+/// shorter press that lifts where it went down is `tap`; a finger that moves 10 points before the hold is the page's, a scroll or
+/// a swipe, never a tap. Inactive, it leaves every touch to what it covers.
 struct TalkHold: ViewModifier {
   @Environment(Talk.self) private var talk
   @Environment(Overlays.self) private var overlays
@@ -426,47 +427,179 @@ struct TalkHold: ViewModifier {
   let send: (String) -> Void
   let edit: (String) -> Void
   @State private var press = TalkPress()
-  /// Resets when the finger lifts and when a scroll view takes the touch, so neither leaves the microphone on.
+  /// From iOS 18: a finger is down on the field.
+  @State private var touching = false
+  /// Before iOS 18: resets when the finger lifts and when a scroll view takes the touch, so neither leaves the microphone on.
   @GestureState private var pressed = false
 
   func body(content: Content) -> some View {
-    content
-      // Only under a finger, so scrolling the other fields costs nothing.
-      .onGeometryChange(for: CGRect?.self, of: { [pressed] in pressed ? $0.frame(in: .global) : nil }, action: { press.place($0) })
-      .highPriorityGesture(
-        // On the screen, not the field, which can move.
-        DragGesture(minimumDistance: 0, coordinateSpace: .global)
-          .updating($pressed) { _, pressed, _ in pressed = true }
-          .onChanged { value in
-            if talk.target == target {
-              talk.arm(press.slidAway(to: value.location))
-            } else if hypot(value.translation.width, value.translation.height) >= 10 {
-              // A finger that moves before the hold begins is a swipe or a scroll, not a press and hold.
-              press.release(.moved)
-            }
+    Group {
+      if #available(iOS 18.0, *) {
+        // Any SwiftUI drag on the field keeps the page under it from scrolling, whatever its priority; this one waits until the
+        // hold begins before it takes the touch.
+        content.gesture(TalkTouch(enabled: active, down: { held in
+          touching = true
+          start(held)
+        }, slid: { point in
+          if talk.target == target {
+            talk.arm(press.slidAway(to: point))
           }
-          // A gesture a scroll view cancels never ends here.
-          .onEnded { value in
-            if press.tapped(distance: hypot(value.translation.width, value.translation.height)), talk.target != target {
-              tap()
-            }
-          },
-        including: active ? .all : .subviews
-      )
-      .onChange(of: pressed) { _, down in
-        if down {
-          press.down(for: delay, voice: talk.voice) { talk.begin(target, overlays: overlays, place: place, sends: sends, typed: typed, units: units, send: send, edit: edit) }
-        } else {
+        }, left: {
+          touching = false
+          press.release(.moved)
+        }, lifted: { distance in
+          touching = false
+          if let distance, press.tapped(distance: distance), talk.target != target {
+            tap()
+          }
           press.release()
           if talk.target == target {
             talk.release()
           }
+        }))
+      } else {
+        // ponytail: iOS 17 keeps SwiftUI's drag, untested for scrolling past; drop this branch when the app needs iOS 18.
+        content
+          .highPriorityGesture(
+            // On the screen, not the field, which can move.
+            DragGesture(minimumDistance: 0, coordinateSpace: .global)
+              .updating($pressed) { _, pressed, _ in pressed = true }
+              .onChanged { value in
+                if talk.target == target {
+                  talk.arm(press.slidAway(to: value.location))
+                } else if hypot(value.translation.width, value.translation.height) >= 10 {
+                  // A finger that moves before the hold begins is a swipe or a scroll, not a press and hold.
+                  press.release(.moved)
+                }
+              }
+              // A gesture a scroll view cancels never ends here.
+              .onEnded { value in
+                if press.tapped(distance: hypot(value.translation.width, value.translation.height)), talk.target != target {
+                  tap()
+                }
+              },
+            including: active ? .all : .subviews
+          )
+          .onChange(of: pressed) { _, down in
+            if down {
+              start()
+            } else {
+              press.release()
+              if talk.target == target {
+                talk.release()
+              }
+            }
+          }
+      }
+    }
+    // Only under a finger, so scrolling the other fields costs nothing.
+    .onGeometryChange(for: CGRect?.self, of: { [down = pressed || touching] in down ? $0.frame(in: .global) : nil }, action: { press.place($0) })
+    .onDisappear {
+      press.release()
+      talk.fieldGone(target, ends: endsWithField)
+    }
+  }
+
+  /// The finger went down: the recognizer gets ready, and after `delay` the hold begins, `held` first.
+  private func start(_ held: @escaping @MainActor () -> Void = {}) {
+    press.down(for: delay, voice: talk.voice) {
+      held()
+      talk.begin(target, overlays: overlays, place: place, sends: sends, typed: typed, units: units, send: send, edit: edit)
+    }
+  }
+}
+
+/// TalkHold's finger from iOS 18: undecided while the finger is still, so a page scrolls or a card swipes under one that moves 10
+/// points first, and the field's alone once the hold begins.
+@available(iOS 18.0, *)
+private struct TalkTouch: UIGestureRecognizerRepresentable {
+  let enabled: Bool
+  /// The finger went down; the hold calls back to take the touch.
+  let down: @MainActor (@escaping @MainActor () -> Void) -> Void
+  /// Where the held finger is, on the screen.
+  let slid: @MainActor (CGPoint) -> Void
+  /// The finger moved 10 points before the hold began.
+  let left: @MainActor () -> Void
+  /// The finger lifted this far from where it went down, or, at nil, the touch was taken away.
+  let lifted: @MainActor (CGFloat?) -> Void
+
+  final class Recognizer: UIGestureRecognizer {
+    var down: @MainActor (@escaping @MainActor () -> Void) -> Void = { _ in }
+    var slid: @MainActor (CGPoint) -> Void = { _ in }
+    var left: @MainActor () -> Void = {}
+    var lifted: @MainActor (CGFloat?) -> Void = { _ in }
+    private var finger: UITouch?
+    private var start = CGPoint.zero
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+      for touch in touches {
+        if finger == nil {
+          finger = touch
+          start = touch.location(in: nil)
+          down { [weak self] in self?.hold() }
+        } else {
+          ignore(touch, for: event)
         }
       }
-      .onDisappear {
-        press.release()
-        talk.fieldGone(target, ends: endsWithField)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with _: UIEvent) {
+      guard let finger, touches.contains(finger) else { return }
+      let point = finger.location(in: nil)
+      if state != .possible {
+        state = .changed
+        slid(point)
+      } else if hypot(point.x - start.x, point.y - start.y) >= 10 {
+        self.finger = nil
+        left()
+        state = .failed
       }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with _: UIEvent) {
+      guard let finger, touches.contains(finger) else { return }
+      let point = finger.location(in: nil)
+      self.finger = nil
+      lifted(hypot(point.x - start.x, point.y - start.y))
+      state = state == .possible ? .failed : .ended
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with _: UIEvent) {
+      guard let finger, touches.contains(finger) else { return }
+      self.finger = nil
+      lifted(nil)
+      state = state == .possible ? .failed : .cancelled
+    }
+
+    /// Taken away before the finger lifted, such as by a scroll that moved first: the press ends without a tap.
+    override func reset() {
+      super.reset()
+      if finger != nil {
+        finger = nil
+        lifted(nil)
+      }
+    }
+
+    /// The hold began: the touch is the field's now, and nothing else takes it.
+    private func hold() {
+      if finger != nil, state == .possible {
+        state = .began
+      }
+    }
+  }
+
+  func makeUIGestureRecognizer(context: Context) -> Recognizer {
+    let recognizer = Recognizer()
+    updateUIGestureRecognizer(recognizer, context: context)
+    return recognizer
+  }
+
+  func updateUIGestureRecognizer(_ recognizer: Recognizer, context _: Context) {
+    recognizer.isEnabled = enabled
+    recognizer.down = down
+    recognizer.slid = slid
+    recognizer.left = left
+    recognizer.lifted = lifted
   }
 }
 

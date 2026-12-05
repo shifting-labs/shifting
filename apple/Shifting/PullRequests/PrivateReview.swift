@@ -338,7 +338,8 @@ struct FindingSection: View, Equatable {
       }
       HStack(spacing: 4) {
         HStack(spacing: 8) {
-          Group {
+          // One container, not a Group: a Group gives each child its own TalkHold, so the panel replacing the field ends the hold.
+          ZStack(alignment: .leading) {
             if talk.target == talkTarget {
               TalkPanel(verb: "Asking", now: "Ask")
             } else {

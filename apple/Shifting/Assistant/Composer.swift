@@ -112,7 +112,8 @@ struct Composer: View {
   /// The message or the talk panel, and Send or Stop.
   private func message(talking: Bool) -> some View {
     HStack(alignment: .bottom, spacing: 2) {
-      Group {
+      // One container, not a Group: a Group gives each child its own TalkHold, so the panel replacing the field ends the hold.
+      ZStack(alignment: .leading) {
         if talking {
           TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 4)
         } else if shown {
