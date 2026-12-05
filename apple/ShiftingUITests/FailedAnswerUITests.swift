@@ -29,7 +29,7 @@ final class FailedAnswerUITests: XCTestCase {
       XCTAssertEqual(app.buttons.matching(identifier: "Dismiss").count, 1)
       let dismiss = app.buttons["Dismiss"]
       checkTarget(dismiss, in: app)
-      checkHeadline(app)
+      checkHeadline(app, beside: dismiss)
       // Another pick has the head while this one's failure shows.
       XCTAssertTrue(element(app, "1 of 3").exists)
       shot("refused-\(dark ? "dark" : "light")")
@@ -52,7 +52,7 @@ final class FailedAnswerUITests: XCTestCase {
       XCTAssertTrue(element(app, "This card has changed").exists)
       checkTarget(retry, in: app)
       checkTarget(app.buttons["Dismiss"], in: app)
-      checkHeadline(app)
+      checkHeadline(app, beside: retry)
       shot("refused-again-\(dark ? "dark" : "light")")
       guard dark else {
         app.terminate()
@@ -109,11 +109,14 @@ final class FailedAnswerUITests: XCTestCase {
     }
   }
 
-  /// On a 375-point screen the headline doesn't fit one line beside its buttons, so it takes two rather than being cut short.
+  /// The headline takes the lines it needs beside its buttons rather than being cut short. A line cut short fills its column, which
+  /// ends 12 points before the first button, so one that fits on one line ends before that.
   @MainActor
-  private func checkHeadline(_ app: XCUIApplication) {
-    guard app.frame.width <= 375 else { return }
-    XCTAssertGreaterThan(app.staticTexts["“Tomorrow” didn’t go through"].frame.height, 30)
+  private func checkHeadline(_ app: XCUIApplication, beside button: XCUIElement) {
+    let headline = app.staticTexts["“Tomorrow” didn’t go through"].frame
+    if headline.height < 30 {
+      XCTAssertLessThan(headline.maxX, button.frame.minX - 12.5)
+    }
   }
 
   /// At least 44 points each way, and wholly on the screen. A button on a half point reads one 3x pixel short.

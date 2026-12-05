@@ -81,7 +81,11 @@ final class AssistantDictationUITests: AssistantTestCase {
           app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", tab)).firstMatch.tap()
         }
       case "keyboard":
-        // The box hides while another field is typed in.
+        // The box hides while another field is typed in. Talking in the chat's message keeps the chat's end in view, which on a small
+        // screen leaves the question's field above the page, where XCTest can't scroll to it: the page is dragged down to it first.
+        for _ in 0 ..< 4 where !taskWords(app).isHittable {
+          drag(app, from: 0.3, to: 0.6)
+        }
         taskWords(app).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         app.hideKeyboard()

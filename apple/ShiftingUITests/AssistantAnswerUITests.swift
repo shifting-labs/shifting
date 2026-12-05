@@ -82,6 +82,9 @@ final class AssistantAnswerUITests: AssistantTestCase {
       app.buttons["Answer in your own words"].firstMatch.tapWhenStill()
       let talk = app.buttons["holdToTalk"].firstMatch
       XCTAssertTrue(talk.waitForExistence(timeout: 5), name)
+      // Own words focus themselves as they open, and the keyboard coming up moves the button: a press while it moves is a scroll.
+      XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), name)
+      talk.waitUntilStill()
       talk.press(forDuration: 1.2)
       XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10), name)
       let answered = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", option ? "Answered: cap at 16" : "Cap at 16")).firstMatch

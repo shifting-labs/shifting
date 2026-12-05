@@ -13,6 +13,7 @@
  */
 #if DEBUG
   import Foundation
+  import notify
   import ShiftingSync
   import SwiftUI
 
@@ -22,8 +23,9 @@
     enum Scenario: String, Sendable {
       case loaded, dense, empty, loading, failure, stale, offline, reply
       /// Its conversation has the card of a running task, with Guide, or of a finished one, with Continue, which send as on a real
-      /// phone. `--assistant-ui-sends slow` makes each take 10 seconds, and `fails` makes it fail then. With `--assistant-ui-asleep`
-      /// its Mac is asleep.
+      /// phone. `--assistant-ui-sends slow` makes each take 10 seconds, and `fails` makes it fail then. With
+      /// `--assistant-ui-release <name>` each takes until a UI test sets the state of the Darwin notification `name` instead. With
+      /// `--assistant-ui-asleep` its Mac is asleep.
       case guide, `continue`
       /// Its conversation has the question of a waiting task, which takes own words. With `--assistant-ui-late` its Mac is past today,
       /// so an answer given today is late.
@@ -92,7 +94,8 @@
         let paired: [PairedMac]
       }
       try defaults.set(JSONEncoder().encode(Pairings(scope: scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
-      let cloud = try AssistantFixtureCloud(mac: mac, grant: grant, scenario: scenario, sends: HomeFixture.argument("--assistant-ui-sends"))
+      let cloud = try AssistantFixtureCloud(mac: mac, grant: grant, scenario: scenario, sends: HomeFixture.argument("--assistant-ui-sends"),
+                                            release: HomeFixture.argument("--assistant-ui-release"))
       self.cloud = cloud
       store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
       let outboxFile = scenario == .reply || scenario.sends ? FileManager.default.temporaryDirectory.appending(path: "ShiftingAssistantReplyFixture.json") : nil
@@ -182,6 +185,8 @@
     private let grant: PairingGrant
     private let scenario: AssistantUIFixture.Scenario
     private let sends: String?
+    /// Registered from launch, so a release set before a send waits is kept.
+    private let release: Int32?
     /// Its task's read was asked for, so what comes after is a send's or a refresh's.
     private var taskRead = false
     private var documents: [String: CloudDocument]
@@ -190,11 +195,16 @@
     private var repliedConversations: Set<String> = []
     private var replyReads = 0
 
-    init(mac: DeviceIdentity, grant: PairingGrant, scenario: AssistantUIFixture.Scenario, sends: String?) throws {
+    init(mac: DeviceIdentity, grant: PairingGrant, scenario: AssistantUIFixture.Scenario, sends: String?, release: String?) throws {
       self.mac = mac
       self.grant = grant
       self.scenario = scenario
       self.sends = sends
+      self.release = release.map { name in
+        var token: Int32 = 0
+        notify_register_check(name, &token)
+        return token
+      }
       let now = Int64(Date.now.timeIntervalSince1970 * 1000)
       let id = AssistantUIFixture.taskID
       let tasks = try !scenario.hasTask ? [] : [
@@ -274,12 +284,24 @@
       }
       // A send checks this before its request is saved.
       if taskRead, sends != nil, key == CloudDocument.key(.sourceCheckpoint, id: mac.id) {
-        try await Task.sleep(for: .seconds(10))
+        try await onItsWay()
         if sends == "fails" {
           throw CloudKitConnectionError.connectionFailed
         }
       }
       return documents[key]
+    }
+
+    /// A send on its way, for 10 seconds or until its release.
+    private func onItsWay() async throws {
+      guard let release else {
+        try await Task.sleep(for: .seconds(10))
+        return
+      }
+      var state: UInt64 = 0
+      while notify_get_state(release, &state) == NOTIFY_STATUS_OK, state == 0 {
+        try await Task.sleep(for: .milliseconds(100))
+      }
     }
 
     func removeDocument(_ key: String, macID _: UUID, accountScope _: String, matchingPayload: Data?) {

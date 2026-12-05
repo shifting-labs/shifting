@@ -84,12 +84,21 @@ final class Overlays {
     top.present(UIActivityViewController(activityItems: [url], applicationActivities: nil), animated: true)
   }
 
+  /// `--ui-toasts-stay`: each toast stays until another takes its place, as a UI test's look can take longer than a toast shows.
+  private static let toastsStay: Bool = {
+    #if DEBUG
+      ProcessInfo.processInfo.arguments.contains("--ui-toasts-stay")
+    #else
+      false
+    #endif
+  }()
+
   /// Replaces any toast showing; one shown `for` nil stays until `hide(toast:)` or another toast takes its place.
   @discardableResult func show(toast text: String, tail: String? = nil, action: Action? = nil, for duration: Duration? = .seconds(2)) -> UUID {
     let shown = Toast(text: text, tail: tail, action: action)
     toast = shown
     toastTask?.cancel()
-    if let duration {
+    if let duration, !Self.toastsStay {
       toastTask = Task { [weak self] in
         try? await Task.sleep(for: duration)
         guard !Task.isCancelled else { return }

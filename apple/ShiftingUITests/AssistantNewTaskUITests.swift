@@ -29,7 +29,7 @@ final class AssistantNewTaskUITests: AssistantTestCase {
     app.buttons["Start task"].firstMatch.tapWhenStill()
     let start = app.buttons["Start on Studio Mac"]
     XCTAssertTrue(start.waitForExistence(timeout: 5))
-    let prompt = app.textViews["Prompt"].exists ? app.textViews["Prompt"] : app.textFields["Prompt"]
+    let prompt = app.textInput("Prompt")
     let title = prompt.value as? String ?? ""
     XCTAssertTrue(title.hasPrefix("Show an estimated delivery date"))
     // What the sheet says it starts.
@@ -108,15 +108,16 @@ final class AssistantNewTaskUITests: AssistantTestCase {
           app.buttons["Start task"].firstMatch.tapWhenStill()
           XCTAssertTrue(app.buttons["Start on Studio Mac"].waitForExistence(timeout: 5), name)
           // Its words start as the issue's title; only an empty field counts down.
-          let prompt = app.textViews["Prompt"].exists ? app.textViews["Prompt"] : app.textFields["Prompt"]
+          let prompt = app.textInput("Prompt")
           // From its end, as a tap in the middle leaves the caret before the title and the deletes take nothing.
           prompt.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.25)).tap()
-          prompt.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (prompt.value as? String)?.count ?? 0))
+          prompt.typeWhenFocused(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (prompt.value as? String)?.count ?? 0))
         default: break
         }
         if place != "Home" {
           let talk = app.buttons["holdToTalk"].firstMatch
           XCTAssertTrue(talk.waitForExistence(timeout: 5), name)
+          talk.waitUntilStill()
           finger = talk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         }
         finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)

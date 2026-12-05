@@ -163,8 +163,7 @@ final class HomeDesignTests: XCTestCase {
     for _ in 0 ..< 6 where !(card.exists && card.isHittable) {
       app.swipeUp()
     }
-    card.tap()
-    card.typeText("Keep the old column")
+    card.typeWhenFocused("Keep the old column")
     // The card's own View conversation, the first under its field: back from the page, the decision cards above show theirs first.
     func view() -> XCUIElement {
       app.buttons.matching(identifier: "View conversation").allElementsBoundByIndex.filter { $0.frame.minY > card.frame.minY }
@@ -176,8 +175,9 @@ final class HomeDesignTests: XCTestCase {
       XCTAssertTrue(page.waitForExistence(timeout: 5), words)
       XCTAssertEqual(page.value as? String, words)
       if words == "Keep the old column" {
-        page.tap()
-        page.typeText(", and its index")
+        // After the old words, where these go: XCTest's own tap aims at the caret, which is before them in a field not typed in yet.
+        page.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        page.typeWhenFocused(", and its index")
       }
       app.buttons["Back to Home"].firstMatch.tap()
       XCTAssertTrue(card.waitForExistence(timeout: 5), words)
@@ -187,7 +187,7 @@ final class HomeDesignTests: XCTestCase {
 
   /// A card that flew out is never left blank: its action starts though another swipe has begun since, and when nothing can start, the
   /// card comes back, with Reduce Motion too. A test can't overlap two real swipes, so the frame blocks taps as a second one would,
-  /// while the card flies out or fades.
+  /// while the card flies out or fades. Undone at once, while its leaving may still animate, it is back whole and takes taps.
   @MainActor
   func testACardThatFlewOutStartsItsActionOrComesBack() {
     for (frame, motion) in [("swOverlap", []), ("swTaken", []), ("swOverlap", ["--ui-reduce-motion"]), ("swTaken", ["--ui-reduce-motion"])] as [(String, [String])] {
@@ -198,15 +198,31 @@ final class HomeDesignTests: XCTestCase {
       if frame == "swOverlap" {
         XCTAssertTrue(app.buttons["Undo Dismissed"].waitForExistence(timeout: 5), frame)
         XCTAssertTrue(element(app, "1–2 of 4").exists, frame)
+        // At once, as a quick person can.
         app.buttons["Undo Dismissed"].tap()
       } else {
         // Its ✕ counts down already, so the swipe starts nothing.
         XCTAssertFalse(app.buttons["Undo Dismissed"].waitForExistence(timeout: 2), frame)
-        XCTAssertTrue(app.buttons["Undo Dismiss"].waitForExistence(timeout: 5) && app.buttons["Undo Dismiss"].isHittable, frame)
+        XCTAssertTrue(app.buttons["Undo Dismiss"].waitForExistence(timeout: 5), frame)
+        // Hittable once it has come to rest, not while it slides in.
+        app.buttons["Undo Dismiss"].waitUntilStill()
+        XCTAssertTrue(app.buttons["Undo Dismiss"].isHittable, frame)
         app.buttons["Undo Dismiss"].tap()
       }
       XCTAssertTrue(element(app, "1–2 of 5").waitForExistence(timeout: 5), frame)
-      XCTAssertTrue(mention.waitForExistence(timeout: 3) && mention.isHittable, frame)
+      XCTAssertTrue(mention.waitForExistence(timeout: 3), frame)
+      mention.waitUntilStill()
+      XCTAssertTrue(mention.isHittable, frame)
+      // Its own ✕, the top card's, holds again. The frame's second swipe goes on for a second past the first, and a tap during it is
+      // no tap, so the ✕ is tapped until it holds.
+      let undo = app.buttons["Undo Dismiss"]
+      for _ in 0 ..< 4 where !undo.exists {
+        let dismiss = app.buttons.matching(identifier: "Dismiss").allElementsBoundByIndex.filter(\.isHittable).min { $0.frame.minY < $1.frame.minY }
+        XCTAssertGreaterThan(dismiss?.frame.minY ?? 0, mention.frame.minY, frame)
+        dismiss?.tap()
+        _ = undo.waitForExistence(timeout: 1)
+      }
+      XCTAssertTrue(undo.exists, frame)
       app.terminate()
     }
   }
@@ -600,8 +616,7 @@ final class HomeDesignTests: XCTestCase {
       XCTAssertTrue(field.waitForExistence(timeout: 5))
       XCTAssertTrue(app.buttons["Stop"].isEnabled)
       shot("task-running-\(name)")
-      field.tap()
-      field.typeText("Keep the old column too")
+      field.typeWhenFocused("Keep the old column too")
       app.buttons["Finish"].tap()
       // First, as it shows for 2 s.
       XCTAssertTrue(element(app, "This task changed. Open it to send a message.").waitForExistence(timeout: 3))
@@ -653,8 +668,7 @@ final class HomeDesignTests: XCTestCase {
     XCTAssertTrue(question.waitForNonExistence(timeout: 3))
     XCTAssertFalse(stop.isEnabled)
     let field = app.textFields["Message the agent…"]
-    field.tap()
-    field.typeText("Keep the old column too")
+    field.typeWhenFocused("Keep the old column too")
     app.buttons["Send to the agent"].tap()
     XCTAssertTrue(app.staticTexts["Loading"].waitForExistence(timeout: 3))
     XCTAssertEqual(field.value as? String, "Keep the old column too")

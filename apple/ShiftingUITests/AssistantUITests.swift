@@ -30,7 +30,7 @@ final class AssistantUITests: AssistantTestCase {
       capture("Chats · \(suffix)")
       app.buttons["Webhook retries, Studio Mac"].tap()
       XCTAssertTrue(app.staticTexts["Webhook retries"].waitForExistence(timeout: 5))
-      XCTAssertFalse(app.areas.exists, "A conversation hides the areas")
+      XCTAssertTrue(app.areas.waitForNonExistence(timeout: 5), "A conversation hides the areas")
       capture("Conversation · \(suffix)")
       app.buttons["Back to Home"].firstMatch.tap()
       XCTAssertTrue(app.areas.waitForExistence(timeout: 5))
@@ -52,8 +52,7 @@ final class AssistantUITests: AssistantTestCase {
       // The sheet's row says how the Mac is reached; the header's Mac button is only its name.
       app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND (label CONTAINS %@ OR label CONTAINS %@)", name, "Wi-Fi link", "iCloud")).firstMatch.tapWhenStill()
     }
-    field.tap()
-    field.typeText("Keep this draft")
+    field.typeWhenFocused("Keep this draft")
     choose("Travel Mac")
     XCTAssertTrue(homeField(app).waitForExistence(timeout: 5))
     XCTAssertNotEqual(homeField(app).value as? String, "Keep this draft")
@@ -107,12 +106,8 @@ final class AssistantUITests: AssistantTestCase {
           return empty.contains(value) ? "empty" : value.replacingOccurrences(of: "\n", with: "⏎")
         }
         XCTAssertTrue(box().waitForExistence(timeout: 10), key)
-        // Guide's field focuses itself as it opens, and a tap in that moment can close it.
-        if name != "Guide" {
-          box().tap()
-        }
+        box().typeWhenFocused(words)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), key)
-        box().typeText(words)
         app.keyboards.buttons["Send"].firstMatch.tap()
         _ = waits(1) { false }
         let first = name == "Own words" ? "closed" : shows()
@@ -169,8 +164,7 @@ final class AssistantUITests: AssistantTestCase {
     let app = launch(["--ui-sample"])
     let field = homeField(app)
     XCTAssertTrue(field.waitForExistence(timeout: 10))
-    field.tap()
-    field.typeText("@")
+    field.typeWhenFocused("@")
     let tag = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "@repo-")).firstMatch
     XCTAssertTrue(tag.waitForExistence(timeout: 3))
     tag.tap()
@@ -297,8 +291,7 @@ final class AssistantUITests: AssistantTestCase {
     let app = launch(["--assistant-ui-fixture", "reply"])
     let field = homeField(app)
     XCTAssertTrue(field.waitForExistence(timeout: 10))
-    field.tap()
-    field.typeText("Fixture reply check.\n")
+    field.typeWhenFocused("Fixture reply check.\n")
     // The chat says the Mac is replying, under the one message, until the reply's words are there.
     let replying = app.staticTexts["Assistant is replying…"]
     XCTAssertTrue(replying.waitForExistence(timeout: 15))
@@ -355,8 +348,7 @@ final class AssistantUITests: AssistantTestCase {
     let last = { app.buttons.matching(NSPredicate(format: "label == %@", "View conversation")).allElementsBoundByIndex.max { $0.frame.minY < $1.frame.minY } }
     XCTAssertTrue(app.buttons["Close"].firstMatch.waitForExistence(timeout: 5))
     // The opened card's last row starts under the composer, and the page scrolls it up.
-    _ = waits(1.5) { last()?.frame.maxY ?? .infinity <= field.frame.minY }
-    XCTAssertLessThanOrEqual(last()?.frame.maxY ?? .infinity, field.frame.minY)
+    XCTAssertTrue(waits(10) { last()?.frame.maxY ?? .infinity <= field.frame.minY }, "the card's last row ends above the composer")
     capture("Task opened whole")
 
     // The header scrolls with the page.

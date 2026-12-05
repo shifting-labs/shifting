@@ -55,8 +55,7 @@ final class AssistantJoinedWordsUITests: AssistantTestCase {
     for (name, command) in cases {
       let field = try XCTUnwrap(talkFields.first { $0.name == name })
       let app = openField(field)
-      fieldWords(app, field).tap()
-      fieldWords(app, field).typeText(command)
+      enterWords(app, field, command)
       holdToTalk(app, field)
       let all = "\(command) What needs me"
       _ = waits(5) { fieldWords(app, field).value as? String == all }
@@ -90,12 +89,15 @@ final class AssistantJoinedWordsUITests: AssistantTestCase {
     for name in ["Home", "Chat", "Guiding"] {
       let field = try XCTUnwrap(talkFields.first { $0.name == (name == "Home" ? "Home" : "Chat") })
       for extra in name == "Guiding" ? [1] : [-1, 0, 1] {
-        let app = openField(field, more: ["--ui-typed", "\(room + extra)"] + (name == "Guiding" ? ["--assistant-ui-replying"] : []))
+        // Its "too long" line stays: with this many letters in the field, each look takes seconds on a busy machine.
+        let app = openField(field, more: ["--ui-typed", "\(room + extra)", "--ui-toasts-stay"] + (name == "Guiding" ? ["--assistant-ui-replying"] : []))
         XCTAssertTrue(waits(10) { (fieldWords(app, field).value as? String)?.count == room + extra }, "\(name) \(extra): the letters are there")
         // Send is named for what it does, once the chat's read says whether a reply runs.
         XCTAssertTrue(waits(20) { app.buttons["sendTyped"].firstMatch.label == (name == "Guiding" ? "Guide this reply" : "Send") }, name)
         holdToTalk(app, field)
-        let long = app.staticTexts["This dictation is too long. Try a shorter message."].waitForExistence(timeout: 4)
+        // Once the dictation is over its field is back, with the line if they didn't fit; the field's letters aren't read meanwhile.
+        _ = waits(15) { fieldWords(app, field).exists }
+        let long = app.staticTexts["This dictation is too long. Try a shorter message."].exists
         _ = waits(7) { false }
         let words = fieldWords(app, field).value as? String ?? ""
         let letters = words.prefix { $0 == "a" }.count

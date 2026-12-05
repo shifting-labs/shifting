@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import notify
 import XCTest
 
 /// What the Assistant's UI tests share: their fields, their sample apps, and how they talk, type and send. It has no tests of
@@ -22,7 +23,8 @@ class AssistantTestCase: XCTestCase {
   /// opens and closes again before that is sent.
   let sendWays = [("typed", "Typed words"), ("dictated", "What needs me"), ("dictated, then typing", "What needs me"), ("both", "Typed words What needs me")]
 
-  /// How Guide and Continue each are while a message is on its way and the keyboard closed, and once that's over.
+  /// How Guide and Continue each are while a message is on its way and the keyboard closed, and once that's over. Each message is
+  /// held on its way until that's been looked at, however long the steps before take.
   @MainActor
   func sentThenKeyboardClosed(_ sends: String) -> [String: String] {
     continueAfterFailure = false
@@ -30,8 +32,9 @@ class AssistantTestCase: XCTestCase {
     for (scenario, label) in taskFields {
       for (way, words) in sendWays {
         let name = "\(label), \(way)"
+        let held = UUID().uuidString
         // Long enough for XCTest, which looks about once a second, to see the countdown.
-        let app = openTaskField(scenario, label, delay: 3, more: ["--assistant-ui-sends", sends])
+        let app = openTaskField(scenario, label, delay: 3, more: ["--assistant-ui-sends", sends, "--assistant-ui-release", held])
         if way.hasPrefix("dictated") {
           holdInTaskField(app, label)
           XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 10), name)
@@ -54,13 +57,24 @@ class AssistantTestCase: XCTestCase {
         let open = app.buttons["holdToTalk"].exists
         let back = open && taskWords(app).value as? String == words
         let during = "\(open ? "open" : "closed")\(back ? " with its words" : ""), sent [\(sent(app))]"
-        _ = waits(14) { false }
+        release(held)
+        // Until it went and its field closed, or it failed and its words are back; then a moment more for anything after that.
+        _ = waits(10) { !app.buttons["holdToTalk"].exists || (try? taskWords(app).snapshot())?.value as? String == words }
+        _ = waits(3) { false }
         let after = app.buttons["holdToTalk"].exists ? taskWords(app).value as? String ?? "" : "closed"
         results[name] = "\(during) · then \(after), sent [\(sent(app))]"
         app.terminate()
       }
     }
     return results
+  }
+
+  /// Lets go the messages a launch with `--assistant-ui-release <name>` holds on their way.
+  func release(_ name: String) {
+    var token: Int32 = 0
+    notify_register_check(name, &token)
+    notify_set_state(token, 1)
+    notify_cancel(token)
   }
 
   /// What every way of sending comes to, for its words.
@@ -160,22 +174,15 @@ class AssistantTestCase: XCTestCase {
     return app
   }
 
-  /// Types into a talk field. Guide's field focuses itself as it opens, and a tap in that first moment can close it (main's own race):
-  /// there the keyboard is waited for and the words go where the focus is. Every other field is tapped first.
   @MainActor
   func enterWords(_ app: XCUIApplication, _ field: TalkField, _ words: String) {
-    if field.name == "Guide" {
-      XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), field.name)
-    } else {
-      fieldWords(app, field).tap()
-    }
-    fieldWords(app, field).typeText(words)
+    fieldWords(app, field).typeWhenFocused(words)
   }
 
   @MainActor
   func fieldWords(_ app: XCUIApplication, _ field: TalkField) -> XCUIElement {
     switch field.name {
-    case "New task": app.textViews["Prompt"].exists ? app.textViews["Prompt"] : app.textFields["Prompt"]
+    case "New task": app.textInput("Prompt")
     case "Home", "Chat", "Task page": homeField(app)
     default: taskWords(app)
     }
@@ -189,7 +196,8 @@ class AssistantTestCase: XCTestCase {
     }
   }
 
-  /// Holds to talk in `field`. A message box is held itself, which takes its keyboard closed.
+  /// Holds to talk in `field`. A message box is held itself, which takes its keyboard closed. Whatever is held is still first: a
+  /// finger that moves with a page still scrolling for the keyboard is a scroll, not a hold.
   @MainActor
   func holdToTalk(_ app: XCUIApplication, _ field: TalkField, slide: CGVector = CGVector(dx: 3, dy: 0)) {
     let finger: XCUICoordinate
@@ -197,6 +205,7 @@ class AssistantTestCase: XCTestCase {
       if app.keyboards.firstMatch.exists {
         app.hideKeyboard()
       }
+      homeField(app).waitUntilStill()
       finger = homeField(app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     } else {
       showFieldButtons(app, field)
@@ -208,9 +217,15 @@ class AssistantTestCase: XCTestCase {
         let above = fieldWords(app, field).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: -20))
         above.press(forDuration: 0.05, thenDragTo: above.withOffset(CGVector(dx: 0, dy: -200)), withVelocity: .slow, thenHoldForDuration: 0.3)
       }
+      talk.waitUntilStill()
       finger = talk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     }
     finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
+    // A finger that lifts before the microphone is on, as on a busy machine, is told to hold, and nothing else happens: it holds
+    // again, as a person would. A message box that talks gives way to its panel, so one still there didn't start.
+    if ["Home", "Chat", "Task page"].contains(field.name), homeField(app).exists, app.staticTexts["Hold to talk"].exists {
+      finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
+    }
   }
 
   let taskFields = [("guide", "Guide"), ("continue", "Continue this work")]
@@ -240,16 +255,13 @@ class AssistantTestCase: XCTestCase {
   func type(_ words: String, _ app: XCUIApplication, _ label: String) {
     let field = taskWords(app)
     XCTAssertTrue(field.waitForExistence(timeout: 5), label)
-    field.tap()
-    field.typeText(words)
+    field.typeWhenFocused(words)
   }
 
   /// Guide's or Continue's own words, not the chat's message below them.
   @MainActor
   func taskWords(_ app: XCUIApplication) -> XCUIElement {
-    let own = NSPredicate(format: "label != %@", "Message, or press and hold to talk")
-    let view = app.textViews.matching(own).firstMatch
-    return view.exists ? view : app.textFields.matching(own).firstMatch
+    app.textInput(NSPredicate(format: "label != %@", "Message, or press and hold to talk"))
   }
 
   /// Empties Guide's or Continue's field, from its end.
@@ -315,24 +327,37 @@ class AssistantTestCase: XCTestCase {
     app.buttons["sendTyped"].firstMatch.tap()
   }
 
-  /// Holds Guide's or Continue's Hold to talk, as a finger that moves a little does.
+  /// Holds Guide's or Continue's Hold to talk, once it is still, as a finger that moves a little does.
   @MainActor
   func holdInTaskField(_ app: XCUIApplication, _ label: String) {
     showTaskButtons(app, label)
+    app.buttons["holdToTalk"].firstMatch.waitUntilStill()
     let finger = app.buttons["holdToTalk"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
   }
 
   /// Scrolls Guide's or Continue's buttons out from under the chat's message, where XCTest calls them hittable but a tap or a hold
-  /// reaches the message.
+  /// reaches the message, and out from under the page's top bar, where the keyboard can leave them at the largest text. Each drag,
+  /// slow and in the page's margin, goes as far as they are out, and 16 points more.
   @MainActor
   func showTaskButtons(_ app: XCUIApplication, _ label: String) {
     let talk = app.buttons["holdToTalk"].firstMatch
     XCTAssertTrue(talk.waitForExistence(timeout: 5), label)
     let message = homeField(app)
-    let page = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-    for _ in 0 ..< 4 where talk.frame.maxY > message.frame.minY - 16 {
-      page.press(forDuration: 0.05, thenDragTo: page.withOffset(CGVector(dx: 0, dy: -100)), withVelocity: .slow, thenHoldForDuration: 0.3)
+    let top = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Back to")).firstMatch
+    // A field that took the focus itself as it opened, as Guide does, brings the keyboard up under them: that's over first.
+    if app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch.exists {
+      XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), label)
+      message.waitUntilStill()
+    }
+    for _ in 0 ..< 4 {
+      let low = message.frame.minY - 16
+      let high = top.exists ? top.frame.maxY + 16 : 0
+      let move = talk.frame.maxY > low ? low - talk.frame.maxY - 16 : talk.frame.minY < high ? high - talk.frame.minY + 16 : 0
+      guard move != 0 else { break }
+      // Above the composer's fade, which is its own, not the page's.
+      let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 8, dy: move < 0 ? low - 30 : high))
+      start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: move)), withVelocity: .slow, thenHoldForDuration: 0.3)
     }
     XCTAssertLessThan(talk.frame.maxY, message.frame.minY, label)
   }
@@ -368,8 +393,7 @@ class AssistantTestCase: XCTestCase {
 
   @MainActor
   func homeField(_ app: XCUIApplication) -> XCUIElement {
-    let label = "Message, or press and hold to talk"
-    return app.textViews[label].exists ? app.textViews[label] : app.textFields[label]
+    app.textInput("Message, or press and hold to talk")
   }
 
   @MainActor

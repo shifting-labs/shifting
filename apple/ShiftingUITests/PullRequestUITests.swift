@@ -148,7 +148,7 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(middle.waitForExistence(timeout: 3))
     capture("Replies open")
     app.buttons["Fold replies"].tap()
-    XCTAssertFalse(middle.waitForExistence(timeout: 1))
+    XCTAssertTrue(middle.waitForNonExistence(timeout: 1))
     let review = app.staticTexts["A couple of small things before this lands."]
     XCTAssertFalse(review.exists)
     showWholeTimeline(app)
@@ -183,20 +183,20 @@ final class PullRequestUITests: XCTestCase {
     app.launch()
     let label = "Ask the agent about this finding, press and hold to talk"
     func field() -> XCUIElement {
-      app.textViews[label].exists ? app.textViews[label].firstMatch : app.textFields[label].firstMatch
+      app.textInput(label)
     }
     XCTAssertTrue(app.buttons["Post now"].firstMatch.waitForExistence(timeout: 10))
     for _ in 0 ..< 8 where !field().exists || field().frame.maxY > app.windows.firstMatch.frame.maxY - 160 {
       app.swipeUp(velocity: .slow)
     }
-    field().tap()
-    field().typeText("Typed words")
+    field().typeWhenFocused("Typed words")
     let ask = app.buttons["Ask"].firstMatch
     XCTAssertTrue(ask.waitForExistence(timeout: 5))
     // A hold talks only with the keyboard closed.
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "High, Cached rates never expire")).firstMatch.tap()
     XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
     for (slide, expected) in [(CGVector(dx: 0, dy: -260), "Typed words"), (CGVector(dx: 3, dy: 0), "Typed words What needs me")] {
+      field().waitUntilStill()
       let finger = field().coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
       finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
       // Past any countdown.
@@ -247,7 +247,7 @@ final class PullRequestUITests: XCTestCase {
       app.swipeUp()
     }
     gap.tap()
-    XCTAssertFalse(gap.waitForExistence(timeout: 1))
+    XCTAssertTrue(gap.waitForNonExistence(timeout: 1))
   }
 
   /// (i) lists each reviewer's latest review, the assignees, labels, milestone and the issues it closes; the floating comment field
@@ -266,7 +266,7 @@ final class PullRequestUITests: XCTestCase {
     capture("Details")
     app.buttons["Done"].tap()
     app.buttons["Add a comment, or press and hold to talk"].tap()
-    XCTAssertTrue(app.textViews["Add a comment"].waitForExistence(timeout: 5) || app.textFields["Add a comment"].exists)
+    XCTAssertTrue(app.textInput("Add a comment").waitForExistence(timeout: 5))
   }
 
   /// Checks says why it can't merge and counts the checks; a check opens its steps and log, and Re-run sends nothing in sample mode.
@@ -486,8 +486,7 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(developer.waitForExistence(timeout: 10))
     developer.tap()
     XCTAssertTrue(field(in: sheet("Developer")).waitForExistence(timeout: 5))
-    field(in: sheet("Developer")).tap()
-    field(in: sheet("Developer")).typeText("Keep the header")
+    field(in: sheet("Developer")).typeWhenFocused("Keep the header")
     app.buttons["Reviewer"].firstMatch.tap()
     let reviewers = field(in: sheet("Reviewer"))
     XCTAssertTrue(reviewers.waitForExistence(timeout: 5))
@@ -562,9 +561,9 @@ final class PullRequestUITests: XCTestCase {
     let add = app.buttons["Add a comment, or press and hold to talk"]
     XCTAssertTrue(add.waitForExistence(timeout: 10))
     add.tap()
-    let field = app.textViews["Add a comment"].exists ? app.textViews["Add a comment"] : app.textFields["Add a comment"]
+    let field = app.textInput("Add a comment")
     XCTAssertTrue(field.waitForExistence(timeout: 5))
-    field.typeText("Thanks @ri")
+    field.typeWhenFocused("Thanks @ri")
     // The suggestion itself, not the branch chip whose name starts with riley/.
     let riley = app.buttons.matching(NSPredicate(format: "label == %@", "riley")).firstMatch
     XCTAssertTrue(riley.waitForExistence(timeout: 5))

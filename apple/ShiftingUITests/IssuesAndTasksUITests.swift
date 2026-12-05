@@ -33,7 +33,7 @@ final class IssuesAndTasksUITests: XCTestCase {
       capture("Issue · \(suffix)")
       app.buttons["Start task"].tap()
       XCTAssertTrue(app.buttons["Start on Studio Mac"].waitForExistence(timeout: 5))
-      let prompt = app.textViews["Prompt"].exists ? app.textViews["Prompt"] : app.textFields["Prompt"]
+      let prompt = app.textInput("Prompt")
       XCTAssertTrue((prompt.value as? String)?.hasPrefix("Show an estimated delivery date") == true)
       capture("Start task · \(suffix)")
       app.buttons["Start on Studio Mac"].tap()
@@ -61,7 +61,7 @@ final class IssuesAndTasksUITests: XCTestCase {
       XCTAssertTrue(app.staticTexts["Retry failed webhook deliveries up to five times with exponential backoff. Keep the existing idempotency key."]
         .waitForExistence(timeout: 5))
       let label = "Message, or press and hold to talk"
-      let field = app.textViews[label].exists ? app.textViews[label] : app.textFields[label]
+      let field = app.textInput(label)
       XCTAssertTrue(app.buttons["Stop"].exists && field.placeholderValue == "Running · type to steer")
       capture("Task · \(suffix)")
       app.buttons["Back to Work"].firstMatch.tap()
@@ -79,8 +79,7 @@ final class IssuesAndTasksUITests: XCTestCase {
       XCTAssertTrue(oldest.exists)
       XCTAssertFalse(more.exists)
       let search = app.textFields["Search tasks"]
-      search.tap()
-      search.typeText("parquet")
+      search.typeWhenFocused("parquet")
       let parquet = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Add Parquet stats to the storage reader")).firstMatch
       XCTAssertTrue(parquet.waitForExistence(timeout: 3))
       XCTAssertFalse(running.exists)
@@ -91,9 +90,8 @@ final class IssuesAndTasksUITests: XCTestCase {
 
       app.buttons["New task"].firstMatch.tap()
       XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
-      let prompt = app.textViews["Prompt"].exists ? app.textViews["Prompt"] : app.textFields["Prompt"]
-      prompt.tap()
-      prompt.typeText("Add a dark mode toggle to the account page")
+      let prompt = app.textInput("Prompt")
+      prompt.typeWhenFocused("Add a dark mode toggle to the account page")
       capture("New task · \(suffix)")
       app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Start on")).firstMatch.tap()
       XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))

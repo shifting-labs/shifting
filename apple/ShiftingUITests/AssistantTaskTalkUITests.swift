@@ -82,7 +82,9 @@ final class AssistantTaskTalkUITests: AssistantTestCase {
     var results: [String: String] = [:]
     for (scenario, label) in taskFields {
       for sends in ["slow", "fails"] {
-        let app = openTaskField(scenario, label, delay: 12, more: ["--assistant-ui-sends", sends])
+        // Its send is held until what was said meanwhile has been looked at, however long that takes.
+        let held = UUID().uuidString
+        let app = openTaskField(scenario, label, delay: 12, more: ["--assistant-ui-sends", sends, "--assistant-ui-release", held])
         type("Typed words", app, label)
         // With the keyboard up, the chat's message covers Hold to talk.
         app.hideKeyboard()
@@ -92,8 +94,9 @@ final class AssistantTaskTalkUITests: AssistantTestCase {
         XCTAssertTrue(waits(3) { !send.exists }, "\(label) \(sends): the typed words left the field")
         XCTAssertTrue(app.buttons["holdToTalk"].firstMatch.exists, "\(label) \(sends): the field is still open")
         holdInTaskField(app, label)
-        XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 3), "\(label) \(sends): heard before the send is over")
+        XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10), "\(label) \(sends): heard before the send is over")
         XCTAssertEqual(sent(app), "", "\(label) \(sends): heard before the send is over")
+        release(held)
         // Past the send, and past where the countdown would have ended and its own send too.
         _ = waits(28) { false }
         let open = app.buttons["holdToTalk"].exists

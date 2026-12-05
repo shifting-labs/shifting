@@ -149,6 +149,11 @@ extension XCUIElement {
   /// Taps once the element stops moving: the app's sheets and menus spring in, and XCTest's idle wait doesn't cover a SwiftUI
   /// spring, so a plain tap can land where the row was mid-slide.
   func tapWhenStill() {
+    waitUntilStill()
+    tap()
+  }
+
+  func waitUntilStill() {
     _ = waitForExistence(timeout: 3)
     var last = CGRect.null
     for _ in 0 ..< 20 {
@@ -159,28 +164,41 @@ extension XCUIElement {
       last = now
       usleep(100_000)
     }
-    tap()
   }
 }
 
 extension XCUIApplication {
+  /// A text field or view: XCTest can call one field a TextField in one look and a TextView in the next, so this takes either.
+  func textInput(_ name: String) -> XCUIElement {
+    textInput(NSPredicate(format: "identifier == %@ OR label == %@", name, name))
+  }
+
+  func textInput(_ predicate: NSPredicate) -> XCUIElement {
+    let typed = NSPredicate(format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)
+    return descendants(matching: .any).matching(NSCompoundPredicate(andPredicateWithSubpredicates: [typed, predicate])).firstMatch
+  }
+
   /// Drags the keyboard closed down the page, as a tap on the page could press what's there. A command's suggestions sit in the
-  /// composer's own space, where the drag wouldn't reach the page, so it starts above them.
+  /// composer's own space, where the drag wouldn't reach the page, so it starts above them. They are read from the Mac and can show
+  /// only once the drag has begun where they then are: it's dragged once more, above them.
   func hideKeyboard() {
     let keyboard = keyboards.firstMatch
-    var top = keyboard.frame.minY / frame.height - 0.2
-    let suggestions = otherElements.matching(NSPredicate(format: "label BEGINSWITH %@ OR label IN %@", "Repositories · ", ["Shortcuts", "Focus"]))
-      .firstMatch
-    if suggestions.exists {
-      top = min(top, suggestions.frame.minY / frame.height - 0.05)
+    for timeout in [3.0, 5.0] where keyboard.exists {
+      var top = keyboard.frame.minY / frame.height - 0.2
+      let suggestions = otherElements.matching(NSPredicate(format: "label BEGINSWITH %@ OR label IN %@", "Repositories · ", ["Shortcuts", "Focus"]))
+        .firstMatch
+      if suggestions.exists {
+        top = min(top, suggestions.frame.minY / frame.height - 0.05)
+      }
+      // A talk box in the composer, its heard words above its buttons, reaches higher still.
+      let talk = buttons["Don’t send"].firstMatch
+      if talk.exists {
+        top = min(top, talk.frame.minY / frame.height - 0.12)
+      }
+      coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: top))
+        .press(forDuration: 0.05, thenDragTo: coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.98)))
+      _ = keyboard.waitForNonExistence(timeout: timeout)
     }
-    // A talk box in the composer, its heard words above its buttons, reaches higher still.
-    let talk = buttons["Don’t send"].firstMatch
-    if talk.exists {
-      top = min(top, talk.frame.minY / frame.height - 0.12)
-    }
-    coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: top))
-      .press(forDuration: 0.05, thenDragTo: coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.98)))
-    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard closed")
+    XCTAssertFalse(keyboard.exists, "the keyboard closed")
   }
 }
