@@ -341,8 +341,8 @@ public class CompanionHomeActions
 
     /**
      * A tap on a card or pick that is gone. Tomorrow or Less like this on a pick that very option already set aside, on the Mac or by an
-     * earlier tap, is done: it answers as that tap did, with nothing done, logged or learned again. Anything else is refused, so a pick
-     * that became a card, needs the user in a new way or is finished is never set aside by a tap made before.
+     * earlier tap, is done: it answers as that tap did, with nothing done, logged or learned again, and so is a card's Clear. Anything
+     * else is refused, so a pick that became a card, needs the user in a new way or is finished is never set aside by a tap made before.
      */
     private Outcome gone(HomeAction action, Runnable authorize)
     {
@@ -359,6 +359,11 @@ public class CompanionHomeActions
             authorize.run();
             return new Outcome(action.option().equals("tomorrow") ? "Tomorrow" : "Fewer picks like this",
                     new CompanionRequest.Result("homeAction", action.card(), Optional.empty()), false);
+        }
+        // A Clear on a card that is gone, cleared or answered on the Mac meanwhile, leaves it gone as the user wanted; nothing more is done.
+        if (!pick && action.option().equals("dismiss") && action.text().isEmpty()) {
+            authorize.run();
+            return new Outcome("Dismissed", new CompanionRequest.Result("homeAction", action.card(), Optional.empty()), false);
         }
         throw new Refused(pick ? "That pick is no longer on today's list" : "This card has changed");
     }

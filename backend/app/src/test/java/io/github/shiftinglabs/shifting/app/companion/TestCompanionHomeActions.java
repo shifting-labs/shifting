@@ -100,6 +100,7 @@ import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.creat
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.doThrow;
@@ -246,6 +247,21 @@ class TestCompanionHomeActions
         assertThat(authorized).hasValue(2);
         verify(agenda, never()).mark(any(), any());
         verify(agenda, never()).hold(any(), any(), any(), any());
+        verifyNoInteractions(log);
+    }
+
+    @Test
+    void aClearOnACardTheMacAlreadyPutAwayIsDoneWithoutDoingAnything()
+    {
+        String card = "result:" + TURN;
+        when(home.logged(card)).thenReturn(Optional.empty());
+        when(home.offered(card)).thenReturn(Optional.empty());
+
+        assertThat(run(card, "dismiss", Optional.empty())).isEqualTo(new Outcome("Dismissed", new CompanionRequest.Result("homeAction", card, Optional.empty()), false));
+        assertThat(authorized).hasValue(1);
+        verify(home, never()).setHidden(any(), anyBoolean());
+        // Any step that acts is refused, so nothing the Mac already did runs twice.
+        assertThatThrownBy(() -> run(card, "retry", Optional.empty())).hasMessage("This card has changed");
         verifyNoInteractions(log);
     }
 
