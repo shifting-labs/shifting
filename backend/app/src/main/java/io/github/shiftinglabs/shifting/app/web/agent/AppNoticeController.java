@@ -16,27 +16,30 @@ package io.github.shiftinglabs.shifting.app.web.agent;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
 import io.github.shiftinglabs.shifting.app.notices.AppNotice;
-import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
+import io.github.shiftinglabs.shifting.app.notices.HomeNotices;
 import io.github.shiftinglabs.shifting.app.service.epic.EpicNextWork;
 import io.github.shiftinglabs.shifting.app.service.rules.AgentRuleService;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.WebRequest;
 
 import java.util.List;
+import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
 
 @RestController
 public class AppNoticeController
 {
-    private final AppNoticeService notices;
+    private final HomeNotices notices;
     private final WriteVersion writes;
     private final EpicNextWork next;
     private final AgentRuleService rules;
     private final ReviewFixService reviewFixes;
 
-    public AppNoticeController(AppNoticeService notices, WriteVersion writes, EpicNextWork next, AgentRuleService rules, ReviewFixService reviewFixes)
+    public AppNoticeController(HomeNotices notices, WriteVersion writes, EpicNextWork next, AgentRuleService rules, ReviewFixService reviewFixes)
     {
         this.notices = requireNonNull(notices, "notices is null");
         this.writes = requireNonNull(writes, "writes is null");
@@ -49,11 +52,25 @@ public class AppNoticeController
     public List<AppNotice> current(WebRequest request)
     {
         // Polled every five seconds; a rebuild reads every recent task's turns.
-        // A rule moving up or down is saved in app settings, which the write version leaves out, and held review replies reach their
-        // countdown by time alone.
-        if (request.checkNotModified(writes.current() + "-" + next.revision() + "-" + rules.revision() + "-" + reviewFixes.revision())) {
+        // A rule moving up or down and a cleared notice are saved in app settings, which the write version leaves out, and held review
+        // replies reach their countdown by time alone.
+        if (request.checkNotModified(writes.current() + "-" + next.revision() + "-" + rules.revision() + "-" + reviewFixes.revision() + "-" + notices.version())) {
             return null;
         }
-        return notices.alerts();
+        return notices.listed();
+    }
+
+    @PostMapping("/agent/notices/cleared")
+    public void clear(@RequestBody ClearedNotice cleared)
+    {
+        notices.clear(cleared.id(), Optional.empty());
+    }
+
+    public record ClearedNotice(String id)
+    {
+        public ClearedNotice
+        {
+            requireNonNull(id, "id is null");
+        }
     }
 }

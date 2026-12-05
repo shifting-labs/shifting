@@ -17,15 +17,24 @@ import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
+import io.github.shiftinglabs.shifting.app.notices.HomeNotices;
+import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.app.service.epic.EpicNextWork;
 import io.github.shiftinglabs.shifting.app.service.rules.AgentRuleService;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -43,7 +52,8 @@ class TestAppNoticeController
         when(notices.alerts()).thenReturn(ImmutableList.of());
         AgentRuleService rules = mock(AgentRuleService.class);
         ReviewFixService reviewFixes = mock(ReviewFixService.class);
-        var mvc = standaloneSetup(new AppNoticeController(notices, writes, next, rules, reviewFixes)).build();
+        HomeNotices home = new HomeNotices(notices, new InMemoryAppSettingsStore(), Clock.fixed(Instant.parse("2026-11-10T15:00:00Z"), ZoneOffset.UTC));
+        var mvc = standaloneSetup(new AppNoticeController(home, writes, next, rules, reviewFixes)).build();
 
         String etag = mvc.perform(get("/agent/notices")).andExpect(status().isOk()).andExpect(content().json("[]"))
                 .andReturn().getResponse().getHeader("ETag");
@@ -59,8 +69,13 @@ class TestAppNoticeController
                 .andReturn().getResponse().getHeader("ETag");
         // A held reply reaching its countdown changes no row.
         when(reviewFixes.revision()).thenReturn(1L);
-        mvc.perform(get("/agent/notices").header("If-None-Match", ruled)).andExpect(status().isOk());
+        String counted = mvc.perform(get("/agent/notices").header("If-None-Match", ruled)).andExpect(status().isOk())
+                .andReturn().getResponse().getHeader("ETag");
+        // A clear is saved in app settings too.
+        mvc.perform(post("/agent/notices/cleared").contentType(MediaType.APPLICATION_JSON).content("{\"id\":\"finished:1\"}")).andExpect(status().isOk());
+        mvc.perform(get("/agent/notices").header("If-None-Match", counted)).andExpect(status().isOk());
+        assertThat(home.cleared()).containsExactly("finished:1");
 
-        verify(notices, times(5)).alerts();
+        verify(notices, times(7)).alerts();
     }
 }

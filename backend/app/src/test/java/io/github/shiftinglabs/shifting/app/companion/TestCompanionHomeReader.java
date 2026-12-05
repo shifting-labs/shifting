@@ -67,6 +67,7 @@ import io.github.shiftinglabs.shifting.app.home.CardThreads;
 import io.github.shiftinglabs.shifting.app.home.HomeDecisions;
 import io.github.shiftinglabs.shifting.app.notices.AppNotice;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
+import io.github.shiftinglabs.shifting.app.notices.HomeNotices;
 import io.github.shiftinglabs.shifting.app.notices.ResultDigest;
 import io.github.shiftinglabs.shifting.app.notices.ResultDigestService;
 import io.github.shiftinglabs.shifting.app.notices.TaskWatchdog;
@@ -155,6 +156,8 @@ class TestCompanionHomeReader
     private static final String TASK = "11111111-1111-4111-8111-111111111111";
     private static final String TURN = "22222222-2222-4222-8222-222222222222";
     private static final String APPROVAL = "33333333-3333-4333-8333-33333333333A";
+    private static final String FIRST = "77777777-7777-4777-8777-777777777777";
+    private static final String SECOND = "88888888-8888-4888-8888-888888888888";
 
     private final AgendaService agenda = mock(AgendaService.class);
     private final AgendaRecaps recaps = mock(AgendaRecaps.class);
@@ -181,9 +184,10 @@ class TestCompanionHomeReader
     private final HostingIdentityStore identities = mock(HostingIdentityStore.class);
     private final CredentialService credentials = mock(CredentialService.class);
     private final Settings settings = new Settings();
-    private final CompanionHomeReader reader = new CompanionHomeReader(agenda, recaps, log, threads, notices, digests, reviewFixes, approvals, delegated, tasks, turns, running,
+    private final HomeNotices home = new HomeNotices(notices, settings, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final CompanionHomeReader reader = new CompanionHomeReader(agenda, recaps, log, threads, home, digests, reviewFixes, approvals, delegated, tasks, turns, running,
             issueTasks, jiraTasks, reviewStore, workItems, watchdog, taskReader, pullService, pullRequests, details, workspaces, identities, credentials,
-            settings, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+            MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
 
     @BeforeEach
@@ -207,7 +211,7 @@ class TestCompanionHomeReader
         waiting(card);
         when(delegated.find(ApprovalId.valueOf(APPROVAL).toString())).thenReturn(Optional.of(new DelegatedPick(ApprovalId.valueOf(APPROVAL).toString(), TASK,
                 DelegatedPick.Kind.COMMAND, DelegatedPick.Pick.ALLOW, ImmutableMap.of(), "you asked to rebuild the cache", false, false, false, NOW)));
-        when(notices.taskAlerts()).thenReturn(ImmutableList.of(notice("approval:" + ApprovalId.valueOf(APPROVAL), AppNotice.Kind.APPROVAL, Optional.of(NOW.plusSeconds(60)))));
+        when(notices.alerts()).thenReturn(ImmutableList.of(notice("approval:" + ApprovalId.valueOf(APPROVAL), AppNotice.Kind.APPROVAL, Optional.of(NOW.plusSeconds(60)))));
 
         Card shown = reader.home().cards().getFirst();
         assertThat(shown.id()).isEqualTo("decision:" + APPROVAL.toLowerCase());
@@ -253,7 +257,7 @@ class TestCompanionHomeReader
         AppNotice stuck = new AppNotice("stuck:" + TURN + ":1", AppNotice.Kind.STUCK, "44444444-4444-4444-8444-444444444444", "workspace", Optional.of(TURN), Optional.empty(),
                 "Index rebuild", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), "Quiet 22 min · last: Running tests", "owner/repo", "codex",
                 Optional.empty(), NOW.minusSeconds(60), Optional.empty());
-        when(notices.taskAlerts()).thenReturn(ImmutableList.of(asked, stuck));
+        when(notices.alerts()).thenReturn(ImmutableList.of(asked, stuck));
 
         Home home = reader.home();
         Card question = home.cards().getFirst();
@@ -280,7 +284,7 @@ class TestCompanionHomeReader
         AppNotice stuck = new AppNotice("stuck:" + TURN + ":1", AppNotice.Kind.STUCK, TASK, "workspace", Optional.of(TURN), Optional.empty(), "Index rebuild",
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), "Quiet 22 min", "owner/repo", "codex", Optional.empty(), NOW.minusSeconds(60),
                 Optional.empty());
-        when(notices.taskAlerts()).thenReturn(ImmutableList.of(stuck));
+        when(notices.alerts()).thenReturn(ImmutableList.of(stuck));
         when(running.current()).thenReturn(ImmutableList.of(running(TASK, NOW.minusSeconds(600)), running("55555555-5555-4555-8555-555555555555", NOW.minusSeconds(3000))));
         when(turns.findActive(TaskId.valueOf(TASK))).thenReturn(Optional.of(turn));
         when(taskReader.step(turn)).thenReturn(Optional.of("Editing StorageClient.java"));
@@ -299,9 +303,62 @@ class TestCompanionHomeReader
         assertThat(reader.offered("row:" + TASK).orElseThrow()).extracting(Option::id).containsExactly("restart");
         assertThat(dismissed.rows().getLast().stuck().orElseThrow().action().orElseThrow().label()).isEqualTo("Restart");
 
-        // A dismiss lasts as long as any card's source: older than that, the mark no longer hides it.
-        settings.put(CompanionHomeReader.HIDDEN + "notice:" + stuck.id(), Long.toString(NOW.minus(Duration.ofDays(8)).minusSeconds(1).toEpochMilli()));
+        // Undo brings the card back, though its mark names the notice.
+        reader.setHidden("notice:" + stuck.id(), false);
         assertThat(reader.home().cards()).extracting(Card::id).containsExactly("notice:" + stuck.id());
+    }
+
+    @Test
+    void finishedWorkLeavesHomeADayAfterItEnded()
+    {
+        when(notices.alerts()).thenReturn(ImmutableList.of(finished(FIRST, FIRST, NOW.minus(Duration.ofHours(25))), finished(SECOND, SECOND, NOW.minus(Duration.ofHours(23)))));
+
+        assertThat(reader.home().cards()).extracting(Card::id).containsExactly("result:" + SECOND);
+    }
+
+    @Test
+    void whatTheMacClearsLeavesThePhoneAndWhatThePhoneClearsLeavesTheMac()
+    {
+        AppNotice first = finished(FIRST, FIRST, NOW.minusSeconds(120));
+        AppNotice second = finished(SECOND, SECOND, NOW.minusSeconds(60));
+        when(notices.alerts()).thenReturn(ImmutableList.of(first, second));
+
+        home.clear(first.id(), Optional.empty());
+        assertThat(reader.home().cards()).extracting(Card::id).containsExactly("result:" + SECOND);
+
+        reader.setHidden("result:" + SECOND, true);
+        assertThat(home.listed()).isEmpty();
+        reader.setHidden("result:" + SECOND, false);
+        assertThat(home.listed()).containsExactly(second);
+    }
+
+    @Test
+    void aTaskShowsOnlyItsNewestNotice()
+    {
+        when(notices.alerts()).thenReturn(ImmutableList.of(finished(FIRST, TASK, NOW.minusSeconds(600)), finished(SECOND, TASK, NOW.minusSeconds(60))));
+
+        assertThat(reader.home().cards()).extracting(Card::id).containsExactly("result:" + SECOND);
+    }
+
+    @Test
+    void noticesThatNameNoTaskHaveNoCard()
+    {
+        AppNotice ruleRun = new AppNotice("rule-action:r1:k1:failed", AppNotice.Kind.FAILURE, "rule:r1", "workspace", Optional.empty(), Optional.empty(), "Label new issues",
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), "The rule could not label owner/repo#41", "owner/repo", "rules", Optional.empty(),
+                NOW.minusSeconds(60), Optional.empty());
+        when(notices.alerts()).thenReturn(ImmutableList.of(ruleRun, finished(FIRST, FIRST, NOW.minusSeconds(30))));
+
+        assertThat(reader.home().cards()).extracting(Card::id).containsExactly("result:" + FIRST);
+    }
+
+    @Test
+    void aNoticeHeldOnTheMacStaysOffThePhone()
+    {
+        when(notices.alerts()).thenReturn(ImmutableList.of(finished(FIRST, FIRST, NOW.minusSeconds(120)), finished(SECOND, SECOND, NOW.minusSeconds(60))));
+        when(agenda.today(Optional.empty())).thenReturn(new AgendaView("2026-11-10", NOW.minusSeconds(60), ImmutableList.of(), Optional.empty(), Optional.empty(),
+                Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), ImmutableList.of("finished:" + FIRST), Optional.empty(), true));
+
+        assertThat(reader.home().cards()).extracting(Card::id).containsExactly("result:" + SECOND);
     }
 
     @Test
@@ -314,7 +371,7 @@ class TestCompanionHomeReader
         when(digests.digest(any())).thenAnswer(call -> new ResultDigest("notice", "GitHub", Optional.of(pull(52, false, ImmutableList.of(
                 new ResultDigest.Check("ManifestReaderIT", "failing", Optional.of("https://ci.example.com/1")), new ResultDigest.Check("lint", "successful", Optional.empty())))),
                 Optional.empty(), Optional.empty(), ImmutableList.of()));
-        when(notices.taskAlerts()).thenReturn(ImmutableList.of(failed, finished));
+        when(notices.alerts()).thenReturn(ImmutableList.of(failed, finished));
 
         Home home = reader.home();
         Card retry = home.cards().getFirst();
@@ -341,7 +398,7 @@ class TestCompanionHomeReader
                 Optional.empty(), NOW, Optional.empty()).delivered(AssistantReport.Delivery.ANNOUNCE, "The turn delivered its work.");
         when(digests.digest(any())).thenAnswer(call -> new ResultDigest("notice", "GitHub", Optional.of(pull(52, false, ImmutableList.of(
                 new ResultDigest.Check("ManifestReaderIT", "failing", Optional.empty())))), Optional.empty(), Optional.empty(), ImmutableList.of()));
-        when(notices.taskAlerts()).thenReturn(ImmutableList.of(failed, finished));
+        when(notices.alerts()).thenReturn(ImmutableList.of(failed, finished));
         when(pullRequests.findIdByRepoAndNumber("owner/repo", 52)).thenReturn(Optional.of(52L));
         when(details.findMetadata(52)).thenReturn(Optional.of(metadata(420, 30, 6, Optional.of(3))));
 
@@ -374,7 +431,7 @@ class TestCompanionHomeReader
                 Optional.empty()).delivered(AssistantReport.Delivery.ANNOUNCE, "The turn delivered its work.");
         when(digests.digest(any())).thenAnswer(call -> new ResultDigest("notice", "GitHub", Optional.of(pull(58, true, ImmutableList.of(
                 new ResultDigest.Check("test", "successful", Optional.empty())))), Optional.empty(), Optional.empty(), ImmutableList.of()));
-        when(notices.taskAlerts()).thenReturn(ImmutableList.of(finished));
+        when(notices.alerts()).thenReturn(ImmutableList.of(finished));
 
         Home home = reader.home();
         Card delivered = home.cards().getFirst();
@@ -401,7 +458,7 @@ class TestCompanionHomeReader
                 Optional.empty()).delivered(AssistantReport.Delivery.ANNOUNCE, "The turn delivered its work.");
         when(digests.digest(any())).thenAnswer(call -> new ResultDigest("notice", "GitHub", Optional.of(pull(58, false, ImmutableList.of(
                 new ResultDigest.Check("test", "successful", Optional.empty())))), Optional.empty(), Optional.empty(), ImmutableList.of()));
-        when(notices.taskAlerts()).thenReturn(ImmutableList.of(finished));
+        when(notices.alerts()).thenReturn(ImmutableList.of(finished));
         when(credentials.cachedLogin()).thenReturn(Optional.of("sample-user"));
         PullRequest ready = stored(58, false, "clean");
         when(pullRequests.findIdByRepoAndNumber("owner/repo", 58)).thenReturn(Optional.of(ready.id()));
@@ -445,7 +502,7 @@ class TestCompanionHomeReader
         ResultDigest.Pull theirs = new ResultDigest.Pull(52, "Reader", "https://github.com/owner/repo/pull/52", "open", false, false, "riley", Optional.of("a".repeat(40)),
                 Optional.of("main"), 0, 0, 0, ImmutableList.of(), ImmutableList.of(), false, false, Optional.of(true), true);
         when(digests.digest(any())).thenReturn(reviewDigest(theirs, findings, "a".repeat(40), Optional.empty()));
-        when(notices.taskAlerts()).thenReturn(ImmutableList.of(finished));
+        when(notices.alerts()).thenReturn(ImmutableList.of(finished));
         ReviewFinding low = finding("finding-1", 1, "low", "Retries sleep", "Polls instead.", Optional.empty(), ReviewFinding.State.OPEN);
         ReviewFinding high = finding("finding-2", 2, "high", "Backoff passes the lock timeout", "Cap it.\n```python\ndelay = min(delay, 19)\n```",
                 Optional.of(new ReviewAnchor("plugin/storage/commit.py", "RIGHT", 212, 214, ImmutableList.of(), ImmutableList.of())), ReviewFinding.State.OPEN);
@@ -703,7 +760,7 @@ class TestCompanionHomeReader
         // A card's link to the issue its task started from follows the same rule.
         when(issueTasks.findByTaskId(TASK)).thenReturn(Optional.of(new IssueTask(TASK, "unwatched", new HostedIssueSource("github.example.com", 9061, "owner/repo", 61,
                 "https://github.example.com/owner/repo/issues/61", "Manifest reads time out", "", NOW), Optional.empty(), NOW)));
-        when(notices.taskAlerts()).thenReturn(ImmutableList.of(notice("failure:" + TURN, AppNotice.Kind.FAILURE, Optional.empty())));
+        when(notices.alerts()).thenReturn(ImmutableList.of(notice("failure:" + TURN, AppNotice.Kind.FAILURE, Optional.empty())));
         assertThat(reader.home().cards()).flatExtracting(Card::links).filteredOn(link -> link.kind().equals("issue")).extracting(Subject::url)
                 .containsOnly(Optional.of("https://github.example.com/owner/repo/issues/61"));
     }
@@ -885,7 +942,7 @@ class TestCompanionHomeReader
         AppNotice finished = new AppNotice("finished:" + TURN, AppNotice.Kind.TURN_FINISHED, TASK, "workspace", Optional.of(TURN), Optional.empty(), "Reader",
                 Optional.of("owner/repo#58"), Optional.empty(), Optional.empty(), Optional.empty(), "Updated the docs.", "owner/repo", "codex", Optional.empty(), NOW,
                 Optional.empty()).delivered(AssistantReport.Delivery.ANNOUNCE, "The turn delivered its work.");
-        when(notices.taskAlerts()).thenReturn(ImmutableList.of(finished));
+        when(notices.alerts()).thenReturn(ImmutableList.of(finished));
         when(jiraTasks.findByTaskId(TASK)).thenReturn(Optional.of(new JiraIssueTask(TASK, "workspace", new JiraIssueSource("jira-1", "cloud-1", "10088", "STOR-88",
                 "https://example.atlassian.net/browse/STOR-88", "Manifest stats are missing", "", NOW), "Backfill them", NOW)));
         // Every card about the pull request shares its conversation.
@@ -925,7 +982,7 @@ class TestCompanionHomeReader
     void boundsEveryListAndTheEncodedPayload()
             throws Exception
     {
-        when(notices.taskAlerts()).thenReturn(IntStream.range(0, 40).mapToObj(index -> new AppNotice("failed:" + index, AppNotice.Kind.FAILURE, TASK, "workspace",
+        when(notices.alerts()).thenReturn(IntStream.range(0, 40).mapToObj(index -> new AppNotice("failed:" + index, AppNotice.Kind.FAILURE, TASK, "workspace",
                 Optional.of(TURN), Optional.empty(), "\u0001".repeat(3000), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), "x".repeat(4000), "owner/repo",
                 "codex", Optional.empty(), NOW, Optional.empty())).collect(toImmutableList()));
         when(agenda.today(Optional.empty())).thenReturn(day(IntStream.range(0, 30).mapToObj(index -> item("issue:owner/repo#" + index, "focus", "start",
@@ -991,6 +1048,13 @@ class TestCompanionHomeReader
     {
         return new AppNotice(id, kind, TASK, "workspace", Optional.of(TURN), Optional.empty(), "Parallelize manifest reads", Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), "The agent stopped: provider timed out", "owner/repo", "claude", Optional.empty(), NOW.minusSeconds(120), expiry);
+    }
+
+    private static AppNotice finished(String turn, String task, Instant at)
+    {
+        return new AppNotice("finished:" + turn, AppNotice.Kind.TURN_FINISHED, task, "workspace", Optional.of(turn), Optional.empty(), "Reader", Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), "Delivered the reader", "owner/repo", "codex", Optional.empty(), at, Optional.empty())
+                .delivered(AssistantReport.Delivery.ANNOUNCE, "The turn delivered its work.");
     }
 
     private static AssistantReport report(AssistantReport.State state, List<String> options)

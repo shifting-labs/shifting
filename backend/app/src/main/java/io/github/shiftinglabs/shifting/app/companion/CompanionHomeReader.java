@@ -82,6 +82,7 @@ import io.github.shiftinglabs.shifting.app.home.CardThreads;
 import io.github.shiftinglabs.shifting.app.home.HomeDecisions;
 import io.github.shiftinglabs.shifting.app.notices.AppNotice;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
+import io.github.shiftinglabs.shifting.app.notices.HomeNotices;
 import io.github.shiftinglabs.shifting.app.notices.ResultDigest;
 import io.github.shiftinglabs.shifting.app.notices.ResultDigestService;
 import io.github.shiftinglabs.shifting.app.notices.TaskWatchdog;
@@ -105,7 +106,6 @@ import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import io.github.shiftinglabs.shifting.core.review.ReviewMessage;
-import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
 import io.github.shiftinglabs.shifting.core.store.DelegatedPickStore;
 import io.github.shiftinglabs.shifting.core.store.HostingIdentityStore;
 import io.github.shiftinglabs.shifting.core.store.IssueDevelopmentStore;
@@ -155,11 +155,8 @@ import static java.util.stream.Collectors.joining;
 @Service
 public class CompanionHomeReader
 {
-    static final String HIDDEN = "companion.home.hidden:";
     /** The option that asks the Assistant about a card in the phone user's words. */
     static final String ASK = "ask";
-    // A card's source is retained for at most a week, so a Dismiss need not outlive it.
-    private static final Duration HIDDEN_KEPT = Duration.ofDays(8);
     private static final int CARDS = 24;
     private static final int ROWS = 20;
     private static final int PICKS = 12;
@@ -190,7 +187,7 @@ public class CompanionHomeReader
     private final AgendaRecaps recaps;
     private final HomeDecisions log;
     private final CardThreads threads;
-    private final AppNoticeService notices;
+    private final HomeNotices notices;
     private final ResultDigestService digests;
     private final ReviewFixService reviewFixes;
     private final AgentApprovalStore approvals;
@@ -210,15 +207,14 @@ public class CompanionHomeReader
     private final WorkspaceStore workspaces;
     private final HostingIdentityStore identities;
     private final CredentialService credentials;
-    private final AppSettingsStore settings;
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    public CompanionHomeReader(AgendaService agenda, AgendaRecaps recaps, HomeDecisions log, CardThreads threads, AppNoticeService notices, ResultDigestService digests,
+    public CompanionHomeReader(AgendaService agenda, AgendaRecaps recaps, HomeDecisions log, CardThreads threads, HomeNotices notices, ResultDigestService digests,
             ReviewFixService reviewFixes, AgentApprovalStore approvals, DelegatedPickStore delegated, AgentTaskStore tasks, AgentTurnStore turns, RunningTaskReader running,
             IssueDevelopmentStore issueTasks, JiraIssueTaskStore jiraTasks, AgentReviewStore reviewStore, WorkItemStore workItems, TaskWatchdog watchdog,
             CompanionTaskReader taskReader, PullRequestService pullService, PullRequestStore pullRequests, PrDetailStore details, WorkspaceStore workspaces,
-            HostingIdentityStore identities, CredentialService credentials, AppSettingsStore settings, ObjectMapper mapper, Clock clock)
+            HostingIdentityStore identities, CredentialService credentials, ObjectMapper mapper, Clock clock)
     {
         this.agenda = requireNonNull(agenda, "agenda is null");
         this.recaps = requireNonNull(recaps, "recaps is null");
@@ -244,7 +240,6 @@ public class CompanionHomeReader
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.identities = requireNonNull(identities, "identities is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
-        this.settings = requireNonNull(settings, "settings is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -291,42 +286,28 @@ public class CompanionHomeReader
         Optional<List<Option>> shown = Optional.ofNullable(derive().offered().get(id));
         if (shown.isEmpty() && id.startsWith("decision:")) {
             // The phone may answer a decision it knows only from its snapshot, which lists every waiting card, so it is found by itself.
-            return decision(id.substring("decision:".length()), Optional.empty()).filter(card -> !hidden().contains(card.id())).map(CompanionHomeReader::offered);
+            return decision(id.substring("decision:".length()), Optional.empty()).filter(card -> !clearedApproval(card.id())).map(CompanionHomeReader::offered);
         }
         return shown;
     }
 
-    /** Keeps a card off the phone's Home, or brings it back; marks older than any card's source go on the way. */
+    /** Keeps a card off Home, or brings it back; a notice's card is cleared as its notice, so the Mac's window drops it too. */
     void setHidden(String id, boolean hidden)
     {
         if (hidden) {
-            remember(HIDDEN + id, ImmutableList.of());
+            String key = derive().keys().getOrDefault(id, id);
+            notices.clear(key, Optional.of(id).filter(card -> !card.equals(key)));
         }
         else {
-            settings.delete(HIDDEN + id);
+            notices.restore(id);
         }
     }
 
-    /** Stores a Home mark as its time and lines; marks older than any card's source go on the way. */
-    private void remember(String key, List<String> lines)
+    /** Whether the approval this decision card asks about was cleared, here or on the Mac. */
+    private boolean clearedApproval(String cardId)
     {
-        long now = clock.millis();
-        settings.keys(HIDDEN).forEach(each -> {
-            Optional<Long> at = settings.get(each).map(value -> millis(value.lines().findFirst().orElse("")));
-            if (at.filter(time -> time >= now - HIDDEN_KEPT.toMillis()).isEmpty()) {
-                settings.delete(each);
-            }
-        });
-        settings.put(key, Stream.concat(Stream.of(Long.toString(now)), lines.stream()).collect(joining("\n")));
-    }
-
-    /** A mark past its keep time hides nothing, though it stays stored until the next dismiss clears it. */
-    private Set<String> hidden()
-    {
-        long since = clock.millis() - HIDDEN_KEPT.toMillis();
-        return settings.keys(HIDDEN).stream()
-                .filter(key -> settings.get(key).map(value -> millis(value.lines().findFirst().orElse(""))).filter(at -> at >= since).isPresent())
-                .map(key -> key.substring(HIDDEN.length())).collect(toImmutableSet());
+        String notice = "approval:" + cardId.substring("decision:".length());
+        return notices.cleared().stream().anyMatch(key -> key.equalsIgnoreCase(notice) || key.equalsIgnoreCase("passive:" + notice));
     }
 
     /**
@@ -346,8 +327,12 @@ public class CompanionHomeReader
         Set<String> fixable = view.waiting().stream().filter(AgendaView.Waiting::fixable).map(waiting -> waiting.item().ref()).collect(toImmutableSet());
         // The queue's people and the user's own pull requests come first, as they did among the picks; the phone shows them as picks and cards.
         List<AgendaView.Item> items = Stream.concat(view.waiting().stream().map(AgendaView.Waiting::item), view.items().stream()).collect(toImmutableList());
-        Set<String> hidden = hidden();
-        List<AppNotice> current = notices.taskAlerts().stream().filter(notice -> notice.expiresAt().filter(at -> !at.isAfter(now)).isEmpty()).collect(toImmutableList());
+        Set<String> hidden = notices.cleared();
+        Set<String> held = ImmutableSet.copyOf(view.heldNotices());
+        // Rule, Decide for me and Artifacts notices name no task, and have no card here.
+        List<AppNotice> current = notices.listed().stream()
+                .filter(notice -> taskId(notice.taskId()).isPresent() && notice.expiresAt().filter(at -> !at.isAfter(now)).isEmpty() && !held.contains(notice.id()))
+                .collect(toImmutableList());
         List<Card> cards = new ArrayList<>();
         Map<String, String> keys = new LinkedHashMap<>();
         Set<String> carded = new HashSet<>();
@@ -1579,16 +1564,6 @@ public class CompanionHomeReader
     private static Optional<String> tagged(List<String> lines, String tag)
     {
         return lines.stream().filter(line -> line.startsWith(tag)).findFirst().map(line -> line.substring(tag.length()).strip()).filter(value -> !value.isEmpty());
-    }
-
-    private static long millis(String value)
-    {
-        try {
-            return Long.parseLong(value);
-        }
-        catch (NumberFormatException unreadable) {
-            return 0;
-        }
     }
 
     private static String stripped(String value)
