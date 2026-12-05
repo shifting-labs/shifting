@@ -120,6 +120,7 @@ public class CompanionRequestService
             store.insert(value);
             return value;
         });
+        dispatch();
         return receipt(accepted);
     }
 
@@ -134,14 +135,24 @@ public class CompanionRequestService
         ready = true;
     }
 
-    @Scheduled(fixedDelay = 2000)
-    public void dispatch()
+    /** Admission and each settled run start what is ready, so this only clears old receipts and covers a start that failed. */
+    @Scheduled(fixedDelay = 30_000)
+    public void sweep()
     {
         if (!ready) {
             return;
         }
         store.deleteSettledBefore(clock.millis() - RECEIPT_LIFETIME, clock.millis());
         store.deleteChangedBefore(clock.millis() - HARD_LIFETIME);
+        dispatch();
+    }
+
+    /** Starts every admitted request that may run now. One caller at a time, so two calls never start one card's answers side by side. */
+    public synchronized void dispatch()
+    {
+        if (!ready) {
+            return;
+        }
         List<CompanionRequest> pending = store.pending(128).stream().sorted(Comparator.comparingLong(CompanionRequest::acceptedAt)).toList();
         // Home answers to one card run one at a time, in the order they came, as do the review draft's changes for one pull request.
         Set<String> busy = new HashSet<>();
@@ -198,6 +209,7 @@ public class CompanionRequestService
 
     private void execute(String id)
     {
+        boolean ran = false;
         try {
             CompanionRequest accepted = store.find(id).orElseThrow();
             // dispatch() may hold a pending list read before an earlier run of this request settled.
@@ -219,8 +231,10 @@ public class CompanionRequestService
                 log.warn("Rejected companion request {} before dispatch", id, refused);
                 ledger.settle(id, CompanionRequest.State.REJECTED,
                         "The request expired or this phone is no longer paired. Send a new request after checking the Mac.", Optional.empty());
+                ran = true;
                 return;
             }
+            ran = true;
             try {
                 CompanionCommandExecutor.Outcome outcome = commands.execute(request, accepted);
                 ledger.settle(id, outcome.uncertain() ? CompanionRequest.State.UNCERTAIN : CompanionRequest.State.COMPLETED, outcome.message(), Optional.of(outcome.result()));
@@ -240,6 +254,11 @@ public class CompanionRequestService
         }
         finally {
             running.remove(id);
+            // A request that settled lets the next answer to its card, or one held back by the limit, start now rather than at the
+            // sweep. One found already settled starts nothing, so a stale pending list can't loop.
+            if (ran) {
+                dispatch();
+            }
         }
     }
 

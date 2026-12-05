@@ -163,7 +163,8 @@ class TestCompanionRequestService
                 Optional.of(new CompanionRequest.Result("signIns", "github.com", Optional.empty(), Optional.of("c2VhbGVk"))), settled.updatedAt());
         assertThat(test.service.receipt(handOver).expiresAt()).isEqualTo(Math.max(settled.updatedAt() + CompanionRequestContract.SIGN_IN_RECEIPT_LIFETIME,
                 settled.requestExpiresAt() + 1));
-        // Even an outcome that stays unknown leaves once it has been untouched for the hard lifetime; each dispatch sweeps.
+        // Even an outcome that stays unknown leaves once it has been untouched for the hard lifetime; the sweep removes it.
+        test.service.sweep();
         verify(test.store, atLeastOnce()).deleteChangedBefore(test.clock.millis() - CompanionRequestContract.HARD_LIFETIME);
     }
 
@@ -285,20 +286,19 @@ class TestCompanionRequestService
         when(test.commands.execute(any(), any())).thenReturn(new CompanionCommandExecutor.Outcome("Kept for tomorrow",
                 new CompanionRequest.Result("homeAction", "pick:pr:owner/repo#41", Optional.empty()), false));
         test.service.recover();
+        // Admission starts an answer at once, with no wait for the sweep.
         test.service.accept(CompanionRequestsFixture.signed(home(1, "pick:pr:owner/repo#41", "tomorrow")));
-        test.service.dispatch();
         assertThat(started).hasSize(1);
 
         // While the answer runs, the next answer to its card waits; an answer to another card does not.
         test.service.accept(CompanionRequestsFixture.signed(home(2, "pick:pr:owner/repo#41", "less")));
         test.service.accept(CompanionRequestsFixture.signed(home(3, "pick:pr:owner/repo#42", "tomorrow")));
-        test.service.dispatch();
         assertThat(started).hasSize(2);
         assertThat(test.rows.get(id(2)).state()).isEqualTo(CompanionRequest.State.ACCEPTED);
 
+        // The first answer settling starts the next one to its card.
         started.get(0).run();
         assertThat(test.rows.get(id(1)).state()).isEqualTo(CompanionRequest.State.COMPLETED);
-        test.service.dispatch();
         assertThat(started).hasSize(3);
         started.get(2).run();
         assertThat(test.rows.get(id(2)).state()).isEqualTo(CompanionRequest.State.COMPLETED);
