@@ -143,6 +143,16 @@ struct QueueCard: View {
     }
     .modifier(swipeGesture)
     .allowsHitTesting(!leaving)
+    // Undone while its leaving still animates, the card comes back as this same view, flown out or faded: it returns in place.
+    .onChange(of: memory.hold(key) == nil) { _, gone in
+      if gone, leaving {
+        past = false
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+          leaving = false
+          drag.x = 0
+        }
+      }
+    }
   }
 
   private var cardBody: some View {
