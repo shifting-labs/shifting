@@ -187,6 +187,8 @@ final class CompanionSyncService {
   @ObservationIgnored private let renewals = SignInRenewals()
   /// When each grant's deletion checkpoint was last fetched; reads within a minute of it reuse it.
   @ObservationIgnored private var sourcesCheckedAt: [UUID: Date] = [:]
+  /// Looks for the receipts of requests saved in iCloud; see `lookForReceipts()`.
+  @ObservationIgnored private var receiptLooks: Task<Void, Never>?
   /// Tests answer for the Mac; the app asks it through iCloud.
   @ObservationIgnored private let askForSignIn: (@MainActor @Sendable (UUID, HostingAccount.Provider) async -> Bool)?
   private(set) var snapshots: [UUID: MacSnapshot] = [:]
@@ -1140,7 +1142,10 @@ final class CompanionSyncService {
       try checkGeneration(current)
       try await checkSources(grant, store: store, generation: current)
       let id = try outbox.enqueue(operation, grant: grant, phone: phone, inspectionOrigin: inspectionOrigin)
-      Task { await outbox.deliver(id, via: connection(), grant: grant, viaLink: lane(macID)) }
+      Task {
+        await outbox.deliver(id, via: connection(), grant: grant, viaLink: lane(macID))
+        lookForReceipts()
+      }
       return id
     } catch {
       let shown = generation == current && !quiet
@@ -1149,6 +1154,26 @@ final class CompanionSyncService {
       }
       noteFailure(error, during: "send", linked: lane(macID) != nil, shown: shown)
       return nil
+    }
+  }
+
+  /// Gaps between the looks for a receipt after a send to iCloud: often while the Mac most likely answers, then less often, about two
+  /// minutes in all.
+  static let receiptLookGaps: [Duration] = [.seconds(1), .seconds(1), .seconds(1), .seconds(2), .seconds(3), .seconds(5), .seconds(8),
+                                            .seconds(30), .seconds(30), .seconds(30)]
+
+  /// A request saved in iCloud gets its receipts from there. A push says when one is saved, but iOS may hold pushes back, so while one
+  /// is still open the phone also looks, each look one read of every open receipt. A later send starts the looks over.
+  func lookForReceipts(gaps: [Duration] = CompanionSyncService.receiptLookGaps) {
+    guard outbox.visibleEntries.contains(where: { $0.delivery == .cloudSubmitted && !$0.isFinal }) else { return }
+    receiptLooks?.cancel()
+    let current = generation
+    receiptLooks = Task { [weak self] in
+      for gap in gaps {
+        do { try await Task.sleep(for: gap) } catch { return }
+        guard let self, generation == current, outbox.visibleEntries.contains(where: { $0.delivery == .cloudSubmitted && !$0.isFinal }) else { return }
+        await outbox.refresh(via: connection())
+      }
     }
   }
 

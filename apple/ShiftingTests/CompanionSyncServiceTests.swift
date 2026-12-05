@@ -1479,6 +1479,32 @@ struct CompanionSyncServiceTests {
     #expect(store.tasks.isEmpty && background.snapshots.isEmpty)
   }
 
+  /// A request saved in iCloud is looked for soon after and then less often, whatever pushes do, until its receipt is final.
+  @Test func aRequestInICloudIsLookedForUntilItsReceiptIsFinal() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    let grant = try #require(service.activeGrant(fixture.mac.id))
+    let id = try service.outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Inspect tests"), grant: grant, phone: fixture.phone)
+    await service.outbox.deliver(id, via: fixture.cloud, grant: grant)
+    let key = CloudDocument.key(.remoteReceipt, id: id)
+    let looks = { await fixture.cloud.readKeys.count(where: { $0 == key }) }
+    let before = await looks()
+    service.lookForReceipts(gaps: Array(repeating: .milliseconds(20), count: 50))
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(await looks() > before)
+    try await fixture.receipt(#require(service.outbox.visibleEntries.first { $0.id == id }), status: .completed, message: "Done")
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(service.outbox.visibleEntries.first { $0.id == id }?.receipt?.status == .completed)
+    let settled = await looks()
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(await looks() == settled)
+  }
+
   @Test func failedReceiptReadKeepsTheBackgroundRefreshIncomplete() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
