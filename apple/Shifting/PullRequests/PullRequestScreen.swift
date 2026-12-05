@@ -455,6 +455,14 @@ struct PullRequestScreen: View {
       : Delivery(icon: "clock", label: String(localized: "Automatic merge on"), tone: .info)
   }
 
+  /// A merge already queued or set to happen on its own, from here or the host; an approval here doesn't hold Merge back.
+  static func mergeWaiting(_ outcome: HostingWriteResult?, facts: HostingPullRequestFacts?) -> Bool {
+    switch outcome {
+    case .mergeQueued, .autoMergeEnabled: true
+    default: facts?.mergePending == true
+    }
+  }
+
   // MARK: Tabs
 
   private func tabs(_ detail: ReadPullRequestDetail) -> some View {
@@ -906,7 +914,7 @@ struct PullRequestScreen: View {
     var actions: [Overlays.Action] = []
     if let detail {
       actions.append(.init(title: String(localized: "Merge"), icon: "git-merge", detail: detail.draft ? String(localized: "Draft") : nil,
-                           disabled: !open || detail.draft || outcomeChip(detail.facts) != nil) { confirm(.merge, detail: detail) })
+                           disabled: !open || detail.draft || Self.mergeWaiting(outcome, facts: detail.facts)) { confirm(.merge, detail: detail) })
       actions.append(.init(title: String(localized: "Update branch"), icon: "git-branch", disabled: !open) { confirm(.updateBranch, detail: detail) })
       actions.append(.init(title: String(localized: "Close"), destructive: true, icon: "git-pull-request-closed", disabled: !open) { confirm(.close, detail: detail) })
       if onMac, open, let head = detail.expectedHead, !reviewRunning(section(reviewQuery(head))) {

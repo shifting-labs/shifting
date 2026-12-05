@@ -81,6 +81,7 @@ struct PatchLinesTests {
 @MainActor
 struct MergeBlockedTests {
   /// GitHub's merge state with its review decision, or GitLab's merge status, reads as one reason; a clean branch has none.
+  /// Merge waits only on a merge already set off; approving here doesn't count.
   @Test func mergeStatesReadAsOneReason() {
     let blocked = { (state: String?, decision: String?, counts: CheckCounts?) in
       PullRequestScreen.blocked(HostingPullRequestFacts(mergeState: state, reviewDecision: decision), counts: counts)
@@ -90,6 +91,12 @@ struct MergeBlockedTests {
     #expect(blocked("dirty", nil, nil) == "This branch has conflicts")
     #expect(blocked("not_approved", nil, nil) == "Approval is required")
     #expect(blocked("clean", nil, nil) == nil && blocked(nil, nil, nil) == nil)
+
+    let clean = HostingPullRequestFacts(mergeState: "clean", reviewDecision: "APPROVED")
+    #expect(!PullRequestScreen.mergeWaiting(.reviewed(.approve), facts: clean))
+    #expect(!PullRequestScreen.mergeWaiting(nil, facts: nil))
+    #expect(PullRequestScreen.mergeWaiting(.mergeQueued, facts: clean) && PullRequestScreen.mergeWaiting(.autoMergeEnabled, facts: clean))
+    #expect(PullRequestScreen.mergeWaiting(.reviewed(.approve), facts: HostingPullRequestFacts(mergePending: true)))
   }
 }
 
