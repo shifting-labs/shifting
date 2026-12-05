@@ -19,8 +19,11 @@ import { publishedReceipts, requestReceipts, signedRequests, type RequestReceipt
 import { publishedSources, sameSource, sourceFeed, type SourceRevision } from './sourceTransport';
 import { readProjection, readRequests, readRoute } from './readTransport';
 
-/** How long after phone work the Mac keeps checking iCloud every 5 seconds. */
+/** How long after phone work the Mac counts a phone as active, and looks at its inbox more often. */
 const QUICK_WINDOW = 120_000;
+/** Inbox looks, as [a phone active, none]: slow while pushes announce the phone's work, fast when a look found work no push did. */
+const TRUSTED_LOOKS = [30_000, 60_000];
+const UNTRUSTED_LOOKS = [5_000, 20_000];
 /** How long after the last iCloud check a push may start another. */
 const PUSH_GAP = 5_000;
 /** A paired Mac's full sync, which renews leases, sweeps, and sends anything a missed hint left behind. Changes and phone work don't
@@ -185,7 +188,11 @@ export class CompanionHost {
    * every 5 seconds, and runs a turn as soon as it shows phone work. A throttled check ends them until that window is over. Each
    * check is an iCloud request: over ten minutes they found phone work about once in 200 checks, and iCloud slows down an
    * account that asks too often. */
-  private quick?: ReturnType<typeof setInterval>;
+  /** The next timed look at the inbox, and when it's due. */
+  private lookTimer?: ReturnType<typeof setTimeout>;
+  private lookDue = Number.POSITIVE_INFINITY;
+  /** Whether the last phone work found came with a push: then timed looks back off. */
+  private pushesTrusted = false;
   private phoneSeenAt = Number.NEGATIVE_INFINITY;
   private quickPausedUntil = Number.NEGATIVE_INFINITY;
   private checking = false;
@@ -200,7 +207,8 @@ export class CompanionHost {
   private phoneActiveAt = Number.NEGATIVE_INFINITY;
   private turnStartedAt = Number.NEGATIVE_INFINITY;
 
-  constructor(private readonly host: Host, private readonly now: () => number = () => performance.now()) {
+  constructor(private readonly host: Host, private readonly now: () => number = () => performance.now(),
+    private readonly random: () => number = Math.random) {
     this.cooldown = new HelperCooldown(now);
     this.view = { enabled: false, availability: host.helper.available ? 'disabled' : 'unavailable', macName: null, invitation: null,
       pendingPhone: null, phones: [], localNetworkDenied: false, lastSyncedAt: null, contentBytes: null, message: null };
@@ -211,28 +219,66 @@ export class CompanionHost {
     this.phoneActiveAt = this.now();
     this.timer = setInterval(() => this.tick(), 20_000);
     this.timer.unref();
+    this.scheduleLook();
     await this.read();
     if (this.state?.enabled || this.cleanupPending) await this.synchronize();
     void this.followChanges();
   }
 
   /** Every 20 seconds. Pairing, cleanup and a Mac with no phone yet run the full sync, which reads pairing records by name. A paired
-   * Mac runs it every ten minutes and otherwise looks at iCloud for phone work, which the look itself brings back. */
+   * Mac runs it every ten minutes; its looks at iCloud for phone work keep their own time. */
   private tick(): void {
     const now = this.now();
     // After an hour with no phone, once a minute is enough.
     if (now - this.phoneActiveAt > 3_600_000 && now - Math.max(this.turnStartedAt, this.checkedAt) < 50_000) return;
-    const invitation = this.state?.invitation ?? null;
-    if (this.activeState(this.generation) === null || this.syncFailed || invitation !== null && invitation.expiresAt > Date.now()
-      || now - this.turnStartedAt >= SAFETY_PASS) {
+    if (this.fullSyncDue()) {
       void this.synchronize();
       return;
     }
     // What couldn't go out when it changed tries again here.
     if (this.receiptsFailed) this.receiptsHint();
     if (this.statusFailed) this.statusHint();
-    // A linked phone sends its work by the link.
-    if (this.linkedPhones.size === 0) void this.checkCloud();
+  }
+
+  /** Pairing, cleanup, a Mac with no phone yet, a failed sync and the ten-minute pass take the full sync instead of a look. */
+  private fullSyncDue(): boolean {
+    const invitation = this.state?.invitation ?? null;
+    return this.activeState(this.generation) === null || this.syncFailed || invitation !== null && invitation.expiresAt > Date.now()
+      || this.now() - this.turnStartedAt >= SAFETY_PASS;
+  }
+
+  /** How long until the next look at the inbox. */
+  private lookInterval(): number {
+    const now = this.now();
+    const active = now - this.phoneSeenAt <= QUICK_WINDOW && now >= this.quickPausedUntil;
+    const interval = (this.pushesTrusted ? TRUSTED_LOOKS : UNTRUSTED_LOOKS)[active ? 0 : 1];
+    // After an hour with no phone, once a minute is enough.
+    return now - this.phoneActiveAt > 3_600_000 ? Math.max(interval, 60_000) : interval;
+  }
+
+  /** The next look, up to a fifth later at random, since many devices looking at once is one of the ways iCloud gets throttled. */
+  private scheduleLook(): void {
+    clearTimeout(this.lookTimer);
+    this.lookTimer = undefined;
+    this.lookDue = Number.POSITIVE_INFINITY;
+    if (this.stopped || this.timer === undefined) return;
+    const wait = this.lookInterval() * (1 + this.random() / 5);
+    this.lookDue = this.now() + wait;
+    this.lookTimer = setTimeout(() => this.look(), wait);
+    this.lookTimer.unref();
+  }
+
+  /** After phone activity: the next look moves up if the new pace brings it sooner. */
+  private lookSooner(): void {
+    if (this.now() + this.lookInterval() < this.lookDue) this.scheduleLook();
+  }
+
+  private look(): void {
+    this.lookTimer = undefined;
+    this.lookDue = Number.POSITIVE_INFINITY;
+    // A linked phone sends its work by the link; looks resume when it leaves.
+    const looked = !this.fullSyncDue() && this.linkedPhones.size === 0 ? this.checkCloud() : Promise.resolve();
+    void looked.finally(() => { if (this.lookTimer === undefined) this.scheduleLook(); });
   }
 
   /** Waits for the backend's word that a task or a phone request changed, and sends what changed at once. */
@@ -358,7 +404,7 @@ export class CompanionHost {
     this.generation += 1;
     clearTimeout(this.statusTimer);
     clearTimeout(this.trailingStatus);
-    clearInterval(this.quick);
+    clearTimeout(this.lookTimer);
     clearInterval(this.timer);
     clearTimeout(this.continuation);
     clearTimeout(this.pushTimer);
@@ -370,19 +416,7 @@ export class CompanionHost {
     this.phoneActiveAt = now;
     if (this.stopped || now < this.quickPausedUntil) return;
     this.phoneSeenAt = now;
-    if (this.quick !== undefined) return;
-    this.quick = setInterval(() => { void this.quickCheck(); }, 5_000);
-    this.quick.unref();
-  }
-
-  private async quickCheck(): Promise<void> {
-    if (this.activeState(this.generation) === null || this.now() - this.phoneSeenAt > QUICK_WINDOW) {
-      clearInterval(this.quick);
-      this.quick = undefined;
-      return;
-    }
-    // A linked phone sends its work by the link, so iCloud has nothing new for these checks; they resume if the link drops.
-    if (this.linkedPhones.size === 0) await this.checkCloud();
+    this.lookSooner();
   }
 
   /** Reads iCloud's change feed and brings back the phone work it finds, which the Mac admits and answers at once; it saves nothing
@@ -392,6 +426,8 @@ export class CompanionHost {
     const state = this.activeState(generation);
     if (state === null || this.checking || this.synchronizing !== null || this.cooldown.remainingSeconds() !== undefined) return;
     this.checking = true;
+    // Whether a push asked for this look, so work it finds says whether pushes are arriving.
+    const announced = this.pushed;
     this.pushed = false;
     let reply: HelperReply | null = null;
     try {
@@ -403,8 +439,6 @@ export class CompanionHost {
       // The rest of the iCloud path must not be limited again: no fast checks until this window is over.
       if (failure instanceof HelperFailure) this.cooldown.defer(failure.retryAfterSeconds);
       this.quickPausedUntil = this.phoneSeenAt + QUICK_WINDOW;
-      clearInterval(this.quick);
-      this.quick = undefined;
     }
     finally {
       this.checking = false;
@@ -417,6 +451,7 @@ export class CompanionHost {
         this.publish({ message: null });
       }
       if (reply.changed === true) {
+        this.pushesTrusted = announced;
         this.phoneSeen();
         try {
           await this.exchangeRequests(generation, reply.requests);
@@ -431,6 +466,7 @@ export class CompanionHost {
         return;
       }
     }
+    this.scheduleLook();
     this.takePush();
   }
 
@@ -462,6 +498,7 @@ export class CompanionHost {
   refreshHint(): void {
     if (this.timer === undefined || this.stopped || this.suspended || !this.state?.enabled && !this.cleanupPending) return;
     this.phoneActiveAt = this.now();
+    this.lookSooner();
     this.hinted = true;
     if (this.synchronizing === null) this.scheduleRefresh(this.generation);
   }
@@ -470,6 +507,7 @@ export class CompanionHost {
   linkHint(): void {
     if (this.timer === undefined || this.stopped || this.suspended || !this.state?.enabled) return;
     this.phoneActiveAt = this.now();
+    this.lookSooner();
     this.linkHinted = true;
     if (this.linking === null) void this.exchangeLink();
   }
@@ -507,7 +545,10 @@ export class CompanionHost {
     const linked = new Set(ids(reply.linkedPhones));
     const reached = new Set([...ids(reply.reachedPhones), ...linked, ...[...this.linkedPhones].filter(phone => !linked.has(phone))]);
     this.linkedPhones = linked;
-    if (reached.size > 0) this.phoneActiveAt = this.now();
+    if (reached.size > 0) {
+      this.phoneActiveAt = this.now();
+      this.lookSooner();
+    }
     this.localNetworkDenied = reply.localNetworkDenied === true;
     const now = Date.now();
     for (const grant of this.state?.grants ?? []) {
@@ -756,6 +797,8 @@ export class CompanionHost {
       if (completed && (moreChanges && this.activeState(generation) !== null || this.hinted)) {
         this.scheduleRefresh(generation);
       }
+      // A full sync read the inbox too, so the next look counts from it.
+      this.scheduleLook();
       this.takePush();
     });
     return this.synchronizing;

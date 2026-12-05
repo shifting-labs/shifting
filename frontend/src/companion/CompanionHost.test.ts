@@ -26,7 +26,7 @@ const sources = { version: 1, macID: id, accountScope: state.accountScope, curre
 const hosts: CompanionHost[] = [];
 afterEach(() => { for (const host of hosts.splice(0)) host.stop(); vi.useRealTimers(); });
 
-function fixture() {
+function fixture(random = () => 0) {
   let saved = { ...state };
   const calls: string[] = [];
   let view: CompanionView | undefined;
@@ -43,7 +43,7 @@ function fixture() {
   const changes = vi.fn((_path: string): Promise<unknown> => new Promise(() => undefined));
   const host = new CompanionHost({ helper: transport, backend: (path, body) => path.startsWith('/changes') ? changes(path) : body === undefined ? backend(path) : backend(path, body),
     changed: value => { view = value; }, mac: async () => ({ model: 'Mac Studio', version: '0.6.0' }),
-    openTask: (workspaceID, taskID) => { opened.push(`${workspaceID}/${taskID}`); } }, () => Date.now());
+    openTask: (workspaceID, taskID) => { opened.push(`${workspaceID}/${taskID}`); } }, () => Date.now(), random);
   hosts.push(host);
   return { host, helper, sourceRequest, backend, changes, calls, opened, view: () => view };
 }
@@ -254,8 +254,8 @@ const receipt = { version: 1, requestID, grantID, phoneID, macID: id, accountSco
   revision: 1, status: 'accepted', protectedOutcome: true, message: 'Accepted by the Mac', acceptedAt: 10, updatedAt: 10, expiresAt: 100_000_000, result: null };
 const acknowledgement = { requestID, revision: receipt.revision, expiresAt: receipt.expiresAt, wireHash: receipt.wireHash };
 
-function commandFixture() {
-  const base = fixture();
+function commandFixture(random?: () => number) {
+  const base = fixture(random);
   let saved = paired;
   base.backend.mockImplementation(async path => {
     base.calls.push(path);
@@ -1174,13 +1174,51 @@ describe('fast iCloud checks while the phone is active', () => {
     expect(count('cloudCheck') - checks).toBe(3);
   });
 
+  it('looks every 30 seconds while pushes announce the phone work, and every 5 again once a look finds work no push did', async () => {
+    vi.useFakeTimers();
+    let changed = false;
+    const { host, count } = quickFixture(() => ({ id, status: 'ok', changed, requests: changed ? [signed] : [] }), () => [signed]);
+    await host.start();
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(count('cloudCheck')).toBe(2);
+    // A push announces phone work, and the look it starts finds it.
+    changed = true;
+    host.cloudHint();
+    await vi.advanceTimersByTimeAsync(3_000);
+    changed = false;
+    let checks = count('cloudCheck');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(count('cloudCheck') - checks).toBe(2);
+    // A timed look finds work no push announced: pushes aren't arriving, so looks are fast again.
+    changed = true;
+    await vi.advanceTimersByTimeAsync(30_000);
+    changed = false;
+    checks = count('cloudCheck');
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(count('cloudCheck') - checks).toBe(4);
+  });
+
+  it('spreads its looks by up to a fifth of their interval', async () => {
+    vi.useFakeTimers();
+    const { host, helper } = commandFixture(() => 0.99);
+    helper.request.mockImplementation(async operation => operation === 'publishReceipts'
+      ? { id, status: 'ok', publishedReceipts: [acknowledgement] } : { id, status: 'ok', requests: [], contentBytes: 0 });
+    const looks = () => helper.request.mock.calls.filter(([operation]) => operation === 'cloudCheck').length;
+    await host.start();
+    // 20 seconds plus up to a fifth: this look comes after 23.96 seconds, not at 20.
+    await vi.advanceTimersByTimeAsync(23_000);
+    expect(looks()).toBe(0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(looks()).toBe(1);
+  });
+
   it('stops the fast checks for the rest of the window once iCloud asks the Mac to slow down', async () => {
     vi.useFakeTimers();
     const { host, count } = quickFixture(() => ({ id, status: 'ok', retryAfterSeconds: 1 }), () => [signed]);
     await host.start();
     await vi.advanceTimersByTimeAsync(100_000);
-    // One fast check, then only the looks at 20, 40, 60, 80 and 100 seconds, not one every 5 seconds.
-    expect(count('cloudCheck')).toBe(6);
+    // One fast check, then a look every 20 seconds after it, at 25, 45, 65 and 85, not one every 5 seconds.
+    expect(count('cloudCheck')).toBe(5);
   });
 
   it('skips the fast checks while the phone is linked, and checks again once it is not', async () => {
