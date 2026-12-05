@@ -43,10 +43,12 @@ public class CompanionRequestLedger
     private final CompanionRequestStore store;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final CompanionChanges changes;
 
-    public CompanionRequestLedger(CompanionRequestStore store, ObjectMapper mapper, Clock clock)
+    public CompanionRequestLedger(CompanionRequestStore store, ObjectMapper mapper, Clock clock, CompanionChanges changes)
     {
         this.store = requireNonNull(store, "store is null");
+        this.changes = requireNonNull(changes, "changes is null");
         this.mapper = requireNonNull(mapper, "mapper is null").copy()
                 .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
                 .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
@@ -88,6 +90,8 @@ public class CompanionRequestLedger
                 return old;
             }
             if (store.replace(next, old.revision())) {
+                // Its receipt goes to the phone now, not at the next sync.
+                changes.changed(CompanionChanges.Kind.REQUESTS);
                 return next;
             }
         }

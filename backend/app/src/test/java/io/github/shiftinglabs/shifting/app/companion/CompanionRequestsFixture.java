@@ -66,7 +66,8 @@ final class CompanionRequestsFixture
     final CompanionPairingService pairing = mock(CompanionPairingService.class);
     final CompanionCommandExecutor commands = mock(CompanionCommandExecutor.class);
     final ExecutorService executor = mock(ExecutorService.class);
-    final CompanionRequestLedger ledger = new CompanionRequestLedger(store, MAPPER, clock);
+    final CompanionChanges changes = new CompanionChanges();
+    final CompanionRequestLedger ledger = new CompanionRequestLedger(store, MAPPER, clock, changes);
     final CompanionRequestService service = new CompanionRequestService(pairing, store, ledger, commands, MAPPER, clock, executor);
     final Grant grant;
 

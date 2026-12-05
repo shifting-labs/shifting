@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.agent;
 import io.github.shiftinglabs.shifting.agent.core.AgentApprovalPolicy;
 import io.github.shiftinglabs.shifting.agent.core.AgentApprovalService;
 import io.github.shiftinglabs.shifting.agent.core.AgentCompletionService;
+import io.github.shiftinglabs.shifting.agent.core.AgentEventListener;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventService;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventSource;
 import io.github.shiftinglabs.shifting.agent.core.AgentMetricsService;
@@ -106,11 +107,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.app.config.AsyncConfig.IO_EXECUTOR;
 
 @Configuration(proxyBeanMethods = false)
@@ -188,9 +191,11 @@ public class AgentConfiguration
     }
 
     @Bean
-    public AgentEventService agentEventService(TaskLogStore logStore, AgentEventOutboxStore outboxStore, AgentTaskStore taskStore, Clock agentClock)
+    public AgentEventService agentEventService(TaskLogStore logStore, AgentEventOutboxStore outboxStore, AgentTaskStore taskStore, Clock agentClock,
+            ObjectProvider<AgentEventListener> listeners)
     {
-        return new DefaultAgentEventService(logStore, outboxStore, taskStore, agentClock);
+        List<AgentEventListener> heard = listeners.orderedStream().collect(toImmutableList());
+        return new DefaultAgentEventService(logStore, outboxStore, taskStore, agentClock, taskId -> heard.forEach(listener -> listener.appended(taskId)));
     }
 
     @Bean

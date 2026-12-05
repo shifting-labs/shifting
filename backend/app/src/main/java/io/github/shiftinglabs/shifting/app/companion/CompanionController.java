@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.companion;
 
+import io.github.shiftinglabs.shifting.app.companion.CompanionChanges.Changes;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Approval;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.ClaimEnvelope;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Identity;
@@ -28,8 +29,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.async.DeferredResult;
 
+import java.time.Duration;
 import java.util.List;
 
 import static java.util.Objects.requireNonNull;
@@ -40,10 +44,12 @@ import static java.util.Objects.requireNonNull;
 public class CompanionController
 {
     private final CompanionPairingService pairing;
+    private final CompanionChanges changes;
 
-    public CompanionController(CompanionPairingService pairing)
+    public CompanionController(CompanionPairingService pairing, CompanionChanges changes)
     {
         this.pairing = requireNonNull(pairing, "pairing is null");
+        this.changes = requireNonNull(changes, "changes is null");
     }
 
     @GetMapping("/state")
@@ -116,5 +122,12 @@ public class CompanionController
     public Snapshot snapshot()
     {
         return pairing.snapshot();
+    }
+
+    /** Answers when something a phone shows may have changed since `after`, or after 25 seconds with nothing new. */
+    @GetMapping("/changes")
+    public DeferredResult<Changes> changes(@RequestParam long after)
+    {
+        return changes.after(after, Duration.ofSeconds(25));
     }
 }

@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.agent.core.impl;
 import com.google.common.collect.ImmutableList;
 import com.google.common.math.LongMath;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventEnvelope;
+import io.github.shiftinglabs.shifting.agent.core.AgentEventListener;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventOutboxEntry;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventOutboxPayload;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload;
@@ -67,23 +68,37 @@ public final class DefaultAgentEventService
     private static final int PARTIAL_WINDOW_MILLIS = 100;
     private static final int MAX_PARTIAL_BYTES = 4096;
     private static final int REPLAY_PAGE_SIZE = 8;
+    private static final AgentEventListener NO_LISTENER = taskId -> {};
 
     private final TaskLogStore logStore;
     private final AgentEventOutboxStore outboxStore;
     private final AgentTaskStore taskStore;
     private final Clock clock;
     private final Executor afterPartialWindow;
+    private final AgentEventListener listener;
     private final ConcurrentMap<TaskId, TaskChannel> channels = new ConcurrentHashMap<>();
     private volatile boolean closing;
 
     public DefaultAgentEventService(TaskLogStore logStore, AgentEventOutboxStore outboxStore, AgentTaskStore taskStore, Clock clock)
     {
-        this(logStore, outboxStore, taskStore, clock, CompletableFuture.delayedExecutor(PARTIAL_WINDOW_MILLIS, TimeUnit.MILLISECONDS, Thread::startVirtualThread));
+        this(logStore, outboxStore, taskStore, clock, NO_LISTENER);
+    }
+
+    public DefaultAgentEventService(TaskLogStore logStore, AgentEventOutboxStore outboxStore, AgentTaskStore taskStore, Clock clock, AgentEventListener listener)
+    {
+        this(logStore, outboxStore, taskStore, clock, CompletableFuture.delayedExecutor(PARTIAL_WINDOW_MILLIS, TimeUnit.MILLISECONDS, Thread::startVirtualThread), listener);
     }
 
     DefaultAgentEventService(TaskLogStore logStore, AgentEventOutboxStore outboxStore, AgentTaskStore taskStore, Clock clock, Executor afterPartialWindow)
     {
+        this(logStore, outboxStore, taskStore, clock, afterPartialWindow, NO_LISTENER);
+    }
+
+    private DefaultAgentEventService(TaskLogStore logStore, AgentEventOutboxStore outboxStore, AgentTaskStore taskStore, Clock clock, Executor afterPartialWindow,
+            AgentEventListener listener)
+    {
         this.afterPartialWindow = requireNonNull(afterPartialWindow, "afterPartialWindow is null");
+        this.listener = requireNonNull(listener, "listener is null");
         this.logStore = requireNonNull(logStore, "logStore is null");
         this.outboxStore = requireNonNull(outboxStore, "outboxStore is null");
         this.taskStore = requireNonNull(taskStore, "taskStore is null");
@@ -278,7 +293,7 @@ public final class DefaultAgentEventService
 
     private TaskChannel channel(TaskId taskId)
     {
-        return channels.computeIfAbsent(taskId, id -> new TaskChannel(logStore.readHistory(id, OptionalLong.empty(), OptionalLong.empty()).latestSequence()));
+        return channels.computeIfAbsent(taskId, id -> new TaskChannel(id, logStore.readHistory(id, OptionalLong.empty(), OptionalLong.empty()).latestSequence(), listener));
     }
 
     /** Reading a task must not scan old history; only a writer needs full validation and the deduplication index. */
@@ -407,6 +422,8 @@ public final class DefaultAgentEventService
 
     private static final class TaskChannel
     {
+        private final TaskId taskId;
+        private final AgentEventListener listener;
         private final List<EventSubscription> subscriptions = new ArrayList<>();
         // ponytail: writer-only identity metadata gives O(1) retries; a persistent ID index can bound it if material.
         private final Map<EventId, Long> sequences = new HashMap<>();
@@ -417,9 +434,11 @@ public final class DefaultAgentEventService
         private boolean flushScheduled;
         private boolean notifySubscribers;
 
-        private TaskChannel(long lastSequence)
+        private TaskChannel(TaskId taskId, long lastSequence, AgentEventListener listener)
         {
+            this.taskId = taskId;
             this.lastSequence = lastSequence;
+            this.listener = listener;
         }
 
         private Optional<Long> sequenceOf(EventId eventId)
@@ -439,6 +458,7 @@ public final class DefaultAgentEventService
         private <T> T write(Supplier<T> action)
         {
             List<EventSubscription> ready = ImmutableList.of();
+            boolean changed = false;
             try {
                 synchronized (this) {
                     try {
@@ -448,12 +468,21 @@ public final class DefaultAgentEventService
                         if (notifySubscribers) {
                             ready = ImmutableList.copyOf(subscriptions);
                             notifySubscribers = false;
+                            changed = true;
                         }
                     }
                 }
             }
             finally {
                 ready.forEach(EventSubscription::drain);
+                if (changed) {
+                    try {
+                        listener.appended(taskId);
+                    }
+                    catch (RuntimeException failure) {
+                        log.warn("An event listener failed for task {}", taskId, failure);
+                    }
+                }
             }
         }
 

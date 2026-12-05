@@ -104,7 +104,7 @@ class TestCompanionController
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         AgentProperties properties = new AgentProperties(Path.of("/tmp/companion-test"), Duration.ofMinutes(30), "session", "codex",
                 Path.of("/tmp/companion-test/codex"), "claude", Path.of("/tmp/companion-test/claude"));
-        return standaloneSetup(new CompanionController(pairing)).setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
+        return standaloneSetup(new CompanionController(pairing, new CompanionChanges())).setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
                 .addFilters(new AgentRequestFilter(properties, mapper, gate)).build();
     }
 }

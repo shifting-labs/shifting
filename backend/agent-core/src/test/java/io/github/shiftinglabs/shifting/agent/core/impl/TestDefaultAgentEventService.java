@@ -99,6 +99,19 @@ class TestDefaultAgentEventService
     }
 
     @Test
+    void aListenerHearsEachWriteOnceItIsInTheLog()
+    {
+        List<Integer> loggedWhenHeard = new ArrayList<>();
+        service = new DefaultAgentEventService(logStore, outboxStore, taskStore, Clock.fixed(NOW, ZoneOffset.UTC), (TaskId taskId) -> {
+            assertThat(taskId).isEqualTo(task.id());
+            loggedWhenHeard.add(logStore.events.size());
+        });
+        service.append(new UnsequencedAgentEvent(EventId.random(), task.id(), Optional.of(TurnId.random()), root(), partial("first")));
+        service.append(new UnsequencedAgentEvent(EventId.random(), task.id(), Optional.of(TurnId.random()), root(), partial("second")));
+        assertThat(loggedWhenHeard).containsExactly(1, 2);
+    }
+
+    @Test
     void groupsStreamedTextThroughItsDeadlineAndBeforeTerminalSettlement()
     {
         ArrayDeque<Runnable> timers = new ArrayDeque<>();
