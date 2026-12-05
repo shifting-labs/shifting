@@ -37,9 +37,9 @@ export class NoticeHost {
   private jumped: string | null = null;
 
   constructor(private readonly window: () => BrowserWindow | null, private readonly read: () => Promise<unknown>,
-    private readonly openNotice: (notice: AppNotice) => Promise<void>, storagePath: () => string,
+    private readonly openNotice: (notice: AppNotice) => Promise<void>, private readonly clear: (id: string) => Promise<void>,
     private readonly reveal: () => Promise<void>) {
-    this.store = new NoticeStore(storagePath);
+    this.store = new NoticeStore();
   }
 
   register(): void {
@@ -75,7 +75,7 @@ export class NoticeHost {
     ipcMain.handle('notices:remove', (event, id: unknown) => {
       if (!owner(event)) throw new Error('Unknown notice owner');
       if (typeof id !== 'string') throw new Error('Invalid notice');
-      this.store.remove(id); this.publish();
+      this.remove(id); this.publish();
     });
     ipcMain.handle('notices:open', async (event, id: unknown) => {
       ownerOrChild(event);
@@ -157,8 +157,14 @@ export class NoticeHost {
     else await this.openNotice(notice);
     // An opened result has been seen, so it leaves Finished; a decision stays until it is answered.
     if (isDecision(notice) || [RULE_NOTICE, DECIDE_NOTICE, RULE_RESULT_NOTICE].some(prefix => notice.id.startsWith(prefix))) this.store.markViewed(id);
-    else this.store.remove(id);
+    else this.remove(id);
     this.publish();
+  }
+
+  /** Clears a notice on the backend, which lists it for the phone too; it shows again when the backend doesn't take it. */
+  private remove(id: string): void {
+    if (!this.store.remove(id)) return;
+    this.clear(id).catch(() => { this.store.keep(id); void this.refresh(); });
   }
 
   /**

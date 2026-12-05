@@ -11,10 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { afterEach, expect, it, vi } from 'vitest';
 import { NOTICE_KINDS, approvalTimeLeft, parseNotices, shownAlert, type AppNotice } from './contracts';
 import { NoticeStore } from './store';
 
@@ -23,16 +20,10 @@ const notice = (id: string, kind: AppNotice['kind'] = 'TURN_FINISHED', taskId = 
   id, kind, taskId, workspaceId: 'workspace', turnId: 'turn', reviewId: null, title: 'Fix recovery', pullRequest: null, pullRequestTitle: null, changes: null,
   message: 'Ready', repository: 'owner/repo', laneId: 'codex', occurredAt: new Date(now).toISOString(),
 });
-let directory: string;
-let file: string;
-beforeEach(() => {
-  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-notice-store-'));
-  file = path.join(directory, 'dismissed-notices.json');
-});
-afterEach(() => { vi.restoreAllMocks(); fs.rmSync(directory, { recursive: true, force: true }); });
+afterEach(() => { vi.restoreAllMocks(); });
 
 it('retains recent completions at startup without replaying popups', () => {
-  const store = new NoticeStore(() => file);
+  const store = new NoticeStore();
   const old = notice('old'); const question = notice('question', 'QUESTION', 'other');
   store.update([old, question], now);
   expect(store.snapshot(true)).toMatchObject({ notices: [question, old], popupIds: [], viewedIds: [question.id, old.id] });
@@ -47,100 +38,57 @@ it('retains recent completions at startup without replaying popups', () => {
   expect(store.snapshot(true).notices).toContainEqual(question);
 });
 
-it('shows development and review completions on the first successful refresh and expires old results', () => {
-  const store = new NoticeStore(() => file);
+it('shows development and review completions on the first successful refresh', () => {
+  const store = new NoticeStore();
   const development = { ...notice('development'), occurredAt: new Date(now - 4 * 3_600_000).toISOString() };
   const review = { ...notice('review', 'TURN_FINISHED', 'review-task'), reviewId: 'review' };
-  const expired: AppNotice = { ...notice('expired', 'TURN_FINISHED', 'old-task'), delivery: 'PASSIVE', occurredAt: new Date(now - 86_400_001).toISOString() };
-  store.update(parseNotices([development, review, expired]), now);
+  store.update(parseNotices([development, review]), now);
   expect(store.snapshot(true)).toMatchObject({ notices: [review, development], popupIds: [] });
-  store.update([development, review, expired], now + 5000);
+  store.update([development, review], now + 5000);
   expect(store.snapshot(true).notices).toEqual([review, development]);
   expect(store.snapshot(true).popupIds).toEqual([]);
 });
 
-it.each(NOTICE_KINDS)('removes a closed %s notice across refreshes and restarts without suppressing the next turn', kind => {
-  const store = new NoticeStore(() => file); store.update([], now);
+it.each(NOTICE_KINDS)('takes a cleared %s notice off until the backend stops listing it, without suppressing the next turn', kind => {
+  const store = new NoticeStore(); store.update([], now);
   const closed = notice('closed', kind);
   const other = notice('other', 'TURN_FINISHED', 'other-task');
   store.update([closed, other], now); store.update([closed, other], now + 10_000);
   store.markViewed(closed.id);
-  store.remove(closed.id);
+  expect(store.remove(closed.id)).toBe(true);
   expect(store.snapshot(true)).toMatchObject({ notices: [other], popupIds: [other.id], viewedIds: [] });
   store.update([closed, other], now + 15_000);
   expect(store.snapshot(true).notices).toEqual([other]);
   store.update([other], now + 20_000);
+  // Listed again once it left, it was brought back.
   store.update([closed, other], now + 25_000);
-  expect(store.snapshot(true).notices).toEqual([other]);
-  store.remove(other.id);
-  expect(store.snapshot(true)).toMatchObject({ notices: [], popupIds: [], viewedIds: [] });
-  const restarted = new NoticeStore(() => file);
-  restarted.update([closed, other], now + 30_000);
-  restarted.update([closed, other], now + 40_000);
-  expect(restarted.snapshot(true)).toMatchObject({ notices: [], popupIds: [], viewedIds: [] });
+  expect(store.snapshot(true).notices.map(item => item.id)).toEqual(['closed', 'other']);
+  expect(store.remove('missing')).toBe(false);
   const next = { ...notice('next'), turnId: 'next-turn' };
-  restarted.update([next, other], now + 45_000);
-  expect(restarted.snapshot(true)).toMatchObject({ notices: [next], popupIds: [next.id] });
-  expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual([closed.id, other.id]);
-  expect(fs.statSync(file).mode & 0o777).toBe(0o600);
-  expect(fs.existsSync(`${file}.tmp`)).toBe(false);
+  store.update([next, other], now + 45_000);
+  expect(store.snapshot(true).notices).toContainEqual(next);
 });
 
-it('persists only explicit removals, keeping timed-out and viewed notices after restart as seen', () => {
-  const store = new NoticeStore(() => file); store.update([], now);
-  const timedOut = notice('timed-out');
-  const viewed = notice('viewed', 'TURN_FINISHED', 'viewed-task');
-  const removed = notice('removed', 'TURN_FINISHED', 'removed-task');
-  store.update([timedOut, viewed, removed], now);
-  store.dismiss(timedOut.id); store.markViewed(viewed.id); store.remove(removed.id);
-  const restarted = new NoticeStore(() => file);
-  restarted.update([timedOut, viewed, removed], now);
-  expect(restarted.snapshot(true)).toMatchObject({ notices: [timedOut, viewed], popupIds: [], viewedIds: [timedOut.id, viewed.id] });
-});
-
-it.each(['writeFileSync', 'renameSync'] as const)('keeps the card and previous dismissals when %s fails, then retries safely', operation => {
-  const store = new NoticeStore(() => file); store.update([], now);
+it('shows a notice again when the backend does not take its clear', () => {
+  const store = new NoticeStore(); store.update([], now);
   const first = notice('first');
-  const second = notice('second', 'TURN_FINISHED', 'second-task');
-  store.update([first, second], now); store.remove(first.id);
-  const saved = fs.readFileSync(file, 'utf8');
-  vi.spyOn(fs, operation).mockImplementationOnce(() => { throw new Error('Disk unavailable'); });
-  expect(() => store.remove(second.id)).toThrow('Disk unavailable');
-  expect(store.snapshot(true)).toMatchObject({ notices: [second], popupIds: [second.id] });
-  expect(fs.readFileSync(file, 'utf8')).toBe(saved);
-  store.update([first, second], now);
-  expect(store.snapshot(true).notices).toEqual([second]);
-  store.remove(second.id);
-  const restarted = new NoticeStore(() => file);
-  restarted.update([first, second], now);
-  expect(restarted.snapshot(true).notices).toEqual([]);
-});
-
-it.each(['{', '{}', '[null]', '["valid", 1]', '[""]', '[" "]', JSON.stringify(['x'.repeat(1001)])])('preserves invalid dismissal data instead of overwriting it: %s', saved => {
-  fs.writeFileSync(file, saved);
-  const store = new NoticeStore(() => file);
-  expect(() => store.update([notice('current')], now)).toThrow();
-  store.remove('current');
-  expect(fs.readFileSync(file, 'utf8')).toBe(saved);
-  fs.writeFileSync(file, '["current"]');
-  store.update([notice('current')], now);
+  store.update([first], now); store.remove(first.id);
+  store.update([first], now + 1);
   expect(store.snapshot(true).notices).toEqual([]);
+  store.keep(first.id); store.update([first], now + 2);
+  expect(store.snapshot(true).notices).toEqual([first]);
 });
-
 it('retains dismissals after the delivery deduplication cache fills', () => {
-  const store = new NoticeStore(() => file); store.update([], now);
+  const store = new NoticeStore(); store.update([], now);
   const removed = notice('removed', 'APPROVAL');
   store.update([removed], now); store.remove(removed.id);
-  for (let i = 0; i < 4100; i++) store.update([notice(`later-${i}`)], now);
+  for (let i = 0; i < 4100; i++) store.update([removed, notice(`later-${i}`)], now);
   store.update([removed], now);
   expect(store.snapshot(true).notices).not.toContainEqual(removed);
-  const restarted = new NoticeStore(() => file);
-  restarted.update([removed], now);
-  expect(restarted.snapshot(true).notices).toEqual([]);
 });
 
 it('replaces a completion with its question and prioritizes requests', () => {
-  const store = new NoticeStore(() => file); store.update([], now);
+  const store = new NoticeStore(); store.update([], now);
   store.update([notice('done'), notice('other', 'TURN_FINISHED', 'other')], now);
   const question = notice('question', 'QUESTION');
   store.update([question, notice('other', 'TURN_FINISHED', 'other')], now);
@@ -151,7 +99,7 @@ it('replaces a completion with its question and prioritizes requests', () => {
 });
 
 it('waits for shutdown to remain blocked, without replaying startup or transient recovery', () => {
-  const store = new NoticeStore(() => file); store.update([], now);
+  const store = new NoticeStore(); store.update([], now);
   const blocked = notice('blocked', 'RECOVERY');
   store.update([blocked], now); store.update([blocked], now + 5000);
   expect(store.snapshot(true).notices).toEqual([]);
@@ -159,25 +107,20 @@ it('waits for shutdown to remain blocked, without replaying startup or transient
   expect(store.snapshot(true).popupIds).toEqual(['blocked']);
   store.update([], now + 20000);
   expect(store.snapshot(true).notices).toEqual([]);
-  const startup = new NoticeStore(() => file); startup.update([blocked], now); startup.update([blocked], now + 10000);
+  const startup = new NoticeStore(); startup.update([blocked], now); startup.update([blocked], now + 10000);
   expect(startup.snapshot(true)).toMatchObject({ notices: [blocked], popupIds: [] });
 });
 
-it('bounds recent completions, retains actionable requests, and keeps background popups pending', () => {
-  const store = new NoticeStore(() => file); store.update([], now);
+it('keeps background popups pending for actionable requests', () => {
+  const store = new NoticeStore(); store.update([], now);
   const waiting = notice('approval', 'APPROVAL');
   store.update([waiting, ...Array.from({ length: 70 }, (_, i) => ({ ...notice(`done-${i}`, 'TURN_FINISHED', `t-${i}`), delivery: 'PASSIVE' as const }))], now);
-  expect(store.snapshot(false).notices).toHaveLength(51);
   expect(store.snapshot(false).active).toBe(false);
   expect(store.snapshot(true).popupIds).toContain('approval');
-  store.update([waiting], now + 86_400_001);
-  expect(store.snapshot(true).notices).toEqual([waiting]);
-  store.update([waiting, { ...notice('unseen-old-completion'), delivery: 'PASSIVE' }], now + 86_400_001);
-  expect(store.snapshot(true).notices).toEqual([waiting]);
 });
 
 it('brings an unanswered approval back once in its last minute, even after it was read and closed', () => {
-  const store = new NoticeStore(() => file); store.update([], now);
+  const store = new NoticeStore(); store.update([], now);
   const approval = { ...notice('approval:one', 'APPROVAL'), expiresAt: new Date(now + 300_000).toISOString() };
   expect(store.update([approval], now)).toEqual([]);
   store.markViewed(approval.id);
@@ -191,14 +134,14 @@ it('brings an unanswered approval back once in its last minute, even after it wa
 });
 
 it('nudges an approval whose deadline passed while the Mac slept, as long as it is still listed', () => {
-  const store = new NoticeStore(() => file); store.update([], now);
+  const store = new NoticeStore(); store.update([], now);
   const slept = { ...notice('approval:slept', 'APPROVAL'), expiresAt: new Date(now - 120_000).toISOString() };
   expect(store.update([slept], now)).toEqual([slept.id]);
   expect(store.update([slept], now + 5_000)).toEqual([]);
 });
 
 it('alerts held review replies when ready and again for their countdown, with no last-minute nudge', () => {
-  const store = new NoticeStore(() => file); store.update([], now);
+  const store = new NoticeStore(); store.update([], now);
   const ready = notice('replies:task:1', 'APPROVAL');
   store.update([ready], now);
   expect(store.snapshot(false).popupIds).toEqual([ready.id]);
@@ -269,7 +212,7 @@ it('keeps rule authorization and the verified action outcome across the desktop 
 
 
 it('retains passive results without popups and removes absent superseded results immediately', () => {
-  const store = new NoticeStore(() => file);
+  const store = new NoticeStore();
   store.update([], now);
   const passive: AppNotice = { ...notice('finished:quiet'), delivery: 'PASSIVE', deliveryReason: 'Nothing needs your decision.' };
   store.update([passive], now);
@@ -282,7 +225,7 @@ it('retains passive results without popups and removes absent superseded results
 });
 
 it('promotes a passive source to an interruption once and retracts its popup when it becomes passive', () => {
-  const store = new NoticeStore(() => file);
+  const store = new NoticeStore();
   store.update([], now);
   const passive: AppNotice = { ...notice('result'), delivery: 'PASSIVE', deliveryReason: 'Reviewing the result.' };
   store.update([passive], now);
@@ -295,20 +238,18 @@ it('promotes a passive source to an interruption once and retracts its popup whe
   expect(store.snapshot(false)).toMatchObject({ notices: [passive], popupIds: [], viewedIds: [passive.id] });
 });
 
-it('announces delivered work once, unread until seen, and lets it expire like any result', () => {
-  const store = new NoticeStore(() => file);
+it('announces delivered work once, unread until seen', () => {
+  const store = new NoticeStore();
   store.update([], now);
   const delivered: AppNotice = { ...notice('finished:published'), delivery: 'ANNOUNCE', deliveryReason: 'The turn delivered its work.' };
   store.update([delivered], now);
   expect(store.snapshot(false)).toMatchObject({ notices: [delivered], popupIds: [delivered.id], viewedIds: [] });
   store.dismiss(delivered.id); store.update([delivered], now + 1);
   expect(store.snapshot(false).popupIds).toEqual([]);
-  store.update([delivered], now + 86_400_001);
-  expect(store.snapshot(false).notices).toEqual([]);
 });
 
 it('preserves independent live decisions on the same task', () => {
-  const store = new NoticeStore(() => file);
+  const store = new NoticeStore();
   store.update([], now);
   const requests = [notice('approval:a', 'APPROVAL'), notice('approval:b', 'QUESTION')];
   store.update(requests, now);
@@ -326,7 +267,7 @@ it('validates delivery and report contracts before applying a notice snapshot', 
 
 
 it('restores a temporarily absent result quietly without forgetting a serious result after a day', () => {
-  const store = new NoticeStore(() => file);
+  const store = new NoticeStore();
   store.update([], now);
   const result = notice('finished:review');
   store.update([result], now); store.dismiss(result.id);
@@ -336,8 +277,8 @@ it('restores a temporarily absent result quietly without forgetting a serious re
   expect(store.snapshot(false).notices).toEqual([result]);
 });
 
-it('clearing a passive assessment cannot suppress its later serious finding, including after restart', () => {
-  const store = new NoticeStore(() => file);
+it('clearing a passive assessment cannot suppress its later serious finding', () => {
+  const store = new NoticeStore();
   store.update([], now);
   const pending: AppNotice = { ...notice('finished:review'), delivery: 'PASSIVE', deliveryReason: 'Reviewing the result.' };
   store.update([pending], now); store.remove(pending.id);
@@ -346,7 +287,4 @@ it('clearing a passive assessment cannot suppress its later serious finding, inc
   const serious: AppNotice = { ...pending, delivery: 'INTERRUPT', deliveryReason: 'A serious finding requires review.' };
   store.update([serious], now + 2);
   expect(store.snapshot(false)).toMatchObject({ notices: [serious], popupIds: [serious.id], viewedIds: [] });
-  const restarted = new NoticeStore(() => file);
-  restarted.update([serious], now + 3);
-  expect(restarted.snapshot(false).notices).toEqual([serious]);
 });

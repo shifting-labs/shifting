@@ -352,7 +352,9 @@ const appNotices = new NoticeHost(() => mainWindow,
     mainWindow?.webContents.send('notices:open-task', { taskId: notice.taskId, workspaceId: notice.workspaceId, turnId: notice.turnId, reviewId: notice.reviewId,
       workItemId: notice.workItemId ?? null, artifact });
     mainWindow?.webContents.focus();
-  }, () => path.join(app.getPath('userData'), 'dismissed-notices.json'), revealWindow);
+  }, async id => {
+    await backendJson(`${backendBase()}/agent/notices/cleared`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+  }, revealWindow);
 const ideViews = new IdeViews(() => mainWindow, sender => codeTerminals.hasLive(sender), () => appNotices.raise());
 const appUpdater = new AppUpdater(() => mainWindow, async () => {
   const tasks = parseRunningTasks(await backendJson(`${backendBase()}/agent/tasks/running`));

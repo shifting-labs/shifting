@@ -13,9 +13,6 @@
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import type { BrowserWindow } from 'electron';
 import { NoticeHost } from './host';
 import type { AppNotice, NoticeSnapshot } from './contracts';
@@ -48,7 +45,6 @@ vi.mock('electron', async () => {
 });
 const notice: AppNotice = { delivery: 'INTERRUPT', deliveryReason: 'A decision needs your attention.', report: null, id: 'approval:one', kind: 'APPROVAL', taskId: 'task', workspaceId: 'workspace', turnId: 'turn', reviewId: null, title: 'Build',
   pullRequest: null, pullRequestTitle: null, changes: null, message: 'Permission needed', repository: 'owner/repo', laneId: 'codex', occurredAt: '2026-09-27T10:00:00Z' };
-let directory: string;
 function setup() {
   const children: unknown[] = [];
   const window = Object.assign(new EventEmitter(), {
@@ -62,16 +58,16 @@ function setup() {
   const read = vi.fn(async (): Promise<unknown> => []);
   const open = vi.fn(async () => {});
   const reveal = vi.fn(async () => {});
-  const host = new NoticeHost(() => window as unknown as BrowserWindow, read, open, () => path.join(directory, 'dismissed-notices.json'), reveal);
+  const clear = vi.fn(async (_id: string) => {});
+  const host = new NoticeHost(() => window as unknown as BrowserWindow, read, open, clear, reveal);
   host.register(); host.attach(window as unknown as BrowserWindow);
-  return { host, read, open, reveal, window };
+  return { host, read, open, clear, reveal, window };
 }
 beforeEach(() => {
-  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-notice-host-'));
   desktop.handlers.clear(); desktop.views.length = 0; vi.stubGlobal('MAIN_WINDOW_VITE_DEV_SERVER_URL', 'http://localhost:5173');
   desktop.notifications.length = 0; desktop.badge.mockClear(); desktop.beep.mockClear(); desktop.refuse = false;
 });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); fs.rmSync(directory, { recursive: true, force: true }); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it('authenticates IPC, layers only the card rectangle, and rechecks requests before navigation', async () => {
   const { host, read, open, window } = setup();
@@ -179,7 +175,7 @@ it.each([
 });
 
 it.each(['TURN_FINISHED', 'APPROVAL'] as const)('removes %s notices from the panel without restoring them on refresh or handling their task', async kind => {
-  const { host, read, open, window } = setup();
+  const { host, read, open, clear, window } = setup();
   const current = { ...notice, kind, occurredAt: new Date().toISOString() };
   await host.refresh(); read.mockResolvedValue([current]); await host.refresh();
   const view = desktop.views[0] as { webContents: { mainFrame: object; send: ReturnType<typeof vi.fn> }; setVisible: ReturnType<typeof vi.fn> };
@@ -197,16 +193,13 @@ it.each(['TURN_FINISHED', 'APPROVAL'] as const)('removes %s notices from the pan
   await host.refresh();
   expect(desktop.handlers.get('notices:read')?.(child)).toMatchObject({ notices: [], popupIds: [], viewedIds: [] });
   expect(open).not.toHaveBeenCalled();
+  // The backend keeps the clear, for a restart and the phone alike.
+  expect(clear).toHaveBeenCalledWith(current.id);
   host.stop();
-  const restarted = setup();
-  restarted.read.mockResolvedValue([current]); await restarted.host.refresh();
-  const restartedOwner = { sender: restarted.window.webContents, senderFrame: restarted.window.webContents.mainFrame };
-  expect(desktop.handlers.get('notices:read')?.(restartedOwner)).toMatchObject({ notices: [], popupIds: [] });
-  restarted.host.stop();
 });
 
-it.each([null, 'review'])('removes an opened completion across refreshes and restarts (review: %s)', async reviewId => {
-  const { host, read, open } = setup();
+it.each([null, 'review'])('clears an opened completion on the backend (review: %s)', async reviewId => {
+  const { host, read, open, clear } = setup();
   const current: AppNotice = { ...notice, id: 'finished:turn', kind: 'TURN_FINISHED', reviewId, occurredAt: new Date().toISOString() };
   await host.refresh(); read.mockResolvedValue([current]); await host.refresh();
   const view = desktop.views[0] as { webContents: { mainFrame: object; send: ReturnType<typeof vi.fn> }; setVisible: ReturnType<typeof vi.fn> };
@@ -218,15 +211,11 @@ it.each([null, 'review'])('removes an opened completion across refreshes and res
   expect(view.setVisible).toHaveBeenLastCalledWith(false);
   await host.refresh();
   expect(desktop.handlers.get('notices:read')?.(child)).toMatchObject({ notices: [] });
-  host.stop();
-  const restarted = setup();
-  restarted.read.mockResolvedValue([current]); await restarted.host.refresh();
-  const restartedOwner = { sender: restarted.window.webContents, senderFrame: restarted.window.webContents.mainFrame };
-  expect(desktop.handlers.get('notices:read')?.(restartedOwner)).toMatchObject({ notices: [], popupIds: [] });
+  expect(clear).toHaveBeenCalledWith(current.id);
   const next = { ...current, id: 'finished:next', turnId: 'next' };
-  restarted.read.mockResolvedValue([next]); await restarted.host.refresh();
-  expect(desktop.handlers.get('notices:read')?.(restartedOwner)).toMatchObject({ notices: [next], popupIds: [next.id] });
-  restarted.host.stop();
+  read.mockResolvedValue([next]); await host.refresh();
+  expect(desktop.handlers.get('notices:read')?.(child)).toMatchObject({ notices: [next], popupIds: [next.id] });
+  host.stop();
 });
 
 it.each(['FAILURE', 'NEXT_WORK'] as const)('removes an opened %s result, which has been seen, and keeps an opened decision', async kind => {
@@ -244,20 +233,39 @@ it.each(['FAILURE', 'NEXT_WORK'] as const)('removes an opened %s result, which h
   host.stop();
 });
 
-it.each(['navigation', 'persistence'])('keeps a completion available to retry when %s fails', async failure => {
-  const { host, read, open } = setup();
+it('keeps a completion available to retry when navigation fails', async () => {
+  const { host, read, open, clear } = setup();
   const current: AppNotice = { ...notice, id: 'finished:turn', kind: 'TURN_FINISHED', occurredAt: new Date().toISOString() };
   await host.refresh(); read.mockResolvedValue([current]); await host.refresh();
   const view = desktop.views[0] as { webContents: { mainFrame: object } };
   const child = { sender: view.webContents, senderFrame: view.webContents.mainFrame };
-  if (failure === 'navigation') open.mockRejectedValueOnce(new Error('Open failed'));
-  else vi.spyOn(fs, 'writeFileSync').mockImplementationOnce(() => { throw new Error('Save failed'); });
+  open.mockRejectedValueOnce(new Error('Open failed'));
   await expect(desktop.handlers.get('notices:open')?.(child, current.id)).rejects.toThrow();
   await host.refresh();
   expect(desktop.handlers.get('notices:read')?.(child)).toMatchObject({ notices: [current], popupIds: [current.id] });
-  expect(fs.existsSync(path.join(directory, 'dismissed-notices.json'))).toBe(false);
+  expect(clear).not.toHaveBeenCalled();
   await desktop.handlers.get('notices:open')?.(child, current.id);
+  expect(clear).toHaveBeenCalledWith(current.id);
   expect(desktop.handlers.get('notices:read')?.(child)).toMatchObject({ notices: [], popupIds: [] });
+  host.stop();
+});
+
+it('clears a notice on the backend, for the phone too, and shows it again when the backend refuses', async () => {
+  const { host, read, clear, window } = setup();
+  const current: AppNotice = { ...notice, id: 'finished:turn', kind: 'TURN_FINISHED', occurredAt: new Date().toISOString() };
+  await host.refresh(); read.mockResolvedValue([current]); await host.refresh();
+  const owner = { sender: window.webContents, senderFrame: window.webContents.mainFrame };
+  await desktop.handlers.get('notices:remove')?.(owner, current.id);
+  expect(clear).toHaveBeenCalledWith(current.id);
+  // The backend may list it once more before the clear lands.
+  await host.refresh();
+  expect(desktop.handlers.get('notices:read')?.(owner)).toMatchObject({ notices: [] });
+
+  const refused: AppNotice = { ...current, id: 'finished:other', taskId: 'other-task' };
+  read.mockResolvedValue([refused]); await host.refresh();
+  clear.mockRejectedValueOnce(new Error('Backend unavailable'));
+  await desktop.handlers.get('notices:remove')?.(owner, refused.id);
+  await vi.waitFor(() => expect(desktop.handlers.get('notices:read')?.(owner)).toMatchObject({ notices: [refused] }));
   host.stop();
 });
 

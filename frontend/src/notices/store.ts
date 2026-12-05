@@ -11,16 +11,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import fs from 'node:fs';
 import { APPROVAL_NUDGE_MS, REPLIES_NOTICE, announces, interrupts, needsAction, type AppNotice, type NoticeSnapshot } from './contracts';
 
-const RECENT_COMPLETION_MS = 24 * 60 * 60 * 1000;
-
-/** Delivery state with durable dismissals. Resolving a notice never changes its task or Home attention. */
+/** Delivery state for the notices the backend lists, which clears, ages and merges them for the Mac and its phones alike. Resolving a notice
+ * never changes its task or Home attention. */
 export class NoticeStore {
   private initialized = false;
-  private restored = false;
   private readonly seen = new Map<string, AppNotice['delivery']>();
+  // Cleared here and not yet gone from the backend's list.
   private readonly removed = new Set<string>();
   private readonly notices = new Map<string, AppNotice>();
   private readonly popups = new Set<string>();
@@ -28,33 +26,23 @@ export class NoticeStore {
   private readonly settling = new Map<string, { since: number; popup: boolean }>();
   private readonly nudged = new Set<string>();
 
-  constructor(private readonly storagePath: () => string) {}
-
   /** Returns the approvals whose alert came back because the agent stops waiting within a minute. */
   update(incoming: AppNotice[], now = Date.now()): string[] {
-    this.restore();
     const current = new Set(incoming.map(notice => notice.id));
-    for (const [id, notice] of this.notices) {
-      if (!current.has(id) || (!needsAction(notice) && !interrupts(notice) && now - Date.parse(notice.occurredAt) > RECENT_COMPLETION_MS)) {
-        this.notices.delete(id); this.popups.delete(id);
-      }
-    }
+    for (const id of this.notices.keys()) if (!current.has(id)) { this.notices.delete(id); this.popups.delete(id); }
+    for (const key of this.removed) if (!current.has(key.startsWith(PASSIVE) ? key.slice(PASSIVE.length) : key)) this.removed.delete(key);
     for (const id of this.settling.keys()) if (!current.has(id)) this.settling.delete(id);
     for (const id of this.nudged) if (!current.has(id)) this.nudged.delete(id);
     const nudges: string[] = [];
     for (const notice of incoming) {
-      if (this.removed.has(notice.id) || !interrupts(notice) && this.removed.has(`passive:${notice.id}`)) continue;
+      if (this.removed.has(notice.id) || !interrupts(notice) && this.removed.has(`${PASSIVE}${notice.id}`)) continue;
       const known = this.seen.has(notice.id);
       const promoted = this.seen.get(notice.id) === 'PASSIVE' && announces(notice);
-      if (!needsAction(notice) && !interrupts(notice) && now - Date.parse(notice.occurredAt) > RECENT_COMPLETION_MS) { this.remember(notice); continue; }
       // Let ordinary turn finalization release its worktree before calling it blocked.
       if (notice.kind === 'RECOVERY' && !known) {
         const pending = this.settling.get(notice.id);
         if (pending === undefined) { this.settling.set(notice.id, { since: now, popup: this.initialized }); continue; }
         if (now - pending.since < 10_000) continue;
-      }
-      for (const [id, prior] of this.notices) {
-        if (id !== notice.id && prior.taskId === notice.taskId && !(needsAction(prior) && current.has(id) && needsAction(notice))) { this.notices.delete(id); this.popups.delete(id); }
       }
       this.notices.set(notice.id, notice);
       if (announces(notice) && (!known || promoted) && this.initialized && (this.settling.get(notice.id)?.popup ?? true)) this.popups.add(notice.id);
@@ -72,25 +60,25 @@ export class NoticeStore {
       this.remember(notice);
     }
     this.initialized = true;
-    const recent = [...this.notices.values()].filter(notice => !needsAction(notice) && !interrupts(notice)).sort(newest);
-    for (const notice of recent.slice(50)) { this.notices.delete(notice.id); this.popups.delete(notice.id); }
     for (const id of this.viewed) if (!this.notices.has(id)) this.viewed.delete(id);
     return nudges;
   }
 
   dismiss(id: string): void { this.popups.delete(id); }
 
-  remove(id: string): void {
+  /** Takes a notice off while the backend clears it; false when it isn't listed. */
+  remove(id: string): boolean {
     const notice = this.notices.get(id);
-    if (notice === undefined) return;
+    if (notice === undefined) return false;
     // Reading a pending/passive source must not suppress a later serious finding on that same source.
-    const key = interrupts(notice) ? id : `passive:${id}`;
-    const file = this.storagePath();
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify([...this.removed, key]), { mode: 0o600 });
-    fs.renameSync(`${file}.tmp`, file);
+    const key = interrupts(notice) ? id : `${PASSIVE}${id}`;
     this.notices.delete(id);
     this.removed.add(key); this.popups.delete(id); this.viewed.delete(id); this.settling.delete(id);
+    return true;
   }
+
+  /** The backend didn't take the clear: the notice shows again at the next read. */
+  keep(id: string): void { this.removed.delete(id); this.removed.delete(`${PASSIVE}${id}`); }
 
   markViewed(id: string): void { this.viewed.add(id); this.dismiss(id); }
 
@@ -98,19 +86,6 @@ export class NoticeStore {
     const notices = [...this.notices.values()].sort((a, b) => Number(needsAction(b)) - Number(needsAction(a)) || newest(a, b));
     return { notices, popupIds: notices.filter(notice => this.popups.has(notice.id)).map(notice => notice.id),
       viewedIds: notices.filter(notice => this.viewed.has(notice.id)).map(notice => notice.id), active, maxHeight };
-  }
-
-  private restore(): void {
-    if (this.restored) return;
-    try {
-      const saved: unknown = JSON.parse(fs.readFileSync(this.storagePath(), 'utf8'));
-      if (!Array.isArray(saved) || saved.some(id => typeof id !== 'string' || !id.trim() || id.length > (id.startsWith('passive:') ? 1008 : 1000))) throw new Error('Invalid dismissed notices');
-      for (const id of saved) this.removed.add(id);
-    }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-    this.restored = true;
   }
 
   private remember(notice: AppNotice): void {
@@ -121,4 +96,5 @@ export class NoticeStore {
     }
   }
 }
+const PASSIVE = 'passive:';
 const newest = (a: AppNotice, b: AppNotice): number => Date.parse(b.occurredAt) - Date.parse(a.occurredAt) || a.id.localeCompare(b.id);
