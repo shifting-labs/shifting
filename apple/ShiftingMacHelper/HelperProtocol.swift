@@ -31,6 +31,8 @@ struct HelperRequest: Decodable {
     case identity(String)
     case createInvitation(HelperState)
     case synchronize(HelperState, SnapshotProjection?, SourceRevision?)
+    /// Status, saved in iCloud with the alerts that name it, and sent to a linked phone.
+    case publishStatus(HelperState, SnapshotProjection, SourceRevision)
     case publishReceipts(HelperState, [RequestReceipt])
     case publishSources(HelperState, HelperSources)
     case publishReadResult(HelperState, HelperReadResult)
@@ -40,10 +42,13 @@ struct HelperRequest: Decodable {
     case linkInbox(HelperState)
     case linkReceipts(HelperState, [RequestReceipt])
     case linkReadResult(HelperState, HelperReadResult)
+    /// Status for a linked phone only, between the iCloud saves Electron spaces out.
+    case linkStatus(HelperState, SnapshotProjection, SourceRevision)
 
     var isControl: Bool {
       switch self {
-      case .synchronize, .publishReceipts, .publishReadResult, .publishSources, .cloudCheck, .linkInbox, .linkReceipts, .linkReadResult: false
+      case .synchronize, .publishStatus, .publishReceipts, .publishReadResult, .publishSources, .cloudCheck, .linkInbox, .linkReceipts, .linkReadResult,
+           .linkStatus: false
       default: true
       }
     }
@@ -51,7 +56,7 @@ struct HelperRequest: Decodable {
     /// Link operations never wait behind an iCloud turn.
     var isLink: Bool {
       switch self {
-      case .linkInbox, .linkReceipts, .linkReadResult: true
+      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus: true
       default: false
       }
     }
@@ -90,6 +95,12 @@ struct HelperRequest: Decodable {
       let source = try payload.decodeIfPresent(SourceRevision.self, forKey: Field("source"))
       guard (snapshot == nil) == (source == nil) else { throw HelperError.invalidRequest }
       operation = try .synchronize(payload.decode(HelperState.self, forKey: Field("state")), snapshot, source)
+    case "publishStatus", "linkStatus":
+      guard keys == ["state", "snapshot", "source"] else { throw HelperError.invalidRequest }
+      let state = try payload.decode(HelperState.self, forKey: Field("state"))
+      let snapshot = try payload.decode(SnapshotProjection.self, forKey: Field("snapshot"))
+      let source = try payload.decode(SourceRevision.self, forKey: Field("source"))
+      operation = name == "linkStatus" ? .linkStatus(state, snapshot, source) : .publishStatus(state, snapshot, source)
     case "publishSources":
       guard keys == ["state", "sources"] else { throw HelperError.invalidRequest }
       let sources = try payload.decode(HelperSources.self, forKey: Field("sources"))

@@ -139,6 +139,13 @@ public extension CloudKitConnection {
     } catch { throw safeError(error) }
   }
 
+  /// A Mac's status and the alerts that name it, in one request, so a tapped alert finds the status it names.
+  func publishStatus(_ status: CloudDocument, alerts: [PhoneAlerts.Alert], macID: UUID, macName: String, accountScope: String) async throws {
+    try await replaceDocuments([status], accountScope: accountScope) {
+      alerts.map { PhoneAlerts.record(macID: macID, macName: macName, alert: $0) }
+    }
+  }
+
   /// Applies Settings › Notifications: the subscription then fires only for the kinds still on, and none at all when every one is off.
   func refreshAlertSubscription(accountScope: String) async throws {
     subscriptions.forget(scope: accountScope, client: .phoneAlerts)

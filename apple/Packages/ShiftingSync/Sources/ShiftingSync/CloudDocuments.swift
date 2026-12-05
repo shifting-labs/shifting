@@ -72,6 +72,36 @@ public extension CloudKitConnection {
     } catch { throw safeError(error) }
   }
 
+  /// Documents with one writer each, with any other records, saved in one request that also removes `removing`. When iCloud is
+  /// full it clears expired copies once and tries a single time more.
+  func replaceDocuments(_ documents: [CloudDocument], removing keys: [String] = [], accountScope: String,
+                        records: @Sendable () throws -> [CKRecord] = { [] }) async throws
+  {
+    do {
+      for document in documents {
+        try document.validate()
+        guard !document.kind.isImmutable, document.expiresAt <= Date.now.addingTimeInterval(document.kind.lifetime + 30) else {
+          throw CloudKitConnectionError.invalidCloudData
+        }
+      }
+      let account = try await boundAccount(accountScope)
+      try await ensureZone(account: account)
+      var saving = try documents.map { document in
+        let record = try CKRecord(recordType: DocumentRecords.recordType, recordID: DocumentRecords.id(document.key))
+        DocumentRecords.apply(document, to: record)
+        return record
+      }
+      saving += try records()
+      let deleting = try keys.map { try DocumentRecords.id($0) }
+      do {
+        try await replace(saving: saving, deleting: deleting, account: account)
+      } catch where Self.definitiveRejection(error) == .storageFull {
+        try await cleanExpiredDocuments(accountScope: accountScope)
+        try await replace(saving: saving, deleting: deleting, account: account)
+      }
+    } catch { throw safeError(error) }
+  }
+
   func removeDocument(_ key: String, accountScope: String, matchingPayload: Data? = nil) async throws {
     do {
       let account = try await boundAccount(accountScope)

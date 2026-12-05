@@ -46,6 +46,8 @@ actor CompanionTransport {
   private var lastPublished: (projection: SnapshotProjection, source: SourceRevision, name: String, identity: DeviceIdentity, scope: String)?
   /// The status in iCloud says the Mac is asleep; the first sync after waking replaces it.
   private var publishedAsleep = false
+  /// The status a linked phone last got, which can be newer than iCloud's while Electron spaces out iCloud saves.
+  private var linkedProjection: Data?
 
   /// Marks the Mac's status asleep, so a phone says so rather than "offline" and keeps its answers until the Mac wakes. Best
   /// effort: a Mac that sleeps before the write finishes simply shows as offline.
@@ -100,6 +102,13 @@ actor CompanionTransport {
       case let .synchronize(state, snapshot, source):
         let (identity, scope) = try await validate(state, cloud: cloud)
         response = try await synchronize(state, snapshot: snapshot, source: source, identity: identity, scope: scope, cloud: cloud)
+      case let .publishStatus(state, snapshot, source):
+        let (identity, scope) = try await validate(state, cloud: cloud)
+        guard state.enabled, state.grants.contains(where: { $0.status == .active }), let name = state.macName, source == publishedSource else {
+          throw HelperError.invalidRequest
+        }
+        try await publish(snapshot, source: source, name: name, identity: identity, scope: scope, cloud: cloud)
+        response = HelperResponse(status: .ok)
       case let .publishSources(state, sources):
         let (identity, scope) = try await validate(state, cloud: cloud)
         guard state.enabled, state.grants.contains(where: { $0.status == .active }) else { throw HelperError.invalidRequest }
@@ -123,9 +132,22 @@ actor CompanionTransport {
         response = HelperResponse(status: .ok)
         // Off means off: with no active phone there is nothing to look for.
         if state.enabled, state.grants.contains(where: { $0.status == .active }) {
-          response.changed = try await quickCheck(identity: identity, scope: scope, cloud: cloud)
+          // The phone work it finds comes back in this answer, so a request needs no full sync to reach the Mac.
+          let found = try await incoming(state: state, identity: identity, scope: scope, cloud: cloud)
+          response.requests = found.0
+          response.readRequests = found.1
+          response.moreChanges = found.2
+          response.changed = !found.0.isEmpty || !found.1.isEmpty
+          timing.notice("Quick check, \(response.changed == true ? "new phone work" : "nothing new", privacy: .public)")
+          serveLink(state, identity: identity)
+          var note: String?
+          try await deferrable("Task status could not be published. It will retry.", to: &note) {
+            try await markPresenceIfDue(identity: identity, scope: scope, cloud: cloud)
+          }
+          response.message = note
+          presence(&response, authorized: true)
         }
-      case .linkInbox, .linkReceipts, .linkReadResult:
+      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus:
         throw HelperError.invalidRequest
       }
     } catch let error as CloudKitConnectionError {
@@ -183,6 +205,12 @@ actor CompanionTransport {
           let current = Set(receipts.map(\.requestID))
           linkedReceipts = linkedReceipts.filter { current.contains($0.key) }
         }
+      case let .linkStatus(state, snapshot, source):
+        let (identity, scope) = try await validateLink(state)
+        guard state.grants.contains(where: { $0.status == .active }), let name = state.macName, source == publishedSource else {
+          throw HelperError.invalidRequest
+        }
+        try await publish(snapshot, source: source, name: name, identity: identity, scope: scope, cloud: nil)
       case let .linkReadResult(state, result):
         let (identity, scope) = try await validateLink(state)
         guard result.source == publishedSource else { throw HelperError.invalidRequest }
@@ -268,7 +296,7 @@ actor CompanionTransport {
 
     let authorized = state.enabled && state.grants.contains { $0.status == .active }
     if authorized {
-      link.serve(LinkAuthority(mac: identity, grants: state.grants.filter { $0.status == .active && $0.expiresAt > now }))
+      serveLink(state, identity: identity)
     } else {
       // Off means off: nothing listens or advertises, and turning access off also drops the link's key.
       link.stop(removeIdentity: !state.enabled)
@@ -279,16 +307,8 @@ actor CompanionTransport {
         try await deferrable("Task status could not be published. It will retry.", to: &maintenanceMessage) {
           try await publish(snapshot, source: source, name: name, identity: identity, scope: scope, cloud: cloud)
         }
-        // After the snapshot, so the phone already has what its notification names when it is tapped.
-        try await deferrable("An alert could not be sent to the iPhone. It will retry.", to: &maintenanceMessage) {
-          try await raiseAlerts(snapshot, macID: identity.id, macName: name, scope: scope, cloud: cloud)
-        }
-        // About once a minute: an idle Mac syncs every minute, and a busy one every 20 seconds.
-        if Date.now.timeIntervalSince(lastPresenceAt) >= 45 {
-          try await deferrable("Task status could not be published. It will retry.", to: &maintenanceMessage) {
-            try await cloud.markPresent(macID: identity.id, accountScope: scope)
-            lastPresenceAt = .now
-          }
+        try await deferrable("Task status could not be published. It will retry.", to: &maintenanceMessage) {
+          try await markPresenceIfDue(identity: identity, scope: scope, cloud: cloud)
         }
       } else {
         guard snapshot == nil, source == nil else { throw HelperError.invalidRequest }
@@ -369,6 +389,19 @@ actor CompanionTransport {
     response.reachedPhones = authorized ? Array(reached) : []
     response.localNetworkDenied = authorized && link.isLocalNetworkDenied
     reached.removeAll()
+  }
+
+  /// Serves the link to the active grants; a listener that failed, as after a network change, starts again.
+  private func serveLink(_ state: HelperState, identity: DeviceIdentity) {
+    let now = milliseconds()
+    link.serve(LinkAuthority(mac: identity, grants: state.grants.filter { $0.status == .active && $0.expiresAt > now }))
+  }
+
+  /// About once a minute, from the inbox checks Electron runs every 5 to 20 seconds.
+  private func markPresenceIfDue(identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws {
+    guard Date.now.timeIntervalSince(lastPresenceAt) >= 45 else { return }
+    try await cloud.markPresent(macID: identity.id, accountScope: scope)
+    lastPresenceAt = .now
   }
 
   /// Publishing can wait for the next sync; only an account change or cancellation stops delivery of phone requests.
@@ -459,6 +492,7 @@ actor CompanionTransport {
   private func publishReceipts(_ receipts: [RequestReceipt], state: HelperState, identity: DeviceIdentity,
                                scope: String, cloud: CloudKitConnection) async throws
   {
+    var changed: [(receipt: RequestReceipt, payload: Data, document: CloudDocument)] = []
     for receipt in receipts {
       try checkReceipt(receipt, state: state, identity: identity, scope: scope)
       let payload = try receipt.encoded()
@@ -466,41 +500,26 @@ actor CompanionTransport {
         continue
       }
       let signed = try identity.sign(payload: payload, purpose: .remoteReceipt)
-      let document = try CloudDocument(key: CloudDocument.key(.remoteReceipt, id: receipt.requestID), kind: .remoteReceipt,
-                                       macID: identity.id, expiresAt: date(receipt.expiresAt), retainWhileActive: receipt.protectedOutcome, payload: signed.encoded())
-      try await cloud.putDocument(document, accountScope: scope)
-      // Backend admission is durable and the cloud receipt is confirmed before the inbox copy is removed.
-      let requestKey = CloudDocument.key(.remoteRequest, id: receipt.requestID)
-      try await cloud.removeDocument(requestKey, accountScope: scope)
+      let document = try CloudDocument(key: CloudDocument.key(.remoteReceipt, id: receipt.requestID), kind: .remoteReceipt, macID: identity.id,
+                                       expiresAt: date(receipt.expiresAt), retainWhileActive: receipt.protectedOutcome, payload: signed.encoded())
+      changed.append((receipt, payload, document))
+    }
+    if !changed.isEmpty {
+      // Backend admission is durable, so each request's inbox copy leaves in the same request that saves its receipt.
+      let requestKeys = changed.map { CloudDocument.key(.remoteRequest, id: $0.receipt.requestID) }
+      try await cloud.replaceDocuments(changed.map(\.document), removing: requestKeys, accountScope: scope)
       if let inbox {
-        try saveInbox(inbox.removing([requestKey]))
+        try saveInbox(inbox.removing(requestKeys))
       }
-      publishedReceipts[receipt.requestID] = payload
-      logAnswer(receipt.requestID, by: "iCloud")
+      for item in changed {
+        publishedReceipts[item.receipt.requestID] = item.payload
+        logAnswer(item.receipt.requestID, by: "iCloud")
+      }
     }
     if publishedReceipts.count > 128 {
       let current = Set(receipts.map(\.requestID))
       publishedReceipts = publishedReceipts.filter { current.contains($0.key) }
     }
-  }
-
-  /// iCloud's change feed only, so a phone request or read that its held-back push didn't announce still starts a turn within
-  /// seconds. The keys it finds wait in the inbox for that turn, as if the turn had fetched them.
-  private func quickCheck(identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws -> Bool {
-    var checkpoint = try inbox ?? InboxStore.load(scope: scope, macID: identity.id)
-    let before = Set(checkpoint.pendingKeys())
-    do {
-      _ = try await checkpoint.refresh(fetch: { cursor, limit in
-        try await cloud.documentChanges(since: cursor, limit: limit, accountScope: scope)
-      }, save: { try InboxStore.save($0) })
-    } catch {
-      inbox = checkpoint
-      throw error
-    }
-    inbox = checkpoint
-    let changed = !Set(checkpoint.pendingKeys()).isSubset(of: before)
-    timing.notice("Quick check, \(changed ? "new phone work" : "nothing new", privacy: .public)")
-    return changed
   }
 
   private func checkReceipt(_ receipt: RequestReceipt, state: HelperState, identity: DeviceIdentity, scope: String) throws {
@@ -524,21 +543,41 @@ actor CompanionTransport {
     inbox = checkpoint
     var requests: [SignedPayload] = []
     var reads: [HelperReadRequest] = []
-    // A turn takes two requests. One skipped for that stays pending, and Electron runs the next turn at once rather than at the
-    // next push or its 20-second check; one held back for another reason, such as a fast phone clock, waits as before.
+    // A check takes two requests. One skipped for that stays pending, and Electron checks again at once rather than at its next
+    // look; one held back for another reason, such as a fast phone clock, waits as before.
     var skipped = false
+    var selected: [String] = []
     for key in checkpoint.candidateKeys() {
-      if key.hasPrefix("request-"), requests.count == 2 {
+      if key.hasPrefix("request-"), selected.count(where: { $0.hasPrefix("request-") }) == 2 {
         skipped = true
         continue
       }
+      selected.append(key)
+    }
+    // One request for them all; a record that can't be read fails that request, so then each is read on its own.
+    var fetched: [String: Result<CloudDocument?, any Error>] = [:]
+    if !selected.isEmpty, let batch = try? await cloud.documents(for: selected, accountScope: scope) {
+      for key in selected {
+        fetched[key] = .success(batch[key])
+      }
+    } else {
+      for key in selected {
+        do { fetched[key] = try await .success(cloud.document(for: key, accountScope: scope)) }
+        catch { fetched[key] = .failure(error) }
+      }
+    }
+    for key in selected {
       let found: CloudDocument?
-      do { found = try await cloud.document(for: key, accountScope: scope) }
-      catch {
+      switch fetched[key] {
+      case let .success(document)?:
+        found = document
+      case let .failure(error)?:
         // A newer record version or a passing failure waits; a malformed record is dropped.
         if try !RequestInbox.keepsKey(after: error) {
           checkpoint = checkpoint.removing([key])
         }
+        continue
+      case nil:
         continue
       }
       guard let document = found else {
@@ -642,16 +681,22 @@ actor CompanionTransport {
     inbox = checkpoint
   }
 
+  /// A linked phone gets status first. With `cloud`, iCloud gets the same signed bytes and the alerts that name them in one request;
+  /// without, only the link does, for a change Electron holds back from iCloud for a few seconds.
   private func publish(_ projection: SnapshotProjection, source: SourceRevision, name: String, identity: DeviceIdentity,
-                       scope: String, cloud: CloudKitConnection, sleeping: Bool = false) async throws
+                       scope: String, cloud: CloudKitConnection?, sleeping: Bool = false) async throws
   {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     let data = try encoder.encode(projection)
-    // Status changes wake the phone, so publish only real changes, renewing weekly before the 30-day expiry. A renamed Mac is one:
-    // phones name it from this snapshot.
-    guard sleeping || publishedAsleep || source != snapshotSource || data != lastProjection || name != lastPublished?.name
-      || Date.now.timeIntervalSince(lastSnapshotAt) >= 7 * 86400 else { return }
+    if cloud == nil {
+      guard data != linkedProjection, !link.linkedPhones.isEmpty else { return }
+    } else {
+      // Status changes wake the phone, so publish only real changes, renewing weekly before the 30-day expiry. A renamed Mac is one:
+      // phones name it from this snapshot.
+      guard sleeping || publishedAsleep || source != snapshotSource || data != lastProjection || name != lastPublished?.name
+        || Date.now.timeIntervalSince(lastSnapshotAt) >= 7 * 86400 else { return }
+    }
     let defaults = UserDefaults.standard
     let key = "publishedAt.\(scope).\(identity.id.uuidString)"
     let previous = defaults.object(forKey: key) as? Int64 ?? 0
@@ -667,30 +712,26 @@ actor CompanionTransport {
     guard defaults.synchronize() else { throw HelperError.invalidRequest }
     // A linked phone has it first; the iCloud copy below is the same signed bytes.
     link.broadcast(.snapshot(signed))
+    linkedProjection = data
+    guard let cloud else { return }
     let document = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: identity.id), kind: .macSnapshot,
                                      macID: identity.id, expiresAt: date(expiry), retainWhileActive: projection.tasks.contains {
                                        ["RUNNING", "WAITING", "BLOCKED"].contains($0.status.rawValue)
                                      } || projection.attention.contains { $0.status == .pending && ($0.deadline ?? 0) > now }, payload: signed.encoded())
-    try await cloud.putDocument(document, accountScope: scope)
+    // A pending decision alerts once while it stays pending; new results and stops alert once against the last saved status.
+    let alerts = PhoneAlerts.alerts(in: projection, previous: alertBaseline, now: now)
+    let pending = Set(alerts.filter { $0.kind == .decision }.map(\.id))
+    let raising = alerts.filter { !alertedDecisions.intersection(pending).contains($0.id) }
+    // One request, so a tapped alert always finds the status it names; a failed save leaves both for the next publish.
+    try await cloud.publishStatus(document, alerts: raising, macID: identity.id, macName: name, accountScope: scope)
+    alertedDecisions = alertedDecisions.intersection(pending).union(raising.filter { $0.kind == .decision }.map(\.id))
+    alertBaseline = projection
     snapshotAbsent = false
     lastProjection = data
     snapshotSource = source
     lastSnapshotAt = .now
     publishedAsleep = sleeping
     lastPublished = (projection, source, name, identity, scope)
-  }
-
-  private func raiseAlerts(_ projection: SnapshotProjection, macID: UUID, macName: String, scope: String, cloud: CloudKitConnection) async throws {
-    let alerts = PhoneAlerts.alerts(in: projection, previous: alertBaseline, now: milliseconds())
-    alertedDecisions.formIntersection(alerts.filter { $0.kind == .decision }.map(\.id))
-    for alert in alerts where !alertedDecisions.contains(alert.id) {
-      try await cloud.raiseAlert(alert, macID: macID, macName: macName, accountScope: scope)
-      if alert.kind == .decision {
-        alertedDecisions.insert(alert.id)
-      }
-    }
-    // Only once every new result and stop is raised; a failed save tries them again with the next snapshot.
-    alertBaseline = projection
   }
 
   private func resetAccount() {

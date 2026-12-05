@@ -224,6 +224,36 @@ public actor CloudKitConnection {
     }
   }
 
+  /// Saves that replace in place and deletes, in one request; a delete of a record another client already removed counts as done.
+  func replace(saving: [CKRecord], deleting: [CKRecord.ID], account: Account) async throws {
+    try await verifyAccount(account)
+    try checkRetry()
+    do {
+      let results = try await database.modifyRecords(saving: saving, deleting: deleting, savePolicy: .allKeys, atomically: false)
+      guard Set(results.saveResults.keys) == Set(saving.map(\.recordID)), Set(results.deleteResults.keys) == Set(deleting) else {
+        throw CloudKitConnectionError.uncertainOutcome
+      }
+      var failures: [any Error] = []
+      for result in results.saveResults.values {
+        if case let .failure(error) = result {
+          failures.append(error)
+        }
+      }
+      for result in results.deleteResults.values {
+        if case let .failure(error) = result, !Self.onlyMissing(error) {
+          failures.append(error)
+        }
+      }
+      if !failures.isEmpty {
+        throw BatchFailure(errors: failures)
+      }
+    } catch {
+      noteRetry(error)
+      throw error
+    }
+    try await verifyAccount(account)
+  }
+
   /// Deleting a record that another client already removed counts as done.
   func delete(_ ids: [CKRecord.ID], account: Account) async throws {
     for start in stride(from: 0, to: ids.count, by: 200) {
