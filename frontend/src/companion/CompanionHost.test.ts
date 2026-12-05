@@ -1163,6 +1163,48 @@ it('after an hour without phone activity, looks at iCloud once a minute until th
   expect(syncs() - quiet).toBe(6);
 });
 
+it('reads a pairing every 2 seconds while its code waits for a phone, even after an idle hour, until a claim is here or the code expires', async () => {
+  vi.useFakeTimers();
+  const { host, backend, helper, view } = fixture();
+  const claim = { claimID: requestID, phoneName: 'My iPhone', phonePublicKey: 'YQ==' };
+  const claimed = { payload: Buffer.from(JSON.stringify(claim)).toString('base64'), signature: 'YQ==', authenticationCode: 'YQ==' };
+  // The first phone: no grant yet. Only a turn reads a pairing's records, by name.
+  let current: CompanionState = state;
+  let claimArrives = false;
+  backend.mockImplementation(async (path: string, body?: object) => {
+    if (path === '/invitation') current = { ...current, revision: current.revision + 1, invitation: body as CompanionState['invitation'], pendingClaim: null };
+    if (path === '/claim') current = { ...current, revision: current.revision + 1, pendingClaim: body as CompanionState['pendingClaim'] };
+    return current;
+  });
+  helper.request.mockImplementation(async operation => operation === 'createInvitation'
+    ? { id, status: 'ok', invitation: { invitationID: requestID, issuedAt: Date.now(), expiresAt: Date.now() + 60_000, code: '123456' } }
+    : { id, status: 'ok', contentBytes: 0, ...(operation === 'synchronize' && claimArrives ? { claim: claimed } : {}) });
+  const syncs = () => helper.request.mock.calls.filter(([operation]) => operation === 'synchronize').length;
+  await host.start();
+  // An hour without a phone: the Mac's turns come once a minute.
+  await vi.advanceTimersByTimeAsync(3_700_000);
+  await host.invite();
+  let opened = syncs();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(syncs() - opened).toBe(5);
+  // The phone's claim: the Mac asks the user to approve it, and its turns go back to the idle pace.
+  claimArrives = true;
+  await vi.advanceTimersByTimeAsync(2_000);
+  claimArrives = false;
+  expect(view()?.pendingPhone?.name).toBe('My iPhone');
+  opened = syncs();
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(syncs() - opened).toBe(0);
+  // A new code no phone takes: the fast reads end when it expires.
+  await host.invite();
+  opened = syncs();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(syncs() - opened).toBe(29);
+  opened = syncs();
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(syncs() - opened).toBe(0);
+});
+
 describe('fast iCloud checks while the phone is active', () => {
   function quickFixture(check: () => HelperReply, requests: () => unknown[]) {
     const base = commandFixture();
@@ -1445,34 +1487,6 @@ describe('iCloud pushes', () => {
       expect(mac.count('synchronize')).toBe(1);
       expect(mac.count('cloudCheck')).toBeLessThanOrEqual(3);
     }
-  });
-
-  it('starts a turn, still 5 seconds apart, while a pairing code is open, since only a turn reads a pairing', async () => {
-    vi.useFakeTimers();
-    const { host, backend, count, view } = pushFixture();
-    // The first phone: no grant yet, so there is no phone work to check for.
-    let current: CompanionState = { ...state, invitation: { invitationID: requestID, issuedAt: Date.now(), expiresAt: Date.now() + 60_000 } };
-    backend.mockImplementation(async () => current);
-    await host.start();
-    host.cloudHint();
-    host.cloudHint();
-    await vi.advanceTimersByTimeAsync(4_999);
-    expect(count('synchronize')).toBe(1);
-    await vi.advanceTimersByTimeAsync(1);
-    expect([count('cloudCheck'), count('synchronize')]).toEqual([0, 2]);
-    // Once a phone's claim is here, or the code has expired, a turn would find nothing more.
-    const claim = { claimID: requestID, phoneName: 'My iPhone', phonePublicKey: 'YQ==' };
-    const claimed = { payload: Buffer.from(JSON.stringify(claim)).toString('base64'), signature: 'YQ==', authenticationCode: 'YQ==' };
-    const expired = { invitationID: requestID, issuedAt: Date.now() - 2, expiresAt: Date.now() - 1 };
-    for (const change of [{ pendingClaim: claimed }, { pendingClaim: null, invitation: expired }]) {
-      current = { ...current, ...change };
-      await host.read();
-      await vi.advanceTimersByTimeAsync(6_000);
-      host.cloudHint();
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect([count('cloudCheck'), count('synchronize')]).toEqual([0, 2]);
-    }
-    expect(view()?.message).toBeNull();
   });
 
   it('ignores pushes before startup, with no paired phone, with access off and after shutdown', async () => {

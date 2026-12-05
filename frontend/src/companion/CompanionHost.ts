@@ -24,6 +24,9 @@ const QUICK_WINDOW = 120_000;
 /** Inbox looks, as [a phone active, none]: slow while pushes announce the phone's work, fast when a look found work no push did. */
 const TRUSTED_LOOKS = [30_000, 60_000];
 const UNTRUSTED_LOOKS = [5_000, 20_000];
+/** While a code waits for a phone, a turn reads the pairing records this often: as often as the phone looks for the Mac's answer.
+ * ponytail: a whole turn, at most 5 minutes per code; a helper call that reads only the pairing if a paired Mac's turns cost too much. */
+const PAIRING_LOOK = 2_000;
 /** How long after the last iCloud check a push may start another. */
 const PUSH_GAP = 5_000;
 /** A paired Mac's full sync, which renews leases, sweeps, and sends anything a missed hint left behind. Changes and phone work don't
@@ -249,8 +252,16 @@ export class CompanionHost {
       || this.now() - this.turnStartedAt >= SAFETY_PASS;
   }
 
+  /** A code is open and no phone's claim is here yet. A pairing's records aren't phone work in the change feed: a turn reads them by
+   * name. */
+  private pairingOpen(): boolean {
+    const state = this.state;
+    return state !== null && state.invitation !== null && state.invitation.expiresAt > Date.now() && state.pendingClaim === null;
+  }
+
   /** How long until the next look at the inbox. */
   private lookInterval(): number {
+    if (this.pairingOpen()) return PAIRING_LOOK;
     const now = this.now();
     const active = now - this.phoneSeenAt <= QUICK_WINDOW && now >= this.quickPausedUntil;
     const interval = (this.pushesTrusted ? TRUSTED_LOOKS : UNTRUSTED_LOOKS)[active ? 0 : 1];
@@ -279,7 +290,7 @@ export class CompanionHost {
     this.lookTimer = undefined;
     this.lookDue = Number.POSITIVE_INFINITY;
     // A linked phone sends its work by the link; looks resume when it leaves.
-    const looked = !this.fullSyncDue() && this.linkedPhones.size === 0 ? this.checkCloud() : Promise.resolve();
+    const looked = this.pairingOpen() ? this.synchronize() : !this.fullSyncDue() && this.linkedPhones.size === 0 ? this.checkCloud() : Promise.resolve();
     void looked.finally(() => { if (this.lookTimer === undefined) this.scheduleLook(); });
   }
 
@@ -492,10 +503,8 @@ export class CompanionHost {
       this.pushTimer.unref();
       return;
     }
-    const { invitation, pendingClaim } = this.state;
-    // A pairing's records aren't phone work in the change feed; a turn reads them by name until a phone's claim is here.
-    if (invitation !== null && invitation.expiresAt > Date.now() && pendingClaim === null) void this.synchronize();
-    else void this.checkCloud();
+    // A pairing is read by the looks, every 2 seconds while its code is open.
+    void this.checkCloud();
   }
 
   refreshHint(): void {
