@@ -107,7 +107,8 @@
 }
 
 .upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main) > * { flex: none; }
-.upfront__body.is-decide > .is-sheet > :is(.assistant-actions, .upfront-pick__foot) { padding: 0; }
+/* No pull into the frame's padding as the sticky rule below has: at the card's end the buttons keep the frame's 24px under them. */
+.upfront__body.is-decide > .is-sheet > :is(.assistant-actions, .upfront-pick__foot) { margin-bottom: 0; padding: 0; }
 /* Every card's buttons, here and on Today, My work, Updates and Week, stay in sight while the rest of a long card is still below the window. */
 .upfront__body > .is-sheet > :is(.assistant-actions, .upfront-pick__foot),
 .upfront__body > :is(.home-today, .home-updates, .home-work, .home-week) > footer {
