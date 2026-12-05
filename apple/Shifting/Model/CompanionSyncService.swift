@@ -468,24 +468,7 @@ final class CompanionSyncService {
       message = nil
       for entry in pending {
         do {
-          let claim = try PairingClaimPayload.decode(entry.claim.payload)
-          guard claim.accountScope == scope, claim.phoneID == phone.id, claim.phonePublicKey == phone.publicKey else { throw PairingError.wrongDevice }
-          let document = try await cloud.document(for: CloudDocument.key(.pairingGrant, id: entry.id), macID: entry.macID, accountScope: scope)
-          try checkGeneration(current)
-          guard let document else { continue }
-          let mac = try DevicePublicIdentity(id: entry.macID, publicKey: entry.macPublicKey)
-          let grant = try verifiedGrant(document, mac: mac, phone: phone, scope: scope, grantID: entry.id)
-          try grant.checkAcknowledgement(claim: claim)
-          paired.removeAll { $0.id == mac.id }
-          paired.append(PairedMac(grant: grant))
-          pending.removeAll { $0.id == entry.id }
-          if grant.status == .revoked {
-            removeSnapshot(mac.id)
-            store.attention.remove(macID: mac.id)
-            showMacs(store: store)
-            message = Self.safeMessage(PairingError.revoked)
-          }
-          persist()
+          try await adoptGrant(entry, phone: phone, scope: scope, cloud: cloud, generation: current, store: store)
         } catch {
           try checkGeneration(current)
           complete = false
@@ -1368,6 +1351,32 @@ final class CompanionSyncService {
       message = Self.sendFailure(error, mac: grant.macName, choice: nil)
       noteFailure(error, during: "retry", linked: lane(grant.macID) != nil, shown: true)
     }
+  }
+
+  /// The Mac's grant for a claim this iPhone sent, taken once the Mac has approved it; false while iCloud has none.
+  @discardableResult
+  private func adoptGrant(_ entry: PendingPairing, phone: DevicePublicIdentity, scope: String, cloud: any CompanionCloud, generation current: UUID,
+                          store: AppStore) async throws -> Bool
+  {
+    let claim = try PairingClaimPayload.decode(entry.claim.payload)
+    guard claim.accountScope == scope, claim.phoneID == phone.id, claim.phonePublicKey == phone.publicKey else { throw PairingError.wrongDevice }
+    let document = try await cloud.document(for: CloudDocument.key(.pairingGrant, id: entry.id), macID: entry.macID, accountScope: scope)
+    try checkGeneration(current)
+    guard let document else { return false }
+    let mac = try DevicePublicIdentity(id: entry.macID, publicKey: entry.macPublicKey)
+    let grant = try verifiedGrant(document, mac: mac, phone: phone, scope: scope, grantID: entry.id)
+    try grant.checkAcknowledgement(claim: claim)
+    paired.removeAll { $0.id == mac.id }
+    paired.append(PairedMac(grant: grant))
+    pending.removeAll { $0.id == entry.id }
+    if grant.status == .revoked {
+      removeSnapshot(mac.id)
+      store.attention.remove(macID: mac.id)
+      showMacs(store: store)
+      message = Self.safeMessage(PairingError.revoked)
+    }
+    persist()
+    return true
   }
 
   private func submit(_ entry: PendingPairing, scope: String, generation current: UUID) async {
