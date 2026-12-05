@@ -1593,7 +1593,8 @@ final class AssistantUITests: XCTestCase {
     // The card's last row: the lowest View conversation, below Up front's.
     let last = { app.buttons.matching(NSPredicate(format: "label == %@", "View conversation")).allElementsBoundByIndex.max { $0.frame.minY < $1.frame.minY } }
     XCTAssertTrue(app.buttons["Close"].firstMatch.waitForExistence(timeout: 5))
-    Thread.sleep(forTimeInterval: 1.5)
+    // The opened card's last row starts under the composer, and the page scrolls it up.
+    _ = waits(1.5) { last()?.frame.maxY ?? .infinity <= field.frame.minY }
     XCTAssertLessThanOrEqual(last()?.frame.maxY ?? .infinity, field.frame.minY)
     capture("Task opened whole")
 
