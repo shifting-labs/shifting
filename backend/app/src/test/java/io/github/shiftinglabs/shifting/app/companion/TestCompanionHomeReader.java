@@ -47,6 +47,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Fact;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Finding;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Fix;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.GotIt;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Hide;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Home;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Mark;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Option;
@@ -341,14 +342,32 @@ class TestCompanionHomeReader
     }
 
     @Test
-    void noticesThatNameNoTaskHaveNoCard()
+    void noticesThatNameNoTaskShowWithTheirWordsAndDismissOnly()
     {
         AppNotice ruleRun = new AppNotice("rule-action:r1:k1:failed", AppNotice.Kind.FAILURE, "rule:r1", "workspace", Optional.empty(), Optional.empty(), "Label new issues",
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), "The rule could not label owner/repo#41", "owner/repo", "rules", Optional.empty(),
                 NOW.minusSeconds(60), Optional.empty());
-        when(notices.alerts()).thenReturn(ImmutableList.of(ruleRun, finished(FIRST, FIRST, NOW.minusSeconds(30))));
+        AppNotice offer = new AppNotice("decide:REVIEW_REPLIES:ACT:1762786800000", AppNotice.Kind.QUESTION, "decide:REVIEW_REPLIES:ACT", "rules", Optional.empty(),
+                Optional.empty(), "Review replies", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                "Agreed with you 5 times in a row. Let it decide these for you?", "rules", "rules", Optional.empty(), NOW.minusSeconds(30), Optional.empty());
+        when(notices.alerts()).thenReturn(ImmutableList.of(ruleRun, offer));
 
-        assertThat(reader.home().cards()).extracting(Card::id).containsExactly("result:" + FIRST);
+        List<Card> cards = reader.home().cards();
+        assertThat(cards).extracting(Card::verdict).containsExactly("The rule could not label owner/repo#41", "Agreed with you 5 times in a row. Let it decide these for you?");
+        assertThat(cards).allSatisfy(card -> {
+            assertThat(card.id()).matches("notice:[0-9a-f-]{36}");
+            assertThat(card.kind()).isEqualTo("fyi");
+            assertThat(card.taskId()).isEmpty();
+            assertThat(card.subject().taskId()).isEmpty();
+            assertThat(card.subject().workspaceId()).isEmpty();
+            assertThat(card.options()).isEmpty();
+            assertThat(card.dismiss().act()).contains(new Hide(card.id(), true));
+        });
+        assertThat(cards.get(1).context()).containsExactly("Answer it in Shifting on the Mac.");
+
+        // Its Dismiss clears the notice, so the Mac's window drops it too.
+        reader.setHidden(cards.get(1).id(), true);
+        assertThat(home.listed()).containsExactly(ruleRun);
     }
 
     @Test

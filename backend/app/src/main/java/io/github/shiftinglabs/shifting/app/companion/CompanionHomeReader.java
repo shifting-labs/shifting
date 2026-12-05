@@ -130,6 +130,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -143,6 +144,7 @@ import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.
 import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.path;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.text;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionTaskReader.firstSentence;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.counting;
 import static java.util.stream.Collectors.groupingBy;
@@ -329,9 +331,8 @@ public class CompanionHomeReader
         List<AgendaView.Item> items = Stream.concat(view.waiting().stream().map(AgendaView.Waiting::item), view.items().stream()).collect(toImmutableList());
         Set<String> hidden = notices.cleared();
         Set<String> held = ImmutableSet.copyOf(view.heldNotices());
-        // Rule, Decide for me and Artifacts notices name no task, and have no card here.
         List<AppNotice> current = notices.listed().stream()
-                .filter(notice -> taskId(notice.taskId()).isPresent() && notice.expiresAt().filter(at -> !at.isAfter(now)).isEmpty() && !held.contains(notice.id()))
+                .filter(notice -> notice.expiresAt().filter(at -> !at.isAfter(now)).isEmpty() && !held.contains(notice.id()))
                 .collect(toImmutableList());
         List<Card> cards = new ArrayList<>();
         Map<String, String> keys = new LinkedHashMap<>();
@@ -484,6 +485,9 @@ public class CompanionHomeReader
 
     private Optional<Card> card(AppNotice notice)
     {
+        if (taskId(notice.taskId()).isEmpty()) {
+            return Optional.of(untasked(notice));
+        }
         if (notice.id().startsWith("approval:")) {
             return decision(notice.id().substring("approval:".length()), Optional.of(notice));
         }
@@ -499,6 +503,21 @@ public class CompanionHomeReader
             case TURN_FINISHED -> AppNoticeService.reaches(notice) ? result(notice) : Optional.empty();
             case APPROVAL, NEXT_WORK -> Optional.empty();
         };
+    }
+
+    /**
+     * A notice that names no task: a rule ready to move up, an offer to decide more for the user, a question an artifact missed, or what a
+     * rule did. Its words show, with Dismiss, as the Mac's own card answers it. Its id is a name derived from the notice's, whose shape the
+     * phone may not take.
+     */
+    private static Card untasked(AppNotice notice)
+    {
+        String id = "notice:" + UUID.nameUUIDFromBytes(notice.id().getBytes(UTF_8));
+        Subject subject = new Subject("task", "waiting", text(notice.title(), 512), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty());
+        List<String> context = notice.kind() == AppNotice.Kind.QUESTION ? ImmutableList.of("Answer it in Shifting on the Mac.") : ImmutableList.of();
+        return card(id, "fyi", subject, Optional.empty(), Optional.empty(), Optional.of(notice.occurredAt()), notice.message(), Optional.empty(), ImmutableList.of(),
+                ImmutableList.of(), context, Optional.empty(), dismiss(id), Optional.empty());
     }
 
     /** A card the task's agent waits on, while it waits; its notice, when listed, names the pull request it is about. */
