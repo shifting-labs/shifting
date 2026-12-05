@@ -955,6 +955,14 @@ final class CompanionSyncService {
     return nil
   }
 
+  /// The host a repository waits on a sign-in for here, so its page can open that sign-in rather than retry; nil once it has one.
+  func signInNeeded(workspaceID: String, macID: UUID) -> HostingAccount.Provider? {
+    guard let workspace = repository(workspaceID, macID: macID), workspace.hostingAccountID != nil, workspace.hostingRepositoryID != nil,
+          account(workspaceID: workspaceID, macID: macID) == nil
+    else { return nil }
+    return HostingAccount.Provider(rawValue: workspace.provider)
+  }
+
   /// A pull request or issue this iPhone reads itself: a link to it on exactly the host of one of its sign-ins, sample data's being
   /// GitHub.com's. Any other page stays a link, and its host never gets a token.
   func phonePage(_ url: URL, store: AppStore) -> (repository: PhoneRepository, link: ItemLink)? {

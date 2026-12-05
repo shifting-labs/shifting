@@ -124,7 +124,11 @@ struct PullRequestScreen: View {
             }
           } else if let message = state.message, !state.isWaiting {
             SlateEmpty(icon: "cloud-off", title: message) {
-              Button("Retry") { Task { await refresh() } }.buttonStyle(SlateButtonStyle(kind: .outline))
+              if let provider = sync.signInNeeded(workspaceID: request.workspaceID, macID: request.macID) {
+                Button("Sign in") { shell.show(SettingsRoute.account(provider)) }.buttonStyle(SlateButtonStyle(kind: .outline))
+              } else {
+                Button("Retry") { Task { await refresh() } }.buttonStyle(SlateButtonStyle(kind: .outline))
+              }
             }
             .padding(.top, 64)
           } else {
@@ -155,6 +159,12 @@ struct PullRequestScreen: View {
       }
     }
     .modifier(ReadPolling(addresses: addresses, interval: .seconds(reviewWaiting ? 5 : 60)))
+    // Back from Sign in, the page reads with the new sign-in at once rather than at the next poll.
+    .onChange(of: login) { _, login in
+      if login != nil, detail == nil {
+        Task { await refresh() }
+      }
+    }
     .environment(\.codeLines, codeLines)
     .onChange(of: detail?.expectedHead, initial: true) { _, head in
       if openedHead == nil {

@@ -43,8 +43,6 @@ struct RootView: View {
           tab(.assistant) {
             NavigationStack(path: $shell.assistantPath) {
               HomeRoot().inTab().navigationDestination(for: ChatRoute.self) { ConversationView(route: $0).inTab() }
-                // A Mac's page from Home's Mac button.
-                .navigationDestination(for: SettingsRoute.self) { SettingsHome.page($0).inTab() }
                 .modifier(DetailPages())
             }
           }
@@ -258,6 +256,8 @@ private struct DetailPages: ViewModifier {
       .navigationDestination(for: TurnFileRoute.self) { TurnFilePage(route: $0).inTab() }
       .navigationDestination(for: IssueRoute.self) { IssueScreen(route: $0).inTab() }
       .navigationDestination(for: HostIssueRoute.self) { HostIssueScreen(route: $0).inTab() }
+      // Home's Mac button and a pull request's Sign in open a Settings page on top, so Back returns to them.
+      .navigationDestination(for: SettingsRoute.self) { SettingsHome.page($0).inTab() }
   }
 }
 

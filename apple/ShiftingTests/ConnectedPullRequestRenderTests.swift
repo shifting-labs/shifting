@@ -73,6 +73,8 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     XCTAssertNil(state.data)
     XCTAssertFalse(state.isUnavailable)
     XCTAssertEqual(state.message, "Sign in to github.com as example-user in Settings → GitHub and GitLab to read pull requests on this iPhone.")
+    // The page offers GitHub's sign-in instead of a Retry that can't help.
+    XCTAssertEqual(sync.signInNeeded(workspaceID: "workspace", macID: fixture.mac.id), .github)
     let interests = await cloud.interests
     XCTAssertEqual(interests.map(\.query), [.catalog])
     sync.accountChanged(store: store)
