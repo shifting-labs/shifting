@@ -16,10 +16,10 @@ import { randomUUID } from 'node:crypto';
 import { companionID } from './contracts';
 
 export const FRAME_BYTES = 512 * 1024;
-export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishReceipts' | 'publishReadResult' | 'publishSources'
-  | 'cloudCheck' | 'linkInbox' | 'linkReceipts' | 'linkReadResult';
+export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishStatus' | 'publishReceipts' | 'publishReadResult'
+  | 'publishSources' | 'cloudCheck' | 'linkInbox' | 'linkReceipts' | 'linkReadResult' | 'linkStatus';
 // The same-Wi-Fi link never calls iCloud, so an iCloud cooldown doesn't hold it.
-const LINK_OPERATIONS: readonly HelperOperation[] = ['linkInbox', 'linkReceipts', 'linkReadResult'];
+const LINK_OPERATIONS: readonly HelperOperation[] = ['linkInbox', 'linkReceipts', 'linkReadResult', 'linkStatus'];
 export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' | 'invalidRequest' | 'requestTooLarge';
   message?: string; code?: string; identity?: unknown; invitation?: unknown; check?: unknown; claim?: unknown; contentBytes?: number;
   requests?: unknown; publishedReceipts?: unknown; publishedSources?: unknown; readRequests?: unknown; retryAfterSeconds?: number; moreChanges?: boolean;
@@ -101,7 +101,7 @@ export class HelperClient {
     if (retryAfterSeconds !== undefined) return Promise.reject(new HelperFailure('iCloud is temporarily unavailable. Try again later.', 'cloudUnavailable', retryAfterSeconds));
     const id = randomUUID();
     const encoded = Buffer.from(JSON.stringify({ id, operation, ...(payload === undefined ? {} : { payload }) }) + '\n');
-    if (encoded.length > FRAME_BYTES || !['synchronize', 'publishReceipts', 'publishReadResult', 'publishSources', 'cloudCheck', ...LINK_OPERATIONS].includes(operation) && encoded.length > 64 * 1024) {
+    if (encoded.length > FRAME_BYTES || !['synchronize', 'publishStatus', 'publishReceipts', 'publishReadResult', 'publishSources', 'cloudCheck', ...LINK_OPERATIONS].includes(operation) && encoded.length > 64 * 1024) {
       return Promise.reject(new Error('The companion request is too large.'));
     }
     // Room for one sync's four read results beside a request from the Mac app.

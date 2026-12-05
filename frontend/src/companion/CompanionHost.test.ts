@@ -39,10 +39,13 @@ function fixture() {
   const sourceRequest = vi.fn(async (_payload?: object): Promise<HelperReply> => ({ id, status: 'ok', publishedSources: [] }));
   const transport = { ...helper, request: (operation: HelperOperation, payload?: object) => operation === 'publishSources' ? sourceRequest(payload) : helper.request(operation, payload) };
   const opened: string[] = [];
-  const host = new CompanionHost({ helper: transport, backend, changed: value => { view = value; }, mac: async () => ({ model: 'Mac Studio', version: '0.6.0' }),
+  // The backend's word on what changed; by default it never answers, as when nothing changes.
+  const changes = vi.fn((_path: string): Promise<unknown> => new Promise(() => undefined));
+  const host = new CompanionHost({ helper: transport, backend: (path, body) => path.startsWith('/changes') ? changes(path) : body === undefined ? backend(path) : backend(path, body),
+    changed: value => { view = value; }, mac: async () => ({ model: 'Mac Studio', version: '0.6.0' }),
     openTask: (workspaceID, taskID) => { opened.push(`${workspaceID}/${taskID}`); } }, () => Date.now());
   hosts.push(host);
-  return { host, helper, sourceRequest, backend, calls, opened, view: () => view };
+  return { host, helper, sourceRequest, backend, changes, calls, opened, view: () => view };
 }
 
 it('reads the Mac model from the hardware report and leaves anything else unknown', () => {
@@ -617,8 +620,10 @@ it('defers pending read catch-up for a publication cooldown', async () => {
   expect(turns()).toBe(2);
   // The cooldown holds the fast checks too.
   expect(helper.request.mock.calls.some(([operation]) => operation === 'cloudCheck')).toBe(false);
+  // After it, the next look reads iCloud again, and brings back any read still waiting there.
   await vi.advanceTimersByTimeAsync(20_000);
-  expect(turns()).toBe(3);
+  expect(turns()).toBe(2);
+  expect(helper.request.mock.calls.some(([operation]) => operation === 'cloudCheck')).toBe(true);
 });
 
 it('publishes only the bounded selected read without consuming a durable action slot', async () => {
@@ -937,8 +942,8 @@ it('sends a request that arrives by both the link and iCloud to the ledger as th
     : operation === 'publishReceipts' ? { id, status: 'ok', publishedReceipts: [acknowledgement] } : { id, status: 'ok', requests: [signed], contentBytes: 0 });
   await host.start();
   host.linkHint();
-  // The iCloud turn before it, the link turn, and the iCloud turn it starts to publish the receipt.
-  await vi.waitFor(() => expect(backend.mock.calls.filter(([path]) => path === '/requests')).toEqual([['/requests', signed], ['/requests', signed], ['/requests', signed]]));
+  // The iCloud sync before it and the link turn; the receipt then goes to iCloud without another turn.
+  await vi.waitFor(() => expect(backend.mock.calls.filter(([path]) => path === '/requests')).toEqual([['/requests', signed], ['/requests', signed]]));
   // Every receipt goes to the link first, then iCloud; the helper sends a receipt to the phone again only when it changes.
   expect(helper.request.mock.calls.filter(([operation]) => operation === 'linkReceipts').length).toBeGreaterThanOrEqual(2);
 });
@@ -961,35 +966,68 @@ it('answers a link read against the source iCloud already holds and leaves a new
   expect(helper.request.mock.calls.some(([operation]) => operation === 'linkReadResult')).toBe(false);
 });
 
-it('while a phone is linked, syncs as soon as the local snapshot changes, and stops watching once it is not', async () => {
+/** The backend's word on what changed, answered by the test one call at a time. */
+function announcer(changes: ReturnType<typeof fixture>['changes']) {
+  const answers: ((value: unknown) => void)[] = [];
+  changes.mockImplementation(() => new Promise(resolve => { answers.push(resolve); }));
+  return async (value: { version: number; tasks: number; requests: number }) => {
+    for (let wait = 0; answers.length === 0 && wait < 50; wait += 1) await vi.advanceTimersByTimeAsync(1);
+    answers.shift()?.(value);
+    await vi.advanceTimersByTimeAsync(10);
+  };
+}
+
+it('sends a request\'s receipt as soon as the backend says it changed, without a sync', async () => {
   vi.useFakeTimers();
-  const { host, helper, backend } = commandFixture();
+  const { host, helper, changes } = commandFixture();
+  const announce = announcer(changes);
+  const count = (operation: HelperOperation) => helper.request.mock.calls.filter(([name]) => name === operation).length;
+  await host.start();
+  // The first answer is the backend's state as it stands; the next names what changed since.
+  await announce({ version: 4, tasks: 3, requests: 4 });
+  expect(changes).toHaveBeenLastCalledWith('/changes?after=4');
+  const published = count('publishReceipts');
+  await announce({ version: 5, tasks: 3, requests: 5 });
+  expect(count('publishReceipts')).toBe(published + 1);
+  expect(count('synchronize')).toBe(1);
+});
+
+it('sends a task change to a linked phone at once and to iCloud ten seconds after the last save, and a new result at once', async () => {
+  vi.useFakeTimers();
+  const { host, helper, backend, changes } = commandFixture();
   const normal = backend.getMockImplementation();
   if (!normal) throw new Error('Missing backend fixture.');
   const task = { id, workspaceID: id, title: 'Check the build', repository: 'sample/project', kind: 'development', targetID: id,
     status: 'RUNNING', startedAt: 1, expiresAt: null, pullRequestNumber: null, agent: 'Claude' };
+  const result = { id, kind: 'result', workspaceID: 'workspace', taskID: requestID, turnID: id, decisionID: null, title: 'Result ready',
+    occurredAt: 1000, revision: 0, status: 'available', expiresAt: 900_000_000, deadline: null, ask: null };
   let tasks: object[] = [];
-  backend.mockImplementation(async path => path === '/snapshot' ? { version: 1, tasks, truncated: false, attention: [], attentionTruncated: false }
+  let attention: object[] = [];
+  backend.mockImplementation(async path => path === '/snapshot' ? { version: 1, tasks, truncated: false, attention, attentionTruncated: false }
     : path === '/receipts' ? { version: 1, receipts: [], truncated: false } : normal(path));
-  let linked = true;
-  helper.request.mockImplementation(async operation => operation === 'synchronize' ? { id, status: 'ok', requests: [], contentBytes: 0, linkedPhones: linked ? [phoneID] : [] }
-    : { id, status: 'ok' });
+  helper.request.mockImplementation(async operation => operation === 'synchronize'
+    ? { id, status: 'ok', requests: [], contentBytes: 0, linkedPhones: [phoneID] } : { id, status: 'ok' });
+  const announce = announcer(changes);
+  let version = 0;
+  const taskChanged = () => announce({ version: ++version, tasks: version, requests: 0 });
+  const count = (operation: HelperOperation) => helper.request.mock.calls.filter(([name]) => name === operation).length;
   await host.start();
-  const syncs = () => helper.request.mock.calls.filter(([operation]) => operation === 'synchronize').length;
-  expect(syncs()).toBe(1);
-  await vi.advanceTimersByTimeAsync(6_000);
-  expect(syncs()).toBe(1);
+  // The sync just published this status, so the first answer sends nothing.
+  await taskChanged();
+  expect([count('linkStatus'), count('publishStatus')]).toEqual([0, 0]);
+  // A new step: the linked phone has it now, and iCloud once ten seconds have passed since the sync's save.
   tasks = [task];
-  await vi.advanceTimersByTimeAsync(3_500);
-  expect(syncs()).toBe(2);
-  linked = false;
-  tasks = [];
-  await vi.advanceTimersByTimeAsync(3_500);
-  expect(syncs()).toBe(3);
-  tasks = [task];
-  // Two watch ticks, still short of the 20-second iCloud turn.
-  await vi.advanceTimersByTimeAsync(6_000);
-  expect(syncs()).toBe(3);
+  await vi.advanceTimersByTimeAsync(2_000);
+  await taskChanged();
+  expect([count('linkStatus'), count('publishStatus')]).toEqual([1, 0]);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(count('publishStatus')).toBe(1);
+  // A new result goes to iCloud at once, since its alert is saved with it.
+  attention = [result];
+  await vi.advanceTimersByTimeAsync(2_000);
+  await taskChanged();
+  expect(count('publishStatus')).toBe(2);
+  expect(count('synchronize')).toBe(1);
 });
 
 it('shows which phone is on the link and when each last reached this Mac, saving the time at most once a minute', async () => {
@@ -1066,24 +1104,26 @@ it('runs iCloud turns back to back while requests wait past a turn, and stops wh
   await host.start();
   await vi.advanceTimersByTimeAsync(10);
   expect(syncs()).toBe(3);
-  // A request the backend refuses ends the run of turns rather than retrying it in a loop; the 20-second check comes back to it.
+  // A request the backend refuses ends the run of turns rather than retrying it in a loop; the 20-second look comes back to it.
   waiting = 5;
   backend.mockImplementation(async path => {
     if (path === '/requests') throw new Error('The Mac is busy.');
     return normal(path);
   });
   await vi.advanceTimersByTimeAsync(20_000);
-  expect(syncs()).toBe(4);
+  expect(syncs()).toBe(3);
+  expect(helper.request.mock.calls.filter(([operation]) => operation === 'cloudCheck').length).toBeGreaterThanOrEqual(1);
   await vi.advanceTimersByTimeAsync(1_000);
-  expect(syncs()).toBe(4);
+  expect(syncs()).toBe(3);
 });
 
-it('after an hour without phone activity, takes an iCloud turn once a minute until the app opens or the Mac wakes', async () => {
+it('after an hour without phone activity, looks at iCloud once a minute until the app opens or the Mac wakes', async () => {
   vi.useFakeTimers();
   const { host, helper } = commandFixture();
   helper.request.mockImplementation(async operation => operation === 'publishReceipts'
     ? { id, status: 'ok', publishedReceipts: [acknowledgement] } : { id, status: 'ok', requests: [], contentBytes: 0 });
-  const syncs = () => helper.request.mock.calls.filter(([operation]) => operation === 'synchronize').length;
+  // A paired Mac's 20-second look is a check of the change feed; a full sync comes every ten minutes or when asked for.
+  const syncs = () => helper.request.mock.calls.filter(([operation]) => operation === 'synchronize' || operation === 'cloudCheck').length;
   await host.start();
   await vi.advanceTimersByTimeAsync(60_000);
   expect(syncs()).toBe(4);
@@ -1108,11 +1148,11 @@ describe('fast iCloud checks while the phone is active', () => {
     return { ...base, count };
   }
 
-  it('checks every 5 seconds after the phone saved something, runs a turn for new phone work, and stops after 2 quiet minutes', async () => {
+  it('checks every 5 seconds after the phone saved something, takes new phone work in the check, and drops to 20 seconds after 2 quiet minutes', async () => {
     vi.useFakeTimers();
     let first = true;
     let changed = false;
-    const { host, count } = quickFixture(() => ({ id, status: 'ok', changed }), () => {
+    const { host, backend, count } = quickFixture(() => ({ id, status: 'ok', changed, requests: changed ? [signed] : [] }), () => {
       const requests = first ? [signed] : [];
       first = false;
       return requests;
@@ -1121,16 +1161,17 @@ describe('fast iCloud checks while the phone is active', () => {
     await vi.advanceTimersByTimeAsync(15_000);
     expect(count('cloudCheck')).toBe(3);
     expect(count('synchronize')).toBe(1);
-    // Past the 20-second turn, a check that finds phone work starts a turn at once.
+    // A check that finds phone work hands it to the Mac itself, with no full sync.
     await vi.advanceTimersByTimeAsync(6_000);
     changed = true;
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(count('synchronize')).toBe(3);
+    expect(count('synchronize')).toBe(1);
+    expect(backend.mock.calls.filter(([path]) => path === '/requests').length).toBeGreaterThanOrEqual(2);
     changed = false;
     await vi.advanceTimersByTimeAsync(3 * 60_000);
     const checks = count('cloudCheck');
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(count('cloudCheck')).toBe(checks);
+    expect(count('cloudCheck') - checks).toBe(3);
   });
 
   it('stops the fast checks for the rest of the window once iCloud asks the Mac to slow down', async () => {
@@ -1138,10 +1179,8 @@ describe('fast iCloud checks while the phone is active', () => {
     const { host, count } = quickFixture(() => ({ id, status: 'ok', retryAfterSeconds: 1 }), () => [signed]);
     await host.start();
     await vi.advanceTimersByTimeAsync(100_000);
-    // The phone kept saving, yet nothing checks early until the window that was throttled is over.
-    expect(count('cloudCheck')).toBe(1);
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(count('cloudCheck')).toBeGreaterThanOrEqual(2);
+    // One fast check, then only the looks at 20, 40, 60, 80 and 100 seconds, not one every 5 seconds.
+    expect(count('cloudCheck')).toBe(6);
   });
 
   it('skips the fast checks while the phone is linked, and checks again once it is not', async () => {
@@ -1150,12 +1189,14 @@ describe('fast iCloud checks while the phone is active', () => {
     const { host, helper, count } = quickFixture(() => ({ id, status: 'ok', changed: false }), () => [signed]);
     const answer = helper.request.getMockImplementation();
     if (!answer) throw new Error('Missing helper fixture.');
-    helper.request.mockImplementation(async (operation, body) => operation === 'synchronize'
+    helper.request.mockImplementation(async (operation, body) => operation === 'synchronize' || operation === 'linkInbox'
       ? { ...await answer(operation, body), linkedPhones: linked ? [phoneID] : [] } : answer(operation, body));
     await host.start();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(count('cloudCheck')).toBe(0);
+    // The phone leaving the link tells the Mac, as the helper's link hint does.
     linked = false;
+    host.linkHint();
     await vi.advanceTimersByTimeAsync(31_000);
     expect(count('cloudCheck')).toBeGreaterThanOrEqual(1);
   });
@@ -1182,7 +1223,7 @@ describe('iCloud pushes', () => {
     return { ...base, count };
   }
 
-  it('checks iCloud at once, saving nothing, and starts a turn only for phone work', async () => {
+  it('checks iCloud at once, saving nothing, and takes the phone work it finds without a full sync', async () => {
     vi.useFakeTimers();
     let changed = false;
     const { host, helper, sourceRequest, backend, count } = pushFixture(() => ({ id, status: 'ok', changed }));
@@ -1199,7 +1240,9 @@ describe('iCloud pushes', () => {
     await vi.advanceTimersByTimeAsync(6_000);
     host.cloudHint();
     await vi.advanceTimersByTimeAsync(1_000);
-    expect([count('cloudCheck'), count('synchronize')]).toEqual([2, 1]);
+    // The check brought the work back, and its receipts went out from there.
+    expect([count('cloudCheck'), count('synchronize')]).toEqual([2, 0]);
+    expect(backend).toHaveBeenCalledWith('/receipts');
   });
 
   it('holds pushes that come within 5 seconds of a check, then handles them together', async () => {
@@ -1226,7 +1269,7 @@ describe('iCloud pushes', () => {
     expect(count('cloudCheck')).toBe(2);
   });
 
-  it('leaves a waiting push to a turn that starts first', async () => {
+  it('leaves a waiting push to a look that starts first', async () => {
     vi.useFakeTimers();
     const { host, count } = pushFixture();
     await host.start();
@@ -1235,8 +1278,9 @@ describe('iCloud pushes', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     host.cloudHint();
     expect([count('cloudCheck'), count('synchronize')]).toEqual([1, 1]);
+    // The 20-second look reads the change feed for the waiting push, so no third look follows.
     await vi.advanceTimersByTimeAsync(10_000);
-    expect([count('cloudCheck'), count('synchronize')]).toEqual([1, 2]);
+    expect([count('cloudCheck'), count('synchronize')]).toEqual([2, 1]);
   });
 
   it('checks again for a push that comes while a turn or a check runs', async () => {
@@ -1282,7 +1326,7 @@ describe('iCloud pushes', () => {
     expect([count('cloudCheck'), count('synchronize')]).toEqual([2, 1]);
   });
 
-  it('leaves pushes to the 20-second turn until the fast checks iCloud slowed down are over', async () => {
+  it('leaves pushes to the 20-second look until the fast checks iCloud slowed down are over', async () => {
     vi.useFakeTimers();
     const { host, helper, count } = pushFixture();
     let work = true;
@@ -1299,20 +1343,24 @@ describe('iCloud pushes', () => {
       host.cloudHint();
       await vi.advanceTimersByTimeAsync(1_000);
     }
-    expect([count('cloudCheck'), count('synchronize')]).toEqual([1, 6]);
+    // One fast check, then only the looks at 20, 40, 60, 80 and 100 seconds: none of the 110 pushes started another.
+    expect([count('cloudCheck'), count('synchronize')]).toEqual([6, 1]);
   });
 
-  it('keeps a quiet Mac at one turn a minute when a push brings it no work, as a late one or another phone\'s does', async () => {
+  it('keeps a quiet Mac at two iCloud calls a minute at most when a push brings it no work, as a late one or another phone\'s does', async () => {
     vi.useFakeTimers();
     const { host, count } = pushFixture();
     await host.start();
     await vi.advanceTimersByTimeAsync(3_660_000);
-    const quiet = count('synchronize');
+    const calls = () => count('cloudCheck') + count('synchronize');
+    const quiet = calls();
     for (let minute = 0; minute < 10; minute += 1) {
       host.cloudHint();
       await vi.advanceTimersByTimeAsync(60_000);
     }
-    expect([count('cloudCheck'), count('synchronize') - quiet]).toEqual([10, 10]);
+    // The minute's own look and the push's, which waits 5 seconds after it in case the push came after the look began.
+    expect(calls() - quiet).toBeGreaterThanOrEqual(10);
+    expect(calls() - quiet).toBeLessThanOrEqual(20);
   });
 
   it('never lets two Macs that wake each other keep going', async () => {
@@ -1327,8 +1375,9 @@ describe('iCloud pushes', () => {
     const started = Promise.all(macs.map(mac => mac.host.start()));
     await vi.advanceTimersByTimeAsync(59_000);
     await started;
+    // Each Mac's one sync woke the other once; the rest are the looks at 20 and 40 seconds.
     for (const mac of macs) {
-      expect(mac.count('synchronize')).toBe(3);
+      expect(mac.count('synchronize')).toBe(1);
       expect(mac.count('cloudCheck')).toBeLessThanOrEqual(3);
     }
   });
