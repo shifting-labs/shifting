@@ -37,10 +37,24 @@ struct AskPill: View {
     .slateField()
     .contentShape(Rectangle())
     .modifier(TalkHold(target: target, delay: .milliseconds(450), sends: false, tap: { ask(nil) }, send: { ask($0) }, edit: { ask($0) }))
+    // The pill has no room to show heard words or count them down, so they go to the composer as soon as they're heard.
+    .onChange(of: heard(target)) { _, heard in
+      if heard {
+        talk.edit()
+      }
+    }
     .accessibilityElement()
     .accessibilityLabel("\(placeholder) Press and hold to talk.")
     .accessibilityAddTraits(.isButton)
     .accessibilityAction { ask(nil) }
+  }
+
+  private func heard(_ target: String) -> Bool {
+    if talk.target == target, case .pending = talk.phase {
+      true
+    } else {
+      false
+    }
   }
 }
 

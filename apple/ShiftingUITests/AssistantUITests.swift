@@ -72,6 +72,18 @@ final class AssistantUITests: AssistantTestCase {
     XCTAssertTrue(app.staticTexts["Hold to talk"].waitForExistence(timeout: 3))
   }
 
+  /// Holding a card's Ask listens, and on release its words wait in the card's composer, unsent, even with Review before sending,
+  /// which the pill has no panel for.
+  @MainActor
+  func testHoldingACardsAskPutsItsWordsInTheComposer() {
+    let app = launch(["--ui-sample", "--ui-voice", "ready", "-talkDelay", "<integer>0</integer>"])
+    let ask = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ask about")).firstMatch
+    XCTAssertTrue(ask.waitForExistence(timeout: 10))
+    ask.press(forDuration: 1.5)
+    XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "value == %@", "What needs me")).firstMatch.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["Leave"].exists)
+  }
+
   /// The keyboard's Send key sends once and empties the field at once, wherever it sends, and pressed again it sends nothing more. Words
   /// that fail to send are back exactly, without the key's new line. Home's and a chat's field is empty once they went, also when the
   /// user comes back to it.
