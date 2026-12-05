@@ -36,6 +36,7 @@
 /* Why the card waits on the user. */
 .home-why { margin: 0; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }
 .home-why.is-dim { color: var(--muted-foreground); }
+.home-why__avatar { margin: -2px 4px 0 0; }
 
 .home-quote { display: flex; max-width: 84%; align-items: flex-end; gap: 10px; }
 .home-quote__said { display: flex; min-width: 0; flex-direction: column; gap: 4px; }

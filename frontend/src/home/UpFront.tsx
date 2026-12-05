@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
+import Avatar from '../Avatar';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   AlarmClock, ArrowUpRight, AtSign, Bell, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck, CircleDot, CircleMinus, CircleX, Clock, Ellipsis, Eye,
@@ -1337,7 +1338,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
   const summary = about !== '' && <AiSummary>{about}</AiSummary>;
   const kind = queueKind(card, draft !== null);
   const asked = changesAsked(threads, viewer?.login);
-  const reason = why !== '' && why !== kind.label && <p className="home-why">{why}</p>;
+  const reason = why !== '' && why !== kind.label && <p className="home-why">{withAuthor(why, row?.author ?? null, row?.authorAvatarUrl ?? null)}</p>;
   const body = card.fyi ? <>{summary}{reason}</>
     : draft !== null ? <>{quote || reason}{summary}</>
       : card.group === 'people' ? <>
@@ -1434,6 +1435,14 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
       </div>
     </div>
   );
+}
+
+/** The words with the pull request's author's picture before the first place they name the author. */
+function withAuthor(text: string, author: string | null, avatarUrl: string | null): ReactNode {
+  if (author === null || author === '') return text;
+  const at = text.search(new RegExp(`(?<![\\w-])${author.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i'));
+  if (at < 0) return text;
+  return <>{text.slice(0, at)}<Avatar login={author} avatarUrl={avatarUrl} size={16} className="home-why__avatar" />{text.slice(at)}</>;
 }
 
 const SHOWN_WORK = 3;
