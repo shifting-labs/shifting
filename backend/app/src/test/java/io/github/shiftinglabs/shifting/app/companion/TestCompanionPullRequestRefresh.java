@@ -39,9 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.Optional;
 
 import static io.github.shiftinglabs.shifting.app.service.credentials.CredentialService.GITHUB_SERVER;
@@ -68,8 +66,7 @@ class TestCompanionPullRequestRefresh
     private final PrDetailStore details = mock(PrDetailStore.class);
     private final PullRequestService requests = mock(PullRequestService.class);
     private final PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
-    private final CompanionPullRequestRefresh reader = new CompanionPullRequestRefresh(catalog, workspaces, hosting, rows, details, requests, refresh,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+    private final CompanionPullRequestRefresh reader = new CompanionPullRequestRefresh(catalog, workspaces, hosting, rows, details, requests, refresh);
     private final PrRawDetail raw = new PrRawDetail("Change", "https://github.com/example/project/pull/7", "open", "alice", "", NOW, NOW, null,
             "Body", ImmutableList.of(), ImmutableMap.of(), ImmutableList.of(), null, false, null, null, 1, 1, 1, 1, ImmutableList.of("bob"), HEAD, "feature", "main", BASE);
     private final PullRequestRead route = new PullRequestRead(new HostingReadSession(8, CONNECTED_ACCOUNT, new HostingAccess(
@@ -94,6 +91,23 @@ class TestCompanionPullRequestRefresh
         reader.ensure("workspace", 7, HEAD);
         verifyNoInteractions(requests, refresh);
         verify(details, never()).find(42);
+    }
+
+    @Test
+    void anOldCachedCopyAtTheDisplayedHeadAnswersWithoutTheHost()
+    {
+        HostingPullRequestSnapshot original = snapshot(8);
+        when(hosting.cachedPullRequest("workspace", 7)).thenReturn(Optional.of(new HostingPullRequestSnapshot(original.request(), original.accountId(),
+                original.credentialScope(), original.pullRequest(), raw, original.etag(), NOW.minusSeconds(3600))));
+        reader.ensure("workspace", 7, HEAD);
+        verifyNoInteractions(requests, refresh);
+    }
+
+    @Test
+    void aDifferentDisplayedHeadReadsTheHostFirst()
+    {
+        assertThatThrownBy(() -> reader.ensure("workspace", 7, "c".repeat(40))).isInstanceOf(CompanionReadUnavailable.class);
+        verify(refresh).refreshDetail(route);
     }
 
     @Test

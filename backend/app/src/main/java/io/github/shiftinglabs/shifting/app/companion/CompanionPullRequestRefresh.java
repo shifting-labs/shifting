@@ -29,8 +29,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Clock;
-import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -39,7 +37,11 @@ import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.
 import static io.github.shiftinglabs.shifting.core.hosting.HostingPullRequestSnapshot.CONNECTED_ACCOUNT;
 import static java.util.Objects.requireNonNull;
 
-/** Only a phone's private-review read can refresh its pull request's cached metadata; periodic catalog sync never calls this service. */
+/**
+ * Only a phone's private-review read can refresh its pull request's cached metadata; periodic catalog sync never calls this service. A cached copy
+ * at the head the phone shows answers at once, however old, since the review is about that head; the host is read only for a missing or
+ * different head.
+ */
 @Service
 public class CompanionPullRequestRefresh
 {
@@ -50,10 +52,9 @@ public class CompanionPullRequestRefresh
     private final PrDetailStore details;
     private final PullRequestService requests;
     private final PullRequestRefreshService refresh;
-    private final Clock clock;
 
     public CompanionPullRequestRefresh(CompanionCatalogService catalog, WorkspaceStore workspaces, WorkspaceHostingService hosting,
-            PullRequestStore rows, PrDetailStore details, PullRequestService requests, PullRequestRefreshService refresh, Clock clock)
+            PullRequestStore rows, PrDetailStore details, PullRequestService requests, PullRequestRefreshService refresh)
     {
         this.catalog = requireNonNull(catalog, "catalog is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
@@ -62,7 +63,6 @@ public class CompanionPullRequestRefresh
         this.details = requireNonNull(details, "details is null");
         this.requests = requireNonNull(requests, "requests is null");
         this.refresh = requireNonNull(refresh, "refresh is null");
-        this.clock = requireNonNull(clock, "clock is null");
     }
 
     public void ensure(String workspaceId, int number, String expectedHead)
@@ -74,7 +74,7 @@ public class CompanionPullRequestRefresh
         Optional<HostingPullRequestSnapshot> snapshot = snapshot(workspaceId, number, binding);
         Optional<CachedPrMetadata> metadata = rows.findByHostingRepository(binding.monitoredRepositoryId(), number).map(PullRequest::id)
                 .flatMap(details::findMetadata).filter(value -> value.credentialScope().filter(scope::equals).isPresent());
-        boolean metadataNeeded = snapshot.isEmpty() || stale(snapshot.orElseThrow().validatedAt(), 60) || metadata.isEmpty()
+        boolean metadataNeeded = snapshot.isEmpty() || metadata.isEmpty() || !expectedHead.equals(snapshot.orElseThrow().detail().headSha())
                 || !Optional.ofNullable(metadata.orElseThrow().raw().headSha()).equals(snapshot.map(value -> value.detail().headSha()))
                 || !Objects.equals(metadata.orElseThrow().raw().baseSha(), snapshot.orElseThrow().detail().baseSha());
         if (metadataNeeded) {
@@ -110,11 +110,6 @@ public class CompanionPullRequestRefresh
         if (!expectedHead.equals(head)) {
             throw changed();
         }
-    }
-
-    private boolean stale(Instant at, int seconds)
-    {
-        return at.isBefore(clock.instant().minusSeconds(seconds));
     }
 
     private static CompanionReadUnavailable changed()
