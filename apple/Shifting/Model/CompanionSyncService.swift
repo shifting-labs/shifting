@@ -1639,7 +1639,10 @@ final class CompanionSyncService {
   /// Shows the Macs' latest status, then each one's repositories and Circles from the catalog already here: it may have come before
   /// its Mac, its lists left with the Mac, or its load ended before it reached them. Nothing is read for it.
   private func showMacs(store: AppStore) {
-    store.replaceConnectedSnapshots(Array(snapshots.values))
+    let statuses = Array(snapshots.values)
+    store.replaceConnectedSnapshots(statuses)
+    // Only this app may take an alert iOS already shows off the phone, so every status it shows also clears what that status settles.
+    Task { await PhoneAlerts.clearHandled(statuses: statuses) }
     for mac in store.macs {
       showSavedRead(.catalog, macID: mac.id, store: store)
     }

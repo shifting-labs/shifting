@@ -117,12 +117,11 @@ public struct AlertKeys: Codable, Equatable, Sendable {
 }
 
 public extension CloudKitConnection {
-  /// An alert's content from its Mac's current signed status, checked against the Mac's key.
-  func alertContent(macID: UUID, alertID: String, keys: AlertKeys, now: Int64) async -> AlertContent? {
+  /// A Mac's current signed status, checked against the Mac's key: what an alert's content and the clearing of handled alerts read.
+  func macStatus(macID: UUID, keys: AlertKeys, now: Int64) async -> MacSnapshot? {
     guard let mac = keys.macs.first(where: { $0.id == macID }), let identity = try? DevicePublicIdentity(id: mac.id, publicKey: mac.publicKey),
-          let document = try? await document(for: CloudDocument.key(.macSnapshot, id: macID), macID: macID, accountScope: keys.accountScope),
-          let snapshot = try? SignedPayload.decode(document.payload).verifiedSnapshot(mac: identity, accountScope: keys.accountScope, now: now)
+          let document = try? await document(for: CloudDocument.key(.macSnapshot, id: macID), macID: macID, accountScope: keys.accountScope)
     else { return nil }
-    return AlertContent.make(alertID: alertID, snapshot: snapshot.snapshot, now: now)
+    return try? SignedPayload.decode(document.payload).verifiedSnapshot(mac: identity, accountScope: keys.accountScope, now: now)
   }
 }

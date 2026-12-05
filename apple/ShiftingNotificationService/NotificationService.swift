@@ -16,7 +16,7 @@ import UserNotifications
 
 /// Turns "Mac · kind" into "Mac · kind" over the verdict, when the phone is unlocked: the verdict comes from the Mac's signed
 /// status in the private iCloud zone, checked against the Mac's key. A locked phone can't open the keys, so its notification
-/// stays as the push sent it.
+/// stays as the push sent it. Either way, before handing it over, it clears the decisions already handled.
 final class NotificationService: UNNotificationServiceExtension {
   private var content: UNMutableNotificationContent?
   private var deliver: ((UNNotificationContent) -> Void)?
@@ -30,15 +30,21 @@ final class NotificationService: UNNotificationServiceExtension {
     nonisolated(unsafe) let content = copy
     nonisolated(unsafe) let userInfo = request.content.userInfo
     Task {
-      if let alert = PhoneAlerts.alert(fromNotification: userInfo), let keys = AlertKeys.load(),
-         let found = await CloudKitConnection().alertContent(macID: alert.macID, alertID: alert.alertID, keys: keys,
-                                                             now: Int64(Date.now.timeIntervalSince1970 * 1000)),
+      let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+      let alert = PhoneAlerts.alert(fromNotification: userInfo)
+      var status: MacSnapshot?
+      if let alert, let keys = AlertKeys.load() {
+        status = await CloudKitConnection().macStatus(macID: alert.macID, keys: keys, now: now)
+      }
+      if let alert, let status, let found = AlertContent.make(alertID: alert.alertID, snapshot: status.snapshot, now: now),
          let encoded = try? JSONEncoder().encode(found)
       {
         content.title = content.body
         content.body = found.verdict
         content.userInfo[AlertContent.userInfoKey] = encoded.base64EncodedString()
       }
+      // A new alert is the one wake iOS never rations, so the alerts its Mac's status, or their age, shows handled leave now.
+      await PhoneAlerts.clearHandled(statuses: status.map { [$0] } ?? [])
       handler(content)
     }
   }

@@ -13,6 +13,7 @@
  */
 import CloudKit
 import Foundation
+import UserNotifications
 
 /// A mark that a Mac raised a decision, a result or a stopped task. Its record type has a query subscription that shows the phone
 /// a visible notification naming only the Mac and the kind; what happened stays in the Mac's signed snapshot. Like presence, it is
@@ -124,6 +125,49 @@ public enum PhoneAlerts {
           notification.containerIdentifier == CloudKitConnection.containerIdentifier, let recordName = notification.recordID?.recordName,
           let macID = macID(subscriptionID: notification.subscriptionID, recordName: recordName), let alertID = alertID(recordName: recordName) else { return nil }
     return (macID, alertID)
+  }
+
+  /// A notification iOS still shows for one of these alerts, and when it showed it by this phone's clock.
+  public struct Shown: Equatable, Sendable {
+    public let identifier: String
+    public let macID: UUID
+    public let alertID: String
+    public let shownAt: Int64
+
+    public init(identifier: String, macID: UUID, alertID: String, shownAt: Int64) {
+      self.identifier = identifier
+      self.macID = macID
+      self.alertID = alertID
+      self.shownAt = shownAt
+    }
+  }
+
+  /// The shown decisions that are handled, by identifier: their own Mac's status lists them as no longer pending, or they were shown
+  /// longer ago than any decision waits, plus a minute for the trip and the two clocks. Missing from a status proves nothing, since a
+  /// status can be old or cut short, so only this phone's clock times an alert out. Results and stops stay.
+  public static func handled(_ shown: [Shown], statuses: [MacSnapshot], now: Int64) -> [String] {
+    let settled = Set(statuses.flatMap { status in
+      status.snapshot.attention.filter { $0.kind == .decision && $0.status != .pending }.map { "\(status.macID)/\($0.id)" }
+    })
+    return shown.filter { alert in
+      !alert.alertID.hasPrefix("result-") && !alert.alertID.hasPrefix("stopped-")
+        && (settled.contains("\(alert.macID)/\(alert.alertID.lowercased())") || now - alert.shownAt > SnapshotProjection.Attention.decisionWait + 60000)
+    }.map(\.identifier)
+  }
+
+  /// Takes the handled decisions off this phone. Only this app may remove what iOS already shows, so the app and its notification
+  /// extension call this whenever they hold their Macs' status.
+  public static func clearHandled(statuses: [MacSnapshot], now: Date = .now) async {
+    let center = UNUserNotificationCenter.current()
+    let shown = await center.deliveredNotifications().compactMap { notification in
+      alert(fromNotification: notification.request.content.userInfo).map {
+        Shown(identifier: notification.request.identifier, macID: $0.macID, alertID: $0.alertID, shownAt: Int64(notification.date.timeIntervalSince1970 * 1000))
+      }
+    }
+    let ids = handled(shown, statuses: statuses, now: Int64(now.timeIntervalSince1970 * 1000))
+    if !ids.isEmpty {
+      center.removeDeliveredNotifications(withIdentifiers: ids)
+    }
   }
 }
 

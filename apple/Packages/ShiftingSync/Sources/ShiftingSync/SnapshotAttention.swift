@@ -20,6 +20,8 @@ public extension SnapshotProjection {
     public enum Status: String, Codable, Sendable { case available, pending, resolved, denied, cancelled, expired }
     /// What a pending decision asks for; its alert names this, never the question.
     public enum Ask: String, Codable, Sendable { case approval, question }
+    /// How long a decision waits on its Mac: its deadline is always this long after it occurred.
+    public static let decisionWait: Int64 = 5 * 60 * 1000
 
     /// A pending question card's only question: the id an answer names, its text and the offered answers.
     public struct Question: Codable, Equatable, Sendable {
@@ -119,7 +121,7 @@ public extension SnapshotProjection {
         else { throw PairingError.invalidData }
       case .decision:
         guard status != .available, self.decisionID == self.id, self.turnID != nil,
-              let deadline, deadline == occurredAt + 5 * 60 * 1000,
+              let deadline, deadline == occurredAt + Self.decisionWait,
               status == .pending ? revision == 0 : revision >= occurredAt,
               expiresAt == (revision == 0 ? deadline : revision) + 7 * 86400 * 1000 else { throw PairingError.invalidData }
       }

@@ -94,6 +94,29 @@ private func run(_ status: SnapshotProjection.Task.Status, startedAt: Int64 = no
   #expect(CloudSweep.plan([record], now: deadline).expired == [record.recordID])
 }
 
+@Test func handledDecisionsLeaveThePhoneByTheirOwnMacsStatusOrByAge() throws {
+  let studio = UUID()
+  let travel = UUID()
+  let open = try decision(at: now - 1000)
+  let settled = try [SnapshotProjection.Attention.Status.resolved, .denied, .cancelled, .expired].map { try decision(at: now - 2000, status: $0) }
+  let status = try MacSnapshot(source: SourceRevision(epoch: UUID(), revision: 0), macID: studio, accountScope: String(repeating: "a", count: 64),
+                               macName: "Studio Mac", publishedAt: now - 500, expiresAt: now - 500 + 30 * 86_400_000,
+                               snapshot: SnapshotProjection(tasks: [], truncated: false, attention: [open] + settled))
+  let timedOut = now - SnapshotProjection.Attention.decisionWait - 60001
+  func shown(_ id: String, mac: UUID = studio, at time: Int64 = now - 1000) -> PhoneAlerts.Shown {
+    PhoneAlerts.Shown(identifier: "\(mac)/\(id)/\(time)", macID: mac, alertID: id, shownAt: time)
+  }
+  let unlisted = UUID().uuidString.lowercased()
+  let alerts = [shown(open.id)] + settled.map { shown($0.id) } + [
+    shown(settled[0].id.uppercased()), shown(settled[0].id, mac: travel), shown(unlisted), shown(unlisted, at: timedOut),
+    shown("result-\(unlisted)", at: timedOut), shown("stopped-task-1700000000000", at: timedOut),
+  ]
+  // A settled decision leaves by its own Mac's status alone; a missing one only once no decision could still wait.
+  #expect(PhoneAlerts.handled(alerts, statuses: [status], now: now)
+    == settled.map { shown($0.id).identifier } + [shown(settled[0].id.uppercased()).identifier, shown(unlisted, at: timedOut).identifier])
+  #expect(PhoneAlerts.handled(alerts, statuses: [], now: now) == [shown(unlisted, at: timedOut).identifier])
+}
+
 @Test func enabledKindsStartWithDecisionsAndResults() throws {
   let defaults = try #require(UserDefaults(suiteName: "alerts-\(UUID())"))
   #expect(PhoneAlerts.enabledKinds(defaults) == [.decision, .result])

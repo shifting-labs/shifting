@@ -602,6 +602,13 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
   monotonic clocks, while keeping local disable and revocation immediate.
 - [x] Implement change subscriptions and push-driven refresh, including
   receive-only phone background handling and Mac wake recovery.
+- [x] Remove a decision's notification once its own Mac's status shows it
+  answered, denied, cancelled or expired, or once no decision could still wait.
+  The app does this with each status it shows. The notification extension does
+  it when a new alert arrives, by age alone while the phone is locked. A missing
+  or cut-short status removes nothing.
+- [ ] Verify on a signed iPhone that the extension may remove notifications, and
+  how soon an answered decision leaves a closed phone.
 - [ ] Verify signed APNs delivery, cold/locked iPhone refresh, and actual Mac
   sleep/wake behavior; local subscription and lifecycle checks are insufficient.
 - [ ] Test foreground/background transitions, Mac sleep/wake, network loss,

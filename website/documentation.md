@@ -1639,8 +1639,11 @@ phone it also says what happened. Press and hold it to see the command and the
 facts behind it, and to answer with the recommended option. Tap it to open
 Home at its card. **Settings → Notifications** chooses **Decisions**,
 **Results**, and **Stopped tasks**. A result notifies only when it would reach
-you on the Mac: delivered work, or a finish the Assistant found needs you. If
-notifications are off, **Assistant** and **Settings** show **Turn on**.
+you on the Mac: delivered work, or a finish the Assistant found needs you. An
+approval or question that was answered elsewhere, or that ran out of time,
+leaves the phone's notifications when you next open the app, or when another
+alert arrives on an unlocked phone. If notifications are off, **Assistant**
+and **Settings** show **Turn on**.
 
 ### Sign in to GitHub or GitLab
 
