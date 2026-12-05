@@ -299,7 +299,8 @@ final class RemoteOutbox {
       }
       let document = try CloudDocument(key: CloudDocument.key(.remoteRequest, id: entry.id), kind: .remoteRequest,
                                        macID: entry.request.destinationMacID, expiresAt: entry.request.expiresAt, payload: entry.signedRequest.encoded())
-      try await cloud.putDocument(document, accountScope: entry.request.accountScope)
+      // Someone waits on a request, so it never waits for the budget.
+      try await CloudBudget.$priority.withValue(.urgent) { try await cloud.putDocument(document, accountScope: entry.request.accountScope) }
       try check(current)
       attempted.delivery = .cloudSubmitted
       try replace(attempted)

@@ -24,6 +24,8 @@ actor CompanionTransport {
   private var currentScope: String?
   /// Known once a sync loaded this Mac's identity; until then any inbox's push counts as this Mac's.
   private var ownMacID: UUID?
+  /// Paired phones whose app is open, by their session marks: when each mark ends and how many Macs that phone has.
+  private var sessions: [UUID: (expiresAt: Date, macCount: Int)] = [:]
   private var authorityRevision: Int64 = -1
   private var publishedGrants: [UUID: Data] = [:]
   private var publishedReceipts: [UUID: Data] = [:]
@@ -121,13 +123,17 @@ actor CompanionTransport {
       case let .publishReceipts(state, receipts):
         let (identity, scope) = try await validate(state, cloud: cloud)
         guard state.enabled, state.grants.contains(where: { $0.status == .active }) else { throw HelperError.invalidRequest }
-        try await publishReceipts(receipts, state: state, identity: identity, scope: scope, cloud: cloud)
+        try await CloudBudget.$priority.withValue(.urgent) {
+          try await publishReceipts(receipts, state: state, identity: identity, scope: scope, cloud: cloud)
+        }
         response = HelperResponse(status: .ok, publishedReceipts: receipts.map {
           ReceiptAcknowledgement(requestID: $0.requestID, revision: $0.revision, expiresAt: $0.expiresAt, wireHash: $0.wireHash)
         })
       case let .publishReadResult(state, result):
         let (identity, scope) = try await validate(state, cloud: cloud)
-        try await publishReadResult(result, state: state, identity: identity, scope: scope, cloud: cloud)
+        try await CloudBudget.$priority.withValue(.status) {
+          try await publishReadResult(result, state: state, identity: identity, scope: scope, cloud: cloud)
+        }
         response = HelperResponse(status: .ok)
       case let .cloudCheck(state):
         let (identity, scope) = try await validate(state, cloud: cloud)
@@ -140,6 +146,7 @@ actor CompanionTransport {
           response.readRequests = found.1
           response.moreChanges = found.2
           response.changed = !found.0.isEmpty || !found.1.isEmpty
+          response.sessions = sessions.count
           timing.notice("Quick check, \(response.changed == true ? "new phone work" : "nothing new", privacy: .public)")
           serveLink(state, identity: identity)
           var note: String?
@@ -271,7 +278,7 @@ actor CompanionTransport {
     let now = milliseconds()
     var maintenanceMessage: String?
     if state.enabled {
-      do { try await cloud.ensureChangeSubscription(accountScope: scope, client: .inbox(identity.id)) }
+      do { try await CloudBudget.$priority.withValue(.background) { try await cloud.ensureChangeSubscription(accountScope: scope, client: .inbox(identity.id)) } }
       catch let error as CloudKitConnectionError where error == .accountChanged { throw error }
       catch {
         try Task.checkCancellation()
@@ -331,7 +338,7 @@ actor CompanionTransport {
 
     if authorized, var cleanup = sourceViewCleanup, !cleanup.isComplete {
       do {
-        try await cleanup.sweep(find: {
+        try await CloudBudget.$priority.withValue(.background) { try await cleanup.sweep(find: {
           try await cloud.documents(of: .readProjection, macID: identity.id, accountScope: scope)
         }, current: {
           guard let document = try await cloud.document(for: CloudDocument.key(.sourceCheckpoint, id: identity.id), macID: identity.id, accountScope: scope),
@@ -342,7 +349,7 @@ actor CompanionTransport {
           return value.source
         }, remove: { key, payload in
           try await cloud.removeDocument(key, macID: identity.id, accountScope: scope, matchingPayload: payload)
-        })
+        }) }
         sourceViewCleanup = cleanup
       } catch let error as CloudKitConnectionError where error == .accountChanged { throw error }
       catch {
@@ -362,7 +369,9 @@ actor CompanionTransport {
     if !state.enabled {
       var clearing = false
       try await deferrable("iPhone access is disabled. Cloud copies are still being cleared.", to: &maintenanceMessage) {
-        clearing = try await cloud.cleanDisabledMacDocuments(macID: identity.id, accountScope: scope)
+        clearing = try await CloudBudget.$priority.withValue(.background) {
+          try await cloud.cleanDisabledMacDocuments(macID: identity.id, accountScope: scope)
+        }
       }
       if clearing {
         maintenanceMessage = "iPhone access is disabled. Cloud copies are still being cleared."
@@ -371,7 +380,7 @@ actor CompanionTransport {
     // A pass is a few queries, so a restart just runs one.
     if Date.now.timeIntervalSince(lastCleanupAt) >= 86400 {
       do {
-        try await cloud.cleanExpiredDocuments(accountScope: scope)
+        try await CloudBudget.$priority.withValue(.background) { try await cloud.cleanExpiredDocuments(accountScope: scope) }
         lastCleanupAt = .now
       } catch let error as CloudKitConnectionError where error == .accountChanged { throw error }
       catch {
@@ -382,6 +391,7 @@ actor CompanionTransport {
     let incoming = authorized ? try await incoming(state: state, identity: identity, scope: scope, cloud: cloud) : ([], [], false)
     var response = await HelperResponse(status: .ok, message: maintenanceMessage, claim: claim, contentBytes: cloud.contentBytes(accountScope: scope),
                                         requests: incoming.0, readRequests: incoming.1, moreChanges: incoming.2)
+    response.sessions = authorized ? sessions.count : nil
     presence(&response, authorized: authorized)
     return response
   }
@@ -409,7 +419,7 @@ actor CompanionTransport {
   /// About once a minute, from the inbox checks Electron runs every 5 to 20 seconds.
   private func markPresenceIfDue(identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws {
     guard Date.now.timeIntervalSince(lastPresenceAt) >= 45 else { return }
-    try await cloud.markPresent(macID: identity.id, accountScope: scope)
+    try await CloudBudget.$priority.withValue(.marks) { try await cloud.markPresent(macID: identity.id, accountScope: scope) }
     lastPresenceAt = .now
   }
 
@@ -543,8 +553,9 @@ actor CompanionTransport {
     var checkpoint = try inbox ?? InboxStore.load(scope: scope, macID: identity.id)
     let moreChanges: Bool
     let arrived: [String: CloudDocument]
+    let removed: Set<String>
     do {
-      (moreChanges, arrived) = try await checkpoint.refresh(fetch: { cursor, limit in
+      (moreChanges, arrived, removed) = try await checkpoint.refresh(fetch: { cursor, limit in
         try await cloud.documentChanges(in: .inbox(identity.id), since: cursor, limit: limit, accountScope: scope)
       }, save: { try InboxStore.save($0) })
     } catch {
@@ -552,6 +563,7 @@ actor CompanionTransport {
       throw error
     }
     inbox = checkpoint
+    await noteSessions(arrived: arrived, removed: removed, state: state, cloud: cloud)
     var requests: [SignedPayload] = []
     var reads: [HelperReadRequest] = []
     // A check reads at most two requests' prompts. One skipped for that stays pending, and Electron checks again at once rather than
@@ -627,6 +639,22 @@ actor CompanionTransport {
     }
     try saveInbox(checkpoint)
     return (requests, reads, moreChanges && checkpoint.nextPageLimit() > 0 || skipped)
+  }
+
+  /// Which paired phones have their app open, from the session marks the inbox read brought or removed; and the share of the
+  /// account's iCloud requests this Mac takes: equal among it, those phones, and the other Macs they're paired with.
+  private func noteSessions(arrived: [String: CloudDocument], removed: Set<String>, state: HelperState, cloud: CloudKitConnection) async {
+    for phone in removed.compactMap(SessionMark.phoneID(key:)) {
+      sessions.removeValue(forKey: phone)
+    }
+    for document in arrived.values where document.kind == .sessionMark {
+      guard let mark = try? SessionMark.read(document),
+            state.grants.contains(where: { $0.status == .active && $0.phoneID == mark.phoneID }) else { continue }
+      sessions[mark.phoneID] = (document.expiresAt, mark.macCount)
+      reached.insert(mark.phoneID)
+    }
+    sessions = sessions.filter { $0.value.expiresAt > .now }
+    await cloud.share(devices: 1 + sessions.count + max(0, (sessions.values.map(\.macCount).max() ?? 1) - 1))
   }
 
   private func verifyRequest(_ signed: SignedPayload, state: HelperState, identity: DeviceIdentity, scope: String) throws -> RemoteRequest {
@@ -736,7 +764,10 @@ actor CompanionTransport {
     let pending = Set(alerts.filter { $0.kind == .decision }.map(\.id))
     let raising = alerts.filter { !alertedDecisions.intersection(pending).contains($0.id) }
     // One request, so a tapped alert always finds the status it names; a failed save leaves both for the next publish.
-    try await cloud.publishStatus(document, alerts: raising, macID: identity.id, macName: name, accountScope: scope)
+    // An alert is someone's news and never waits; status alone waits its turn.
+    try await CloudBudget.$priority.withValue(raising.isEmpty ? .status : .urgent) {
+      try await cloud.publishStatus(document, alerts: raising, macID: identity.id, macName: name, accountScope: scope)
+    }
     alertedDecisions = alertedDecisions.intersection(pending).union(raising.filter { $0.kind == .decision }.map(\.id))
     alertBaseline = projection
     snapshotAbsent = false

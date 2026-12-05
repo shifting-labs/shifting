@@ -32,6 +32,8 @@ protocol CompanionCloud: Sendable {
   func retryAfterSeconds() async -> Double?
   func cleanExpiredDocuments(accountScope: String) async throws
   func presence(macID: UUID, accountScope: String) async throws -> MacPresence?
+  /// How many devices use the account now, this one included, for this device's share of iCloud requests.
+  func share(devices: Int) async
   func documentHints(of kind: CloudDocument.Kind, limit: Int, accountScope: String) async throws -> [CloudDocumentChange]
 }
 
@@ -42,6 +44,9 @@ extension CompanionCloud {
 
   /// Test transports send no alerts.
   func ensureAlertSubscription(accountScope _: String) async throws {}
+
+  /// Test transports keep no request budget.
+  func share(devices _: Int) async {}
 
   /// Test transports have no presence marks; status then shows its own publication time.
   func presence(macID _: UUID, accountScope _: String) async throws -> MacPresence? {
@@ -202,6 +207,10 @@ final class CompanionSyncService {
   private var refreshingGeneration: UUID?
   /// This iPhone's identity as saved at launch, which names its saved reads before the keys are unlocked.
   private var savedPhoneID: UUID?
+  /// When each Mac last got this phone's session mark.
+  private var marked: [UUID: Date] = [:]
+  /// Whether the last receipt to arrive came with a push rather than a timed look: then a send's looks are fewer.
+  private(set) var pushesTrusted = false
   /// The Mac a tapped or arriving alert names; the next refresh reads it before the others.
   var urgentMacID: UUID?
   @ObservationIgnored private let defaults: UserDefaults
@@ -378,7 +387,47 @@ final class CompanionSyncService {
     while isRefreshing {
       do { try await Task.sleep(for: .milliseconds(100)) } catch { return .deferred }
     }
-    return await refresh(store: store, receiveOnly: true)
+    let before = receiptRevisions
+    let result = await refresh(store: store, receiveOnly: true)
+    // A receipt came with a push: pushes are arriving, so a send's looks can be fewer.
+    if !receiptRevisions.subtracting(before).isEmpty {
+      pushesTrusted = true
+    }
+    return result
+  }
+
+  /// Every receipt revision this phone holds, to tell which refresh or look brought a new one.
+  private var receiptRevisions: Set<String> {
+    Set(outbox.visibleEntries.compactMap { entry in entry.receipt.map { "\(entry.id)-\($0.revision)" } })
+  }
+
+  /// Tells each paired Mac off the link that the app is open, at most every 2 minutes, so it looks at its inbox more often and saves
+  /// fresh status at once; a Mac on the link knows already. A mark that fails is tried again on the next call.
+  func markSession(now: Date = .now) async {
+    guard isEnabled else { return }
+    let active = paired.filter { $0.grant.status == .active }
+    let cloud = connection()
+    await cloud.share(devices: 1 + active.count)
+    for entry in active where !link.linkedMacs.contains(entry.id) && now.timeIntervalSince(marked[entry.id] ?? .distantPast) >= SessionMark.renewal - 10 {
+      do {
+        let mark = try SessionMark.document(phoneID: entry.grant.phoneID, macID: entry.id, macCount: active.count, now: now)
+        try await CloudBudget.$priority.withValue(.marks) { try await cloud.putDocument(mark, accountScope: entry.grant.accountScope) }
+        marked[entry.id] = now
+      } catch {}
+    }
+  }
+
+  /// The app left: each Mac it marked hears so. A mark whose removal fails ends on its own within 5 minutes.
+  func endSession() async {
+    let ending = marked
+    marked = [:]
+    let cloud = connection()
+    for entry in paired where ending[entry.id] != nil {
+      try? await CloudBudget.$priority.withValue(.marks) {
+        try await cloud.removeDocument(CloudDocument.key(.sessionMark, id: entry.grant.phoneID), macID: entry.id,
+                                       accountScope: entry.grant.accountScope, matchingPayload: nil)
+      }
+    }
   }
 
   func refresh(store: AppStore, receiveOnly: Bool = false, asked: Bool = false) async -> CompanionRefreshResult {
@@ -504,10 +553,12 @@ final class CompanionSyncService {
       if !receiveOnly {
         // After the Macs, so what changed shows first; polling still works if notification registration is unavailable.
         // Each on its own, so a failed one never leaves this iPhone without alerts.
-        for entry in paired where entry.grant.status == .active {
-          try? await cloud.ensureChangeSubscription(accountScope: scope, macID: entry.id)
+        await CloudBudget.$priority.withValue(.background) {
+          for entry in paired where entry.grant.status == .active {
+            try? await cloud.ensureChangeSubscription(accountScope: scope, macID: entry.id)
+          }
+          try? await cloud.ensureAlertSubscription(accountScope: scope)
         }
-        try? await cloud.ensureAlertSubscription(accountScope: scope)
         try checkGeneration(current)
       }
       let receiptsComplete = await outbox.refresh(via: cloud)
@@ -516,7 +567,7 @@ final class CompanionSyncService {
       try checkGeneration(current)
       // Every device sweeps, so expired copies leave even when no Mac comes back. A pass is a few queries, once a day and at launch.
       if !receiveOnly, Date.now.timeIntervalSince(lastSweepAt) >= 86400 {
-        let swept = await (try? cloud.cleanExpiredDocuments(accountScope: scope)) != nil
+        let swept = await (try? CloudBudget.$priority.withValue(.background) { try await cloud.cleanExpiredDocuments(accountScope: scope) }) != nil
         try checkGeneration(current)
         if swept {
           lastSweepAt = .now
@@ -1162,20 +1213,28 @@ final class CompanionSyncService {
 
   /// Gaps between the looks for a receipt after a send to iCloud: often while the Mac most likely answers, then less often, about two
   /// minutes in all.
+  /// While pushes bring receipts: looks at 3, 8 and 15 seconds, in case one is late.
+  static let trustedReceiptLookGaps: [Duration] = [.seconds(3), .seconds(5), .seconds(7)]
   static let receiptLookGaps: [Duration] = [.seconds(1), .seconds(1), .seconds(1), .seconds(2), .seconds(3), .seconds(5), .seconds(8),
                                             .seconds(30), .seconds(30), .seconds(30)]
 
   /// A request saved in iCloud gets its receipts from there. A push says when one is saved, but iOS may hold pushes back, so while one
   /// is still open the phone also looks, each look one read of every open receipt. A later send starts the looks over.
-  func lookForReceipts(gaps: [Duration] = CompanionSyncService.receiptLookGaps) {
+  func lookForReceipts(gaps: [Duration]? = nil) {
     guard outbox.visibleEntries.contains(where: { $0.delivery == .cloudSubmitted && !$0.isFinal }) else { return }
+    let gaps = gaps ?? (pushesTrusted ? Self.trustedReceiptLookGaps : Self.receiptLookGaps)
     receiptLooks?.cancel()
     let current = generation
     receiptLooks = Task { [weak self] in
       for gap in gaps {
         do { try await Task.sleep(for: gap) } catch { return }
         guard let self, generation == current, outbox.visibleEntries.contains(where: { $0.delivery == .cloudSubmitted && !$0.isFinal }) else { return }
+        let before = receiptRevisions
         await outbox.refresh(via: connection())
+        // A look found a receipt before any push said so: pushes aren't arriving, so looks are many again.
+        if !receiptRevisions.subtracting(before).isEmpty {
+          pushesTrusted = false
+        }
       }
     }
   }

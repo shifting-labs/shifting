@@ -1508,6 +1508,60 @@ struct CompanionSyncServiceTests {
     #expect(await looks() == settled)
   }
 
+  /// An open app tells each Mac off the link so, at most every 2 minutes, and takes the word back when it leaves.
+  @Test func anOpenAppMarksItsMacsSessionAndTakesItBackWhenItLeaves() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    let key = CloudDocument.key(.sessionMark, id: fixture.phone.id)
+    let now = Date.now
+    await service.markSession(now: now)
+    let mark = try #require(await fixture.cloud.document(for: key, macID: fixture.mac.id, accountScope: fixture.scope))
+    #expect(mark.kind == .sessionMark && mark.macID == fixture.mac.id && SessionMark.phoneID(key: mark.key) == fixture.phone.id)
+    #expect(try SessionMark.read(mark, now: now).macCount == 1)
+    let writes = await fixture.cloud.writeCount
+    await service.markSession(now: now.addingTimeInterval(60))
+    #expect(await fixture.cloud.writeCount == writes)
+    await service.markSession(now: now.addingTimeInterval(115))
+    #expect(await fixture.cloud.writeCount == writes + 1)
+    await service.endSession()
+    #expect(await fixture.cloud.removedKeys == [key])
+    // Nothing marked, nothing to take back.
+    await service.endSession()
+    #expect(await fixture.cloud.removedKeys == [key])
+  }
+
+  /// A receipt that came with a push means pushes arrive, so a send then looks only a few times; one a look found first means they
+  /// don't.
+  @Test func receiptsThatComeWithPushesMakeASendsLooksFewer() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    #expect(!service.pushesTrusted)
+    let grant = try #require(service.activeGrant(fixture.mac.id))
+    let first = try service.outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Inspect tests"), grant: grant, phone: fixture.phone)
+    await service.outbox.deliver(first, via: fixture.cloud, grant: grant)
+    try await fixture.receipt(#require(service.outbox.visibleEntries.first { $0.id == first }), status: .completed, message: "Done")
+    await service.refreshAfterCurrent(store: store)
+    #expect(service.pushesTrusted)
+    let second = try service.outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Run tests"), grant: grant, phone: fixture.phone)
+    await service.outbox.deliver(second, via: fixture.cloud, grant: grant)
+    service.lookForReceipts(gaps: [.milliseconds(20)])
+    try await fixture.receipt(#require(service.outbox.visibleEntries.first { $0.id == second }), status: .completed, message: "Done")
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(service.outbox.visibleEntries.first { $0.id == second }?.receipt?.status == .completed)
+    #expect(!service.pushesTrusted)
+    #expect(CompanionSyncService.trustedReceiptLookGaps.reduce(.zero, +) == .seconds(15))
+  }
+
   @Test func failedReceiptReadKeepsTheBackgroundRefreshIncomplete() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
@@ -2316,7 +2370,11 @@ private actor TestCompanionCloud: CompanionCloud {
     }
   }
 
-  func removeDocument(_: String, macID _: UUID, accountScope _: String, matchingPayload _: Data?) async throws {}
+  private(set) var removedKeys: [String] = []
+
+  func removeDocument(_ key: String, macID _: UUID, accountScope _: String, matchingPayload _: Data?) async throws {
+    removedKeys.append(key)
+  }
 
   func contentBytes(accountScope _: String) -> Int64? {
     4096

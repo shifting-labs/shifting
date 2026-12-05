@@ -79,6 +79,7 @@ public extension CloudKitConnection {
       }
       let account = try await boundAccount(accountScope)
       try await ensureZones([zone], account: account)
+      try await admit()
       let changes = try await database.recordZoneChanges(inZoneWith: zone.id, since: token, desiredKeys: nil, resultsLimit: limit)
       try await verifyAccount(account)
       var documents: [CloudDocument] = []
@@ -117,6 +118,7 @@ public extension CloudKitConnection {
       let account = try await boundAccount(accountScope)
       try await ensureZones([.shared], account: account)
       let query = CKQuery(recordType: DocumentRecords.recordType, predicate: NSPredicate(format: "kind == %@", kind.rawValue))
+      try await admit()
       let results = try await database.records(matching: query, inZoneWith: CloudZone.shared.id,
                                                desiredKeys: CloudDocumentChange.desiredKeys, resultsLimit: limit).matchResults
       try await verifyAccount(account)

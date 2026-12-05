@@ -92,6 +92,7 @@ public extension CloudKitConnection {
       if client == .phoneAlerts, PhoneAlerts.enabledKinds().isEmpty {
         // Every kind is off: no subscription is the only one that never fires.
         do {
+          try await admit()
           _ = try await database.modifySubscriptions(saving: [], deleting: [client.subscriptionID])
         } catch let error as CKError where error.code == .unknownItem {}
         try await verifyAccount(account)
@@ -100,6 +101,7 @@ public extension CloudKitConnection {
       }
       if subscriptions.wasCreated(scope: accountScope, client: client) {
         do {
+          try await admit()
           let existing = try await database.subscription(for: client.subscriptionID)
           try await verifyAccount(account)
           if client.matches(existing) {
@@ -109,6 +111,7 @@ public extension CloudKitConnection {
         } catch let error as CKError where error.code == .unknownItem {}
       }
       try await verifyAccount(account)
+      try await admit()
       let result = try await database.modifySubscriptions(saving: [client.subscription()], deleting: [])
       guard result.saveResults.count == 1, result.deleteResults.isEmpty,
             let saved = result.saveResults[client.subscriptionID], try client.matches(saved.get())

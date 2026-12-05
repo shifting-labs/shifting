@@ -1030,6 +1030,33 @@ it('sends a task change to a linked phone at once and to iCloud ten seconds afte
   expect(count('synchronize')).toBe(1);
 });
 
+it('saves fresh status at once when a phone opens the app, and looks at the inbox every 5 seconds while it stays open', async () => {
+  vi.useFakeTimers();
+  const { host, helper, backend } = commandFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  const task = { id, workspaceID: id, title: 'Check the build', repository: 'sample/project', kind: 'development', targetID: id,
+    status: 'RUNNING', startedAt: 1, expiresAt: null, pullRequestNumber: null, agent: 'Claude' };
+  let tasks: object[] = [];
+  backend.mockImplementation(async path => path === '/snapshot' ? { version: 1, tasks, truncated: false, attention: [], attentionTruncated: false }
+    : path === '/receipts' ? { version: 1, receipts: [], truncated: false } : normal(path));
+  let sessions = 0;
+  helper.request.mockImplementation(async operation => operation === 'synchronize' ? { id, status: 'ok', requests: [], contentBytes: 0 }
+    : operation === 'cloudCheck' ? { id, status: 'ok', changed: false, sessions } : { id, status: 'ok' });
+  const count = (operation: HelperOperation) => helper.request.mock.calls.filter(([name]) => name === operation).length;
+  await host.start();
+  // Status changed while no app was open: nothing goes to iCloud for it yet.
+  tasks = [task];
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect([count('cloudCheck'), count('publishStatus')]).toEqual([1, 0]);
+  // The phone opened the app: its mark brings the status at once, and looks come every 5 seconds.
+  sessions = 1;
+  await vi.advanceTimersByTimeAsync(21_000);
+  expect([count('cloudCheck'), count('publishStatus')]).toEqual([2, 1]);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(count('cloudCheck')).toBe(4);
+});
+
 it('shows which phone is on the link and when each last reached this Mac, saving the time at most once a minute', async () => {
   vi.useFakeTimers({ now: 1_800_000_000_000 });
   const { host, helper, backend, view } = commandFixture();

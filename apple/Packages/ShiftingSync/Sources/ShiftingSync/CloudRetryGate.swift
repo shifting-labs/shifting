@@ -17,6 +17,22 @@ import Foundation
 struct CloudRetryGate {
   private var started: ContinuousClock.Instant?
   private var seconds = 0.0
+  private var refusals = 0
+  private var refusedAt: ContinuousClock.Instant?
+  private var lastBackOff = 0.0
+
+  /// For a refusal that names no delay: 30 seconds, doubling with each refusal in a row up to 15 minutes, and up to a fifth more at
+  /// random so devices refused together don't come back together. ponytail: a row ends after five quiet minutes past its last wait,
+  /// not at the first request that succeeds, which this gate never hears about.
+  mutating func backOff(now: ContinuousClock.Instant = .now, random: Double = .random(in: 0 ... 1)) -> Double {
+    if let refusedAt, refusedAt.duration(to: now) > .seconds(lastBackOff + 300) {
+      refusals = 0
+    }
+    lastBackOff = min(30 * pow(2, Double(refusals)), 900) * (1 + random / 5)
+    refusals += 1
+    refusedAt = now
+    return lastBackOff
+  }
 
   mutating func deferRequests(for delay: Double, now: ContinuousClock.Instant = .now) {
     guard delay.isFinite, delay >= 0 else { return }

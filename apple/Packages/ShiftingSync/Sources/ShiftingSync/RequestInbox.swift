@@ -105,13 +105,16 @@ public struct RequestInbox: Codable, Equatable, Sendable {
   }
 
   /// Commit each bounded page before advancing; a later failure keeps earlier pending work recoverable. Returns whether more
-  /// changes wait, and the pending documents the pages brought whole, so only keys left from earlier reads need a read by key.
+  /// changes wait, the documents the pages brought whole, so only keys left from earlier reads need a read by key, and the keys they
+  /// said were removed.
   public mutating func refresh(fetch: @Sendable (Data?, Int) async throws -> CloudDocumentPage?,
-                               save: @Sendable (Self) throws -> Void) async throws -> (moreComing: Bool, documents: [String: CloudDocument])
+                               save: @Sendable (Self) throws -> Void) async throws
+    -> (moreComing: Bool, documents: [String: CloudDocument], removed: Set<String>)
   {
     let started = ContinuousClock.now
     var moreComing = false
     var documents: [String: CloudDocument] = [:]
+    var removed: Set<String> = []
     for _ in 0 ..< 4 {
       try Task.checkCancellation()
       let limit = nextPageLimit()
@@ -127,16 +130,18 @@ public struct RequestInbox: Codable, Equatable, Sendable {
       self = next
       for key in page?.deletedKeys ?? [] {
         documents.removeValue(forKey: key)
+        removed.insert(key)
       }
-      for document in page?.documents ?? [] where next.pending[document.key] != nil {
+      for document in page?.documents ?? [] {
         documents[document.key] = document
+        removed.remove(document.key)
       }
       moreComing = page?.moreComing ?? false
       if page?.moreComing == false || page == nil && !hadCursor {
         break
       }
     }
-    return (moreComing && nextPageLimit() > 0, documents.filter { pending[$0.key] != nil })
+    return (moreComing && nextPageLimit() > 0, documents, removed)
   }
 
   public func encoded() throws -> Data {

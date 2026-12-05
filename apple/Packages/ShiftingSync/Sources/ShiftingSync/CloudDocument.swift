@@ -16,7 +16,7 @@ import Foundation
 
 public struct CloudDocument: Equatable, Sendable {
   public enum Kind: String, CaseIterable, Codable, Sendable {
-    case pairingOffer, pairingExchange, pairingResponse, pairingClaim, pairingGrant, macSnapshot, remoteRequest, remoteReceipt, readInterest, readProjection, sourceDeletion, sourceCheckpoint
+    case pairingOffer, pairingExchange, pairingResponse, pairingClaim, pairingGrant, macSnapshot, remoteRequest, remoteReceipt, readInterest, readProjection, sourceDeletion, sourceCheckpoint, sessionMark
 
     var prefix: String {
       switch self {
@@ -32,6 +32,7 @@ public struct CloudDocument: Equatable, Sendable {
       case .readProjection: "view-"
       case .sourceDeletion: "deleted-"
       case .sourceCheckpoint: "sources-"
+      case .sessionMark: "session-"
       }
     }
 
@@ -41,6 +42,7 @@ public struct CloudDocument: Equatable, Sendable {
       case .remoteRequest: 128 * 1024
       case .remoteReceipt, .sourceCheckpoint: 16 * 1024
       case .pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .readInterest, .sourceDeletion: 8192
+      case .sessionMark: 1024
       }
     }
 
@@ -51,7 +53,7 @@ public struct CloudDocument: Equatable, Sendable {
 
     var lifetime: TimeInterval {
       switch self {
-      case .pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .readInterest: 300
+      case .pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .readInterest, .sessionMark: 300
       case .readProjection: 900
       case .remoteRequest: 86400
       case .pairingGrant, .macSnapshot, .remoteReceipt, .sourceDeletion, .sourceCheckpoint: 30 * 86400
@@ -62,7 +64,7 @@ public struct CloudDocument: Equatable, Sendable {
     /// finds a Mac's code before it knows the Mac.
     func zone(_ macID: UUID) -> CloudZone {
       switch self {
-      case .remoteRequest, .readInterest: .inbox(macID)
+      case .remoteRequest, .readInterest, .sessionMark: .inbox(macID)
       case .pairingGrant, .macSnapshot, .remoteReceipt, .readProjection, .sourceDeletion, .sourceCheckpoint: .outbox(macID)
       case .pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim: .shared
       }

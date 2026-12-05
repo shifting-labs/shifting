@@ -257,6 +257,8 @@ struct HelperResponse: Encodable {
   var localNetworkDenied: Bool?
   /// A light check found phone work that the last turn didn't have.
   var changed: Bool?
+  /// Phones whose app is open now, by their session marks in this Mac's inbox.
+  var sessions: Int?
 
   enum Status: String, Encodable { case ok, error, unavailable, invalidRequest, requestTooLarge }
 }

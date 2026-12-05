@@ -137,6 +137,7 @@ public extension CloudKitConnection {
     do {
       let account = try await boundAccount(accountScope)
       try await verifyAccount(account)
+      try await admit()
       let zones = try await database.allRecordZones().compactMap { CloudZone(name: $0.zoneID.zoneName) }
       var records: [CKRecord] = []
       // ponytail: one query after another, about a second each; CKRecord can't cross task boundaries to overlap them.

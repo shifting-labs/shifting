@@ -135,12 +135,15 @@ struct RootView: View {
         // the app's stay in the background and end during the next visit.
         sync.link.leave()
         background?.leave()
+        Task { await sync.endSession() }
       }
     }
     .task(id: scenePhase == .active && !store.isPreview) {
       guard scenePhase == .active, !store.isPreview else { return }
       sync.link.opening()
       while !Task.isCancelled {
+        // First, so a Mac off the link saves fresh status for the refresh to find.
+        await sync.markSession()
         let result = await sync.refresh(store: store)
         background?.didRefresh(result)
         // A refresh that ended after its visit leaves the link to the next one.

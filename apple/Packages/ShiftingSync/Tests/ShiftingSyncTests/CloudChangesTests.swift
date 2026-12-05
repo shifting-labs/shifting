@@ -114,11 +114,24 @@ import Testing
   let nested = CKError(.partialFailure, userInfo: [CKPartialErrorsByItemIDKey: ["first": limited,
                                                                                 "second": CKError(.serviceUnavailable, userInfo: [CKErrorRetryAfterKey: 240.0])]])
   #expect(CloudKitConnection.retryDelay(nested) == 240)
+  // A malformed delay is none: the device backs off on its own.
   for delay in [-1, Double.nan, .infinity] {
-    #expect(CloudKitConnection.retryDelay(CKError(.zoneBusy, userInfo: [CKErrorRetryAfterKey: delay])) == 60)
+    #expect(CloudKitConnection.retryDelay(CKError(.zoneBusy, userInfo: [CKErrorRetryAfterKey: delay])) == nil)
   }
+  #expect(CloudKitConnection.retryDelay(CKError(.requestRateLimited)) == nil)
   #expect(CloudKitConnection.retryDelay(CKError(.networkFailure)) == nil)
   #expect(CloudKitConnection.retryDelay(CKError(.serviceUnavailable, userInfo: [CKErrorRetryAfterKey: 1e100])) == 1e100)
+}
+
+@Test func refusalsThatNameNoDelayWaitLongerEachTimeUpToFifteenMinutes() {
+  let now = ContinuousClock.now
+  var retry = CloudRetryGate()
+  // 30 seconds, doubling, at most 15 minutes, each up to a fifth longer at random.
+  let waits = (0 ..< 7).map { retry.backOff(now: now.advanced(by: .seconds($0)), random: 0) }
+  #expect(waits == [30, 60, 120, 240, 480, 900, 900])
+  #expect(retry.backOff(now: now.advanced(by: .seconds(10)), random: 1) == 1080)
+  // Five quiet minutes after the last wait, a refusal starts a new row.
+  #expect(retry.backOff(now: now.advanced(by: .seconds(10 + 1080 + 301)), random: 0) == 30)
 }
 
 @Test func cloudConflictsRemainDistinctFromAmbiguousWriteFailures() {

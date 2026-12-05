@@ -193,6 +193,8 @@ export class CompanionHost {
   private lookDue = Number.POSITIVE_INFINITY;
   /** Whether the last phone work found came with a push: then timed looks back off. */
   private pushesTrusted = false;
+  /** Phones whose app was open at the last look at the inbox. */
+  private sessions = 0;
   private phoneSeenAt = Number.NEGATIVE_INFINITY;
   private quickPausedUntil = Number.NEGATIVE_INFINITY;
   private checking = false;
@@ -446,6 +448,7 @@ export class CompanionHost {
     }
     if (reply !== null && this.current(generation)) {
       this.presence(reply);
+      this.noteSessions(reply);
       if (this.limitShown) {
         this.limitShown = false;
         this.publish({ message: null });
@@ -540,6 +543,17 @@ export class CompanionHost {
   }
 
   /** The helper's word on which phones are on the link and which it heard from: each is reached now, and so is one just off the link. */
+  /** A phone's app is open: the Mac looks more often while it stays, and an app that just opened gets fresh status at once. */
+  private noteSessions(reply: HelperReply): void {
+    const sessions = reply.sessions ?? 0;
+    if (sessions > this.sessions) {
+      this.cloudStatusAt = Number.NEGATIVE_INFINITY;
+      this.statusHint();
+    }
+    this.sessions = sessions;
+    if (sessions > 0) this.phoneSeen();
+  }
+
   private presence(reply: { linkedPhones?: unknown; reachedPhones?: unknown; localNetworkDenied?: unknown }): void {
     const ids = (value: unknown) => Array.isArray(value) ? value.slice(0, 64).map(companionID) : [];
     const linked = new Set(ids(reply.linkedPhones));
@@ -759,6 +773,7 @@ export class CompanionHost {
         if (!this.current(generation)) return;
         if (snapshot !== undefined) this.statusSent(snapshot);
         this.presence(reply);
+        this.noteSessions(reply);
         if (state.enabled && (Array.isArray(reply.requests) && reply.requests.length > 0 || Array.isArray(reply.readRequests) && reply.readRequests.length > 0)) {
           this.phoneSeen();
         }

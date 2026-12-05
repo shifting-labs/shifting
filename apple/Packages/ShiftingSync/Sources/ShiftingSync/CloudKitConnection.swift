@@ -33,6 +33,7 @@ public actor CloudKitConnection {
   var subscriptionsChecking: Set<String> = []
   /// What the last finished cleanup pass found in an account, before any safety removal.
   var measured: (scope: String, bytes: Int64)?
+  private var budget = CloudBudget()
 
   /// Construct only in a signed host with the CloudKit capability enabled. `retryDefaults` keeps a delay iCloud asks for
   /// across launches.
@@ -79,6 +80,20 @@ public actor CloudKitConnection {
     retry.remainingSeconds()
   }
 
+  /// How many devices use the account now, this one included: each gets an equal share of its requests.
+  public func share(devices: Int) {
+    budget.share(devices: devices)
+  }
+
+  /// Waits for this request's place in the budget, at the calling task's priority. Every iCloud request comes through here.
+  func admit() async throws {
+    let wait = budget.take(CloudBudget.priority)
+    if wait > .zero {
+      try await Task.sleep(for: wait)
+    }
+    try checkRetry()
+  }
+
   private func checkRetry() throws {
     try Task.checkCancellation()
     guard retry.remainingSeconds() == nil else { throw CloudKitConnectionError.temporarilyUnavailable }
@@ -92,6 +107,7 @@ public actor CloudKitConnection {
       if let account, account.generation == generation {
         return account
       }
+      try await admit()
       switch try await container.accountStatus() {
       case .available: break
       case .noAccount: throw CloudKitConnectionError.notSignedIn
@@ -100,6 +116,7 @@ public actor CloudKitConnection {
       case .couldNotDetermine: throw CloudKitConnectionError.temporarilyUnavailable
       @unknown default: throw CloudKitConnectionError.temporarilyUnavailable
       }
+      try await admit()
       let recordName = try await container.userRecordID().recordName
       guard generation == accountChanges.generation else { throw CloudKitConnectionError.accountChanged }
       let value = Account(recordName: recordName, generation: generation)
@@ -128,6 +145,7 @@ public actor CloudKitConnection {
     let unchecked = zones.filter { !readyZones.contains(account.recordName + "/" + $0.name) }
     guard !unchecked.isEmpty else { return }
     try await verifyAccount(account)
+    try await admit()
     let found = try await database.recordZones(for: unchecked.map(\.id))
     var missing: [CloudZone] = []
     for zone in unchecked {
@@ -140,6 +158,7 @@ public actor CloudKitConnection {
     }
     if !missing.isEmpty {
       try await verifyAccount(account)
+      try await admit()
       _ = try await database.modifyRecordZones(saving: missing.map { CKRecordZone(zoneID: $0.id) }, deleting: [])
       // A zone made again lost its subscriptions with it.
       try subscriptions.invalidate(scope: scope(account))
@@ -151,6 +170,7 @@ public actor CloudKitConnection {
   func fetchRecord(_ id: CKRecord.ID, account: Account) async throws -> CKRecord? {
     try await verifyAccount(account)
     do {
+      try await admit()
       let record = try await database.record(for: id)
       try await verifyAccount(account)
       guard record.recordID == id else { throw CloudKitConnectionError.invalidCloudData }
@@ -170,11 +190,13 @@ public actor CloudKitConnection {
   {
     try await verifyAccount(account)
     do {
+      try await admit()
       var page = try await database.records(matching: CKQuery(recordType: type, predicate: predicate), inZoneWith: zone.id,
                                             desiredKeys: desiredKeys, resultsLimit: min(limit, 200))
       var records = page.matchResults.compactMap { try? $0.1.get() }
       while let cursor = page.queryCursor, records.count < limit {
         try await verifyAccount(account)
+        try await admit()
         page = try await database.records(continuingMatchFrom: cursor, desiredKeys: desiredKeys, resultsLimit: min(limit - records.count, 200))
         records += page.matchResults.compactMap { try? $0.1.get() }
       }
@@ -190,6 +212,7 @@ public actor CloudKitConnection {
   func fetchRecords(_ ids: [CKRecord.ID], account: Account) async throws -> [CKRecord.ID: CKRecord] {
     try await verifyAccount(account)
     do {
+      try await admit()
       let results = try await database.records(for: ids)
       try await verifyAccount(account)
       var records: [CKRecord.ID: CKRecord] = [:]
@@ -215,6 +238,7 @@ public actor CloudKitConnection {
   {
     try checkRetry()
     do {
+      try await admit()
       let results = try await database.modifyRecords(saving: saving, deleting: deleting, savePolicy: savePolicy, atomically: atomically)
       guard Set(results.saveResults.keys) == Set(saving.map(\.recordID)), Set(results.deleteResults.keys) == Set(deleting) else {
         throw CloudKitConnectionError.uncertainOutcome
@@ -244,6 +268,7 @@ public actor CloudKitConnection {
     try await verifyAccount(account)
     try checkRetry()
     do {
+      try await admit()
       let results = try await database.modifyRecords(saving: saving, deleting: deleting, savePolicy: .allKeys, atomically: false)
       guard Set(results.saveResults.keys) == Set(saving.map(\.recordID)), Set(results.deleteResults.keys) == Set(deleting) else {
         throw CloudKitConnectionError.uncertainOutcome
@@ -318,8 +343,9 @@ public actor CloudKitConnection {
   }
 
   private func noteRetry(_ error: any Error) {
-    if let seconds = Self.retryDelay(error) {
-      retry.deferRequests(for: seconds)
+    if Self.hasCode(error, Self.throttles) {
+      // A delay iCloud names is kept as named; without one, waits grow while refusals keep coming.
+      retry.deferRequests(for: Self.retryDelay(error) ?? retry.backOff())
       if let savedRetry, let account, let scope = try? scope(account), let remaining = retry.remainingSeconds() {
         savedRetry.save(remaining, scope: scope)
       }
@@ -340,16 +366,19 @@ public actor CloudKitConnection {
     return codes.contains(cloud.code) || cloud.partialErrorsByItemID?.values.contains { hasCode($0, codes) } == true
   }
 
+  /// iCloud asking this device for fewer requests.
+  static let throttles: Set<CKError.Code> = [.serviceUnavailable, .requestRateLimited, .zoneBusy, .accountTemporarilyUnavailable]
+
+  /// The longest delay a throttling error or any of its parts names, or nil when none names a usable one.
   static func retryDelay(_ error: any Error) -> Double? {
     if let batch = error as? BatchFailure {
       return batch.errors.compactMap(retryDelay).max()
     }
     guard let cloud = error as? CKError else { return nil }
     let nested = cloud.partialErrorsByItemID?.values.compactMap(retryDelay).max()
-    guard [.serviceUnavailable, .requestRateLimited, .zoneBusy, .accountTemporarilyUnavailable].contains(cloud.code) else { return nested }
-    let seconds = (cloud.userInfo[CKErrorRetryAfterKey] as? NSNumber)?.doubleValue
-    let delay = seconds.flatMap { $0.isFinite && $0 >= 0 ? max(1, $0) : nil } ?? 60
-    return max(nested ?? 0, delay)
+    guard throttles.contains(cloud.code),
+          let seconds = (cloud.userInfo[CKErrorRetryAfterKey] as? NSNumber)?.doubleValue, seconds.isFinite, seconds >= 0 else { return nested }
+    return max(nested ?? 0, max(1, seconds))
   }
 
   func safeError(_ error: any Error) -> any Error {
