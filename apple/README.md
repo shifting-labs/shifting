@@ -88,6 +88,20 @@ xcodebuild test \
   CODE_SIGNING_ALLOWED=NO SHIFTING_CLOUDKIT_ENABLED=NO
 ```
 
+The UI tests take hours one after another. After `build-for-testing`, run them
+on four clones of that iPhone at once; Xcode makes the clones and deletes them
+afterwards, and gives each one whole test classes:
+
+```sh
+xcodebuild test-without-building \
+  -project apple/Shifting.xcodeproj -scheme Shifting \
+  -destination 'platform=iOS Simulator,id=<simulator-id>' \
+  -derivedDataPath /tmp/shifting-iphone-build \
+  -only-testing:ShiftingUITests \
+  -parallel-testing-enabled YES -parallel-testing-worker-count 4 \
+  CODE_SIGNING_ALLOWED=NO SHIFTING_CLOUDKIT_ENABLED=NO
+```
+
 The `DEVELOPER_DIR` override selects full Xcode without changing the machine's
 global Command Line Tools setting. Install an iOS simulator runtime through
 Xcode's component settings; Xcode also uses it to resolve the simulator build
