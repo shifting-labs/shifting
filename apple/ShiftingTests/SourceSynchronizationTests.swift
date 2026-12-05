@@ -112,8 +112,8 @@ private actor SourceTestCloud: CompanionCloud {
     String(repeating: "a", count: 64)
   }
 
-  func ensureChangeSubscription(accountScope _: String) {}
-  func document(for key: String, accountScope _: String) -> CloudDocument? {
+  func ensureChangeSubscription(accountScope _: String, macID _: UUID) {}
+  func document(for key: String, macID _: UUID, accountScope _: String) -> CloudDocument? {
     records[key]
   }
 
@@ -121,7 +121,7 @@ private actor SourceTestCloud: CompanionCloud {
     writes += 1; records[document.key] = document
   }
 
-  func removeDocument(_ key: String, accountScope _: String, matchingPayload _: Data?) {
+  func removeDocument(_ key: String, macID _: UUID, accountScope _: String, matchingPayload _: Data?) {
     writes += 1; records.removeValue(forKey: key)
   }
 

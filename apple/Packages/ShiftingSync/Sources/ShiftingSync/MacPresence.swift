@@ -18,7 +18,7 @@ import Foundation
 /// since every other format is checked strictly. Raise it with any change an older device can't read; the presence
 /// record keeps exactly these three fields forever. Release the Mac first: its updates are a click, the phone's follow.
 public enum CompanionProtocol {
-  public static let version = 1
+  public static let version = 2
 }
 
 public struct MacPresence: Equatable, Sendable {
@@ -77,7 +77,7 @@ public extension CloudKitConnection {
   func markPresent(macID: UUID, accountScope: String) async throws {
     do {
       let account = try await boundAccount(accountScope)
-      try await ensureZone(account: account)
+      try await ensureZones([.shared], account: account)
       try await verifyAccount(account)
       let now = Date.now
       try await modify(saving: [PresenceRecords.record(macID: macID, seenAt: now), PresenceRecords.record(macID: macID, seenAt: now, everyMinute: true)],
@@ -89,7 +89,7 @@ public extension CloudKitConnection {
   func presence(macID: UUID, accountScope: String) async throws -> MacPresence? {
     do {
       let account = try await boundAccount(accountScope)
-      try await ensureZone(account: account)
+      try await ensureZones([.shared], account: account)
       let records = try await fetchRecords([PresenceRecords.id(macID), PresenceRecords.minuteID(macID)], account: account)
       return try PresenceRecords.newest(records.values.map { try PresenceRecords.read($0, macID: macID) })
     } catch { throw safeError(error) }

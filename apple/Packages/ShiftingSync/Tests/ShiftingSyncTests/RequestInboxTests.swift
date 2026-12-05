@@ -21,8 +21,7 @@ import Testing
   let live = try inboxDocument(mac: mac, expiresAt: now.addingTimeInterval(300))
   let other = try inboxDocument(mac: UUID(), expiresAt: now.addingTimeInterval(300))
   let expired = try inboxDocument(mac: mac, expiresAt: now)
-  let snapshot = CloudDocumentChange(key: CloudDocument.key(.macSnapshot, id: mac), kind: .macSnapshot,
-                                     macID: mac, expiresAt: now.addingTimeInterval(300))
+  let snapshot = try pageDocument(CloudDocument.key(.macSnapshot, id: mac), kind: .macSnapshot, mac: mac, expiresAt: now.addingTimeInterval(300))
   let empty = try RequestInbox(accountScope: String(repeating: "a", count: 64), macID: mac, now: now)
   let page = CloudDocumentPage(documents: [live, other, expired, snapshot], deletedKeys: [], cursor: Data([1]), moreComing: true)
   let updated = try empty.applying(page, now: now)
@@ -62,8 +61,8 @@ import Testing
   let mac = UUID()
   let requests = try (0 ..< 9).map { try inboxDocument(mac: mac, expiresAt: now.addingTimeInterval(300 + Double($0))) }
   // Home's background reads were asked first; a decision's task read, asked just now, goes before them.
-  let reads = (0 ..< 6).map {
-    CloudDocumentChange(key: CloudDocument.key(.readInterest, id: UUID()), kind: .readInterest, macID: mac, expiresAt: now.addingTimeInterval(200 + Double($0)))
+  let reads = try (0 ..< 6).map {
+    try pageDocument(CloudDocument.key(.readInterest, id: UUID()), kind: .readInterest, mac: mac, expiresAt: now.addingTimeInterval(200 + Double($0)))
   }
   let inbox = try RequestInbox(accountScope: String(repeating: "a", count: 64), macID: mac, now: now)
     .applying(CloudDocumentPage(documents: reads + requests, deletedKeys: [], cursor: Data([1]), moreComing: false), now: now)
@@ -72,9 +71,13 @@ import Testing
   #expect(inbox.candidateKeys(now: now.addingTimeInterval(204)) == requests.prefix(8).map(\.key) + [reads[5].key])
 }
 
-private func inboxDocument(mac: UUID, expiresAt: Date) throws -> CloudDocumentChange {
-  CloudDocumentChange(key: CloudDocument.key(.remoteRequest, id: UUID()), kind: .remoteRequest, macID: mac,
-                      expiresAt: expiresAt)
+private func inboxDocument(mac: UUID, expiresAt: Date) throws -> CloudDocument {
+  try pageDocument(CloudDocument.key(.remoteRequest, id: UUID()), kind: .remoteRequest, mac: mac, expiresAt: expiresAt)
+}
+
+/// A document as a zone's change feed returns it, whole, with a stand-in payload.
+func pageDocument(_ key: String, kind: CloudDocument.Kind, mac: UUID, expiresAt: Date) throws -> CloudDocument {
+  try CloudDocument(key: key, kind: kind, macID: mac, expiresAt: expiresAt, payload: Data([1]))
 }
 
 @Test func inboxResetsOnlyItsCursorAndContinuesFromTheBeginning() async throws {
@@ -85,8 +88,10 @@ private func inboxDocument(mac: UUID, expiresAt: Date) throws -> CloudDocumentCh
   var inbox = try RequestInbox(accountScope: String(repeating: "a", count: 64), macID: mac, now: now)
     .applying(CloudDocumentPage(documents: [old], deletedKeys: [], cursor: Data([9]), moreComing: false), now: now)
   let script = InboxPages([nil, CloudDocumentPage(documents: [new], deletedKeys: [], cursor: Data([1]), moreComing: false)])
-  let moreChanges = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) })
-  #expect(!moreChanges)
+  let result = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) })
+  #expect(!result.moreComing)
+  // The page brought the new request whole, so only the one from an earlier read needs reading by key.
+  #expect(Array(result.documents.keys) == [new.key] && result.documents[new.key] == new)
   #expect(script.cursors == [Data([9]), nil])
   #expect(script.saved.first?.cursor == nil)
   #expect(script.saved.first?.pendingKeys(now: now) == [old.key])
@@ -97,7 +102,7 @@ private func inboxDocument(mac: UUID, expiresAt: Date) throws -> CloudDocumentCh
 @Test func inboxContinuesImmediatelyButStopsAtItsPageBudget() async throws {
   let script = InboxPages((1 ... 8).map { CloudDocumentPage(documents: [], deletedKeys: [], cursor: Data([UInt8($0)]), moreComing: true) })
   var inbox = try RequestInbox(accountScope: String(repeating: "a", count: 64), macID: UUID())
-  let moreChanges = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) })
+  let moreChanges = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) }).moreComing
   #expect(moreChanges)
   #expect(script.cursors == [nil, Data([1]), Data([2]), Data([3])])
   #expect(script.saved.count == 4)
@@ -136,11 +141,11 @@ private func inboxDocument(mac: UUID, expiresAt: Date) throws -> CloudDocumentCh
     CloudDocumentPage(documents: Array(documents.suffix(28)), deletedKeys: [], cursor: Data([2]), moreComing: true),
   ])
   var inbox = try RequestInbox(accountScope: String(repeating: "a", count: 64), macID: mac)
-  let moreChanges = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) })
+  let moreChanges = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) }).moreComing
   #expect(!moreChanges)
   #expect(inbox.pendingKeys().count == 128)
   #expect(script.saved.count == 2)
-  let full = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) })
+  let full = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) }).moreComing
   #expect(!full)
   #expect(script.cursors.count == 2)
 }
@@ -148,7 +153,7 @@ private func inboxDocument(mac: UUID, expiresAt: Date) throws -> CloudDocumentCh
 @Test func inboxDoesNotLoopWhenAnEmptyCursorCannotBeFetched() async throws {
   let script = InboxPages([nil])
   var inbox = try RequestInbox(accountScope: String(repeating: "a", count: 64), macID: UUID())
-  let moreChanges = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) })
+  let moreChanges = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) }).moreComing
   #expect(!moreChanges)
   #expect(script.cursors.count == 1)
 }

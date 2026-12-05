@@ -15,7 +15,7 @@ import CloudKit
 import Foundation
 
 public struct CloudDocument: Equatable, Sendable {
-  public enum Kind: String, Codable, Sendable {
+  public enum Kind: String, CaseIterable, Codable, Sendable {
     case pairingOffer, pairingExchange, pairingResponse, pairingClaim, pairingGrant, macSnapshot, remoteRequest, remoteReceipt, readInterest, readProjection, sourceDeletion, sourceCheckpoint
 
     var prefix: String {
@@ -57,6 +57,20 @@ public struct CloudDocument: Equatable, Sendable {
       case .pairingGrant, .macSnapshot, .remoteReceipt, .sourceDeletion, .sourceCheckpoint: 30 * 86400
       }
     }
+
+    /// What phones send a Mac goes to its inbox and what it answers to its outbox. Pairing stays in the shared zone, where a phone
+    /// finds a Mac's code before it knows the Mac.
+    func zone(_ macID: UUID) -> CloudZone {
+      switch self {
+      case .remoteRequest, .readInterest: .inbox(macID)
+      case .pairingGrant, .macSnapshot, .remoteReceipt, .readProjection, .sourceDeletion, .sourceCheckpoint: .outbox(macID)
+      case .pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim: .shared
+      }
+    }
+
+    static func of(key: String) -> Self? {
+      allCases.first { key.hasPrefix($0.prefix) && UUID(uuidString: String(key.dropFirst($0.prefix.count))) != nil }
+    }
   }
 
   public let key: String
@@ -78,6 +92,10 @@ public struct CloudDocument: Equatable, Sendable {
     try validate()
   }
 
+  var zone: CloudZone {
+    kind.zone(macID)
+  }
+
   public static func key(_ kind: Kind, id: UUID) -> String {
     kind.prefix + id.uuidString.lowercased()
   }
@@ -94,26 +112,51 @@ public struct CloudDocument: Equatable, Sendable {
   }
 }
 
+/// Where a record lives. Each Mac has an inbox only phones write and an outbox only it writes, so a push names whom it's for;
+/// pairing, alerts, presence marks and connection probes stay in the shared zone.
+public enum CloudZone: Hashable, Sendable {
+  case shared, inbox(UUID), outbox(UUID)
+
+  var id: CKRecordZone.ID {
+    CKRecordZone.ID(zoneName: name, ownerName: CKCurrentUserDefaultName)
+  }
+
+  var name: String {
+    switch self {
+    case .shared: "ShiftingCompanion"
+    case let .inbox(mac): "inbox-" + mac.uuidString.lowercased()
+    case let .outbox(mac): "outbox-" + mac.uuidString.lowercased()
+    }
+  }
+
+  /// The zone a name is, or nil for a name this app never makes.
+  init?(name: String) {
+    let candidates: [Self] = [.shared] + [("inbox-", Self.inbox), ("outbox-", Self.outbox)].compactMap { prefix, make in
+      name.hasPrefix(prefix) ? UUID(uuidString: String(name.dropFirst(prefix.count))).map(make) : nil
+    }
+    guard let zone = candidates.first(where: { $0.name == name }) else { return nil }
+    self = zone
+  }
+}
+
 enum DocumentRecords {
   static let recordType = "ShiftingDocument"
   static let keys: Set<String> = ["version", "kind", "macID", "expiresAt", "retained", "size", "payload"]
 
-  static func id(_ key: String) throws -> CKRecord.ID {
-    guard CloudDocument.Kind.allKeys.contains(where: { prefix in
-      key.hasPrefix(prefix) && UUID(uuidString: String(key.dropFirst(prefix.count))) != nil
-    }), key.utf8.count <= 64 else { throw CloudKitConnectionError.invalidCloudData }
-    return CKRecord.ID(recordName: key, zoneID: ProbeRecords.zoneID)
+  /// A record's name is its key; the zone comes from its kind and its Mac.
+  static func id(_ key: String, macID: UUID) throws -> CKRecord.ID {
+    guard let kind = CloudDocument.Kind.of(key: key), key.utf8.count <= 64 else { throw CloudKitConnectionError.invalidCloudData }
+    return CKRecord.ID(recordName: key, zoneID: kind.zone(macID).id)
   }
 
   static func decode(_ record: CKRecord) throws -> CloudDocument {
     // The payload is end-to-end encrypted, and only some systems list encrypted keys in allKeys().
-    guard record.recordType == recordType, record.recordID.zoneID == ProbeRecords.zoneID,
-          Set(record.allKeys()).union(["payload"]) == keys, let version = ProbeRecords.integer(record["version"])
+    guard record.recordType == recordType, Set(record.allKeys()).union(["payload"]) == keys, let version = ProbeRecords.integer(record["version"])
     else { throw CloudKitConnectionError.invalidCloudData }
     guard version == 1 else { throw CloudKitConnectionError.unsupportedVersion }
     guard let rawKind = record["kind"] as? String, let kind = CloudDocument.Kind(rawValue: rawKind),
           let rawMac = record["macID"] as? String, let mac = UUID(uuidString: rawMac),
-          rawMac == mac.uuidString.lowercased(), let expiry = record["expiresAt"] as? Date,
+          rawMac == mac.uuidString.lowercased(), record.recordID.zoneID == kind.zone(mac).id, let expiry = record["expiresAt"] as? Date,
           let retained = ProbeRecords.integer(record["retained"]), [0, 1].contains(retained),
           record["payload"] == nil, let payload = record.encryptedValues["payload"] as? Data,
           ProbeRecords.integer(record["size"]) == Int64(payload.count)
@@ -133,8 +176,4 @@ enum DocumentRecords {
     // Only the user's own devices can read prompts, replies, and task text; Apple stores ciphertext.
     record.encryptedValues["payload"] = document.payload
   }
-}
-
-private extension CloudDocument.Kind {
-  static let allKeys = [pairingOffer.prefix, pairingExchange.prefix, pairingResponse.prefix, pairingClaim.prefix, pairingGrant.prefix, macSnapshot.prefix, remoteRequest.prefix, remoteReceipt.prefix, readInterest.prefix, readProjection.prefix, sourceDeletion.prefix, sourceCheckpoint.prefix]
 }

@@ -45,7 +45,7 @@ struct SourceUpdate {
     let fetched = if let prefetched {
       prefetched[key]
     } else {
-      try await cloud.document(for: key, accountScope: grant.accountScope)
+      try await cloud.document(for: key, macID: mac.id, accountScope: grant.accountScope)
     }
     guard let document = fetched, document.kind == .sourceCheckpoint, document.macID == mac.id else { throw PairingError.invalidData }
     let signed = try SignedPayload.decode(document.payload)
@@ -64,7 +64,9 @@ struct SourceUpdate {
     }
     var markers: [SourceDeletion] = []
     for reference in references {
-      guard let record = try await cloud.document(for: CloudDocument.key(.sourceDeletion, id: reference.deletionID), accountScope: grant.accountScope) else {
+      guard let record = try await cloud.document(for: CloudDocument.key(.sourceDeletion, id: reference.deletionID), macID: mac.id,
+                                                  accountScope: grant.accountScope)
+      else {
         // Confirmed marker leases may have expired; rebuilding cannot resurrect their missing source.
         return SourceUpdate(progress: progress, deletions: [], rebuild: true)
       }

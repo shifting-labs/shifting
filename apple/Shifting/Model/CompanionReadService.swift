@@ -276,7 +276,7 @@ final class CompanionReadService {
                                            expiresAt: Date(milliseconds: record.interest.expiresAt), payload: record.signed.encoded())
           try await cloud.putDocument(interest, accountScope: grant.accountScope)
           guard generation == current, sources[grant.macID] == source, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID else {
-            try? await cloud.removeDocument(interest.key, accountScope: grant.accountScope, matchingPayload: interest.payload)
+            try? await cloud.removeDocument(interest.key, macID: mac.id, accountScope: grant.accountScope, matchingPayload: interest.payload)
             return
           }
           record.submitted = true
@@ -284,7 +284,7 @@ final class CompanionReadService {
           // Its answer can't be there yet; the view looks again in seconds.
           return
         }
-        document = try await cloud.document(for: CloudDocument.key(.readProjection, id: id), accountScope: grant.accountScope)
+        document = try await cloud.document(for: CloudDocument.key(.readProjection, id: id), macID: mac.id, accountScope: grant.accountScope)
         guard generation == current, sources[grant.macID] == source, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID else { return }
       }
       guard linked != nil || document != nil else { return }
@@ -324,7 +324,7 @@ final class CompanionReadService {
       pending[address] = record
       // Answered by the link while iCloud still holds it: withdrawn there, so the Mac doesn't answer it twice.
       if linked != nil, record.submitted, let bytes = try? record.signed.encoded() {
-        try? await cloud.removeDocument(CloudDocument.key(.readInterest, id: id), accountScope: grant.accountScope, matchingPayload: bytes)
+        try? await cloud.removeDocument(CloudDocument.key(.readInterest, id: id), macID: grant.macID, accountScope: grant.accountScope, matchingPayload: bytes)
       }
     } catch {
       guard generation == current, active.contains(address) else { return }
@@ -377,7 +377,8 @@ final class CompanionReadService {
     // Views release as they disappear, from a task that is already cancelled, and CloudKit refuses work from a cancelled task.
     let key = CloudDocument.key(.readInterest, id: id)
     let scope = record.interest.accountScope
-    await Task { try? await cloud.removeDocument(key, accountScope: scope, matchingPayload: bytes) }.value
+    let mac = record.interest.destinationMacID
+    await Task { try? await cloud.removeDocument(key, macID: mac, accountScope: scope, matchingPayload: bytes) }.value
   }
 
   /// A read's saved answer, put in memory before iCloud is reached: checked as every saved answer is, against the source this
@@ -494,7 +495,8 @@ final class CompanionReadService {
     if let id = try? record.interest.cacheID, let bytes = try? record.signed.encoded() {
       let key = CloudDocument.key(.readInterest, id: id)
       let scope = record.interest.accountScope
-      Task { try? await cloud.removeDocument(key, accountScope: scope, matchingPayload: bytes) }
+      let mac = record.interest.destinationMacID
+      Task { try? await cloud.removeDocument(key, macID: mac, accountScope: scope, matchingPayload: bytes) }
     }
     return true
   }

@@ -27,7 +27,7 @@ struct ConnectionHelper {
     let arguments = Array(CommandLine.arguments.dropFirst())
     if arguments.isEmpty, Bundle.main.object(forInfoDictionaryKey: "ShiftingCloudKitEnabled") as? String == "YES" {
       let application = NSApplication.shared
-      let delegate = HelperApplication(output: output)
+      let delegate = HelperApplication(output: output, transport: transport)
       application.setActivationPolicy(.prohibited)
       application.delegate = delegate
       // The phone shows "asleep" and holds its answers, rather than "offline".
@@ -72,9 +72,11 @@ struct ConnectionHelper {
 @MainActor
 private final class HelperApplication: NSObject, NSApplicationDelegate {
   let output: HelperOutput
+  let transport: CompanionTransport
 
-  init(output: HelperOutput) {
+  init(output: HelperOutput, transport: CompanionTransport) {
     self.output = output
+    self.transport = transport
   }
 
   func applicationDidFinishLaunching(_: Notification) {
@@ -83,15 +85,22 @@ private final class HelperApplication: NSObject, NSApplicationDelegate {
 
   func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
     let push = CloudKitConnection.changePush(userInfo)
-    // How often pushes reach this Mac, against its 20-second check, and which subscription sent each or the checks it failed, never
-    // what it carries.
-    let outcome = switch push {
-    case let .change(client): "a change for this Mac (subscription: \(client.rawValue))"
-    case let .refused(checks): "not for this Mac (\(checks))"
-    }
-    Logger(subsystem: "io.github.shifting-labs.shifting.companion", category: "Timing").notice("Push arrived, \(outcome, privacy: .public)")
-    guard push.isChange else { return }
     Task {
+      let ours = if case let .change(client) = push {
+        await transport.isOwnInbox(client)
+      } else {
+        false
+      }
+      // How often pushes reach this Mac, against its timed checks, and for each one not for it the zone kind or the checks it
+      // failed, never what it carries.
+      let outcome = switch push {
+      case .change where ours: "a change for this Mac"
+      case .change(.outbox): "not for this Mac (a Mac's outbox)"
+      case .change: "not for this Mac (another Mac's inbox)"
+      case let .refused(checks): "not for this Mac (\(checks))"
+      }
+      Logger(subsystem: "io.github.shifting-labs.shifting.companion", category: "Timing").notice("Push arrived, \(outcome, privacy: .public)")
+      guard ours else { return }
       do { try await output.changeHint() }
       catch { application.terminate(nil) }
     }

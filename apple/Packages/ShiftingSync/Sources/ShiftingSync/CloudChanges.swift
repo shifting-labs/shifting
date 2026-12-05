@@ -14,7 +14,7 @@
 import CloudKit
 import Foundation
 
-/// An inbox hint only. The current full document still requires signature and authority checks.
+/// A pairing offer's hint only: which Mac shows a code. The current full document still requires signature checks.
 public struct CloudDocumentChange: Sendable {
   public let key: String
   public let kind: CloudDocument.Kind
@@ -44,15 +44,16 @@ public struct CloudDocumentChange: Sendable {
   }
 }
 
+/// One read of a zone's changes, with the changed documents whole; each still requires signature and authority checks.
 public struct CloudDocumentPage: Sendable {
-  public let documents: [CloudDocumentChange]
+  public let documents: [CloudDocument]
   public let deletedKeys: [String]
   /// Changed records the page could not read; their keys are fetched again by name.
   public let unreadableKeys: [String]
   public let cursor: Data
   public let moreComing: Bool
 
-  public init(documents: [CloudDocumentChange], deletedKeys: [String], unreadableKeys: [String] = [], cursor: Data, moreComing: Bool) {
+  public init(documents: [CloudDocument], deletedKeys: [String], unreadableKeys: [String] = [], cursor: Data, moreComing: Bool) {
     self.documents = documents
     self.deletedKeys = deletedKeys
     self.unreadableKeys = unreadableKeys
@@ -62,8 +63,9 @@ public struct CloudDocumentPage: Sendable {
 }
 
 public extension CloudKitConnection {
-  /// The caller persists the returned cursor together with every pending request identifier.
-  func documentChanges(since cursor: Data?, limit: Int = 20, accountScope: String) async throws -> CloudDocumentPage? {
+  /// One zone's changes since `cursor`, whole records in one request. The caller persists the returned cursor together with every
+  /// pending request identifier.
+  func documentChanges(in zone: CloudZone, since cursor: Data?, limit: Int = 20, accountScope: String) async throws -> CloudDocumentPage? {
     do {
       guard (1 ... 100).contains(limit) else {
         throw CloudKitConnectionError.invalidCloudData
@@ -76,11 +78,10 @@ public extension CloudKitConnection {
         token = nil
       }
       let account = try await boundAccount(accountScope)
-      try await ensureZone(account: account)
-      let changes = try await database.recordZoneChanges(inZoneWith: ProbeRecords.zoneID, since: token,
-                                                         desiredKeys: CloudDocumentChange.desiredKeys, resultsLimit: limit)
+      try await ensureZones([zone], account: account)
+      let changes = try await database.recordZoneChanges(inZoneWith: zone.id, since: token, desiredKeys: nil, resultsLimit: limit)
       try await verifyAccount(account)
-      var documents: [CloudDocumentChange] = []
+      var documents: [CloudDocument] = []
       var unreadable: [String] = []
       for (id, value) in changes.modificationResultsByID {
         // One unreadable record must not fail the page and stall every later request.
@@ -91,7 +92,7 @@ public extension CloudKitConnection {
         let record = modification.record
         guard record.recordType == DocumentRecords.recordType else { continue }
         // Malformed or newer documents are never executable and must not stall unrelated delivery.
-        if let document = try? CloudDocumentChange.decode(record) {
+        if let document = try? DocumentRecords.decode(record) {
           documents.append(document)
         }
       }
@@ -106,17 +107,17 @@ public extension CloudKitConnection {
     } catch { throw safeError(error) }
   }
 
-  /// Current documents of one kind, found by the queryable `kind` field instead of a walk of the zone's whole change history.
-  /// A query can trail a fresh write by a few seconds, and each result is still only a hint.
+  /// Current documents of one kind kept in the shared zone, such as pairing offers, found by the queryable `kind` field instead of a
+  /// walk of the zone's whole change history. A query can trail a fresh write by a few seconds, and each result is still only a hint.
   func documentHints(of kind: CloudDocument.Kind, limit: Int, accountScope: String) async throws -> [CloudDocumentChange] {
     do {
-      guard (1 ... 100).contains(limit) else {
+      guard (1 ... 100).contains(limit), kind.zone(UUID()) == .shared else {
         throw CloudKitConnectionError.invalidCloudData
       }
       let account = try await boundAccount(accountScope)
-      try await ensureZone(account: account)
+      try await ensureZones([.shared], account: account)
       let query = CKQuery(recordType: DocumentRecords.recordType, predicate: NSPredicate(format: "kind == %@", kind.rawValue))
-      let results = try await database.records(matching: query, inZoneWith: ProbeRecords.zoneID,
+      let results = try await database.records(matching: query, inZoneWith: CloudZone.shared.id,
                                                desiredKeys: CloudDocumentChange.desiredKeys, resultsLimit: limit).matchResults
       try await verifyAccount(account)
       // Malformed or newer documents are skipped, as in the change list.

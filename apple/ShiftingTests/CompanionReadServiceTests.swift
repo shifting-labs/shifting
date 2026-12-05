@@ -870,7 +870,7 @@ private actor ReadServiceCloud: CompanionCloud {
   private var blocked: CheckedContinuation<Void, Never>?
   private var waiter: CheckedContinuation<Void, Never>?
 
-  func ensureChangeSubscription(accountScope _: String) {}
+  func ensureChangeSubscription(accountScope _: String, macID _: UUID) {}
 
   func accountScope() -> String {
     String(repeating: "a", count: 64)
@@ -884,7 +884,7 @@ private actor ReadServiceCloud: CompanionCloud {
 
   private(set) var answerReads = 0
 
-  func document(for key: String, accountScope _: String) -> CloudDocument? {
+  func document(for key: String, macID _: UUID, accountScope _: String) -> CloudDocument? {
     if key.hasPrefix("view-") {
       answerReads += 1
     }
@@ -895,7 +895,7 @@ private actor ReadServiceCloud: CompanionCloud {
     documents[document.key] = document
   }
 
-  func removeDocument(_ key: String, accountScope _: String, matchingPayload: Data?) throws {
+  func removeDocument(_ key: String, macID _: UUID, accountScope _: String, matchingPayload: Data?) throws {
     // Like CloudKitConnection, refuse work from a cancelled task.
     try Task.checkCancellation()
     if matchingPayload == nil || documents[key]?.payload == matchingPayload {

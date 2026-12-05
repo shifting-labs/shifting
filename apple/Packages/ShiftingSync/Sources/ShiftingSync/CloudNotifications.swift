@@ -14,16 +14,22 @@
 import CloudKit
 import Foundation
 
-public enum CloudChangeClient: String, CaseIterable, Sendable {
-  /// `phoneAlerts` is the phone's visible notification for a new decision, result or stopped task; the others are silent change hints.
-  case phone, mac, phoneAlerts
+public enum CloudChangeClient: Hashable, Sendable {
+  /// A Mac's inbox, which it watches, and its outbox, which its phones watch, each with one silent change hint; `phoneAlerts` is the
+  /// phone's visible notification for a new decision, result or stopped task.
+  case inbox(UUID), outbox(UUID), phoneAlerts
 
-  var subscriptionID: String {
+  var zone: CloudZone {
     switch self {
-    case .phone: "io.github.shifting-labs.shifting.iphone.documents.v1"
-    case .mac: "io.github.shifting-labs.shifting.companion-helper.documents.v1"
-    case .phoneAlerts: PhoneAlerts.subscriptionID
+    case let .inbox(mac): .inbox(mac)
+    case let .outbox(mac): .outbox(mac)
+    case .phoneAlerts: .shared
     }
+  }
+
+  /// One ID per zone, the same in both apps, so saving it again never makes a second subscription.
+  var subscriptionID: String {
+    self == .phoneAlerts ? PhoneAlerts.subscriptionID : "io.github.shifting-labs.shifting.\(zone.name).v1"
   }
 
   /// `alerts` are the kinds a phone's alert subscription fires for; it needs at least one.
@@ -45,7 +51,7 @@ public enum CloudChangeClient: String, CaseIterable, Sendable {
       value.notificationInfo = notification
       return value
     }
-    let value = CKRecordZoneSubscription(zoneID: ProbeRecords.zoneID, subscriptionID: subscriptionID)
+    let value = CKRecordZoneSubscription(zoneID: zone.id, subscriptionID: subscriptionID)
     value.recordType = DocumentRecords.recordType
     let notification = CKSubscription.NotificationInfo()
     notification.shouldSendContentAvailable = true
@@ -65,7 +71,7 @@ public enum CloudChangeClient: String, CaseIterable, Sendable {
     guard let zone = value as? CKRecordZoneSubscription, let info = zone.notificationInfo else { return false }
     let alerts = [info.alertBody, info.alertLocalizationKey, info.alertActionLocalizationKey, info.alertLaunchImage,
                   info.title, info.titleLocalizationKey, info.subtitle, info.subtitleLocalizationKey, info.soundName, info.category, info.collapseIDKey]
-    return zone.subscriptionID == subscriptionID && zone.zoneID == ProbeRecords.zoneID
+    return zone.subscriptionID == subscriptionID && zone.zoneID == self.zone.id
       && zone.recordType == DocumentRecords.recordType && info.shouldSendContentAvailable
       && (info.desiredKeys?.isEmpty ?? true) && alerts.allSatisfy { $0 == nil }
       && (info.alertLocalizationArgs?.isEmpty ?? true) && (info.titleLocalizationArgs?.isEmpty ?? true)
@@ -82,7 +88,7 @@ public extension CloudKitConnection {
       let key = CloudSubscriptionState.key(scope: accountScope, client: client)
       guard subscriptionsChecking.insert(key).inserted else { throw CloudKitConnectionError.busy }
       defer { subscriptionsChecking.remove(key) }
-      try await ensureZone(account: account)
+      try await ensureZones([client.zone], account: account)
       if client == .phoneAlerts, PhoneAlerts.enabledKinds().isEmpty {
         // Every kind is off: no subscription is the only one that never fires.
         do {
@@ -114,35 +120,40 @@ public extension CloudKitConnection {
     } catch { throw safeError(error) }
   }
 
-  /// `phone` and `mac` differ only in name, and iCloud may keep only one of them. Its pushes reach both apps, so each takes either's.
+  /// Every subscription reaches every device of the account, so the zone a push names says whom it's for: a Mac takes its inbox's,
+  /// a phone its Macs' outboxes'.
   nonisolated static func changePush(_ userInfo: [AnyHashable: Any]) -> ChangePush {
     guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo) else { return .refused("not from iCloud") }
     guard let change = notification as? CKRecordZoneNotification else {
       return .refused("type: \(notification is CKQueryNotification ? "query" : "other")")
     }
     // Private-zone ownership is rechecked through the current account before fetching any data.
-    let named = CloudChangeClient.allCases.first { $0.subscriptionID == change.subscriptionID }
+    let client: CloudChangeClient? = switch change.recordZoneID.flatMap({ CloudZone(name: $0.zoneName) }) {
+    case let .inbox(mac)?: .inbox(mac)
+    case let .outbox(mac)?: .outbox(mac)
+    default: nil
+    }
     var failed: [String] = []
     if change.containerIdentifier != containerIdentifier {
       failed.append("container")
     }
-    if named != .phone, named != .mac {
-      failed.append("subscription: \(named?.rawValue ?? (change.subscriptionID == nil ? "none" : "other"))")
+    if let client, change.subscriptionID != client.subscriptionID {
+      failed.append("subscription: \(change.subscriptionID == nil ? "none" : "other")")
     }
     if change.databaseScope != .private {
       failed.append("database")
     }
-    if change.recordZoneID?.zoneName != ProbeRecords.zoneID.zoneName {
+    if client == nil {
       failed.append("zone")
     }
-    guard let named, failed.isEmpty else { return .refused(failed.joined(separator: ", ")) }
-    return .change(named)
+    guard let client, failed.isEmpty else { return .refused(failed.joined(separator: ", ")) }
+    return .change(client)
   }
 }
 
 /// What a push is, in fixed words the log can show and never a value the push carries. A change is only a hint to look.
 public enum ChangePush: Equatable, Sendable {
-  /// The document subscription it names.
+  /// The zone subscription it names.
   case change(CloudChangeClient)
   /// Every check it failed.
   case refused(String)
@@ -186,10 +197,10 @@ struct CloudSubscriptionState {
   }
 
   mutating func invalidate(scope: String) {
-    for client in CloudChangeClient.allCases {
-      let key = Self.key(scope: scope, client: client)
+    let prefix = "cloudSubscription.\(scope)."
+    for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) {
       defaults.removeObject(forKey: key)
-      checked.remove(key)
     }
+    checked = checked.filter { !$0.hasPrefix(prefix) }
   }
 }

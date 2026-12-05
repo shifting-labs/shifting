@@ -689,13 +689,13 @@ private actor OutboxCloud: CompanionCloud {
   private(set) var writes: [CloudDocument] = []
   private(set) var removals: [String] = []
 
-  func ensureChangeSubscription(accountScope _: String) {}
+  func ensureChangeSubscription(accountScope _: String, macID _: UUID) {}
 
   func accountScope() -> String {
     String(repeating: "a", count: 64)
   }
 
-  func removeDocument(_ key: String, accountScope _: String, matchingPayload _: Data?) async throws {
+  func removeDocument(_ key: String, macID _: UUID, accountScope _: String, matchingPayload _: Data?) async throws {
     removals.append(key)
   }
 
@@ -707,14 +707,14 @@ private actor OutboxCloud: CompanionCloud {
 
   private(set) var reads = 0
 
-  func document(for key: String, accountScope _: String) -> CloudDocument? {
+  func document(for key: String, macID _: UUID, accountScope _: String) -> CloudDocument? {
     reads += 1
     return documents[key]
   }
 
   private(set) var batches = 0
 
-  func documents(for keys: [String], accountScope _: String) -> [String: CloudDocument] {
+  func documents(for keys: [String], macID _: UUID, accountScope _: String) -> [String: CloudDocument] {
     batches += 1
     return documents.filter { keys.contains($0.key) }
   }

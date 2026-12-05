@@ -19,13 +19,14 @@ import ShiftingSync
 
 protocol CompanionCloud: Sendable {
   func accountScope() async throws -> String
-  func ensureChangeSubscription(accountScope: String) async throws
+  /// The silent push for one paired Mac's outbox, where its answers, receipts and status arrive.
+  func ensureChangeSubscription(accountScope: String, macID: UUID) async throws
   func ensureAlertSubscription(accountScope: String) async throws
-  func document(for key: String, accountScope: String) async throws -> CloudDocument?
-  /// Several documents in one request, by key; a missing one is absent.
-  func documents(for keys: [String], accountScope: String) async throws -> [String: CloudDocument]
+  func document(for key: String, macID: UUID, accountScope: String) async throws -> CloudDocument?
+  /// Several of one Mac's documents in one request, by key; a missing one is absent.
+  func documents(for keys: [String], macID: UUID, accountScope: String) async throws -> [String: CloudDocument]
   func putDocument(_ document: CloudDocument, accountScope: String) async throws
-  func removeDocument(_ key: String, accountScope: String, matchingPayload: Data?) async throws
+  func removeDocument(_ key: String, macID: UUID, accountScope: String, matchingPayload: Data?) async throws
   func contentBytes(accountScope: String) async -> Int64?
   /// How long iCloud asked this device to wait, nil when it didn't.
   func retryAfterSeconds() async -> Double?
@@ -47,18 +48,18 @@ extension CompanionCloud {
     nil
   }
 
-  func documents(for keys: [String], accountScope: String) async throws -> [String: CloudDocument] {
+  func documents(for keys: [String], macID: UUID, accountScope: String) async throws -> [String: CloudDocument] {
     var documents: [String: CloudDocument] = [:]
     for key in keys {
-      documents[key] = try await document(for: key, accountScope: accountScope)
+      documents[key] = try await document(for: key, macID: macID, accountScope: accountScope)
     }
     return documents
   }
 }
 
 extension CloudKitConnection: CompanionCloud {
-  func ensureChangeSubscription(accountScope: String) async throws {
-    try await ensureChangeSubscription(accountScope: accountScope, client: .phone)
+  func ensureChangeSubscription(accountScope: String, macID: UUID) async throws {
+    try await ensureChangeSubscription(accountScope: accountScope, client: .outbox(macID))
   }
 
   func ensureAlertSubscription(accountScope: String) async throws {
@@ -418,7 +419,7 @@ final class CompanionSyncService {
         do {
           let claim = try PairingClaimPayload.decode(entry.claim.payload)
           guard claim.accountScope == scope, claim.phoneID == phone.id, claim.phonePublicKey == phone.publicKey else { throw PairingError.wrongDevice }
-          let document = try await cloud.document(for: CloudDocument.key(.pairingGrant, id: entry.id), accountScope: scope)
+          let document = try await cloud.document(for: CloudDocument.key(.pairingGrant, id: entry.id), macID: entry.macID, accountScope: scope)
           try checkGeneration(current)
           guard let document else { continue }
           let mac = try DevicePublicIdentity(id: entry.macID, publicKey: entry.macPublicKey)
@@ -456,7 +457,7 @@ final class CompanionSyncService {
           do { return try await PresenceCheck(at: askedAt, mark: cloud.presence(macID: entry.id, accountScope: scope)) } catch { return nil }
         }()
         async let documents: Result<[String: CloudDocument], any Error> = {
-          do { return try await .success(cloud.documents(for: keys, accountScope: scope)) } catch { return .failure(error) }
+          do { return try await .success(cloud.documents(for: keys, macID: entry.id, accountScope: scope)) } catch { return .failure(error) }
         }()
         let known = macProtocols[entry.id] != nil && versionNotes[entry.id] == nil
         if !known, let check = await presence {
@@ -503,7 +504,9 @@ final class CompanionSyncService {
       if !receiveOnly {
         // After the Macs, so what changed shows first; polling still works if notification registration is unavailable.
         // Each on its own, so a failed one never leaves this iPhone without alerts.
-        try? await cloud.ensureChangeSubscription(accountScope: scope)
+        for entry in paired where entry.grant.status == .active {
+          try? await cloud.ensureChangeSubscription(accountScope: scope, macID: entry.id)
+        }
         try? await cloud.ensureAlertSubscription(accountScope: scope)
         try checkGeneration(current)
       }

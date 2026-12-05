@@ -27,7 +27,8 @@ public actor CloudKitConnection {
   private var retry = CloudRetryGate()
   private let savedRetry: SavedCloudRetry?
   private var account: Account?
-  private var readyZone: String?
+  /// Zones known to exist, as account and zone name.
+  private var readyZones: Set<String> = []
   var subscriptions = CloudSubscriptionState()
   var subscriptionsChecking: Set<String> = []
   /// What the last finished cleanup pass found in an account, before any safety removal.
@@ -51,7 +52,7 @@ public actor CloudKitConnection {
     let started = ContinuousClock.now
     do {
       let account = try await currentAccount()
-      try await ensureZone(account: account)
+      try await ensureZones([.shared], account: account)
       let probe = ConnectionProbe(now: .now)
       let id = ProbeRecords.probeID(probeID)
       try await verifyAccount(account)
@@ -121,18 +122,30 @@ public actor CloudKitConnection {
     try checkRetry()
   }
 
-  /// Checked once per account; a later zone-missing error clears this, so the next call creates the zone again.
-  func ensureZone(account: Account) async throws {
-    guard readyZone != account.recordName else { return }
-    do {
-      _ = try await database.recordZone(for: ProbeRecords.zoneID)
-    } catch let error as CKError where error.code == .zoneNotFound || error.code == .unknownItem {
+  /// Checked once per account and zone, in one request for those not yet checked; a later zone-missing error clears this, so the
+  /// next call makes them again. Any device may make a zone: saving one only creates it.
+  func ensureZones(_ zones: Set<CloudZone>, account: Account) async throws {
+    let unchecked = zones.filter { !readyZones.contains(account.recordName + "/" + $0.name) }
+    guard !unchecked.isEmpty else { return }
+    try await verifyAccount(account)
+    let found = try await database.recordZones(for: unchecked.map(\.id))
+    var missing: [CloudZone] = []
+    for zone in unchecked {
+      switch found[zone.id] {
+      case .success?: continue
+      case let .failure(error as CKError)? where error.code == .zoneNotFound || error.code == .unknownItem: missing.append(zone)
+      case let .failure(error)?: throw error
+      case nil: missing.append(zone)
+      }
+    }
+    if !missing.isEmpty {
       try await verifyAccount(account)
-      _ = try await database.save(CKRecordZone(zoneID: ProbeRecords.zoneID))
+      _ = try await database.modifyRecordZones(saving: missing.map { CKRecordZone(zoneID: $0.id) }, deleting: [])
+      // A zone made again lost its subscriptions with it.
       try subscriptions.invalidate(scope: scope(account))
     }
     try await verifyAccount(account)
-    readyZone = account.recordName
+    readyZones.formUnion(unchecked.map { account.recordName + "/" + $0.name })
   }
 
   func fetchRecord(_ id: CKRecord.ID, account: Account) async throws -> CKRecord? {
@@ -152,10 +165,12 @@ public actor CloudKitConnection {
   }
 
   /// The records of one type a query matches, page by page, up to `limit`. A query can trail a fresh write by a few seconds.
-  func queryRecords(_ type: String, _ predicate: NSPredicate, desiredKeys: [String]?, limit: Int, account: Account) async throws -> [CKRecord] {
+  func queryRecords(_ type: String, _ predicate: NSPredicate, in zone: CloudZone, desiredKeys: [String]?, limit: Int,
+                    account: Account) async throws -> [CKRecord]
+  {
     try await verifyAccount(account)
     do {
-      var page = try await database.records(matching: CKQuery(recordType: type, predicate: predicate), inZoneWith: ProbeRecords.zoneID,
+      var page = try await database.records(matching: CKQuery(recordType: type, predicate: predicate), inZoneWith: zone.id,
                                             desiredKeys: desiredKeys, resultsLimit: min(limit, 200))
       var records = page.matchResults.compactMap { try? $0.1.get() }
       while let cursor = page.queryCursor, records.count < limit {
@@ -311,9 +326,9 @@ public actor CloudKitConnection {
     }
     if Self.hasCode(error, [.notAuthenticated]) {
       account = nil
-      readyZone = nil
+      readyZones = []
     } else if Self.hasCode(error, [.zoneNotFound, .userDeletedZone]) {
-      readyZone = nil
+      readyZones = []
     }
   }
 

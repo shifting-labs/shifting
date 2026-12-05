@@ -40,7 +40,8 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     _ = await sync.refresh(store: store)
     XCTAssertEqual(sync.paired.first?.statusText, "Approved by Mac")
     // As after the Mac dropped this iPhone or its iCloud data was reset.
-    await cloud.removeDocument(CloudDocument.key(.pairingGrant, id: grant.grantID), accountScope: fixture.scope, matchingPayload: nil)
+    await cloud.removeDocument(CloudDocument.key(.pairingGrant, id: grant.grantID), macID: grant.macID, accountScope: fixture.scope,
+                               matchingPayload: nil)
     _ = await sync.refresh(store: store)
     XCTAssertEqual(sync.paired.first?.statusText, "Not confirmed by Mac")
     XCTAssertNotNil(sync.paired.first?.unconfirmedSince)
@@ -529,8 +530,8 @@ private actor PRRenderCloud: CompanionCloud {
     scope
   }
 
-  func ensureChangeSubscription(accountScope _: String) {}
-  func document(for key: String, accountScope _: String) -> CloudDocument? {
+  func ensureChangeSubscription(accountScope _: String, macID _: UUID) {}
+  func document(for key: String, macID _: UUID, accountScope _: String) -> CloudDocument? {
     documents[key]
   }
 
@@ -607,7 +608,7 @@ private actor PRRenderCloud: CompanionCloud {
     documents[document.key] = document
   }
 
-  func removeDocument(_ key: String, accountScope _: String, matchingPayload _: Data?) {
+  func removeDocument(_ key: String, macID _: UUID, accountScope _: String, matchingPayload _: Data?) {
     documents.removeValue(forKey: key)
   }
 }

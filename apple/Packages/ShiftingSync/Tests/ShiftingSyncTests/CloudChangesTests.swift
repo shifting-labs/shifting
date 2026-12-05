@@ -16,12 +16,12 @@ import Foundation
 @testable import ShiftingSync
 import Testing
 
-@Test func changeHintsContainNoPayloadAndCannotAuthorizeDocumentUse() throws {
+@Test func offerHintsContainNoPayloadAndCannotAuthorizeDocumentUse() throws {
   let mac = UUID()
-  let key = CloudDocument.key(.remoteRequest, id: UUID())
-  let record = try CKRecord(recordType: DocumentRecords.recordType, recordID: DocumentRecords.id(key))
+  let key = CloudDocument.key(.pairingOffer, id: mac)
+  let record = try CKRecord(recordType: DocumentRecords.recordType, recordID: DocumentRecords.id(key, macID: mac))
   record["version"] = Int64(1)
-  record["kind"] = CloudDocument.Kind.remoteRequest.rawValue
+  record["kind"] = CloudDocument.Kind.pairingOffer.rawValue
   record["macID"] = mac.uuidString.lowercased()
   record["expiresAt"] = Date.now.addingTimeInterval(300)
   let change = try CloudDocumentChange.decode(record)
@@ -30,18 +30,34 @@ import Testing
   #expect(!CloudDocumentChange.desiredKeys.contains("payload"))
   #expect(!CloudDocumentChange.desiredKeys.contains("retained"))
   #expect(throws: CloudKitConnectionError.invalidCloudData) { try DocumentRecords.decode(record) }
-  record["kind"] = CloudDocument.Kind.readInterest.rawValue
+  record["kind"] = CloudDocument.Kind.pairingExchange.rawValue
   #expect(throws: CloudKitConnectionError.invalidCloudData) { try CloudDocumentChange.decode(record) }
-  record["kind"] = CloudDocument.Kind.remoteRequest.rawValue
+  record["kind"] = CloudDocument.Kind.pairingOffer.rawValue
   record["version"] = Int64(2)
   #expect(throws: CloudKitConnectionError.invalidCloudData) { try CloudDocumentChange.decode(record) }
   let uppercase = CKRecord(recordType: DocumentRecords.recordType,
-                           recordID: CKRecord.ID(recordName: "request-AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA", zoneID: ProbeRecords.zoneID))
+                           recordID: CKRecord.ID(recordName: "offer-AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA", zoneID: ProbeRecords.zoneID))
   for field in CloudDocumentChange.desiredKeys {
     uppercase[field] = record[field]
   }
   uppercase["version"] = Int64(1)
   #expect(throws: CloudKitConnectionError.invalidCloudData) { try CloudDocumentChange.decode(uppercase) }
+}
+
+/// A record is read only from the zone its kind and its Mac name, so a request can't arrive through an outbox or another Mac's inbox.
+@Test func aDocumentOutsideItsKindsZoneIsRefused() throws {
+  let mac = UUID()
+  let request = try CloudDocument(key: CloudDocument.key(.remoteRequest, id: UUID()), kind: .remoteRequest, macID: mac,
+                                  expiresAt: .now.addingTimeInterval(300), payload: Data([1]))
+  let record = try CKRecord(recordType: DocumentRecords.recordType, recordID: DocumentRecords.id(request.key, macID: mac))
+  DocumentRecords.apply(request, to: record)
+  #expect(record.recordID.zoneID == CloudZone.inbox(mac).id)
+  #expect(try DocumentRecords.decode(record) == request)
+  for zone in [CloudZone.outbox(mac), .inbox(UUID()), .shared] {
+    let moved = CKRecord(recordType: DocumentRecords.recordType, recordID: CKRecord.ID(recordName: request.key, zoneID: zone.id))
+    DocumentRecords.apply(request, to: moved)
+    #expect(throws: CloudKitConnectionError.invalidCloudData) { try DocumentRecords.decode(moved) }
+  }
 }
 
 @Test func invalidArchivedChangeTokensRequireAReset() throws {

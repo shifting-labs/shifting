@@ -120,7 +120,7 @@ public extension CloudKitConnection {
   /// An alert's content from its Mac's current signed status, checked against the Mac's key.
   func alertContent(macID: UUID, alertID: String, keys: AlertKeys, now: Int64) async -> AlertContent? {
     guard let mac = keys.macs.first(where: { $0.id == macID }), let identity = try? DevicePublicIdentity(id: mac.id, publicKey: mac.publicKey),
-          let document = try? await document(for: CloudDocument.key(.macSnapshot, id: macID), accountScope: keys.accountScope),
+          let document = try? await document(for: CloudDocument.key(.macSnapshot, id: macID), macID: macID, accountScope: keys.accountScope),
           let snapshot = try? SignedPayload.decode(document.payload).verifiedSnapshot(mac: identity, accountScope: keys.accountScope, now: now)
     else { return nil }
     return AlertContent.make(alertID: alertID, snapshot: snapshot.snapshot, now: now)

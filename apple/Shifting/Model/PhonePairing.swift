@@ -44,7 +44,7 @@ enum PhonePairing {
 
   static func mac(id: UUID, via cloud: any CompanionCloud, accountScope: String) async throws -> PairingMac? {
     let key = CloudDocument.key(.pairingOffer, id: id)
-    guard let document = try await cloud.document(for: key, accountScope: accountScope), document.expiresAt > .now else { return nil }
+    guard let document = try await cloud.document(for: key, macID: id, accountScope: accountScope), document.expiresAt > .now else { return nil }
     guard document.key == key, document.kind == .pairingOffer, document.macID == id else { throw PairingError.invalidData }
     let signed = try SignedPayload.decode(document.payload)
     let offer = try signed.verifiedPairingCodeOffer(accountScope: accountScope, now: now)
@@ -65,7 +65,7 @@ enum PhonePairing {
     let key = CloudDocument.key(.pairingResponse, id: mac.offer.offerID)
     while Date.now < mac.expiresAt {
       try Task.checkCancellation()
-      if let response = try await cloud.document(for: key, accountScope: accountScope) {
+      if let response = try await cloud.document(for: key, macID: macID, accountScope: accountScope) {
         guard response.key == key, response.kind == .pairingResponse, response.macID == macID,
               response.expiresAt == mac.expiresAt else { throw PairingError.invalidData }
         return try attempt.open(response: SignedPayload.decode(response.payload), now: now)

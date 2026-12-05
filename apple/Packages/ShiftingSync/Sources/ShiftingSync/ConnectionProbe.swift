@@ -98,7 +98,7 @@ struct ConnectionProbe: Codable, Equatable, Sendable {
 }
 
 enum ProbeRecords {
-  static let zoneID = CKRecordZone.ID(zoneName: "ShiftingCompanion", ownerName: CKCurrentUserDefaultName)
+  static let zoneID = CloudZone.shared.id
   static let probeType = "ShiftingConnectionProbe"
 
   static func probeID(_ id: UUID) -> CKRecord.ID {

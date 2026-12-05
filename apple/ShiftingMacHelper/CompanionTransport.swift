@@ -22,6 +22,8 @@ actor CompanionTransport {
   private var publishedPairingOffer: CloudDocument?
   private var pairingOfferAbsent = false
   private var currentScope: String?
+  /// Known once a sync loaded this Mac's identity; until then any inbox's push counts as this Mac's.
+  private var ownMacID: UUID?
   private var authorityRevision: Int64 = -1
   private var publishedGrants: [UUID: Data] = [:]
   private var publishedReceipts: [UUID: Data] = [:]
@@ -258,6 +260,7 @@ actor CompanionTransport {
     }
     guard state.revision >= authorityRevision else { throw HelperError.invalidRequest }
     currentScope = scope
+    ownMacID = identity.id
     authorityRevision = state.revision
     return (identity, scope)
   }
@@ -268,7 +271,7 @@ actor CompanionTransport {
     let now = milliseconds()
     var maintenanceMessage: String?
     if state.enabled {
-      do { try await cloud.ensureChangeSubscription(accountScope: scope, client: .mac) }
+      do { try await cloud.ensureChangeSubscription(accountScope: scope, client: .inbox(identity.id)) }
       catch let error as CloudKitConnectionError where error == .accountChanged { throw error }
       catch {
         try Task.checkCancellation()
@@ -286,7 +289,7 @@ actor CompanionTransport {
         try await deferrable("Pairing status could not be published. It will retry.", to: &maintenanceMessage) {
           try await cloud.putDocument(document, accountScope: scope)
           // The signed acknowledgement replaces the short-lived claim after local approval.
-          try await cloud.removeDocument(CloudDocument.key(.pairingClaim, id: grant.grantID), accountScope: scope)
+          try await cloud.removeDocument(CloudDocument.key(.pairingClaim, id: grant.grantID), macID: identity.id, accountScope: scope)
           publishedGrants[grant.grantID] = payload
         }
       }
@@ -317,7 +320,7 @@ actor CompanionTransport {
       guard snapshot == nil, source == nil else { throw HelperError.invalidRequest }
       if !snapshotAbsent {
         try await deferrable("Task status could not be removed from iCloud. It will retry.", to: &maintenanceMessage) {
-          try await cloud.removeDocument(CloudDocument.key(.macSnapshot, id: identity.id), accountScope: scope)
+          try await cloud.removeDocument(CloudDocument.key(.macSnapshot, id: identity.id), macID: identity.id, accountScope: scope)
           snapshotAbsent = true
         }
       }
@@ -329,16 +332,16 @@ actor CompanionTransport {
     if authorized, var cleanup = sourceViewCleanup, !cleanup.isComplete {
       do {
         try await cleanup.sweep(find: {
-          try await cloud.documents(of: .readProjection, accountScope: scope)
+          try await cloud.documents(of: .readProjection, macID: identity.id, accountScope: scope)
         }, current: {
-          guard let document = try await cloud.document(for: CloudDocument.key(.sourceCheckpoint, id: identity.id), accountScope: scope),
+          guard let document = try await cloud.document(for: CloudDocument.key(.sourceCheckpoint, id: identity.id), macID: identity.id, accountScope: scope),
                 document.kind == .sourceCheckpoint, document.macID == identity.id else { throw PairingError.invalidData }
           let value = try SignedPayload.decode(document.payload).verifiedSourceCheckpoint(mac: identity.publicIdentity, accountScope: scope,
                                                                                           now: Int64(Date.now.timeIntervalSince1970 * 1000))
           guard document.expiresAt == Date(timeIntervalSince1970: Double(value.expiresAt) / 1000) else { throw PairingError.invalidData }
           return value.source
         }, remove: { key, payload in
-          try await cloud.removeDocument(key, accountScope: scope, matchingPayload: payload)
+          try await cloud.removeDocument(key, macID: identity.id, accountScope: scope, matchingPayload: payload)
         })
         sourceViewCleanup = cleanup
       } catch let error as CloudKitConnectionError where error == .accountChanged { throw error }
@@ -381,6 +384,12 @@ actor CompanionTransport {
                                         requests: incoming.0, readRequests: incoming.1, moreChanges: incoming.2)
     presence(&response, authorized: authorized)
     return response
+  }
+
+  /// Whether a push is for this Mac: one for its own inbox. Every device of the account gets every zone's push.
+  func isOwnInbox(_ client: CloudChangeClient) -> Bool {
+    guard case let .inbox(mac) = client else { return false }
+    return ownMacID.map { $0 == mac } ?? true
   }
 
   /// Which phones are on the link now, which were heard from, and whether macOS keeps the link off.
@@ -427,7 +436,7 @@ actor CompanionTransport {
     // The offer is published only after the backend accepted this exact invitation.
     try await publishPairingOffer(pairing.offer, macID: identity.id, scope: scope, cloud: cloud)
     if let offerID = pairing.awaitingOfferID,
-       let exchange = try await cloud.document(for: CloudDocument.key(.pairingExchange, id: offerID), accountScope: scope)
+       let exchange = try await cloud.document(for: CloudDocument.key(.pairingExchange, id: offerID), macID: identity.id, accountScope: scope)
     {
       try pairing.receive(exchange, now: milliseconds())
     }
@@ -439,7 +448,8 @@ actor CompanionTransport {
     }
     try await publishPairingOffer(pairing.offer, macID: identity.id, scope: scope, cloud: cloud)
     guard pairing.acceptedPhone != nil,
-          let document = try await cloud.document(for: CloudDocument.key(.pairingClaim, id: pairing.invitation.invitationID), accountScope: scope)
+          let document = try await cloud.document(for: CloudDocument.key(.pairingClaim, id: pairing.invitation.invitationID), macID: identity.id,
+                                                  accountScope: scope)
     else { return nil }
     guard document.kind == .pairingClaim, document.macID == identity.id else { throw PairingError.wrongDevice }
     let candidate = try PairingClaim.decode(document.payload)
@@ -461,7 +471,7 @@ actor CompanionTransport {
 
   private func removePairingOffer(macID: UUID, scope: String, cloud: CloudKitConnection) async throws {
     guard !pairingOfferAbsent else { return }
-    try await cloud.removeDocument(CloudDocument.key(.pairingOffer, id: macID), accountScope: scope,
+    try await cloud.removeDocument(CloudDocument.key(.pairingOffer, id: macID), macID: macID, accountScope: scope,
                                    matchingPayload: publishedPairingOffer?.payload)
     publishedPairingOffer = nil
     pairingOfferAbsent = true
@@ -507,7 +517,7 @@ actor CompanionTransport {
     if !changed.isEmpty {
       // Backend admission is durable, so each request's inbox copy leaves in the same request that saves its receipt.
       let requestKeys = changed.map { CloudDocument.key(.remoteRequest, id: $0.receipt.requestID) }
-      try await cloud.replaceDocuments(changed.map(\.document), removing: requestKeys, accountScope: scope)
+      try await cloud.replaceDocuments(changed.map(\.document), removing: requestKeys, of: identity.id, accountScope: scope)
       if let inbox {
         try saveInbox(inbox.removing(requestKeys))
       }
@@ -532,9 +542,10 @@ actor CompanionTransport {
   private func incoming(state: HelperState, identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws -> ([SignedPayload], [HelperReadRequest], Bool) {
     var checkpoint = try inbox ?? InboxStore.load(scope: scope, macID: identity.id)
     let moreChanges: Bool
+    let arrived: [String: CloudDocument]
     do {
-      moreChanges = try await checkpoint.refresh(fetch: { cursor, limit in
-        try await cloud.documentChanges(since: cursor, limit: limit, accountScope: scope)
+      (moreChanges, arrived) = try await checkpoint.refresh(fetch: { cursor, limit in
+        try await cloud.documentChanges(in: .inbox(identity.id), since: cursor, limit: limit, accountScope: scope)
       }, save: { try InboxStore.save($0) })
     } catch {
       inbox = checkpoint
@@ -543,8 +554,8 @@ actor CompanionTransport {
     inbox = checkpoint
     var requests: [SignedPayload] = []
     var reads: [HelperReadRequest] = []
-    // A check takes two requests. One skipped for that stays pending, and Electron checks again at once rather than at its next
-    // look; one held back for another reason, such as a fast phone clock, waits as before.
+    // A check reads at most two requests' prompts. One skipped for that stays pending, and Electron checks again at once rather than
+    // at its next look; one held back for another reason, such as a fast phone clock, waits as before.
     var skipped = false
     var selected: [String] = []
     for key in checkpoint.candidateKeys() {
@@ -554,15 +565,17 @@ actor CompanionTransport {
       }
       selected.append(key)
     }
-    // One request for them all; a record that can't be read fails that request, so then each is read on its own.
-    var fetched: [String: Result<CloudDocument?, any Error>] = [:]
-    if !selected.isEmpty, let batch = try? await cloud.documents(for: selected, accountScope: scope) {
-      for key in selected {
+    // The inbox read brought new work whole. What an earlier read left pending comes in one more request; a record that can't be
+    // read fails that request, so then each is read on its own.
+    var fetched: [String: Result<CloudDocument?, any Error>] = arrived.mapValues { .success($0) }
+    let unread = selected.filter { arrived[$0] == nil }
+    if !unread.isEmpty, let batch = try? await cloud.documents(for: unread, macID: identity.id, accountScope: scope) {
+      for key in unread {
         fetched[key] = .success(batch[key])
       }
     } else {
-      for key in selected {
-        do { fetched[key] = try await .success(cloud.document(for: key, accountScope: scope)) }
+      for key in unread {
+        do { fetched[key] = try await .success(cloud.document(for: key, macID: identity.id, accountScope: scope)) }
         catch { fetched[key] = .failure(error) }
       }
     }

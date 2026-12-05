@@ -244,7 +244,7 @@
       return grant.accountScope
     }
 
-    func ensureChangeSubscription(accountScope _: String) {}
+    func ensureChangeSubscription(accountScope _: String, macID _: UUID) {}
     func documentHints(of _: CloudDocument.Kind, limit _: Int, accountScope _: String) -> [CloudDocumentChange] {
       []
     }
@@ -256,19 +256,19 @@
     func cleanExpiredDocuments(accountScope _: String) {}
 
     /// A refresh reads its Mac's documents together, and a send reads the checkpoint alone, so `fails` fails only a send.
-    func documents(for keys: [String], accountScope: String) async throws -> [String: CloudDocument] {
+    func documents(for keys: [String], macID: UUID, accountScope: String) async throws -> [String: CloudDocument] {
       var found: [String: CloudDocument] = [:]
       for key in keys {
         if sends == "fails", !offline {
           found[key] = documents[key]
         } else {
-          found[key] = try await document(for: key, accountScope: accountScope)
+          found[key] = try await document(for: key, macID: macID, accountScope: accountScope)
         }
       }
       return found
     }
 
-    func document(for key: String, accountScope _: String) async throws -> CloudDocument? {
+    func document(for key: String, macID _: UUID, accountScope _: String) async throws -> CloudDocument? {
       if offline {
         throw CloudKitConnectionError.connectionFailed
       }
@@ -282,7 +282,7 @@
       return documents[key]
     }
 
-    func removeDocument(_ key: String, accountScope _: String, matchingPayload: Data?) {
+    func removeDocument(_ key: String, macID _: UUID, accountScope _: String, matchingPayload: Data?) {
       if matchingPayload == nil || documents[key]?.payload == matchingPayload {
         documents.removeValue(forKey: key)
       }

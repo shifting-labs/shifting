@@ -20,21 +20,23 @@ public extension CloudKitConnection {
     catch { throw safeError(error) }
   }
 
-  func document(for key: String, accountScope: String) async throws -> CloudDocument? {
+  /// The document under `key` among `macID`'s; its kind says which of the Mac's zones holds it.
+  func document(for key: String, macID: UUID, accountScope: String) async throws -> CloudDocument? {
     do {
       let account = try await boundAccount(accountScope)
-      try await ensureZone(account: account)
-      guard let record = try await fetchRecord(DocumentRecords.id(key), account: account) else { return nil }
+      let id = try DocumentRecords.id(key, macID: macID)
+      try await ensureZones(Self.zones([id]), account: account)
+      guard let record = try await fetchRecord(id, account: account) else { return nil }
       return try DocumentRecords.decode(record)
     } catch { throw safeError(error) }
   }
 
-  /// Several documents in one request, by key; a missing one is absent.
-  func documents(for keys: [String], accountScope: String) async throws -> [String: CloudDocument] {
+  /// Several of one Mac's documents in one request, by key, whichever of its zones they're in; a missing one is absent.
+  func documents(for keys: [String], macID: UUID, accountScope: String) async throws -> [String: CloudDocument] {
     do {
       let account = try await boundAccount(accountScope)
-      try await ensureZone(account: account)
-      let ids = try keys.map { try DocumentRecords.id($0) }
+      let ids = try keys.map { try DocumentRecords.id($0, macID: macID) }
+      try await ensureZones(Self.zones(ids), account: account)
       let records = try await fetchRecords(ids, account: account)
       var documents: [String: CloudDocument] = [:]
       for (key, id) in zip(keys, ids) {
@@ -57,8 +59,8 @@ public extension CloudKitConnection {
         throw CloudKitConnectionError.invalidCloudData
       }
       let account = try await boundAccount(accountScope)
-      try await ensureZone(account: account)
-      let record = try CKRecord(recordType: DocumentRecords.recordType, recordID: DocumentRecords.id(document.key))
+      try await ensureZones([document.zone], account: account)
+      let record = try CKRecord(recordType: DocumentRecords.recordType, recordID: DocumentRecords.id(document.key, macID: document.macID))
       DocumentRecords.apply(document, to: record)
       do {
         try await save(record, immutable: document.kind.isImmutable, account: account, accountScope: accountScope)
@@ -72,9 +74,9 @@ public extension CloudKitConnection {
     } catch { throw safeError(error) }
   }
 
-  /// Documents with one writer each, with any other records, saved in one request that also removes `removing`. When iCloud is
-  /// full it clears expired copies once and tries a single time more.
-  func replaceDocuments(_ documents: [CloudDocument], removing keys: [String] = [], accountScope: String,
+  /// Documents with one writer each, with any records of the shared zone, saved in one request that also removes `macID`'s
+  /// documents under `removing`. When iCloud is full it clears expired copies once and tries a single time more.
+  func replaceDocuments(_ documents: [CloudDocument], removing keys: [String] = [], of macID: UUID? = nil, accountScope: String,
                         records: @Sendable () throws -> [CKRecord] = { [] }) async throws
   {
     do {
@@ -84,15 +86,16 @@ public extension CloudKitConnection {
           throw CloudKitConnectionError.invalidCloudData
         }
       }
+      guard keys.isEmpty || macID != nil else { throw CloudKitConnectionError.invalidCloudData }
       let account = try await boundAccount(accountScope)
-      try await ensureZone(account: account)
       var saving = try documents.map { document in
-        let record = try CKRecord(recordType: DocumentRecords.recordType, recordID: DocumentRecords.id(document.key))
+        let record = try CKRecord(recordType: DocumentRecords.recordType, recordID: DocumentRecords.id(document.key, macID: document.macID))
         DocumentRecords.apply(document, to: record)
         return record
       }
       saving += try records()
-      let deleting = try keys.map { try DocumentRecords.id($0) }
+      let deleting = try macID.map { mac in try keys.map { try DocumentRecords.id($0, macID: mac) } } ?? []
+      try await ensureZones(Self.zones(saving.map(\.recordID) + deleting), account: account)
       do {
         try await replace(saving: saving, deleting: deleting, account: account)
       } catch where Self.definitiveRejection(error) == .storageFull {
@@ -102,11 +105,11 @@ public extension CloudKitConnection {
     } catch { throw safeError(error) }
   }
 
-  func removeDocument(_ key: String, accountScope: String, matchingPayload: Data? = nil) async throws {
+  func removeDocument(_ key: String, macID: UUID, accountScope: String, matchingPayload: Data? = nil) async throws {
     do {
       let account = try await boundAccount(accountScope)
-      try await ensureZone(account: account)
-      let id = try DocumentRecords.id(key)
+      let id = try DocumentRecords.id(key, macID: macID)
+      try await ensureZones(Self.zones([id]), account: account)
       if let matchingPayload {
         // A view refresh may replace its interest while the previous response is being published.
         guard let record = try await fetchRecord(id, account: account), try DocumentRecords.decode(record).payload == matchingPayload else { return }
@@ -115,27 +118,33 @@ public extension CloudKitConnection {
     } catch { throw safeError(error) }
   }
 
-  /// Every current document of one kind, whole, found by the queryable `kind` field. Malformed or newer ones are skipped.
-  func documents(of kind: CloudDocument.Kind, accountScope: String) async throws -> [CloudDocument] {
+  /// Every current document of one kind among `macID`'s, whole, found by the queryable `kind` field. Malformed or newer ones are
+  /// skipped.
+  func documents(of kind: CloudDocument.Kind, macID: UUID, accountScope: String) async throws -> [CloudDocument] {
     do {
       let account = try await boundAccount(accountScope)
-      try await ensureZone(account: account)
-      return try await queryRecords(DocumentRecords.recordType, NSPredicate(format: "kind == %@", kind.rawValue), desiredKeys: nil,
-                                    limit: CloudSweep.maximumRecords, account: account)
+      try await ensureZones([kind.zone(macID)], account: account)
+      return try await queryRecords(DocumentRecords.recordType, NSPredicate(format: "kind == %@", kind.rawValue), in: kind.zone(macID),
+                                    desiredKeys: nil, limit: CloudSweep.maximumRecords, account: account)
         .compactMap { try? DocumentRecords.decode($0) }.filter { $0.kind == kind }
     } catch { throw safeError(error) }
   }
 
-  /// One cleanup pass, by query on `expiresAt` rather than a walk of the zone's change history: every expired record leaves, and
-  /// above the safety limit so do rebuildable copies. It measures the rest.
+  /// One cleanup pass over every zone of this app, Macs no longer paired included, by query on `expiresAt` rather than a walk of
+  /// each zone's change history: every expired record leaves, and above the safety limit so do rebuildable copies. It measures the
+  /// rest.
   func cleanExpiredDocuments(accountScope: String) async throws {
     do {
       let account = try await boundAccount(accountScope)
-      try await ensureZone(account: account)
+      try await verifyAccount(account)
+      let zones = try await database.allRecordZones().compactMap { CloudZone(name: $0.zoneID.zoneName) }
       var records: [CKRecord] = []
-      // ponytail: one type after another, about a second each; CKRecord can't cross task boundaries to overlap them.
-      for type in CloudSweep.recordTypes {
-        records += try await queryRecords(type, CloudSweep.everyRecord, desiredKeys: CloudSweep.desiredKeys, limit: CloudSweep.maximumRecords, account: account)
+      // ponytail: one query after another, about a second each; CKRecord can't cross task boundaries to overlap them.
+      for zone in zones {
+        for type in zone == .shared ? CloudSweep.recordTypes : [DocumentRecords.recordType] {
+          records += try await queryRecords(type, CloudSweep.everyRecord, in: zone, desiredKeys: CloudSweep.desiredKeys,
+                                            limit: CloudSweep.maximumRecords, account: account)
+        }
       }
       let plan = CloudSweep.plan(records, now: .now)
       try await delete(plan.expired + plan.excess, account: account)
@@ -148,10 +157,14 @@ public extension CloudKitConnection {
   func cleanDisabledMacDocuments(macID: UUID, accountScope: String) async throws -> Bool {
     do {
       let account = try await boundAccount(accountScope)
-      try await ensureZone(account: account)
-      let owned = try await queryRecords(DocumentRecords.recordType, CloudSweep.everyRecord, desiredKeys: ["kind", "macID"],
-                                         limit: CloudSweep.maximumRecords, account: account).filter {
-        $0["macID"] as? String == macID.uuidString.lowercased() && $0["kind"] as? String != CloudDocument.Kind.pairingGrant.rawValue
+      let zones: [CloudZone] = [.inbox(macID), .outbox(macID), .shared]
+      try await ensureZones(Set(zones), account: account)
+      var owned: [CKRecord] = []
+      for zone in zones {
+        owned += try await queryRecords(DocumentRecords.recordType, CloudSweep.everyRecord, in: zone, desiredKeys: ["kind", "macID"],
+                                        limit: CloudSweep.maximumRecords, account: account).filter {
+          $0["macID"] as? String == macID.uuidString.lowercased() && $0["kind"] as? String != CloudDocument.Kind.pairingGrant.rawValue
+        }
       }
       try await delete(owned.map(\.recordID), account: account)
       return !owned.isEmpty
@@ -160,6 +173,10 @@ public extension CloudKitConnection {
 }
 
 extension CloudKitConnection {
+  static func zones(_ ids: [CKRecord.ID]) -> Set<CloudZone> {
+    Set(ids.compactMap { CloudZone(name: $0.zoneID.zoneName) })
+  }
+
   func scope(_ account: Account) throws -> String {
     try PairingAccount.scope(containerIdentifier: scopeContainerIdentifier, environment: scopeEnvironment,
                              userRecordName: account.recordName)

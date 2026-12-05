@@ -26,7 +26,7 @@ public struct RequestInbox: Codable, Equatable, Sendable {
   public init(accountScope: String, macID: UUID, now: Date = .now) throws {
     try PairingValidation.account(accountScope)
     guard now.timeIntervalSince1970.isFinite else { throw PairingError.invalidData }
-    version = 1
+    version = 2
     self.accountScope = accountScope
     self.macID = macID
     cursor = nil
@@ -104,12 +104,14 @@ public struct RequestInbox: Codable, Equatable, Sendable {
     return next
   }
 
-  /// Commit each bounded page before advancing; a later failure keeps earlier pending work recoverable.
+  /// Commit each bounded page before advancing; a later failure keeps earlier pending work recoverable. Returns whether more
+  /// changes wait, and the pending documents the pages brought whole, so only keys left from earlier reads need a read by key.
   public mutating func refresh(fetch: @Sendable (Data?, Int) async throws -> CloudDocumentPage?,
-                               save: @Sendable (Self) throws -> Void) async throws -> Bool
+                               save: @Sendable (Self) throws -> Void) async throws -> (moreComing: Bool, documents: [String: CloudDocument])
   {
     let started = ContinuousClock.now
     var moreComing = false
+    var documents: [String: CloudDocument] = [:]
     for _ in 0 ..< 4 {
       try Task.checkCancellation()
       let limit = nextPageLimit()
@@ -123,12 +125,18 @@ public struct RequestInbox: Codable, Equatable, Sendable {
       try Task.checkCancellation()
       try save(next)
       self = next
+      for key in page?.deletedKeys ?? [] {
+        documents.removeValue(forKey: key)
+      }
+      for document in page?.documents ?? [] where next.pending[document.key] != nil {
+        documents[document.key] = document
+      }
       moreComing = page?.moreComing ?? false
       if page?.moreComing == false || page == nil && !hadCursor {
         break
       }
     }
-    return moreComing && nextPageLimit() > 0
+    return (moreComing && nextPageLimit() > 0, documents.filter { pending[$0.key] != nil })
   }
 
   public func encoded() throws -> Data {
@@ -139,13 +147,14 @@ public struct RequestInbox: Codable, Equatable, Sendable {
     return data
   }
 
-  /// Rebuild a stale checkpoint; never let a device's old cursor resurrect an expired command.
+  /// Rebuild a stale checkpoint; never let a device's old cursor resurrect an expired command. A checkpoint of another version was
+  /// for another zone, so it isn't read at all.
   public static func decode(_ data: Data, accountScope: String, macID: UUID, now: Date = .now) throws -> Self {
     guard data.count <= 64 * 1024 else { throw PairingError.invalidData }
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .millisecondsSince1970
     let value = try decoder.decode(Self.self, from: data)
-    guard value.version == 1, value.accountScope == accountScope, value.macID == macID,
+    guard value.version == 2, value.accountScope == accountScope, value.macID == macID,
           value.cursor.map({ !$0.isEmpty && $0.count <= 32 * 1024 }) ?? true,
           value.pending.count <= maximumPending, value.lastSynchronizedAt.timeIntervalSince1970.isFinite,
           value.pending.allSatisfy({ key, expiry in

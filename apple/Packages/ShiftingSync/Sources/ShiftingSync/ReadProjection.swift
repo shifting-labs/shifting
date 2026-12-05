@@ -171,11 +171,11 @@ public extension SignedPayload {
   }
 }
 
-/// The document calls on the user's iCloud zone: CloudKitConnection, or a stand-in in tests.
+/// The document calls on the user's iCloud zones: CloudKitConnection, or a stand-in in tests.
 public protocol CompanionDocuments: Sendable {
-  func document(for key: String, accountScope: String) async throws -> CloudDocument?
+  func document(for key: String, macID: UUID, accountScope: String) async throws -> CloudDocument?
   func putDocument(_ document: CloudDocument, accountScope: String) async throws
-  func removeDocument(_ key: String, accountScope: String, matchingPayload: Data?) async throws
+  func removeDocument(_ key: String, macID: UUID, accountScope: String, matchingPayload: Data?) async throws
 }
 
 extension CloudKitConnection: CompanionDocuments {}

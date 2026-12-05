@@ -170,9 +170,9 @@ private actor TasksCloud: CompanionCloud {
     fixture.scope
   }
 
-  func ensureChangeSubscription(accountScope _: String) {}
+  func ensureChangeSubscription(accountScope _: String, macID _: UUID) {}
 
-  func document(for key: String, accountScope _: String) -> CloudDocument? {
+  func document(for key: String, macID _: UUID, accountScope _: String) -> CloudDocument? {
     if taskKeys.contains(key) {
       taskRequests += 1
     }
@@ -185,7 +185,7 @@ private actor TasksCloud: CompanionCloud {
 
   func cleanExpiredDocuments(accountScope _: String) {}
 
-  func removeDocument(_ key: String, accountScope _: String, matchingPayload: Data?) {
+  func removeDocument(_ key: String, macID _: UUID, accountScope _: String, matchingPayload: Data?) {
     if matchingPayload == nil || documents[key]?.payload == matchingPayload {
       documents[key] = nil
     }

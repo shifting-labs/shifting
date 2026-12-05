@@ -662,7 +662,7 @@ struct CompanionSyncServiceTests {
     let scope = fixture.scope
     let service = CompanionSyncService(isEnabled: true, defaults: fixture.defaults, cacheDirectory: fixture.cache, viewsDirectory: fixture.views, outboxFile: fixture.outboxFile,
                                        makeCloud: { cloud }, identity: {
-                                         _ = try await cloud.document(for: "identity-barrier", accountScope: scope)
+                                         _ = try await cloud.document(for: "identity-barrier", macID: fixture.mac.id, accountScope: scope)
                                          return phone
                                        }, publicIdentity: { try phone.publicIdentity })
     await service.refresh(store: store, receiveOnly: true)
@@ -925,7 +925,8 @@ struct CompanionSyncServiceTests {
     let second = try SyncFixture()
     defer { first.clean(); second.clean() }
     try await second.cloud.offer(second.invitation, mac: second.mac)
-    let other = try #require(try await second.cloud.document(for: CloudDocument.key(.pairingOffer, id: second.mac.id), accountScope: first.scope))
+    let other = try #require(try await second.cloud.document(for: CloudDocument.key(.pairingOffer, id: second.mac.id), macID: second.mac.id,
+                                                             accountScope: first.scope))
     try await first.cloud.set(CloudDocument(key: CloudDocument.key(.pairingOffer, id: first.mac.id), kind: .pairingOffer, macID: first.mac.id,
                                             expiresAt: other.expiresAt, payload: other.payload))
     let service = first.service()
@@ -983,7 +984,7 @@ struct CompanionSyncServiceTests {
     try await second.publish(claim: secondClaim)
     let secondGrantKey = CloudDocument.key(.pairingGrant, id: secondClaim.invitationID)
     for key in [secondGrantKey, CloudDocument.key(.macSnapshot, id: second.mac.id), CloudDocument.key(.sourceCheckpoint, id: second.mac.id)] {
-      let document = try #require(try await second.cloud.document(for: key, accountScope: second.scope))
+      let document = try #require(try await second.cloud.document(for: key, macID: second.mac.id, accountScope: second.scope))
       await first.cloud.set(document)
     }
     await first.cloud.pauseRead(secondGrantKey)
@@ -1049,7 +1050,7 @@ struct CompanionSyncServiceTests {
     for key in [CloudDocument.key(.pairingGrant, id: activeClaim.invitationID), CloudDocument.key(.sourceCheckpoint, id: active.mac.id),
                 CloudDocument.key(.macSnapshot, id: active.mac.id)]
     {
-      let document = try #require(try await active.cloud.document(for: key, accountScope: active.scope))
+      let document = try #require(try await active.cloud.document(for: key, macID: active.mac.id, accountScope: active.scope))
       await revoked.cloud.set(document)
     }
     #expect(await service.refresh(store: store) == .newData)
@@ -1331,18 +1332,19 @@ struct CompanionSyncServiceTests {
     #expect(service.message == nil && service.lastSyncedAt != nil)
   }
 
-  /// iCloud may keep the iPhone's document subscription or the Mac's, under the names released versions saved.
-  @Test(arguments: ["iphone", "companion-helper"])
-  func aPushForEitherDocumentSubscriptionRefreshesAndAnyOtherAsksForNothing(kept: String) async throws {
+  /// Every device of the account gets every zone's push; the phone refreshes for a Mac's outbox, and a Mac's inbox is other
+  /// phones' work for that Mac.
+  @Test func aPushForAMacsOutboxRefreshesAndAnyOtherAsksForNothing() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
     let store = fixture.store()
     let claim = try await fixture.pair(fixture.service(), store: store)
     try await fixture.publish(claim: claim)
     let delegate = CompanionAppDelegate(store: store, sync: fixture.service(), connection: CloudConnectionService(isEnabled: false, probeID: UUID()))
-    let subscription = "io.github.shifting-labs.shifting.\(kept).documents.v1"
+    let mac = fixture.mac.id.uuidString.lowercased()
+    let subscription = "io.github.shifting-labs.shifting.outbox-\(mac).v1"
     let container = CloudKitConnection.containerIdentifier
-    func receive(_ kind: String = "fet", container: String = container, subscription: String?, zone: String = "ShiftingCompanion",
+    func receive(_ kind: String = "fet", container: String = container, subscription: String?, zone: String = "outbox-\(mac)",
                  database: Int = 1) async -> UIBackgroundFetchResult
     {
       var change: [String: Any] = ["dbs": database, "zid": zone, "zoid": CKCurrentUserDefaultName]
@@ -1356,7 +1358,8 @@ struct CompanionSyncServiceTests {
     for refused in await [receive(subscription: nil), receive(subscription: "other"), receive("qry", subscription: subscription),
                           receive(subscription: "io.github.shifting-labs.shifting.iphone.decision-alerts.v1"),
                           receive(container: "iCloud.com.example.other", subscription: subscription),
-                          receive(subscription: subscription, zone: "OtherZone"), receive(subscription: subscription, database: 2)]
+                          receive(subscription: subscription, zone: "OtherZone"), receive(subscription: subscription, database: 2),
+                          receive(subscription: "io.github.shifting-labs.shifting.inbox-\(mac).v1", zone: "inbox-\(mac)")]
     {
       #expect(refused == .noData)
     }
@@ -1535,7 +1538,7 @@ struct CompanionSyncServiceTests {
     try await second.publish(claim: secondClaim)
     let secondGrantKey = CloudDocument.key(.pairingGrant, id: secondClaim.invitationID)
     for key in [secondGrantKey, CloudDocument.key(.macSnapshot, id: second.mac.id), CloudDocument.key(.sourceCheckpoint, id: second.mac.id)] {
-      let document = try #require(try await second.cloud.document(for: key, accountScope: second.scope))
+      let document = try #require(try await second.cloud.document(for: key, macID: second.mac.id, accountScope: second.scope))
       await first.cloud.set(document)
     }
     await service.refresh(store: store)
@@ -1572,7 +1575,7 @@ struct CompanionSyncServiceTests {
       [CloudDocument.key(.pairingGrant, id: grant), CloudDocument.key(.sourceCheckpoint, id: mac), CloudDocument.key(.macSnapshot, id: mac)]
     }
     for key in keys(second.mac.id, secondClaim.invitationID) {
-      let document = try #require(try await second.cloud.document(for: key, accountScope: second.scope))
+      let document = try #require(try await second.cloud.document(for: key, macID: second.mac.id, accountScope: second.scope))
       await first.cloud.set(document)
     }
     service.urgentMacID = second.mac.id
@@ -1976,7 +1979,7 @@ private struct SyncFixture {
     for key in [CloudDocument.key(.pairingGrant, id: claim.invitationID), CloudDocument.key(.sourceCheckpoint, id: mac.id),
                 CloudDocument.key(.macSnapshot, id: mac.id)]
     {
-      let document = try #require(try await cloud.document(for: key, accountScope: first.scope))
+      let document = try #require(try await cloud.document(for: key, macID: mac.id, accountScope: first.scope))
       await first.cloud.set(document)
     }
     await service.refresh(store: store)
@@ -2156,7 +2159,7 @@ private actor TestCompanionCloud: CompanionCloud {
     failingSubscriptions = (changes, alerts)
   }
 
-  func ensureChangeSubscription(accountScope _: String) throws {
+  func ensureChangeSubscription(accountScope _: String, macID _: UUID) throws {
     subscriptionCount += 1
     if failingSubscriptions.changes {
       throw CloudKitConnectionError.connectionFailed
@@ -2258,16 +2261,16 @@ private actor TestCompanionCloud: CompanionCloud {
 
   private(set) var batches: [[String]] = []
 
-  func documents(for keys: [String], accountScope: String) async throws -> [String: CloudDocument] {
+  func documents(for keys: [String], macID: UUID, accountScope: String) async throws -> [String: CloudDocument] {
     batches.append(keys)
     var found: [String: CloudDocument] = [:]
     for key in keys {
-      found[key] = try await document(for: key, accountScope: accountScope)
+      found[key] = try await document(for: key, macID: macID, accountScope: accountScope)
     }
     return found
   }
 
-  func document(for key: String, accountScope _: String) async throws -> CloudDocument? {
+  func document(for key: String, macID _: UUID, accountScope _: String) async throws -> CloudDocument? {
     readCount += 1
     readKeys.append(key)
     let value = documents[key]
@@ -2313,7 +2316,7 @@ private actor TestCompanionCloud: CompanionCloud {
     }
   }
 
-  func removeDocument(_: String, accountScope _: String, matchingPayload _: Data?) async throws {}
+  func removeDocument(_: String, macID _: UUID, accountScope _: String, matchingPayload _: Data?) async throws {}
 
   func contentBytes(accountScope _: String) -> Int64? {
     4096

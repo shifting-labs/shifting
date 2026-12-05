@@ -328,7 +328,7 @@ final class RemoteOutbox {
     // fails the whole request, so then each is read on its own.
     var batch: [String: CloudDocument]?
     do {
-      batch = try await cloud.documents(for: keys, accountScope: scope)
+      batch = try await Self.receipts(keys, of: waiting, via: cloud, scope: scope)
       try check(current)
     } catch CloudKitConnectionError.invalidCloudData {
       batch = nil
@@ -388,7 +388,8 @@ final class RemoteOutbox {
     busy.insert(id)
     defer { busy.remove(id) }
     let current = generation
-    try await cloud.removeDocument(CloudDocument.key(.remoteRequest, id: id), accountScope: entry.request.accountScope, matchingPayload: nil)
+    try await cloud.removeDocument(CloudDocument.key(.remoteRequest, id: id), macID: entry.request.destinationMacID, accountScope: entry.request.accountScope,
+                                   matchingPayload: nil)
     try check(current)
     if try await readReceipt(entry, via: cloud, generation: current, now: now) {
       throw OutboxError.unavailable
@@ -419,7 +420,8 @@ final class RemoteOutbox {
   }
 
   private func readReceipt(_ entry: OutboxEntry, via cloud: any CompanionCloud, generation current: UUID, now: Date) async throws -> Bool {
-    let document = try await cloud.document(for: CloudDocument.key(.remoteReceipt, id: entry.id), accountScope: entry.request.accountScope)
+    let document = try await cloud.document(for: CloudDocument.key(.remoteReceipt, id: entry.id), macID: entry.request.destinationMacID,
+                                            accountScope: entry.request.accountScope)
     try check(current)
     guard let document else { return false }
     try adoptReceipt(document, for: entry, now: now)
@@ -509,6 +511,17 @@ final class RemoteOutbox {
   /// A settled entry leaves 30 days after it settles. One with no receipt leaves `receiptWait` after its request expired, when no
   /// receipt can still come: the Mac never starts an expired request, and iCloud keeps a receipt 3 days. Until then it shows as
   /// its outcome unknown. Even one whose outcome stays protected leaves after `hardLifetime`, about when the Mac drops it.
+  /// Each receipt comes from its own Mac's outbox: one request per Mac a request waits on.
+  private static func receipts(_ keys: [String], of waiting: [OutboxEntry], via cloud: any CompanionCloud,
+                               scope: String) async throws -> [String: CloudDocument]
+  {
+    var found: [String: CloudDocument] = [:]
+    for (mac, pairs) in Dictionary(grouping: zip(keys, waiting), by: { $0.1.request.destinationMacID }) {
+      try await found.merge(cloud.documents(for: pairs.map(\.0), macID: mac, accountScope: scope)) { $1 }
+    }
+    return found
+  }
+
   private static func current(_ entries: [OutboxEntry], now: Date) -> [OutboxEntry] {
     entries.filter { entry in
       guard now.timeIntervalSince(entry.request.createdAt) < hardLifetime else { return false }

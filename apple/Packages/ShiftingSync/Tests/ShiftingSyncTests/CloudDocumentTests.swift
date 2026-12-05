@@ -49,7 +49,7 @@ func cloudDocumentsRoundTripWithTheirPayloadSize(kind: CloudDocument.Kind) throw
   #expect(throws: CloudKitConnectionError.invalidCloudData) {
     try CloudDocument(key: CloudDocument.key(.pairingClaim, id: mac), kind: .pairingGrant, macID: mac, expiresAt: expiry, payload: Data([1]))
   }
-  #expect(throws: CloudKitConnectionError.invalidCloudData) { try DocumentRecords.id("account-budget") }
+  #expect(throws: CloudKitConnectionError.invalidCloudData) { try DocumentRecords.id("account-budget", macID: mac) }
 }
 
 @Test func cloudDocumentsBoundPayloadAndRetentionFields() throws {
@@ -116,7 +116,7 @@ private func sampleDocument() throws -> CloudDocument {
 }
 
 private func documentRecord(_ document: CloudDocument) throws -> CKRecord {
-  let record = try CKRecord(recordType: DocumentRecords.recordType, recordID: DocumentRecords.id(document.key))
+  let record = try CKRecord(recordType: DocumentRecords.recordType, recordID: DocumentRecords.id(document.key, macID: document.macID))
   DocumentRecords.apply(document, to: record)
   return record
 }

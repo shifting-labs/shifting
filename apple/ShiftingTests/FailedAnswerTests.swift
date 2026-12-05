@@ -1060,9 +1060,9 @@ private actor AnswerCloud: CompanionCloud {
     scope
   }
 
-  func ensureChangeSubscription(accountScope _: String) {}
+  func ensureChangeSubscription(accountScope _: String, macID _: UUID) {}
 
-  func document(for key: String, accountScope _: String) throws -> CloudDocument? {
+  func document(for key: String, macID _: UUID, accountScope _: String) throws -> CloudDocument? {
     if failingReads {
       throw CloudKitConnectionError.connectionFailed
     }
@@ -1079,7 +1079,7 @@ private actor AnswerCloud: CompanionCloud {
     documents[document.key] = document
   }
 
-  func removeDocument(_ key: String, accountScope _: String, matchingPayload _: Data?) {
+  func removeDocument(_ key: String, macID _: UUID, accountScope _: String, matchingPayload _: Data?) {
     removals.append(key)
     documents[key] = nil
   }

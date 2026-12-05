@@ -117,7 +117,13 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
   {
     // An alert's arrival also wakes the app, which fetches the Mac it names first and then the alert's task, so a tap shows its card at once.
     let alert = PhoneAlerts.alert(fromNotification: userInfo)
-    guard sync.isEnabled, !store.isPreview, alert != nil || CloudKitConnection.changePush(userInfo).isChange else {
+    // A Mac's outbox changed: its answers come first. Pushes for a Mac's inbox are other phones' work for that Mac.
+    let outbox: UUID? = if case let .change(.outbox(mac)) = CloudKitConnection.changePush(userInfo) {
+      mac
+    } else {
+      nil
+    }
+    guard sync.isEnabled, !store.isPreview, alert != nil || outbox != nil else {
       completionHandler(.noData)
       return
     }
@@ -130,6 +136,8 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
     if let alert {
       sync.urgentMacID = alert.macID
       arrivedAlerts.append(alert)
+    } else if let outbox {
+      sync.urgentMacID = outbox
     }
     background.receive(isChange: alert == nil, completion: completionHandler)
   }

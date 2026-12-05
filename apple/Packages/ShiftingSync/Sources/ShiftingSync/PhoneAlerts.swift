@@ -132,7 +132,7 @@ public extension CloudKitConnection {
   func raiseAlert(_ alert: PhoneAlerts.Alert, macID: UUID, macName: String, accountScope: String) async throws {
     do {
       let account = try await boundAccount(accountScope)
-      try await ensureZone(account: account)
+      try await ensureZones([.shared], account: account)
       try await verifyAccount(account)
       try await modify(saving: [PhoneAlerts.record(macID: macID, macName: macName, alert: alert)], deleting: [], savePolicy: .allKeys)
       try await verifyAccount(account)

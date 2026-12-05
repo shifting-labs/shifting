@@ -63,7 +63,7 @@ private let now = Date(timeIntervalSince1970: 2_000_000_000)
 
 private func sweepRecord(_ kind: CloudDocument.Kind, expiresAt: Date, retained: Bool = false, bytes: Int) throws -> CKRecord {
   let mac = UUID()
-  let record = try CKRecord(recordType: DocumentRecords.recordType, recordID: DocumentRecords.id(CloudDocument.key(kind, id: UUID())))
+  let record = try CKRecord(recordType: DocumentRecords.recordType, recordID: DocumentRecords.id(CloudDocument.key(kind, id: UUID()), macID: mac))
   record["kind"] = kind.rawValue
   record["macID"] = mac.uuidString.lowercased()
   record["expiresAt"] = expiresAt
