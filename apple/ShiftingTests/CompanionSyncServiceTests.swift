@@ -1397,6 +1397,8 @@ struct CompanionSyncServiceTests {
                                         identity: { preconditionFailure("Unsigned builds must not read Keychain") })
     #expect(await !disabled.pair(code: "123456", macID: fixture.mac.id, phoneName: "iPhone", store: store))
     await disabled.refresh(store: store)
+    await disabled.markSession()
+    await disabled.endSession()
     store.enterPreview()
     let service = fixture.service()
     #expect(await !service.pair(code: "123456", macID: fixture.mac.id, phoneName: "iPhone", store: store))

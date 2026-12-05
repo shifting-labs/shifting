@@ -421,6 +421,8 @@ final class CompanionSyncService {
   func endSession() async {
     let ending = marked
     marked = [:]
+    // Nothing marked: no iCloud, which a preview or unsigned build can't open.
+    guard !ending.isEmpty else { return }
     let cloud = connection()
     for entry in paired where ending[entry.id] != nil {
       try? await CloudBudget.$priority.withValue(.marks) {
